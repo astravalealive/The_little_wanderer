@@ -4,7 +4,7 @@
 const P=window.__gloamPort;
 if(!P){console.error('Gloamjaw: game port unavailable');return}
 const {state,objects,woodlandDetails,ctx}=P;
-const x=930,y=2710,rx=300,ry=243,MAX=180;
+const x=2148,y=3539,rx=300,ry=243,MAX=180;
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),bossPos={x,y};
 const arena=(px,py,pad=0)=>((px-x)/(rx+pad))**2+((py-y)/(ry+pad))**2<1;
 for(const list of [objects,woodlandDetails])for(let i=list.length-1;i>=0;i--)if(arena(list[i].x,list[i].y,36))list.splice(i,1);
