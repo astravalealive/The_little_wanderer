@@ -39,7 +39,7 @@ const combat={mode:'idle',timer:1350,turn:0,attack:'',aim:{x,y},angle:0,hit:fals
 // Haigen's World are not reset. Combat resets so attacks start from idle.
 function reviveGloamjaw(){
  if(!state.devKitEnabled)return false;
- data.defeated=false;data.hp=MAX;
+ data.defeated=false;data.hp=MAX;data.emerged=false;
  combat.mode='idle';combat.timer=1350;combat.turn=0;combat.attack='';
  combat.aim={x,y};combat.angle=0;combat.hit=false;
  combat.arrows.length=0;combat.spores.length=0;
@@ -92,6 +92,7 @@ function gloamAwaken(reason,t){
  gloamAttention.reason=reason;
 }
 function gloamPerceive(t,r,collapsed){
+ if(!data.emerged){if(r>45||collapsed)return;data.emerged=true;P.save();}
  if(data.defeated||collapsed){
   gloamAttention.aware=false;gloamAttention.facing=0;gloamAttention.reason='idle';return;
  }
@@ -135,7 +136,7 @@ function finish(){
 let lastGloamHitAt=-1e9;
 function damageBoss(dmg){
  if(data.defeated)return false;
- lastGloamHitAt=P.snapshot().time;
+ data.emerged=true;lastGloamHitAt=P.snapshot().time;
  gloamAwaken('hit',lastGloamHitAt);
  data.hp=Math.max(0,data.hp-dmg);
  if(!data.hp)finish();return true;
@@ -203,7 +204,7 @@ function update(dt){
  combat.spores=combat.spores.filter(a=>a.life>0);
  ammo.style.display=['bow','crossbow'].includes(state.equipped)?'block':'none';
  if(ammo.style.display==='block')ammo.textContent='ARROWS '+state.arrows+' · LV '+state.tools[state.equipped];
- bar.style.display=!data.defeated&&r<530?'block':'none';
+ bar.style.display=!data.defeated&&data.emerged&&r<530?'block':'none';
  if(bar.style.display==='block'){
   bar.setAttribute('aria-valuenow',String(Math.ceil(data.hp)));
   document.getElementById('gloamBossFill').style.width=data.hp/MAX*100+'%';
@@ -290,6 +291,7 @@ function drawGround(){
 function drawBoss(){
  const now=P.snapshot();
  if(Math.abs(x-now.cameraX)>1150||Math.abs(y-now.cameraY)>900)return;
+ if(!data.defeated&&!data.emerged){ctx.save();ctx.translate(x,y);ctx.strokeStyle='#45683b';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,-29);ctx.stroke();ell(-7,-12,9,4,'#527d43');ell(7,-18,9,4,'#638c4c');for(let i=0;i<5;i++){const a=i*Math.PI*2/5;ell(Math.cos(a)*8,-30+Math.sin(a)*8,6,6,'#b79bba');}ell(0,-30,5,5,'#d9b75e');ctx.restore();return;}
  if(gloamArtLoaded&&gloamIllustratedAtlas){
   const frame=gloamPose(),size=GLOAM_ART_CELL,t=now.time;
   const warning=combat.mode==='warning',striking=combat.mode==='strike';
