@@ -1089,7 +1089,8 @@ function shoreSceneryClearance(o){
  return type==='tree'||type==='fir'?190:type==='bareTree'||type==='palm'?150:type==='rock'?90:type==='bush'||type==='stump'||type==='log'?105:85;
 }
 function habitatClearance(o){return [[2500,2200,450,550],[3712,493,365,430]].some(([x,y,w,h])=>Math.abs(o.x-x)<w&&o.y>y-h&&o.y<y+150)}
-function canPlaceScenery(o){return !sacredGroveClear(o)&&!frostholdSceneryClear(o)&&!habitatClearance(o)&&islandDepth(o.x,o.y)>shoreSceneryClearance(o)}
+function workshopClearing(o){const dx=o.x-864,dy=o.y-2183;return (Math.abs(dx)<145&&dy>-100&&dy<165)||(Math.abs(dx)<65&&dy>=165&&dy<235);}
+function canPlaceScenery(o){return !workshopClearing(o)&&!sacredGroveClear(o)&&!frostholdSceneryClear(o)&&!habitatClearance(o)&&islandDepth(o.x,o.y)>shoreSceneryClearance(o)}
 const objects=[];for(let i=0;i<1050;i++){let x=80+seeded(i*3)*2840,y=80+seeded(i*3+1)*2840;if(Math.hypot(x-1500,y-1500)<235)continue;const r=seeded(i*3+2);objects.push({id:i,x,y,type:r<.48?'tree':r<.69?'rock':r<.88?'bush':'flower',size:rand(0.85,1.25)})}for(let i=1050;i<1230;i++){let x=80+seeded(i*3)*2840,y=80+seeded(i*3+1)*2840;objects.push({id:i,x,y,type:'mushroom',size:.65+seeded(i*3+2)*.5})}for(let i=1230;i<2030;i++){const x=80+seeded(i*3)*2840,y=80+seeded(i*3+1)*2840;const v=seeded(i*3+2);objects.push({id:i,x,y,type:v<.42?'flower':v<.73?'bush':v<.92?'mushroom':'tree',size:.7+v*.5})}// New outer woodland ring preserves every original object and existing save coordinate.
 for(let i=2030;i<4400;i++){const x=100+seeded(i*3)*4000,y=100+seeded(i*3+1)*4000;if(x<2990&&y<2990)continue;const v=seeded(i*3+2);objects.push({id:i,x,y,type:v<.44?'tree':v<.62?'rock':v<.8?'bush':v<.93?'flower':'mushroom',size:.75+v*.55})}
 // Extra scenery uses fresh IDs; existing 0-4399 object IDs remain stable.
