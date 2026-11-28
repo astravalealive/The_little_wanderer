@@ -8,7 +8,7 @@ const x=2148,y=3539,rx=300,ry=243,MAX=180;
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),bossPos={x,y};
 const arena=(px,py,pad=0)=>((px-x)/(rx+pad))**2+((py-y)/(ry+pad))**2<1;
 for(const list of [objects,woodlandDetails])for(let i=list.length-1;i>=0;i--)if(arena(list[i].x,list[i].y,36))list.splice(i,1);
-const data=state.gloamBoss=Object.assign({hp:MAX,defeated:false,discovered:false},state.gloamBoss||{});
+const data=state.gloamBoss=Object.assign({hp:MAX,defeated:false,discovered:false},state.gloamBoss||{});if(!state.gloamDormancy456){state.gloamDormancy456=true;Object.assign(data,{hp:MAX,defeated:false,discovered:false,emerged:false});P.save();}
 data.hp=Math.min(MAX,Math.max(0,Number(data.hp)||0));
 if(data.defeated)data.hp=0;else if(data.hp===0)data.hp=MAX;
 state.arrows=Math.max(0,Math.floor(Number(state.arrows)||0));
@@ -92,7 +92,7 @@ function gloamAwaken(reason,t){
  gloamAttention.reason=reason;
 }
 function gloamPerceive(t,r,collapsed){
- if(!data.emerged){if(r>45||collapsed)return;data.emerged=true;P.save();}
+ if(!data.emerged){gloamAttention.aware=false;return;}
  if(data.defeated||collapsed){
   gloamAttention.aware=false;gloamAttention.facing=0;gloamAttention.reason='idle';return;
  }
@@ -179,6 +179,7 @@ function fire(){
  state.arrows--;P.startHaigenAction('swing',220);P.soundEffect('swing');P.save();
 }
 function useTool(){
+ if(!data.defeated&&!data.emerged&&dist(state,bossPos)<95){data.emerged=true;gloamAwaken('disturbed',P.snapshot().time);P.save();return true;}
  if(state.equipped==='bow'||state.equipped==='crossbow'){fire();return true}
  const t=P.snapshot().time;
  if(!data.defeated&&dist(state,bossPos)<138&&['axe','pickaxe'].includes(state.equipped)&&t-combat.lastMelee>580){
