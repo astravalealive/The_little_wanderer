@@ -12335,10 +12335,13 @@ function wandererTrade(field,qty,price,buy){
 }
 
 function wandererBuySeed(crop){if(!gardenCrops.includes(crop)||!wanderer.ready||homeInside||dist(wanderer,state)>=100||!(atelier.purse>=2))return false;atelier.purse-=2;state.gardenSeeds[crop]++;livingSocial('The Wanderer','seed','Bought '+crop+' seed for 2 gold.');return true;}
+function workshopPlan(){return state.workshopPlan??={x:864,y:2183,blueprint:false,hammer:false,built:false};}
+function buyWorkshopPlan(){const p=workshopPlan();if(p.blueprint||!wanderer.ready||homeInside||dist(wanderer,state)>=100||atelier.purse<15)return false;atelier.purse-=15;p.blueprint=true;p.hammer=true;livingSocial('The Wanderer','trade','Bought my workshop blueprint and received a carpenter’s hammer as a gift.');mindWrite('I want to build my own workshop beside the pond.','memory');save();return true;}
 function wandererShop(message=''){
  const goods=[['food',1,3],['wood',5,4],['stone',3,4],['berries',5,3]];
  const buttons=(rows,buy)=>rows.map(([f,q,p],i)=>'<button class="btn" data-wanderer="'+(buy?'b':'s')+i+'" '+((buy?(Number(atelier.purse)||0)<p:(Number(state[f])||0)<q)?'disabled':'')+'>'+ (buy?'Buy ':'Sell ')+q+' '+f+' · '+p+' gold</button>').join(' ');
- open('<h2>The Wanderer</h2><p>Coin purse: '+atelier.purse+' gold</p><h3>Buy supplies</h3>'+buttons(goods,true)+'<h3>Seeds · 2 gold each</h3>'+gardenCrops.map(c=>'<button class="btn" data-wseed="'+c+'" '+(atelier.purse<2?'disabled':'')+'>Buy '+c+' seed</button>').join(' ')+'<h3>Sell produce</h3>'+buttons(wandererGoods,false)+'<p>'+message+'</p>');
+ open('<h2>The Wanderer</h2><p>Coin purse: '+atelier.purse+' gold</p><h3>Blueprints</h3>'+ (workshopPlan().blueprint?'Workshop plan acquired':'<button class="btn" data-workshop-plan '+(atelier.purse<15?'disabled':'')+'>Workshop blueprint · 15 gold · free hammer</button>')+'<h3>Buy supplies</h3>'+buttons(goods,true)+'<h3>Seeds · 2 gold each</h3>'+gardenCrops.map(c=>'<button class="btn" data-wseed="'+c+'" '+(atelier.purse<2?'disabled':'')+'>Buy '+c+' seed</button>').join(' ')+'<h3>Sell produce</h3>'+buttons(wandererGoods,false)+'<p>'+message+'</p>');
+ const planButton=$('modalBody').querySelector('[data-workshop-plan]');if(planButton)planButton.onclick=()=>{if(buyWorkshopPlan())wandererShop('Every great builder starts somewhere, lad. Take this hammer too!');};
  $('modalBody').querySelectorAll('[data-wseed]').forEach(b=>b.onclick=()=>{if(wandererBuySeed(b.dataset.wseed))wandererShop('Seed purchased.')});
  $('modalBody').querySelectorAll('[data-wanderer]').forEach(b=>b.onclick=()=>{
   if(!wanderer.ready||dist(wanderer,state)>=100||homeInside)return;
@@ -12370,7 +12373,8 @@ function updateWanderer(dt){
    wanderer.tradeWait=30000;
    const surplus=wandererGoods.find(([f,q,p,reserve])=>(Number(state[f])||0)>=q+reserve);
    const seed=state.gardenTier&&gardenCrops.find(c=>!state.gardenSeeds[c]&&gardenEmptySlot(c)!==undefined);
-   if(seed&&wandererBuySeed(seed))notify('Haigen bought '+seed+' seed.');
+   if(buyWorkshopPlan())notify('Haigen bought his workshop blueprint and received a hammer.');
+   else if(seed&&wandererBuySeed(seed))notify('Haigen bought '+seed+' seed.');
    else if(surplus&&wandererTrade(surplus[0],surplus[1],surplus[2],false))notify('Haigen sold '+surplus[0]+' to the Wanderer.');
    else if(state.hunger<55&&(state.food||0)<1&&wandererTrade('food',1,3,true))notify('Haigen bought a meal from the Wanderer.');
   }
