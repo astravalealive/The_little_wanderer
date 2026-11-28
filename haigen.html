@@ -11437,6 +11437,7 @@ function recoverAutonomousHaigen(dt,oldX,oldY){
  autoDestination=null;autoPause=1800;
 }
 function update(dt){
+ if(workshopPreview&&!workshopPreviewClosed&&workshopArt.complete&&workshopArt.naturalWidth){workshopInside=true;updateWorkshop(dt);return;}
  for(const f of state.structures)if(f.kind==='campfire')tickFire(f,dt);
  tickFire(shipHearth(landingSite()),dt);
  fishRoastTick(dt);if(frostholdRoom){updateFrostholdRoom(dt);return}frostholdEntryCooldown=Math.max(0,frostholdEntryCooldown-dt);if(!frostholdEntryCooldown&&!state.autonomy&&frostholdArtReady()){const p=frostholdPixel(state.x,state.y);if(frostholdArtDoors.some(d=>Math.hypot(state.x-d.x,state.y-d.y)<24)&&frostholdInteract())return;}updateRooster(dt);if(state.mothlightMs>0)state.mothlightMs=Math.max(0,state.mothlightMs-dt);paintingNow=false;updateCaveResidents(dt);updateElves(dt);if(trollDoorCooldown>0)trollDoorCooldown=Math.max(0,trollDoorCooldown-dt);if(mountainInside){updateMountain(dt);return}if(trollDoorCooldown===0&&!state.autonomy&&!homeInside&&!visitorRoom&&Math.hypot(state.x-trollStumpHome.x,state.y-trollStumpHome.y+12)<75){enterMountain();if(mountainInside)return}if(trollStumpInside){updateNico(dt);state.daytime+=dt*.00015;const pad=controllerMove();checkShoulders();checkActions();if(!trollStumpInside)return;if(supperElapsed){tickSupper(dt);return}let dx=joy.x+pad.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0),dy=joy.y+pad.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);const mag=Math.hypot(dx,dy);trollRoomPlayer.moving=mag>.08;if(mag>.08){dx/=Math.max(1,mag);dy/=Math.max(1,mag);const nx=trollRoomPlayer.x+dx*dt*.00019,ny=trollRoomPlayer.y+dy*dt*.00019;if(trollRoomWalkable(nx,trollRoomPlayer.y))trollRoomPlayer.x=nx;if(trollRoomWalkable(trollRoomPlayer.x,ny))trollRoomPlayer.y=ny;trollRoomPlayer.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');trollRoomPlayer.steps+=dt;if(inTreasureCave){
@@ -12335,6 +12336,17 @@ function wandererTrade(field,qty,price,buy){
 }
 
 function wandererBuySeed(crop){if(!gardenCrops.includes(crop)||!wanderer.ready||homeInside||dist(wanderer,state)>=100||!(atelier.purse>=2))return false;atelier.purse-=2;state.gardenSeeds[crop]++;livingSocial('The Wanderer','seed','Bought '+crop+' seed for 2 gold.');return true;}
+
+// Workshop preview uses local coordinates only; no changes to earned state.
+const workshopArt=new Image();workshopArt.src='./assets/workshop_interior.png';
+const workshopPreview=new URLSearchParams(location.search).get('workshopPreview')==='1';
+let workshopInside=false,workshopPreviewClosed=false;
+const workshopPlayer={x:760,y:840,dir:'up',moving:false,steps:0};
+const workshopSolids=[[65,180,110,475],[205,330,295,125],[285,405,70,78],[510,350,110,105],[420,480,360,175],[1010,370,220,95],[1060,500,120,135],[1210,440,245,200],[1200,620,205,135],[970,720,440,150],[70,665,460,205]];
+function workshopWalkable(x,y){if(x>=680&&x<=850&&y>=865&&y<=1000)return true;if(x<105||x>1430||y<400||y>855)return false;return !workshopSolids.some(([a,b,w,h])=>x>a-12&&x<a+w+12&&y>b-12&&y<b+h+12);}
+function updateWorkshop(dt){const p=controllerMove();let dx=joy.x+p.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0),dy=joy.y+p.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);const m=Math.hypot(dx,dy);workshopPlayer.moving=m>.08;if(m>.08){dx/=Math.max(1,m);dy/=Math.max(1,m);const x=workshopPlayer.x+dx*Math.min(dt,50)*.20,y=workshopPlayer.y+dy*Math.min(dt,50)*.20;if(workshopWalkable(x,workshopPlayer.y))workshopPlayer.x=x;if(workshopWalkable(workshopPlayer.x,y))workshopPlayer.y=y;workshopPlayer.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');workshopPlayer.steps+=dt;if(workshopPlayer.y>980&&dy>0){workshopInside=false;workshopPreviewClosed=true;}}}
+function drawWorkshop(){const w=ctx.canvas.width,h=ctx.canvas.height,sc=Math.min(w/1536,h/1024);ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#100e12';ctx.fillRect(0,0,w,h);ctx.translate((w-1536*sc)/2,(h-1024*sc)/2);ctx.scale(sc,sc);ctx.drawImage(workshopArt,0,0,1536,1024);ctx.save();ctx.translate(workshopPlayer.x,workshopPlayer.y);ctx.scale(.7,.7);workshopPlayer.anim=workshopPlayer.steps;if(!drawApprovedHaigen(0,0,workshopPlayer,false))character(0,0,'boy',workshopPlayer,false);ctx.restore();ctx.restore();}
+
 function workshopPlan(){return state.workshopPlan??={x:864,y:2183,blueprint:false,hammer:false,built:false};}
 function buyWorkshopPlan(){const p=workshopPlan();if(p.blueprint||!wanderer.ready||homeInside||dist(wanderer,state)>=100||atelier.purse<15)return false;atelier.purse-=15;p.blueprint=true;p.hammer=true;livingSocial('The Wanderer','trade','Bought my workshop blueprint and received a carpenter’s hammer as a gift.');mindWrite('I want to build my own workshop beside the pond.','memory');save();return true;}
 function wandererShop(message=''){
@@ -14677,7 +14689,7 @@ function frame(now){
  if(state.resting&&!homeInside&&campDanger(state.x,state.y)){state.resting=false;travelCamp=null;if(state.autonomy){autoPause=0;autoPlan('danger woke me: escape','escape')}notify('⚠️ Danger nearby! Haigen wakes up.');}
  try{
   menuController();
-  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;update(dt);tickInca(dt);if(measure)diag.updateMs+=performance.now()-t}
+  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;update(dt);if(!workshopInside)tickInca(dt);if(measure)diag.updateMs+=performance.now()-t}
   if(!Number.isFinite(cam.x)||!Number.isFinite(cam.y)){cam.x=Number(state.x)||1250;cam.y=Number(state.y)||1310;}
   let t=measure?performance.now():0;draw();updateIncaHud();
   if(visitorRoom==='ship')drawShipRoom();
@@ -14685,7 +14697,7 @@ function frame(now){
  else if(visitorRoom==='home')drawHomeInteriorScene(true);
   else if(visitorRoom==='stump'||visitorRoom==='vault')drawTrollStumpInterior(true);
   else if(!state.autonomy&&!cameraDetached&&!autonomousHomeVisit){drawHomeInteriorScene();drawTrollStumpInterior()}
-  if(mountainInside)drawMountain();drawCollisionAudit();if(measure)diag.renderMs+=performance.now()-t;
+  if(mountainInside)drawMountain();if(workshopInside)drawWorkshop();else drawCollisionAudit();if(measure)diag.renderMs+=performance.now()-t;
   window.__haigenWorldReady=true;
   const error=$('worldError');if(error&&error.style.display!=='none'){error.style.display='none';lastWorldError='';}
  }catch(error){reportWorldError(error);}
