@@ -1,0 +1,9 @@
+/* Ironside animation component. Dependencies supplied by engine. */
+window.HaigenIronsideAnimation=function(ironsideFrames,ironsideActor,ctx,cleanCharacterMatte){
+function loadIronside(path,rows,cols,receive,bounds){const img=new Image();img.onload=()=>{for(let row=0;row<rows;row++)for(let col=0;col<cols;col++){const l=Math.round((bounds?bounds[col]:col/cols)*img.naturalWidth),r=Math.round((bounds?bounds[col+1]:(col+1)/cols)*img.naturalWidth),t=Math.round(row*img.naturalHeight/rows),b=Math.round((row+1)*img.naturalHeight/rows);const c=document.createElement('canvas');c.width=r-l;c.height=b-t;const g=c.getContext('2d');g.drawImage(img,l,t,c.width,c.height,0,0,c.width,c.height);const p=g.getImageData(0,0,c.width,c.height);cleanCharacterMatte(p,c.width,c.height);let x0=c.width,y0=c.height,x1=-1,y1=-1;for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++)if(p.data[(y*c.width+x)*4+3]>100){x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);}g.putImageData(p,0,0);if(x1>=x0)receive(row,col,{c,x:x0,y:y0,w:x1-x0+1,h:y1-y0+1});}};img.src=path;}
+loadIronside('./father_walk_right.png',1,6,(r,i,f)=>{(ironsideFrames.walk.right??=[])[i]=f;});
+loadIronside('./father_walk_up_down.png',2,6,(r,i,f)=>{const dir=r?'up':'down';(ironsideFrames.walk[dir]??=[])[i]=f;},[0,.195,.35,.5,.65,.8,1]);
+loadIronside('./father_black_cape.png',1,4,(r,i,f)=>{ironsideFrames.idle[['down','right','left','up'][i]]=f;},[0,.285,.5,.72,1]);
+function drawIronside(){const a=ironsideActor,dir=a.dir==='left'?'right':a.dir,frames=ironsideFrames.walk[dir],f=(a.moving&&frames?.length?frames[Math.floor(a.anim/155)%frames.length]:null)||ironsideFrames.idle[a.dir]||ironsideFrames.idle[dir];if(!f)return;const h=190,w=h*f.w/f.h;ctx.save();ctx.translate(a.x,a.y);if(a.dir==='left'&&f!==ironsideFrames.idle.left)ctx.scale(-1,1);ctx.imageSmoothingEnabled=false;ctx.drawImage(f.c,f.x,f.y,f.w,f.h,-w/2,-h,w,h);ctx.restore();}
+return drawIronside;
+};
