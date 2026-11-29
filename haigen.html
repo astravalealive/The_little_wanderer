@@ -14720,7 +14720,7 @@ function incaLoad(path,walking){
 }
 incaLoad('inca_standing.png',false);incaLoad('inca_walking.png?v=448',true);
 function incaLand(x,y){
- return x>=WORLD_MIN+50&&x<=WORLD-50&&y>=WORLD_MIN+50&&y<=WORLD-50&&islandDepth(x,y)>30&&walkingLakeLevel(x,y)>=1&&!blockedBySolid(x,y)&&!homeExteriorBlocked(x,y);
+ return x>=WORLD_MIN+50&&x<=WORLD-50&&y>=WORLD_MIN+50&&y<=WORLD-50&&autoStand(x,y);
 }
 function moveIncaOutside(dx,dy,dt){
  const a=incaActor,startX=a.x,startY=a.y,n=Math.max(1,Math.ceil(Math.hypot(dx,dy)/3));
@@ -14884,11 +14884,11 @@ function beginIncaVisit(){
  const door=incaDoorAt(incaActor);if(!door)return false;
  if(door.kind==='ship'&&landingSite().restored){artGallery();incaActor.doorWait=performance.now()+1200;return true;}
  incaActor.room=null;incaActor.moving=false;incaActor.target=null;incaActor.route=null;
- incaVisit={kind:door.kind,x:.5,y:.83,dir:'up',moving:false,anim:0};
+ incaVisit={kind:door.kind,x:.5,y:.83,dir:'up',moving:false,anim:0,entryX:incaActor.x,entryY:incaActor.y};
  if(door.kind==='workshop'){workshopInside=true;Object.assign(workshopPlayer,{x:760,y:840,dir:'up',moving:false,steps:0});}
  else if(door.kind==='mountain'){mountainInside=true;Object.assign(mountainPlayer,{x:780,y:960,dir:'up',moving:false,steps:0});}
  else if(door.kind==='frosthold'){frostholdRoom={id:door.fort.id,x:240,y:340};}
- else{visitorRoom=door.kind;visitorBuilding=door.town||null;visitorDoor=null;visitorInnerDoor=null;}
+ else{visitorRoom=door.kind;visitorBuilding=door.town||null;visitorDoor=null;visitorInnerDoor=null;if(!incaRoomClear(door.kind,incaVisit.x,incaVisit.y)){for(const y of [.87,.80,.76,.72,.68,.64,.60]){if(incaRoomClear(door.kind,.5,y)){incaVisit.y=y;break;}}}}
  return true;
 }
 function finishIncaVisit(){
@@ -14897,7 +14897,7 @@ function finishIncaVisit(){
  else if(incaVisit.kind==='mountain')mountainInside=false;
  else if(incaVisit.kind==='frosthold')frostholdRoom=null;
  else{visitorRoom=null;visitorDoor=null;visitorInnerDoor=null;}
- incaVisit=null;incaActor.doorWait=performance.now()+650;incaActor.moving=false;
+ const entry=incaVisit;incaVisit=null;incaActor.doorWait=performance.now()+1200;incaActor.moving=false;incaActor.route=null;incaActor.target=null;for(const d of [36,60,90,0]){if(incaLand(entry.entryX,entry.entryY+d)){incaActor.x=entry.entryX;incaActor.y=entry.entryY+d;break;}}incaMind().position={x:incaActor.x,y:incaActor.y,room:null};
 }
 function incaRoomClear(room,x,y){
  if(room==='stump'||room==='vault')return trollRoomWalkable(x,y,room==='vault');
@@ -14925,8 +14925,7 @@ function incaRoomClear(room,x,y){
 function tickIncaVisit(dx,dy,dt){
  const p=incaVisit;if(!visitorRoom||!p)return;
  const scale=Math.min(50,dt)*.00027/Math.max(1,Math.hypot(dx,dy)),x=p.x,y=p.y;
- if(incaRoomClear(visitorRoom,x+dx*scale,y))p.x+=dx*scale;
- if(incaRoomClear(visitorRoom,p.x,y+dy*scale))p.y+=dy*scale;
+ const steps=Math.max(1,Math.ceil(Math.hypot(dx,dy)*scale/.003));for(let i=0;i<steps;i++){if(incaRoomClear(visitorRoom,p.x+dx*scale/steps,p.y))p.x+=dx*scale/steps;if(incaRoomClear(visitorRoom,p.x,p.y+dy*scale/steps))p.y+=dy*scale/steps;}
  p.moving=x!==p.x||y!==p.y;
  if(p.moving){p.anim+=dt;p.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');}
  if(visitorRoom==='stump'&&dy<0&&p.y<.24){visitorRoom='vault';p.x=.5;p.y=.83;}
@@ -14944,6 +14943,7 @@ function tickInca(dt){
  if(incaVisit){if(visitorRoom)tickIncaVisit(dx,dy,dt);return;}
  if(mag>.08){
   a.room=null;const scale=Math.min(50,dt)*.19/Math.max(1,mag);
+  if(dy<-.1&&beginIncaVisit())return;
   moveIncaOutside(dx*scale,dy*scale,dt);
   if(dy<-.1&&beginIncaVisit())return;
  }
