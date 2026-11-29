@@ -1,0 +1,35 @@
+/* Inca survival priorities and daily needs decisions. */
+window.HaigenIncaSurvival=function(dt,a,m,n,{siblingTalk,sharedEncounter,campDanger,campsiteFire,dist,incaLand,incaWalkTo,incaRemember,save,berryReady,state,objects,gatheringPose,gardenPlot,farmWork,siblingLeisureTick,incaChooseActivity,nightStrength}){
+if(a.room||!a.ready||nightStrength()>.60){a.activity=null;return false;}
+ if(siblingTalk&&sharedEncounter(dt,a,m))return true;
+ if(a.foodPause>0){a.foodPause-=dt;a.moving=false;return true;}
+ if(a.napping||n.energy<32){if(campDanger(a.x,a.y)){a.napping=false;a.napGoal=null;}else{a.activity=null;if(!a.napping){const f=campsiteFire();if(!a.napGoal&&f?.lit&&dist(a,f)<650&&n.energy>12){for(const ang of [Math.PI/2,Math.PI,0,Math.PI*1.5]){const p={x:f.x+Math.cos(ang)*105,y:f.y+Math.sin(ang)*105};if(incaLand(p.x,p.y)&&!campDanger(p.x,p.y)){a.napGoal=p;break;}}}if(a.napGoal&&n.energy>12&&(a.napTravel=(a.napTravel||0)+dt)<18000&&!incaWalkTo(a.napGoal,dt,18))return true;a.napping=true;a.napGoal=null;a.napTravel=0;}a.moving=false;n.energy=Math.min(100,n.energy+dt*.002);m.thought='A little nap will do me good.';if(n.energy>=75){a.napping=false;m.thought='I feel refreshed.';}return true;}}
+ if(n.hunger<85&&m.inventory.berries>0){m.inventory.berries--;n.hunger=Math.min(100,n.hunger+15);incaRemember(m,'Sweet berries! Just what I needed.','food');a.foodPause=1200;a.moving=false;save();return true;}
+ if(n.hunger<80||m.inventory.berries<2){
+  if(!a.berryGoal||!berryReady(a.berryGoal)||state.removed.includes(a.berryGoal.id)){
+   a.berryGoal=null;
+   const now=performance.now();
+   if(now>=(a.nextBerrySearch||0)){
+    a.nextBerrySearch=now+750;
+    let nearest=700;
+    for(const o of objects){
+     if(o.type!=='bush')continue;
+     const distance=dist(a,o);
+     if(distance>=nearest||!berryReady(o)||state.removed.includes(o.id)||m.harvested[o.id]>state.daytime)continue;
+     nearest=distance;a.berryGoal=o;
+    }
+   }
+  }
+  if(a.berryGoal){
+   const o=a.berryGoal;
+   if(incaWalkTo(o,dt,65)){gatheringPose(true);m.inventory.berries+=2;m.harvested[o.id]=state.daytime+30;incaRemember(m,'Found a lovely patch of berries.','foraging');a.berryGoal=null;a.berryTime=0;a.foodPause=1600;save();}
+   else {a.berryTime=(a.berryTime||0)+dt;if(a.berryTime>18000){m.harvested[o.id]=state.daytime+10;a.berryGoal=null;a.berryTime=0;}}
+   return true;
+  }
+ }
+ if(n.energy>35&&n.hunger>45&&dist(a,gardenPlot)<1200&&farmWork(a,dt,true))return true;
+ if(siblingLeisureTick(dt,true))return true;
+ if(sharedEncounter(dt,a,m))return true;
+ return incaChooseActivity(dt,a,m);
+
+};
