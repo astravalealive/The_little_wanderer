@@ -11378,15 +11378,24 @@ function drawEmberGround(){
  ctx.restore();
 }
 const dwarfImages={};
-for(const kind of ['stand','walk'])for(const dir of ['front','back','left','right']){const img=new Image();img.src='./dwarf_'+kind+'_'+dir+'.png';dwarfImages[kind+dir]=img;}
+for(const kind of ['stand','walk'])for(const dir of ['front','back','left','right']){const img=new Image();img.src=kind==='walk'&&dir==='right'?'./dwarf_01_walk_right.png':'./dwarf_'+kind+'_'+dir+'.png';dwarfImages[kind+dir]=img;}
 const emberDwarves=[{name:'Brokkr',x:6680,y:2600,phase:0},{name:'Sindri',x:6920,y:2700,phase:2.1,variant:2},{name:'Dave Ironroot',x:6760,y:2780,phase:3.4,variant:3},{name:'Dwarf woman',x:6860,y:2830,phase:4.8,variant:4}];
 const dwarfSecondArt=new Image();dwarfSecondArt.src='./dwarf_02_sprite_sheet.png';
 const dwarfExtraArt={3:new Image(),4:new Image()};dwarfExtraArt[3].src='./dwarf_03_sprite_sheet.png';dwarfExtraArt[4].src='./dwarf_04_sprite_sheet.png';
+const dwarfVerticalWalks={};
+for(const variant of [2,3,4]){
+ for(const dir of ['front','back']){
+  const image=new Image();
+  image.src='./dwarf_0'+variant+'_walk_'+dir+'.png';
+  dwarfVerticalWalks[variant+dir]=image;
+ }
+}
 const dwarfFrames=new Map();
 function drawEmberDwarf(d){
- if(d.variant>=2){const im=d.variant===2?dwarfSecondArt:dwarfExtraArt[d.variant];if(!im.naturalWidth)return;const side=d.dir==='left'||d.dir==='right',walk=side&&d.moving;const row=walk?(d.dir==='right'?1:2):0,n=walk?6:4,idx=walk?Math.floor(d.clock/150)%6:({front:0,right:1,back:2,left:3})[d.dir]??0;const bounds=[[0,.38],[.39,.67],[.68,.96]][row],sw=im.naturalWidth/n,sh=im.naturalHeight*(bounds[1]-bounds[0]),h=105,w=h*sw/sh;ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(im,idx*sw,im.naturalHeight*bounds[0],sw,sh,d.x-w/2,d.y-h+5,w,h);ctx.restore();return;}
- const key=(d.moving?'walk':'stand')+d.dir,img=dwarfImages[key];if(!img?.naturalWidth)return;
- const frame=d.moving?Math.floor(d.clock/150)%6:0,k=key+frame;
+ const verticalWalk=d.moving&&dwarfVerticalWalks[d.variant+d.dir];
+ if(d.variant>=2&&!verticalWalk?.naturalWidth){const im=d.variant===2?dwarfSecondArt:dwarfExtraArt[d.variant];if(!im.naturalWidth)return;const side=d.dir==='left'||d.dir==='right',walk=side&&d.moving;const row=walk?(d.dir==='right'?1:2):0,n=walk?6:4,idx=walk?Math.floor(d.clock/150)%6:({front:0,right:1,back:2,left:3})[d.dir]??0;const bounds=[[0,.38],[.39,.67],[.68,.96]][row],sw=im.naturalWidth/n,sh=im.naturalHeight*(bounds[1]-bounds[0]),h=105,w=h*sw/sh;ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(im,idx*sw,im.naturalHeight*bounds[0],sw,sh,d.x-w/2,d.y-h+5,w,h);ctx.restore();return;}
+ const key=(d.moving?'walk':'stand')+d.dir,img=verticalWalk||dwarfImages[key];if(!img?.naturalWidth)return;
+ const frame=d.moving?Math.floor(d.clock/150)%6:0,k=(d.variant||1)+key+frame;
  if(!dwarfFrames.has(k)){const n=d.moving?6:1,sw=img.naturalWidth/n,c=document.createElement('canvas');c.width=Math.round(sw);c.height=img.naturalHeight;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(img,frame*sw,0,sw,img.naturalHeight,0,0,c.width,c.height);const p=g.getImageData(0,0,c.width,c.height).data;let l=c.width,t=c.height,b=-1,rr=-1;for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++)if(p[(y*c.width+x)*4+3]>128){l=Math.min(l,x);rr=Math.max(rr,x);t=Math.min(t,y);b=Math.max(b,y);}if(b<0)return;dwarfFrames.set(k,{c,l,t,w:rr-l+1,h:b-t+1});}
  const f=dwarfFrames.get(k),h=105,w=h*f.w/f.h;ctx.save();ctx.imageSmoothingEnabled=false;nordicContactShadow(d.x,d.y+5,24,7);ctx.drawImage(f.c,f.l,f.t,f.w,f.h,d.x-w/2,d.y-h+5,w,h);ctx.restore();
 }
@@ -15064,7 +15073,7 @@ window.__haigenArtAudit=()=>({
 });
 window.__haigenAssetReport=()=>{const x=window.__haigenArtAudit();x.missing=Object.entries(x.approved).filter(([,ok])=>!ok).map(([name])=>name);return x};
  // M1 foundations: every on-screen version/identity surface reads GAME_BUILD.
- const GAME_BUILD=483;
+ const GAME_BUILD=484;
  const buildLabel='V'+GAME_BUILD;
  const buildBadge=document.getElementById('devVersion');
  buildBadge.textContent=buildLabel;
