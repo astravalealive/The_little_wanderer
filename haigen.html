@@ -6693,7 +6693,29 @@ function drawLayeredCampfire(s){
  else if(fireLoaded(s))ctx.drawImage(wood,x-25,y-61,50,36);
  ctx.restore();return true;
 }
-function structure(s){if(s.kind==='campfire'&&drawLayeredCampfire(s))return;if(s.kind==='trailLantern'||s.kind==='waymarker'){
+const nordicPosts=new Image(),nordicFlames=new Image();
+const nordicPostFrames=[],nordicFlameFrames=[];
+function sliceNordicTorch(img,count,out){
+ const w=img.naturalWidth,h=img.naturalHeight,c=document.createElement('canvas');c.width=w;c.height=h;
+ const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(img,0,0);
+ const d=g.getImageData(0,0,w,h).data;
+ for(let k=0;k<count;k++){const x0=Math.round(k*w/count),x1=Math.round((k+1)*w/count);let l=x1,r=x0,t=h,b=0;
+ for(let y=0;y<h;y++)for(let x=x0;x<x1;x++)if(d[(y*w+x)*4+3]>48){l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);}
+ if(r<=l||b<=t)return;out.push({x:l,y:t,w:r-l+1,h:b-t+1});}
+}
+nordicPosts.onload=()=>sliceNordicTorch(nordicPosts,4,nordicPostFrames);
+nordicFlames.onload=()=>sliceNordicTorch(nordicFlames,6,nordicFlameFrames);
+nordicPosts.src='./nordic_torch_posts.png';nordicFlames.src='./nordic_torch_flames.png';
+function drawNordicTorch(s){
+ if(nordicPostFrames.length!==4||nordicFlameFrames.length!==6)return false;
+ const seed=Math.abs(Math.round(s.x*17+s.y*31)),p=nordicPostFrames[seed%4],h=132,w=h*p.w/p.h;
+ ctx.save();ctx.imageSmoothingEnabled=false;
+ ctx.drawImage(nordicPosts,p.x,p.y,p.w,p.h,s.x-w/2,s.y-h,w,h);
+ if(s.lit!==false){const f=nordicFlameFrames[(Math.floor(time/125)+seed)%6],scale=34/Math.max(...nordicFlameFrames.map(q=>q.w)),fw=f.w*scale,fh=f.h*scale;
+ ctx.drawImage(nordicFlames,f.x,f.y,f.w,f.h,s.x-fw/2,s.y-116-fh,fw,fh);}
+ ctx.restore();return true;
+}
+function structure(s){if(s.kind==='trailLantern'&&drawNordicTorch(s))return;if(s.kind==='campfire'&&drawLayeredCampfire(s))return;if(s.kind==='trailLantern'||s.kind==='waymarker'){
   if(s.kind==='trailLantern'){ctx.save();ctx.translate(s.x,s.y);ellipse(0,1,12,5,'#29271e66');ctx.strokeStyle='#30251b';ctx.lineWidth=9;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(-3,-99);ctx.stroke();ctx.strokeStyle='#89633d';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(-2,-2);ctx.lineTo(-5,-97);ctx.stroke();ctx.fillStyle='#40342a';ctx.fillRect(-11,-112,17,23);for(let j=0;j<3;j++){ctx.fillStyle='#9b8871';ctx.fillRect(-11,-108+j*6,17,2);}if(s.lit!==false){const flicker=Math.sin(time*.012+s.x)*4;ctx.fillStyle='#e56d25';ctx.beginPath();ctx.moveTo(-11,-109);ctx.quadraticCurveTo(-17,-125,-3+flicker,-145);ctx.quadraticCurveTo(14,-125,7,-109);ctx.fill();ctx.fillStyle='#ffce65';ctx.beginPath();ctx.moveTo(-6,-109);ctx.quadraticCurveTo(-9,-120,1,-132);ctx.quadraticCurveTo(9,-119,3,-109);ctx.fill();}ctx.restore();}else if(rbEnabled){worldSprite('sign',s.x,s.y,68,83)}
   else{ctx.fillStyle='#69513b';ctx.fillRect(s.x-4,s.y-55,8,55);ctx.fillStyle=s.kind==='trailLantern'?'#f1be68':'#be9965';ctx.fillRect(s.x-19,s.y-67,38,22)}
   if(s.kind==='trailLantern'&&s.lit!==false){ctx.save();ctx.globalAlpha=.15;ellipse(s.x,s.y-112,25,30,'#ffd681');ctx.restore()}
@@ -15182,7 +15204,7 @@ function drawMoonlight(){
  const g=moonMask.getContext('2d');g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,mw,mh);
  g.globalCompositeOperation='source-over';const twilight=Math.sin(Math.PI*n);const red=Math.round(12+22*twilight),green=Math.round(23+5*twilight),blue=Math.round(55-10*twilight);g.fillStyle='rgba('+red+','+green+','+blue+','+(n*.60)+')';g.fillRect(0,0,mw,mh);
  const lights=[];
- for(const f of state.structures){if(f.kind==='campfire'&&f.lit)lights.push([f.x,f.y-18,245+8*Math.sin(time*.007),'255,168,65']);if(f.kind==='trailLantern'&&f.lit!==false)lights.push([f.x,f.y-105,210,'255,197,105']);}
+ for(const f of state.structures){if(f.kind==='campfire'&&f.lit)lights.push([f.x,f.y-18,245+8*Math.sin(time*.007),'255,168,65']);if(f.kind==='trailLantern'&&f.lit!==false)lights.push([f.x,f.y-128,210,'255,197,105']);}
  if(state.equipped==='torch'&&controlledSibling!=='inca')lights.push([state.x,state.y-45,185,'255,174,76']);lights.push([ruins.x,ruins.y-65,155,'95,190,255']);const hearth=shipHearth(landingSite());if(hearth?.lit)lights.push([hearth.x,hearth.y-18,175,'255,168,65']);
  g.globalCompositeOperation='destination-out';
  for(const [x,y,r,color='255,168,65'] of lights){const px=((x-cam.x)*z+W/2)*sx/3,py=((y-cam.y)*z+H/2)*sy/3,rr=r*z*sx/3;if(px+rr<0||py+rr<0||px-rr>mw||py-rr>mh)continue;const a=g.createRadialGradient(px,py,0,px,py,rr);a.addColorStop(0,'rgba(0,0,0,.98)');a.addColorStop(.35,'rgba(0,0,0,.82)');a.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=a;g.fillRect(px-rr,py-rr,rr*2,rr*2);}
