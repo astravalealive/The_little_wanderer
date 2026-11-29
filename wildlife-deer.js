@@ -1,0 +1,129 @@
+/* Woodland deer behaviour; live dependencies supplied each update. */
+window.HaigenUpdateWoodlandDeer=function(frameDt,{woodlandDailyPhase,companions,woodlandDeer,wildlifeBudget,time,blockedBySolid,rbWoodland,deerThreat,dist,clamp,seeded,campDistance,campProtectionRadius,deerEscape,birds,wildlifeCampStep,resolveSolidMovement}){
+const daily=woodlandDailyPhase(),skolli=companions[1];
+ for(const a of woodlandDeer){
+  const dt=wildlifeBudget(a,frameDt,!a.placed||time<a.scaredUntil||time<a.alertUntil);
+  if(!dt)continue;
+  const step=dt/1000;
+  // Resolve a deterministic clear starting point against the game's existing collision map.
+  if(!a.placed){
+   a.placed=true;
+   if(blockedBySolid(a.x,a.y)){
+    for(const radius of [45,90,150,210]){
+     let found=false;
+     for(let j=0;j<12;j++){
+      const angle=j*Math.PI/6+a.phase,x=a.homeX+Math.cos(angle)*radius,y=a.homeY+Math.sin(angle)*radius;
+      if(rbWoodland(x,y)&&!blockedBySolid(x,y)){a.x=a.homeX=a.targetX=x;a.y=a.homeY=a.targetY=y;found=true;break}
+     }
+     if(found)break;
+    }
+   }
+  }
+  const human=deerThreat(a),hd=dist(a,human),sd=skolli?dist(a,skolli):Infinity;
+  const threat=sd<hd?skolli:human,d=Math.min(hd,sd);
+  if(d<180&&time>a.scaredUntil){
+   const angle=Math.atan2(a.y-threat.y,a.x-threat.x);
+   a.targetX=clamp(a.x+Math.cos(angle)*240,100,3400);
+   a.targetY=clamp(a.y+Math.sin(angle)*240,100,3000);
+   a.scaredUntil=time+2600;a.pause=0;
+  }else if(d<230&&time>a.scaredUntil&&time>a.alertUntil){
+   a.alertUntil=time+1000+seeded(a.phase+Math.floor(time/2000))*900;
+   a.pause=Math.max(a.pause,a.alertUntil-time);
+   a.face=threat.x<a.x?-1:1;
+  }
+  // Job 24: nearby deer share warnings, but retain their own retreat vectors and timing.
+  const neighbour=woodlandDeer.find(b=>b!==a&&Math.hypot(a.x-b.x,a.y-b.y)<270);
+  if(neighbour&&time<neighbour.scaredUntil&&time>a.scaredUntil){
+   const awayX=a.x-neighbour.x,awayY=a.y-neighbour.y;
+   const threatX=threat.x,threatY=threat.y;
+   const angle=Math.atan2(a.y-threatY+awayY*.3,a.x-threatX+awayX*.3)+Math.sin(a.phase)*.22;
+   a.targetX=clamp(a.x+Math.cos(angle)*125,a.homeX-220,a.homeX+220);
+   a.targetY=clamp(a.y+Math.sin(angle)*125,a.homeY-220,a.homeY+220);
+   a.scaredUntil=time+1900+seeded(a.phase)*500;a.pause=0;
+  }else if(neighbour&&time<neighbour.alertUntil&&time>a.alertUntil&&time>a.scaredUntil){
+   a.alertUntil=time+650+seeded(a.phase+7)*450;
+   a.pause=Math.max(a.pause,a.alertUntil-time);
+  }
+  // Original spawn/home positions remain fixed. During long, infrequent windows
+  // each pair can walk toward a shared woodland clearing, then head home.
+  const index=woodlandDeer.indexOf(a),mate=woodlandDeer[index%2===0?index+1:index-1];
+  const cycle=(time+Math.floor(index/2)*135000)%540000;
+  const gathering=cycle>=12000&&cycle<315000&&time>a.scaredUntil&&time>a.alertUntil;
+  const meetingX=(a.homeX+mate.homeX)*.5,meetingY=(a.homeY+mate.homeY)*.5;
+  if(gathering&&(!a.groupGathering||Math.hypot(a.targetX-a.x,a.targetY-a.y)<8)){
+   const phase=a.phase+Math.floor(time/11000)*2.4;
+   const radius=28+seeded(92280+phase)*42;
+   const tx=meetingX+Math.cos(phase)*radius,ty=meetingY+Math.sin(phase)*radius;
+   if(rbWoodland(tx,ty)&&!blockedBySolid(tx,ty)){
+    a.targetX=tx;a.targetY=ty;a.pause=Math.min(a.pause,500);
+   }
+  }else if(!gathering&&a.groupGathering&&time>a.scaredUntil&&time>a.alertUntil){
+   a.targetX=a.homeX;a.targetY=a.homeY;a.pause=0;
+  }
+  a.groupGathering=gathering;
+  if(campDistance(a.x,a.y)<campProtectionRadius+70||campDistance(a.targetX,a.targetY)<campProtectionRadius+70){const p=deerEscape(a,campProtectionRadius+70);a.targetX=p.x;a.targetY=p.y;a.pause=0;a.scaredUntil=time+1200;a.alertUntil=0;}
+  // Job 29: briefly stand still after alarm before normal grazing resumes.
+  if(time<a.scaredUntil||time<a.alertUntil)a.settleUntil=Math.max(a.settleUntil||0,Math.max(a.scaredUntil,a.alertUntil)+650+seeded(a.phase+29)*650);
+  if(time>=a.scaredUntil&&time>=a.alertUntil&&time<(a.settleUntil||0)&&d>230){a.walking=false;a.pause=Math.max(a.pause,200);continue}
+  // Job 30: rare distant curiosity uses the existing alert pose without changing deer paths.
+  if(d>270&&time>a.scaredUntil&&time>a.alertUntil&&time>=(a.curiosityNextAt||0)){
+   a.curiosityNextAt=time+18000+seeded(a.phase+30)*17000;
+   const bird=birds.find(b=>b.air>.2&&Math.hypot(a.x-b.x,a.y-b.y)<170);
+   if(bird&&seeded(a.phase+Math.floor(time/17000))>.65){a.alertUntil=time+850;a.face=bird.x<a.x?-1:1;a.pause=Math.max(a.pause,850)}
+  }
+  // Job 31: a calm nearby deer occasionally earns a brief glance, never a path change.
+  if(d>260&&time>a.scaredUntil&&time>a.alertUntil&&time>=(a.socialNextAt||0)){
+   a.socialNextAt=time+22000+seeded(a.phase+31)*16000;
+   const peer=woodlandDeer.find(b=>b!==a&&time>b.scaredUntil&&Math.hypot(a.x-b.x,a.y-b.y)<145);
+   if(peer&&seeded(a.phase+Math.floor(time/22000)+31)>.65){a.face=peer.x<a.x?-1:1;a.alertUntil=time+700;a.pause=Math.max(a.pause,700)}
+  }
+  // Job 32: paired deer sometimes share a quiet grazing pause without changing routes.
+  if(d>260&&mate&&Math.hypot(a.x-mate.x,a.y-mate.y)<105&&time>a.scaredUntil&&time>a.alertUntil&&
+     time>mate.scaredUntil&&time>mate.alertUntil&&a.pause>0&&time>=(a.groupPauseNextAt||0)){
+   a.groupPauseNextAt=time+19000+seeded(a.phase+32)*15000;
+   if(seeded(a.phase+Math.floor(time/19000)+32)>.72)a.pause=Math.max(a.pause,1100+seeded(a.phase+32)*1000);
+  }
+  // Job 33: a passing, walking deer sometimes draws a brief head-up alert.
+  if(d>260&&time>a.scaredUntil&&time>a.alertUntil&&time>=(a.movementNoticeNextAt||0)){
+   a.movementNoticeNextAt=time+16000+seeded(a.phase+33)*14000;
+   const passer=woodlandDeer.find(b=>b!==a&&b.walking&&time>b.scaredUntil&&Math.hypot(a.x-b.x,a.y-b.y)<115);
+   if(passer&&seeded(a.phase+Math.floor(time/16000)+33)>.7){a.face=passer.x<a.x?-1:1;a.alertUntil=time+650;a.pause=Math.max(a.pause,650)}
+  }
+  // Job 25: rare quiet rests use the existing stationary forage pose.
+  const quiet=d>250&&time>a.scaredUntil&&time>a.alertUntil;
+  if(!quiet)a.restUntil=0;
+  else if(a.restUntil&&time>=a.restUntil)a.restUntil=0;
+  else if(!a.restUntil&&a.pause>0&&seeded(a.phase+Math.floor(time/17000))>(daily===1?.78:daily===3?.84:.91))a.restUntil=time+4500+seeded(a.phase+17)*4200;
+  if(quiet&&time<(a.restUntil||0)){a.walking=false;a.pause=Math.max(a.pause,250);continue}
+  if(a.pause>0){a.pause=Math.max(0,a.pause-dt);a.walking=false;continue}
+  const dx=a.targetX-a.x,dy=a.targetY-a.y,distToTarget=Math.hypot(dx,dy);
+  if(distToTarget<5){
+   const phase=a.phase+Math.floor(time/3500)*2.4,range=55+seeded(92230+phase)*85;
+   // If two deer naturally meet, sometimes graze nearby without locking movement.
+   const partner=woodlandDeer.find(b=>b!==a&&Math.hypot(a.x-b.x,a.y-b.y)<185&&time>b.scaredUntil);
+   const pair=partner&&seeded(a.phase+Math.floor(time/11000))>(daily===2?.32:.48);
+   const centreX=pair?(a.x+partner.x)*.5:a.groupGathering?meetingX:a.homeX;
+   const centreY=pair?(a.y+partner.y)*.5:a.groupGathering?meetingY:a.homeY;
+   a.targetX=clamp(centreX+Math.cos(phase)*range,100,3400);
+   a.targetY=clamp(centreY+Math.sin(phase)*range,100,3000);
+   a.pause=1400+seeded(92240+phase)*3100;a.walking=false;continue;
+  }
+  const move=Math.min(distToTarget,(time<a.scaredUntil?52:a.groupGathering?20:15)*step);
+  const nx=a.x+dx/distToTarget*move,ny=a.y+dy/distToTarget*move;
+  if(!wildlifeCampStep(a,nx,ny,campProtectionRadius+70)){const p=deerEscape(a,campProtectionRadius+70);a.targetX=p.x;a.targetY=p.y;a.pause=0;continue;}
+  if(!rbWoodland(nx,ny)||blockedBySolid(nx,ny)){
+   // Use the game's collision slide, but never slide outside the woodland.
+   const slide=resolveSolidMovement(a.x,a.y,nx,ny);
+   if(!wildlifeCampStep(a,slide.x,slide.y,campProtectionRadius+70)||!rbWoodland(slide.x,slide.y)||(slide.x===a.x&&slide.y===a.y)){
+    const turn=a.phase+Math.floor(time/1700)*2.399;
+    a.targetX=clamp(a.x+Math.cos(turn)*75,100,3400);
+    a.targetY=clamp(a.y+Math.sin(turn)*75,100,3000);
+    a.pause=450;a.walking=false;continue;
+   }
+   a.x=slide.x;a.y=slide.y;
+  }else{a.x=nx;a.y=ny}
+  const moved=Math.hypot(a.x-(nx-dx/distToTarget*move),a.y-(ny-dy/distToTarget*move));
+  a.face=dx>=0?1:-1;a.gait+=moved*.18;a.walking=moved>.06;
+ }
+
+};
