@@ -6437,6 +6437,25 @@ function cleanForestMatte(p,w,h){
   }else if(lo>200){d[i+3]=Math.round(src[i+3]*Math.max(0,(238-lo)/38));}
  }
 }
+// Remove remaining light matte only along transparent silhouette boundaries.
+function defringeForestEdges(p,w,h){
+ const d=p.data,src=new Uint8ClampedArray(d);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const i=(y*w+x)*4;if(!src[i+3])continue;
+  const lo=Math.min(src[i],src[i+1],src[i+2]),hi=Math.max(src[i],src[i+1],src[i+2]);
+  if(lo<155||hi-lo>65)continue;
+  let edge=false,best=-1,score=Infinity;
+  for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){
+   const xx=x+dx,yy=y+dy;if(xx<0||yy<0||xx>=w||yy>=h){edge=true;continue;}
+   const j=(yy*w+xx)*4,dist=dx*dx+dy*dy;
+   if(dist<=4&&src[j+3]<48)edge=true;
+   if(src[j+3]>200&&Math.min(src[j],src[j+1],src[j+2])<lo-35&&dist<score){best=j;score=dist;}
+  }
+  if(!edge)continue;
+  if(best>=0){let n=0,v=0;for(let k=0;k<3;k++){const f=255-src[best+k];n+=(255-src[i+k])*f;v+=f*f;}const a=Math.max(0,Math.min(1,n/Math.max(1,v)));for(let k=0;k<3;k++)d[i+k]=src[best+k];d[i+3]=Math.round(src[i+3]*a);}
+  else if(lo>215&&hi-lo<35)d[i+3]=Math.round(src[i+3]*.35);
+ }
+}
 function trimSceneryAlpha(c){
  const g=c.getContext('2d',{willReadFrequently:true}),p=g.getImageData(0,0,c.width,c.height).data;
  let l=c.width,t=c.height,r=-1,b=-1;
@@ -6447,7 +6466,7 @@ function trimSceneryAlpha(c){
 }
 const forestVarietySprites=['tree_rowan.png','tree_oak_01.png','tree_oak_02.png','tree_oak_03.png','tree_birch_01.png','tree_birch_02.png','tree_birch_03.png','pine_variant_01.png','pine_variant_02.png'].map((file)=>{
  const asset={canvas:null};const img=new Image();
- img.onload=()=>{try{const c=document.createElement('canvas');const scale=Math.min(1,384/Math.max(img.naturalWidth,img.naturalHeight));c.width=img.naturalWidth;c.height=img.naturalHeight;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(img,0,0);const p=g.getImageData(0,0,c.width,c.height);cleanForestMatte(p,c.width,c.height);g.putImageData(p,0,0);const out=document.createElement('canvas');out.width=Math.max(1,Math.round(c.width*scale));out.height=Math.max(1,Math.round(c.height*scale));out.getContext('2d').drawImage(c,0,0,out.width,out.height);asset.canvas=trimSceneryAlpha(out);}catch(e){console.warn('Forest sprite',file,e);}};
+ img.onload=()=>{try{const c=document.createElement('canvas');const scale=Math.min(1,384/Math.max(img.naturalWidth,img.naturalHeight));c.width=img.naturalWidth;c.height=img.naturalHeight;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(img,0,0);const p=g.getImageData(0,0,c.width,c.height);cleanForestMatte(p,c.width,c.height);defringeForestEdges(p,c.width,c.height);g.putImageData(p,0,0);const out=document.createElement('canvas');out.width=Math.max(1,Math.round(c.width*scale));out.height=Math.max(1,Math.round(c.height*scale));out.getContext('2d').drawImage(c,0,0,out.width,out.height);asset.canvas=trimSceneryAlpha(out);}catch(e){console.warn('Forest sprite',file,e);}};
  img.src='./'+file+'?v=457';return asset;
 });
 function forestVarietyIndex(o){if(o.type!=='tree'||(!rbWoodland(o.x,o.y)&&!(o.id>=710000&&o.id<711400))||seeded(o.id*73+19)<.35)return -1;const cluster=seeded(Math.floor(o.x/420)*137+Math.floor(o.y/420)*311+7);const v=seeded(o.id*97+31);return cluster<.15?0:cluster<.43?1+Math.floor(v*3):cluster<.73?4+Math.floor(v*3):7+Math.floor(v*2);}
