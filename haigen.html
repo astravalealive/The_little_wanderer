@@ -8521,7 +8521,7 @@ function drawSkolliLockedFallback(px,py,actor){
  ctx.restore();
 }
 function character(x,y,type,actor,deepWater=false){
- if(type==='boy'&&!actor&&!deepWater&&haigenLeisure?.seated&&drawSiblingLeisure(x,y,0,haigenLeisure,110))return;
+ if(type==='boy'&&!actor&&!deepWater&&!playerMotion.moving&&haigenLeisure?.seated&&dist(state,haigenLeisure.goal)<24&&drawSiblingLeisure(x,y,0,haigenLeisure,110))return;
  if(type==='fox'){if(drawApprovedSkolli(x,y,actor))return;drawSkolliLockedFallback(x,y,actor);return}
  if(type==='rabbit'&&drawIllustratedCompanion(x,y,type,actor))return;
  // Original companion renderer remains as a fallback if the sprite asset fails.
@@ -14797,6 +14797,7 @@ amyArt.onload=()=>{
  amyFrames.idle.down=crop(1300,270,1490,615);amyFrames.idle.up=crop(1300,620,1490,975);
 };
 amyArt.src='./amy_sprite.png';
+const amySideIdle=new Image();amySideIdle.onload=()=>{for(const [i,dir] of ['left','right'].entries()){const c=document.createElement('canvas');c.width=Math.floor(amySideIdle.naturalWidth/2);c.height=amySideIdle.naturalHeight;const g=c.getContext('2d');g.drawImage(amySideIdle,i*c.width,0,c.width,c.height,0,0,c.width,c.height);const p=g.getImageData(0,0,c.width,c.height);cleanCharacterMatte(p,c.width,c.height);let l=c.width,t=c.height,r=-1,b=-1;for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++)if(p.data[(y*c.width+x)*4+3]>100){l=Math.min(l,x);t=Math.min(t,y);r=Math.max(r,x);b=Math.max(b,y);}g.putImageData(p,0,0);if(r>=l)amyFrames.idle[dir]={c,x:l,y:t,w:r-l+1,h:b-t+1};}};amySideIdle.src='./amy_side_idle.png';
 function tickAmy(dt){
  const a=amyActor;
  if(!a.ready){let saved;try{saved=JSON.parse(localStorage.getItem('haigenAmyPosition')||'null')}catch(e){}if(saved&&Number.isFinite(saved.x)&&Number.isFinite(saved.y)&&incaLand(saved.x,saved.y)){Object.assign(a,{x:saved.x,y:saved.y,ready:true});}else for(let radius=110;radius<=450&&!a.ready;radius+=40)for(let i=0;i<16&&!a.ready;i++){const x=cottage.x+Math.cos(i*Math.PI/8)*radius,y=cottage.y+Math.sin(i*Math.PI/8)*radius;if(incaLand(x,y))Object.assign(a,{x,y,ready:true});}if(!a.ready)return;}
@@ -14928,6 +14929,7 @@ function siblingLeisureTick(dt,isInca){
  let t=isInca?incaLeisure:haigenLeisure,other=isInca?haigenLeisure:incaLeisure;
  const set=v=>{if(isInca)incaLeisure=v;else haigenLeisure=v;};
  const finish=()=>{set(null);if(isInca)incaLeisureNext=now+90000+Math.random()*90000;else haigenLeisureNext=now+90000+Math.random()*90000;};
+ if(t?.seated&&dist(a,t.goal)>24){finish();return false;}
  if(!state.autonomy||controlledSibling===(isInca?'inca':'haigen')&&!state.autonomy||n.energy<40||n.hunger<55||n.health<65||campDanger(a.x,a.y)||(isInca?a.room||incaVisit:homeInside||state.playerInstruction||state.resting||paintingNow)){if(t)finish();return false;}
  if(!t){if(now<(isInca?incaLeisureNext:haigenLeisureNext))return false;const candidates=[];const f=campsiteFire();if(f&&dist(a,f)<900)for(const dx of [-105,105])candidates.push({x:f.x+dx,y:f.y+80,kind:'fireside'});
  if(other?.seated&&dist(a,other.goal)<500)candidates.unshift({x:other.goal.x+(a.x<other.goal.x?-85:85),y:other.goal.y,kind:other.goal.kind,social:true});
@@ -15200,7 +15202,7 @@ function updateIncaHud(){
 
 function drawInca(a=incaActor,x=a.x,y=a.y+7,h=127.5){
  if(a===incaActor&&!a.moving&&drawGathering(x,y,a.dir,true,h))return;
- if(a===incaActor&&incaLeisure?.seated&&drawSiblingLeisure(x,y,1,incaLeisure,h))return;
+ if(a===incaActor&&!a.moving&&incaLeisure?.seated&&dist(a,incaLeisure.goal)<24&&drawSiblingLeisure(x,y,1,incaLeisure,h))return;
  if(a.napping&&incaRestArt.naturalWidth){const sw=incaRestArt.naturalWidth/4,sh=incaRestArt.naturalHeight,dw=h*.90,dh=dw*sh/sw;ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(incaRestArt,Math.floor(performance.now()/650)%4*sw,0,sw,sh,x-dw/2,y-dh,dw,dh);ctx.restore();return;}
 
  const frames=incaFrames.walk[a.dir],f=(a.moving&&frames?.length?frames[Math.floor(a.anim/145)%frames.length]:null)||incaFrames.idle[a.dir];if(!f)return;
