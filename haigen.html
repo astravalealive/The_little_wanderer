@@ -14807,7 +14807,7 @@ function tickAmy(dt){
  const step=Math.min(d,dt*.105),x=a.x,y=a.y,n=Math.max(1,Math.ceil(step/3));for(let i=0;i<n;i++){const nx=a.x+dx/d*step/n,ny=a.y+dy/d*step/n;if(incaLand(nx,a.y))a.x=nx;if(incaLand(a.x,ny))a.y=ny;}
  a.moving=Math.hypot(a.x-x,a.y-y)>.05;if(a.moving){a.anim+=dt;a.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');}else{a.target=null;a.wait=1500+Math.random()*2500;}
 }
-function drawAmy(){const a=amyActor,frames=amyFrames.walk[a.dir],f=(a.moving&&frames?.length?frames[Math.floor(a.anim/155)%frames.length]:null)||amyFrames.idle[a.dir];if(!f)return;const h=158,w=h*f.w/f.h;ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(f.c,f.x,f.y,f.w,f.h,a.x-w/2,a.y-h,w,h);ctx.restore();}
+function drawAmy(){const a=amyActor,frames=amyFrames.walk[a.dir],f=(a.moving&&frames?.length?frames[Math.floor(a.anim/155)%frames.length]:null)||amyFrames.idle[a.dir];if(!f)return;const h=178,w=h*f.w/f.h;ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(f.c,f.x,f.y,f.w,f.h,a.x-w/2,a.y-h,w,h);ctx.restore();}
 const incaActor={x:0,y:0,homeX:0,homeY:0,dir:'down',moving:false,anim:0,wait:0,target:null,ready:false};
 const incaFrames={idle:{},walk:{}};
 function incaLoad(path,walking){
@@ -14923,7 +14923,7 @@ function incaChooseActivity(dt,a,m){
 }
 const siblingLeisureArt=new Image();siblingLeisureArt.src='./assets/sibling_rest_poses.png';
 let haigenLeisure=null,incaLeisure=null,haigenLeisureNext=0,incaLeisureNext=0;
-function drawSiblingLeisure(x,y,row,t,h){if(!siblingLeisureArt.naturalWidth)return false;const sw=siblingLeisureArt.naturalWidth/4,sh=siblingLeisureArt.naturalHeight/2,w=h*1.05,dh=w*sh/sw;ctx.save();ctx.imageSmoothingEnabled=false;ctx.translate(x,y);if(t.left)ctx.scale(-1,1);ctx.drawImage(siblingLeisureArt,t.pose*sw,row*sh,sw,sh,-w/2,-dh,w,dh);ctx.restore();return true;}
+function drawSiblingLeisure(x,y,row,t,h){if(!siblingLeisureArt.naturalWidth)return false;const sw=siblingLeisureArt.naturalWidth/4,sh=siblingLeisureArt.naturalHeight/2,w=h*.88,dh=w*sh/sw;ctx.save();ctx.imageSmoothingEnabled=false;ctx.translate(x,y);if(t.left)ctx.scale(-1,1);ctx.drawImage(siblingLeisureArt,t.pose*sw,row*sh,sw,sh,-w/2,-dh,w,dh);ctx.restore();return true;}
 function siblingLeisureTick(dt,isInca){
  const a=isInca?incaActor:state,m=isInca?incaMind():null,n=isInca?m.needs:state,now=performance.now();
  let t=isInca?incaLeisure:haigenLeisure,other=isInca?haigenLeisure:incaLeisure;
@@ -15203,7 +15203,7 @@ function updateIncaHud(){
 function drawInca(a=incaActor,x=a.x,y=a.y+7,h=127.5){
  if(a===incaActor&&!a.moving&&drawGathering(x,y,a.dir,true,h))return;
  if(a===incaActor&&!a.moving&&incaLeisure?.seated&&dist(a,incaLeisure.goal)<24&&drawSiblingLeisure(x,y,1,incaLeisure,h))return;
- if(a.napping&&incaRestArt.naturalWidth){const sw=incaRestArt.naturalWidth/4,sh=incaRestArt.naturalHeight,dw=h*.90,dh=dw*sh/sw;ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(incaRestArt,Math.floor(performance.now()/650)%4*sw,0,sw,sh,x-dw/2,y-dh,dw,dh);ctx.restore();return;}
+ if(a.napping&&incaRestArt.naturalWidth){const sw=incaRestArt.naturalWidth/4,sh=incaRestArt.naturalHeight,dw=h*.78,dh=dw*sh/sw;ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(incaRestArt,Math.floor(performance.now()/650)%4*sw,0,sw,sh,x-dw/2,y-dh,dw,dh);ctx.restore();return;}
 
  const frames=incaFrames.walk[a.dir],f=(a.moving&&frames?.length?frames[Math.floor(a.anim/145)%frames.length]:null)||incaFrames.idle[a.dir];if(!f)return;
  const w=h*f.w/f.h;ctx.save();ctx.imageSmoothingEnabled=false;nordicContactShadow(x,y,Math.min(22,w*.25),Math.min(6,h*.04));ctx.drawImage(f.c,f.x,f.y,f.w,f.h,x-w/2,y-h,w,h);ctx.restore();
