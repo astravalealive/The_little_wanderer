@@ -1607,11 +1607,11 @@ function gardenRipe(){return gardenCrops.some(c=>gardenCropRipe(c))}
 function gardenHarvestAmount(){return 1}
 function gardenEmptySlot(crop){return Array.from({length:gardenCapacity()},(_,i)=>i).find(i=>!farmOccupied(i))}
 function gardenSowChoice(){return gardenCrops.find(c=>state.gardenSeeds[c]>0&&gardenEmptySlot(c)!==undefined)}
-function harvestGarden(crop,k){
+function harvestGarden(crop,k,inca=false){
  crop=crop||gardenCrops.find(c=>gardenCropRipe(c));if(!gardenCrops.includes(crop))return false;
  if(k===undefined)k=Array.from({length:gardenCapacity()},(_,i)=>i).find(i=>gardenCropRipe(crop,i));
  if(!gardenCropRipe(crop,k))return false;
- state.vegetables++;state.gardenSeeds[crop]=(state.gardenSeeds[crop]||0)+1;state.gardenSlots[crop][k]={ready:0,picked:Date.now()};save();return true;
+ gatheringPose(inca);state.vegetables++;state.gardenSeeds[crop]=(state.gardenSeeds[crop]||0)+1;state.gardenSlots[crop][k]={ready:0,picked:Date.now()};save();return true;
 }
 function gardenCropVisualStage(crop,k=0){const s=gardenSlot(crop,k);if(gardenCropRipe(crop,k))return 'ripe';if(s?.ready)return gardenCropProgress(crop,k)<.28?'planted':'growing';return s?.picked&&Date.now()-s.picked<900?'picked':'empty'}
 function farmDimensions(){const tier=Math.max(1,Math.min(5,state.gardenTier||1)),w=[360,440,520,600,680][tier-1],im=vikingFarmImages[tier-1];return {w,h:w*(im?.naturalWidth?im.naturalHeight/im.naturalWidth:.75)};}
@@ -1622,7 +1622,7 @@ function placementAllowed(x,y){return !farmProtected(x,y)&&autoStand(x,y)&&roadD
 function relocateFarmStructures(){for(const s of state.structures){if(!farmProtected(s.x,s.y))continue;const {w,h}=farmDimensions();for(let i=0;i<48;i++){const a=i*2.399,rad=1+Math.floor(i/12)*.3,x=gardenPlot.x+Math.cos(a)*(w/2+65)*rad,y=gardenPlot.y+Math.sin(a)*(h/2+65)*rad;if(placementAllowed(x,y)){s.x=x;s.y=y;break;}}}}
 function farmTask(){if(!state.gardenTier)return null;for(const pick of [true,false])for(const crop of gardenCrops){const k=pick?Array.from({length:gardenCapacity()},(_,i)=>i).find(i=>gardenCropRipe(crop,i)):state.gardenSeeds[crop]>0?gardenEmptySlot(crop):undefined;if(k!==undefined)return {crop,k,pick,goal:farmCropPoint(crop,k)};}return null;}
 let farmRouteCooldown=0,farmRouteAttempt=null;
-function farmWork(actor,dt,inca=false){if(!inca&&time<farmRouteCooldown)return false;if(!inca&&state.gardenTier>0&&state.gardenTier<5&&farmPlans()[state.gardenTier+1]&&dist(actor,gardenPlot)<100&&upgradeFarm()){notify('Haigen expanded the farm using his blueprint.');return true;}const task=farmTask();if(!task||state.vegetables>=30)return false;const {crop,k,pick,goal}=task;const label=(pick?'Harvest ':'Plant ')+crop;if(inca){state.incaMind.thought=label;if(!incaWalkTo(goal,dt,28))return true;}else{const {w,h}=farmDimensions();const inside=Math.abs(actor.x-gardenPlot.x)<w*.40&&Math.abs(actor.y-gardenPlot.y)<h*.35;const gate={x:gardenPlot.x,y:gardenPlot.y+(actor.y<gardenPlot.y?-1:1)*h*.49};const entry={x:gardenPlot.x,y:gardenPlot.y+(actor.y<gardenPlot.y?-1:1)*h*.28};const id=crop+':'+k+':'+pick;if(!farmRouteAttempt||farmRouteAttempt.id!==id)farmRouteAttempt={id,at:time,gate,entry,stage:inside?2:0};const a=farmRouteAttempt;if(time-a.at>22000){farmRouteCooldown=time+90000;farmRouteAttempt=null;autoResetNav();autoDestination=null;state.autoFreeJob=null;independentAgenda.remaining=0;return false;}autoPlan(label,'farm-bed');if(a.stage<2){if(autoTravel(a.stage===0?a.gate:a.entry,dt,12))a.stage++;return true;}if(!autoTravel(goal,dt,28))return true;farmRouteAttempt=null;}if(pick?harvestGarden(crop,k):gardenPlant(crop,k)){if(inca){actor.foodPause=1400;actor.moving=false;incaRemember(state.incaMind,label,'farming');}else{state.autoSteps++;autoPause=1000;}save();}return true;}
+function farmWork(actor,dt,inca=false){if(!inca&&time<farmRouteCooldown)return false;if(!inca&&state.gardenTier>0&&state.gardenTier<5&&farmPlans()[state.gardenTier+1]&&dist(actor,gardenPlot)<100&&upgradeFarm()){notify('Haigen expanded the farm using his blueprint.');return true;}const task=farmTask();if(!task||state.vegetables>=30)return false;const {crop,k,pick,goal}=task;const label=(pick?'Harvest ':'Plant ')+crop;if(inca){state.incaMind.thought=label;if(!incaWalkTo(goal,dt,28))return true;}else{const {w,h}=farmDimensions();const inside=Math.abs(actor.x-gardenPlot.x)<w*.40&&Math.abs(actor.y-gardenPlot.y)<h*.35;const gate={x:gardenPlot.x,y:gardenPlot.y+(actor.y<gardenPlot.y?-1:1)*h*.49};const entry={x:gardenPlot.x,y:gardenPlot.y+(actor.y<gardenPlot.y?-1:1)*h*.28};const id=crop+':'+k+':'+pick;if(!farmRouteAttempt||farmRouteAttempt.id!==id)farmRouteAttempt={id,at:time,gate,entry,stage:inside?2:0};const a=farmRouteAttempt;if(time-a.at>22000){farmRouteCooldown=time+90000;farmRouteAttempt=null;autoResetNav();autoDestination=null;state.autoFreeJob=null;independentAgenda.remaining=0;return false;}autoPlan(label,'farm-bed');if(a.stage<2){if(autoTravel(a.stage===0?a.gate:a.entry,dt,12))a.stage++;return true;}if(!autoTravel(goal,dt,28))return true;farmRouteAttempt=null;}if(pick?harvestGarden(crop,k,inca):gardenPlant(crop,k)){if(inca){actor.foodPause=1400;actor.moving=false;incaRemember(state.incaMind,label,'farming');}else{state.autoSteps++;autoPause=1000;}save();}return true;}
 function farmSceneryClear(o){return Math.abs(o.x-1550)<370&&Math.abs(o.y-1900)<300;}
 function gardenPlant(crop,k){
  if(!state.gardenTier||!gardenCrops.includes(crop)||!(state.gardenSeeds[crop]>0))return false;
@@ -2837,14 +2837,14 @@ function pickBerries(o){
  if(!berryReady(o)){notify('🫐 This bush needs time to grow more berries.');return false}
  state.harvestedAt[o.id]=Date.now();
  state.removed=state.removed.filter(id=>id!==o.id);
- state.berries+=3;mindEvent('gather','berries');soundEffect('gather');notify('🫐 Picked 3 berries! The bush stays growing.');
+ gatheringPose();state.berries+=3;mindEvent('gather','berries');soundEffect('gather');notify('🫐 Picked 3 berries! The bush stays growing.');
  return true;
 }
 // Forest-floor mushroom clusters are no longer just decorative.
 // Woodland mushrooms have two discoverable varieties, with distinctive caps.
 function medicinalMushroom(o){const key=o.id!==undefined?o.id:o.seed+87000;return seeded(key*41+27)<.28}
 function gatherMushroom(o){
- mindEvent('gather','mushroom');
+ gatheringPose();mindEvent('gather','mushroom');
  if(medicinalMushroom(o)){
   state.medicinalMushrooms+=1;notify('🩵 Found a medicinal mushroom! Save it for antidotes.');
  }else{
@@ -2886,7 +2886,7 @@ function collectStonePiece(o){
  if(!o)return false;
  const i=state.stoneDrops.findIndex(d=>d.id===o.id);
  if(i<0)return false;
- const piece=state.stoneDrops[i];state.stone+=Math.max(1,Number(piece.amount)||1);
+ gatheringPose();const piece=state.stoneDrops[i];state.stone+=Math.max(1,Number(piece.amount)||1);
  state.stoneDrops.splice(i,1);
  if(!state.autonomy)notify('🪨 Collected a small stone piece.');
  save();return true;
@@ -8287,9 +8287,24 @@ function haigenSheet(name){
  if(!haigenApprovedSheets.has(name)){const img=new Image();img.src='./'+name+'.png';haigenApprovedSheets.set(name,img);}
  return haigenApprovedSheets.get(name);
 }
+const gatheringArt=new Image();gatheringArt.src='./haigen_inca_crouching.png';
+const gatheringUntil=[0,0],gatheringFrames=new Map();
+function gatheringPose(inca=false){gatheringUntil[inca?1:0]=performance.now()+550;}
+function drawGathering(x,y,dir,inca,h){
+ const row=inca?1:0,col=({down:0,left:1,right:2,up:3})[dir]??0;
+ if(performance.now()>gatheringUntil[row]||!gatheringArt.naturalWidth)return false;
+ const key=row*4+col;
+ if(!gatheringFrames.has(key)){
+ const w=Math.floor(gatheringArt.naturalWidth/4),hh=Math.floor(gatheringArt.naturalHeight/2),c=document.createElement('canvas');c.width=w;c.height=hh;const g=c.getContext('2d');g.drawImage(gatheringArt,col*w,row*hh,w,hh,0,0,w,hh);
+ const d=g.getImageData(0,0,w,hh).data;let l=w,r=0,t=hh,b=0;for(let j=0;j<hh;j++)for(let i=0;i<w;i++)if(d[(j*w+i)*4+3]>128){l=Math.min(l,i);r=Math.max(r,i);t=Math.min(t,j);b=Math.max(b,j);}
+ if(r<=l||b<=t)return false;gatheringFrames.set(key,{c,l,t,w:r-l+1,h:b-t+1});
+ }
+ const f=gatheringFrames.get(key),dh=h*.72,dw=dh*f.w/f.h;ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(f.c,f.l,f.t,f.w,f.h,x-dw/2,y-dh,dw,dh);ctx.restore();return true;
+}
 function drawHaigenLevelOne(x,y,actor,status,deepWater){
  if(deepWater)return false;
  const motion=actor||playerMotion,dir=motion.dir||'down',row=({down:0,left:1,right:2,up:3})[dir]??0;
+ if(!motion.moving&&drawGathering(x,y+7,dir,false,120))return true;
  let frame=motion.moving?1+Math.floor((motion.anim||0)/150)%3:0;
  const tool=({rod:'fishing_rod',axe:'axe',pickaxe:'pickaxe',shovel:'shovel',torch:'torch',net:'net',spear:'spear',slingshot:'slingshot'})[status.equip];
  const actions={axe:'axe_chop',pickaxe:'pickaxe_mine',shovel:'shovel_dig_v2',cast:'fishing_cast',reel:'fishing_cast',land:'fishing_cast',net:'net_swing',catch:'net_swing',spear:'spear_attack',slingshot:'slingshot_fire'};
@@ -12957,8 +12972,19 @@ function stepIndoorResident(t,dt){
  t.walking=false;t.dir=t.look;t.stops=(t.stops||0)+1;
  t.wait=1800+Math.random()*Math.random()*13500;
 }
+function trollFarmRoute(t,goal){
+ const {w,h}=farmDimensions(),x=gardenPlot.x,y=gardenPlot.y,inside=p=>Math.abs(p.x-x)<w*.40&&Math.abs(p.y-y)<h*.35;
+ const gate=sign=>({x,y:y+sign*h*.51}),inner=sign=>({x,y:y+sign*h*.28});
+ const sign=t.y<y?-1:1;
+ if(inside(t)&&!inside(goal))return [inner(sign),gate(sign)];
+ if(!inside(t)&&inside(goal))return [gate(sign),inner(sign)];
+ return [];
+}
 function outdoorGoal(t){
  const home=trollStumpHome;
+ if(state.gardenTier&&!t.headingHome&&!t.frogMeal&&Date.now()>(state.nextTrollVegRaidAt||0)&&!caveTrolls.some(q=>q.goal?.raid)&&Math.random()<.08){
+ const task=farmTask();if(task?.pick){state.nextTrollVegRaidAt=Date.now()+600000+Math.random()*900000;return {...task.goal,raid:{crop:task.crop,k:task.k}};}
+ }
  if(t.frogMeal)return {x:home.x,y:home.y+45,to:'home'};
  if(frogs.length>26&&frogs.filter(f=>f.habitat==='pond').length>18&&Date.now()>(state.nextTrollFrogHuntAt||0)&&time>(t.nextFrogHunt||0)&&!caveTrolls.some(q=>q!==t&&(q.goal?.frogId!=null||q.frogMeal))){const prey=frogs.filter(f=>f.id!==state.carriedFrogId&&!blockedBySolid(f.x,f.y)&&walkingLakeLevel(f.x,f.y)>=1).sort((a,b)=>dist(t,a)-dist(t,b))[0];if(prey)return {x:prey.x,y:prey.y,frogId:prey.id};}
  if(!t.headingHome&&(t.stops||0)>0&&Math.random()<.25&&atelier.works.some(w=>!w.buyer&&w.price<=atelier.stash))return {x:artCart.x,y:artCart.y+45,market:true};
@@ -12974,10 +13000,14 @@ function outdoorGoal(t){
  const x=(item?.x??t.x)+Math.cos(angle)*r,y=(item?.y??t.y)+Math.sin(angle)*r;return nicoGround(x,y)?{x,y,item}:{x:t.x,y:t.y};
 }
 function stepWoodlandResident(t,dt){
- if(!t.goal){t.goal=outdoorGoal(t);t.leg=null;}
+ if(!t.goal){t.goal=outdoorGoal(t);t.leg=null;t.goalStarted=time;t.farmRoute=state.gardenTier?trollFarmRoute(t,t.goal):[];}
  const goal=t.goal;if(goal.frogId!=null){if(!goal.huntStarted)goal.huntStarted=time;if(time-goal.huntStarted>45000){t.goal=null;t.leg=null;t.nextFrogHunt=time+120000;return;}const f=frogs.find(q=>q.id===goal.frogId);if(!f||f.id===state.carriedFrogId||(frogs.length<=26||frogs.filter(q=>q.habitat==='pond').length<=18)){t.goal=null;t.nextFrogHunt=time+30000;return;}if(!blockedBySolid(f.x,f.y)&&walkingLakeLevel(f.x,f.y)>=1){goal.x=f.x;goal.y=f.y;}if(!f.hopUntil&&dist(t,f)<9&&!blockedBySolid(f.x,f.y)&&walkingLakeLevel(f.x,f.y)>=1){state.nextTrollFrogHuntAt=Date.now()+600000+Math.random()*900000;frogs.splice(frogs.indexOf(f),1);t.caughtFrog={id:f.id,sex:f.sex,colour:f.colour};t.frogMeal=true;t.headingHome=true;t.goal=null;t.leg=null;return;}}
- const dx=goal.x-t.x,dy=goal.y-t.y,range=Math.hypot(dx,dy);
- if(range<(goal.to?24:9)){
+ if(time-(t.goalStarted??time)>60000){t.goal=null;t.leg=null;t.farmRoute=[];t.detour=-(t.detour||1);return;}
+ while(t.farmRoute?.length&&dist(t,t.farmRoute[0])<12){t.farmRoute.shift();t.leg=null;}
+ const target=t.farmRoute?.[0]||goal;
+ const dx=target.x-t.x,dy=target.y-t.y,range=Math.hypot(dx,dy);
+ if(!t.farmRoute?.length&&range<(goal.to?24:9)){
+ if(goal.raid){const {crop,k}=goal.raid;if(gardenCropRipe(crop,k)){state.gardenSlots[crop][k]={ready:0,picked:Date.now()};notify('A troll pinched a vegetable!');save();}t.goal=null;t.leg=null;t.headingHome=true;return;}
   if(goal.to==='home'){t.headingHome=false;t.room='mountain-return';t.goal=null;return;}
   if(goal.market){const work=atelier.works.find(w=>!w.buyer&&w.price<=atelier.stash);if(work&&Math.random()<.7)sellPainting(work,['','','Bram','Pip','Orla','Tor'][t.sprite]);t.wait=4500;t.stops=(t.stops||0)+1;t.goal=null;return;}
   if(goal.to==='habitat'){
@@ -14878,7 +14908,7 @@ function incaThink(dt,a){
   }
   if(a.berryGoal){
    const o=a.berryGoal;
-   if(incaWalkTo(o,dt,65)){m.inventory.berries+=2;m.harvested[o.id]=state.daytime+30;incaRemember(m,'Found a lovely patch of berries.','foraging');a.berryGoal=null;a.berryTime=0;a.foodPause=1600;save();}
+   if(incaWalkTo(o,dt,65)){gatheringPose(true);m.inventory.berries+=2;m.harvested[o.id]=state.daytime+30;incaRemember(m,'Found a lovely patch of berries.','foraging');a.berryGoal=null;a.berryTime=0;a.foodPause=1600;save();}
    else {a.berryTime=(a.berryTime||0)+dt;if(a.berryTime>18000){m.harvested[o.id]=state.daytime+10;a.berryGoal=null;a.berryTime=0;}}
    return true;
   }
@@ -15089,6 +15119,7 @@ function updateIncaHud(){
 }
 
 function drawInca(a=incaActor,x=a.x,y=a.y+7,h=127.5){
+ if(a===incaActor&&!a.moving&&drawGathering(x,y,a.dir,true,h))return;
  if(a===incaActor&&incaLeisure?.seated&&drawSiblingLeisure(x,y,1,incaLeisure,h))return;
  if(a.napping&&incaRestArt.naturalWidth){const sw=incaRestArt.naturalWidth/4,sh=incaRestArt.naturalHeight,dw=h*.90,dh=dw*sh/sw;ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(incaRestArt,Math.floor(performance.now()/650)%4*sw,0,sw,sh,x-dw/2,y-dh,dw,dh);ctx.restore();return;}
 
