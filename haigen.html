@@ -15007,6 +15007,7 @@ function drawSecondBed(art,tier,left,top,width,height){
  if(incaActor.room==='home')drawIncaPillow(x+w*.32,y+h*.03,w*.49,art,b,src,x,y,w,h);
  ctx.restore();
 }
+const incaRestArt=new Image();incaRestArt.src='./assets/inca_resting.png';
 let shipFireHit=null;
 function drawShipContents(p,left,top,w,h){
  const f=shipHearth(p);if(!f)return;
@@ -15019,14 +15020,8 @@ function drawShipContents(p,left,top,w,h){
   const dw=w*.115,dh=dw*sh/sw;
   ctx.drawImage(img,frame*sw,0,sw,sh,cx-dw/2,cy+h*.045-dh,dw,dh);
  }
- // Temporary floor-level straw pallet, with no copied bed or head-only overlay.
- const x=left+w*.49,y=top+h*.66,mw=w*.13,mh=w*.065;
- ctx.save();ctx.translate(x,y);ctx.imageSmoothingEnabled=false;
- ctx.fillStyle='#493b2b';ctx.fillRect(-mw/2,-mh/2,mw,mh);
- ctx.fillStyle='#a38a50';ctx.fillRect(-mw*.47,-mh*.44,mw*.94,mh*.88);
- for(let i=0;i<95;i++){const px=(seeded(i*17+51)-.5)*mw*.94,py=(seeded(i*29+7)-.5)*mh*.88;ctx.strokeStyle=['#c4a66a','#79633c','#b29a60'][i%3];ctx.lineWidth=Math.max(1,w/900);ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px+mw*.07,py-mh*.08);ctx.stroke();}
- if(incaActor.room==='ship'){const f=incaFrames.idle.down;if(f){const length=mw*.86,thickness=length*f.w/f.h;ctx.save();ctx.rotate(-Math.PI/2);ctx.drawImage(f.c,f.x,f.y,f.w,f.h,-thickness/2,-length/2,thickness,length);ctx.restore();}}
- ctx.restore();
+ if(incaActor.room==='ship'&&incaRestArt.naturalWidth){const frame=Math.floor(performance.now()/650)%4,sw=incaRestArt.naturalWidth/4,sh=incaRestArt.naturalHeight,dw=w*.12,dh=dw*sh/sw;ctx.drawImage(incaRestArt,frame*sw,0,sw,sh,left+w*.49-dw/2,top+h*.66-dh/2,dw,dh);}
+
 }
 function drawShipRoom(){
  const p=landingSite();if(!p||p.restored){finishIncaVisit();visitorRoom=null;if(p?.restored)artGallery();return}
