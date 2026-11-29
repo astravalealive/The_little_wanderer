@@ -1947,11 +1947,22 @@ function tickMeatDecay(){
  if(before!==state.meatDrops.length)save();
  if(state.autonomy&&!state.resting&&!homeInside&&state.rawMeat<12&&state.meatDrops.some(d=>meatAge(d)<300000&&dist(d,state)<75&&state.rawMeat+d.amount<=12))collectMeat();
 }
+const rottenFlyAtlas=new Image();
+rottenFlyAtlas.src='rotten_meat_flies.png';
+function drawRottenFlies(o){
+ if(!rottenFlyAtlas.complete||!rottenFlyAtlas.naturalWidth)return;
+ const w=rottenFlyAtlas.naturalWidth/4,h=rottenFlyAtlas.naturalHeight/3;
+ const phase=Math.abs(Math.floor(o.x*17+o.y*31))%12;
+ const f=(Math.floor(performance.now()*0.012)+phase)%12;
+ ctx.save();ctx.imageSmoothingEnabled=false;
+ ctx.drawImage(rottenFlyAtlas,(f%4)*w,Math.floor(f/4)*h,w,h,o.x-16,o.y-30,32,32);
+ ctx.restore();
+}
 function drawMeatDrop(o){
  const bird=o.meatType==='bird'||/^(raven|gull|heron|chicken|hen|duck|goose|grouse|pheasant)[:_-]/i.test(o.id||'');
  const img=meatDropSprites[bird?1:0];
  const age=meatAge(o),stage=Math.min(2,Math.floor(age/300000));if(age>=900000)return;
- if(meatDecayArt.complete&&meatDecayArt.naturalWidth){const cols=meatDecayArt.naturalWidth/64,idx=stage*2+(bird?1:0);ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(meatDecayArt,(idx%cols)*64,Math.floor(idx/cols)*64,64,64,o.x-18,o.y-23,36,36);ctx.restore();if(stage===2){for(let i=0;i<3;i++){const t=time*.004+i*2.1;ctx.fillStyle='#28251d';ctx.fillRect(o.x+Math.sin(t*1.3)*12,o.y-12+Math.cos(t)*7,2,2);}}return;}
+ if(meatDecayArt.complete&&meatDecayArt.naturalWidth){const cols=meatDecayArt.naturalWidth/64,idx=stage*2+(bird?1:0);ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(meatDecayArt,(idx%cols)*64,Math.floor(idx/cols)*64,64,64,o.x-18,o.y-23,36,36);ctx.restore();if(stage===2)drawRottenFlies(o);return;}
  ellipse(o.x,o.y+7,13,4,'#294e3755');
  if(img.complete&&img.naturalWidth){ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(img,o.x-18,o.y-23,36,36);ctx.restore();}
 }
