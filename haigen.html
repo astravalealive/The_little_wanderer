@@ -14739,12 +14739,14 @@ function drawShipContents(p,left,top,w,h){
   const dw=w*.115,dh=dw*sh/sw;
   ctx.drawImage(img,frame*sw,0,sw,sh,cx-dw/2,cy+h*.045-dh,dw,dh);
  }
- const bed=approvedHomes.interior[2],b=homeBedLayout[2];
- if(bed?.naturalWidth){
-  const src=bed.naturalWidth/420,x=left+w*.43,y=top+h*.58,bw=w*.13,bh=bw*b.h/b.w;
-  ctx.drawImage(bed,b.x*src,b.y*src,b.w*src,b.h*src,x,y,bw,bh);
-  if(incaActor.room==='ship')drawIncaPillow(x+bw*.32,y,bw*.52,bed,b,src,x,y,bw,bh);
- }
+ // Temporary floor-level straw pallet, with no copied bed or head-only overlay.
+ const x=left+w*.49,y=top+h*.66,mw=w*.13,mh=w*.065;
+ ctx.save();ctx.translate(x,y);ctx.imageSmoothingEnabled=false;
+ ctx.fillStyle='#493b2b';ctx.fillRect(-mw/2,-mh/2,mw,mh);
+ ctx.fillStyle='#a38a50';ctx.fillRect(-mw*.47,-mh*.44,mw*.94,mh*.88);
+ for(let i=0;i<95;i++){const px=(seeded(i*17+51)-.5)*mw*.94,py=(seeded(i*29+7)-.5)*mh*.88;ctx.strokeStyle=['#c4a66a','#79633c','#b29a60'][i%3];ctx.lineWidth=Math.max(1,w/900);ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px+mw*.07,py-mh*.08);ctx.stroke();}
+ if(incaActor.room==='ship'){const f=incaFrames.idle.down;if(f){const length=mw*.86,thickness=length*f.w/f.h;ctx.save();ctx.rotate(-Math.PI/2);ctx.drawImage(f.c,f.x,f.y,f.w,f.h,-thickness/2,-length/2,thickness,length);ctx.restore();}}
+ ctx.restore();
 }
 function drawShipRoom(){
  const p=landingSite();if(!p||p.restored){visitorRoom=null;if(p?.restored)artGallery();return}
