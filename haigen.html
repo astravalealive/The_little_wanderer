@@ -5040,6 +5040,7 @@ function autonomousTick(dt){
   livingHomeAge=0;livingHomeRetry=time+90000;autoResetNav();
  }
  if(dist(state,cottage)<460||state.energy>=48)livingHomeAge=0;
+ if(!homeInside&&state.energy<34&&state.health>=58&&state.hunger>35&&!campDanger(state.x,state.y)&&dist(state,cottage)>460){const f=campsiteFire();if(f?.lit&&dist(state,f)<500&&state.energy>15){const p={x:f.x,y:f.y+105};if(autoStand(p.x,p.y)&&dist(state,p)>30&&!(blockedAutoGoals.get('place:'+Math.round(p.x/56)+':'+Math.round(p.y/56))>time)){autoPlan('find warmth for a nap','nap-fire');autoTravel(p,dt,30);return;}}state.resting=true;autoResetNav();autoDestination=null;mindEvent('rest');autoPlan('take a nap somewhere safe','nap');return;}
  if(state.health<58||state.energy<34||(state.energy<48&&state.campTier>0&&(homeInside||dist(state,cottage)<460))){
   // V344: a tired Haigen goes to his bed when near home; he never sleeps in the coop.
   if(state.campTier>0&&!homeInside&&dist(state,cottage)>=460){
@@ -14836,7 +14837,7 @@ function incaThink(dt,a){
  if(a.room||!a.ready||nightStrength()>.60){a.activity=null;return false;}
  if(siblingTalk&&sharedEncounter(dt,a,m))return true;
  if(a.foodPause>0){a.foodPause-=dt;a.moving=false;return true;}
- if(n.energy<15){a.activity=null;a.moving=false;n.energy=Math.min(100,n.energy+dt*.00012);m.thought='I need a little rest.';return true;}
+ if(a.napping||n.energy<32){if(campDanger(a.x,a.y)){a.napping=false;a.napGoal=null;}else{a.activity=null;if(!a.napping){const f=campsiteFire();if(!a.napGoal&&f?.lit&&dist(a,f)<650&&n.energy>12){for(const ang of [Math.PI/2,Math.PI,0,Math.PI*1.5]){const p={x:f.x+Math.cos(ang)*105,y:f.y+Math.sin(ang)*105};if(incaLand(p.x,p.y)&&!campDanger(p.x,p.y)){a.napGoal=p;break;}}}if(a.napGoal&&n.energy>12&&(a.napTravel=(a.napTravel||0)+dt)<18000&&!incaWalkTo(a.napGoal,dt,18))return true;a.napping=true;a.napGoal=null;a.napTravel=0;}a.moving=false;n.energy=Math.min(100,n.energy+dt*.002);m.thought='A little nap will do me good.';if(n.energy>=75){a.napping=false;m.thought='I feel refreshed.';}return true;}}
  if(n.hunger<85&&m.inventory.berries>0){m.inventory.berries--;n.hunger=Math.min(100,n.hunger+15);incaRemember(m,'Sweet berries! Just what I needed.','food');a.foodPause=1200;a.moving=false;save();return true;}
  if(n.hunger<80||m.inventory.berries<2){
   if(!a.berryGoal||!berryReady(a.berryGoal)||state.removed.includes(a.berryGoal.id)){
@@ -14942,7 +14943,7 @@ function tickInca(dt){
  if(controlledSibling==='inca'&&a.ready){const p=controllerMove();let dx=joy.x+p.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0),dy=joy.y+p.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);const mag=Math.hypot(dx,dy);a.moving=false;
  if(incaVisit){if(visitorRoom)tickIncaVisit(dx,dy,dt);return;}
  if(mag>.08){
-  a.room=null;const scale=Math.min(50,dt)*.19/Math.max(1,mag);
+  a.napping=false;a.napGoal=null;a.room=null;const scale=Math.min(50,dt)*.19/Math.max(1,mag);
   if(dy<-.1&&beginIncaVisit())return;
   moveIncaOutside(dx*scale,dy*scale,dt);
   if(dy<-.1&&beginIncaVisit())return;
@@ -15065,6 +15066,8 @@ function updateIncaHud(){
 }
 
 function drawInca(a=incaActor,x=a.x,y=a.y+7,h=127.5){
+ if(a.napping&&incaRestArt.naturalWidth){const sw=incaRestArt.naturalWidth/4,sh=incaRestArt.naturalHeight,dw=h*.90,dh=dw*sh/sw;ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(incaRestArt,Math.floor(performance.now()/650)%4*sw,0,sw,sh,x-dw/2,y-dh,dw,dh);ctx.restore();return;}
+
  const frames=incaFrames.walk[a.dir],f=(a.moving&&frames?.length?frames[Math.floor(a.anim/145)%frames.length]:null)||incaFrames.idle[a.dir];if(!f)return;
  const w=h*f.w/f.h;ctx.save();ctx.imageSmoothingEnabled=false;nordicContactShadow(x,y,Math.min(22,w*.25),Math.min(6,h*.04));ctx.drawImage(f.c,f.x,f.y,f.w,f.h,x-w/2,y-h,w,h);ctx.restore();
 }
