@@ -911,10 +911,11 @@ function drawWoodlandArtChunk(ix,iy){
  const m=mask.getContext('2d'),p=m.createImageData(65,65);
  for(let y=0;y<65;y++)for(let x=0;x<65;x++){
  const wx=x0+x*8,wy=y0+y*8;
- const wobble=55*Math.sin(wx*.019+wy*.012)+35*Math.sin(wy*.031-wx*.009);let edge=Math.min(wx,3500-wx,wy,3100-wy,islandDepth(wx,wy)-25);for(let a=0;a<8;a++){const t=a*Math.PI/4;for(const d of [48,96,160])if(expandedRegion(wx+Math.cos(t)*d,wy+Math.sin(t)*d))edge=Math.min(edge,d-24);}
  const region=expandedRegion(wx,wy);
- if(eastWoodland(wx,wy))edge=Math.min(easternRiverX(wy)-easternRiverWidth(wy)-wx,4900-wy,islandDepth(wx,wy)-25);
- p.data[(y*65+x)*4+3]=region||easternRiverDepth(wx,wy)<0?0:eastWoodland(wx,wy)?Math.round(255*coastSmooth(0,24,edge)):Math.round(255*coastSmooth(0,200,edge+wobble));
+ const bank=easternRiverX(wy)-easternRiverWidth(wy)-wx;
+ let edge=Math.min(bank,islandDepth(wx,wy)-25);
+ for(let a=0;a<8;a++){const t=a*Math.PI/4;for(const d of [32,64,112])if(expandedRegion(wx+Math.cos(t)*d,wy+Math.sin(t)*d))edge=Math.min(edge,d);}
+ p.data[(y*65+x)*4+3]=region||bank<=0||easternRiverDepth(wx,wy)<0?0:Math.round(255*coastSmooth(0,96,edge));
  }
  m.putImageData(p,0,0);g.globalCompositeOperation='destination-in';g.drawImage(mask,-4,-4,520,520);
  woodlandArtCache.set(key,cv);if(woodlandArtCache.size>40)woodlandArtCache.delete(woodlandArtCache.keys().next().value);
@@ -1014,7 +1015,7 @@ function drawExpandedTerrain(night){
  ctx.save();ctx.imageSmoothingEnabled=true;
  for(let iy=Math.floor(top/islandChunkSize);iy<=Math.floor(bottom/islandChunkSize);iy++)
   for(let ix=Math.floor(left/islandChunkSize);ix<=Math.floor(right/islandChunkSize);ix++)
-   {ctx.drawImage(islandChunk(ix,iy),ix*islandChunkSize,iy*islandChunkSize,islandChunkSize,islandChunkSize);if(ix>=0&&ix<=9&&iy>=0&&iy<=9)drawWoodlandArtChunk(ix,iy);}
+   {ctx.drawImage(islandChunk(ix,iy),ix*islandChunkSize,iy*islandChunkSize,islandChunkSize,islandChunkSize);drawWoodlandArtChunk(ix,iy);}
  if(night>.01){ctx.fillStyle='rgba(20,31,55,'+(night*.26)+')';ctx.fillRect(left,top,right-left,bottom-top)}
  drawRiverwatchTownGround(left,right,top,bottom);
  worldEditorGround(left,right,top,bottom);
