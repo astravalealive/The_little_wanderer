@@ -1100,7 +1100,8 @@ function shoreSceneryClearance(o){
 }
 function habitatClearance(o){return [[2500,2200,450,550],[3712,493,365,430]].some(([x,y,w,h])=>Math.abs(o.x-x)<w&&o.y>y-h&&o.y<y+150)}
 function workshopClearing(o){const dx=o.x-864,dy=o.y-2183;return (Math.abs(dx)<260&&dy>-235&&dy<165)||(Math.abs(dx)<85&&dy>=165&&dy<235);}
-function canPlaceScenery(o){return !farmSceneryClear(o)&&!workshopClearing(o)&&!sacredGroveClear(o)&&!frostholdSceneryClear(o)&&!habitatClearance(o)&&islandDepth(o.x,o.y)>shoreSceneryClearance(o)}
+function stumpEntranceClear(o){const a=abandonedTrollStump;return ['tree','fir','bareTree','rock'].includes(o.type)&&Math.abs(o.x-a.x)<115&&o.y>a.y-65&&o.y<a.y+250;}
+function canPlaceScenery(o){return !stumpEntranceClear(o)&&!farmSceneryClear(o)&&!workshopClearing(o)&&!sacredGroveClear(o)&&!frostholdSceneryClear(o)&&!habitatClearance(o)&&islandDepth(o.x,o.y)>shoreSceneryClearance(o)}
 const objects=[];for(let i=0;i<1050;i++){let x=80+seeded(i*3)*2840,y=80+seeded(i*3+1)*2840;if(Math.hypot(x-1500,y-1500)<235)continue;const r=seeded(i*3+2);objects.push({id:i,x,y,type:r<.48?'tree':r<.69?'rock':r<.88?'bush':'flower',size:rand(0.85,1.25)})}for(let i=1050;i<1230;i++){let x=80+seeded(i*3)*2840,y=80+seeded(i*3+1)*2840;objects.push({id:i,x,y,type:'mushroom',size:.65+seeded(i*3+2)*.5})}for(let i=1230;i<2030;i++){const x=80+seeded(i*3)*2840,y=80+seeded(i*3+1)*2840;const v=seeded(i*3+2);objects.push({id:i,x,y,type:v<.42?'flower':v<.73?'bush':v<.92?'mushroom':'tree',size:.7+v*.5})}// New outer woodland ring preserves every original object and existing save coordinate.
 for(let i=2030;i<4400;i++){const x=100+seeded(i*3)*4000,y=100+seeded(i*3+1)*4000;if(x<2990&&y<2990)continue;const v=seeded(i*3+2);objects.push({id:i,x,y,type:v<.44?'tree':v<.62?'rock':v<.8?'bush':v<.93?'flower':'mushroom',size:.75+v*.55})}
 // Extra scenery uses fresh IDs; existing 0-4399 object IDs remain stable.
@@ -11639,7 +11640,7 @@ function blockedBySolid(x,y){if(emberMountainBlocked(x,y)||emberLavaAt(x,y))retu
   for(const o of bucket){
    const dx=x-o.x,dy=(y-o.y)*.92,rad=solidRadius(o)+10;
    if(dx*dx+dy*dy>=rad*rad)continue;
-   if(state.removed.includes(o.id)||campsiteProtected(o)||frostholdSceneryClear(o)||landingClear(o))continue;
+   if(state.removed.includes(o.id)||stumpEntranceClear(o)||campsiteProtected(o)||frostholdSceneryClear(o)||landingClear(o))continue;
    if(dx*dx+dy*dy<rad*rad)return true;
   }
  }
@@ -12246,14 +12247,14 @@ function drawElf(e,x,y,h){
 }
 function updateElves(dt){
  const a=abandonedTrollStump,door={x:a.x,y:a.y+125};
- const aisle=[{x:.26,y:.70},{x:.34,y:.78},{x:.50,y:.82},{x:.76,y:.77},{x:.79,y:.68},{x:.50,y:.94}];
+ const aisle=[{x:.26,y:.70},{x:.34,y:.78},{x:.50,y:.82},{x:.76,y:.77},{x:.79,y:.68},{x:.50,y:.94},{x:.50,y:.88},{x:.50,y:.79},{x:.65,y:.78},{x:.74,y:.75}];
  for(const e of elfResidents){
   e.walking=false;if(e.wait>0){e.wait-=dt;continue;}
   const night=nightStrength()>.55;
   if(e.room==='stump'){
-   if(!e.goal||e.goal.night!==night){
-    const target=night?aisle[e.i]:aisle[5];
-    e.goal={...target,exit:!night,night};e.route=null;
+   if(!e.goal){
+    const leave=Math.random()<(night?.22:.55);const target=leave?aisle[5]:aisle[Math.floor(Math.random()*5)];
+    e.goal={...target,exit:leave};e.route=null;
    }
    if(!e.route){
     const nodes=[{x:e.x,y:e.y},...aisle,e.goal],end=nodes.length-1,queue=[0],prev=new Map([[0,-1]]);
@@ -12262,14 +12263,14 @@ function updateElves(dt){
     if(!prev.has(end)){e.goal=null;e.wait=1000;continue;}
     e.route=[];for(let n=end;n>0;n=prev.get(n))e.route.unshift(nodes[n]);
    }
-   const p=e.route[0];if(!p){if(e.goal.exit){e.room='woods';e.x=door.x;e.y=door.y;e.outings=0;}e.goal=null;e.route=null;e.wait=night?10000:500+e.i*500;continue;}
+   const p=e.route[0];if(!p){if(e.goal.exit){e.room='woods';e.x=door.x;e.y=door.y;e.outings=0;}e.goal=null;e.route=null;e.wait=1800+Math.random()*6500;continue;}
    const dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy);
    if(d<.004){e.route.shift();continue;}
    const step=Math.min(d,dt*.00010);e.x+=dx/d*step;e.y+=dy/d*step;e.dir=trollFacing(dx,dy);e.walking=true;e.clock+=dt;continue;
   }
-  if(!e.goal||night&&!e.goal.home){
+  if(!e.goal){
    e.route=null;e.stuck=0;e.goal=null;
-   if(night)e.goal={...door,home:true};
+   if((e.outings||0)>=4||Math.random()<(night?.65:.25))e.goal={...door,home:true};
    else for(let k=0;k<24;k++){const angle=Math.random()*Math.PI*2,r=180+Math.random()*600,x=door.x+Math.cos(angle)*r,y=door.y+Math.sin(angle)*r;if(!blockedBySolid(x,y)){e.goal={x,y};break;}}
    if(!e.goal){e.wait=1000;continue;}
   }
