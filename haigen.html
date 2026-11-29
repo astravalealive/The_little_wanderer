@@ -11877,7 +11877,7 @@ if(draggingCamera)cameraLastPanAt=performance.now();
 const cameraHolding=!draggingCamera&&performance.now()-cameraReleaseAt<950;
 const cameraViewBlocked=worldEditorActive||visitorRoom||homeInside||trollStumpInside||autonomousHomeVisit;
 if(cameraDetached&&!draggingCamera&&!cameraHolding&&!cameraViewBlocked&&
-   (playerInput||(state.autonomy&&performance.now()-cameraLastPanAt>=CAMERA_IDLE_RETURN_MS))){
+   (controlledSibling==='inca'?(Math.hypot(pad.x+joy.x,pad.y+joy.y)>.12||!!(keys.d||keys.a||keys.w||keys.s||keys.ArrowRight||keys.ArrowLeft||keys.ArrowUp||keys.ArrowDown)):(playerInput||(state.autonomy&&performance.now()-cameraLastPanAt>=CAMERA_IDLE_RETURN_MS)))){
  cameraDetached=false;
 }
 if(!draggingCamera&&!cameraHolding&&!cameraDetached&&!cameraViewBlocked){
@@ -11887,8 +11887,9 @@ if(!draggingCamera&&!cameraHolding&&!cameraDetached&&!cameraViewBlocked){
  const zoneX=Math.min(64,W*.08)/zoom;
  const zoneY=Math.min(48,H*.07)/zoom;
  const portraitLift=presentationPortraitFraming()?Math.min(110,H*.075)/zoom:0;
- const focusX=state.x+look.x;
- const focusY=state.y+look.y-portraitLift;
+ const focusActor=controlledSibling==='inca'&&incaActor.ready?incaActor:state;
+  const focusX=focusActor.x+look.x;
+  const focusY=focusActor.y+look.y-portraitLift;
  const targetX=clamp(focusX-clamp(focusX-cam.x,-zoneX,zoneX),WORLD_MIN,WORLD);
  const targetY=clamp(focusY-clamp(focusY-cam.y,-zoneY,zoneY),WORLD_MIN,WORLD);
  cam.x+=(targetX-cam.x)*follow;
@@ -14970,7 +14971,7 @@ function tickInca(dt){
   moveIncaOutside(dx*scale,dy*scale,dt);
   if(dy<-.1&&beginIncaVisit())return;
  }
- const m=incaMind();m.position={x:a.x,y:a.y,room:a.room||null};m.needs.hunger=Math.max(0,m.needs.hunger-dt*.000035);m.needs.energy=Math.max(0,m.needs.energy-dt*.000025);cam.x=a.x;cam.y=a.y;return;}
+ const m=incaMind();m.position={x:a.x,y:a.y,room:a.room||null};m.needs.hunger=Math.max(0,m.needs.hunger-dt*.000035);m.needs.energy=Math.max(0,m.needs.energy-dt*.000025);return;}
  if(incaThink(dt,a))return;
  const ship=landingSite(),shared=!!ship?.restored;
  const door=shared?{x:cottage.x+35,y:cottage.y+70}:ship&&shipEntrance(ship);
