@@ -3808,7 +3808,8 @@ let awakeningPath=[],awakeningPathKey='',awakeningRetry=0;
 // Routes are bounded and recomputed when the origin, goal or collision state changes.
 function awakeningRoute(target,reach,actor=state){
  const cell=56,origin={x:Math.round(actor.x/cell),y:Math.round(actor.y/cell)};
- const cacheKey=origin.x+','+origin.y+'>'+Math.round(target.x/cell)+','+Math.round(target.y/cell)+':'+reach;
+ const stand=actor===incaActor?incaLand:autoStand;
+ const cacheKey=(actor===incaActor?'inca:':'haigen:')+origin.x+','+origin.y+'>'+Math.round(target.x/cell)+','+Math.round(target.y/cell)+':'+reach;
  const cached=awakeningRoutes.get(cacheKey);
  if(cached&&time-cached.at<3000&&cached.path.length&&Math.hypot(cached.path[0].x-actor.x,cached.path[0].y-actor.y)<70)return cached.path.slice();
  const open=[],best=new Map(),closed=new Set();
@@ -3832,7 +3833,7 @@ function awakeningRoute(target,reach,actor=state){
   const steps=Math.max(1,Math.ceil(Math.hypot(bx-ax,by-ay)/14));
   for(let i=1;i<=steps;i++){
    const x=ax+(bx-ax)*i/steps,y=ay+(by-ay)*i/steps,k=id(x,y);
-   if(!samples.has(k))samples.set(k,autoStand(x,y));
+   if(!samples.has(k))samples.set(k,stand(x,y));
    if(!samples.get(k))return false;
   }
   return true;
@@ -3861,9 +3862,10 @@ function awakeningRoute(target,reach,actor=state){
    const x=cur.x+dx,y=cur.y+dy,nk=id(x,y);
    if(closed.has(nk)||Math.abs(x-origin.x)>22||Math.abs(y-origin.y)>22)continue;
    
-   if(dx&&dy&&(!autoStand((cur.x+dx)*cell,cur.y*cell)||!autoStand(cur.x*cell,(cur.y+dy)*cell)))continue;
-   const familiarity=actor===state?Math.min(.22,(haigenMind.routeMemory[nk]?.success||0)*.035):0;
-   const g=cur.g+Math.hypot(dx,dy)*(1-familiarity)+(actor===state&&(loopAvoid.get(nk)||0)>time?12:0);
+   if(dx&&dy&&(!stand((cur.x+dx)*cell,cur.y*cell)||!stand(cur.x*cell,(cur.y+dy)*cell)))continue;
+   const mem=actor===incaActor?incaMind().routeMemory:haigenMind.routeMemory;
+   const familiarity=Math.min(.22,(mem?.[nk]?.success||0)*.035);
+   const g=cur.g+Math.hypot(dx,dy)*(1-familiarity)+(((actor===incaActor?incaRouteAvoid:loopAvoid).get(nk)||0)>time?12:0);
    if(g>=(best.get(nk)??Infinity))continue;
    if(!clearSegment(px,py,x*cell,y*cell))continue;
    best.set(nk,g);
@@ -14732,18 +14734,34 @@ function moveIncaOutside(dx,dy,dt){
  if(a.moving)a.anim+=dt;
  return a.moving;
 }
+const incaRouteAvoid=new Map(),incaBlockedGoals=new Map();
 function incaWalkTo(goal,dt,reach){
- const a=incaActor;
- if(dist(a,goal)<=reach){a.route=null;a.moving=false;return true}
- const key=goal.x+','+goal.y;
- if(a.routeKey!==key){a.route=null;a.routeKey=key;a.retry=0}
- if(!a.route?.length){
-  if(a.retry>0){a.retry-=dt;return false}
-  a.route=awakeningRoute(goal,reach,a);a.retry=900;
+ const a=incaActor,m=incaMind();m.routeMemory??={};
+ const key=Math.round(goal.x/56)+','+Math.round(goal.y/56);
+ if(dist(a,goal)<=reach){
+  if(a.routeKey===key&&a.journeyCells){for(const k of a.journeyCells){const r=m.routeMemory[k];m.routeMemory[k]={success:Math.min(20,(r?.success||0)+1),at:Date.now()};}const keys=Object.keys(m.routeMemory);if(keys.length>1200)keys.sort((x,y)=>m.routeMemory[x].at-m.routeMemory[y].at).slice(0,keys.length-1200).forEach(k=>delete m.routeMemory[k]);}
+  a.journeyCells=null;a.route=null;a.moving=false;a.navSamples=[];return true;
  }
- const q=a.route[0];if(!q)return false;
- const dx=q.x-a.x,dy=q.y-a.y,d=Math.hypot(dx,dy),step=Math.min(d,dt*.09);
- if(d<1){a.route.shift();return false}
+ if(a.routeKey!==key){a.route=null;a.routeKey=key;a.retry=0;a.journeyCells=new Set();a.navSamples=[];a.navFailures=0;a.navSampleAt=0;}
+ if((incaBlockedGoals.get(key)||0)>time){a.activity=null;a.moving=false;return false;}
+ if(!a.journeyCells)a.journeyCells=new Set();
+ if(a.journeyCells.size<240)a.journeyCells.add(Math.round(a.x/56)+','+Math.round(a.y/56));
+ if(time>=(a.navSampleAt||0)){
+  a.navSampleAt=time+250;(a.navSamples??=[]).push({x:a.x,y:a.y});
+  if(a.navSamples.length>=24){const p=a.navSamples[0],q=a.navSamples.at(-1);let travel=0;for(let k=1;k<a.navSamples.length;k++)travel+=dist(a.navSamples[k-1],a.navSamples[k]);
+   if(dist(p,q)<Math.max(15,travel*.22)&&Math.max(...a.navSamples.map(v=>dist(p,v)))<125){
+    for(const v of a.navSamples)incaRouteAvoid.set(Math.round(v.x/56)+','+Math.round(v.y/56),time+90000);
+    for(const [k,v] of incaRouteAvoid)if(v<=time)incaRouteAvoid.delete(k);
+    awakeningRoutes.clear();a.route=null;a.retry=0;a.journeyCells.clear();a.navFailures=(a.navFailures||0)+1;
+    if(a.navFailures>=2){incaBlockedGoals.set(key,time+90000);for(const [k,v] of incaBlockedGoals)if(v<=time)incaBlockedGoals.delete(k);a.activity=null;a.activityPause=1000;a.moving=false;a.navSamples=[];return false;}
+   }else a.navFailures=0;
+   a.navSamples=[];
+  }
+ }
+ if(!a.route?.length){if(a.retry>0){a.retry-=dt;return false}a.route=awakeningRoute(goal,reach,a);a.retry=900;}
+ const q=a.route[0];if(!q){a.moving=false;return false;}
+ const dx=q.x-a.x,dy=q.y-a.y,d=Math.hypot(dx,dy),step=Math.min(d,Math.min(dt,50)*.09);
+ if(d<1){a.route.shift();return false;}
  if(!moveIncaOutside(dx/d*step,dy/d*step,dt))a.route=null;
  return false;
 }
