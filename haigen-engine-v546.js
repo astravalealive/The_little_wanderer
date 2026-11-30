@@ -1151,9 +1151,9 @@ const firstFire={x:1391,y:1607};
 // Relocate the original home fire in existing saves without resetting its fuel.
 const homeFires=state.structures.filter(f=>f.kind==='campfire'&&campDistance(f.x,f.y)<650);const homeFire=homeFires.find(f=>dist(f,firstFire)<2)||homeFires.sort((a,b)=>campDistance(a.x,a.y)-campDistance(b.x,b.y))[0];if(homeFire){homeFire.x=firstFire.x;homeFire.y=firstFire.y;}const ruins={x:2160,y:460};
 const sacredGroveLayout=[[-215,-75,0,255],[-75,-145,1,255],[85,-140,2,265],[225,-65,3,270],[-245,75,4,270],[245,90,0,265],[-220,225,2,255],[225,235,1,260],[-155,335,3,230],[165,340,4,235],[-345,-185,2,275],[-205,-245,4,280],[-45,-270,0,270],[125,-255,3,280],[305,-205,1,275],[-390,-35,1,285],[390,-30,4,280],[-400,125,3,270],[400,130,2,280],[-365,285,0,275],[365,285,3,270],[-290,415,4,250],[290,420,1,255],[-150,475,2,240],[160,475,0,245]];
-const sacredGroveImages=Array.from({length:5},(_,i)=>{const img=new Image();img.src='./ancient_tree_0'+(i+1)+'.png';return img});
+const sacredGroveImages=Array.from({length:5},(_,i)=>loadCleanSprite('./ancient_tree_0'+(i+1)+'.png'));
 function sacredGroveClear(o){return Math.abs(o.x-2160)<450&&o.y>155&&o.y<970}
-function sacredGroveReady(){return sacredGroveImages.every(i=>i.complete&&i.naturalWidth>0)}
+function sacredGroveReady(){return sacredGroveImages.every(asset=>asset.canvas)}
 let groveTrailTile=null;
 function sacredGrovePath(){
  if(!paintedTrailsReady)return;
@@ -1196,7 +1196,7 @@ function sacredGrovePath(){
  ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(groveTrailTile,1835,475,800,850);ctx.restore();
 }
 function sacredGroveGround(){if(!sacredGroveReady())return;ctx.save();const g=ctx.createRadialGradient(ruins.x,ruins.y+100,40,ruins.x,ruins.y+100,330);g.addColorStop(0,'rgba(54,53,25,0)');g.addColorStop(.65,'rgba(29,34,17,.13)');g.addColorStop(1,'rgba(29,34,17,0)');ctx.fillStyle=g;ctx.fillRect(ruins.x-330,ruins.y-230,660,660);ctx.restore()}
-function sacredGroveQueue(q){if(!sacredGroveReady()||Math.abs(cam.x-ruins.x)>W/worldZoom()/2+650||Math.abs(cam.y-ruins.y)>H/worldZoom()/2+800)return;for(const [dx,dy,i,h] of sacredGroveLayout){const x=ruins.x+dx,y=ruins.y+dy,img=sacredGroveImages[i],w=h*img.naturalWidth/img.naturalHeight;q.push({y,draw:()=>{ctx.save();ctx.imageSmoothingEnabled=true;ctx.drawImage(img,x-w/2,y-h,w,h);ctx.restore()}})}}
+function sacredGroveQueue(q){if(!sacredGroveReady()||Math.abs(cam.x-ruins.x)>W/worldZoom()/2+650||Math.abs(cam.y-ruins.y)>H/worldZoom()/2+800)return;for(const [dx,dy,i,h] of sacredGroveLayout){const x=ruins.x+dx,y=ruins.y+dy,img=sacredGroveImages[i].canvas,w=h*img.width/img.height;q.push({y,draw:()=>{ctx.save();ctx.imageSmoothingEnabled=true;ctx.drawImage(img,x-w/2,y-h,w,h);ctx.restore()}})}}
 function sacredGroveBlocked(x,y){return sacredGroveReady()&&sacredGroveLayout.some(([dx,dy])=>Math.hypot((x-ruins.x-dx)/48,(y-ruins.y-dy+18)/34)<1)}
  // V297: runestone at the northern woodland trail terminus, beneath Stoneback Highlands
 const runeGuardianId=9001;for(let i=objects.length-1;i>=0;i--){const o=objects[i];if(o.type==='tree'&&Math.hypot(o.x-1540,o.y-480)<155)objects.splice(i,1)}// V299: guardian tree permanently removed; keep the rune clearing open.
@@ -6029,53 +6029,32 @@ function updateWastelandGhosts(dt){
   }
  }
 }
-const woodlandSceneryArt=new Image();
-woodlandSceneryArt.src='./assets/woodland-scenery-v333.webp';
-// Tree-only white matte removal and edge colour decontamination, before downsampling.
-function cleanForestMatte(p,w,h){
- const d=p.data,src=new Uint8ClampedArray(d);
- for(let i=0;i<d.length;i+=4){
-  const lo=Math.min(src[i],src[i+1],src[i+2]),hi=Math.max(src[i],src[i+1],src[i+2]);
-  if(lo>=220&&hi-lo<=30)d[i+3]=0;
- }
- for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-  const i=(y*w+x)*4;if(!d[i+3])continue;
-  const lo=Math.min(src[i],src[i+1],src[i+2]);if(lo<115)continue;
-  let edge=false,best=-1,score=Infinity;
-  for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
-   if(!dx&&!dy)continue;const xx=x+dx,yy=y+dy;if(xx<0||yy<0||xx>=w||yy>=h)continue;
-   const j=(yy*w+xx)*4;if(!d[j+3]){edge=true;continue;}
-   const m=Math.min(src[j],src[j+1],src[j+2]);if(m>=lo-25||m>190)continue;
-   const s=dx*dx+dy*dy;if(s<score){score=s;best=j;}
-  }
-  if(!edge)continue;
-  if(best>=0){
-   let num=0,den=0;for(let k=0;k<3;k++){const f=255-src[best+k];num+=(255-src[i+k])*f;den+=f*f;}
-   const a=Math.max(0,Math.min(1,num/Math.max(1,den)));
-   if(a<.07){d[i+3]=0;continue;}
-   if(a<.94){for(let k=0;k<3;k++)d[i+k]=Math.max(0,Math.min(255,255-(255-src[i+k])/a));d[i+3]=Math.round(src[i+3]*a);}
-  }else if(lo>200){d[i+3]=Math.round(src[i+3]*Math.max(0,(238-lo)/38));}
- }
+function loadCleanSprite(path,prepare=img=>window.HaigenCharacterSprites.cleanSpriteRegion(img,0,0,img.naturalWidth,img.naturalHeight)){
+ const asset={canvas:null},img=new Image();
+ img.onload=()=>{
+  try{asset.canvas=prepare(img);}
+  catch(error){console.warn('Could not clean sprite edges',path,error);asset.canvas=img;}
+ };
+ img.src=path;
+ return asset;
 }
-// Remove remaining light matte only along transparent silhouette boundaries.
-function defringeForestEdges(p,w,h){
- const d=p.data,src=new Uint8ClampedArray(d);
- for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-  const i=(y*w+x)*4;if(!src[i+3])continue;
-  const lo=Math.min(src[i],src[i+1],src[i+2]),hi=Math.max(src[i],src[i+1],src[i+2]);
-  if(lo<145||hi-lo>70)continue;
-  let edge=false,best=-1,score=Infinity;
-  for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){
-   const xx=x+dx,yy=y+dy;if(xx<0||yy<0||xx>=w||yy>=h){edge=true;continue;}
-   const j=(yy*w+xx)*4,dist=dx*dx+dy*dy;
-   if(dist<=4&&src[j+3]<48)edge=true;
-   if(src[j+3]>200&&Math.min(src[j],src[j+1],src[j+2])<lo-35&&dist<score){best=j;score=dist;}
-  }
-  if(!edge)continue;
-  if(best>=0){let n=0,v=0;for(let k=0;k<3;k++){const f=255-src[best+k];n+=(255-src[i+k])*f;v+=f*f;}const a=Math.max(0,Math.min(1,n/Math.max(1,v)));for(let k=0;k<3;k++)d[i+k]=src[best+k];d[i+3]=Math.round(src[i+3]*a);}
-  else if(lo>215&&hi-lo<35)d[i+3]=Math.round(src[i+3]*.35);
+function cleanSpriteSheet(img,columns,rows,cells){
+ const canvas=document.createElement('canvas');
+ canvas.width=img.naturalWidth;
+ canvas.height=img.naturalHeight;
+ const ctx=canvas.getContext('2d');
+ ctx.drawImage(img,0,0);
+ for(const index of cells){
+  const col=index%columns,row=Math.floor(index/columns);
+  const x=Math.round(col*canvas.width/columns),y=Math.round(row*canvas.height/rows);
+  const w=Math.round((col+1)*canvas.width/columns)-x,h=Math.round((row+1)*canvas.height/rows)-y;
+  const frame=window.HaigenCharacterSprites.cleanSpriteRegion(img,x,y,w,h);
+  ctx.clearRect(x,y,w,h);
+  ctx.drawImage(frame,x,y);
  }
+ return canvas;
 }
+const woodlandSceneryArt=loadCleanSprite('./assets/woodland-scenery-v333.webp',img=>cleanSpriteSheet(img,3,2,[0,1,2,5]));
 function trimSceneryAlpha(c){
  const g=c.getContext('2d',{willReadFrequently:true}),p=g.getImageData(0,0,c.width,c.height).data;
  let l=c.width,t=c.height,r=-1,b=-1;
@@ -6084,11 +6063,14 @@ function trimSceneryAlpha(c){
  l=Math.max(0,l-2);t=Math.max(0,t-2);r=Math.min(c.width-1,r+2);b=Math.min(c.height-1,b+2);
  const out=document.createElement('canvas');out.width=r-l+1;out.height=b-t+1;out.getContext('2d').drawImage(c,l,t,out.width,out.height,0,0,out.width,out.height);return out;
 }
-const forestVarietySprites=['tree_rowan.png','tree_oak_01.png','tree_oak_02.png','tree_oak_03.png','tree_birch_01.png','tree_birch_02.png','tree_birch_03.png','pine_variant_01.png','pine_variant_02.png'].map((file)=>{
- const asset={canvas:null};const img=new Image();
- img.onload=()=>{try{const c=document.createElement('canvas');const scale=Math.min(1,384/Math.max(img.naturalWidth,img.naturalHeight));c.width=img.naturalWidth;c.height=img.naturalHeight;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(img,0,0);const p=g.getImageData(0,0,c.width,c.height);cleanForestMatte(p,c.width,c.height);defringeForestEdges(p,c.width,c.height);g.putImageData(p,0,0);const out=document.createElement('canvas');out.width=Math.max(1,Math.round(c.width*scale));out.height=Math.max(1,Math.round(c.height*scale));out.getContext('2d').drawImage(c,0,0,out.width,out.height);asset.canvas=trimSceneryAlpha(out);}catch(e){console.warn('Forest sprite',file,e);}};
- img.src='./'+file+'?v=457';return asset;
-});
+const forestVarietySprites=['tree_rowan.png','tree_oak_01.png','tree_oak_02.png','tree_oak_03.png','tree_birch_01.png','tree_birch_02.png','tree_birch_03.png','pine_variant_01.png','pine_variant_02.png'].map(file=>loadCleanSprite('./'+file+'?v=457',img=>{
+ const frame=window.HaigenCharacterSprites.cleanSpriteRegion(img,0,0,img.naturalWidth,img.naturalHeight);
+ const scale=Math.min(1,384/Math.max(frame.width,frame.height));
+ const out=document.createElement('canvas');
+ out.width=Math.max(1,Math.round(frame.width*scale));out.height=Math.max(1,Math.round(frame.height*scale));
+ out.getContext('2d').drawImage(frame,0,0,out.width,out.height);
+ return trimSceneryAlpha(out);
+}));
 function forestVarietyIndex(o){if(o.type!=='tree'||(!rbWoodland(o.x,o.y)&&!(o.id>=710000&&o.id<711400))||seeded(o.id*73+19)<.35)return -1;const cluster=seeded(Math.floor(o.x/420)*137+Math.floor(o.y/420)*311+7);const v=seeded(o.id*97+31);return cluster<.15?0:cluster<.43?1+Math.floor(v*3):cluster<.73?4+Math.floor(v*3):7+Math.floor(v*2);}
 const butterflySpeciesAtlas=new Image();
 butterflySpeciesAtlas.src='./butterfly_species_sheet.png?v=547';
@@ -6124,8 +6106,8 @@ function drawForestVariety(o){const i=forestVarietyIndex(o);if(i<0)return false;
 const saplingAtlas=new Image(),saplingFrames=[];
 saplingAtlas.onload=()=>{const w=saplingAtlas.naturalWidth,h=saplingAtlas.naturalHeight;
  for(let row=0;row<3;row++)for(let col=0;col<4;col++){
- const c=document.createElement('canvas');c.width=Math.floor(w/4);c.height=Math.floor(h/3);const g=c.getContext('2d');g.drawImage(saplingAtlas,col*w/4,row*h/3,w/4,h/3,0,0,c.width,c.height);
- const p=g.getImageData(0,0,c.width,c.height);cleanCharacterMatte(p,c.width,c.height);g.putImageData(p,0,0);
+ const c=window.HaigenCharacterSprites.cleanSpriteRegion(saplingAtlas,col*w/4,row*h/3,w/4,h/3);
+ const p=c.getContext('2d').getImageData(0,0,c.width,c.height);
  let l=c.width,r=0,t=c.height,b=0;for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++)if(p.data[(y*c.width+x)*4+3]>48){l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);}
  saplingFrames.push({c,l,t,w:Math.max(1,r-l+1),h:Math.max(1,b-t+1)});
  }};
@@ -6139,8 +6121,8 @@ function drawRegrowingSapling(o){
 }
 function drawWoodlandArtwork(o){
  if(drawForestVariety(o))return true;
- const type=o.type;
- if(!['tree','bareTree','fir','rock'].includes(type)||!woodlandSceneryArt.naturalWidth)return false;
+ const type=o.type,img=woodlandSceneryArt.canvas;
+ if(!['tree','bareTree','fir','rock'].includes(type)||!img)return false;
  const variant=seeded(o.id*37+5);
  const cell=type==='rock'?(variant<.5?3:4):type==='bareTree'?(variant<.55?0:1):type==='fir'?5:2;
  const size=(type==='rock'?solidRadius(o)*2.45:(type==='bareTree'?114:type==='fir'?145:136)*(o.size||1))*(.94+variant*.12);
@@ -6170,15 +6152,15 @@ function drawWoodlandArtwork(o){
   const gust=Math.max(0,Math.sin(time*.00018+o.x*.085+o.y*.065));
   const sway=Math.sin(time*.00065+o.x*.017+o.y*.023+seeded(o.id*29)*6.28)*(.25+gust*.75);
   const canopyH=124;
-  ctx.drawImage(woodlandSceneryArt,sx,sy+canopyH,192,192-canopyH,o.x-size/2,top+size*canopyH/192,size,size*(192-canopyH)/192);
+  ctx.drawImage(img,sx,sy+canopyH,192,192-canopyH,o.x-size/2,top+size*canopyH/192,size,size*(192-canopyH)/192);
   ctx.save();
   // Job 19: overlap the canopy crop by 3 source pixels, then restore a fixed seam strip.
   const seam=3,seamY=top+size*(canopyH-seam)/192;
   ctx.beginPath();ctx.rect(o.x-size/2-3,top-3,size+6,size*canopyH/192+3);ctx.clip();
-  ctx.drawImage(woodlandSceneryArt,sx,sy,192,canopyH,o.x-size/2+sway,top,size,size*canopyH/192);
-  ctx.drawImage(woodlandSceneryArt,sx,sy+canopyH-seam,192,seam,o.x-size/2,seamY,size,size*seam/192);
+  ctx.drawImage(img,sx,sy,192,canopyH,o.x-size/2+sway,top,size,size*canopyH/192);
+  ctx.drawImage(img,sx,sy+canopyH-seam,192,seam,o.x-size/2,seamY,size,size*seam/192);
   ctx.restore();
- }else ctx.drawImage(woodlandSceneryArt,sx,sy,192,192,o.x-size/2,top,size,size);
+ }else ctx.drawImage(img,sx,sy,192,192,o.x-size/2,top,size,size);
  if(type==='rock'&&state.boulderHits[o.id]){
   ctx.strokeStyle='#332f2a';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(o.x-size*.08,o.y-size*.26);
   ctx.lineTo(o.x+2,o.y-size*.18);ctx.lineTo(o.x-3,o.y-size*.08);ctx.stroke();
@@ -6309,12 +6291,11 @@ function mushroomPatch(o){
  }
 }
 
-const woodlandBushImage=new Image();
-woodlandBushImage.src='./woodland_bushes.png?v=475';
-function bush(o){if(woodlandBushImage.complete&&woodlandBushImage.naturalWidth){
+const woodlandBushImage=loadCleanSprite('./woodland_bushes.png?v=475',img=>cleanSpriteSheet(img,4,3,Array.from({length:12},(_,i)=>i)));
+function bush(o){const img=woodlandBushImage.canvas;if(img){
  const variants=[0,1,4,5,6,7,9,11],seed=seeded(o.x*17.13+o.y*31.71),idx=variants[Math.floor(seed*variants.length)%variants.length];
- const sw=woodlandBushImage.naturalWidth/4,sh=woodlandBushImage.naturalHeight/3,w=60+seed*22,h=w*sh/sw;
- ctx.drawImage(woodlandBushImage,(idx%4)*sw,Math.floor(idx/4)*sh,sw,sh,o.x-w/2,o.y-h+8,w,h);
+ const sw=img.width/4,sh=img.height/3,w=60+seed*22,h=w*sh/sw;
+ ctx.drawImage(img,(idx%4)*sw,Math.floor(idx/4)*sh,sw,sh,o.x-w/2,o.y-h+8,w,h);
  if(berryReady(o)){for(let i=0;i<4;i++){const x=o.x+(seeded(o.x+i*31)-.5)*w*.55,y=o.y-h*.38-seeded(o.y+i*19)*h*.25;ellipse(x,y,3,3,'#a62d36');ellipse(x-1,y-1,1,1,'#e98572')}}
  return;
  }const n=nightStrength(),v=Math.abs(Math.floor(o.x*.07+o.y*.03))%3;const tint=(day,dark)=>{if(n<=0)return day;if(n>=1)return dark;const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));const a=rgb(day),b=rgb(dark);return '#'+a.map((v,i)=>Math.round(v+(b[i]-v)*n).toString(16).padStart(2,'0')).join('')};ellipse(o.x,o.y+5,28,12,tint('#1e5b38','#234e37'));ellipse(o.x-14,o.y-12,20,20,tint('#5a994d',['#426b4d','#3a6856','#557350'][v]));ellipse(o.x+13,o.y-13,22,21,tint('#79b25c',['#679474','#579b70','#79976a'][v]));if(berryReady(o)){for(let i=0;i<5;i++)ellipse(o.x-19+i*9,o.y-16+(i%2)*8,4,4,tint('#db5570','#d98bad'))}else{for(let i=0;i<3;i++)ellipse(o.x-13+i*12,o.y-18+(i%2)*6,2.2,2.2,tint('#96b65c','#6f8770'))}}function flower(o){const f=flowerKind(o);ellipse(o.x,o.y,17,8,'#40794c');ctx.strokeStyle='#4c8750';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(o.x,o.y);ctx.lineTo(o.x,o.y-22);ctx.stroke();for(let j=0;j<6;j++){let a=j*Math.PI/3;ellipse(o.x+Math.cos(a)*9,o.y-22+Math.sin(a)*9,6,6,f.color)}ellipse(o.x,o.y-22,5,5,'#f7e6a4')}function clearingGround(x,y){ctx.save();for(let i=0;i<13;i++){const a=i*2.399,r=Math.sqrt((i+.5)/13),px=x+Math.cos(a)*r*93,py=y+14+Math.sin(a)*r*39;ellipse(px,py,18+(i%4)*7,7+(i%3)*4,i%3===0?'#788b62':i%3===1?'#879a6c':'#9a9b73')}ctx.restore()}function startingClearing(x,y){ctx.strokeStyle='#8b633e';ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(x-37,y-9);ctx.lineTo(x-37,y-92);ctx.moveTo(x-37,y-92);ctx.lineTo(x+12,y-101);ctx.stroke();ctx.fillStyle='#ead39a';ctx.fillRect(x-36,y-89,57,27);ctx.font='bold 11px system-ui';ctx.fillStyle='#4c4531';ctx.textAlign='center';ctx.fillText('FIRST CAMP',x-7,y-72);for(let i=0;i<3;i++){ctx.fillStyle='#805a38';ctx.fillRect(x+27+i*11,y+7-i*3,31,8)}ctx.font='13px system-ui';ctx.fillStyle='#f7e8b1';ctx.fillText('Build your shelter',x,y-112)}function house(x,y){ellipse(x,y+24,105,43,'#173f32aa');ctx.fillStyle='#a27b4c';ctx.fillRect(x-69,y-85,138,109);poly([[x-91,y-78],[x,y-167],[x+91,y-78]],'#745346','#473e35');poly([[x-76,y-83],[x,y-149],[x+76,y-83]],'#b77b4e');ctx.fillStyle='#543c32';ctx.fillRect(x-17,y-34,34,58);ctx.fillStyle='#f6d18a';ctx.fillRect(x+32,y-50,25,27);ctx.fillStyle='#775139';ctx.fillRect(x+42,y-50,4,27);ctx.fillStyle='#a8b97b';ctx.fillRect(x-65,y-10,30,23);ctx.fillStyle='#dbbd7c';ctx.font='bold 17px system-ui';ctx.textAlign='center';ctx.fillText('HOME',x,y-177)}// V300: approved runestone asset, white matte removed once at load.
@@ -8002,7 +7983,10 @@ function drawGathering(x,y,dir,inca,h){
  if(performance.now()>gatheringUntil[row]||!gatheringArt.naturalWidth)return false;
  const key=row*4+col;
  if(!gatheringFrames.has(key)){
- const w=Math.floor(gatheringArt.naturalWidth/4),hh=Math.floor(gatheringArt.naturalHeight/2),c=document.createElement('canvas');c.width=w;c.height=hh;const g=c.getContext('2d');g.drawImage(gatheringArt,col*w,row*hh,w,hh,0,0,w,hh);
+ const w=Math.floor(gatheringArt.naturalWidth/4),hh=Math.floor(gatheringArt.naturalHeight/2);
+ const c=inca?window.HaigenCharacterSprites.cleanSpriteRegion(gatheringArt,col*w,row*hh,w,hh):document.createElement('canvas');
+ const g=c.getContext('2d');
+ if(!inca){c.width=w;c.height=hh;g.drawImage(gatheringArt,col*w,row*hh,w,hh,0,0,w,hh);}
  const d=g.getImageData(0,0,w,hh).data;let l=w,r=0,t=hh,b=0;for(let j=0;j<hh;j++)for(let i=0;i<w;i++)if(d[(j*w+i)*4+3]>128){l=Math.min(l,i);r=Math.max(r,i);t=Math.min(t,j);b=Math.max(b,j);}
  if(r<=l||b<=t)return false;gatheringFrames.set(key,{c,l,t,w:r-l+1,h:b-t+1});
  }
@@ -14406,7 +14390,7 @@ function drawSecondBed(art,tier,left,top,width,height){
  if(incaActor.room==='home')drawIncaPillow(x+w*.32,y+h*.03,w*.49,art,b,src,x,y,w,h);
  ctx.restore();
 }
-const incaRestArt=new Image();incaRestArt.src='./assets/inca_resting.png';
+const incaRestArt=loadCleanSprite('./assets/inca_resting.png',img=>cleanSpriteSheet(img,4,1,[0,1,2,3]));
 let shipFireHit=null;
 function drawShipContents(p,left,top,w,h){
  const f=shipHearth(p);if(!f)return;
@@ -14419,7 +14403,7 @@ function drawShipContents(p,left,top,w,h){
   const dw=w*.115,dh=dw*sh/sw;
   ctx.drawImage(img,frame*sw,0,sw,sh,cx-dw/2,cy+h*.045-dh,dw,dh);
  }
- if(incaActor.room==='ship'&&incaRestArt.naturalWidth){const frame=Math.floor(performance.now()/650)%4,sw=incaRestArt.naturalWidth/4,sh=incaRestArt.naturalHeight,dw=w*.12,dh=dw*sh/sw;ctx.drawImage(incaRestArt,frame*sw,0,sw,sh,left+w*.49-dw/2,top+h*.66-dh/2,dw,dh);}
+ if(incaActor.room==='ship'&&incaRestArt.canvas?.width){const frame=Math.floor(performance.now()/650)%4,sw=incaRestArt.canvas.width/4,sh=incaRestArt.canvas.height,dw=w*.12,dh=dw*sh/sw;ctx.drawImage(incaRestArt.canvas,frame*sw,0,sw,sh,left+w*.49-dw/2,top+h*.66-dh/2,dw,dh);}
 
 }
 function drawShipRoom(){
@@ -14466,7 +14450,7 @@ function updateIncaHud(){
 function drawInca(a=incaActor,x=a.x,y=a.y+7,h=127.5){
  if(a===incaActor&&!a.moving&&drawGathering(x,y,a.dir,true,h))return;
  if(a===incaActor&&!a.moving&&incaLeisure?.seated&&dist(a,incaLeisure.goal)<24&&drawSiblingLeisure(x,y,1,incaLeisure,h))return;
- if(a.napping&&incaRestArt.naturalWidth){const sw=incaRestArt.naturalWidth/4,sh=incaRestArt.naturalHeight,dw=h*.78,dh=dw*sh/sw;ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(incaRestArt,Math.floor(performance.now()/650)%4*sw,0,sw,sh,x-dw/2,y-dh,dw,dh);ctx.restore();return;}
+ if(a.napping&&incaRestArt.canvas?.width){const sw=incaRestArt.canvas.width/4,sh=incaRestArt.canvas.height,dw=h*.78,dh=dw*sh/sw;ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(incaRestArt.canvas,Math.floor(performance.now()/650)%4*sw,0,sw,sh,x-dw/2,y-dh,dw,dh);ctx.restore();return;}
 
  const frames=incaFrames.walk[a.dir],f=(a.moving&&frames?.length?frames[Math.floor(a.anim/145)%frames.length]:null)||incaFrames.idle[a.dir];if(!f)return;
  const w=h*f.w/f.h;ctx.save();ctx.imageSmoothingEnabled=false;nordicContactShadow(x,y,Math.min(22,w*.25),Math.min(6,h*.04));ctx.drawImage(f.c,f.x,f.y,f.w,f.h,x-w/2,y-h,w,h);ctx.restore();
