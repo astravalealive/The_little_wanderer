@@ -178,8 +178,15 @@ function fire(){
   damage:cross?18+5*(level-1):10+4*(level-1)});
  state.arrows--;P.startHaigenAction('swing',220);P.soundEffect('swing');P.save();
 }
+function disturbBloom(){
+ if(data.defeated||data.emerged||dist(state,bossPos)>=95)return false;
+ data.emerged=true;
+ gloamAwaken('disturbed',P.snapshot().time);
+ P.save();
+ return true;
+}
 function useTool(){
- if(!data.defeated&&!data.emerged&&dist(state,bossPos)<95){data.emerged=true;gloamAwaken('disturbed',P.snapshot().time);P.save();return true;}
+ if(disturbBloom())return true;
  if(state.equipped==='bow'||state.equipped==='crossbow'){fire();return true}
  const t=P.snapshot().time;
  if(!data.defeated&&dist(state,bossPos)<138&&['axe','pickaxe'].includes(state.equipped)&&t-combat.lastMelee>580){
@@ -461,7 +468,7 @@ function drawEffects(){
  }
  ctx.restore();
 }
-window.__gloamAddon={y:y+10,arena,update,drawGround,drawBoss,drawEffects,craftLocked,crafted,useTool,revive:reviveGloamjaw,
+window.__gloamAddon={y:y+10,arena,update,drawGround,drawBoss,drawEffects,craftLocked,crafted,useTool,disturbBloom,revive:reviveGloamjaw,
  snapshot:()=>({build:137,hp:data.hp,defeated:data.defeated,discovered:data.discovered,position:{x,y},arrows:state.arrows,bow:state.tools.bow,crossbow:state.tools.crossbow,combat:combat.mode,shots:combat.arrows.length,spores:combat.spores.length,artReady:gloamArtLoaded,artError:gloamArtError,artPose:gloamPose(),aware:gloamAttention.aware,facing:gloamFacing(),attentionReason:gloamAttention.reason,senseRadius:GLOAM_NEAR_SENSE,sightRadius:GLOAM_SIGHT})};
 // Visual-only bridge for V136. Live combat timing, damage and attack rules remain here.
 window.__gloamFxInput={ctx,combat,state,data,x,y,rx,ry,time:()=>P.snapshot().time};
