@@ -31,7 +31,9 @@ jobs:
           html=Path('haigen.html').read_text()
           build=json.loads(Path('haigen-version.json').read_text())['build']
           assert isinstance(build,int) and build>0
-          assert re.search(r'const GAME_BUILD\s*=\s*'+str(build)+r'\b',html), 'Build manifest does not match canonical game'
+          engine=re.search(r'<script src="\./(haigen-engine-[^"?]+)',html)
+          code=Path(engine.group(1)).read_text() if engine else html
+          assert re.search(r'const GAME_BUILD\s*=\s*'+str(build)+r'\b',code), 'Build manifest does not match canonical game'
           print('Verified game build',build)
           PY
       - uses: actions/configure-pages@v5
@@ -58,7 +60,7 @@ jobs:
               with urllib.request.urlopen(base+'haigen.html?verify='+str(time.time()),timeout=15) as response:
                 html=response.read().decode('utf-8')
               assert live==expected, f'Live build {live} != source {expected}'
-              assert 'Haigen' in html and 'GAME_BUILD' in html
+              assert 'Haigen' in html and 'haigen-engine-v'+str(expected)+'.js' in html
               print('Live game and manifest verified:',live)
               break
             except Exception as e:
