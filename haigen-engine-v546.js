@@ -8887,6 +8887,12 @@ for(let i=0;i<235;i++){
  woodlandCritters.push({x,y,homeX:x,homeY:y,kind,phase:i*1.73,scaredUntil:0})
 }
 for(let i=0;i<36;i++){const x=3300+seeded(830000+i*3)*1350,y=1200+seeded(830001+i*3)*3500;if(!eastWoodland(x,y)||easternRiverDepth(x,y)<75||inPond(x,y,40)||islandDepth(x,y)<100)continue;woodlandCritters.push({x,y,homeX:x,homeY:y,kind:i%3===0?'squirrel':i%3===1?'butterfly':'firefly',phase:i*1.73,scaredUntil:0});}
+// Extra nocturnal fireflies, deterministic positions, no save changes.
+for(let i=0;i<260;i++){
+ const x=240+seeded(940000+i*3)*4450,y=240+seeded(940001+i*3)*4250;
+ if(!rbWoodland(x,y)||inPond(x,y,18)||islandDepth(x,y)<90||roadDistance(x,y)<65)continue;
+ woodlandCritters.push({x,y,homeX:x,homeY:y,kind:'firefly',phase:500+i*2.39996,scaredUntil:0,nightOnly:true});
+}
 function drawWoodlandDetail(o){const x=o.x,y=o.y;if(o.kind==='log'&&!looseWoodReady(o))return;if(rbEnabled&&['log','stump','fungi','grass'].includes(o.kind)){worldSprite(o.kind==='fungi'?'mushroom':o.kind==='grass'?'grass':o.kind,x,y,o.kind==='log'?66:44,o.kind==='stump'?45:38,o.id||0);return}if(o.kind==='moss'){ellipse(x,y,22,9,'#52844b');ellipse(x-8,y-4,13,6,'#7da660');ellipse(x+8,y-2,10,6,'#659652')}
 else if(o.kind==='log'){ellipse(x,y+7,39,11,'#345d39');ctx.save();ctx.translate(x,y);ctx.rotate(.12);ctx.fillStyle='#765337';ctx.fillRect(-31,-8,60,17);ellipse(29,0,9,9,'#c6a57b');ellipse(29,0,5,5,'#98754d');ctx.restore();ellipse(x-12,y-8,15,4,'#74a05c')}
 else if(o.kind==='fungi'){for(let j=0;j<3;j++){const xx=x+j*13-13;ctx.fillStyle='#e4d6b2';ctx.fillRect(xx-2,y-11-(j%2)*5,4,13);ellipse(xx,y-12-(j%2)*5,8,5,medicinalMushroom(o)?'#91b9c9':j===1?'#b85b44':'#d39a68')}}
@@ -9119,12 +9125,12 @@ function drawWoodlandCritter(c){
   const x=c.x+Math.sin(time*pace+phase)*23+Math.sin(time*.00037+phase*2)*10+Math.sin(time*.00027+phase)*drift
    +(woodland?Math.sin(phase*2.3)*gather*26:0);
   const y=c.y-22+Math.cos(time*(woodland?.0011+seeded(phase+107)*.0008:.0017)+phase)*14;
-  if(woodland&&night<.12)return;
+  if((woodland&&night<.12)||(c.nightOnly&&night<.55))return;
   if(night<.35&&roadDistance(x,y)<47)return;
   const pulse=(.55+.45*Math.sin(time*(woodland?.002+seeded(phase+109)*.002:.003)+phase))*(woodland?night:(.48+night*.52));
-  ctx.save();ctx.globalAlpha=pulse;ctx.shadowBlur=13+night*16;
+  ctx.save();ctx.globalAlpha=Math.min(1,pulse*(1+night*.45));ctx.shadowBlur=13+night*23;
   ctx.shadowColor=c.phase%3<1?'#b9f5a0':'#f9df7c';
-  ellipse(x,y,5.8,5.8,'#ffe79c55');ellipse(x,y,2.7,2.7,c.phase%3<1?'#d7ffb1':'#fff0a3');ctx.restore();
+  ellipse(x,y,5.8+night*2,5.8+night*2,'#ffe79c55');ellipse(x,y,2.7,2.7,c.phase%3<1?'#e2ffc4':'#fff5bd');ctx.restore();
  }
 }
 
