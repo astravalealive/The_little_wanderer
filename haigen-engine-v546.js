@@ -6036,7 +6036,7 @@ function cleanForestMatte(p,w,h){
  const d=p.data,src=new Uint8ClampedArray(d);
  for(let i=0;i<d.length;i+=4){
   const lo=Math.min(src[i],src[i+1],src[i+2]),hi=Math.max(src[i],src[i+1],src[i+2]);
-  if(lo>=238&&hi-lo<=24)d[i+3]=0;
+  if(lo>=220&&hi-lo<=30)d[i+3]=0;
  }
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
   const i=(y*w+x)*4;if(!d[i+3])continue;
@@ -6063,7 +6063,7 @@ function defringeForestEdges(p,w,h){
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
   const i=(y*w+x)*4;if(!src[i+3])continue;
   const lo=Math.min(src[i],src[i+1],src[i+2]),hi=Math.max(src[i],src[i+1],src[i+2]);
-  if(lo<155||hi-lo>65)continue;
+  if(lo<145||hi-lo>70)continue;
   let edge=false,best=-1,score=Infinity;
   for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){
    const xx=x+dx,yy=y+dy;if(xx<0||yy<0||xx>=w||yy>=h){edge=true;continue;}
@@ -6091,16 +6091,22 @@ const forestVarietySprites=['tree_rowan.png','tree_oak_01.png','tree_oak_02.png'
 });
 function forestVarietyIndex(o){if(o.type!=='tree'||(!rbWoodland(o.x,o.y)&&!(o.id>=710000&&o.id<711400))||seeded(o.id*73+19)<.35)return -1;const cluster=seeded(Math.floor(o.x/420)*137+Math.floor(o.y/420)*311+7);const v=seeded(o.id*97+31);return cluster<.15?0:cluster<.43?1+Math.floor(v*3):cluster<.73?4+Math.floor(v*3):7+Math.floor(v*2);}
 function drawHollowEyes(o,i,x,y,w,h){
- const pos=i===1?[.53,.53,.023]:i===3?[.525,.705,.026]:null;
- if(!pos||nightStrength()<.65)return;
- const period=14000+seeded(o.id*83+7)*9000;
+ const pos=i===1?[.53,.53,.012]:i===3?[.525,.705,.012]:null;
+ const p=(state.daytime%180+180)%180;
+ if(!pos||p<90||p>=162)return;
+ const period=4200+seeded(o.id*83+7)*2800;
  const phase=(performance.now()+seeded(o.id*47+3)*period)%period;
- const blink=phase<period-1100?1:Math.abs((phase-(period-550))/550);
- if(blink<.09)return;
+ const blink=phase<period-750?1:Math.abs((phase-(period-375))/375);
+ if(blink<.12)return;
  const cx=x+w*pos[0],cy=y+h*pos[1],r=w*pos[2];
- ctx.save();ctx.globalAlpha*=Math.min(1,(nightStrength()-.65)/.2)*.9;
- ctx.fillStyle='#ffad39';ctx.shadowColor='#ff781a';ctx.shadowBlur=2;
- for(const side of [-1,1]){ctx.beginPath();ctx.ellipse(cx+side*r*.7,cy,r*.43,Math.max(.1,r*.32*blink),side*-.18,0,Math.PI*2);ctx.fill();}
+ ctx.save();
+ for(const side of [-1,1]){
+ const ex=cx+side*r*.7,ey=cy,rad=r*.85;
+ const glow=ctx.createRadialGradient(ex,ey,0,ex,ey,rad);
+ glow.addColorStop(0,'#ff8a30a0');glow.addColorStop(1,'#ff650000');
+ ctx.fillStyle=glow;ctx.fillRect(ex-rad,ey-rad,rad*2,rad*2);
+ ctx.fillStyle='#ffbf58';ctx.beginPath();ctx.ellipse(ex,ey,r*.39,Math.max(.05,r*.23*blink),side*-.23,0,Math.PI*2);ctx.fill();
+ }
  ctx.restore();
 }
 function drawForestVariety(o){const i=forestVarietyIndex(o);if(i<0)return false;const c=forestVarietySprites[i].canvas;if(!c)return false;const h=136*(o.size||1)*(.88+seeded(o.id*37+5)*.27),w=h*c.width/c.height;ctx.save();ctx.globalAlpha*=foliageVisibility(o);ctx.imageSmoothingEnabled=true;ellipse(o.x,o.y+2,w*.13,h*.022,'#292a2728');ctx.drawImage(c,o.x-w/2,o.y-h+4,w,h);drawHollowEyes(o,i,o.x-w/2,o.y-h+4,w,h);ctx.restore();return true;}
@@ -9059,6 +9065,7 @@ function drawWoodlandCritter(c){
   const rest=Math.max(0,Math.min(1,(restWave-.55)/.35))*visit;
   const x=c.x+(validFlower?(flower.x-c.x)*visit:0)+(1-rest)*(Math.sin(phase*.83)*33+Math.sin(phase*1.67)*9);
   const y=c.y+(validFlower?(flower.y-c.y)*visit:0)-(65*(1-visit)+19*visit)*(1-rest)-9*rest-Math.sin(phase*2.1)*7*(1-rest);
+  if(illustratedFaunaReady){worldFaunaDraw('butterfly',x,y,Math.sin(phase*.7)<0?'left':'right',rest<.8,time+c.phase*220,.65,rest<.8?'fly':'idle');return;}
   const flap=Math.sin(time*.034+c.phase*3),wing=Math.max(.18,Math.abs(flap));
   ctx.save();ctx.translate(x,y);ctx.scale(Math.sin(phase*.7)<0?-1:1,1);
   ctx.fillStyle='#bd844b';ctx.beginPath();ctx.ellipse(-8,-4,10*wing,13,-.35,0,Math.PI*2);ctx.fill();
