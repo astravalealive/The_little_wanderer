@@ -6090,7 +6090,20 @@ const forestVarietySprites=['tree_rowan.png','tree_oak_01.png','tree_oak_02.png'
  img.src='./'+file+'?v=457';return asset;
 });
 function forestVarietyIndex(o){if(o.type!=='tree'||(!rbWoodland(o.x,o.y)&&!(o.id>=710000&&o.id<711400))||seeded(o.id*73+19)<.35)return -1;const cluster=seeded(Math.floor(o.x/420)*137+Math.floor(o.y/420)*311+7);const v=seeded(o.id*97+31);return cluster<.15?0:cluster<.43?1+Math.floor(v*3):cluster<.73?4+Math.floor(v*3):7+Math.floor(v*2);}
-function drawForestVariety(o){const i=forestVarietyIndex(o);if(i<0)return false;const c=forestVarietySprites[i].canvas;if(!c)return false;const h=136*(o.size||1)*(.88+seeded(o.id*37+5)*.27),w=h*c.width/c.height;ctx.save();ctx.globalAlpha*=foliageVisibility(o);ctx.imageSmoothingEnabled=true;ellipse(o.x,o.y+2,w*.13,h*.022,'#292a2728');ctx.drawImage(c,o.x-w/2,o.y-h+4,w,h);ctx.restore();return true;}
+function drawHollowEyes(o,i,x,y,w,h){
+ const pos=i===1?[.53,.53,.023]:i===3?[.525,.705,.026]:null;
+ if(!pos||nightStrength()<.65)return;
+ const period=14000+seeded(o.id*83+7)*9000;
+ const phase=(performance.now()+seeded(o.id*47+3)*period)%period;
+ const blink=phase<period-1100?1:Math.abs((phase-(period-550))/550);
+ if(blink<.09)return;
+ const cx=x+w*pos[0],cy=y+h*pos[1],r=w*pos[2];
+ ctx.save();ctx.globalAlpha*=Math.min(1,(nightStrength()-.65)/.2)*.9;
+ ctx.fillStyle='#ffad39';ctx.shadowColor='#ff781a';ctx.shadowBlur=2;
+ for(const side of [-1,1]){ctx.beginPath();ctx.ellipse(cx+side*r*.7,cy,r*.43,Math.max(.1,r*.32*blink),side*-.18,0,Math.PI*2);ctx.fill();}
+ ctx.restore();
+}
+function drawForestVariety(o){const i=forestVarietyIndex(o);if(i<0)return false;const c=forestVarietySprites[i].canvas;if(!c)return false;const h=136*(o.size||1)*(.88+seeded(o.id*37+5)*.27),w=h*c.width/c.height;ctx.save();ctx.globalAlpha*=foliageVisibility(o);ctx.imageSmoothingEnabled=true;ellipse(o.x,o.y+2,w*.13,h*.022,'#292a2728');ctx.drawImage(c,o.x-w/2,o.y-h+4,w,h);drawHollowEyes(o,i,o.x-w/2,o.y-h+4,w,h);ctx.restore();return true;}
 const saplingAtlas=new Image(),saplingFrames=[];
 saplingAtlas.onload=()=>{const w=saplingAtlas.naturalWidth,h=saplingAtlas.naturalHeight;
  for(let row=0;row<3;row++)for(let col=0;col<4;col++){
