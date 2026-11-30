@@ -6090,6 +6090,17 @@ const forestVarietySprites=['tree_rowan.png','tree_oak_01.png','tree_oak_02.png'
  img.src='./'+file+'?v=457';return asset;
 });
 function forestVarietyIndex(o){if(o.type!=='tree'||(!rbWoodland(o.x,o.y)&&!(o.id>=710000&&o.id<711400))||seeded(o.id*73+19)<.35)return -1;const cluster=seeded(Math.floor(o.x/420)*137+Math.floor(o.y/420)*311+7);const v=seeded(o.id*97+31);return cluster<.15?0:cluster<.43?1+Math.floor(v*3):cluster<.73?4+Math.floor(v*3):7+Math.floor(v*2);}
+const butterflySpeciesAtlas=new Image();
+butterflySpeciesAtlas.src='./butterfly_species_sheet.png';
+function drawSpeciesButterfly(c,x,y,rest){
+ const im=butterflySpeciesAtlas;if(!im.complete||!im.naturalWidth)return false;
+ const row=Math.min(4,Math.floor(seeded(c.phase+92)*5));
+ const sequence=[0,1,2,3,2,1];
+ const frame=rest>.8?0:sequence[Math.floor(time/85+c.phase*7)%6<0?0:Math.floor(time/85+c.phase*7)%6];
+ const sw=im.naturalWidth/6,sh=im.naturalHeight/5;
+ ctx.save();ctx.translate(x,y);ctx.imageSmoothingEnabled=true;
+ ctx.drawImage(im,frame*sw,row*sh,sw,sh,-16,-13,32,26);ctx.restore();return true;
+}
 function drawHollowEyes(o,i,x,y,w,h){
  const pos=i===1?[.53,.53,.012]:i===3?[.525,.705,.012]:null;
  const p=(state.daytime%180+180)%180;
@@ -9065,6 +9076,7 @@ function drawWoodlandCritter(c){
   const rest=Math.max(0,Math.min(1,(restWave-.55)/.35))*visit;
   const x=c.x+(validFlower?(flower.x-c.x)*visit:0)+(1-rest)*(Math.sin(phase*.83)*33+Math.sin(phase*1.67)*9);
   const y=c.y+(validFlower?(flower.y-c.y)*visit:0)-(65*(1-visit)+19*visit)*(1-rest)-9*rest-Math.sin(phase*2.1)*7*(1-rest);
+  if(drawSpeciesButterfly(c,x,y,rest))return;
   if(illustratedFaunaReady){worldFaunaDraw('butterfly',x,y,Math.sin(phase*.7)<0?'left':'right',rest<.8,time+c.phase*220,.65,rest<.8?'fly':'idle');return;}
   const flap=Math.sin(time*.034+c.phase*3),wing=Math.max(.18,Math.abs(flap));
   ctx.save();ctx.translate(x,y);ctx.scale(Math.sin(phase*.7)<0?-1:1,1);
