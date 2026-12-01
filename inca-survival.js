@@ -5,6 +5,7 @@ if(a.room||!a.ready||nightStrength()>.60){a.activity=null;return false;}
  if(a.foodPause>0){a.foodPause-=dt;a.moving=false;return true;}
  if(a.napping||n.energy<32){if(campDanger(a.x,a.y)){a.napping=false;a.napGoal=null;}else{a.activity=null;if(!a.napping){const f=campsiteFire();if(!a.napGoal&&f?.lit&&dist(a,f)<650&&n.energy>12){for(const ang of [Math.PI/2,Math.PI,0,Math.PI*1.5]){const p={x:f.x+Math.cos(ang)*105,y:f.y+Math.sin(ang)*105};if(incaLand(p.x,p.y)&&!campDanger(p.x,p.y)){a.napGoal=p;break;}}}if(a.napGoal&&n.energy>12&&(a.napTravel=(a.napTravel||0)+dt)<18000&&!incaWalkTo(a.napGoal,dt,18))return true;a.napping=true;a.napGoal=null;a.napTravel=0;}a.moving=false;n.energy=Math.min(100,n.energy+dt*.002);m.thought='A little nap will do me good.';if(n.energy>=75){a.napping=false;m.thought='I feel refreshed.';}return true;}}
  if(n.hunger<85&&m.inventory.berries>0){m.inventory.berries--;n.hunger=Math.min(100,n.hunger+15);incaRemember(m,'Sweet berries! Just what I needed.','food');a.foodPause=1200;a.moving=false;save();return true;}
+ if(n.energy>40&&n.hunger>65&&!campDanger(a.x,a.y)&&dist(a,gardenPlot)<1800&&farmWork(a,dt,true))return true;
  if(n.hunger<80||m.inventory.berries<2){
   if(!a.berryGoal||!berryReady(a.berryGoal)||state.removed.includes(a.berryGoal.id)){
    a.berryGoal=null;
@@ -27,7 +28,7 @@ if(a.room||!a.ready||nightStrength()>.60){a.activity=null;return false;}
    return true;
   }
  }
- if(n.energy>35&&n.hunger>45&&dist(a,gardenPlot)<1200&&farmWork(a,dt,true))return true;
+
  if(siblingLeisureTick(dt,true))return true;
  if(sharedEncounter(dt,a,m))return true;
  return incaChooseActivity(dt,a,m);
