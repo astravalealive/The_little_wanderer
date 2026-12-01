@@ -10268,7 +10268,7 @@ const visible=sceneryInView(cam.x,cam.y,W/zoom/2+150,H/zoom/2+150).filter(o=>Mat
 drawables.push(...woodlandDeer.filter(a=>Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>worldFaunaDraw('stag',a.x,a.y,a.face<0?'left':'right',a.walking,a.gait*150,2.1,time<a.scaredUntil?'flee':time<a.alertUntil?'alert':a.walking?'walk':'forage')})));
 drawables.push(...regionalWildlife.filter(a=>animalAlive(a)&&Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>drawWildAnimal(a)})));
 drawables.push(...beasts.filter(animalAlive).map(b=>({y:b.y,draw:()=>drawBeast(b)})));for(const t of caveTrolls){if(t.room==='woods'&&Math.abs(t.x-cam.x)<1050&&Math.abs(t.y-cam.y)<800)drawables.push({y:t.y,draw:()=>drawTrollSprite(t.sprite,t.x,t.y,trollSpriteSize,t.dir,t.walking,t.clock)});}for(const e of elfResidents)if(e.room==='woods')drawables.push({y:e.y,draw:()=>drawElf(e,e.x,e.y,120)});artDrawables(drawables);workshopDrawables(drawables);if(nico.ready)drawables.push({y:nico.y,draw:drawNico});if(wanderer.ready)drawables.push({y:wanderer.y,draw:drawWanderer});drawables.push({y:abandonedTrollStump.y+24,draw:drawAbandonedTrollStump},{y:trollStumpHome.y+24,draw:drawTrollStump});if(state.skiffBerth&&!state.skiffAtSea)drawSkiff();if(incaActor.ready&&!incaActor.room&&Math.abs(incaActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(incaActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:incaActor.y,draw:drawInca});if(amyActor.ready&&Math.abs(amyActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(amyActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:amyActor.y,draw:drawAmy});if(ironsideActor.ready&&Math.abs(ironsideActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(ironsideActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:ironsideActor.y,draw:drawIronside});sacredGroveQueue(drawables);queueEmberDwarves(drawables);drawables.forEach((o,i)=>{o.depthOrder=i});
-drawFrosthold();drawEmberMountain();if(bluePet.ready)drawables.push({y:bluePet.y,draw:drawBlue});drawables.sort((a,b)=>a.y-b.y||a.depthOrder-b.depthOrder).forEach(o=>o.draw());drawFrostholdForeground();worldEditorOutline();if(!state.skiffAtSea)drawPaddleSplash();if(window.__gloamAddon)window.__gloamAddon.drawEffects();drawStoryMarker();drawWardenOmen();drawRain();drawToolSwing();updateHaigenSpeech();updateIncaSpeech();const darkness=nightStrength();if(darkness>.005){
+drawFrosthold();drawEmberMountain();if(foodStore.ready){drawables.push({y:foodStore.y,draw:drawFoodStore});for(const p of campRodents)drawables.push({y:p.y,draw:()=>drawCampRodent(p)});}if(bluePet.ready)drawables.push({y:bluePet.y,draw:drawBlue});drawables.sort((a,b)=>a.y-b.y||a.depthOrder-b.depthOrder).forEach(o=>o.draw());drawFrostholdForeground();worldEditorOutline();if(!state.skiffAtSea)drawPaddleSplash();if(window.__gloamAddon)window.__gloamAddon.drawEffects();drawStoryMarker();drawWardenOmen();drawRain();drawToolSwing();updateHaigenSpeech();updateIncaSpeech();const darkness=nightStrength();if(darkness>.005){
  // Night is now painted into the landscape itself: no purple fog/filter.
  // A very light midnight tint preserves individual object colours and bright flowers.
  const viewX=cam.x-W/zoom,viewY=cam.y-H/zoom,viewW=W/zoom*2,viewH=H/zoom*2;
@@ -11234,7 +11234,7 @@ function greatStumpBlocked(x,y){
  const right=[[.51,.36],[.76,.36],[.82,.48],[.90,.60],[.96,.69],[.99,.77],[.93,.77],[.89,.75],[.88,.84],[.84,.82],[.82,.85],[.76,.83],[.72,.88],[.68,.86],[.69,.93],[.63,.91],[.59,.85],[.55,.88],[.50,.88],[.53,.80],[.55,.75],[.56,.69],[.51,.64]];
  return caveContains(left,u,v)||caveContains(right,u,v);
 }
-function blockedBySolid(x,y){if(emberMountainBlocked(x,y)||emberLavaAt(x,y))return true;if(workshopExteriorBlocked(x,y))return true;if(sacredGroveBlocked(x,y))return true;if(greatStumpBlocked(x,y))return true;if(landingBlocked(x,y))return true;if(frostholdBlocked(x,y))return true;if(window.__gloamAddon?.arena(x,y))return false;
+function blockedBySolid(x,y){if(foodStoreBlocked(x,y))return true;if(emberMountainBlocked(x,y)||emberLavaAt(x,y))return true;if(workshopExteriorBlocked(x,y))return true;if(sacredGroveBlocked(x,y))return true;if(greatStumpBlocked(x,y))return true;if(landingBlocked(x,y))return true;if(frostholdBlocked(x,y))return true;if(window.__gloamAddon?.arena(x,y))return false;
  if(easternRiverWalkBlocked(x,y))return true;
  if(worldEditorBuildingBlocks(x,y))return true;
  if(islandDepth(x,y)<-105)return true; // V157: generous walkable shallows, deep sea still gated by flippers
@@ -14624,6 +14624,56 @@ function blueFrame(img,col,row,cols,rows){
  for(let i=0;i<p.length;i+=4){const x=(i/4)%w,y=Math.floor(i/4/w),lo=Math.min(p[i],p[i+1],p[i+2]),hi=Math.max(p[i],p[i+1],p[i+2]);if(lo>225&&hi-lo<18)p[i+3]=0;if(p[i+3]>100){l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);}}
  g.putImageData(d,0,0);const f={c,l,t,w:Math.max(1,r-l+1),h:Math.max(1,b-t+1)};blueFrames.set(key,f);return f;
 }
+
+var foodStore={x:1690,y:1770,ready:false};
+const campRodents=[];
+function initFoodStore(){
+ if(foodStore.ready)return;
+ for(const [dx,dy] of [[140,-130],[170,120],[-150,140],[210,0],[-180,-120]]){
+ const x=gardenPlot.x+dx,y=gardenPlot.y+dy;
+ if([[-55,0],[55,0],[0,-65],[0,25],[0,0]].every(([a,b])=>autoStand(x+a,y+b))){foodStore.x=x;foodStore.y=y;break;}
+ }
+ foodStore.ready=true;
+ for(let i=0;i<5;i++){const a=i*2.4;campRodents.push({kind:i<3?'mouse':'rat',x:foodStore.x+Math.cos(a)*145,y:foodStore.y+Math.sin(a)*145,homeAngle:a,hiddenUntil:0,nextTheft:time+30000+i*12000,dir:1,phase:i*2});}
+}
+function foodStoreBlocked(x,y){return foodStore&&foodStore.ready&&Math.abs(x-foodStore.x)<58&&y>foodStore.y-78&&y<foodStore.y+8;}
+function tickCampRodents(dt){
+ initFoodStore();
+ for(const p of campRodents){
+ if(p.hiddenUntil>time)continue;
+ const danger=bluePet.ready&&dist(p,bluePet)<145;
+ const target=danger?bluePet:{x:foodStore.x+Math.cos(p.homeAngle)*70,y:foodStore.y+Math.sin(p.homeAngle)*35+24};
+ const a=Math.atan2(target.y-p.y,target.x-p.x)+(danger?Math.PI:0);
+ if(!danger&&dist(p,target)<14){
+ if(time>p.nextTheft){p.nextTheft=time+65000+Math.random()*70000;if(state.vegetables>0){state.vegetables--;save();notify('A rodent stole a vegetable from the food store.');}else if(state.food>0){state.food--;save();}p.homeAngle+=2.4;}
+ continue;
+ }
+ for(const turn of [0,.8,-.8,1.5,-1.5]){
+ const v=dt*(danger?.13:.032),x=p.x+Math.cos(a+turn)*v,y=p.y+Math.sin(a+turn)*v;
+ if(!blockedBySolid(x,y)&&walkingLakeLevel(x,y)>1&&dist({x,y},foodStore)<390){p.dir=x>=p.x?1:-1;p.x=x;p.y=y;p.phase+=dt*.018;break;}
+ }
+ }
+}
+function drawFoodStore(){
+ const x=foodStore.x,y=foodStore.y;ctx.save();ctx.translate(x,y);
+ ellipse(0,8,62,14,'#28372155');
+ ctx.fillStyle='#493324';for(const a of [-44,44])ctx.fillRect(a-5,-27,10,37);
+ ctx.fillStyle='#805535';ctx.fillRect(-52,-77,104,57);
+ for(let i=0;i<8;i++){ctx.fillStyle=i%2?'#94623b':'#795031';ctx.fillRect(-50+i*13,-74,12,51);}
+ ctx.fillStyle='#392b22';ctx.fillRect(-16,-67,32,47);ctx.fillStyle='#a37a4d';ctx.fillRect(-20,-22,40,5);
+ poly([[-65,-73],[0,-119],[65,-73],[53,-65],[0,-101],[-53,-65]],'#483329');
+ poly([[-60,-76],[0,-114],[60,-76],[0,-85]],'#94744a');
+ for(let i=0;i<5;i++){ctx.fillStyle='#b79a69';ctx.fillRect(-15+i*4,-19+i*4,30-i*8,3);}
+ ellipse(-39,-29,10,12,'#b7a078');ellipse(39,-29,10,12,'#a78b60');
+ ctx.restore();
+}
+function drawCampRodent(p){
+ if(p.hiddenUntil>time)return;
+ ctx.save();ctx.translate(p.x,p.y);ctx.scale(p.dir,1);
+ const z=p.kind==='rat'?1.35:1;ctx.scale(z,z);
+ ellipse(0,2,9,3,'#26321e55');ctx.strokeStyle='#8e7266';ctx.lineWidth=1.7;ctx.beginPath();ctx.moveTo(-7,-3);ctx.quadraticCurveTo(-17,-5,-20,Math.sin(p.phase)*4);ctx.stroke();
+ ellipse(-2,-5,8,5,'#69605a');ellipse(6,-5,5,4,'#82756b');ellipse(3,-9,3,3,'#a58b83');ellipse(8,-6,1.2,1.2,'#171716');ctx.restore();
+}
 function blueClear(x,y){
  return [[0,0],[-15,0],[15,0],[0,-10],[0,10],[0,-35]].every(([dx,dy])=>autoStand(x+dx,y+dy));
 }
@@ -14636,7 +14686,7 @@ function tickBlue(dt){
  if(b.prey&&(b.prey.hiddenUntil>time||dist(b,b.prey)>420||time>b.huntUntil)){b.prey=null;b.goal=null;}
  if(!b.goal||b.stuck>650){
  b.stuck=0;b.prey=null;
- const pool=[...birds.filter(a=>a.air<.12).map(a=>[a,'bird']),...woodlandCritters.filter(a=>['butterfly','squirrel'].includes(a.kind)&&!(a.squirrelHeight>15)).map(a=>[a,a.kind]),...chickens.map(a=>[a,'chicken']),...frogs.filter(a=>a.id!==state.carriedFrogId).map(a=>[a,'frog'])];
+ const pool=[...campRodents.map(a=>[a,a.kind]),...birds.filter(a=>a.air<.12).map(a=>[a,'bird']),...woodlandCritters.filter(a=>['butterfly','squirrel'].includes(a.kind)&&!(a.squirrelHeight>15)).map(a=>[a,a.kind]),...chickens.map(a=>[a,'chicken']),...frogs.filter(a=>a.id!==state.carriedFrogId).map(a=>[a,'frog'])];
  const prey=pool.filter(([a])=>!(a.hiddenUntil>time)&&dist(a,b)<330).sort((a,c)=>dist(a[0],b)-dist(c[0],b))[0];
  if(prey&&Math.random()<(b.hunger>35?.85:.5)){b.prey=prey[0];b.preyKind=prey[1];b.goal=b.prey;b.huntUntil=time+8500;}
  else if(sleepers.length&&Math.random()<.75){const a=sleepers[0];b.goal={x:a.x+30,y:a.y+18};}
@@ -14649,7 +14699,7 @@ function tickBlue(dt){
  const p=b.prey,k=b.preyKind,angle=Math.atan2(dy,dx);
  if(d<23&&(!b.nextPounce||time>b.nextPounce)){
  b.nextPounce=time+1800;
- if(k!=='butterfly'&&b.hunger>35&&Math.random()<(k==='chicken'?.18:.36)){
+ if(k!=='butterfly'&&b.hunger>35&&Math.random()<(k==='chicken'?.18:(k==='rat'||k==='mouse')?.65:.36)){
  if(k==='chicken'){const i=chickens.indexOf(p);if(i>=0){chickens.splice(i,1);state.henCount=Math.max(0,state.henCount-1);save();}}
  else p.hiddenUntil=time+120000;
  b.hunger=Math.max(0,b.hunger-50);b.wait=3500;b.prey=null;b.goal=null;return;
@@ -14684,7 +14734,7 @@ function frame(now){
  if(state.resting&&!homeInside&&campDanger(state.x,state.y)){state.resting=false;travelCamp=null;if(state.autonomy){autoPause=0;autoPlan('danger woke me: escape','escape')}notify('⚠️ Danger nearby! Haigen wakes up.');}
  try{
   menuController();
-  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;update(dt);if(!workshopInside){tickInca(dt);tickAmy(dt);tickIronside(dt);tickBlue(dt);}if(measure)diag.updateMs+=performance.now()-t}
+  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;update(dt);if(!workshopInside){tickInca(dt);tickAmy(dt);tickIronside(dt);tickCampRodents(dt);tickBlue(dt);}if(measure)diag.updateMs+=performance.now()-t}
   if(!Number.isFinite(cam.x)||!Number.isFinite(cam.y)){cam.x=Number(state.x)||1250;cam.y=Number(state.y)||1310;}
   let t=measure?performance.now():0;draw();drawMoonlight();updateIncaHud();
   if(visitorRoom==='ship')drawShipRoom();
