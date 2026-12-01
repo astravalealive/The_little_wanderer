@@ -6865,7 +6865,7 @@ const vikingFarmImages=Array.from({length:5},(_,i)=>{const img=new Image();img.s
 function drawHomesteadPlotGround(p){
  if(Math.abs(p.x-cam.x)>950||Math.abs(p.y-cam.y)>750)return;
  const tier=homesteadTier(p),x=p.x,y=p.y;
- if(p.kind==='garden'||(p.kind==='woodstore'&&tier))return;
+ if(p.kind==='garden'||((p.kind==='woodstore'||p.kind==='coop')&&tier))return;
  if(tier&&p.kind==='jetty'){
   worldDrawDock(p);
   if(state.castAt){
