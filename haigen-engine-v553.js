@@ -14680,11 +14680,25 @@ function blueClear(x,y){
 function tickBlue(dt){
  const b=bluePet;if(!b.ready){b.x=cottage.x+65;b.y=cottage.y+85;b.ready=true;}
  b.hunger=Math.min(100,b.hunger+dt*.0015);b.wait=Math.max(0,b.wait-dt);b.walk=false;
+ const rain=(state.weather?.rain||0)>.2;
+ const warmFire=state.structures.filter(f=>f.kind==='campfire'&&f.lit).sort((a,c)=>dist(a,b)-dist(c,b))[0];
+ const comfort=rain?'shelter':nightStrength()>.45&&warmFire?'warmth':null;
+ if(b.comfort!==comfort){b.comfort=comfort;b.goal=null;b.prey=null;b.wait=0;b.progress=null;b.stuck=0;b.sheltered=false;}
+ if(comfort==='shelter'&&b.sheltered)return;
  if(b.wait>0){b.progress=null;return;}
+ if(comfort&&!b.goal){
+ const base=comfort==='shelter'?cottage:warmFire;
+ const offsets=comfort==='shelter'?[[0,105],[65,85],[-65,85],[0,145]]:[[55,35],[-55,35],[65,0],[-65,0],[0,65]];
+ const spots=offsets.map(([x,y])=>({x:base.x+x,y:base.y+y})).filter(p=>blueClear(p.x,p.y)).sort((a,c)=>dist(a,b)-dist(c,b));
+ if(spots.length){b.goal=spots[0];b.prey=null;b.comfortTarget=true;}
+ }
+ if(comfort&&b.goal&&b.comfortTarget&&dist(b,b.goal)<12){b.walk=false;b.progress=null;if(comfort==='shelter')b.sheltered=true;return;}
+ if(!comfort)b.comfortTarget=false;
  const sleepers=[state,incaActor,amyActor,ironsideActor].filter(a=>a&&(a===state?state.resting:a.ready&&a.resting));
  const fire=state.structures.filter(f=>f.kind==='campfire'&&f.lit).sort((a,c)=>dist(a,b)-dist(c,b))[0];
  if(b.prey&&(b.prey.hiddenUntil>time||dist(b,b.prey)>420||time>b.huntUntil)){b.prey=null;b.goal=null;}
  if(!b.goal||b.stuck>650){
+ b.comfortTarget=false;
  b.stuck=0;b.prey=null;
  const pool=[...campRodents.map(a=>[a,a.kind]),...birds.filter(a=>a.air<.12).map(a=>[a,'bird']),...woodlandCritters.filter(a=>['butterfly','squirrel'].includes(a.kind)&&!(a.squirrelHeight>15)).map(a=>[a,a.kind]),...chickens.map(a=>[a,'chicken']),...frogs.filter(a=>a.id!==state.carriedFrogId).map(a=>[a,'frog'])];
  const prey=pool.filter(([a])=>!(a.hiddenUntil>time)&&dist(a,b)<330).sort((a,c)=>dist(a[0],b)-dist(c[0],b))[0];
@@ -14724,7 +14738,7 @@ function tickBlue(dt){
  if(q.ms>=1200){
  const net=Math.hypot(b.x-q.x,b.y-q.y);
  if(net<22&&(q.travel>30||b.stuck>400)){
- b.avoid={x:b.x,y:b.y,until:time+20000};b.prey=null;b.goal=null;b.stuck=0;b.walk=false;
+ b.comfortTarget=false;b.avoid={x:b.x,y:b.y,until:time+20000};b.prey=null;b.goal=null;b.stuck=0;b.walk=false;
  for(const radius of [90,150,220]){for(let i=0;i<12;i++){const a=i*Math.PI/6,x=b.x+Math.cos(a)*radius,y=b.y+Math.sin(a)*radius;if(blueClear(x,y)&&[.25,.5,.75].every(t=>blueClear(b.x+(x-b.x)*t,b.y+(y-b.y)*t))){b.goal={x,y};break;}}if(b.goal)break;}
  b.recoverUntil=time+4500;b.wait=350;
  }
@@ -14732,8 +14746,8 @@ function tickBlue(dt){
  }
 }
 function drawBlue(){
- const b=bluePet;if(!b.ready)return;const img=b.walk?blueWalk:blueSit;if(!img.complete||!img.naturalWidth)return;
- const col=b.walk?Math.floor(b.phase/135)%4:[1,3,0,2][b.dir],row=b.walk?b.dir:(time%7000>6600?1:0);
+ const b=bluePet;if(!b.ready||b.sheltered)return;const img=b.walk?blueWalk:blueSit;if(!img.complete||!img.naturalWidth)return;
+ const col=b.walk?Math.floor(b.phase/135)%4:[1,3,0,2][b.dir],row=b.walk?b.dir:(b.comfort==='warmth'&&!b.walk?1:time%7000>6600?1:0);
  const f=blueFrame(img,col,row,4,b.walk?4:2),h=66,w=Math.min(78,h*f.w/f.h);
  ctx.save();ctx.imageSmoothingEnabled=false;ctx.fillStyle='rgba(20,25,20,.20)';ctx.beginPath();ctx.ellipse(b.x,b.y,Math.min(24,w*.36),4,0,0,Math.PI*2);ctx.fill();ctx.drawImage(f.c,f.l,f.t,f.w,f.h,b.x-w/2,b.y-h,w,h);ctx.restore();
 }
