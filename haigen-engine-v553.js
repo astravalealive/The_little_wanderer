@@ -9103,7 +9103,7 @@ function updateSquirrel(c,dt){
  }else{c.squirrelMode='watch';c.squirrelNextAt=time+650+seeded(c.phase+Math.floor(time/700)+61)*950}
 }
 
-function drawWoodlandCritter(c){
+function drawWoodlandCritter(c){if(c.hiddenUntil>time)return;
  if(c.kind==='squirrel'){
   const mode=c.squirrelMode||'forage',moving=['scamper','flee','climb','descend'].includes(mode);
   const action=mode==='flee'?'flee':mode==='scamper'||mode==='climb'||mode==='descend'?'walk':mode==='watch'||mode==='perch'?'alert':'forage';
@@ -9259,7 +9259,7 @@ function drawWoodlandCritter(c){
   }
   ctx.restore();
  }
-function drawFrog(f){
+function drawFrog(f){if(f.hiddenUntil>time)return;
  if(state.carriedFrogId===f.id)return;
  const jumping=f.hopUntil>time;
  const duration=f.hopDuration||450;
@@ -14624,33 +14624,57 @@ function blueFrame(img,col,row,cols,rows){
  for(let i=0;i<p.length;i+=4){const x=(i/4)%w,y=Math.floor(i/4/w),lo=Math.min(p[i],p[i+1],p[i+2]),hi=Math.max(p[i],p[i+1],p[i+2]);if(lo>225&&hi-lo<18)p[i+3]=0;if(p[i+3]>100){l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);}}
  g.putImageData(d,0,0);const f={c,l,t,w:Math.max(1,r-l+1),h:Math.max(1,b-t+1)};blueFrames.set(key,f);return f;
 }
+function blueClear(x,y){
+ return [[0,0],[-15,0],[15,0],[0,-10],[0,10],[0,-35]].every(([dx,dy])=>autoStand(x+dx,y+dy));
+}
 function tickBlue(dt){
  const b=bluePet;if(!b.ready){b.x=cottage.x+65;b.y=cottage.y+85;b.ready=true;}
  b.hunger=Math.min(100,b.hunger+dt*.0015);b.wait=Math.max(0,b.wait-dt);b.walk=false;
  if(b.wait>0)return;
  const sleepers=[state,incaActor,amyActor,ironsideActor].filter(a=>a&&(a===state?state.resting:a.ready&&a.resting));
  const fire=state.structures.filter(f=>f.kind==='campfire'&&f.lit).sort((a,c)=>dist(a,b)-dist(c,b))[0];
- if(b.prey&&b.prey.hiddenUntil>time)b.prey=null;
- if(!b.goal||b.stuck>900){
+ if(b.prey&&(b.prey.hiddenUntil>time||dist(b,b.prey)>420||time>b.huntUntil)){b.prey=null;b.goal=null;}
+ if(!b.goal||b.stuck>650){
  b.stuck=0;b.prey=null;
- const prey=birds.filter(a=>a.air<.04&&!(a.hiddenUntil>time)&&dist(a,b)<260).sort((a,c)=>dist(a,b)-dist(c,b))[0];
- if(prey&&b.hunger>35&&Math.random()<.65){b.prey=prey;b.goal=prey;}
- else if(sleepers.length&&Math.random()<.75){const a=sleepers[0];b.goal={x:a.x+23,y:a.y+12};}
- else if(fire&&Math.random()<.55)b.goal={x:fire.x+42,y:fire.y+25};
- else {const a=Math.random()*Math.PI*2,r=45+Math.random()*180;b.goal={x:cottage.x+Math.cos(a)*r,y:cottage.y+Math.sin(a)*r};}
+ const pool=[...birds.filter(a=>a.air<.12).map(a=>[a,'bird']),...woodlandCritters.filter(a=>['butterfly','squirrel'].includes(a.kind)&&!(a.squirrelHeight>15)).map(a=>[a,a.kind]),...chickens.map(a=>[a,'chicken']),...frogs.filter(a=>a.id!==state.carriedFrogId).map(a=>[a,'frog'])];
+ const prey=pool.filter(([a])=>!(a.hiddenUntil>time)&&dist(a,b)<330).sort((a,c)=>dist(a[0],b)-dist(c[0],b))[0];
+ if(prey&&Math.random()<(b.hunger>35?.85:.5)){b.prey=prey[0];b.preyKind=prey[1];b.goal=b.prey;b.huntUntil=time+8500;}
+ else if(sleepers.length&&Math.random()<.75){const a=sleepers[0];b.goal={x:a.x+30,y:a.y+18};}
+ else if(fire&&Math.random()<.55)b.goal={x:fire.x+55,y:fire.y+35};
+ else {for(let i=0;i<12;i++){const a=Math.random()*Math.PI*2,r=70+Math.random()*260,x=cottage.x+Math.cos(a)*r,y=cottage.y+Math.sin(a)*r;if(blueClear(x,y)){b.goal={x,y};break;}}}
+ if(!b.goal){b.wait=500;return;}
  }
  const dx=b.goal.x-b.x,dy=b.goal.y-b.y,d=Math.hypot(dx,dy);
- if(d<12){if(b.prey&&b.prey.air<.08&&Math.random()<.4){b.prey.hiddenUntil=time+90000;b.hunger=Math.max(0,b.hunger-45);}b.prey=null;b.goal=null;b.wait=1800+Math.random()*7500;return;}
- const step=Math.min(d,dt*(b.prey?.15:.065)),nx=b.x+dx/d*step,ny=b.y+dy/d*step;
- if(walkingLakeLevel(nx,ny)<1){b.goal=null;b.prey=null;return;}
- const p=resolveSolidMovement(b.x,b.y,nx,ny);b.walk=Math.hypot(p.x-b.x,p.y-b.y)>.01;b.stuck=b.walk?0:b.stuck+dt;b.x=p.x;b.y=p.y;
- if(b.walk){b.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?0:1):(dy>0?2:3);b.phase+=dt;}
+ if(b.prey&&d<125){
+ const p=b.prey,k=b.preyKind,angle=Math.atan2(dy,dx);
+ if(d<23&&(!b.nextPounce||time>b.nextPounce)){
+ b.nextPounce=time+1800;
+ if(k!=='butterfly'&&b.hunger>35&&Math.random()<(k==='chicken'?.18:.36)){
+ if(k==='chicken'){const i=chickens.indexOf(p);if(i>=0){chickens.splice(i,1);state.henCount=Math.max(0,state.henCount-1);save();}}
+ else p.hiddenUntil=time+120000;
+ b.hunger=Math.max(0,b.hunger-50);b.wait=3500;b.prey=null;b.goal=null;return;
+ }
+ }
+ if(k==='bird'){p.heading=angle;p.vx=Math.cos(angle)*.19;p.vy=Math.sin(angle)*.19;p.air=Math.max(p.air,.18);p.flightUntil=time+2400;}
+ else if(k==='squirrel'){if(p.squirrelMode!=='flee'&&p.squirrelMode!=='climb')startSquirrelFlee(p,2400,b);}
+ else if(k==='chicken'){p.angle=angle;p.rest=false;p.t=900;}
+ else if(k==='butterfly'){p.butterflyFlower=null;p.butterflyFlowerChecked=true;p.x+=Math.cos(angle)*dt*.11;p.y+=Math.sin(angle)*dt*.11;}
+ else if(k==='frog'&&p.hopUntil<=time){p.scaredUntil=time+1200;const x=p.x+Math.cos(angle)*dt*.13,y=p.y+Math.sin(angle)*dt*.13;if(!blockedBySolid(x,y)){p.x=x;p.y=y;}}
+ }
+ if(d<12&&!b.prey){b.goal=null;b.wait=1800+Math.random()*7500;return;}
+ const step=Math.min(d,dt*(b.prey?.19:.065)),angle=Math.atan2(dy,dx);
+ let moved=false;
+ for(const turn of [0,.65,-.65,1.2,-1.2,1.7,-1.7]){
+ const x=b.x+Math.cos(angle+turn)*step,y=b.y+Math.sin(angle+turn)*step;
+ if(step>.01&&blueClear(x,y)){const vx=x-b.x,vy=y-b.y;b.x=x;b.y=y;b.dir=Math.abs(vx)>Math.abs(vy)?(vx>0?0:1):(vy>0?2:3);moved=true;break;}
+ }
+ b.walk=moved;b.stuck=moved?0:b.stuck+dt;if(moved)b.phase+=dt*(b.prey?1.4:1);
 }
 function drawBlue(){
  const b=bluePet;if(!b.ready)return;const img=b.walk?blueWalk:blueSit;if(!img.complete||!img.naturalWidth)return;
  const col=b.walk?Math.floor(b.phase/135)%4:[1,3,0,2][b.dir],row=b.walk?b.dir:(time%7000>6600?1:0);
- const f=blueFrame(img,col,row,4,b.walk?4:2),h=b.walk?34:34,w=h*f.w/f.h;
- ctx.save();ctx.imageSmoothingEnabled=false;ctx.fillStyle='rgba(20,25,20,.20)';ctx.beginPath();ctx.ellipse(b.x,b.y,Math.min(13,w*.36),3,0,0,Math.PI*2);ctx.fill();ctx.drawImage(f.c,f.l,f.t,f.w,f.h,b.x-w/2,b.y-h,w,h);ctx.restore();
+ const f=blueFrame(img,col,row,4,b.walk?4:2),h=68,w=h*f.w/f.h;
+ ctx.save();ctx.imageSmoothingEnabled=false;ctx.fillStyle='rgba(20,25,20,.20)';ctx.beginPath();ctx.ellipse(b.x,b.y,Math.min(23,w*.36),5,0,0,Math.PI*2);ctx.fill();ctx.drawImage(f.c,f.l,f.t,f.w,f.h,b.x-w/2,b.y-h,w,h);ctx.restore();
 }
 
 function frame(now){
