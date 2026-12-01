@@ -2227,7 +2227,7 @@ function drawApprovedDylan(x,y,actor){
  const bounce=moving?Math.abs(Math.sin(anim*.0125))*3:0;
  const width=78,height=66,drawX=Math.round(x-width/2),drawY=Math.round(y-height+5-bounce);
  ctx.save();ctx.imageSmoothingEnabled=false;
- nordicContactShadow(x,y+6,20,4);
+ actorContactShadow(x,y+5,24,'down',false,0,'animal');
  if(reflect){ctx.translate(drawX+width,0);ctx.scale(-1,1);ctx.drawImage(adultDylanAtlas,col*192,row*128,192,128,0,drawY,width,height)}
  else ctx.drawImage(adultDylanAtlas,col*192,row*128,192,128,drawX,drawY,width,height);
  ctx.restore();
@@ -2267,7 +2267,7 @@ function drawApprovedSkolli(x,y,actor){
  const leap=pounce?Math.sin(Math.max(0,Math.min(1,1-(m.t||0)/650))*Math.PI)*15:0;
  ctx.save();
  ctx.imageSmoothingEnabled=false;
- nordicContactShadow(x+1,y+6,side||row>=4?30:16,7);
+ actorContactShadow(x,y+5,side||row>=4?48:25,'down',false,0,'animal');
  ctx.translate(Math.round(x),Math.round(y+6-leap));
  ctx.scale(flip?-1:1,1);
  // Wolf-sized adult Skölli, same source atlas, frame mapping and paw baseline.
@@ -2295,7 +2295,7 @@ function drawIllustratedCompanion(x,y,type,actor){
  const sx=frame*64,sy=((type==='fox'?4:0)+row)*64;
  const drawY=Math.round(y-height+8-bounce-leap);
  ctx.save();ctx.imageSmoothingEnabled=false;
- ellipse(x+1,y+7,type==='rabbit'?22:25,5,'#203b3261');
+ actorContactShadow(x,y+6,type==='rabbit'?25:42,dir,moving,m.anim||0,'animal');
  if(actor?.mode==='resting'){
   ctx.translate(x,y);ctx.scale(1,.85);ctx.translate(-x,-y);
  }
@@ -5241,6 +5241,13 @@ const homesteadStyle={moss:'#3f5a45',leaf:'#64885a',bark:'#5a4330',wood:'#b8894a
 function nearHomestead(x,y,radius){
  return Math.hypot(x-cottage.x,y-cottage.y)<(radius==null?campProtectionRadius:radius);
 }
+function actorContactShadow(x,y,width,dir='down',moving=false,anim=0,pose='stand'){
+ const side=dir==='left'||dir==='right',w=Math.max(5,width),stride=moving?Math.sin(anim/150)*w*.16:0;
+ ctx.save();ctx.translate(x,y);
+ const pads=pose==='low'?[[0,0,w*.48,w*.10]]:pose==='animal'?[[ -w*.27,0,w*.22,w*.09],[w*.27,0,w*.22,w*.09]]:side?[[stride,-1,w*.22,w*.10],[-stride,1,w*.20,w*.09]]:[[-w*.22,stride*.35,w*.19,w*.10],[w*.22,-stride*.35,w*.19,w*.10]];
+ for(const [px,py,rx,ry] of pads){ctx.save();ctx.translate(px,py);ctx.scale(rx,Math.max(1.5,ry));const g=ctx.createRadialGradient(0,0,0,0,0,1);g.addColorStop(0,'rgba(20,24,19,.34)');g.addColorStop(.55,'rgba(20,24,19,.22)');g.addColorStop(1,'rgba(20,24,19,0)');ctx.fillStyle=g;ctx.fillRect(-1,-1,2,2);ctx.restore();}
+ ctx.restore();
+}
 function nordicContactShadow(x,y,rx,ry){
  ellipse(x,y+(ry||5)*.2,rx||20,ry||5,homesteadStyle.shadow);
 }
@@ -8050,7 +8057,7 @@ function drawGathering(x,y,dir,inca,h){
  const d=g.getImageData(0,0,w,hh).data;let l=w,r=0,t=hh,b=0;for(let j=0;j<hh;j++)for(let i=0;i<w;i++)if(d[(j*w+i)*4+3]>128){l=Math.min(l,i);r=Math.max(r,i);t=Math.min(t,j);b=Math.max(b,j);}
  if(r<=l||b<=t)return false;gatheringFrames.set(key,{c,l,t,w:r-l+1,h:b-t+1});
  }
- const f=gatheringFrames.get(key),dh=h*.72,dw=dh*f.w/f.h;ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(f.c,f.l,f.t,f.w,f.h,x-dw/2,y-dh,dw,dh);ctx.restore();return true;
+ const f=gatheringFrames.get(key),dh=h*.72,dw=dh*f.w/f.h;ctx.save();ctx.imageSmoothingEnabled=false;actorContactShadow(x,y-1,dw*.65,dir,false,0,'low');ctx.drawImage(f.c,f.l,f.t,f.w,f.h,x-dw/2,y-dh,dw,dh);ctx.restore();return true;
 }
 function drawHaigenLevelOne(x,y,actor,status,deepWater){
  if(deepWater)return false;
@@ -8096,7 +8103,7 @@ function drawHaigenLevelOne(x,y,actor,status,deepWater){
   if(count>96)for(const [oldKey,value] of haigenApprovedSheets){if(value instanceof HTMLCanvasElement&&oldKey!==key){haigenApprovedSheets.delete(oldKey);break;}}
  }
  const sprite=haigenApprovedSheets.get(key),w=120,h=120;
- ctx.save();ctx.imageSmoothingEnabled=false;nordicContactShadow(x+1,y+7,20,6);
+ ctx.save();ctx.imageSmoothingEnabled=false;actorContactShadow(x,y+5,28,dir,!!motion.moving,motion.anim||0);
  ctx.drawImage(sprite,Math.round(x-w/2),Math.round(y-h+7+(sprite.footOffset||0)*h/sprite.height),w,h);ctx.restore();
  window.__haigenSpriteProbe={dir,row,frame,mirrored:false,bakedLeft:false,source:name};
  return true;
@@ -8130,7 +8137,7 @@ function drawApprovedHaigen(x,y,actor,deepWater=false){
   const scale=1.67,w=48*scale,h=72*scale;
  const left=Math.round(x-w/2),top=Math.round(y-h+7);
  ctx.save();ctx.imageSmoothingEnabled=false;
- nordicContactShadow(x+1,y+7,20,6);
+ actorContactShadow(x,y+5,28,dir,moving,motion.anim||0);
  // Keep 3/4 right/left artwork, complete feet, and constant 48x72 sprite box.
  if(displayDir==='up'&&status.equip)haigenDrawPixelTool(status.equip,displayDir,frame,status.action,scale,left,top);
  // Draw from the baked left/right row with an identical foot baseline.
@@ -8198,7 +8205,7 @@ function rbDrawActor(x,y,type,actor,deepWater){
 function drawSkolliLockedFallback(px,py,actor){
  const dir=actor?.dir||'right',flip=dir==='left'?-1:1,bob=actor?.moving?Math.sin((actor.anim||0)*.012)*3:0;
  ctx.save();ctx.translate(px,py-bob);ctx.scale(flip,1);
- ellipse(0,3,29,7,'#1b312c70');
+ actorContactShadow(0,3,46,'down',false,0,'animal');
  ctx.fillStyle='#8d6845';ctx.beginPath();ctx.moveTo(-19,-29);ctx.quadraticCurveTo(-69,-55,-62,-4);ctx.quadraticCurveTo(-53,7,-25,-17);ctx.fill();
  ctx.fillStyle='#c4a071';ctx.beginPath();ctx.moveTo(-62,-4);ctx.quadraticCurveTo(-46,0,-38,-18);ctx.lineTo(-47,-17);ctx.fill();
  ellipse(1,-28,35,24,'#996a42');ellipse(18,-28,19,18,'#be875b');
@@ -11134,7 +11141,7 @@ function drawEmberDwarf(d){
  const key=(d.moving?'walk':'stand')+d.dir,img=verticalWalk||dwarfImages[key];if(!img?.naturalWidth)return;
  const frame=d.moving?Math.floor(d.clock/150)%6:0,k=(d.variant||1)+key+frame;
  if(!dwarfFrames.has(k)){const n=d.moving?6:1,sw=img.naturalWidth/n,c=document.createElement('canvas');c.width=Math.round(sw);c.height=img.naturalHeight;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(img,frame*sw,0,sw,img.naturalHeight,0,0,c.width,c.height);const p=g.getImageData(0,0,c.width,c.height).data;let l=c.width,t=c.height,b=-1,rr=-1;for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++)if(p[(y*c.width+x)*4+3]>128){l=Math.min(l,x);rr=Math.max(rr,x);t=Math.min(t,y);b=Math.max(b,y);}if(b<0)return;dwarfFrames.set(k,{c,l,t,w:rr-l+1,h:b-t+1});}
- const f=dwarfFrames.get(k),h=105,w=h*f.w/f.h;ctx.save();ctx.imageSmoothingEnabled=false;nordicContactShadow(d.x,d.y+5,24,7);ctx.drawImage(f.c,f.l,f.t,f.w,f.h,d.x-w/2,d.y-h+5,w,h);ctx.restore();
+ const f=dwarfFrames.get(k),h=105,w=h*f.w/f.h;ctx.save();ctx.imageSmoothingEnabled=false;actorContactShadow(d.x,d.y+4,38,d.dir,d.moving,d.anim||0);ctx.drawImage(f.c,f.l,f.t,f.w,f.h,d.x-w/2,d.y-h+5,w,h);ctx.restore();
 }
 function queueEmberDwarves(drawables){
  const now=performance.now();
@@ -14234,7 +14241,7 @@ function tickAmy(dt){
  const step=Math.min(d,dt*.105),x=a.x,y=a.y,n=Math.max(1,Math.ceil(step/3));for(let i=0;i<n;i++){const nx=a.x+dx/d*step/n,ny=a.y+dy/d*step/n;if(incaLand(nx,a.y))a.x=nx;if(incaLand(a.x,ny))a.y=ny;}
  a.moving=Math.hypot(a.x-x,a.y-y)>.05;if(a.moving){a.anim+=dt;a.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');}else{a.target=null;a.wait=1500+Math.random()*2500;}
 }
-function drawAmy(){const a=amyActor,frames=amyFrames.walk[a.dir],f=(a.moving&&frames?.length?frames[Math.floor(a.anim/155)%frames.length]:null)||amyFrames.idle[a.dir];if(!f)return;const h=178,w=h*f.w/f.h;ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(f.c,f.x,f.y,f.w,f.h,a.x-w/2,a.y-h,w,h);ctx.restore();}
+function drawAmy(){const a=amyActor,frames=amyFrames.walk[a.dir],f=(a.moving&&frames?.length?frames[Math.floor(a.anim/155)%frames.length]:null)||amyFrames.idle[a.dir];if(!f)return;const h=178,w=h*f.w/f.h;ctx.save();ctx.imageSmoothingEnabled=false;actorContactShadow(a.x,a.y-1,Math.min(44,w*.55),a.dir,a.moving,a.anim);ctx.drawImage(f.c,f.x,f.y,f.w,f.h,a.x-w/2,a.y-h,w,h);ctx.restore();}
 const incaActor={x:0,y:0,homeX:0,homeY:0,dir:'down',moving:false,anim:0,wait:0,target:null,ready:false};
 const incaFrames={idle:{},walk:{}};
 window.HaigenCharacterSprites.loadInca(incaFrames);
@@ -14548,7 +14555,7 @@ function drawInca(a=incaActor,x=a.x,y=a.y+7,h=127.5){
  if(a.napping&&incaRestArt.naturalWidth){const sw=incaRestArt.naturalWidth/4,sh=incaRestArt.naturalHeight,dw=h*.78,dh=dw*sh/sw;ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(incaRestArt,Math.floor(performance.now()/650)%4*sw,0,sw,sh,x-dw/2,y-dh,dw,dh);ctx.restore();return;}
 
  const frames=incaFrames.walk[a.dir],f=(a.moving&&frames?.length?frames[Math.floor(a.anim/145)%frames.length]:null)||incaFrames.idle[a.dir];if(!f)return;
- const w=h*f.w/f.h;ctx.save();ctx.imageSmoothingEnabled=false;nordicContactShadow(x,y,Math.min(22,w*.25),Math.min(6,h*.04));ctx.drawImage(f.c,f.x,f.y,f.w,f.h,x-w/2,y-h,w,h);ctx.restore();
+ const w=h*f.w/f.h;ctx.save();ctx.imageSmoothingEnabled=false;actorContactShadow(x,y-1,Math.min(36,w*.55),a.dir,a.moving,a.anim);ctx.drawImage(f.c,f.x,f.y,f.w,f.h,x-w/2,y-h,w,h);ctx.restore();
 }
 
 const collisionAudit={enabled:new URLSearchParams(location.search).get('collision')==='1',last:0,canvas:null,key:''};
