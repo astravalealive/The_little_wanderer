@@ -10268,7 +10268,7 @@ const visible=sceneryInView(cam.x,cam.y,W/zoom/2+150,H/zoom/2+150).filter(o=>Mat
 drawables.push(...woodlandDeer.filter(a=>Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>worldFaunaDraw('stag',a.x,a.y,a.face<0?'left':'right',a.walking,a.gait*150,2.1,time<a.scaredUntil?'flee':time<a.alertUntil?'alert':a.walking?'walk':'forage')})));
 drawables.push(...regionalWildlife.filter(a=>animalAlive(a)&&Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>drawWildAnimal(a)})));
 drawables.push(...beasts.filter(animalAlive).map(b=>({y:b.y,draw:()=>drawBeast(b)})));for(const t of caveTrolls){if(t.room==='woods'&&Math.abs(t.x-cam.x)<1050&&Math.abs(t.y-cam.y)<800)drawables.push({y:t.y,draw:()=>drawTrollSprite(t.sprite,t.x,t.y,trollSpriteSize,t.dir,t.walking,t.clock)});}for(const e of elfResidents)if(e.room==='woods')drawables.push({y:e.y,draw:()=>drawElf(e,e.x,e.y,120)});artDrawables(drawables);workshopDrawables(drawables);if(nico.ready)drawables.push({y:nico.y,draw:drawNico});if(wanderer.ready)drawables.push({y:wanderer.y,draw:drawWanderer});drawables.push({y:abandonedTrollStump.y+24,draw:drawAbandonedTrollStump},{y:trollStumpHome.y+24,draw:drawTrollStump});if(state.skiffBerth&&!state.skiffAtSea)drawSkiff();if(incaActor.ready&&!incaActor.room&&Math.abs(incaActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(incaActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:incaActor.y,draw:drawInca});if(amyActor.ready&&Math.abs(amyActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(amyActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:amyActor.y,draw:drawAmy});if(ironsideActor.ready&&Math.abs(ironsideActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(ironsideActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:ironsideActor.y,draw:drawIronside});sacredGroveQueue(drawables);queueEmberDwarves(drawables);drawables.forEach((o,i)=>{o.depthOrder=i});
-drawFrosthold();drawEmberMountain();drawables.sort((a,b)=>a.y-b.y||a.depthOrder-b.depthOrder).forEach(o=>o.draw());drawFrostholdForeground();worldEditorOutline();if(!state.skiffAtSea)drawPaddleSplash();if(window.__gloamAddon)window.__gloamAddon.drawEffects();drawStoryMarker();drawWardenOmen();drawRain();drawToolSwing();updateHaigenSpeech();updateIncaSpeech();const darkness=nightStrength();if(darkness>.005){
+drawFrosthold();drawEmberMountain();if(bluePet.ready)drawables.push({y:bluePet.y,draw:drawBlue});drawables.sort((a,b)=>a.y-b.y||a.depthOrder-b.depthOrder).forEach(o=>o.draw());drawFrostholdForeground();worldEditorOutline();if(!state.skiffAtSea)drawPaddleSplash();if(window.__gloamAddon)window.__gloamAddon.drawEffects();drawStoryMarker();drawWardenOmen();drawRain();drawToolSwing();updateHaigenSpeech();updateIncaSpeech();const darkness=nightStrength();if(darkness>.005){
  // Night is now painted into the landscape itself: no purple fog/filter.
  // A very light midnight tint preserves individual object colours and bright flowers.
  const viewX=cam.x-W/zoom,viewY=cam.y-H/zoom,viewW=W/zoom*2,viewH=H/zoom*2;
@@ -14612,6 +14612,47 @@ function drawMoonlight(){
  for(const [x,y,r,color='255,168,65'] of lights){const px=((x-cam.x)*z+W/2)*sx,py=((y-cam.y)*z+H/2)*sy,rr=r*z*sx;if(px+rr<0||py+rr<0||px-rr>w||py-rr>h)continue;const a=ctx.createRadialGradient(px,py,0,px,py,rr);a.addColorStop(0,'rgba('+color+','+(n*.30)+')');a.addColorStop(1,'rgba('+color+',0)');ctx.fillStyle=a;ctx.fillRect(px-rr,py-rr,rr*2,rr*2);}
  ctx.restore();
 }
+
+const bluePet={x:0,y:0,ready:false,dir:2,walk:false,phase:0,hunger:35,wait:0,goal:null,prey:null,stuck:0};
+const blueWalk=new Image(),blueSit=new Image();
+blueWalk.src='blue_walk_atlas.png';blueSit.src='blue_sit_atlas.png';
+const blueFrames=new Map();
+function blueFrame(img,col,row,cols,rows){
+ const key=img.src+':'+col+':'+row;if(blueFrames.has(key))return blueFrames.get(key);
+ const w=Math.floor(img.naturalWidth/cols),h=Math.floor(img.naturalHeight/rows),c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.drawImage(img,col*w,row*h,w,h,0,0,w,h);
+ const d=g.getImageData(0,0,w,h),p=d.data;let l=w,t=h,r=0,b=0;
+ for(let i=0;i<p.length;i+=4){const x=(i/4)%w,y=Math.floor(i/4/w),lo=Math.min(p[i],p[i+1],p[i+2]),hi=Math.max(p[i],p[i+1],p[i+2]);if(lo>225&&hi-lo<18)p[i+3]=0;if(p[i+3]>100){l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);}}
+ g.putImageData(d,0,0);const f={c,l,t,w:Math.max(1,r-l+1),h:Math.max(1,b-t+1)};blueFrames.set(key,f);return f;
+}
+function tickBlue(dt){
+ const b=bluePet;if(!b.ready){b.x=cottage.x+65;b.y=cottage.y+85;b.ready=true;}
+ b.hunger=Math.min(100,b.hunger+dt*.0015);b.wait=Math.max(0,b.wait-dt);b.walk=false;
+ if(b.wait>0)return;
+ const sleepers=[state,incaActor,amyActor,ironsideActor].filter(a=>a&&(a===state?state.resting:a.ready&&a.resting));
+ const fire=state.structures.filter(f=>f.kind==='campfire'&&f.lit).sort((a,c)=>dist(a,b)-dist(c,b))[0];
+ if(b.prey&&b.prey.hiddenUntil>time)b.prey=null;
+ if(!b.goal||b.stuck>900){
+ b.stuck=0;b.prey=null;
+ const prey=birds.filter(a=>a.air<.04&&!(a.hiddenUntil>time)&&dist(a,b)<260).sort((a,c)=>dist(a,b)-dist(c,b))[0];
+ if(prey&&b.hunger>35&&Math.random()<.65){b.prey=prey;b.goal=prey;}
+ else if(sleepers.length&&Math.random()<.75){const a=sleepers[0];b.goal={x:a.x+23,y:a.y+12};}
+ else if(fire&&Math.random()<.55)b.goal={x:fire.x+42,y:fire.y+25};
+ else {const a=Math.random()*Math.PI*2,r=45+Math.random()*180;b.goal={x:cottage.x+Math.cos(a)*r,y:cottage.y+Math.sin(a)*r};}
+ }
+ const dx=b.goal.x-b.x,dy=b.goal.y-b.y,d=Math.hypot(dx,dy);
+ if(d<12){if(b.prey&&b.prey.air<.08&&Math.random()<.4){b.prey.hiddenUntil=time+90000;b.hunger=Math.max(0,b.hunger-45);}b.prey=null;b.goal=null;b.wait=1800+Math.random()*7500;return;}
+ const step=Math.min(d,dt*(b.prey?.15:.065)),nx=b.x+dx/d*step,ny=b.y+dy/d*step;
+ if(walkingLakeLevel(nx,ny)<1){b.goal=null;b.prey=null;return;}
+ const p=resolveSolidMovement(b.x,b.y,nx,ny);b.walk=Math.hypot(p.x-b.x,p.y-b.y)>.01;b.stuck=b.walk?0:b.stuck+dt;b.x=p.x;b.y=p.y;
+ if(b.walk){b.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?0:1):(dy>0?2:3);b.phase+=dt;}
+}
+function drawBlue(){
+ const b=bluePet;if(!b.ready)return;const img=b.walk?blueWalk:blueSit;if(!img.complete||!img.naturalWidth)return;
+ const col=b.walk?Math.floor(b.phase/135)%4:[1,3,0,2][b.dir],row=b.walk?b.dir:(time%7000>6600?1:0);
+ const f=blueFrame(img,col,row,4,b.walk?4:2),h=b.walk?34:34,w=h*f.w/f.h;
+ ctx.save();ctx.imageSmoothingEnabled=false;ctx.fillStyle='rgba(20,25,20,.20)';ctx.beginPath();ctx.ellipse(b.x,b.y,Math.min(13,w*.36),3,0,0,Math.PI*2);ctx.fill();ctx.drawImage(f.c,f.l,f.t,f.w,f.h,b.x-w/2,b.y-h,w,h);ctx.restore();
+}
+
 function frame(now){
  if(now-lastRavenTick>=200){lastRavenTick=now;ravenTick();}
  const diag=window.__haigenPerfDiag,measure=!!(diag&&diag.enabled),frameStart=measure?performance.now():0,frameGap=measure&&diag.lastFrame?now-diag.lastFrame:0;if(measure)diag.lastFrame=now;
@@ -14619,7 +14660,7 @@ function frame(now){
  if(state.resting&&!homeInside&&campDanger(state.x,state.y)){state.resting=false;travelCamp=null;if(state.autonomy){autoPause=0;autoPlan('danger woke me: escape','escape')}notify('⚠️ Danger nearby! Haigen wakes up.');}
  try{
   menuController();
-  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;update(dt);if(!workshopInside){tickInca(dt);tickAmy(dt);tickIronside(dt);}if(measure)diag.updateMs+=performance.now()-t}
+  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;update(dt);if(!workshopInside){tickInca(dt);tickAmy(dt);tickIronside(dt);tickBlue(dt);}if(measure)diag.updateMs+=performance.now()-t}
   if(!Number.isFinite(cam.x)||!Number.isFinite(cam.y)){cam.x=Number(state.x)||1250;cam.y=Number(state.y)||1310;}
   let t=measure?performance.now():0;draw();drawMoonlight();updateIncaHud();
   if(visitorRoom==='ship')drawShipRoom();
