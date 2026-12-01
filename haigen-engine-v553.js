@@ -14614,7 +14614,7 @@ function drawMoonlight(){
 }
 
 const bluePet={x:0,y:0,ready:false,dir:2,walk:false,phase:0,hunger:35,wait:0,goal:null,prey:null,stuck:0};
-const blueWalk=new Image(),blueSit=new Image();
+const blueWalk=new Image(),blueSit=new Image(),blueRun=new Image();blueRun.src='blue_run_atlas.png';
 blueWalk.src='blue_walk_atlas.png';blueSit.src='blue_sit_atlas.png';
 const blueFrames=new Map();
 function blueFrame(img,col,row,cols,rows){
@@ -14730,7 +14730,7 @@ function tickBlue(dt){
  else if(k==='frog'&&p.hopUntil<=time){p.scaredUntil=time+1200;const x=p.x+Math.cos(angle)*dt*.13,y=p.y+Math.sin(angle)*dt*.13;if(!blockedBySolid(x,y)){p.x=x;p.y=y;}}
  }
  if(d<12&&!b.prey){b.goal=null;b.wait=1800+Math.random()*7500;return;}
- const step=Math.min(d,dt*(b.prey?.19:.065)),angle=Math.atan2(dy,dx);
+ const step=Math.min(d,dt*(b.prey?.25:.065)),angle=Math.atan2(dy,dx);
  let moved=false;
  for(const turn of [0,.65,-.65,1.2,-1.2,1.7,-1.7]){
  const x=b.x+Math.cos(angle+turn)*step,y=b.y+Math.sin(angle+turn)*step;
@@ -14750,8 +14750,8 @@ function tickBlue(dt){
  }
 }
 function drawBlue(){
- const b=bluePet;if(!b.ready||b.sheltered)return;const img=b.walk?blueWalk:blueSit;if(!img.complete||!img.naturalWidth)return;
- const col=b.walk?Math.floor(b.phase/135)%4:[1,3,0,2][b.dir],row=b.walk?b.dir:(b.comfort==='warmth'&&!b.walk?1:time%7000>6600?1:0);
+ const b=bluePet;if(!b.ready||b.sheltered)return;const running=b.walk&&!!b.prey&&blueRun.complete&&blueRun.naturalWidth>0;const img=running?blueRun:b.walk?blueWalk:blueSit;if(!img.complete||!img.naturalWidth)return;
+ const col=b.walk?Math.floor(b.phase/(running?100:135))%4:[1,3,0,2][b.dir],row=running?[1,3,2,0][b.dir]:b.walk?b.dir:(b.comfort==='warmth'&&!b.walk?1:time%7000>6600?1:0);
  const f=blueFrame(img,col,row,4,b.walk?4:2),h=66,w=Math.min(78,h*f.w/f.h);
  ctx.save();ctx.imageSmoothingEnabled=false;ctx.fillStyle='rgba(20,25,20,.20)';ctx.beginPath();ctx.ellipse(b.x,b.y,Math.min(24,w*.36),4,0,0,Math.PI*2);ctx.fill();ctx.drawImage(f.c,f.l,f.t,f.w,f.h,b.x-w/2,b.y-h,w,h);ctx.restore();
 }
