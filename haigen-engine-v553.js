@@ -14652,7 +14652,7 @@ function tickCampRodents(dt){
  }
  for(const turn of [0,.8,-.8,1.5,-1.5]){
  const v=dt*(danger?.13:.032),x=p.x+Math.cos(a+turn)*v,y=p.y+Math.sin(a+turn)*v;
- if(!blockedBySolid(x,y)&&autoStand(x,y)&&dist({x,y},cottage)<950){p.dir=x>=p.x?1:-1;p.x=x;p.y=y;p.phase+=dt*.018;break;}
+ if(!blockedBySolid(x,y)&&autoStand(x,y)&&dist({x,y},cottage)<950){p.dir=x>=p.x?1:-1;p.x=x;p.y=y;p.phase+=dt*(danger?.035:.018);break;}
  }
  }
 }
@@ -14673,7 +14673,7 @@ function drawCampRodent(p){
  if(p.hiddenUntil>time)return;
  ctx.save();ctx.translate(p.x,p.y);ctx.scale(p.dir,1);
  const z=p.kind==='rat'?.95:.65;ctx.scale(z,z);
- ellipse(0,2,9,3,'#26321e55');ctx.strokeStyle='#8e7266';ctx.lineWidth=1.7;ctx.beginPath();ctx.moveTo(-7,-3);ctx.quadraticCurveTo(-17,-5,-20,Math.sin(p.phase)*4);ctx.stroke();
+ ellipse(0,2,9,3,'#26321e55');ctx.strokeStyle='#8e7266';ctx.lineWidth=1.7;ctx.beginPath();ctx.moveTo(-7,-3);const wag=Math.sin(p.phase*1.7),tip=Math.sin(p.phase*1.7-1.2);ctx.bezierCurveTo(-11,-5+wag*2,-16,-5+wag*5,-20,-3+tip*7);ctx.stroke();
  ellipse(-2,-5,8,5,'#69605a');ellipse(6,-5,5,4,'#82756b');ellipse(3,-9,3,3,'#a58b83');ellipse(8,-6,1.2,1.2,'#171716');ctx.restore();
 }
 function blueClear(x,y){
