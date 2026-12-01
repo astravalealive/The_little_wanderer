@@ -14641,8 +14641,10 @@ function tickCampRodents(dt){
  initFoodStore();
  for(const p of campRodents){
  if(p.hiddenUntil>time)continue;
+ if(p.hiddenUntil){p.hiddenUntil=0;p.x=foodStore.x+Math.cos(p.homeAngle)*240;p.y=foodStore.y+Math.sin(p.homeAngle)*240;}
  const danger=bluePet.ready&&dist(p,bluePet)<145;
- const target=danger?bluePet:{x:foodStore.x+Math.cos(p.homeAngle)*70,y:foodStore.y+Math.sin(p.homeAngle)*35+24};
+ const sites=[foodStore,gardenPlot,coopPlot,cottage];const site=sites[Math.abs(Math.floor(p.homeAngle))%sites.length];
+ const target=danger?bluePet:{x:site.x+Math.cos(p.homeAngle)*85,y:site.y+Math.sin(p.homeAngle)*65+55};
  const a=Math.atan2(target.y-p.y,target.x-p.x)+(danger?Math.PI:0);
  if(!danger&&dist(p,target)<14){
  if(time>p.nextTheft){p.nextTheft=time+65000+Math.random()*70000;if(state.vegetables>0){state.vegetables--;save();notify('A rodent stole a vegetable from the food store.');}else if(state.food>0){state.food--;save();}p.homeAngle+=2.4;}
@@ -14650,7 +14652,7 @@ function tickCampRodents(dt){
  }
  for(const turn of [0,.8,-.8,1.5,-1.5]){
  const v=dt*(danger?.13:.032),x=p.x+Math.cos(a+turn)*v,y=p.y+Math.sin(a+turn)*v;
- if(!blockedBySolid(x,y)&&walkingLakeLevel(x,y)>1&&dist({x,y},foodStore)<390){p.dir=x>=p.x?1:-1;p.x=x;p.y=y;p.phase+=dt*.018;break;}
+ if(!blockedBySolid(x,y)&&autoStand(x,y)&&dist({x,y},cottage)<950){p.dir=x>=p.x?1:-1;p.x=x;p.y=y;p.phase+=dt*.018;break;}
  }
  }
 }
@@ -14670,7 +14672,7 @@ function drawFoodStore(){
 function drawCampRodent(p){
  if(p.hiddenUntil>time)return;
  ctx.save();ctx.translate(p.x,p.y);ctx.scale(p.dir,1);
- const z=p.kind==='rat'?1.35:1;ctx.scale(z,z);
+ const z=p.kind==='rat'?.95:.65;ctx.scale(z,z);
  ellipse(0,2,9,3,'#26321e55');ctx.strokeStyle='#8e7266';ctx.lineWidth=1.7;ctx.beginPath();ctx.moveTo(-7,-3);ctx.quadraticCurveTo(-17,-5,-20,Math.sin(p.phase)*4);ctx.stroke();
  ellipse(-2,-5,8,5,'#69605a');ellipse(6,-5,5,4,'#82756b');ellipse(3,-9,3,3,'#a58b83');ellipse(8,-6,1.2,1.2,'#171716');ctx.restore();
 }
@@ -14682,9 +14684,11 @@ function tickBlue(dt){
  b.hunger=Math.min(100,b.hunger+dt*.0015);b.wait=Math.max(0,b.wait-dt);b.walk=false;
  const rain=(state.weather?.rain||0)>.2;
  const warmFire=state.structures.filter(f=>f.kind==='campfire'&&f.lit).sort((a,c)=>dist(a,b)-dist(c,b))[0];
- const comfort=rain?'shelter':nightStrength()>.45&&warmFire?'warmth':null;
+ const pest=!rain&&!(b.recoverUntil>time)?campRodents.filter(p=>!(p.hiddenUntil>time)&&dist(p,b)<380&&!(b.avoid&&b.avoid.until>time&&dist(p,b.avoid)<90)).sort((a,c)=>dist(a,b)-dist(c,b))[0]:null;
+ const comfort=rain?'shelter':nightStrength()>.45&&warmFire&&!pest?'warmth':null;
  if(b.comfort!==comfort){b.comfort=comfort;b.goal=null;b.prey=null;b.wait=0;b.progress=null;b.stuck=0;b.sheltered=false;}
  if(comfort==='shelter'&&b.sheltered)return;
+ if(pest&&!b.prey&&!(b.nextPestCheck>time)){b.prey=pest;b.preyKind=pest.kind;b.goal=pest;b.huntUntil=time+10000;b.wait=0;b.comfortTarget=false;b.nextPestCheck=time+12000;}
  if(b.wait>0){b.progress=null;return;}
  if(comfort&&!b.goal){
  const base=comfort==='shelter'?cottage:warmFire;
@@ -14713,9 +14717,9 @@ function tickBlue(dt){
  const p=b.prey,k=b.preyKind,angle=Math.atan2(dy,dx);
  if(d<23&&(!b.nextPounce||time>b.nextPounce)){
  b.nextPounce=time+1800;
- if(k!=='butterfly'&&b.hunger>35&&Math.random()<(k==='chicken'?.18:(k==='rat'||k==='mouse')?.65:.36)){
+ if(k!=='butterfly'&&(b.hunger>35||k==='rat'||k==='mouse')&&Math.random()<(k==='chicken'?.18:(k==='rat'||k==='mouse')?.65:.36)){
  if(k==='chicken'){const i=chickens.indexOf(p);if(i>=0){chickens.splice(i,1);state.henCount=Math.max(0,state.henCount-1);save();}}
- else p.hiddenUntil=time+120000;
+ else p.hiddenUntil=time+((k==='rat'||k==='mouse')?180000:120000);
  b.hunger=Math.max(0,b.hunger-50);b.wait=3500;b.prey=null;b.goal=null;return;
  }
  }
