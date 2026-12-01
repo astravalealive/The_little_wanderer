@@ -1201,7 +1201,7 @@ function sacredGroveBlocked(x,y){return sacredGroveReady()&&sacredGroveLayout.so
  // V297: runestone at the northern woodland trail terminus, beneath Stoneback Highlands
 const runeGuardianId=9001;for(let i=objects.length-1;i>=0;i--){const o=objects[i];if(o.type==='tree'&&Math.hypot(o.x-1540,o.y-480)<155)objects.splice(i,1)}// V299: guardian tree permanently removed; keep the rune clearing open.
 // V100: opt-in coop. Hens do not exist until the physical plot is built.
-const coopPlot={kind:'coop',x:1010,y:1350,name:'Chicken Coop'},
+const coopPlot={kind:'coop',x:1010,y:1290,name:'Chicken Coop'},
  woodPlot={kind:'woodstore',x:2398,y:1711,name:'Wood Storage'},
  jettyPlot={kind:'jetty',x:1050,y:1490,name:'Fishing Jetty'},
  gardenPlot={kind:'garden',x:1550,y:1900,name:'Kitchen Garden'};
