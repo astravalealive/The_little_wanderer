@@ -1693,10 +1693,10 @@ function cookingStation(){if(dist(state,cottage)>270&&!state.structures.some(f=>
 // V382: Greyfang roams the wider northern/eastern woodland, rather than a 110px home circle.
 function greyfangPatrolPoint(b){
  for(let attempt=0;attempt<48;attempt++){
-  const x=rand(1250,3000),y=rand(560,2350);
+  const x=rand(450,3450),y=rand(350,3600);
   if(campDistance(x,y)<wildlifeCampRadius+180)continue;
   if(terrainAt(x,y)!=='woodland'&&terrainAt(x,y)!=='grove')continue;
-  if(islandDepth(x,y)<110||inPond(x,y,80))continue;
+  if(islandDepth(x,y)<110||inPond(x,y,80)||blockedBySolid(x,y))continue;
   if(Math.hypot(x-b.x,y-b.y)<210)continue;
   return {x,y};
  }
@@ -1705,7 +1705,7 @@ function greyfangPatrolPoint(b){
 function updateGreyfangPatrol(b,dt){
  if(!b.patrolTarget||Math.hypot(b.x-b.patrolTarget.x,b.y-b.patrolTarget.y)<30||b.t<=0){
   b.patrolTarget=greyfangPatrolPoint(b);
-  b.t=rand(16000,27000);
+  b.t=rand(30000,55000);
  }
  b.mode='patrol';
  moveBeast(b,b.patrolTarget.x,b.patrolTarget.y,dt,.065);
@@ -1744,7 +1744,7 @@ function updateBeasts(dt){
   if(time<(b.residentRepelledUntil||0)){b.mode='retreating';b.windupMs=0;b.lungeMs=0;moveBeast(b,b.homeX,b.homeY,dt,.20);continue;}
   const pd=dist(b,state),campDist=Math.hypot(b.x-cottage.x,b.y-cottage.y);
   const playerSafe=campDistance(state.x,state.y)<wildlifeCampRadius+100;
-  if(collapseRemaining>0||campDist<wildlifeCampRadius+80||playerSafe){
+  if(collapseRemaining>0||campDist<wildlifeCampRadius+80||(playerSafe&&b.kind!=='wolf')){
    b.windupMs=0;b.lungeMs=0;b.mode='retreating';
    moveBeast(b,b.homeX,b.homeY,dt,.13);continue;
   }
@@ -1768,8 +1768,13 @@ function updateBeasts(dt){
    }
    b.rabbitChaseMs=0;
   }
+  if(b.kind==='wolf'){
+   const targets=[...(!homeInside&&!visitorRoom&&!mountainInside&&!trollStumpInside&&!frostholdRoom&& !playerSafe?[{actor:state,kind:'haigen'}]:[]),...(incaActor.ready&&!incaActor.room&&!incaVisit?[{actor:incaActor,kind:'inca'}]:[]),...(amyActor.ready?[{actor:amyActor,kind:'amy'}]:[]),...(ironsideActor.ready?[{actor:ironsideActor,kind:'sean'}]:[]),...elfResidents.filter(a=>a.room==='woods').map(actor=>({actor,kind:'elf'})),...caveTrolls.filter(a=>a.room==='woods').map(actor=>({actor,kind:'resident'}))].filter(t=>campDistance(t.actor.x,t.actor.y)>wildlifeCampRadius+100&&dist(b,t.actor)<275).sort((a,c)=>dist(b,a.actor)-dist(b,c.actor));
+   const target=targets[0];
+   if(target&&target.kind!=='haigen'&&b.cooldown===0){const a=target.actor;b.mode='charging';b.windupMs=0;b.lungeMs=0;moveBeast(b,a.x,a.y,dt,.15);if(dist(b,a)<55){if(target.kind==='inca'){const n=state.incaMind?.needs;if(n)n.health=Math.max(1,n.health-12);}else{a.wait=900;a.target=null;}b.cooldown=5200;b.mode='retreating';save();}continue;}
+  }
   const sight=b.kind==='wolf'?275:225;
-  if(pd<sight){
+  if(pd<sight&&!(b.kind==='wolf'&&playerSafe)){
    if(dangerWarningCooldown<=0){
     dangerWarningCooldown=12000;dylan.mode='watching';
     dylan.target=null;dylan.t=2800;
@@ -2356,7 +2361,7 @@ window.__greyfangAtlasStatus=()=>({ready:greyfangAtlasReady,source:'greyfang_app
 function drawBeast(b){
  if(b.kind==='wolf'&&b.name==='Greyfang'&&drawGreyfangAtlas(b)){
   ctx.save();ctx.textAlign='center';ctx.font='bold 12px system-ui';ctx.fillStyle='#fff0ce';
-  ctx.fillText(b.name,b.x,b.y-98);
+  if(b.kind!=='wolf')ctx.fillText(b.name,b.x,b.y-98);
   if(b.windupMs>0||b.mode==='confronting')ctx.fillText('!',b.x,b.y-114);
   if(animalHp(b)<(wildlifeHealth[b.kind]||7)){
    ctx.fillStyle='#263b33';ctx.fillRect(b.x-27,b.y-112,54,7);
@@ -2370,7 +2375,7 @@ function drawBeast(b){
   drawIllustratedFauna(b.kind,b.x,b.y,b.dir||'right',moving,b.anim,1.4,b.windupMs>0?'windup':b.mode==='charging'?'charge':b.mode==='confronting'?'alert':b.mode==='retreating'?'flee':b.mode==='rooting'?'forage':b.mode==='patrol'?'walk':'rest');
   // Keep the old damage and alert readouts without returning to generic art.
   ctx.save();ctx.textAlign='center';ctx.font='bold 12px system-ui';ctx.fillStyle='#fff0ce';
-  ctx.fillText(b.name,b.x,b.y-90);
+  if(b.kind!=='wolf')ctx.fillText(b.name,b.x,b.y-90);
   if(b.windupMs>0||b.mode==='confronting')ctx.fillText('!',b.x,b.y-106);
   if(animalHp(b)<(wildlifeHealth[b.kind]||7)){
    ctx.fillStyle='#263b33';ctx.fillRect(b.x-27,b.y-104,54,7);
