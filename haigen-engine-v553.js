@@ -14723,8 +14723,8 @@ function tickBlue(dt){
 function drawBlue(){
  const b=bluePet;if(!b.ready)return;const img=b.walk?blueWalk:blueSit;if(!img.complete||!img.naturalWidth)return;
  const col=b.walk?Math.floor(b.phase/135)%4:[1,3,0,2][b.dir],row=b.walk?b.dir:(time%7000>6600?1:0);
- const f=blueFrame(img,col,row,4,b.walk?4:2),h=68,w=h*f.w/f.h;
- ctx.save();ctx.imageSmoothingEnabled=false;ctx.fillStyle='rgba(20,25,20,.20)';ctx.beginPath();ctx.ellipse(b.x,b.y,Math.min(23,w*.36),5,0,0,Math.PI*2);ctx.fill();ctx.drawImage(f.c,f.l,f.t,f.w,f.h,b.x-w/2,b.y-h,w,h);ctx.restore();
+ const f=blueFrame(img,col,row,4,b.walk?4:2),h=136,w=h*f.w/f.h;
+ ctx.save();ctx.imageSmoothingEnabled=false;ctx.fillStyle='rgba(20,25,20,.20)';ctx.beginPath();ctx.ellipse(b.x,b.y,Math.min(46,w*.36),8,0,0,Math.PI*2);ctx.fill();ctx.drawImage(f.c,f.l,f.t,f.w,f.h,b.x-w/2,b.y-h,w,h);ctx.restore();
 }
 
 function frame(now){
