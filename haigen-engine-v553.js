@@ -11047,6 +11047,7 @@ function homeExteriorBlocked(xx,yy){
   return Math.abs(xx-hx)<drawW*(half-inset)&&yy>top&&yy<bottom&&!(tier>=2&&Math.abs(xx-hx)<26&&yy>bottom-30);
 }
 function blockedByHomestead(x,y){
+ if(homeExteriorBlocked(x,y))return true;
  if(farmFenceBlocked(x,y))return true;
  if(state.coopTier){
   const w=75+state.coopTier*12,h=65+state.coopTier*13;
