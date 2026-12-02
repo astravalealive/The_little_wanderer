@@ -3980,7 +3980,7 @@ function rememberDarkRoute(dt){
  if(nightStrength()<.45||homeInside||state.resting){darkRouteSample=null;return;}
  darknessMemoryClock+=dt;if(darknessMemoryClock<4000)return;darknessMemoryClock=0;
  const moved=darkRouteSample&&dist(darkRouteSample,state)>=70;if(!darkRouteSample||moved)darkRouteSample={x:state.x,y:state.y};if(!moved||localTorchClarity(state.x,state.y)>.25)return;
- const spots=state.darkRouteNeeds||(state.darkRouteNeeds=[]);let p=spots.find(p=>dist(p,state)<180);if(p){if(time-(p.lastVisit||-60000)>=60000){p.visits++;p.lastVisit=time;}}else spots.push({x:state.x,y:state.y,visits:1,lastVisit:time});if(spots.length>40)spots.shift();
+ const spots=state.darkRouteNeeds||(state.darkRouteNeeds=[]);let p=spots.find(p=>dist(p,state)<180);const now=Date.now();if(p){if(!Number.isFinite(p.lastVisit)||p.lastVisit>now||now-p.lastVisit>=60000){p.visits++;p.lastVisit=now;}}else spots.push({x:state.x,y:state.y,visits:1,lastVisit:now});if(spots.length>40)spots.shift();
 }
 function autoBuildTrailProject(dt){
  const project=nextHaigenTrailProject();
