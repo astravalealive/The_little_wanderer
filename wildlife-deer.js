@@ -49,19 +49,19 @@ const daily=woodlandDailyPhase(),skolli=companions[1];
   const index=woodlandDeer.indexOf(a),mate=woodlandDeer[index%2===0?index+1:index-1];
   const cycle=(time+Math.floor(index/2)*135000)%540000;
   const gathering=cycle>=12000&&cycle<315000&&time>a.scaredUntil&&time>a.alertUntil;
-  const meetingX=(a.homeX+mate.homeX)*.5,meetingY=(a.homeY+mate.homeY)*.5;
+  const meetingX=(a.homeX+(mate?.homeX??a.homeX))*.5,meetingY=(a.homeY+(mate?.homeY??a.homeY))*.5;
   if(gathering&&(!a.groupGathering||Math.hypot(a.targetX-a.x,a.targetY-a.y)<8)){
    const phase=a.phase+Math.floor(time/11000)*2.4;
    const radius=28+seeded(92280+phase)*42;
    const tx=meetingX+Math.cos(phase)*radius,ty=meetingY+Math.sin(phase)*radius;
-   if(rbWoodland(tx,ty)&&!blockedBySolid(tx,ty)){
+   if(rbWoodland(tx,ty)&&!blockedBySolid(tx,ty)&&campDistance(tx,ty)>=campProtectionRadius+100){
     a.targetX=tx;a.targetY=ty;a.pause=Math.min(a.pause,500);
    }
   }else if(!gathering&&a.groupGathering&&time>a.scaredUntil&&time>a.alertUntil){
    a.targetX=a.homeX;a.targetY=a.homeY;a.pause=0;
   }
   a.groupGathering=gathering;
-  if(campDistance(a.x,a.y)<campProtectionRadius+70||campDistance(a.targetX,a.targetY)<campProtectionRadius+70){const p=deerEscape(a,campProtectionRadius+70);a.targetX=p.x;a.targetY=p.y;a.pause=0;a.scaredUntil=time+1200;a.alertUntil=0;}
+  if(campDistance(a.x,a.y)<campProtectionRadius+100||campDistance(a.targetX,a.targetY)<campProtectionRadius+100){const p=deerEscape(a,campProtectionRadius+100);a.targetX=p.x;a.targetY=p.y;a.pause=0;a.scaredUntil=time+1200;a.alertUntil=0;}
   // Job 29: briefly stand still after alarm before normal grazing resumes.
   if(time<a.scaredUntil||time<a.alertUntil)a.settleUntil=Math.max(a.settleUntil||0,Math.max(a.scaredUntil,a.alertUntil)+650+seeded(a.phase+29)*650);
   if(time>=a.scaredUntil&&time>=a.alertUntil&&time<(a.settleUntil||0)&&d>230){a.walking=false;a.pause=Math.max(a.pause,200);continue}
@@ -110,11 +110,11 @@ const daily=woodlandDailyPhase(),skolli=companions[1];
   }
   const move=Math.min(distToTarget,(time<a.scaredUntil?52:a.groupGathering?20:15)*step);
   const nx=a.x+dx/distToTarget*move,ny=a.y+dy/distToTarget*move;
-  if(!wildlifeCampStep(a,nx,ny,campProtectionRadius+70)){const p=deerEscape(a,campProtectionRadius+70);a.targetX=p.x;a.targetY=p.y;a.pause=0;continue;}
+  if(!wildlifeCampStep(a,nx,ny,campProtectionRadius+100)){const p=deerEscape(a,campProtectionRadius+70);a.targetX=p.x;a.targetY=p.y;a.pause=0;continue;}
   if(!rbWoodland(nx,ny)||blockedBySolid(nx,ny)){
    // Use the game's collision slide, but never slide outside the woodland.
    const slide=resolveSolidMovement(a.x,a.y,nx,ny);
-   if(!wildlifeCampStep(a,slide.x,slide.y,campProtectionRadius+70)||!rbWoodland(slide.x,slide.y)||(slide.x===a.x&&slide.y===a.y)){
+   if(!wildlifeCampStep(a,slide.x,slide.y,campProtectionRadius+100)||!rbWoodland(slide.x,slide.y)||(slide.x===a.x&&slide.y===a.y)){
     const turn=a.phase+Math.floor(time/1700)*2.399;
     a.targetX=clamp(a.x+Math.cos(turn)*75,100,3400);
     a.targetY=clamp(a.y+Math.sin(turn)*75,100,3000);
