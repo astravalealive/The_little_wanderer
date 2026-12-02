@@ -10268,7 +10268,7 @@ const visible=sceneryInView(cam.x,cam.y,W/zoom/2+150,H/zoom/2+150).filter(o=>Mat
 drawables.push(...woodlandDeer.filter(a=>Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>worldFaunaDraw('stag',a.x,a.y,a.face<0?'left':'right',a.walking,a.gait*150,2.1,time<a.scaredUntil?'flee':time<a.alertUntil?'alert':a.walking?'walk':'forage')})));
 drawables.push(...regionalWildlife.filter(a=>animalAlive(a)&&Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>drawWildAnimal(a)})));
 drawables.push(...beasts.filter(animalAlive).map(b=>({y:b.y,draw:()=>drawBeast(b)})));for(const t of caveTrolls){if(t.room==='woods'&&Math.abs(t.x-cam.x)<1050&&Math.abs(t.y-cam.y)<800)drawables.push({y:t.y,draw:()=>drawTrollSprite(t.sprite,t.x,t.y,trollSpriteSize,t.dir,t.walking,t.clock)});}for(const e of elfResidents)if(e.room==='woods')drawables.push({y:e.y,draw:()=>drawElf(e,e.x,e.y,120)});artDrawables(drawables);workshopDrawables(drawables);if(nico.ready)drawables.push({y:nico.y,draw:drawNico});if(wanderer.ready)drawables.push({y:wanderer.y,draw:drawWanderer});drawables.push({y:abandonedTrollStump.y+24,draw:drawAbandonedTrollStump},{y:trollStumpHome.y+24,draw:drawTrollStump});if(state.skiffBerth&&!state.skiffAtSea)drawSkiff();if(incaActor.ready&&!incaActor.room&&Math.abs(incaActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(incaActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:incaActor.y,draw:drawInca});if(amyActor.ready&&Math.abs(amyActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(amyActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:amyActor.y,draw:drawAmy});if(ironsideActor.ready&&Math.abs(ironsideActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(ironsideActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:ironsideActor.y,draw:drawIronside});sacredGroveQueue(drawables);queueEmberDwarves(drawables);drawables.forEach((o,i)=>{o.depthOrder=i});
-drawFrosthold();drawEmberMountain();if(foodStore.ready){drawables.push({y:foodStore.y,draw:drawFoodStore});for(const p of campRodents)drawables.push({y:p.y,draw:()=>drawCampRodent(p)});}if(bluePet.ready)drawables.push({y:bluePet.y,draw:drawBlue});drawables.sort((a,b)=>a.y-b.y||a.depthOrder-b.depthOrder).forEach(o=>o.draw());drawFrostholdForeground();worldEditorOutline();if(!state.skiffAtSea)drawPaddleSplash();if(window.__gloamAddon)window.__gloamAddon.drawEffects();drawStoryMarker();drawWardenOmen();drawRain();drawToolSwing();updateHaigenSpeech();updateIncaSpeech();const darkness=nightStrength();if(darkness>.005){
+drawFrosthold();drawEmberMountain();if(foodStore.ready){drawables.push({y:foodStore.y,draw:drawFoodStore});for(const p of campRodents)drawables.push({y:p.y,draw:()=>drawCampRodent(p)});}for(const p of wildRabbits)drawables.push({y:p.y,draw:()=>drawWildRabbit(p)});if(bluePet.ready)drawables.push({y:bluePet.y,draw:drawBlue});drawables.sort((a,b)=>a.y-b.y||a.depthOrder-b.depthOrder).forEach(o=>o.draw());drawFrostholdForeground();worldEditorOutline();if(!state.skiffAtSea)drawPaddleSplash();if(window.__gloamAddon)window.__gloamAddon.drawEffects();drawStoryMarker();drawWardenOmen();drawRain();drawToolSwing();updateHaigenSpeech();updateIncaSpeech();const darkness=nightStrength();if(darkness>.005){
  // Night is now painted into the landscape itself: no purple fog/filter.
  // A very light midnight tint preserves individual object colours and bright flowers.
  const viewX=cam.x-W/zoom,viewY=cam.y-H/zoom,viewW=W/zoom*2,viewH=H/zoom*2;
@@ -14697,6 +14697,24 @@ function blueDropCatch(b,x,y){
  state.meatDrops.push({id:'blue:'+Date.now()+':'+Math.random(),x,y,amount:1,droppedAt:Date.now(),kind:'meat',meatType:['bird','chicken'].includes(p.kind)?'bird':'red',bluePrey:p.kind});
  b.catchItem=null;save();
 }
+const wildRabbits=[];
+function tickWildRabbits(dt){
+ if(!wildRabbits.length){for(let i=0;i<6;i++){const a=i*2.399;for(let j=0;j<12;j++){const t=a+j*.52,x=gardenPlot.x+Math.cos(t)*(380+i*35),y=gardenPlot.y+Math.sin(t)*(380+i*35);if(autoStand(x,y)){wildRabbits.push({kind:'wildRabbit',x,y,homeX:x,homeY:y,phase:i*300,dir:'down',nextRaid:time+30000+i*23000});break;}}}}
+ for(const p of wildRabbits){
+ const danger=bluePet.ready&&!bluePet.sheltered&&dist(p,bluePet)<145;
+ if(danger){p.fleeUntil=time+6500;p.raid=null;p.goal={x:p.homeX,y:p.homeY};p.nextRaid=time+60000+Math.random()*90000;}
+ if(!p.raid&&!(p.fleeUntil>time)&&time>p.nextRaid&&state.gardenTier){
+ const ripe=[];for(const crop of gardenCrops)for(let k=0;k<gardenCapacity();k++)if(gardenCropRipe(crop,k))ripe.push({crop,k,goal:farmCropPoint(crop,k)});
+ if(ripe.length){p.raid=ripe[Math.floor(Math.random()*ripe.length)];p.goal=p.raid.goal;}p.nextRaid=time+70000+Math.random()*90000;
+ }
+ if(!p.goal){const a=Math.random()*Math.PI*2;p.goal={x:p.homeX+Math.cos(a)*100,y:p.homeY+Math.sin(a)*100};}
+ const d=dist(p,p.goal);p.moving=false;
+ if(d<15){if(p.raid){if(gardenCropRipe(p.raid.crop,p.raid.k)){state.gardenSlots[p.raid.crop][p.raid.k]={ready:0,picked:Date.now()};save();notify('A wild rabbit ate a vegetable.');}p.raid=null;p.goal={x:p.homeX,y:p.homeY};}else if(time>(p.pauseUntil||0)){p.goal=null;p.pauseUntil=time+2500;}continue;}
+ const a=Math.atan2(p.goal.y-p.y,p.goal.x-p.x),v=Math.min(d,dt*(p.fleeUntil>time?.19:p.raid?.075:.035));
+ for(const t of [0,.7,-.7,1.4,-1.4]){const x=p.x+Math.cos(a+t)*v,y=p.y+Math.sin(a+t)*v;if(autoStand(x,y)){p.dir=Math.abs(x-p.x)>Math.abs(y-p.y)?(x>p.x?'right':'left'):(y>p.y?'down':'up');p.x=x;p.y=y;p.moving=true;p.phase+=dt;break;}}
+ }
+}
+function drawWildRabbit(p){ctx.save();ctx.translate(p.x,p.y);const flip=p.dir==='left'?-1:1;ctx.scale(flip,1);const hop=p.moving?Math.abs(Math.sin(p.phase*.018))*5:0;ellipse(0,2,13,4,'#26321e55');ctx.translate(0,-hop);ellipse(-4,-10,13,9,'#8b7961');ellipse(8,-15,8,7,'#a28b6e');ellipse(5,-25,3,11,'#8b7961');ellipse(11,-24,3,10,'#a28b6e');ellipse(-15,-10,5,5,'#c3b59b');ellipse(11,-16,1.7,1.7,'#241d19');ctx.restore();}
 function tickBlue(dt){
  const b=bluePet;if(!b.ready){b.x=cottage.x+65;b.y=cottage.y+85;b.ready=true;}
  b.hunger=Math.min(100,b.hunger+dt*.0015);b.wait=Math.max(0,b.wait-dt);b.walk=false;
@@ -14720,7 +14738,7 @@ function tickBlue(dt){
  }
  const rain=(state.weather?.rain||0)>.2;
  const warmFire=state.structures.filter(f=>f.kind==='campfire'&&f.lit).sort((a,c)=>dist(a,b)-dist(c,b))[0];
- const pest=!rain&&!(b.recoverUntil>time)?campRodents.filter(p=>!(p.hiddenUntil>time)&&dist(p,b)<380&&!(b.avoid&&b.avoid.until>time&&dist(p,b.avoid)<90)).sort((a,c)=>dist(a,b)-dist(c,b))[0]:null;
+ const pest=!rain&&!(b.recoverUntil>time)?[...campRodents,...wildRabbits.filter(p=>p.raid)].filter(p=>!(p.hiddenUntil>time)&&dist(p,b)<380&&!(b.avoid&&b.avoid.until>time&&dist(p,b.avoid)<90)).sort((a,c)=>dist(a,b)-dist(c,b))[0]:null;
  if(!b.fireRestUntil&&warmFire&&!rain)b.fireRestUntil=time+18000;
  if(!warmFire||rain)b.fireRestUntil=0;
  if(warmFire&&!rain&&time>b.fireRestUntil+22000)b.fireRestUntil=time+18000+Math.random()*12000;
@@ -14766,12 +14784,13 @@ function tickBlue(dt){
  const p=b.prey,k=b.preyKind,angle=Math.atan2(dy,dx);
  if(d<23&&(!b.nextPounce||time>b.nextPounce)){
  b.nextPounce=time+1800;
- if(k!=='butterfly'&&(b.hunger>35||k==='rat'||k==='mouse')&&Math.random()<(k==='chicken'?.18:(k==='rat'||k==='mouse')?.65:.36)){
+ if(k!=='butterfly'&&k!=='wildRabbit'&&(b.hunger>35||k==='rat'||k==='mouse')&&Math.random()<(k==='chicken'?.18:(k==='rat'||k==='mouse')?.65:.36)){
  if(k==='chicken'){const i=chickens.indexOf(p);if(i>=0){chickens.splice(i,1);state.henCount=Math.max(0,state.henCount-1);save();}}
  else p.hiddenUntil=time+((k==='rat'||k==='mouse')?180000:120000);
  b.catchItem={kind:k,x:p.x,y:p.y};b.action='pounce';b.actionUntil=time+450;b.prey=null;b.goal=null;b.wait=0;return;
  }
  }
+ if(k==='wildRabbit'&&dist(p,gardenPlot)>360){b.prey=null;b.goal=null;b.wait=500;return;}
  if(k==='bird'){p.heading=angle;p.vx=Math.cos(angle)*.19;p.vy=Math.sin(angle)*.19;p.air=Math.max(p.air,.18);p.flightUntil=time+2400;}
  else if(k==='squirrel'){if(p.squirrelMode!=='flee'&&p.squirrelMode!=='climb')startSquirrelFlee(p,2400,b);}
  else if(k==='chicken'){p.angle=angle;p.rest=false;p.t=900;}
@@ -14814,7 +14833,7 @@ function frame(now){
  if(state.resting&&!homeInside&&campDanger(state.x,state.y)){state.resting=false;travelCamp=null;if(state.autonomy){autoPause=0;autoPlan('danger woke me: escape','escape')}notify('⚠️ Danger nearby! Haigen wakes up.');}
  try{
   menuController();
-  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;update(dt);if(!workshopInside){tickInca(dt);tickAmy(dt);tickIronside(dt);tickCampRodents(dt);tickBlue(dt);}if(measure)diag.updateMs+=performance.now()-t}
+  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;update(dt);if(!workshopInside){tickInca(dt);tickAmy(dt);tickIronside(dt);tickCampRodents(dt);tickWildRabbits(dt);tickBlue(dt);}if(measure)diag.updateMs+=performance.now()-t}
   if(!Number.isFinite(cam.x)||!Number.isFinite(cam.y)){cam.x=Number(state.x)||1250;cam.y=Number(state.y)||1310;}
   let t=measure?performance.now():0;draw();drawMoonlight();updateIncaHud();
   if(visitorRoom==='ship')drawShipRoom();
