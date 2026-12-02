@@ -14640,7 +14640,7 @@ function tickCampRodents(dt){
  const target=danger?bluePet:{x:site.x+Math.cos(p.homeAngle)*85,y:site.y+Math.sin(p.homeAngle)*65+55};
  const a=Math.atan2(target.y-p.y,target.x-p.x)+(danger?Math.PI:0);
  if(!danger&&dist(p,target)<14){
- if(time>p.nextTheft){p.nextTheft=time+65000+Math.random()*70000;if(state.vegetables>0){state.vegetables--;save();notify('A rodent stole a vegetable from the food store.');}else if(state.food>0){state.food--;save();}p.homeAngle+=2.4;}
+ if(time>p.nextTheft){p.nextTheft=time+65000+Math.random()*70000;if(site!==foodStore){p.homeAngle+=2.4;continue;}if(state.vegetables>0){state.vegetables--;save();notify('A rodent stole a vegetable from the food store.');}else if(state.food>0){state.food--;save();}p.homeAngle+=2.4;}
  continue;
  }
  for(const turn of [0,.8,-.8,1.5,-1.5]){
