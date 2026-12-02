@@ -1258,7 +1258,7 @@ state.gardenCropPickedAt=state.gardenCropPickedAt&&typeof state.gardenCropPicked
 for(const crop of gardenCrops)if(!Number.isFinite(state.gardenCropPickedAt[crop]))state.gardenCropPickedAt[crop]=0;
 state.gardenSeeds=state.gardenSeeds||{};
 state.gardenPlanted=state.gardenPlanted||{};
-for(const crop of gardenCrops){state.gardenSeeds[crop]=Math.max(0,Math.floor(Number(state.gardenSeeds[crop])||0));state.gardenPlanted[crop]=!!state.gardenPlanted[crop];}
+for(const crop of gardenCrops){const seeds=Number(state.gardenSeeds[crop]);state.gardenSeeds[crop]=Number.isFinite(seeds)?Math.max(0,Math.floor(seeds)):0;state.gardenPlanted[crop]=!!state.gardenPlanted[crop];}
 const gardenHarvestBursts=[];
 function gardenGrowthMs(){return 80*60000}
 function gardenCropGrowth(crop){return 60000*({cabbage:120,onions:80,turnips:60,leeks:100,peas:80,parsnips:100}[crop]||80)}
@@ -1271,7 +1271,7 @@ for(const crop of gardenCrops){
 if(!state.farmSharedGrid){const old=state.gardenSlots;let n=0;state.gardenSlots={};for(const crop of gardenCrops){state.gardenSlots[crop]=[];for(const slot of old[crop]||[])if(slot?.ready)state.gardenSlots[crop][n++]=slot;}state.farmSharedGrid=true;}
 function gardenSlot(crop,k){return state.gardenSlots[crop]?.[k]||null}
 function gardenCropProgress(crop,k=0){const s=gardenSlot(crop,k);return s?.ready?Math.max(0,Math.min(1,1-(s.ready-Date.now())/gardenCropGrowth(crop))):0}
-function gardenCropRipe(crop,k){if(!state.gardenTier)return false;if(k===undefined)return Array.from({length:gardenCapacity()},(_,i)=>i).some(i=>gardenCropRipe(crop,i));const s=gardenSlot(crop,k);return !!s?.ready&&Date.now()>=s.ready}
+function gardenCropRipe(crop,k){if(!state.gardenTier)return false;if(k===undefined)return Array.from({length:gardenCapacity()},(_,i)=>i).some(i=>gardenCropRipe(crop,i));if(!gardenCrops.includes(crop)||!Number.isInteger(k)||k<0||k>=gardenCapacity())return false;const s=gardenSlot(crop,k);return Number.isFinite(s?.ready)&&s.ready>0&&Date.now()>=s.ready}
 function gardenRipe(){return gardenCrops.some(c=>gardenCropRipe(c))}
 function gardenHarvestAmount(){return 1}
 function gardenEmptySlot(crop){return Array.from({length:gardenCapacity()},(_,i)=>i).find(i=>!farmOccupied(i))}
@@ -1280,7 +1280,7 @@ function harvestGarden(crop,k,inca=false){
  crop=crop||gardenCrops.find(c=>gardenCropRipe(c));if(!gardenCrops.includes(crop))return false;
  if(k===undefined)k=Array.from({length:gardenCapacity()},(_,i)=>i).find(i=>gardenCropRipe(crop,i));
  if(!gardenCropRipe(crop,k))return false;
- gatheringPose(inca);state.vegetables++;state.gardenSeeds[crop]=(state.gardenSeeds[crop]||0)+1;state.gardenSlots[crop][k]={ready:0,picked:Date.now()};save();return true;
+ normalizeFoodInventory();const seeds=Number(state.gardenSeeds[crop]);state.gardenSlots[crop][k]={ready:0,picked:Date.now()};state.vegetables++;state.gardenSeeds[crop]=(Number.isFinite(seeds)?Math.max(0,Math.floor(seeds)):0)+1;gatheringPose(inca);save();return true;
 }
 function gardenCropVisualStage(crop,k=0){const s=gardenSlot(crop,k);if(gardenCropRipe(crop,k))return 'ripe';if(s?.ready)return gardenCropProgress(crop,k)<.28?'planted':'growing';return s?.picked&&Date.now()-s.picked<900?'picked':'empty'}
 function farmDimensions(){const tier=Math.max(1,Math.min(5,state.gardenTier||1)),w=[360,440,520,600,680][tier-1],im=vikingFarmImages[tier-1];return {w,h:w*(im?.naturalWidth?im.naturalHeight/im.naturalWidth:.75)};}
