@@ -10085,6 +10085,15 @@ function drawOspreyFamily(){
  }
 }
 function drawNordicFishSprite(fish,speciesId,alpha){
+ const atlases=draw.fishAtlases||(draw.fishAtlases=Object.fromEntries(Object.entries({perch:'perch_swim_atlas.png',pikelet:'pike_swim_atlas.png',char:'silver_fish_swim_atlas.png',minnow:'silver_fish_swim_atlas.png'}).map(([k,v])=>{const im=new Image();im.src=v;return [k,im];})));
+ const art=atlases[speciesId];if(art&&art.complete&&art.naturalWidth){
+ const cw=art.naturalWidth/4,scaleY=art.naturalHeight/1024,frame=Math.floor(time/(fish.speed<8?260:130)+(fish.phase||0))%8;
+ const col=frame%4,row=frame<4?0:1,sy=(row?700:420)*scaleY,sh=(row?324:280)*scaleY;
+ const length=(lakeFishSpeciesCatalog[speciesId]?.len||22)*(fish.size||1)*1.45;
+ ctx.save();ctx.translate(fish.x,fish.y);ctx.rotate((fish.heading||0)+Math.PI/2);ctx.globalAlpha=alpha??.72;ctx.imageSmoothingEnabled=false;
+ ctx.drawImage(art,col*cw,sy,cw,sh,-length*cw/sh/2,-length/2,length*cw/sh,length);ctx.restore();return;
+ }
+
  const spec=lakeFishSpeciesCatalog[speciesId]||lakeFishSpeciesCatalog.perch;
  const beat=Math.sin(time*.02+(fish.phase||0));
  ctx.save();
@@ -10158,99 +10167,26 @@ function lakeFishThreats(){
  return threats;
 }
 function drawLakeFish(){
- const schools=draw.lakeFishSchools;
- const dt=Math.max(0,Math.min(50,time-draw.lakeFishLastTime||0))/1000;
- draw.lakeFishLastTime=time;
+ const dt=Math.max(0,Math.min(50,time-draw.lakeFishLastTime||0))/1000;draw.lakeFishLastTime=time;
+ const safe=(x,y)=>lakeLevel(x,y)<.97&&!onLakeIsland(x,y);
  const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
- const safe=(x,y,margin=.98)=>lakeLevel(x,y)<margin&&!onLakeIsland(x,y);
- const threats=lakeFishThreats();
- const viewPad=220;
- const camX=cam?.x??state.x,camY=cam?.y??state.y;
- const halfW=(typeof W==='number'?W:900)/(typeof zoom==='number'&&zoom?zoom:1)/2+viewPad;
- const halfH=(typeof H==='number'?H:1600)/(typeof zoom==='number'&&zoom?zoom:1)/2+viewPad;
- for(let s=0;s<schools.length;s++){
-  const school=schools[s];
-  if(!school.species)school.species=pickLakeFishSpecies(school.x,school.y,s*17);
-  const catalog=lakeFishSpeciesCatalog[school.species]||lakeFishSpeciesCatalog.perch;
-  const onScreen=Math.abs(school.x-camX)<halfW&&Math.abs(school.y-camY)<halfH;
-  if(dt){
-   school.wander+=dt*(.13+.025*s);
-   const wanderTurn=Math.sin(school.wander*1.4+s)*.55+
-    Math.sin(school.wander*.71+s*2.1)*.36;
-   let desired=school.heading+wanderTurn*dt*1.7;
-   // Prefer each species' depth band.
-   const depthNow=lakeLevel(school.x,school.y);
-   const [dMin,dMax]=catalog.depth;
-   if(depthNow<dMin||depthNow>dMax){
-    const towardCentre=Math.atan2(pond.y-school.y,pond.x-school.x);
-    desired=depthNow>dMax?towardCentre:towardCentre+Math.PI;
-   }
-   // Look ahead, steer away from banks and the island before reaching them.
-   const look=200;
-   const aheadX=school.x+Math.cos(school.heading)*look;
-   const aheadY=school.y+Math.sin(school.heading)*look;
-   if(!safe(aheadX,aheadY,.92)){
-    const towardCentre=Math.atan2(pond.y-school.y,pond.x-school.x);
-    const left=school.heading+.85,right=school.heading-.85;
-    const leftSafe=safe(school.x+Math.cos(left)*look,school.y+Math.sin(left)*look,.98);
-    const rightSafe=safe(school.x+Math.cos(right)*look,school.y+Math.sin(right)*look,.98);
-    desired=leftSafe&&!rightSafe?left:rightSafe&&!leftSafe?right:towardCentre;
-   }
-   // Soft flee from Haigen, raft and skiff.
-   for(const threat of threats){
-    const dx=school.x-threat.x,dy=school.y-threat.y,d=Math.hypot(dx,dy)||1;
-    if(d<threat.r){desired=Math.atan2(dy,dx);break}
-   }
-   // Smoothly rotate rather than reverse or jump to a new location.
-   school.heading+=Math.max(-1.35*dt,Math.min(1.35*dt,wrap(desired-school.heading)));
-   const speed=(catalog.speed||44)+7*Math.sin(school.wander*.8+s)+(threats.some(t=>Math.hypot(school.x-t.x,school.y-t.y)<t.r)?18:0);
-   const nx=school.x+Math.cos(school.heading)*speed*dt;
-   const ny=school.y+Math.sin(school.heading)*speed*dt;
-   if(safe(nx,ny,1.01)){school.x=nx;school.y=ny}
-   else school.heading+=1.5*dt;
-  }
-  const count=school.fish.length;
-  // Cohesion / separation / alignment targets for a natural shoal.
-  let cx=0,cy=0,ax=0,ay=0;
-  for(const f of school.fish){cx+=f.x;cy+=f.y;ax+=Math.cos(f.heading);ay+=Math.sin(f.heading)}
-  cx/=Math.max(1,count);cy/=Math.max(1,count);
-  const align=Math.atan2(ay,ax)||school.heading;
-  for(let j=0;j<count;j++){
-   const fish=school.fish[j];
-   if(!fish.species)fish.species=school.species;
-   const sep=catalog.space||16;
-   const rank=j-(count-1)/2;
-   const lateral=rank*sep*.55+Math.sin(time*.0011+fish.phase)*sep*.28;
-   const trailing=sep*.45+Math.abs(rank)*sep*.4+Math.cos(time*.0008+fish.phase)*sep*.25;
-   let tx=school.x-Math.cos(school.heading)*trailing-Math.sin(school.heading)*lateral;
-   let ty=school.y-Math.sin(school.heading)*trailing+Math.cos(school.heading)*lateral;
-   // Cohesion pull toward shoal centre; separation from neighbours.
-   tx+=(cx-fish.x)*.08;ty+=(cy-fish.y)*.08;
-   for(let k=0;k<count;k++){
-    if(k===j)continue;
-    const other=school.fish[k];
-    const dx=fish.x-other.x,dy=fish.y-other.y,d=Math.hypot(dx,dy)||.001;
-    if(d<sep*.7){tx+=dx/d*(sep*.7-d)*.35;ty+=dy/d*(sep*.7-d)*.35}
-   }
-   if(!safe(tx,ty,1.02)){tx=school.x;ty=school.y}
-   if(dt){
-    const dx=tx-fish.x,dy=ty-fish.y;
-    const distance=Math.hypot(dx,dy);
-    let targetAngle=distance>2?Math.atan2(dy,dx):align;
-    targetAngle+=wrap(align-targetAngle)*.25;
-    for(const threat of threats){
-     const tdx=fish.x-threat.x,tdy=fish.y-threat.y,td=Math.hypot(tdx,tdy)||1;
-     if(td<threat.r*1.15){targetAngle=Math.atan2(tdy,tdx);break}
-    }
-    fish.heading+=Math.max(-3.1*dt,Math.min(3.1*dt,wrap(targetAngle-fish.heading)));
-    const velocity=Math.min(118,Math.max(24,distance*1.7));
-    const nx=fish.x+Math.cos(fish.heading)*velocity*dt;
-    const ny=fish.y+Math.sin(fish.heading)*velocity*dt;
-    if(safe(nx,ny,1.03)){fish.x=nx;fish.y=ny}
-    else fish.heading+=1.8*dt;
-   }
-   if(onScreen)drawNordicFishSprite(fish,fish.species||school.species,.9);
-  }
+ const threats=lakeFishThreats(),fish=draw.lakeFishSchools.flatMap(s=>s.fish);
+ for(const f of fish){
+ const spec=lakeFishSpeciesCatalog[f.species]||lakeFishSpeciesCatalog.perch;
+ if(!safe(f.x,f.y)){for(let k=0;k<80;k++){const a=Math.random()*Math.PI*2,r=.1+Math.random()*.8,x=pond.x+Math.cos(a)*pond.rx*lakeRadius(a)*r,y=pond.y+Math.sin(a)*pond.ry*lakeRadius(a)*r;if(safe(x,y)){f.x=x;f.y=y;break;}}}
+ if(!safe(f.x,f.y))continue;
+ if(!f.nextSwim||time>f.nextSwim){f.nextSwim=time+2500+Math.random()*9500;f.goalAngle=f.heading+(Math.random()-.5)*2.5;f.cruise=(spec.speed||44)*(.35+Math.random()*.65);if(Math.random()<.18)f.cruise*=.12;}
+ let vx=Math.cos(f.goalAngle),vy=Math.sin(f.goalAngle),flee=false;
+ for(const t of threats){const dx=f.x-t.x,dy=f.y-t.y,d=Math.hypot(dx,dy)||1;if(d<t.r){vx+=dx/d*4;vy+=dy/d*4;flee=true;}}
+ for(const o of fish){if(o===f)continue;const dx=o.x-f.x,dy=o.y-f.y,d=Math.hypot(dx,dy)||.01;if(d<18){vx-=dx/d*(18-d)/9;vy-=dy/d*(18-d)/9;}else if(f.species!=='pikelet'&&o.species===f.species&&d<85){vx+=dx/d*.025+Math.cos(o.heading)*.025;vy+=dy/d*.025+Math.sin(o.heading)*.025;}}
+ const desired=Math.atan2(vy,vx),look=45;
+ let target=desired;
+ if(!safe(f.x+Math.cos(target)*look,f.y+Math.sin(target)*look)){for(const a of [1,-1,1.8,-1.8,Math.PI]){if(safe(f.x+Math.cos(target+a)*look,f.y+Math.sin(target+a)*look)){target+=a;break;}}f.goalAngle=target;}
+ f.heading+=Math.max(-2*dt,Math.min(2*dt,wrap(target-f.heading)));
+ const speed=flee?75:f.cruise;f.speed=(f.speed??speed)+(speed-(f.speed??speed))*Math.min(1,dt*2);
+ const nx=f.x+Math.cos(f.heading)*f.speed*dt,ny=f.y+Math.sin(f.heading)*f.speed*dt;
+ if(safe(nx,ny)){f.x=nx;f.y=ny;}else{f.goalAngle=f.heading+Math.PI*.65;}
+ if(Math.abs(f.x-cam.x)<W/zoom/2+60&&Math.abs(f.y-cam.y)<H/zoom/2+60)drawNordicFishSprite(f,f.species,.72);
  }
 }
 // Sparse rising bubbles, anchored to the actual pond rather than the whole world.
