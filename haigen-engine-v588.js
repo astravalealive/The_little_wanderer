@@ -3742,28 +3742,44 @@ function tickFire(f,dt){
  if(f.fuel<=0){f.lit=false;f.loaded=false;f.fuel=0;save();notify('🔥 A fire has burned out.')}
 }
 function campsiteFire(){return state.structures.find(f=>f.kind==='campfire'&&dist(f,firstFire)<2)}
+// Short-lived autonomous chore claims; never persisted or used to block manual actions.
+const campChoreClaims=new Map();
+const campChoreRetry=new Map();
+function claimCampChore(job,owner){
+ const now=performance.now(),old=campChoreClaims.get(job),key=owner+':'+job;
+ if(old&&old.until>now&&old.owner!==owner)return false;
+ if((campChoreRetry.get(key)||0)>now)return false;
+ if(old&&old.owner===owner&&old.until>now&&now-old.started>20000){
+  campChoreClaims.delete(job);campChoreRetry.set(key,now+30000);return false;
+ }
+ for(const [other,claim] of campChoreClaims)if(other!==job&&claim.owner===owner)campChoreClaims.delete(other);
+ campChoreClaims.set(job,{owner,started:old&&old.owner===owner&&old.until>now?old.started:now,until:now+1500});
+ return true;
+}
+function releaseCampChore(job,owner){if(campChoreClaims.get(job)?.owner===owner)campChoreClaims.delete(job);}
 function autoFireChore(dt){
  if(dist(state,cottage)>510)return false;
  const f=state.structures.find(f=>f.kind==='campfire'&&dist(f,cottage)<510&&f.lit!==true&&(fireLoaded(f)?(nightStrength()>.35||state.food<2):(state.wood||0)+(state.woodStorageTier?state.woodStored:0)>=3));
- if(!f)return false;
+ if(!f||!claimCampChore('fire','haigen'))return false;
  autoPlan(fireLoaded(f)?'light the campfire':'load the campfire','fire');
  if(dist(state,f)>100){autoTravel(f,dt,100);return true}
  if(fireLoaded(f))lightCampfire(f);else loadCampfire(f);
- autoPause=1200;return true;
+ releaseCampChore('fire','haigen');autoPause=1200;return true;
 }
 function autoCampChores(dt){
  if(dist(state,cottage)>510)return false;
- if(state.woodStorageTier&&state.wood>=9&&state.woodStored<woodStoreLimit()){
+ if(state.woodStorageTier&&state.wood>=9&&Math.floor(woodStoreLimit()-state.woodStored)>=1&&claimCampChore('store','haigen')){
   autoPlan('store the spare firewood','store');
   if(dist(state,woodPlot)>112){autoTravel(woodPlot,dt,112);return true}
-  const n=Math.min(state.wood-3,woodStoreLimit()-state.woodStored);
+  const n=Math.min(Math.floor(state.wood)-3,Math.floor(woodStoreLimit()-state.woodStored));
+  releaseCampChore('store','haigen');
   if(n>0){state.wood-=n;state.woodStored+=n;state.autoSteps++;save();notify('📦 Haigen stored '+n+' wood.')}
   return true;
  }
- if(state.coopTier&&state.nestEggs>=2&&state.eggs<10){
+ if(state.coopTier&&state.nestEggs>=2&&Math.floor(10-state.eggs)>=1&&claimCampChore('eggs','haigen')){
   autoPlan('collect eggs from the chicken coop','eggs');
   if(dist(state,chickenNest)>78){autoTravel(chickenNest,dt,78);return true}
-  const n=state.nestEggs;state.nestEggs=0;state.eggs+=n;state.autoSteps++;save();notify('🥚 Haigen collected '+n+' eggs.');return true;
+  const n=Math.min(Math.floor(state.nestEggs),Math.floor(10-state.eggs));releaseCampChore('eggs','haigen');if(n>0){state.nestEggs-=n;state.eggs+=n;state.autoSteps++;save();notify('🥚 Haigen collected '+n+' eggs.');}return true;
  }
  if(state.gardenTier&&farmWork(state,dt))return true;
  if(state.food<2&&(state.rawMeat>=1||state.vegetables>=3||state.eggs>=2||state.fish>=1||state.mushrooms>=3||state.berries>=6)){
@@ -14355,21 +14371,21 @@ function incaThink(dt,a){
  const available=(Number.isFinite(state.wood)?Math.max(0,state.wood):0)+(state.woodStorageTier&&dist(fire,cottage)<510&&Number.isFinite(state.woodStored)?Math.max(0,state.woodStored):0);
  let goal=fire,log=null;
  if(!fireLoaded(fire)&&available<3){log=woodlandDetails.filter(o=>looseWoodReady(o)&&canPlaceScenery(o)&&!campsiteProtected(o)&&dist(o,a)<650&&!campDanger(o.x,o.y)).sort((x,y)=>dist(x,a)-dist(y,a))[0];goal=log;}
- if(goal){const key=log?'log:'+log.seed:'fire';if(a.fireJob!==key){a.fireJob=key;a.fireStarted=time;}
- if(time-a.fireStarted>18000){a.fireRetry=time+30000;a.fireJob=null;}
+ if(goal&&claimCampChore('fire','inca')){const key=log?'log:'+log.seed:'fire';if(a.fireJob!==key){a.fireJob=key;a.fireStarted=time;}
+ if(time-a.fireStarted>18000){a.fireRetry=time+30000;a.fireJob=null;releaseCampChore('fire','inca');}
  else{m.thought=log?'I should gather fallen wood.':'I should get the campfire going.';if(dist(a,goal)>(log?83:105)){incaWalkTo(goal,dt,log?75:95);return true;}
  if(log&&looseWoodReady(log)){const gained=gainWood(2);if(gained>0){state.looseWoodTaken[log.seed]=Date.now();gatheringPose(true,900);incaRemember(m,'Gathered fallen timber for camp.','gathering');save();}else a.fireRetry=time+30000;}else if(!log&&tendFire(fire,a)){incaRemember(m,fire.lit?'Lit our campfire.':'Loaded our campfire with timber.','camp');save();}else a.fireRetry=time+30000;
- a.fireJob=null;a.foodPause=1000;a.moving=false;a.choreRestUntil=time+12000;return true;}}
+ releaseCampChore('fire','inca');a.fireJob=null;a.foodPause=1000;a.moving=false;a.choreRestUntil=time+12000;return true;}}
   else{a.fireJob=null;a.fireRetry=time+30000;}
  }else a.fireJob=null;
  }
- if(time>=(a.choreRestUntil||0)&&a.ready&&!a.room&&n.energy>40&&n.hunger>65&&!(a.foodPause>0)&&nightStrength()<=.60&&!campDanger(a.x,a.y)&&state.coopTier&&state.nestEggs>=2&&state.eggs<10&&dist(a,chickenNest)<650&&time>=(a.eggRetry||0)){
- if(dist(a,chickenNest)>78){a.eggTravel=(a.eggTravel||0)+dt;if(a.eggTravel<15000){m.thought='I should collect the eggs.';incaWalkTo(chickenNest,dt,70);return true;}a.eggTravel=0;a.eggRetry=time+30000;}
- else{const count=Math.min(Math.floor(state.nestEggs),Math.floor(10-state.eggs));if(count>0){state.nestEggs-=count;state.eggs+=count;gatheringPose(true,1200);a.foodPause=1400;a.moving=false;a.eggTravel=0;a.choreRestUntil=time+20000;incaRemember(m,'Collected '+count+' eggs for camp.','food');save();return true;}a.eggTravel=0;a.eggRetry=time+30000;}
+ if(time>=(a.choreRestUntil||0)&&a.ready&&!a.room&&n.energy>40&&n.hunger>65&&!(a.foodPause>0)&&nightStrength()<=.60&&!campDanger(a.x,a.y)&&state.coopTier&&state.nestEggs>=2&&state.eggs<10&&dist(a,chickenNest)<650&&time>=(a.eggRetry||0)&&claimCampChore('eggs','inca')){
+ if(dist(a,chickenNest)>78){a.eggTravel=(a.eggTravel||0)+dt;if(a.eggTravel<15000){m.thought='I should collect the eggs.';incaWalkTo(chickenNest,dt,70);return true;}a.eggTravel=0;a.eggRetry=time+30000;releaseCampChore('eggs','inca');}
+ else{releaseCampChore('eggs','inca');const count=Math.min(Math.floor(state.nestEggs),Math.floor(10-state.eggs));if(count>0){state.nestEggs-=count;state.eggs+=count;gatheringPose(true,1200);a.foodPause=1400;a.moving=false;a.eggTravel=0;a.choreRestUntil=time+20000;incaRemember(m,'Collected '+count+' eggs for camp.','food');save();return true;}a.eggTravel=0;a.eggRetry=time+30000;}
  }else a.eggTravel=0;
- if(time>=(a.choreRestUntil||0)&&a.ready&&!a.room&&n.energy>40&&n.hunger>65&&!(a.foodPause>0)&&nightStrength()<=.60&&!campDanger(a.x,a.y)&&state.woodStorageTier&&state.wood>=9&&Math.floor(woodStoreLimit()-state.woodStored)>=1&&dist(a,woodPlot)<650&&time>=(a.storeRetry||0)){
- if(dist(a,woodPlot)>112){a.storeTravel=(a.storeTravel||0)+dt;if(a.storeTravel<15000){m.thought='I should put our spare timber away.';incaWalkTo(woodPlot,dt,105);return true;}a.storeTravel=0;a.storeRetry=time+30000;}
- else{const count=Math.min(Math.floor(state.wood)-3,Math.floor(woodStoreLimit()-state.woodStored));if(count>0){state.wood-=count;state.woodStored+=count;a.storeTravel=0;a.choreRestUntil=time+20000;a.foodPause=1200;a.moving=false;gatheringPose(true,1000);incaRemember(m,'Stored '+count+' timber for camp.','camp');save();return true;}a.storeTravel=0;a.storeRetry=time+30000;}
+ if(time>=(a.choreRestUntil||0)&&a.ready&&!a.room&&n.energy>40&&n.hunger>65&&!(a.foodPause>0)&&nightStrength()<=.60&&!campDanger(a.x,a.y)&&state.woodStorageTier&&state.wood>=9&&Math.floor(woodStoreLimit()-state.woodStored)>=1&&dist(a,woodPlot)<650&&time>=(a.storeRetry||0)&&claimCampChore('store','inca')){
+ if(dist(a,woodPlot)>112){a.storeTravel=(a.storeTravel||0)+dt;if(a.storeTravel<15000){m.thought='I should put our spare timber away.';incaWalkTo(woodPlot,dt,105);return true;}a.storeTravel=0;a.storeRetry=time+30000;releaseCampChore('store','inca');}
+ else{releaseCampChore('store','inca');const count=Math.min(Math.floor(state.wood)-3,Math.floor(woodStoreLimit()-state.woodStored));if(count>0){state.wood-=count;state.woodStored+=count;a.storeTravel=0;a.choreRestUntil=time+20000;a.foodPause=1200;a.moving=false;gatheringPose(true,1000);incaRemember(m,'Stored '+count+' timber for camp.','camp');save();return true;}a.storeTravel=0;a.storeRetry=time+30000;}
  }else a.storeTravel=0;
  return window.HaigenIncaSurvival(dt,a,m,n,{siblingTalk,sharedEncounter,campDanger,campsiteFire,dist,incaLand,incaWalkTo,incaRemember,save,berryReady,state,objects,gatheringPose,gardenPlot,farmWork,siblingLeisureTick,incaChooseActivity,nightStrength});
 }
