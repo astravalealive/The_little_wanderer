@@ -14349,6 +14349,19 @@ function incaThink(dt,a){
  if(state.divineGoals?.inca?.action==='forage'){delete state.divineGoals.inca;m.thought='I have the blessing to seek berries.';a.nextBerrySearch=0;save();}
  if(siblingExpeditionTick(dt,a,m,n))return true;
  if(incaStudyTick(dt,a,m,n))return true;
+ if(a.ready&&!a.room&&n.energy>40&&n.hunger>65&&!(a.foodPause>0)&&nightStrength()<=.60&&!campDanger(a.x,a.y)&&time>=(a.fireRetry||0)){
+ const fire=campsiteFire();
+ if(fire&&!fire.lit&&dist(a,fire)<650&&state.food<3){
+ const available=(Number.isFinite(state.wood)?Math.max(0,state.wood):0)+(state.woodStorageTier&&dist(fire,cottage)<510&&Number.isFinite(state.woodStored)?Math.max(0,state.woodStored):0);
+ let goal=fire,log=null;
+ if(!fireLoaded(fire)&&available<3){log=woodlandDetails.filter(o=>looseWoodReady(o)&&canPlaceScenery(o)&&!campsiteProtected(o)&&dist(o,a)<650&&!campDanger(o.x,o.y)).sort((x,y)=>dist(x,a)-dist(y,a))[0];goal=log;}
+ if(goal){const key=log?'log:'+log.seed:'fire';if(a.fireJob!==key){a.fireJob=key;a.fireStarted=time;}
+ if(time-a.fireStarted>18000){a.fireRetry=time+30000;a.fireJob=null;}
+ else{m.thought=log?'I should gather fallen wood.':'I should get the campfire going.';if(dist(a,goal)>(log?83:105)){incaWalkTo(goal,dt,log?75:95);return true;}
+ if(log&&looseWoodReady(log)){state.looseWoodTaken[log.seed]=Date.now();gainWood(2);gatheringPose(true,900);incaRemember(m,'Gathered fallen timber for camp.','gathering');save();}else if(!log&&tendFire(fire,a)){incaRemember(m,'Tended our campfire.','camp');save();}
+ a.fireJob=null;a.foodPause=1000;a.moving=false;return true;}}
+ }else a.fireJob=null;
+ }
  return window.HaigenIncaSurvival(dt,a,m,n,{siblingTalk,sharedEncounter,campDanger,campsiteFire,dist,incaLand,incaWalkTo,incaRemember,save,berryReady,state,objects,gatheringPose,gardenPlot,farmWork,siblingLeisureTick,incaChooseActivity,nightStrength});
 }
 
