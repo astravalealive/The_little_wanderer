@@ -14638,6 +14638,7 @@ function tickCampRodents(dt){
  const blueDistance=bluePet.ready?dist(p,bluePet):Infinity;
  if(blueDistance<145)p.fleeUntil=time+1800;
  const danger=bluePet.ready&&(blueDistance<145||time<(p.fleeUntil||0));
+ if(!danger&&(!p.routeSample||time-p.routeSample.at>=3000)){if(p.routeSample&&Math.hypot(p.x-p.routeSample.x,p.y-p.routeSample.y)<8&&time>(p.nextTheft||0))p.homeAngle+=2.4;p.routeSample={x:p.x,y:p.y,at:time};}
  const sites=[foodStore,gardenPlot,coopPlot,cottage];const site=sites[Math.abs(Math.floor(p.homeAngle))%sites.length];
  const target=danger?bluePet:{x:site.x+Math.cos(p.homeAngle)*85,y:site.y+Math.sin(p.homeAngle)*65+55};
  const a=Math.atan2(target.y-p.y,target.x-p.x)+(danger?Math.PI:0);
