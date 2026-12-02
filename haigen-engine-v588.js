@@ -13089,6 +13089,7 @@ function interact(){if(controlledSibling==='inca'){if(!incaVisit)beginIncaVisit(
    if(distance<=reach){nearest=fire;reach=distance;}
   }
   if(nearest){useCampfire(nearest);return}
+  if(foodStore?.ready&&dist(state,foodStore)<=112){openFoodStore();return;}
   if(!campsiteFire()&&dist(state,firstFire)<=112){notify('Open Build to make a campfire in this fire pit.');return}
  }
  if(!homeInside&&!visitorRoom&&!worldEditorActive&&!state.skiffAtSea&&window.__gloamAddon?.disturbBloom?.())return;
@@ -14634,6 +14635,7 @@ function initFoodStore(){
  foodStore.ready=true;
  for(let i=0;i<5;i++){const a=i*2.4;campRodents.push({kind:i<3?'mouse':'rat',x:foodStore.x+Math.cos(a)*145,y:foodStore.y+Math.sin(a)*145,homeAngle:a,hiddenUntil:0,nextTheft:time+30000+i*12000,dir:1,phase:i*2});}
 }
+function openFoodStore(){normalizeFoodInventory();const items=[['Prepared meals','food'],['Vegetables','vegetables'],['Berries','berries'],['Mushrooms','mushrooms'],['Fish','fish'],['Eggs','eggs']];open('<h2>Camp food store</h2><p>Shared camp supplies. Harvests are already counted here; no second deposit is needed.</p>'+items.map(([label,key])=>'<div class="item"><span>'+label+'</span><strong>'+state[key]+'</strong></div>').join(''));}
 function foodStoreBlocked(x,y){return foodStore&&foodStore.ready&&Math.abs(x-foodStore.x)<96&&y>foodStore.y-65&&y<foodStore.y+8;}
 function tickCampRodents(dt){
  initFoodStore();
