@@ -3724,7 +3724,7 @@ function drawTravelCamp(){
  ctx.restore();
 }
 function fireLoaded(f){return f.loaded===true||f.lit===true}
-function loadCampfire(f,actor=state){if(fireLoaded(f)||dist(actor,f)>112)return false;const stored=state.woodStorageTier&&dist(actor,cottage)<510?state.woodStored:0;if(stored+state.wood<3)return false;const fromStore=Math.min(3,stored);state.woodStored-=fromStore;state.wood-=3-fromStore;f.loaded=true;f.lit=false;f.fuel=0;save();notify('🪵 Campfire loaded.');return true}
+function loadCampfire(f,actor=state){if(fireLoaded(f)||dist(actor,f)>112)return false;const availableStore=Number.isFinite(state.woodStored)?Math.max(0,state.woodStored):0;const carried=Number.isFinite(state.wood)?Math.max(0,state.wood):0;const stored=state.woodStorageTier&&dist(actor,cottage)<510?availableStore:0;if(stored+carried<3)return false;const fromStore=Math.min(3,stored);state.woodStored=availableStore-fromStore;state.wood=carried-(3-fromStore);f.loaded=true;f.lit=false;f.fuel=0;save();notify('🪵 Campfire loaded.');return true}
 function lightCampfire(f,actor=state){if(!fireLoaded(f)||f.lit===true||dist(actor,f)>112)return false;f.lit=true;f.fuel=1200;save();notify('🔥 Campfire lit!');return true}
 function tendFire(f,actor){
  if(!f||dist(actor,f)>112)return false;
