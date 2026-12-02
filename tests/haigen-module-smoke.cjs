@@ -562,3 +562,29 @@ console.log('Longship rest checks passed: stable frame alignment, clear of the h
  }
 }
 console.log('Resting spot checks passed: both siblings prefer safe dry banks by day or lit fires after dark.');
+
+{
+ const lc=vm.createContext({performance:{now:()=>1000}});
+ vm.runInContext(fs.readFileSync('sibling-leisure.js','utf8'),Object.assign(lc,{window:lc}));
+ const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+ const haigen={x:185,y:80,autonomy:true,daytime:110,hunger:90,energy:90,health:100},inca={x:185,y:80,ready:true,moving:true,route:[{}]};
+ const fire={x:90,y:0,lit:true},m={needs:{hunger:90,energy:90,health:100}},motion={moving:true},history=[];
+ const env={incaActor:inca,state:haigen,incaMind:()=>m,dist,campDanger:()=>false,campsiteFire:()=>fire,
+  walkingLakeLevel:()=>1.2,autoStand:()=>true,
+  autoTravel:(g,dt,reach)=>{history.push(reach);Object.assign(haigen,{x:g.x,y:g.y});return true;},
+  incaWalkTo:(g,dt,reach)=>{history.push(reach);Object.assign(inca,{x:g.x,y:g.y});return true;},
+  autoResetNav:noop,think:noop,playerMotion:motion,incaRemember:noop,mindWrite:noop,save:noop};
+ const l={};
+ assert.equal(lc.HaigenSiblingLeisure(16,false,env,l),true);
+ assert.equal(lc.HaigenSiblingLeisure(16,true,env,l),true);
+ assert.ok(l.haigenLeisure.seated&&l.incaLeisure.seated);
+ assert.ok(dist(l.haigenLeisure.seat,l.incaLeisure.seat)>=118);
+ assert.ok(dist(l.haigenLeisure.seat,l.incaLeisure.seat)<165,'still close enough to sit together');
+ assert.deepEqual(history,[8,8]);assert.equal(inca.route,null);
+ const locked=l.incaLeisure.seat.x;inca.x+=4;
+ lc.HaigenSiblingLeisure(16,true,env,l);assert.equal(l.incaLeisure.seat.x,locked,'seat anchor remains fixed');
+ inca.x+=12;assert.equal(lc.HaigenSiblingLeisure(16,true,env,l),false);assert.equal(l.incaLeisure,null,'moving away ends the pose without snapping back');
+ assert.match(source,/drawSiblingLeisure\(haigenLeisure\.seat\.x/);
+ assert.match(source,/drawSiblingLeisure\(incaLeisure\.seat\.x/);
+}
+console.log('Shared seat checks passed: separate reserved seats and fixed anchors for both siblings.');

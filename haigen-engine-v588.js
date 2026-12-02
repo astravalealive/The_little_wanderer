@@ -8667,7 +8667,7 @@ function drawSkolliLockedFallback(px,py,actor){
  ctx.restore();
 }
 function character(x,y,type,actor,deepWater=false){
- if(type==='boy'&&!actor&&!deepWater&&!playerMotion.moving&&haigenLeisure?.seated&&dist(state,haigenLeisure.goal)<24&&drawSiblingLeisure(x,y,0,haigenLeisure,110))return;
+ if(type==='boy'&&!actor&&!deepWater&&!playerMotion.moving&&haigenLeisure?.seat&&dist(state,haigenLeisure.seat)<=8&&drawSiblingLeisure(haigenLeisure.seat.x,haigenLeisure.seat.y,0,haigenLeisure,110))return;
  if(type==='fox'){if(drawApprovedSkolli(x,y,actor))return;drawSkolliLockedFallback(x,y,actor);return}
  if(type==='rabbit'&&drawIllustratedCompanion(x,y,type,actor))return;
  // Original companion renderer remains as a fallback if the sprite asset fails.
@@ -15033,7 +15033,7 @@ function updateIncaHud(){
 
 function drawInca(a=incaActor,x=a.x,y=a.y+7,h=127.5){
  if(a===incaActor&&!a.moving&&drawGathering(x,y,a.dir,true,h))return;
- if(a===incaActor&&!a.moving&&incaLeisure?.seated&&dist(a,incaLeisure.goal)<24&&drawSiblingLeisure(x,y,1,incaLeisure,h))return;
+ if(a===incaActor&&!a.moving&&incaLeisure?.seat&&dist(a,incaLeisure.seat)<=8&&drawSiblingLeisure(incaLeisure.seat.x,incaLeisure.seat.y+7,1,incaLeisure,h))return;
  if(a.napping&&incaRestArt.naturalWidth){const sw=incaRestArt.naturalWidth/4,sh=incaRestArt.naturalHeight,dw=h*.78,dh=dw*sh/sw;ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(incaRestArt,Math.floor(performance.now()/650)%4*sw,0,sw,sh,x-dw/2,y-dh,dw,dh);ctx.restore();return;}
 
  const frames=incaFrames.walk[a.dir],f=(a.moving&&frames?.length?frames[Math.floor(a.anim/145)%frames.length]:null)||incaFrames.idle[a.dir];if(!f)return;
