@@ -165,3 +165,19 @@ const fx=vm.createContext({});vm.runInContext(sourceRange('function fireflyVisib
 assert.equal(fx.fireflyVisibleAtDusk(true,true,0),false);
 assert.equal(fx.fireflyVisibleAtDusk(true,true,.40),true);
 assert.equal(fx.fireflyVisibleAtDusk(true,false,.12),true);
+
+let tier=3;
+const hc=vm.createContext({displayedHouseTier:()=>tier,cleanHouseArt:[null,{naturalWidth:660,naturalHeight:444},{naturalWidth:1536,naturalHeight:1024},{naturalWidth:1536,naturalHeight:1024},{naturalWidth:1536,naturalHeight:1024},{naturalWidth:1774,naturalHeight:887}],
+ cottage:{x:1000,y:1000},state:{campTier:3},housePreviewTier:0});
+vm.runInContext(sourceRange('function homeExteriorGeometry(', 'function drawCampHome(')+sourceRange('function homeExteriorBlocked(', 'function blockedByHomestead('),hc);
+for(tier=2;tier<=5;tier++){
+ const g=hc.homeExteriorGeometry();
+ assert.equal(hc.homeDoorHit(g.doorX,g.stepY),true);
+ assert.equal(hc.homeDoorHit(g.doorX+g.doorHalf+13,g.stepY),false);
+ assert.equal(hc.homeDoorHit(g.doorX,g.doorTop-15),false);
+ assert.equal(hc.homeExteriorBlocked(g.doorX,g.stepY),false);
+ assert.equal(hc.homeExteriorBlocked(g.doorX+g.doorHalf+13,g.stepY),true);
+ assert.ok(g.sortY>g.stepY&&g.sortY<g.baseY);
+}
+tier=1;assert.equal(hc.homeDoorHit(1035,1000),false);
+console.log('Longhouse checks passed: shared door geometry, wall collision and facade depth anchor.');
