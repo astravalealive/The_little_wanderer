@@ -14622,12 +14622,12 @@ function drawIronsideBanner(){
  const cw=im.naturalWidth/4,ch=im.naturalHeight/2,h=190,w=h*cw/ch;
  ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(im,0,0,cw,ch,ironsideBanner.x-w/2,ironsideBanner.y-h,w,h);ctx.restore();
 }
-const foodStorageArt=new Image();foodStorageArt.src='food_storage_atlas.png';
+const foodStorageArt=new Image();foodStorageArt.src='food_storage_atlas.png?v=587';
 function drawFoodStore(){
  if(!foodStorageArt.complete||!foodStorageArt.naturalWidth)return;
  const im=foodStorageArt,sx=im.naturalWidth/1600,sy=im.naturalHeight/600;
  ctx.save();ctx.imageSmoothingEnabled=false;
- ctx.drawImage(im,1280*sx,115*sy,320*sx,200*sy,foodStore.x-110,foodStore.y-137.5,220,137.5);
+ ctx.drawImage(im,1280*sx,115*sy,320*sx,200*sy,foodStore.x-180,foodStore.y-225,360,225);
  ctx.restore();
 }
 function drawCampRodent(p){
