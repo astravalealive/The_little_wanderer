@@ -14358,8 +14358,9 @@ function incaThink(dt,a){
  if(goal){const key=log?'log:'+log.seed:'fire';if(a.fireJob!==key){a.fireJob=key;a.fireStarted=time;}
  if(time-a.fireStarted>18000){a.fireRetry=time+30000;a.fireJob=null;}
  else{m.thought=log?'I should gather fallen wood.':'I should get the campfire going.';if(dist(a,goal)>(log?83:105)){incaWalkTo(goal,dt,log?75:95);return true;}
- if(log&&looseWoodReady(log)){state.looseWoodTaken[log.seed]=Date.now();gainWood(2);gatheringPose(true,900);incaRemember(m,'Gathered fallen timber for camp.','gathering');save();}else if(!log&&tendFire(fire,a)){incaRemember(m,'Tended our campfire.','camp');save();}
+ if(log&&looseWoodReady(log)){const gained=gainWood(2);if(gained>0){state.looseWoodTaken[log.seed]=Date.now();gatheringPose(true,900);incaRemember(m,'Gathered fallen timber for camp.','gathering');save();}else a.fireRetry=time+30000;}else if(!log&&tendFire(fire,a)){incaRemember(m,fire.lit?'Lit our campfire.':'Loaded our campfire with timber.','camp');save();}else a.fireRetry=time+30000;
  a.fireJob=null;a.foodPause=1000;a.moving=false;a.choreRestUntil=time+12000;return true;}}
+  else{a.fireJob=null;a.fireRetry=time+30000;}
  }else a.fireJob=null;
  }
  if(time>=(a.choreRestUntil||0)&&a.ready&&!a.room&&n.energy>40&&n.hunger>65&&!(a.foodPause>0)&&nightStrength()<=.60&&!campDanger(a.x,a.y)&&state.coopTier&&state.nestEggs>=2&&state.eggs<10&&dist(a,chickenNest)<650&&time>=(a.eggRetry||0)){
