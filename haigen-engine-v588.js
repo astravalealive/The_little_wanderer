@@ -3573,7 +3573,7 @@ function autoStand(x,y){return Number.isFinite(x)&&Number.isFinite(y)&&islandDep
 let navProgressWindow=0,navProgressStart=null;
 const blockedAutoGoals=new Map();
 let autoRouteRetryAt=0;
-let rapidBumps=0,lastRapidBump=-Infinity,rapidDetour=null;
+const haigenBlockedSteps=new window.HaigenNavigationWatchdog.BlockedStepTracker();
 // Haigen's Awakening: bounded grid routing, remembered obstacles and progress checks.
 // All movement remains subject to the game's existing collision and terrain rules.
 const awakeningRoutes=new Map();
@@ -3660,6 +3660,7 @@ function autoTravel(target,dt,reach=80,speed=.14){
  if((blockedAutoGoals.get(key)||0)>time){autoDestination=null;autoWaypoint=null;if(state.autoFreeJob){state.autoFreeJob=null;independentAgenda.remaining=0;}autoPause=Math.max(autoPause,350);return false;}
  if(time<autoRouteRetryAt)return false;
  if(autoNav.key!==key){
+  haigenBlockedSteps.reset();
   // Keep the exploration goal while starting its route.
   autoResetNav(target===autoWaypoint ? target : null);autoNav.key=key;navProgressStart={x:state.x,y:state.y,d};
  }
@@ -3692,17 +3693,11 @@ function autoTravel(target,dt,reach=80,speed=.14){
   // Exact collision checks on each step. If blocked, invalidate this route;
   // do not bounce left/right or switch sides every frame.
   if(remaining>0.01&&autoStand(nx,ny)&&autoStand(state.x+ux*Math.min(18,remaining),state.y+uy*Math.min(18,remaining))){
-   state.x=nx;state.y=ny;
+   state.x=nx;state.y=ny;haigenBlockedSteps.reset();
   }else{
-   rapidBumps=time-lastRapidBump<1200?rapidBumps+1:1;lastRapidBump=time;
    awakeningPath=[];awakeningRoutes.clear();autoRouteRetryAt=time+70;
-   if(rapidBumps>=3){
-    rapidBumps=0;const angle=Math.atan2(uy,ux);let best=null,bestScore=Infinity;
-    for(const turn of [Math.PI/2,-Math.PI/2,Math.PI*0.75,-Math.PI*0.75,Math.PI])for(const radius of [56,84,112]){
-     const a=angle+turn,p={x:state.x+Math.cos(a)*radius,y:state.y+Math.sin(a)*radius};
-     let clear=true;for(let s=8;s<=radius;s+=8)if(!autoStand(state.x+Math.cos(a)*s,state.y+Math.sin(a)*s)){clear=false;break;}
-     if(clear&&autoStand(p.x,p.y)){const score=dist(p,target)+radius*.35;if(score<bestScore){best=p;bestScore=score;}}
-    }
+   if(haigenBlockedSteps.bump(key,time)){
+    const best=window.HaigenNavigationWatchdog.detourAroundBlockedStep(state,Math.atan2(uy,ux),target,autoStand);
     if(best){awakeningPath=[best];autoNav.failures=0;navProgressWindow=0;autoRouteRetryAt=0;return false;}
     autoNav.failures=3;
    }
@@ -11395,7 +11390,7 @@ function resolveSolidMovement(startX,startY,endX,endY){
 // V171: autonomous navigation recovery. Never teleport during manual play.
 let autoStuckMs=0,autoStuckNoticeAt=0,autoRecoveryUntil=0,autoRecoveryGoal=null,autoRecoveryOrigin=null,autoRecoveryElapsed=0;
 function recoverAutonomousHaigen(dt,oldX,oldY){
- if(!state.autonomy||state.resting||paintingNow||homeInside){loopSamples=[];loopStrikes=0;}else if(time>=loopSampleAt){loopSampleAt=time+250;loopSamples.push({x:state.x,y:state.y});if(loopSamples.length>32)loopSamples.shift();if(loopSamples.length>=24&&time-loopLastAt>8000){let travel=0;for(let i=1;i<loopSamples.length;i++)travel+=dist(loopSamples[i],loopSamples[i-1]);const start=loopSamples[0],end=loopSamples[loopSamples.length-1],span=Math.max(...loopSamples.map(p=>dist(p,start)));if(travel>45&&dist(start,end)<Math.max(18,travel*.22)&&span<125){loopLastAt=time;loopStrikes++;learnedJourney=null;for(const p of loopSamples)loopAvoid.set(Math.round(p.x/56)+','+Math.round(p.y/56),time+90000);for(const [k,v] of loopAvoid)if(v<=time)loopAvoid.delete(k);awakeningRoutes.clear();awakeningPath=[];autoRouteRetryAt=0;rapidBumps=0;navProgressWindow=0;if(loopStrikes>=2){if(autoNav.key)blockedAutoGoals.set(autoNav.key,time+90000);if(autoJobId==='farm-bed'){farmRouteCooldown=time+90000;farmRouteAttempt=null;}state.autoFreeJob=null;independentAgenda.remaining=0;autoDestination=null;autoResetNav();autoRecoveryGoal=null;for(const r of [140,220,320]){for(let k=0;k<12;k++){const a=k*Math.PI/6,p={x:state.x+Math.cos(a)*r,y:state.y+Math.sin(a)*r};if(autoStand(p.x,p.y)&&awakeningRoute(p,12).length){autoRecoveryGoal=p;break;}}if(autoRecoveryGoal)break;}if(autoRecoveryGoal){autoRecoveryUntil=time+5000;autoPause=0;}loopStrikes=0;}loopSamples=[];}else if(span>125)loopStrikes=0;}}
+ if(!state.autonomy||state.resting||paintingNow||homeInside){loopSamples=[];loopStrikes=0;}else if(time>=loopSampleAt){loopSampleAt=time+250;loopSamples.push({x:state.x,y:state.y});if(loopSamples.length>32)loopSamples.shift();if(loopSamples.length>=24&&time-loopLastAt>8000){let travel=0;for(let i=1;i<loopSamples.length;i++)travel+=dist(loopSamples[i],loopSamples[i-1]);const start=loopSamples[0],end=loopSamples[loopSamples.length-1],span=Math.max(...loopSamples.map(p=>dist(p,start)));if(travel>45&&dist(start,end)<Math.max(18,travel*.22)&&span<125){loopLastAt=time;loopStrikes++;learnedJourney=null;for(const p of loopSamples)loopAvoid.set(Math.round(p.x/56)+','+Math.round(p.y/56),time+90000);for(const [k,v] of loopAvoid)if(v<=time)loopAvoid.delete(k);awakeningRoutes.clear();awakeningPath=[];autoRouteRetryAt=0;haigenBlockedSteps.reset();navProgressWindow=0;if(loopStrikes>=2){if(autoNav.key)blockedAutoGoals.set(autoNav.key,time+90000);if(autoJobId==='farm-bed'){farmRouteCooldown=time+90000;farmRouteAttempt=null;}state.autoFreeJob=null;independentAgenda.remaining=0;autoDestination=null;autoResetNav();autoRecoveryGoal=null;for(const r of [140,220,320]){for(let k=0;k<12;k++){const a=k*Math.PI/6,p={x:state.x+Math.cos(a)*r,y:state.y+Math.sin(a)*r};if(autoStand(p.x,p.y)&&awakeningRoute(p,12).length){autoRecoveryGoal=p;break;}}if(autoRecoveryGoal)break;}if(autoRecoveryGoal){autoRecoveryUntil=time+5000;autoPause=0;}loopStrikes=0;}loopSamples=[];}else if(span>125)loopStrikes=0;}}
 
  if(!state.autonomy||state.resting||paintingNow||homeInside||autoPause>0){autoStuckMs=0;autoRecoveryOrigin=null;autoRecoveryElapsed=0;return}
  if(!autoRecoveryOrigin)autoRecoveryOrigin={x:state.x,y:state.y};
@@ -14433,7 +14428,7 @@ function moveIncaOutside(dx,dy,dt){
  return a.moving;
 }
 const incaRouteAvoid=new Map(),incaBlockedGoals=new Map();
-function incaWalkTo(goal,dt,reach){return window.HaigenIncaWalkTo(goal,dt,reach,{incaActor,incaMind,dist,incaBlockedGoals,time,incaRouteAvoid,awakeningRoutes,awakeningRoute,moveIncaOutside});}
+function incaWalkTo(goal,dt,reach){return window.HaigenIncaWalkTo(goal,dt,reach,{incaActor,incaMind,dist,incaBlockedGoals,time,incaRouteAvoid,awakeningRoutes,awakeningRoute,moveIncaOutside,incaLand,preserveGoal:!!(incaActor.activity?.directed||state.divineGoals?.inca?.action)});}
 function incaMind(){
  return state.incaMind??={version:1,needs:{health:100,hunger:100,energy:100,mana:100},inventory:{berries:0},coins:0,traits:{art:.95,music:.9,animals:.95,berries:.95,exploration:.8,courage:.85,craft:.85,opportunism:.65},skills:{art:0,music:0,bow:0,spear:0,dagger:0},memories:[],relationships:{},thought:'I wonder what I will discover today.',visits:{},harvested:{},position:null};
 }
@@ -14734,6 +14729,13 @@ function drawShipRoom(){
 }
 
 
+function focusGameSiblingCamera(actor){
+ for(const id of cameraTouches.keys())if(gameCanvas.hasPointerCapture(id))gameCanvas.releasePointerCapture(id);
+ cameraTouches.clear();pinchDistance=0;
+ look.x=0;look.y=0;
+ cam.x=actor.x;cam.y=actor.y;
+ cameraDetached=false;cameraReleaseAt=-Infinity;cameraLastPanAt=performance.now();
+}
 let incaHudLast=0;
 function updateIncaHud(){
  const m=state.incaMind;if(!m)return;
@@ -14749,10 +14751,10 @@ function updateIncaHud(){
   const strip=document.createElement('div');strip.style.cssText='display:flex;gap:4px;align-items:start;justify-content:center';
   const hwrap=document.createElement('div'),iwrap=document.createElement('div');for(const q of [hwrap,iwrap])q.style.cssText='flex:1;min-width:0;text-align:center';
   original.style.setProperty('display','flex','important');original.style.setProperty('flex-direction','row','important');original.style.setProperty('align-items','center','important');original.style.setProperty('gap','6px','important');original.style.setProperty('width','min(230px, 62vw)','important');original.style.setProperty('height','auto','important');original.prepend(strip);strip.append(hwrap,iwrap);hwrap.append(hp,hn);iwrap.append(head,name);for(const [wrap,id] of [[hwrap,'haigenGoldHud'],[iwrap,'incaGoldHud']]){const gold=document.createElement('div');gold.id=id;gold.title='Gold coins';gold.style.cssText='font-size:10px;font-weight:700;color:#f5d17b;white-space:nowrap;font-variant-numeric:tabular-nums;text-align:center;line-height:15px';wrap.appendChild(gold);}original.appendChild(vit);for(const q of [hv,vit]){q.style.setProperty('position','static','important');q.style.setProperty('inset','auto','important');q.style.setProperty('width','auto','important');q.style.setProperty('flex','1 1 0','important');q.style.setProperty('min-width','0','important');q.style.setProperty('margin','0','important');}for(const q of [hn,name]){q.style.setProperty('position','static','important');q.style.setProperty('width','100%','important');q.style.setProperty('font-size','10px','important');q.style.setProperty('margin','0','important');}el.style.display='none';original.appendChild(el);
-  let selected='haigen';const choose=k=>{if(k==='inca'){if(!incaActor.ready||homeInside||workshopInside||mountainInside||trollStumpInside||frostholdRoom||visitorRoom||state.raftAfloat||state.skiffAtSea){notify('Switch characters outdoors on land.');return;}if(!state.autonomy)setAutonomy(true);controlledSibling='inca';cameraDetached=true;cameraLastPanAt=performance.now();cameraReleaseAt=performance.now();cam.x=incaActor.x;cam.y=incaActor.y;}else{finishIncaVisit();controlledSibling='haigen';cameraDetached=false;cam.x=state.x;cam.y=state.y;}selected=k;hv.style.display=selected==='haigen'?'grid':'none';vit.style.display=selected==='inca'?'grid':'none';hp.style.outline=selected==='haigen'?'2px solid #d8b775':'';head.style.outline=selected==='inca'?'2px solid #d8b775':'';};
+  let selected='haigen';const choose=k=>{if(k==='inca'){if(!incaActor.ready||homeInside||workshopInside||mountainInside||trollStumpInside||frostholdRoom||visitorRoom||state.raftAfloat||state.skiffAtSea){notify('Switch characters outdoors on land.');return;}if(!state.autonomy)setAutonomy(true);controlledSibling='inca';focusGameSiblingCamera(incaActor);}else{finishIncaVisit();controlledSibling='haigen';focusGameSiblingCamera(state);}selected=k;hv.style.display=selected==='haigen'?'grid':'none';vit.style.display=selected==='inca'?'grid':'none';hp.style.outline=selected==='haigen'?'2px solid #d8b775':'';head.style.outline=selected==='inca'?'2px solid #d8b775':'';};
   head.onclick=null;head.type='button';head.title='Control Inca';head.setAttribute('aria-label','Control Inca');hp.title='Control Haigen';for(const q of [original,strip,hwrap,iwrap,hp,head,hn,name]){q.style.setProperty('pointer-events','auto','important');q.style.touchAction='manipulation';}for(const q of [hp.querySelector('canvas'),head.querySelector('canvas')])if(q)q.style.setProperty('pointer-events','none','important');head.addEventListener('click',e=>{e.preventDefault();e.stopImmediatePropagation();choose('inca');},true);
   hp.addEventListener('click',e=>{e.stopImmediatePropagation();choose('haigen');},true);
-  hp.addEventListener('dblclick',()=>{cam.x=state.x;cam.y=state.y;cameraDetached=false;});
+  hp.addEventListener('dblclick',()=>focusGameSiblingCamera(state));
   head.style.cssText='width:100%;padding:2px;display:grid;place-items:center';for(const q of [hp,head]){q.style.setProperty('width','48px','important');q.style.setProperty('height','48px','important');q.style.setProperty('min-width','48px','important');q.style.setProperty('padding','0','important');q.style.setProperty('border-radius','50%','important');q.style.setProperty('display','grid','important');q.style.placeItems='center';}for(const q of [hwrap,iwrap])q.style.cssText='flex:0 0 48px;min-width:48px;text-align:center';strip.style.flexShrink='0';strip.style.position='static';strip.style.width='102px';for(const q of [hp.querySelector('canvas'),head.querySelector('canvas')])if(q){q.style.setProperty('width','42px','important');q.style.setProperty('height','42px','important');q.style.setProperty('max-width','none','important');}
   selected='';choose('haigen');
  }

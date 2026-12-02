@@ -21,5 +21,30 @@ class NavigationWatchdog{
   return {action:'repath',reason:'no-net-progress',attempt:this.failures};
  }
 }
-return {NavigationWatchdog};
+class BlockedStepTracker{
+ constructor(){this.reset();}
+ reset(){this.key=null;this.last=-Infinity;this.strikes=0;}
+ bump(key,now){
+  if(this.key!==key||now<this.last||now-this.last>=1200){this.key=key;this.strikes=0;}
+  this.last=now;
+  if(++this.strikes<3)return false;
+  this.strikes=0;
+  return true;
+ }
+}
+function detourAroundBlockedStep(origin,heading,target,isWalkable){
+ let best=null,bestScore=Infinity;
+ for(const turn of [Math.PI/2,-Math.PI/2,Math.PI*.75,-Math.PI*.75,Math.PI])for(const radius of [56,84,112]){
+  const angle=heading+turn,dx=Math.cos(angle),dy=Math.sin(angle);
+  const point={x:origin.x+dx*radius,y:origin.y+dy*radius};
+  if(!isWalkable(point.x,point.y))continue;
+  let clear=true;
+  for(let s=8;s<radius;s+=8){if(!isWalkable(origin.x+dx*s,origin.y+dy*s)){clear=false;break;}}
+  if(!clear)continue;
+  const score=distance(point,target)+radius*.35;
+  if(score<bestScore){best=point;bestScore=score;}
+ }
+ return best;
+}
+return {NavigationWatchdog,BlockedStepTracker,detourAroundBlockedStep};
 });

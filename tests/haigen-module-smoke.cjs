@@ -182,3 +182,21 @@ for(tier=2;tier<=5;tier++){
 tier=1;assert.equal(hc.homeDoorHit(1035,1000),false);
 console.log('Longhouse checks passed: shared door geometry, wall collision and facade depth anchor.');
 require('./script-cache-contract.cjs');
+
+const tracker=new ctx.HaigenNavigationWatchdog.BlockedStepTracker();
+assert.equal(tracker.bump('a',1),false);assert.equal(tracker.bump('a',150),false);
+assert.equal(tracker.bump('b',300),false);assert.equal(tracker.bump('b',450),false);assert.equal(tracker.bump('b',600),true);
+const detour=ctx.HaigenNavigationWatchdog.detourAroundBlockedStep({x:0,y:0},0,{x:60,y:0},(x,y)=>x<=.1);
+assert.ok(detour&&Math.abs(detour.y)>=55&&detour.x<=.1);
+const order={directed:true},blockedInca={x:0,y:0,activity:order},target={x:100,y:0};
+const navEnv={incaActor:blockedInca,incaMind:()=>({}),dist:(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),incaBlockedGoals:new Map(),incaRouteAvoid:new Map(),awakeningRoutes:new Map(),
+ awakeningRoute:()=>[target],moveIncaOutside:()=>false,incaLand:x=>x<=.1,preserveGoal:true};
+for(let n=0;n<3;n++){navEnv.time=n*150;blockedInca.retry=0;ctx.HaigenIncaWalkTo(target,50,3,navEnv);}
+assert.equal(blockedInca.activity,order);
+assert.ok(Math.abs(blockedInca.route[0].y)>=55);
+const released=[],pointerMap=new Map([[1,{}],[2,{}]]),camera={x:0,y:0},look={x:80,y:20};
+const cameraContext=vm.createContext({cameraTouches:pointerMap,pinchDistance:78,look,cam:camera,cameraDetached:true,cameraReleaseAt:10,cameraLastPanAt:10,performance:{now:()=>12},gameCanvas:{hasPointerCapture:id=>id===1,releasePointerCapture:id=>released.push(id)}});
+vm.runInContext(sourceRange('function focusGameSiblingCamera(', 'let incaHudLast='),cameraContext);
+cameraContext.focusGameSiblingCamera({x:200,y:125});assert.deepEqual(camera,{x:200,y:125});assert.equal(pointerMap.size,0);
+assert.deepEqual(released,[1]);assert.equal(cameraContext.cameraDetached,false);assert.equal(cameraContext.pinchDistance,0);
+console.log('Route recovery passed: third bump reroutes, direct orders persist, character switch clears stale pan state.');
