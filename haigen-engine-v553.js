@@ -14697,15 +14697,15 @@ function blueDropCatch(b,x,y){
  state.meatDrops.push({id:'blue:'+Date.now()+':'+Math.random(),x,y,amount:1,droppedAt:Date.now(),kind:'meat',meatType:['bird','chicken'].includes(p.kind)?'bird':'red',bluePrey:p.kind});
  b.catchItem=null;save();
 }
-const wildRabbits=[];const wildRabbitArt=['brown','grey','white'].map(c=>{const im=new Image();im.src='wild_rabbit_'+c+'.png';return im;});
+const rabbitBurrowArt=new Image();rabbitBurrowArt.src='rabbit_burrows_atlas.png';const wildRabbits=[];const wildRabbitArt=['brown','grey','white'].map(c=>{const im=new Image();im.src='wild_rabbit_'+c+'.png';return im;});
 function tickWildRabbits(dt){
- if(!wildRabbits.length){for(let i=0;i<6;i++){const a=i*2.399;for(let j=0;j<12;j++){const t=a+j*.52,x=gardenPlot.x+Math.cos(t)*(380+i*35),y=gardenPlot.y+Math.sin(t)*(380+i*35);if(autoStand(x,y)){wildRabbits.push({kind:'wildRabbit',x,y,homeX:x,homeY:y,phase:i*300,dir:'down',nextRaid:time+30000+i*23000});break;}}}}
+ if(!wildRabbits.length){for(let i=0;i<12;i++){const a=i*2.399;for(let j=0;j<160;j++){const t=a+j*.618,r=380+i*65+(j%8)*90,x=gardenPlot.x+Math.cos(t)*r,y=gardenPlot.y+Math.sin(t)*r;if(rbWoodland(x,y)&&autoStand(x,y)&&wildRabbits.every(p=>Math.hypot(p.homeX-x,p.homeY-y)>180)){wildRabbits.push({kind:'wildRabbit',burrowIndex:i,x,y,homeX:x,homeY:y,phase:i*300,dir:'down',nextRaid:time+30000+i*35000});break;}}}}
  for(const p of wildRabbits){
  if(p.burrowUntil>time){p.moving=false;continue;}
  if(p.burrowUntil){p.burrowUntil=0;p.goal=null;}
  const danger=bluePet.ready&&!bluePet.sheltered&&dist(p,bluePet)<145;
  if(danger){p.fleeUntil=time+6500;p.raid=null;p.goal={x:p.homeX,y:p.homeY};p.nextRaid=time+60000+Math.random()*90000;}
- if(!p.raid&&!(p.fleeUntil>time)&&time>p.nextRaid&&state.gardenTier){
+ if(!p.raid&&!(p.fleeUntil>time)&&time>p.nextRaid&&state.gardenTier&&dist(p,gardenPlot)<850){
  const ripe=[];for(const crop of gardenCrops)for(let k=0;k<gardenCapacity();k++)if(gardenCropRipe(crop,k))ripe.push({crop,k,goal:farmCropPoint(crop,k)});
  if(ripe.length){p.raid=ripe[Math.floor(Math.random()*ripe.length)];p.goal=p.raid.goal;}p.nextRaid=time+70000+Math.random()*90000;
  }
@@ -14716,7 +14716,7 @@ function tickWildRabbits(dt){
  for(const t of [0,.7,-.7,1.4,-1.4]){const x=p.x+Math.cos(a+t)*v,y=p.y+Math.sin(a+t)*v;if(autoStand(x,y)){p.dir=Math.abs(x-p.x)>Math.abs(y-p.y)?(x>p.x?'right':'left'):(y>p.y?'down':'up');p.x=x;p.y=y;p.moving=true;p.phase+=dt;break;}}
  }
 }
-function drawRabbitBurrow(p){ctx.save();ctx.translate(p.homeX,p.homeY);ellipse(0,1,15,9,'#79634b');ellipse(0,0,11,6,'#493a2b');ellipse(0,-1,8,5,'#211b16');ellipse(-8,5,4,2,'#9b805e');ellipse(7,5,5,2,'#8d7355');ctx.restore();}
+function drawRabbitBurrow(p){if(rabbitBurrowArt.complete&&rabbitBurrowArt.naturalWidth){const i=p.burrowIndex,cw=Math.floor(rabbitBurrowArt.naturalWidth/4),ch=Math.floor(rabbitBurrowArt.naturalHeight/3),f=animalRegion(rabbitBurrowArt,'burrow:'+i,(i%4)*cw,Math.floor(i/4)*ch,cw,ch),w=72,h=w*f.h/f.w;ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(f.c,f.l,f.t,f.w,f.h,p.homeX-w/2,p.homeY-h*.85,w,h);ctx.restore();return;}ctx.save();ctx.translate(p.homeX,p.homeY);ellipse(0,1,15,9,'#79634b');ellipse(0,0,11,6,'#493a2b');ellipse(0,-1,8,5,'#211b16');ellipse(-8,5,4,2,'#9b805e');ellipse(7,5,5,2,'#8d7355');ctx.restore();}
 function drawWildRabbit(p){if(p.burrowUntil>time)return;const variant=wildRabbits.indexOf(p)%3,img=wildRabbitArt[variant];if(img?.complete&&img.naturalWidth){const white=variant===2,side=p.dir==='left'||p.dir==='right',flee=p.fleeUntil>time,row=p.moving?(flee?(white?2:5):1):0;let centers,cy,ww,hh,flip=false;
  if(white){centers=p.dir==='up'?[.55,.60,.65,.70]:p.dir==='down'?[.038,.095,.15,.207]:p.dir==='left'?[.80,.875,.945]:[.29,.37,.445];cy=[.10,.29,.47,.65,.82,.95][row];ww=side?.082:.057;hh=.18;}
  else{if(!side){row=0;centers=p.dir==='up'?[.56]:[.078,.18];cy=.105;ww=.10;hh=.21;}else{centers=row===0?[.30]:row===1?[.105,.24,.37,.50,.64,.77,.91]:[.09,.22,.35,.48,.61,.74,.87];cy=[.105,.30,.47,.63,.78,.92][row];ww=row===0?.11:.12;hh=row===0?.21:.17;flip=p.dir==='left';}}
