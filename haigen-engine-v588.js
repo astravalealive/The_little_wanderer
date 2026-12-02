@@ -5451,6 +5451,62 @@ function actorContactShadow(x,y,width,dir='down',moving=false,anim=0,pose='stand
  for(const [px,py,rx,ry] of pads){ctx.save();ctx.translate(px,py);ctx.scale(rx,Math.max(1.5,ry));const g=ctx.createRadialGradient(0,0,0,0,0,1);g.addColorStop(0,'rgba(20,24,19,.34)');g.addColorStop(.55,'rgba(20,24,19,.22)');g.addColorStop(1,'rgba(20,24,19,0)');ctx.fillStyle=g;ctx.fillRect(-1,-1,2,2);ctx.restore();}
  ctx.restore();
 }
+// Contact pads follow the opaque boot positions of each actual sprite frame.
+function siblingFootprint(p,w,h){
+ const d=p.data,bottoms=new Int16Array(w).fill(-1),need=Math.max(2,Math.floor(w*.025));
+ let base=-1;
+ for(let y=h-1;y>=0&&base<0;y--){
+  let span=0;
+  for(let x=0;x<w;x++){span=d[(y*w+x)*4+3]>120?span+1:0;if(span>=need){base=y;break;}}
+ }
+ if(base<0)return [];
+ const floor=Math.max(0,base-Math.max(4,Math.round(h*.095)));
+ for(let x=0;x<w;x++)for(let y=base;y>=floor;y--)if(d[(y*w+x)*4+3]>120){bottoms[x]=y;break;}
+ const pads=[];
+ for(let start=0;start<w;){
+  if(bottoms[start]<0){start++;continue;}
+  let end=start,lift=base-bottoms[start];
+  while(end+1<w&&bottoms[end+1]>=0){end++;lift=Math.min(lift,base-bottoms[end]);}
+  const span=end-start+1;
+  if(span>=need)pads.push({x:(start+span/2)/w,width:span/w,y:(base+.5)/h,lift});
+  start=end+1;
+ }
+ return pads.sort((a,b)=>a.lift-b.lift||b.width-a.width).slice(0,2);
+}
+const siblingFootprintCache=new WeakMap();
+function siblingFrameFeet(image,x,y,w,h){
+ let frames=siblingFootprintCache.get(image);
+ if(!frames){frames=new Map();siblingFootprintCache.set(image,frames);}
+ const key=[x,y,w,h].join(':');
+ if(!frames.has(key)){
+  let feet=[];
+  try{
+   let pixels;
+   if(typeof image.getContext==='function')pixels=image.getContext('2d').getImageData(x,y,w,h);
+   else{
+    const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d',{willReadFrequently:true});
+    g.drawImage(image,x,y,w,h,0,0,w,h);pixels=g.getImageData(0,0,w,h);
+   }
+   feet=siblingFootprint(pixels,w,h);
+  }catch(e){}
+  frames.set(key,feet);
+ }
+ return frames.get(key);
+}
+function drawSiblingContacts(left,top,w,h,feet,pose='stand'){
+ const low=pose!=='stand';
+ const pads=feet.length?feet:[{x:.5,width:low?.42:.21,y:1,lift:0}];
+ ctx.save();
+ for(const f of pads){
+  const rx=Math.min(low?16:9,Math.max(3,w*f.width*.63)),ry=Math.max(1.5,Math.min(low?3.4:2.6,rx*.33));
+  const strength=(low?.24:.32)*(f.lift>0?.68:1);
+  ctx.save();ctx.translate(left+f.x*w,top+f.y*h+.8);ctx.scale(rx,ry);
+  const g=ctx.createRadialGradient(0,0,0,0,0,1);
+  g.addColorStop(0,'rgba(20,24,19,'+strength+')');g.addColorStop(.52,'rgba(20,24,19,'+(strength*.57)+')');g.addColorStop(1,'rgba(20,24,19,0)');
+  ctx.fillStyle=g;ctx.fillRect(-1,-1,2,2);ctx.restore();
+ }
+ ctx.restore();
+}
 function nordicContactShadow(x,y,rx,ry){
  ellipse(x,y+(ry||5)*.2,rx||20,ry||5,homesteadStyle.shadow);
 }
@@ -8345,7 +8401,7 @@ function drawGathering(x,y,dir,inca,h){
  const d=g.getImageData(0,0,w,hh).data;let l=w,r=0,t=hh,b=0;for(let j=0;j<hh;j++)for(let i=0;i<w;i++)if(d[(j*w+i)*4+3]>128){l=Math.min(l,i);r=Math.max(r,i);t=Math.min(t,j);b=Math.max(b,j);}
  if(r<=l||b<=t)return false;gatheringFrames.set(key,{c,l,t,w:r-l+1,h:b-t+1});
  }
- const f=gatheringFrames.get(key),dh=h*.72,dw=dh*f.w/f.h;ctx.save();ctx.imageSmoothingEnabled=false;actorContactShadow(x,y-1,dw*.65,dir,false,0,'low');ctx.drawImage(f.c,f.l,f.t,f.w,f.h,x-dw/2,y-dh,dw,dh);ctx.restore();return true;
+ const f=gatheringFrames.get(key),dh=h*.72,dw=dh*f.w/f.h;ctx.save();ctx.imageSmoothingEnabled=false;drawSiblingContacts(x-dw/2,y-dh,dw,dh,siblingFrameFeet(f.c,f.l,f.t,f.w,f.h),'low');ctx.drawImage(f.c,f.l,f.t,f.w,f.h,x-dw/2,y-dh,dw,dh);ctx.restore();return true;
 }
 function drawHaigenLevelOne(x,y,actor,status,deepWater){
  if(deepWater)return false;
@@ -8391,8 +8447,9 @@ function drawHaigenLevelOne(x,y,actor,status,deepWater){
   if(count>96)for(const [oldKey,value] of haigenApprovedSheets){if(value instanceof HTMLCanvasElement&&oldKey!==key){haigenApprovedSheets.delete(oldKey);break;}}
  }
  const sprite=haigenApprovedSheets.get(key),w=120,h=120;
- ctx.save();ctx.imageSmoothingEnabled=false;actorContactShadow(x,y+5,28,dir,!!motion.moving,motion.anim||0);
- ctx.drawImage(sprite,Math.round(x-w/2),Math.round(y-h+7+(sprite.footOffset||0)*h/sprite.height),w,h);ctx.restore();
+ const left=Math.round(x-w/2),top=Math.round(y-h+7+(sprite.footOffset||0)*h/sprite.height);
+ ctx.save();ctx.imageSmoothingEnabled=false;drawSiblingContacts(left,top,w,h,siblingFrameFeet(sprite,0,0,sprite.width,sprite.height));
+ ctx.drawImage(sprite,left,top,w,h);ctx.restore();
  window.__haigenSpriteProbe={dir,row,frame,mirrored:false,bakedLeft:false,source:name};
  return true;
 }
@@ -8425,7 +8482,7 @@ function drawApprovedHaigen(x,y,actor,deepWater=false){
   const scale=1.67,w=48*scale,h=72*scale;
  const left=Math.round(x-w/2),top=Math.round(y-h+7);
  ctx.save();ctx.imageSmoothingEnabled=false;
- actorContactShadow(x,y+5,28,dir,moving,motion.anim||0);
+ if(!deepWater)drawSiblingContacts(left,top,w,h,siblingFrameFeet(spriteAtlas,frame*48,row*72,48,72));
  // Keep 3/4 right/left artwork, complete feet, and constant 48x72 sprite box.
  if(displayDir==='up'&&status.equip)haigenDrawPixelTool(status.equip,displayDir,frame,status.action,scale,left,top);
  // Draw from the baked left/right row with an identical foot baseline.
@@ -14569,7 +14626,7 @@ let incaMindSaveClock=0,incaMindRestored=false;
 function incaChooseActivity(dt,a,m){return window.HaigenIncaChooseActivity(dt,a,m,{woodlandCritters,dist,incaLand,incaWalkTo,state,incaRemember,save});}
 const siblingLeisureArt=new Image();siblingLeisureArt.src='./assets/sibling_rest_poses.png';
 let haigenLeisure=null,incaLeisure=null,haigenLeisureNext=0,incaLeisureNext=0;
-function drawSiblingLeisure(x,y,row,t,h){if(!siblingLeisureArt.naturalWidth)return false;const sw=siblingLeisureArt.naturalWidth/4,sh=siblingLeisureArt.naturalHeight/2,w=h*.88,dh=w*sh/sw;ctx.save();ctx.imageSmoothingEnabled=false;ctx.translate(x,y);if(t.left)ctx.scale(-1,1);ctx.drawImage(siblingLeisureArt,t.pose*sw,row*sh,sw,sh,-w/2,-dh,w,dh);ctx.restore();return true;}
+function drawSiblingLeisure(x,y,row,t,h){if(!siblingLeisureArt.naturalWidth)return false;const sw=siblingLeisureArt.naturalWidth/4,sh=siblingLeisureArt.naturalHeight/2,w=h*.88,dh=w*sh/sw;ctx.save();ctx.imageSmoothingEnabled=false;ctx.translate(x,y);if(t.left)ctx.scale(-1,1);drawSiblingContacts(-w/2,-dh,w,dh,siblingFrameFeet(siblingLeisureArt,Math.round(t.pose*sw),Math.round(row*sh),Math.floor(sw),Math.floor(sh)),'low');ctx.drawImage(siblingLeisureArt,t.pose*sw,row*sh,sw,sh,-w/2,-dh,w,dh);ctx.restore();return true;}
 function siblingLeisureTick(dt,isInca){return window.HaigenSiblingLeisure(dt,isInca,{incaActor,state,incaMind,dist,controlledSibling,campDanger,incaVisit,homeInside,paintingNow,campsiteFire,walkingLakeLevel,autoStand,incaWalkTo,autoTravel,autoResetNav,think,playerMotion,incaRemember,mindWrite,haigenMind,save},{get incaLeisure(){return incaLeisure},set incaLeisure(v){incaLeisure=v},get haigenLeisure(){return haigenLeisure},set haigenLeisure(v){haigenLeisure=v},get incaLeisureNext(){return incaLeisureNext},set incaLeisureNext(v){incaLeisureNext=v},get haigenLeisureNext(){return haigenLeisureNext},set haigenLeisureNext(v){haigenLeisureNext=v},get autoDestination(){return autoDestination},set autoDestination(v){autoDestination=v}});}
 let sharedEncounterCheck=0;
 let siblingTalk=null;
@@ -14898,7 +14955,7 @@ function drawInca(a=incaActor,x=a.x,y=a.y+7,h=127.5){
  if(a.napping&&incaRestArt.naturalWidth){const sw=incaRestArt.naturalWidth/4,sh=incaRestArt.naturalHeight,dw=h*.78,dh=dw*sh/sw;ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(incaRestArt,Math.floor(performance.now()/650)%4*sw,0,sw,sh,x-dw/2,y-dh,dw,dh);ctx.restore();return;}
 
  const frames=incaFrames.walk[a.dir],f=(a.moving&&frames?.length?frames[Math.floor(a.anim/145)%frames.length]:null)||incaFrames.idle[a.dir];if(!f)return;
- const w=h*f.w/f.h;ctx.save();ctx.imageSmoothingEnabled=false;actorContactShadow(x,y-1,Math.min(36,w*.55),a.dir,a.moving,a.anim);ctx.drawImage(f.c,f.x,f.y,f.w,f.h,x-w/2,y-h,w,h);ctx.restore();
+ const w=h*f.w/f.h;ctx.save();ctx.imageSmoothingEnabled=false;drawSiblingContacts(x-w/2,y-h,w,h,siblingFrameFeet(f.c,f.x,f.y,f.w,f.h));ctx.drawImage(f.c,f.x,f.y,f.w,f.h,x-w/2,y-h,w,h);ctx.restore();
 }
 
 const collisionAudit={enabled:new URLSearchParams(location.search).get('collision')==='1',last:0,canvas:null,key:''};

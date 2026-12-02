@@ -400,3 +400,24 @@ console.log('Bush atlas checks passed: corrected gutters, thin branches kept, be
  assert.match(characterSource,/if\(!walking\)cleanIncaIdleMatte/,'already transparent walk art is left alone');
 }
 console.log('Inca matte checks passed: hair gaps transparent, red streaks and costume highlights intact.');
+
+{
+ const poses=[],transforms=[];
+ const gs=vm.createContext({ctx:{save:noop,restore:noop,translate:(...xy)=>poses.push(xy),scale:(...xy)=>transforms.push(xy),fillRect:noop,
+  createRadialGradient:()=>({addColorStop:noop})}});
+ vm.runInContext(sourceRange('function siblingFootprint','function nordicContactShadow'),gs);
+ const w=40,h=72,p={data:new Uint8ClampedArray(w*h*4)};
+ const rect=(l,t,r,b)=>{for(let y=t;y<b;y++)for(let x=l;x<r;x++)p.data[(y*w+x)*4+3]=255;};
+ rect(11,10,31,62);rect(12,57,18,69);rect(24,57,31,71);rect(0,71,1,72);
+ const a=gs.siblingFootprint(p,w,h);
+ assert.equal(a.length,2,'two actual boots, no isolated edge speck');
+ assert.ok(a[0].x>a[1].x&&a[0].lift===0&&a[1].lift===2,'frame tracks the lifted boot');
+ gs.drawSiblingContacts(20,40,80,144,a);
+ assert.ok(poses[0][0]>poses[1][0]&&Math.abs(poses[0][1]-181.8)<.01,'pads use sprite coordinates and ground plane');
+ assert.ok(transforms.every(([rx,ry])=>rx<=9&&ry<=2.6),'standing shadow stays small');
+ const im={getContext:()=>({getImageData:()=>p})};
+ assert.strictEqual(gs.siblingFrameFeet(im,0,0,w,h),gs.siblingFrameFeet(im,0,0,w,h),'sprite contacts are cached');
+ assert.match(source,/if\(!deepWater\)drawSiblingContacts/);
+ assert.match(source,/drawSiblingContacts\(x-w\/2,y-h,w,h,siblingFrameFeet\(f\.c/);
+}
+console.log('Sibling shadow checks passed: tracks boot positions, ignores specks, stays small.');
