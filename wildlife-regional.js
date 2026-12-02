@@ -1,6 +1,7 @@
 /* Regional wildlife movement and encounters. */
-window.HaigenUpdateRegionalWildlife=function(frameDt,{updateWoodlandDeer,regionalWildlife,animalAlive,wildlifeBudget,hostileTypes,time,dist,state,cottage,safeRadius,collapseRemaining,regionalLandPoint,wildlifeFacing,takeDamage,seeded}){
+window.HaigenUpdateRegionalWildlife=function(frameDt,{updateWoodlandDeer,regionalWildlife,animalAlive,wildlifeBudget,hostileTypes,time,dist,state,cottage,safeRadius,collapseRemaining,regionalLandPoint,wildlifeLandMove,wildlifeFacing,takeDamage,seeded}){
 updateWoodlandDeer(frameDt);
+ const freeMovement=a=>a.type==='frog'||a.type==='raven'||a.type==='gull'||a.type==='heron';
  for(const a of regionalWildlife){
   if(!animalAlive(a)){a.walking=false;continue}
   const dt=wildlifeBudget(a,frameDt,hostileTypes.has(a.type)||time<a.scaredUntil);
@@ -24,8 +25,9 @@ updateWoodlandDeer(frameDt);
    if(a.lungeMs>0){
     a.lungeMs=Math.max(0,a.lungeMs-dt);
     const dx=state.x-a.x,dy=state.y-a.y,d=Math.max(1,Math.hypot(dx,dy));
-    const p=regionalLandPoint(a,a.x+dx/d*210*step,a.y+dy/d*210*step);
-    a.x=p.x;a.y=p.y;a.face=dx>=0?1:-1;a.heading=wildlifeFacing(dx,dy,a.heading);a.walking=true;a.gait+=dt*.018;
+    const target=regionalLandPoint(a,a.x+dx/d*210*step,a.y+dy/d*210*step);
+    const p=wildlifeLandMove(a,target.x,target.y);
+    a.walking=p.x!==a.x||p.y!==a.y;a.heading=wildlifeFacing(p.x-a.x,p.y-a.y,a.heading);a.x=p.x;a.y=p.y;a.face=dx>=0?1:-1;a.gait+=dt*.018;
     if(dist(state,a)<35&&a.attackCooldown===0){
      takeDamage(a.type==='snake'?9:7,a.type==='snake'?'Snake':'Scorpion',true,a);
      a.attackCooldown=4600;a.lungeMs=0;a.pause=1000;
@@ -34,8 +36,9 @@ updateWoodlandDeer(frameDt);
    }
    if(a.attackCooldown===0&&pd>85){
     const dx=state.x-a.x,dy=state.y-a.y,d=Math.max(1,Math.hypot(dx,dy));
-    const p=regionalLandPoint(a,a.x+dx/d*48*step,a.y+dy/d*48*step);
-    a.x=p.x;a.y=p.y;a.face=dx>=0?1:-1;a.heading=wildlifeFacing(dx,dy,a.heading);a.walking=true;a.gait+=dt*.006;
+    const target=regionalLandPoint(a,a.x+dx/d*48*step,a.y+dy/d*48*step);
+    const p=wildlifeLandMove(a,target.x,target.y);
+    a.walking=p.x!==a.x||p.y!==a.y;a.heading=wildlifeFacing(p.x-a.x,p.y-a.y,a.heading);a.x=p.x;a.y=p.y;a.face=dx>=0?1:-1;a.gait+=dt*.006;
     continue;
    }
   }else{a.windupMs=0;a.lungeMs=0}
@@ -54,7 +57,13 @@ updateWoodlandDeer(frameDt);
    a.targetX=target.x;a.targetY=target.y;a.pause=1400+seeded(a.id*29+Math.floor(time/4200))*4100;a.walking=false;continue;
   }
   const move=Math.min(d,a.speed*(time<a.scaredUntil?2.4:1)*step);
-  a.x+=dx/d*move;a.y+=dy/d*move;a.face=dx>=0?1:-1;a.heading=wildlifeFacing(dx,dy,a.heading);a.gait+=move*.18;a.walking=move>.06;
+  if(freeMovement(a)){
+   a.x+=dx/d*move;a.y+=dy/d*move;a.face=dx>=0?1:-1;a.heading=wildlifeFacing(dx,dy,a.heading);a.gait+=move*.18;a.walking=move>.06;
+   continue;
+  }
+  const p=wildlifeLandMove(a,a.x+dx/d*move,a.y+dy/d*move),travel=Math.hypot(p.x-a.x,p.y-a.y);
+  a.heading=wildlifeFacing(p.x-a.x,p.y-a.y,a.heading);a.x=p.x;a.y=p.y;a.face=dx>=0?1:-1;a.gait+=travel*.18;a.walking=travel>.06;
+  if(!a.walking&&move>.06){a.targetX=a.x;a.targetY=a.y;a.pause=500;}
  }
 
 };

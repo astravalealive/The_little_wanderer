@@ -140,7 +140,7 @@ console.log('Garden checks passed: alternating sow/harvest, crouching in the bed
 
 const sourceRange=(first,last)=>source.slice(source.indexOf(first),source.indexOf(last,source.indexOf(first)));
 const rdraw=[],noop=()=>{};
-const rc=vm.createContext({Image:class{},time:123,state:{coopTier:1},coopPlot:{x:1010,y:1272},ctx:{save:noop,restore:noop,translate:noop,beginPath:noop,moveTo:noop,lineTo:noop,closePath:noop,clip:()=>rdraw.push('clip'),drawImage:(...args)=>rdraw.push(args.slice(1))}});
+const rc=vm.createContext({Image:class{},time:123,autoStand:()=>true,wildlifeLandBlocked:()=>false,state:{coopTier:1},coopPlot:{x:1010,y:1272},ctx:{save:noop,restore:noop,translate:noop,beginPath:noop,moveTo:noop,lineTo:noop,closePath:noop,clip:()=>rdraw.push('clip'),drawImage:(...args)=>rdraw.push(args.slice(1))}});
 vm.runInContext(sourceRange('const foodStoreSize=', 'function openFoodStore(')+sourceRange('const ironsideBannerArt=', 'function drawCampRodent(')+sourceRange('function coopSize(tier)', 'const woodShedArt='),rc);
 for(const saveState of [{},{campTier:4,structures:[{kind:'campfire'}]}]){
  rc.state=saveState;
@@ -298,7 +298,7 @@ console.log('Deer detour passed: clear woodland route around camp and solid obst
  const boar={x:2935,y:2049,homeX:2935,homeY:2049,kind:'boar',anim:0,t:0,cooldown:0};
  const log=[],terrain=(x,y)=>y>270?'woodland':'shore',pond=(x,y)=>x>2680&&x<2840&&y<655;
  const env=vm.createContext({time:1000,terrainAt:terrain,islandDepth:()=>120,inPond:pond,blockedBySolid:()=>false,
- campDistance:distance,wildlifeCampRadius:850,rand:(a,b)=>(a+b)*.5,dist:(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),
+ campDistance:distance,wildlifeLandBlocked:()=>false,wildlifeCampRadius:850,rand:(a,b)=>(a+b)*.5,dist:(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),
  beasts:[wolf,boar],cottage:center,state:{...center},companions:[{...center}],dangerWarningCooldown:0,
  collapseRemaining:0,animalAlive:()=>true,homeInside:false,visitorRoom:false,mountainInside:false,trollStumpInside:false,frostholdRoom:false,
  incaActor:{},amyActor:{},ironsideActor:{},elfResidents:[],caveTrolls:[],
@@ -314,4 +314,28 @@ console.log('Deer detour passed: clear woodland route around camp and solid obst
  assert.equal(wolf.mode,'patrol');assert.equal(boar.mode,'retreating','boar retains existing camp protection');
  assert.match(source,/if\(b\.kind!==['"]wolf['"]\)ctx\.fillText\(b\.name,0,-74\)/);
  console.log('Greyfang patrol passed: protected camp, clear woodland legs, no fallback overhead name.');
+}
+
+{
+ const base={x:1000,baseY:1000,w:300,h:240,stepY:1000,doorX:1000,doorHalf:29};
+ const geometry=vm.createContext({state:{campTier:4},housePreviewTier:0,displayedHouseTier:()=>4,homeExteriorGeometry:()=>base,
+  blockedBySolid:(x,y)=>(x>1175&&x<1185&&y>920&&y<1000),wildlifeCampStep:()=>true,wildlifeFacing:()=> 'right'});
+ vm.runInContext(sourceRange('function homeExteriorBlocked','function blockedByHomestead')+sourceRange('function wildlifeLandBlocked','function takeDamage'),geometry);
+ assert.equal(geometry.homeExteriorBlocked(1000,995),false,'player door approach stays open');
+ assert.equal(geometry.wildlifeLandBlocked(1000,995),true,'wildlife cannot enter through the player door');
+ assert.equal(geometry.wildlifeLandStep({x:1160,y:970},1200,970),false,'fast movement cannot skip a wall');
+ assert.equal(geometry.wildlifeLandStep({x:1160,y:1015},1200,1015),true,'clear ground in front stays open');
+ const beast={x:1000,y:1015,mode:'charging',t:1000};geometry.moveBeast(beast,1000,960,250,.25);
+ assert.equal(beast.y,1015,'a charging beast stops at the door');
+ const actor={x:1160,y:970,targetX:1200,targetY:970,id:1,homeX:1160,homeY:970,type:'hare',speed:80,pause:0,gait:0,scaredUntil:0};
+ const run={updateWoodlandDeer:noop,regionalWildlife:[actor],animalAlive:()=>true,wildlifeBudget:(_,dt)=>dt,hostileTypes:new Set(),
+  time:1000,dist:(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),state:{x:2200,y:2000},cottage:{x:0,y:0},safeRadius:100,
+  collapseRemaining:0,regionalLandPoint:(_,x,y)=>({x,y}),wildlifeLandMove:geometry.wildlifeLandMove,wildlifeFacing:()=> 'right',takeDamage:noop,seeded:()=>.2};
+ ctx.HaigenUpdateRegionalWildlife(500,run);
+ assert.equal(actor.x,1160,'regional ground wildlife also stops at the wall');
+ const raven={...actor,type:'raven',targetX:1200,targetY:970,pause:0};run.regionalWildlife=[raven];ctx.HaigenUpdateRegionalWildlife(500,run);
+ assert.equal(raven.x,1200,'airborne wildlife retains its existing flight');
+ const frog={...actor,type:'frog',targetX:1200,targetY:970,pause:0};run.regionalWildlife=[frog];ctx.HaigenUpdateRegionalWildlife(500,run);
+ assert.equal(frog.x,1200,'regional frogs retain their existing movement');
+ console.log('Wildlife enclosure checks passed: closed to ground wildlife, open at player approach, flight unchanged.');
 }

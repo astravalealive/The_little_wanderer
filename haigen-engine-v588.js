@@ -172,7 +172,7 @@ function wildlifeBudget(a,dt,fullRate){
  if(!near&&elapsed<100){wildlifeUpdateDebt.set(a,elapsed);return 0}
  wildlifeUpdateDebt.set(a,0);return near?Math.min(elapsed,50):elapsed;
 }
-function updateWoodlandDeer(frameDt){return window.HaigenUpdateWoodlandDeer(frameDt,{woodlandDailyPhase,companions,woodlandDeer,wildlifeBudget,time,blockedBySolid,rbWoodland,deerThreat,dist,clamp,seeded,campDistance,campProtectionRadius,cottage,deerEscape,birds,wildlifeCampStep,resolveSolidMovement});}
+function updateWoodlandDeer(frameDt){return window.HaigenUpdateWoodlandDeer(frameDt,{woodlandDailyPhase,companions,woodlandDeer,wildlifeBudget,time,blockedBySolid:wildlifeLandBlocked,rbWoodland,deerThreat,dist,clamp,seeded,campDistance,campProtectionRadius,cottage,deerEscape,birds,wildlifeCampStep,resolveSolidMovement:(x0,y0,x,y)=>wildlifeLandMove({x:x0,y:y0},x,y)});}
 
 function drawWoodlandDeer(){
  for(const a of woodlandDeer){
@@ -182,7 +182,7 @@ function drawWoodlandDeer(){
    time<a.scaredUntil?'flee':time<a.alertUntil?'alert':a.walking?'walk':'forage');
  }
 }
-function updateRegionalWildlife(frameDt){return window.HaigenUpdateRegionalWildlife(frameDt,{updateWoodlandDeer,regionalWildlife,animalAlive,wildlifeBudget,hostileTypes,time,dist,state,cottage,safeRadius,collapseRemaining,regionalLandPoint,wildlifeFacing,takeDamage,seeded});}
+function updateRegionalWildlife(frameDt){return window.HaigenUpdateRegionalWildlife(frameDt,{updateWoodlandDeer,regionalWildlife,animalAlive,wildlifeBudget,hostileTypes,time,dist,state,cottage,safeRadius,collapseRemaining,regionalLandPoint,wildlifeLandMove,wildlifeFacing,takeDamage,seeded});}
 function drawRegionalWildlife(){
  drawWoodlandDeer();
  for(const a of regionalWildlife){
@@ -1763,7 +1763,31 @@ function stepHaigenKnock(dt){
  if(haigenKnock.remaining===0)haigenKnock=null;
 }
 
-function moveBeast(b,tx,ty,dt,speed){const d=Math.hypot(tx-b.x,ty-b.y);if(d>2){const nx=b.x+(tx-b.x)/d*Math.min(d,dt*speed),ny=b.y+(ty-b.y)/d*Math.min(d,dt*speed);if(b.mode!=='helping'&&!wildlifeCampStep(b,nx,ny)){b.patrolTarget=null;b.t=0;return;}b.x=nx;b.y=ny;b.dir=Math.abs(tx-b.x)>Math.abs(ty-b.y)?(tx>b.x?'right':'left'):(ty>b.y?'down':'up')}}
+// Wildlife cannot use a player's door approach to enter an enclosed footprint.
+function wildlifeLandBlocked(x,y){
+ return homeExteriorBlocked(x,y,true)||blockedBySolid(x,y);
+}
+function wildlifeLandStep(a,x,y){
+ const dx=x-a.x,dy=y-a.y,steps=Math.max(1,Math.ceil(Math.hypot(dx,dy)/8));
+ for(let i=1;i<=steps;i++)if(wildlifeLandBlocked(a.x+dx*i/steps,a.y+dy*i/steps))return false;
+ return true;
+}
+function wildlifeLandMove(a,x,y){
+ if(wildlifeLandStep(a,x,y))return {x,y};
+ if(wildlifeLandStep(a,x,a.y))return {x,y:a.y};
+ if(wildlifeLandStep(a,a.x,y))return {x:a.x,y};
+ return {x:a.x,y:a.y};
+}
+function moveBeast(b,tx,ty,dt,speed){
+ const dx=tx-b.x,dy=ty-b.y,d=Math.hypot(dx,dy);
+ if(d<=2)return;
+ const step=Math.min(d,dt*speed);
+ const p=wildlifeLandMove(b,b.x+dx/d*step,b.y+dy/d*step);
+ if((p.x===b.x&&p.y===b.y)||(b.mode!=='helping'&&!wildlifeCampStep(b,p.x,p.y))){
+  b.patrolTarget=null;b.t=0;return;
+ }
+ b.dir=wildlifeFacing(p.x-b.x,p.y-b.y,b.dir);b.x=p.x;b.y=p.y;
+}
 function takeDamage(amount,name,venom=false,attacker=null){if(collapseRemaining>0||time-state.lastHitAt<1500)return false;state.lastHitAt=time;damageFlashUntil=time+1050;startHaigenShock(attacker);mindEvent('hurt',name);state.health=Math.max(0,state.health-amount);soundEffect('hurt');notify('💥 '+name+' lunged! -'+amount+' health');if(venom)applyPoison();if(state.health<=0)rescueHaigen();save();return true}
 function eatFood(){normalizeFoodInventory();if(state.hunger>=100){notify('🍲 Haigen is already full!');return}let gain=0;if(state.food>0){state.food--;gain=42}else if(state.eggs>=2){state.eggs-=2;gain=24}else if(state.vegetables>=2){state.vegetables-=2;gain=22}else if(state.berries>=3){state.berries-=3;gain=16}else{notify('🥕 Gather berries, eggs or vegetables, or prepare a meal.');return}state.hunger=Math.min(100,state.hunger+gain);startHaigenAction('eat',820);notify('🍲 Tummy filled! +'+gain+' hunger.');save()}
 function healSelf(){if(curePoison())return true;if(state.poisonMs>0&&state.potions<=0)return false;if(state.health>=100){notify('❤️ No healing needed.');return false}if(state.potions>0){state.potions--;state.health=Math.min(100,state.health+45);startHaigenAction('medicine',880);notify('🌿 Applied woodland salve! +45 health.');save();return true}notify('🌿 Make a woodland salve at the cooking station to treat injuries.');return false}
@@ -1772,7 +1796,7 @@ function cookingStation(){if(dist(state,cottage)>270&&!state.structures.some(f=>
 // Greyfang patrols in continuous legs through the north/east woods.
 function greyfangPatrolGround(x,y){
  const terrain=terrainAt(x,y);
- return (terrain==='woodland'||terrain==='grove')&&islandDepth(x,y)>=110&&!inPond(x,y,80)&&!blockedBySolid(x,y);
+ return (terrain==='woodland'||terrain==='grove')&&islandDepth(x,y)>=110&&!inPond(x,y,80)&&!wildlifeLandBlocked(x,y);
 }
 function greyfangPatrolLeg(b,x,y){
  const d=Math.hypot(x-b.x,y-b.y),steps=Math.max(1,Math.ceil(d/24));
@@ -11219,14 +11243,14 @@ function solidRadius(o){
  return 11*size;
 }
 // Built structures have solid foundations; empty build pads and the jetty remain walkable.
-function homeExteriorBlocked(xx,yy){
+function homeExteriorBlocked(xx,yy,includeDoor=false){
   if(!(state.campTier>0||housePreviewTier>0))return false;
   const tier=displayedHouseTier(),g=homeExteriorGeometry(tier);
   const footprints=[null,[.30,.70,.04,.18],[.43,.78,.05,.22],[.44,.78,.05,.23],[.44,.77,.05,.25],[.46,.76,.04,.26]];
   const [half,base,inset,depth]=footprints[tier];
   const bottom=g.stepY+8,top=g.baseY-g.h*(1-base+depth);
   const doorWalkway=g.doorHalf>0&&Math.abs(xx-g.doorX)<g.doorHalf&&yy>=g.stepY-12;
-  return Math.abs(xx-g.x)<g.w*(half-inset)&&yy>top&&yy<bottom&&!doorWalkway;
+  return Math.abs(xx-g.x)<g.w*(half-inset)&&yy>top&&yy<bottom&&(includeDoor||!doorWalkway);
 }
 function blockedByHomestead(x,y){
  if(homeExteriorBlocked(x,y))return true;
@@ -14892,10 +14916,17 @@ function blueFrame(img,col,row,cols,rows){
 const foodStoreSize={w:390,h:230};
 var foodStore={x:2276,y:2144,ready:false};
 const campRodents=[];
+function rodentOutsidePoint(angle,radius){
+ for(let i=0;i<12;i++){
+  const a=angle+i*Math.PI/6,x=foodStore.x+Math.cos(a)*radius,y=foodStore.y+Math.sin(a)*radius;
+  if(!wildlifeLandBlocked(x,y)&&autoStand(x,y))return {x,y};
+ }
+ return null;
+}
 function initFoodStore(){
  if(foodStore.ready)return;
  foodStore.ready=true;
- for(let i=0;i<5;i++){const a=i*2.4;campRodents.push({kind:i<3?'mouse':'rat',x:foodStore.x+Math.cos(a)*145,y:foodStore.y+Math.sin(a)*145,homeAngle:a,hiddenUntil:0,nextTheft:time+30000+i*12000,dir:1,phase:i*2});}
+ for(let i=0;i<5;i++){const a=i*2.4,p=rodentOutsidePoint(a,145)||rodentOutsidePoint(a,240);if(!p)continue;campRodents.push({kind:i<3?'mouse':'rat',...p,homeAngle:a,hiddenUntil:0,nextTheft:time+30000+i*12000,dir:1,phase:i*2});}
 }
 function openFoodStore(){normalizeFoodInventory();const items=[['Prepared meals','food'],['Vegetables','vegetables'],['Berries','berries'],['Mushrooms','mushrooms'],['Fish','fish'],['Eggs','eggs']];open('<h2>Camp food store</h2><p>Shared camp supplies. Harvests are already counted here; no second deposit is needed.</p>'+items.map(([label,key])=>'<div class="item"><span>'+label+'</span><strong>'+state[key]+'</strong></div>').join(''));}
 function foodStoreBlocked(x,y){return foodStore&&foodStore.ready&&Math.abs(x-foodStore.x)<96&&y>foodStore.y-65&&y<foodStore.y+8;}
@@ -14903,7 +14934,7 @@ function tickCampRodents(dt){
  initFoodStore();
  for(const p of campRodents){
  if(p.hiddenUntil>time)continue;
- if(p.hiddenUntil){p.hiddenUntil=0;p.x=foodStore.x+Math.cos(p.homeAngle)*240;p.y=foodStore.y+Math.sin(p.homeAngle)*240;}
+ if(p.hiddenUntil||wildlifeLandBlocked(p.x,p.y)){const spot=rodentOutsidePoint(p.homeAngle,240);if(!spot)continue;Object.assign(p,spot);p.hiddenUntil=0;}
  const blueDistance=bluePet.ready?dist(p,bluePet):Infinity;
  if(blueDistance<145)p.fleeUntil=time+1800;
  const danger=bluePet.ready&&(blueDistance<145||time<(p.fleeUntil||0));
@@ -14917,7 +14948,7 @@ function tickCampRodents(dt){
  }
  for(const turn of [0,.8,-.8,1.5,-1.5]){
  const v=dt*(danger?.13:.032),x=p.x+Math.cos(a+turn)*v,y=p.y+Math.sin(a+turn)*v;
- if(!blockedBySolid(x,y)&&autoStand(x,y)&&dist({x,y},cottage)<950){p.face=Math.abs(x-p.x)>Math.abs(y-p.y)?(x>=p.x?0:1):(y>=p.y?2:3);p.dir=x>=p.x?1:-1;p.x=x;p.y=y;p.phase+=dt*(danger?.035:.018);break;}
+ if(wildlifeLandStep(p,x,y)&&autoStand(x,y)&&dist({x,y},cottage)<950){p.face=Math.abs(x-p.x)>Math.abs(y-p.y)?(x>=p.x?0:1):(y>=p.y?2:3);p.dir=x>=p.x?1:-1;p.x=x;p.y=y;p.phase+=dt*(danger?.035:.018);break;}
  }
  }
 }
@@ -14997,12 +15028,12 @@ function burrowOffTrail(x,y){
 }
 function tickWildRabbits(dt){
  if(!paintedTrailsReady)return;
- if(!wildRabbits.length){for(let i=0;i<12;i++){const a=i*2.399;for(let j=0;j<160;j++){const t=a+j*.618,r=380+i*65+(j%8)*90,x=gardenPlot.x+Math.cos(t)*r,y=gardenPlot.y+Math.sin(t)*r;if(rbWoodland(x,y)&&autoStand(x,y)&&burrowOffTrail(x,y)&&wildRabbits.every(p=>Math.hypot(p.homeX-x,p.homeY-y)>180)){wildRabbits.push({kind:'wildRabbit',burrowIndex:i,x,y,homeX:x,homeY:y,phase:i*300,dir:'down',nextRaid:time+30000+i*35000});break;}}}}
+ if(!wildRabbits.length){for(let i=0;i<12;i++){const a=i*2.399;for(let j=0;j<160;j++){const t=a+j*.618,r=380+i*65+(j%8)*90,x=gardenPlot.x+Math.cos(t)*r,y=gardenPlot.y+Math.sin(t)*r;if(rbWoodland(x,y)&&!wildlifeLandBlocked(x,y)&&autoStand(x,y)&&burrowOffTrail(x,y)&&wildRabbits.every(p=>Math.hypot(p.homeX-x,p.homeY-y)>180)){wildRabbits.push({kind:'wildRabbit',burrowIndex:i,x,y,homeX:x,homeY:y,phase:i*300,dir:'down',nextRaid:time+30000+i*35000});break;}}}}
  const predators=[...beasts,...regionalWildlife,...companions.filter(c=>c.kind==='fox')].filter(a=>['wolf','fox'].includes(a.kind||a.type)&&(companions.includes(a)||animalAlive(a)));
  for(const a of predators){let h=rabbitPredatorHunger.get(a)||{food:55};h.food=Math.min(100,h.food+dt*.00065);rabbitPredatorHunger.set(a,h);if(h.food<65)continue;
  const prey=wildRabbits.filter(p=>!p.dead&&!(p.burrowUntil>time)&&dist(a,p)<220).sort((p,q)=>dist(a,p)-dist(a,q))[0];if(!prey)continue;
  if(dist(a,prey)<22){prey.dead=true;prey.rebreedAt=time+180000+Math.random()*180000;prey.raid=null;h.food=0;continue;}
- const angle=Math.atan2(prey.y-a.y,prey.x-a.x),v=dt*.15;for(const off of [0,.6,-.6]){const x=a.x+Math.cos(angle+off)*v,y=a.y+Math.sin(angle+off)*v;if(autoStand(x,y)){a.x=x;a.y=y;a.moving=true;a.mode='chasing';break;}}
+ const angle=Math.atan2(prey.y-a.y,prey.x-a.x),v=dt*.15;for(const off of [0,.6,-.6]){const x=a.x+Math.cos(angle+off)*v,y=a.y+Math.sin(angle+off)*v;if((companions.includes(a)||wildlifeLandStep(a,x,y))&&autoStand(x,y)){a.x=x;a.y=y;a.moving=true;a.mode='chasing';break;}}
  }
  for(const p of wildRabbits){
  if(p.dead){const mate=wildRabbits.find(q=>q!==p&&!q.dead&&Math.hypot(q.homeX-p.homeX,q.homeY-p.homeY)<850&&!(q.nextLitter>time));if(time>p.rebreedAt&&mate){mate.nextLitter=time+240000;p.dead=false;p.x=p.homeX;p.y=p.homeY;p.burrowUntil=time+45000;p.juvenileUntil=time+240000;p.goal=null;p.nextRaid=time+240000;}continue;}
@@ -15018,7 +15049,7 @@ function tickWildRabbits(dt){
  const d=dist(p,p.goal);p.moving=false;
  if(d<15){if(!p.raid&&dist(p,{x:p.homeX,y:p.homeY})<20&&(p.fleeUntil>time||nightStrength()>.55||Math.random()<.15)){p.burrowUntil=time+15000+Math.random()*30000;p.fleeUntil=0;p.goal=null;p.moving=false;continue;}if(p.raid){if(gardenCropRipe(p.raid.crop,p.raid.k)){state.gardenSlots[p.raid.crop][p.raid.k]={ready:0,picked:Date.now()};save();notify('A wild rabbit ate a vegetable.');}p.raid=null;p.goal={x:p.homeX,y:p.homeY};}else if(time>(p.pauseUntil||0)){p.goal=null;p.pauseUntil=time+2500;}continue;}
  const a=Math.atan2(p.goal.y-p.y,p.goal.x-p.x),v=Math.min(d,dt*(p.fleeUntil>time?.19:p.raid?.075:.035));
- for(const t of [0,.7,-.7,1.4,-1.4]){const x=p.x+Math.cos(a+t)*v,y=p.y+Math.sin(a+t)*v;if(autoStand(x,y)){p.dir=Math.abs(x-p.x)>Math.abs(y-p.y)?(x>p.x?'right':'left'):(y>p.y?'down':'up');p.x=x;p.y=y;p.moving=true;p.phase+=dt;break;}}
+ for(const t of [0,.7,-.7,1.4,-1.4]){const x=p.x+Math.cos(a+t)*v,y=p.y+Math.sin(a+t)*v;if(wildlifeLandStep(p,x,y)&&autoStand(x,y)){p.dir=Math.abs(x-p.x)>Math.abs(y-p.y)?(x>p.x?'right':'left'):(y>p.y?'down':'up');p.x=x;p.y=y;p.moving=true;p.phase+=dt;break;}}
  }
 }
 function drawRabbitBurrow(p){if(rabbitBurrowArt.complete&&rabbitBurrowArt.naturalWidth){const i=p.burrowIndex,cw=Math.floor(rabbitBurrowArt.naturalWidth/4),ch=Math.floor(rabbitBurrowArt.naturalHeight/3),f=animalRegion(rabbitBurrowArt,'burrow:'+i,(i%4)*cw,Math.floor(i/4)*ch,cw,ch),w=72,h=w*f.h/f.w;ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(f.c,f.l,f.t,f.w,f.h,p.homeX-w/2,p.homeY-h*.85,w,h);ctx.restore();return;}ctx.save();ctx.translate(p.homeX,p.homeY);ellipse(0,1,15,9,'#79634b');ellipse(0,0,11,6,'#493a2b');ellipse(0,-1,8,5,'#211b16');ellipse(-8,5,4,2,'#9b805e');ellipse(7,5,5,2,'#8d7355');ctx.restore();}
