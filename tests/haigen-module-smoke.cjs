@@ -227,7 +227,7 @@ assert.equal(walkAtlas[25],6,'Blue walk atlas must have real RGBA transparency')
 const walkImage={complete:true,naturalWidth:walkAtlas.readUInt32BE(16),naturalHeight:walkAtlas.readUInt32BE(20)};
 let drawArgs;
 const canvas={save(){},restore(){},beginPath(){},ellipse(){},fill(){},drawImage(...args){drawArgs=args}};
-const blueTest=vm.createContext({ctx:canvas,bluePet:{x:200,y:300,ready:true,walk:true},blueWalk:walkImage,
+const blueTest=vm.createContext({ctx:canvas,smallWildlifeShadow:()=>{},bluePet:{x:200,y:300,ready:true,walk:true},blueWalk:walkImage,
  blueHunt:{complete:false},blueRun:{complete:false},Image:function(){},time:0,blueFrame(){assert.fail('walk should preserve atlas alpha directly')}});
 vm.runInContext(walkSource+'\n'+drawBlueSource,blueTest);
 const paws=[301,621,941,1246],gutterRows=[0,350,660,957,1280],hips=[180,204,192,192];
@@ -250,7 +250,7 @@ const rodentPng=fs.readFileSync('camp_rodents_atlas.png');
 assert.equal(rodentPng[25],6,'rodents must have an RGBA atlas');
 const rodentImage={complete:true,naturalWidth:rodentPng.readUInt32BE(16),naturalHeight:rodentPng.readUInt32BE(20)};
 let mouseDraw;
-const rodentTest=vm.createContext({ctx:{drawImage(...args){mouseDraw=args}},rodentAtlas:rodentImage,time:0});
+const rodentTest=vm.createContext({ctx:{drawImage(...args){mouseDraw=args}},rodentAtlas:rodentImage,time:0,smallWildlifeShadow:()=>{}});
 vm.runInContext(rodentSource+'\n'+drawRodentSource,rodentTest);
 const geometry=vm.runInContext('rodentWalkRows',rodentTest),rowEdges=[0,235,465,720,1024];
 for(const rat of [false,true])for(let dir=0;dir<4;dir++)for(let i=0;i<3;i++){
@@ -421,3 +421,17 @@ console.log('Inca matte checks passed: hair gaps transparent, red streaks and co
  assert.match(source,/drawSiblingContacts\(x-w\/2,y-h,w,h,siblingFrameFeet\(f\.c/);
 }
 console.log('Sibling shadow checks passed: tracks boot positions, ignores specks, stays small.');
+
+{
+ const positions=[],bs=vm.createContext({time:100,songbirdReady:true,robinReady:true,songbirdGameSheet:{},robinGameSheet:{},
+ illustratedFaunaReady:false,smallWildlifeShadow:(...args)=>positions.push(args),ctx:{save:noop,restore:noop,translate:noop,scale:noop,drawImage:noop}});
+ vm.runInContext(sourceRange('function smallWildlifeContact','function smallWildlifeShadow')+sourceRange('function drawBird','// Gentle fictional weather cycle'),bs);
+ const bird={x:100,y:200,air:0,phase:1,flock:0,vx:0};
+ bs.drawBird(bird);bs.drawBird({...bird,air:.6});
+ assert.equal(positions.length,2);assert.equal(positions[0][1],201);assert.equal(positions[1][1],201,'flying shadow stays on ground');
+ const ground=bs.smallWildlifeContact(...positions[0].slice(2)),air=bs.smallWildlifeContact(...positions[1].slice(2));
+ assert.ok(ground.rx<7&&air.alpha<ground.alpha/2&&air.rx>ground.rx);
+ assert.match(source,/smallWildlifeShadow\(p\.x,p\.y\+\.5,rat\?\(side\?7:4\.7\):\(side\?4\.7:3\.1\)/);
+ assert.match(source,/smallWildlifeShadow\(p\.x,p\.y\+1,Math\.min\(10/);
+}
+console.log('Small wildlife shadow checks passed: contact scales by species; flying shadow fades on the ground.');
