@@ -1275,7 +1275,7 @@ function gardenCropRipe(crop,k){if(!state.gardenTier)return false;if(k===undefin
 function gardenRipe(){return gardenCrops.some(c=>gardenCropRipe(c))}
 function gardenHarvestAmount(){return 1}
 function gardenEmptySlot(crop){return Array.from({length:gardenCapacity()},(_,i)=>i).find(i=>!farmOccupied(i))}
-function gardenSowChoice(){return gardenCrops.find(c=>state.gardenSeeds[c]>0&&gardenEmptySlot(c)!==undefined)}
+function autoGardenCanSow(crop){return Number.isFinite(state.gardenSeeds[crop])&&state.gardenSeeds[crop]>=2;}
 function harvestGarden(crop,k,inca=false){
  crop=crop||gardenCrops.find(c=>gardenCropRipe(c));if(!gardenCrops.includes(crop))return false;
  if(k===undefined)k=Array.from({length:gardenCapacity()},(_,i)=>i).find(i=>gardenCropRipe(crop,i));
@@ -1289,8 +1289,25 @@ function farmCropPoint(crop,k){const {w,h}=farmDimensions(),cols=5+state.gardenT
 function farmProtected(x,y,pad=35){if(!state.gardenTier)return false;const {w,h}=farmDimensions();return Math.abs(x-gardenPlot.x)<w/2+pad&&Math.abs(y-gardenPlot.y)<h/2+pad;}
 function placementAllowed(x,y){return Math.hypot(x-2288,y-1216)>=65&&!farmProtected(x,y)&&autoStand(x,y)&&roadDistance(x,y)>32&&!state.structures.some(s=>Math.hypot(s.x-x,s.y-y)<45);}
 function relocateFarmStructures(){for(const s of state.structures){if(!farmProtected(s.x,s.y))continue;const {w,h}=farmDimensions();for(let i=0;i<48;i++){const a=i*2.399,rad=1+Math.floor(i/12)*.3,x=gardenPlot.x+Math.cos(a)*(w/2+65)*rad,y=gardenPlot.y+Math.sin(a)*(h/2+65)*rad;if(placementAllowed(x,y)){s.x=x;s.y=y;break;}}}}
-function farmTask(inca=false){if(!state.gardenTier)return null;const own=inca?incaActor.farmApproach:farmRouteAttempt,other=inca?farmRouteAttempt:incaActor.farmApproach;const active=other&&time-other.at<(inca?22000:30000)?other.id:null;const reserved=active?Number(active.split(':')[1]):-1;const tasks=[];for(const pick of [true,false])for(const crop of gardenCrops)for(let k=0;k<gardenCapacity();k++){if(k===reserved)continue;if(pick?gardenCropRipe(crop,k):state.gardenSeeds[crop]>0&&!farmOccupied(k))tasks.push({crop,k,pick,goal:farmCropPoint(crop,k)});}return tasks.find(t=>own?.id===t.crop+':'+t.k+':'+t.pick)||tasks[0]||null;}
-let farmRouteCooldown=0,farmRouteAttempt=null,incaFarmCooldown=0;
+function farmTask(inca=false,harvestOnly=false){
+ if(!state.gardenTier)return null;
+ const own=inca?incaActor.farmApproach:farmRouteAttempt,other=inca?farmRouteAttempt:incaActor.farmApproach;
+ const active=other&&time-other.at<(inca?22000:30000)?other.id:null;
+ const reserved=active?Number(active.split(':')[1]):-1;
+ let first=null;
+ for(const pick of harvestOnly?[true]:[true,false])for(const crop of gardenCrops){
+  if(!pick&&!autoGardenCanSow(crop))continue;
+  for(let k=0;k<gardenCapacity();k++){
+   if(k===reserved||(pick?!gardenCropRipe(crop,k):farmOccupied(k)))continue;
+   const id=crop+':'+k+':'+pick;
+   if(own?.id===id)return {crop,k,pick,id,goal:farmCropPoint(crop,k)};
+   if(!own)return {crop,k,pick,id,goal:farmCropPoint(crop,k)};
+   if(!first)first={crop,k,pick,id};
+  }
+ }
+ return first?{...first,goal:farmCropPoint(first.crop,first.k)}:null;
+}
+let farmRouteCooldown=0,farmRouteAttempt=null,incaFarmCooldown=0,farmDutyWaiting=null;
 function farmLocalWalk(actor,goal,dt,inca){
  const dx=goal.x-actor.x,dy=goal.y-actor.y,d=Math.hypot(dx,dy);
  if(d<=5)return true;
@@ -1303,7 +1320,55 @@ function farmLocalWalk(actor,goal,dt,inca){
  actor.x=p.x;actor.y=p.y;return false;
 }
 function farmRouteStalled(route,actor){if(!route.progress||route.progress.stage!==route.stage||Math.hypot(actor.x-route.progress.x,actor.y-route.progress.y)>12){route.progress={x:actor.x,y:actor.y,at:time,stage:route.stage};return false;}return time-route.progress.at>4500;}
-function farmWork(actor,dt,inca=false){if(performance.now()<gatheringUntil[inca?1:0]){if(inca)actor.moving=false;else playerMotion.moving=false;return true;}if(inca?time<incaFarmCooldown:time<farmRouteCooldown)return false;if(!inca&&state.gardenTier>0&&state.gardenTier<5&&farmPlans()[state.gardenTier+1]&&dist(actor,gardenPlot)<100&&upgradeFarm()){notify('Haigen expanded the farm using his blueprint.');return true;}const task=farmTask(inca);if(!task||state.vegetables>=30)return false;const helper=time>=incaFarmCooldown&&incaActor.ready&&!incaActor.room&&!incaVisit&&controlledSibling!=='inca'&&state.incaMind?.needs?.energy>40&&state.incaMind?.needs?.hunger>65&&dist(incaActor,gardenPlot)<1800&&!campDanger(incaActor.x,incaActor.y)&&nightStrength()<=.60;const turn=state.farmDutyTurn||'inca';if(!inca&&helper&&turn==='inca')return false;if(inca&&state.autonomy&&turn==='haigen'&&state.energy>40&&state.hunger>40&&!homeInside&&dist(state,gardenPlot)<1200&&time>=farmRouteCooldown)return false;const {crop,k,pick,goal}=task;const label=(pick?'Harvest ':'Plant ')+crop;if(inca){state.incaMind.thought=label;const {w,h}=farmDimensions();const inside=Math.abs(actor.x-gardenPlot.x)<w*.40&&Math.abs(actor.y-gardenPlot.y)<h*.35;const id=crop+':'+k+':'+pick;if(!actor.farmApproach||actor.farmApproach.id!==id){const sign=actor.y<gardenPlot.y?-1:1;actor.farmApproach={id,at:time,stage:inside?2:0,gate:{x:gardenPlot.x,y:gardenPlot.y+sign*h*.52},entry:{x:gardenPlot.x,y:gardenPlot.y+sign*h*.25}};}const route=actor.farmApproach;if(time-route.at>30000||farmRouteStalled(route,actor)){actor.farmApproach=null;actor.route=null;incaFarmCooldown=time+15000;state.farmDutyTurn='haigen';return false;}if(route.stage<2){if(route.stage===0?incaWalkTo(route.gate,dt,12):farmLocalWalk(actor,route.entry,dt,true))route.stage++;return true;}if(!farmLocalWalk(actor,goal,dt,true))return true;actor.farmApproach=null;}else{const {w,h}=farmDimensions();const inside=Math.abs(actor.x-gardenPlot.x)<w*.40&&Math.abs(actor.y-gardenPlot.y)<h*.35;const gate={x:gardenPlot.x,y:gardenPlot.y+(actor.y<gardenPlot.y?-1:1)*h*.49};const entry={x:gardenPlot.x,y:gardenPlot.y+(actor.y<gardenPlot.y?-1:1)*h*.28};const id=crop+':'+k+':'+pick;if(!farmRouteAttempt||farmRouteAttempt.id!==id)farmRouteAttempt={id,at:time,gate,entry,stage:inside?2:0};const a=farmRouteAttempt;if(time-a.at>22000||farmRouteStalled(a,actor)){farmRouteCooldown=time+15000;state.farmDutyTurn='inca';farmRouteAttempt=null;autoResetNav();autoDestination=null;state.autoFreeJob=null;independentAgenda.remaining=0;return false;}autoPlan(label,'farm-bed');if(a.stage<2){if(a.stage===0?autoTravel(a.gate,dt,12):farmLocalWalk(actor,a.entry,dt,false))a.stage++;return true;}if(!farmLocalWalk(actor,goal,dt,false))return true;farmRouteAttempt=null;}if(pick?harvestGarden(crop,k,inca):gardenPlant(crop,k)){gatheringPose(inca,1200);if(inca)actor.moving=false;else playerMotion.moving=false;state.farmDutyTurn=inca?'haigen':'inca';if(inca){actor.foodPause=1400;actor.moving=false;incaRemember(state.incaMind,label,'farming');}else{state.autoSteps++;autoPause=1200;}save();}return true;}
+function farmGateRoute(actor,id){
+ const {w,h}=farmDimensions();
+ const inside=Math.abs(actor.x-gardenPlot.x)<w*.40&&Math.abs(actor.y-gardenPlot.y)<h*.35;
+ const side=actor.y<gardenPlot.y?-1:1;
+ return {id,at:time,stage:inside?2:0,gate:{x:gardenPlot.x,y:gardenPlot.y+side*h*.52},entry:{x:gardenPlot.x,y:gardenPlot.y+side*h*.25}};
+}
+function farmPeerReady(inca){
+ if(inca)return state.autonomy&&!state.playerInstruction&&!state.resting&&!homeInside&&!visitorRoom&&state.energy>40&&state.hunger>40&&dist(state,gardenPlot)<1200&&time>=farmRouteCooldown&&!campDanger(state.x,state.y);
+ const a=incaActor,n=state.incaMind?.needs;
+ return a.ready&&!a.room&&!incaVisit&&controlledSibling!=='inca'&&n?.energy>40&&n?.hunger>65&&dist(a,gardenPlot)<1800&&time>=incaFarmCooldown&&!campDanger(a.x,a.y)&&nightStrength()<=.60;
+}
+function farmDutyAllows(inca,own){
+ const owner=inca?'inca':'haigen',preferred=state.farmDutyTurn==='haigen'?'haigen':'inca';
+ if(own||owner===preferred||!farmPeerReady(inca)){farmDutyWaiting=null;return true;}
+ const other=inca?farmRouteAttempt:incaActor.farmApproach;
+ if(other&&time-other.at<(inca?22000:30000))return false;
+ if(farmDutyWaiting?.owner!==owner)farmDutyWaiting={owner,at:time};
+ return time-farmDutyWaiting.at>=3500;
+}
+function farmWork(actor,dt,inca=false,harvestOnly=false){
+ if(campDanger(actor.x,actor.y)||campDanger(gardenPlot.x,gardenPlot.y))return false;
+ if(performance.now()<gatheringUntil[inca?1:0]){if(inca)actor.moving=false;else playerMotion.moving=false;return true;}
+ if(inca?time<incaFarmCooldown:time<farmRouteCooldown)return false;
+ if(!inca&&!harvestOnly&&state.gardenTier>0&&state.gardenTier<5&&farmPlans()[state.gardenTier+1]&&dist(actor,gardenPlot)<100&&upgradeFarm()){notify('Haigen expanded the farm using his blueprint.');return true;}
+ const task=farmTask(inca,harvestOnly);if(!task||state.vegetables>=30)return false;
+ let route=inca?actor.farmApproach:farmRouteAttempt;
+ if(!farmDutyAllows(inca,route?.id===task.id))return false;
+ const {crop,k,pick,goal,id}=task,label=(pick?'Harvest ':'Plant ')+crop;
+ if(!route||route.id!==id){route=farmGateRoute(actor,id);if(inca)actor.farmApproach=route;else farmRouteAttempt=route;}
+ if(time-route.at>(inca?30000:22000)||farmRouteStalled(route,actor)){
+  if(inca){actor.farmApproach=null;actor.route=null;incaFarmCooldown=time+15000;state.farmDutyTurn='haigen';}
+  else{farmRouteCooldown=time+15000;state.farmDutyTurn='inca';farmRouteAttempt=null;autoResetNav();autoDestination=null;state.autoFreeJob=null;independentAgenda.remaining=0;}
+  return false;
+ }
+ if(inca)state.incaMind.thought=label;else autoPlan(label,'farm-bed');
+ if(route.stage<2){
+  const reached=route.stage===0?(inca?incaWalkTo(route.gate,dt,10):autoTravel(route.gate,dt,10)):farmLocalWalk(actor,route.entry,dt,inca);
+  if(reached)route.stage++;
+  return true;
+ }
+ if(!farmLocalWalk(actor,goal,dt,inca))return true;
+ if(inca)actor.farmApproach=null;else farmRouteAttempt=null;
+ if(!(pick?harvestGarden(crop,k,inca):autoGardenCanSow(crop)&&gardenPlant(crop,k)))return false;
+ gatheringPose(inca,1200);
+ state.farmDutyTurn=inca?'haigen':'inca';farmDutyWaiting=null;
+ if(inca){actor.foodPause=1400;actor.moving=false;incaRemember(state.incaMind,label,'farming');}
+ else{playerMotion.moving=false;state.autoSteps++;autoPause=1200;}
+ save();return true;
+}
 function farmSceneryClear(o){return Math.abs(o.x-1550)<370&&Math.abs(o.y-1900)<300;}
 function gardenPlant(crop,k){
  if(!state.gardenTier||!gardenCrops.includes(crop)||!(state.gardenSeeds[crop]>0))return false;
@@ -4438,9 +4503,8 @@ function autoFreedomTick(dt){
  }
  if(job.kind==='garden'){
   if(!state.gardenTier||!gardenRipe())return finish();
-  autoPlan('harvest my vegetable beds','freedom-garden');
-  if(dist(state,gardenPlot)>110){autoTravel(gardenPlot,dt,110,.12);return true}
-  if(harvestGarden())return finish('The vegetables I planted are ready. I can cook with these.');
+  const vegetables=state.vegetables;
+  if(farmWork(state,dt,false,true))return state.vegetables>vegetables?finish('The vegetables I planted are ready. I can cook with these.'):true;
   return finish();
  }
  if(job.kind==='net'){
@@ -4682,7 +4746,7 @@ function hungerDrive(dt){
   }
   state[meal[0]]-=meal[1];state.food++;startHaigenAction('cook',1100);autoPause=1200;state.autoSteps++;livingMemory('I returned to camp and cooked '+meal[2]+'.');notify('🍲 Haigen cooked '+meal[2]+'.');return true;
  }
- if(state.gardenTier&&gardenRipe()){autoPlan('harvest food from my garden','survival-harvest');if(dist(state,gardenPlot)>115){autoTravel(gardenPlot,dt,115);return true}if(harvestGarden()){livingMemory('I harvested vegetables because I needed food.');autoPause=800;return true}}
+ if(state.gardenTier&&gardenRipe()){const vegetables=state.vegetables;if(farmWork(state,dt,false,true)){if(state.vegetables>vegetables)livingMemory('I harvested vegetables because I needed food.');return true;}}
  if(wanderer.ready&&atelier.purse>=3&&dist(state,wanderer)<450){autoPlan('buy a meal from the travelling trader','survival-buy');if(dist(state,wanderer)>=85){autoTravel(wanderer,dt,75);return true}if(wandererTrade('food',1,3,true)){autoPause=800;return true}}
  if(hungerTarget&&(state.removed.includes(hungerTarget.id)||(hungerTarget.type==='bush'&&!berryReady(hungerTarget)))){hungerTarget=null;hungerRouteAge=0}
  if(hungerTarget){hungerRouteAge+=dt;if(hungerRouteAge>25000){autoIgnore.set(hungerTarget.id,Date.now()+30000);hungerTarget=null;hungerRouteAge=0;autoResetNav()}}
@@ -4741,8 +4805,7 @@ function livingPreparation(dt){
   if(homeDistance<1500){autoTravel({x:cottage.x,y:cottage.y+85,id:'living-home'},dt,100);return true}
  }
  if(state.hunger>65&&state.gardenTier){
- const sow=gardenSowChoice();
- if(gardenRipe()||sow){autoPlan(gardenRipe()?'harvest food for later':'plant seeds for future meals','survival-farm');if(dist(state,gardenPlot)>115){autoTravel(gardenPlot,dt,115);return true}const ripe=gardenRipe();if(ripe?harvestGarden():gardenPlant(sow)){livingMemory(ripe?'I harvested vegetables for future meals.':'I planted '+sow+' for future meals.');autoPause=800;return true}}
+ if(farmWork(state,dt))return true;
  const seed=gardenCrops.find(c=>!state.gardenSeeds[c]&&gardenEmptySlot(c)!==undefined);
  if(seed&&wanderer.ready&&atelier.purse>=5&&dist(state,wanderer)<900){autoPlan('buy seeds to grow future food','survival-seeds');if(dist(state,wanderer)>=85){autoTravel(wanderer,dt,75);return true}if(wandererBuySeed(seed)){autoPause=800;return true}}
  }
@@ -6964,7 +7027,6 @@ function drawVikingFarm(){
  if(state.gardenTier&&vikingCropAtlas.complete&&vikingCropAtlas.naturalWidth)gardenCrops.forEach((crop,row)=>{
  for(let k=0;k<gardenCapacity();k++){
  const growth=gardenCropProgress(crop,k),stage=gardenCropVisualStage(crop,k);
- const picked=Date.now()-(gardenSlot(crop,k)?.picked||0);
  if(stage==='empty'||stage==='picked')continue;
  const col=stage==='ripe'?2:Math.min(2,Math.floor(growth*3));
  const edges=[150,410,675,965,1250,1536],ys=[0,170,335,490,650,805,1024];
@@ -6973,6 +7035,7 @@ function drawVikingFarm(){
  const {x,y}=farmCropPoint(crop,k);
  const dw=Math.min(40,w*.065),dh=dw*sh/sw;
  const frame=cleanFarmFrame(row,col,sx*scaleX,sy*scaleY,sw*scaleX,sh*scaleY);ctx.drawImage(frame,x-dw/2,y-dh,dw,dh);
+ if(stage==='ripe'){const cx=Math.round(x),cy=Math.round(y-dh-6);ctx.fillStyle='#332b1f';ctx.fillRect(cx-3,cy-2,6,4);ctx.fillStyle='#dbbd73';ctx.fillRect(cx-2,cy-1,4,2);ctx.fillRect(cx-1,cy+1,2,1);}
  }
  });
  ctx.restore();
