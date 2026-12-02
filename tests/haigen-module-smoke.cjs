@@ -380,3 +380,23 @@ console.log('Tree matte checks passed: clear backdrop and branch gaps, bark and 
  for(const {x,y} of f.anchors.flat())assert.ok(p.data[i(x,y)+3]>=215&&!(x>46&&x<62&&y<55));
 }
 console.log('Bush atlas checks passed: corrected gutters, thin branches kept, berries anchored to foliage.');
+
+{
+ const sc=vm.createContext({});
+ const characterSource=fs.readFileSync('character-sprites.js','utf8');
+ vm.runInContext(characterSource.slice(characterSource.indexOf('function cleanIncaIdleMatte'),characterSource.indexOf('function loadInca')),sc);
+ const w=36,h=30,p={data:new Uint8ClampedArray(w*h*4)},pixel=(x,y)=>(y*w+x)*4;
+ const put=(x,y,c)=>p.data.set(c,pixel(x,y)),get=(x,y)=>[...p.data.slice(pixel(x,y),pixel(x,y)+4)];
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++)put(x,y,[255,255,255,255]);
+ for(let y=4;y<27;y++)for(let x=7;x<29;x++)put(x,y,[44,35,31,255]);
+ for(let y=7;y<13;y++)for(let x=9;x<13;x++)put(x,y,[253,253,253,255]);
+ put(6,15,[165,160,157,255]);put(28,16,[174,44,51,255]);put(21,8,[245,230,196,255]);put(35,25,[100,100,100,255]);
+ sc.cleanIncaIdleMatte(p,w,h);
+ assert.equal(get(0,0)[3],0,'background removed');
+ assert.equal(get(11,10)[3],0,'white hole between curls also removed');
+ assert.ok(get(6,15)[0]<90&&get(6,15)[3]>80&&get(6,15)[3]<180,'pale edge is decontaminated without cutting hair');
+ assert.deepEqual(get(28,16),[174,44,51,255]);assert.deepEqual(get(21,8),[245,230,196,255]);
+ assert.equal(get(35,25)[3],0,'detached frame-edge speck removed');
+ assert.match(characterSource,/if\(!walking\)cleanIncaIdleMatte/,'already transparent walk art is left alone');
+}
+console.log('Inca matte checks passed: hair gaps transparent, red streaks and costume highlights intact.');
