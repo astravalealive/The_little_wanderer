@@ -14679,9 +14679,32 @@ function drawCampRodent(p){
 function blueClear(x,y){
  return [[0,0],[-15,0],[15,0],[0,-10],[0,10],[0,-35]].every(([dx,dy])=>autoStand(x+dx,y+dy));
 }
+function blueDropCatch(b,x,y){
+ const p=b.catchItem;if(!p)return;
+ state.meatDrops.push({id:'blue:'+Date.now()+':'+Math.random(),x,y,amount:1,droppedAt:Date.now(),kind:'meat',meatType:['bird','chicken'].includes(p.kind)?'bird':'red',bluePrey:p.kind});
+ b.catchItem=null;save();
+}
 function tickBlue(dt){
  const b=bluePet;if(!b.ready){b.x=cottage.x+65;b.y=cottage.y+85;b.ready=true;}
  b.hunger=Math.min(100,b.hunger+dt*.0015);b.wait=Math.max(0,b.wait-dt);b.walk=false;
+ if(b.action==='pounce'||b.action==='eat'){
+ if(time<b.actionUntil)return;
+ if(b.action==='pounce'){
+ if(b.hunger>35){b.action='eat';b.actionUntil=time+3500;return;}
+ if((b.catchItem.kind==='mouse'||b.catchItem.kind==='rat')&&Math.random()<.35){
+ const spots=[[65,105],[-65,105],[0,145]].map(([x,y])=>({x:cottage.x+x,y:cottage.y+y})).filter(p=>blueClear(p.x,p.y));
+ if(spots.length){b.action='carry';b.giftGoal=spots[0];b.goal=b.giftGoal;b.carryUntil=time+18000;}
+ else {blueDropCatch(b,b.catchItem.x,b.catchItem.y);b.action=null;}
+ }else{blueDropCatch(b,b.catchItem.x,b.catchItem.y);b.action=null;}
+ }else{b.hunger=Math.max(0,b.hunger-50);b.catchItem=null;b.action=null;b.wait=800;return;}
+ }
+ if(b.action==='carry'){
+ const g=b.giftGoal,d=dist(b,g);
+ if(d<12||time>b.carryUntil){blueDropCatch(b,b.x,b.y);b.action=null;b.goal=null;b.wait=1000;return;}
+ const a=Math.atan2(g.y-b.y,g.x-b.x),step=Math.min(d,dt*.085);
+ for(const t of [0,.65,-.65,1.2,-1.2]){const x=b.x+Math.cos(a+t)*step,y=b.y+Math.sin(a+t)*step;if(blueClear(x,y)){b.dir=Math.abs(x-b.x)>Math.abs(y-b.y)?(x>b.x?0:1):(y>b.y?2:3);b.x=x;b.y=y;b.walk=true;b.phase+=dt;break;}}
+ return;
+ }
  const rain=(state.weather?.rain||0)>.2;
  const warmFire=state.structures.filter(f=>f.kind==='campfire'&&f.lit).sort((a,c)=>dist(a,b)-dist(c,b))[0];
  const pest=!rain&&!(b.recoverUntil>time)?campRodents.filter(p=>!(p.hiddenUntil>time)&&dist(p,b)<380&&!(b.avoid&&b.avoid.until>time&&dist(p,b.avoid)<90)).sort((a,c)=>dist(a,b)-dist(c,b))[0]:null;
@@ -14720,7 +14743,7 @@ function tickBlue(dt){
  if(k!=='butterfly'&&(b.hunger>35||k==='rat'||k==='mouse')&&Math.random()<(k==='chicken'?.18:(k==='rat'||k==='mouse')?.65:.36)){
  if(k==='chicken'){const i=chickens.indexOf(p);if(i>=0){chickens.splice(i,1);state.henCount=Math.max(0,state.henCount-1);save();}}
  else p.hiddenUntil=time+((k==='rat'||k==='mouse')?180000:120000);
- b.hunger=Math.max(0,b.hunger-50);b.wait=3500;b.prey=null;b.goal=null;return;
+ b.catchItem={kind:k,x:p.x,y:p.y};b.action='pounce';b.actionUntil=time+450;b.prey=null;b.goal=null;b.wait=0;return;
  }
  }
  if(k==='bird'){p.heading=angle;p.vx=Math.cos(angle)*.19;p.vy=Math.sin(angle)*.19;p.air=Math.max(p.air,.18);p.flightUntil=time+2400;}
@@ -14753,7 +14776,7 @@ function drawBlue(){
  const b=bluePet;if(!b.ready||b.sheltered)return;const running=b.walk&&!!b.prey&&blueRun.complete&&blueRun.naturalWidth>0;const img=running?blueRun:b.walk?blueWalk:blueSit;if(!img.complete||!img.naturalWidth)return;
  const col=b.walk?Math.floor(b.phase/(running?100:135))%4:[1,3,0,2][b.dir],row=running?[1,3,2,0][b.dir]:b.walk?b.dir:(b.comfort==='warmth'&&!b.walk?1:time%7000>6600?1:0);
  const f=blueFrame(img,col,row,4,b.walk?4:2),h=66,w=Math.min(78,h*f.w/f.h);
- ctx.save();ctx.imageSmoothingEnabled=false;ctx.fillStyle='rgba(20,25,20,.20)';ctx.beginPath();ctx.ellipse(b.x,b.y,Math.min(24,w*.36),4,0,0,Math.PI*2);ctx.fill();ctx.drawImage(f.c,f.l,f.t,f.w,f.h,b.x-w/2,b.y-h,w,h);ctx.restore();
+ ctx.save();ctx.imageSmoothingEnabled=false;ctx.fillStyle='rgba(20,25,20,.20)';ctx.beginPath();ctx.ellipse(b.x,b.y,Math.min(24,w*.36),4,0,0,Math.PI*2);ctx.fill();const crouch=b.action==='eat'||b.action==='pounce';const dh=crouch?h*.72:h;ctx.drawImage(f.c,f.l,f.t,f.w,f.h,b.x-w/2,b.y-dh,w,dh);if(b.catchItem){const p=b.catchItem,carrying=b.action==='carry',x=carrying?b.x+(b.dir===0?18:b.dir===1?-18:0):p.x,y=carrying?b.y-15:p.y;ellipse(x,y,8,4,'#71635d');ellipse(x+6,y-1,3,3,'#88766e');ctx.strokeStyle='#9b8178';ctx.beginPath();ctx.moveTo(x-6,y);ctx.quadraticCurveTo(x-12,y+5,x-15,y+1);ctx.stroke();}ctx.restore();
 }
 
 function frame(now){
