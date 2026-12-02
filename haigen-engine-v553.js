@@ -9341,7 +9341,9 @@ const birdFlockPlans=new Map();
 function birdLandingSuitable(x,y){
  return x>WORLD_MIN+120&&x<WORLD-120&&y>WORLD_MIN+120&&y<WORLD-120
   &&!inPond(x,y,70)&&!onLakeIsland(x,y)
-  &&Math.hypot(x-cottage.x,y-cottage.y)>120;
+  &&Math.hypot(x-cottage.x,y-cottage.y)>120
+  &&!(Math.abs(x-cottage.x)<230&&y>cottage.y-340&&y<cottage.y+55)
+  &&[[0,0],[-18,0],[18,0],[0,-35],[0,12]].every(([dx,dy])=>autoStand(x+dx,y+dy));
 }
 function chooseBirdLanding(flock,originX,originY){
  for(let k=0;k<28;k++){
