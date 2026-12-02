@@ -6566,13 +6566,60 @@ function mushroomPatch(o){
  }
 }
 
-const woodlandBushImage=new Image();
+const woodlandBushImage=new Image(),woodlandBushFrames=[];
+function bushAtlasCell(index,width,height){
+ const row=Math.floor(index/4),col=index%4;
+ const xs=[[0,416,787,1166,1536],[0,377,766,1160,1536],[0,377,775,1155,1536]][row];
+ const ys=[0,337,673,1024],sx=width/1536,sy=height/1024;
+ const x=Math.round(xs[col]*sx),y=Math.round(ys[row]*sy);
+ return {x,y,w:Math.round(xs[col+1]*sx)-x,h:Math.round(ys[row+1]*sy)-y};
+}
+function prepareBushPixels(p,w,h){
+ const d=p.data,alphaAt=(x,y)=>d[(y*w+x)*4+3];
+ let l=w,t=h,r=-1,b=-1;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const i=(y*w+x)*4;
+  // Remove faint disconnected export haze, without eroding the branches.
+  if(d[i+3]<=8)d[i+3]=0;
+  if(d[i+3]>28){l=Math.min(l,x);t=Math.min(t,y);r=Math.max(r,x);b=Math.max(b,y);}
+ }
+ if(r<l)return null;
+ const anchors=[[],[],[],[]],height=b-t+1,width=r-l+1,step=Math.max(5,Math.round(width/35)),radius=Math.max(3,Math.round(width*.033));
+ for(let y=Math.ceil(t+height*.20);y<t+height*.57;y+=step)for(let x=Math.ceil(l+width*.15);x<l+width*.85;x+=step){
+  const i=(y*w+x)*4;
+  if(d[i+3]<215||Math.min(d[i],d[i+1],d[i+2])>120||d[i+1]<d[i+2]+10)continue;
+  if([[radius,0],[-radius,0],[0,radius],[0,-radius],[radius,radius],[radius,-radius],[-radius,radius],[-radius,-radius]].some(([dx,dy])=>alphaAt(x+dx,y+dy)<180))continue;
+  anchors[Math.min(3,Math.floor((x-l)*4/width))].push({x,y});
+ }
+ return {l,t,r,b,anchors};
+}
+woodlandBushImage.onload=()=>{
+ try{
+  for(let index=0;index<12;index++){
+   const f=bushAtlasCell(index,woodlandBushImage.naturalWidth,woodlandBushImage.naturalHeight);
+   const c=document.createElement('canvas');c.width=f.w;c.height=f.h;
+   const g=c.getContext('2d',{willReadFrequently:true});
+   g.drawImage(woodlandBushImage,f.x,f.y,f.w,f.h,0,0,f.w,f.h);
+   const p=g.getImageData(0,0,f.w,f.h),box=prepareBushPixels(p,f.w,f.h);
+   if(!box)continue;
+   g.putImageData(p,0,0);woodlandBushFrames[index]={c,...box};
+  }
+ }catch(e){console.warn('Woodland bush transparency:',e);}
+};
 woodlandBushImage.src='./woodland_bushes.png?v=475';
-function bush(o){if(woodlandBushImage.complete&&woodlandBushImage.naturalWidth){
+function bush(o){
  const variants=[0,1,4,5,6,7,9,11],seed=seeded(o.x*17.13+o.y*31.71),idx=variants[Math.floor(seed*variants.length)%variants.length];
- const sw=woodlandBushImage.naturalWidth/4,sh=woodlandBushImage.naturalHeight/3,w=60+seed*22,h=w*sh/sw;
- ctx.drawImage(woodlandBushImage,(idx%4)*sw,Math.floor(idx/4)*sh,sw,sh,o.x-w/2,o.y-h+8,w,h);
- if(berryReady(o)){for(let i=0;i<4;i++){const x=o.x+(seeded(o.x+i*31)-.5)*w*.55,y=o.y-h*.38-seeded(o.y+i*19)*h*.25;ellipse(x,y,3,3,'#a62d36');ellipse(x-1,y-1,1,1,'#e98572')}}
+ const f=woodlandBushFrames[idx];
+ if(f){
+ const scale=(60+seed*22)*4/woodlandBushImage.naturalWidth;
+ const left=o.x-(f.l+f.r)*.5*scale,top=o.y+4-f.b*scale;
+ ctx.drawImage(f.c,left,top,f.c.width*scale,f.c.height*scale);
+ if(berryReady(o))f.anchors.forEach((points,i)=>{
+  if(!points.length)return;
+  const at=points[Math.min(points.length-1,Math.floor(seeded(o.x+o.y*7+i*31)*points.length))];
+  const x=left+at.x*scale,y=top+at.y*scale;
+  ellipse(x,y,2.4,2.3,'#a62d36');ellipse(x-.65,y-.65,.8,.8,'#e98572');
+ });
  return;
  }const n=nightStrength(),v=Math.abs(Math.floor(o.x*.07+o.y*.03))%3;const tint=(day,dark)=>{if(n<=0)return day;if(n>=1)return dark;const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));const a=rgb(day),b=rgb(dark);return '#'+a.map((v,i)=>Math.round(v+(b[i]-v)*n).toString(16).padStart(2,'0')).join('')};ellipse(o.x,o.y+5,28,12,tint('#1e5b38','#234e37'));ellipse(o.x-14,o.y-12,20,20,tint('#5a994d',['#426b4d','#3a6856','#557350'][v]));ellipse(o.x+13,o.y-13,22,21,tint('#79b25c',['#679474','#579b70','#79976a'][v]));if(berryReady(o)){for(let i=0;i<5;i++)ellipse(o.x-19+i*9,o.y-16+(i%2)*8,4,4,tint('#db5570','#d98bad'))}else{for(let i=0;i<3;i++)ellipse(o.x-13+i*12,o.y-18+(i%2)*6,2.2,2.2,tint('#96b65c','#6f8770'))}}function flower(o){const f=flowerKind(o);ellipse(o.x,o.y,17,8,'#40794c');ctx.strokeStyle='#4c8750';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(o.x,o.y);ctx.lineTo(o.x,o.y-22);ctx.stroke();for(let j=0;j<6;j++){let a=j*Math.PI/3;ellipse(o.x+Math.cos(a)*9,o.y-22+Math.sin(a)*9,6,6,f.color)}ellipse(o.x,o.y-22,5,5,'#f7e6a4')}function clearingGround(x,y){ctx.save();for(let i=0;i<13;i++){const a=i*2.399,r=Math.sqrt((i+.5)/13),px=x+Math.cos(a)*r*93,py=y+14+Math.sin(a)*r*39;ellipse(px,py,18+(i%4)*7,7+(i%3)*4,i%3===0?'#788b62':i%3===1?'#879a6c':'#9a9b73')}ctx.restore()}function startingClearing(x,y){ctx.strokeStyle='#8b633e';ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(x-37,y-9);ctx.lineTo(x-37,y-92);ctx.moveTo(x-37,y-92);ctx.lineTo(x+12,y-101);ctx.stroke();ctx.fillStyle='#ead39a';ctx.fillRect(x-36,y-89,57,27);ctx.font='bold 11px system-ui';ctx.fillStyle='#4c4531';ctx.textAlign='center';ctx.fillText('FIRST CAMP',x-7,y-72);for(let i=0;i<3;i++){ctx.fillStyle='#805a38';ctx.fillRect(x+27+i*11,y+7-i*3,31,8)}ctx.font='13px system-ui';ctx.fillStyle='#f7e8b1';ctx.fillText('Build your shelter',x,y-112)}function house(x,y){ellipse(x,y+24,105,43,'#173f32aa');ctx.fillStyle='#a27b4c';ctx.fillRect(x-69,y-85,138,109);poly([[x-91,y-78],[x,y-167],[x+91,y-78]],'#745346','#473e35');poly([[x-76,y-83],[x,y-149],[x+76,y-83]],'#b77b4e');ctx.fillStyle='#543c32';ctx.fillRect(x-17,y-34,34,58);ctx.fillStyle='#f6d18a';ctx.fillRect(x+32,y-50,25,27);ctx.fillStyle='#775139';ctx.fillRect(x+42,y-50,4,27);ctx.fillStyle='#a8b97b';ctx.fillRect(x-65,y-10,30,23);ctx.fillStyle='#dbbd7c';ctx.font='bold 17px system-ui';ctx.textAlign='center';ctx.fillText('HOME',x,y-177)}// V300: approved runestone asset, white matte removed once at load.
 const approvedRunestone=new Image();let approvedRunestoneCanvas=null;

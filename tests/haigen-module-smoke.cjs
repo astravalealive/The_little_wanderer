@@ -360,3 +360,23 @@ console.log('Deer detour passed: clear woodland route around camp and solid obst
  assert.ok(get(31,3)[3]>=180,'warm twig is retained');
 }
 console.log('Tree matte checks passed: clear backdrop and branch gaps, bark and thin twigs retained.');
+
+{
+ const bc=vm.createContext({});
+ vm.runInContext(sourceRange('function bushAtlasCell','woodlandBushImage.onload='),bc);
+ const first=bc.bushAtlasCell(0,1536,1024),next=bc.bushAtlasCell(1,1536,1024);
+ assert.ok(first.w>=401,'first frame must contain its full right branch');
+ assert.equal(first.x+first.w,next.x,'adjacent frames use a shared gutter');
+ assert.equal(bc.bushAtlasCell(8,1536,1024).y,673,'bottom row starts before thin tips');
+ const w=110,h=90,p={data:new Uint8ClampedArray(w*h*4)};
+ const i=(x,y)=>(y*w+x)*4,put=(x,y,c)=>p.data.set(c,i(x,y));
+ for(let y=14;y<78;y++)for(let x=11;x<95;x++)if(!(x>46&&x<62&&y<55))put(x,y,[92,105,61,220]);
+ put(10,11,[84,98,55,54]);put(2,2,[200,200,200,7]);put(45,58,[225,205,190,255]);
+ const f=bc.prepareBushPixels(p,w,h);
+ assert.equal(p.data[i(2,2)+3],0,'export haze disappears');
+ assert.equal(p.data[i(10,11)+3],54,'thin translucent branch survives');
+ assert.equal(p.data[i(45,58)+3],255,'genuine highlight stays opaque');
+ assert.equal(f.b,77);assert.ok(f.anchors.every(points=>points.length>0));
+ for(const {x,y} of f.anchors.flat())assert.ok(p.data[i(x,y)+3]>=215&&!(x>46&&x<62&&y<55));
+}
+console.log('Bush atlas checks passed: corrected gutters, thin branches kept, berries anchored to foliage.');
