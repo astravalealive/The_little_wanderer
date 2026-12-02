@@ -3965,18 +3965,18 @@ function localTorchClarity(x,y){
 }
 function tidyHaigenLamps(){
  if(!state.bannerClearV583){state.structures=state.structures.filter(f=>f.kind!=='trailLantern'||Math.hypot(f.x-2288,f.y-1216)>=65);state.bannerClearV583=true;save();}
- if(state.lampSpacingV582)return;
+ if(state.lampSpacingV589)return;
  const lamps=state.structures.filter(f=>f.kind==='trailLantern'),kept=lamps.filter(f=>!String(f.id).startsWith('haigen-')&&!f.haigenProject),removed=new Set();
  for(const f of lamps){if(kept.includes(f))continue;if(kept.some(q=>dist(q,f)<320)||kept.filter(q=>dist(q,f)<650).length>=4){removed.add(f);continue;}kept.push(f);}
- state.structures=state.structures.filter(f=>!removed.has(f));state.lampSpacingV582=true;save();
+ state.structures=state.structures.filter(f=>!removed.has(f));state.lampSpacingV589=true;save();
 }
 function nextHaigenTrailProject(){
  tidyHaigenLamps();
- if(Date.now()-(state.lastAutoLampAt||0)<600000)return null;
+ if(Date.now()-(state.lastAutoLampAt||0)<1800000)return null;
  const lamps=state.structures.filter(f=>f.kind==='trailLantern');
  const spots=state.darkRouteNeeds||[];
  for(const p of spots.slice().sort((a,b)=>b.visits-a.visits)){
- if(p.visits<5||localTorchClarity(p.x,p.y)>.12||campDanger(p.x,p.y))continue;
+ if(p.visits<12||localTorchClarity(p.x,p.y)>.12||campDanger(p.x,p.y))continue;
  for(let i=0;i<18;i++){const a=i*2.399,rad=45+i*5,x=Math.round(p.x+Math.cos(a)*rad),y=Math.round(p.y+Math.sin(a)*rad);if(placementAllowed(x,y)&&localTorchClarity(x,y)<.15&&lamps.every(f=>Math.hypot(x-f.x,y-f.y)>=320)&&lamps.filter(f=>Math.hypot(x-f.x,y-f.y)<650).length<4)return {x,y,kind:'trailLantern',name:'Torch post '+Math.round(x/100)+','+Math.round(y/100)};}
  }return null;
 }
@@ -11774,7 +11774,7 @@ function closest(){// Campfires take priority over ambient wildlife.
 const nearbyFire=state.structures.filter(f=>f.kind==='campfire'&&near(f,100)).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(nearbyFire)return {o:nearbyFire,d:dist(nearbyFire,state),type:'fire'};
 // Nearby mushrooms take priority over ambient wildlife when gathering.
 const mushroom=objects.concat(worldEditorData.placed).filter(o=>!worldEditorHidden.has(o.id)&&o.type==='mushroom'&&canPlaceScenery(o)&&!campsiteProtected(o)&&!state.removed.includes(o.id)&&dist(o,state)<75).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(mushroom)return {o:mushroom,d:dist(mushroom,state),type:'resource'};
-const frog=frogs.find(f=>dist(f,state)<55);if(frog)return {o:frog,d:dist(frog,state),type:'frog'};const critter=woodlandCritters.filter(o=>dist(o,state)<70).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(critter)return {o:critter,d:dist(critter,state),type:'critter'};if(state.coopTier&&dist(state,chickenNest)<58&&state.nestEggs>0)return {o:chickenNest,d:dist(state,chickenNest),type:'eggs'};let candidates=state.fallen.filter(o=>near(o,100)).map(o=>({o,d:dist(o,state)-20,type:'fallen'}));candidates.push(...objects.filter(o=>!campsiteProtected(o)&&flowerHasHabitat(o)&&!state.removed.includes(o.id)&&near(o,90)).map(o=>({o,d:dist(o,state),type:'resource'})));for(let c of companions)if(near(c,110))candidates.push({o:c,d:dist(c,state),type:'friend'});for(let f of state.structures)if(f.kind==='campfire'&&near(f,100))candidates.push({o:f,d:dist(f,state),type:'fire'});if(near(cottage,125))candidates.push({o:cottage,d:dist(cottage,state),type:'home'});if(near(firstFire,90)&&!state.structures.some(q=>q.kind==='campfire'&&dist(q,firstFire)<80))candidates.push({o:firstFire,d:dist(firstFire,state),type:'fireSite'});if(near(ruins,100))candidates.push({o:ruins,d:dist(ruins,state),type:'ruins'});return candidates.sort((a,b)=>a.d-b.d)[0]}
+const frog=frogs.find(f=>dist(f,state)<55);if(frog)return {o:frog,d:dist(frog,state),type:'frog'};const critter=woodlandCritters.filter(o=>o.kind==='squirrel'&&dist(o,state)<70).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(critter)return {o:critter,d:dist(critter,state),type:'critter'};if(state.coopTier&&dist(state,chickenNest)<58&&state.nestEggs>0)return {o:chickenNest,d:dist(state,chickenNest),type:'eggs'};let candidates=state.fallen.filter(o=>near(o,100)).map(o=>({o,d:dist(o,state)-20,type:'fallen'}));candidates.push(...objects.filter(o=>!campsiteProtected(o)&&flowerHasHabitat(o)&&!state.removed.includes(o.id)&&near(o,90)).map(o=>({o,d:dist(o,state),type:'resource'})));for(let c of companions)if(near(c,110))candidates.push({o:c,d:dist(c,state),type:'friend'});for(let f of state.structures)if(f.kind==='campfire'&&near(f,100))candidates.push({o:f,d:dist(f,state),type:'fire'});if(near(cottage,125))candidates.push({o:cottage,d:dist(cottage,state),type:'home'});if(near(firstFire,90)&&!state.structures.some(q=>q.kind==='campfire'&&dist(q,firstFire)<80))candidates.push({o:firstFire,d:dist(firstFire,state),type:'fireSite'});if(near(ruins,100))candidates.push({o:ruins,d:dist(ruins,state),type:'ruins'});return candidates.sort((a,b)=>a.d-b.d)[0]}
 const abandonedTrollStumpImage=new Image();abandonedTrollStumpImage.src='./assets/Stump.png';
 const trollStumpHome={x:3712,y:493,width:540,height:360};
 
