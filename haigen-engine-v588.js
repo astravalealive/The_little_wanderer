@@ -1203,7 +1203,7 @@ function sacredGroveBlocked(x,y){return sacredGroveReady()&&sacredGroveLayout.so
  // V297: runestone at the northern woodland trail terminus, beneath Stoneback Highlands
 const runeGuardianId=9001;for(let i=objects.length-1;i>=0;i--){const o=objects[i];if(o.type==='tree'&&Math.hypot(o.x-1540,o.y-480)<155)objects.splice(i,1)}// V299: guardian tree permanently removed; keep the rune clearing open.
 // V100: opt-in coop. Hens do not exist until the physical plot is built.
-const coopPlot={kind:'coop',x:1010,y:1290,name:'Chicken Coop'},
+const coopPlot={kind:'coop',x:1010,y:1272,name:'Chicken Coop'},
  woodPlot={kind:'woodstore',x:2398,y:1711,name:'Wood Storage'},
  jettyPlot={kind:'jetty',x:1050,y:1490,name:'Fishing Jetty'},
  gardenPlot={kind:'garden',x:1550,y:1900,name:'Kitchen Garden'};
@@ -6627,6 +6627,16 @@ function homesteadTier(p){
  return state.jettyBuilt?1:0;
 }
 // Approved transparent woodland coop with detailed timberwork and enclosed run.
+function coopSize(tier){
+ const w=[0,180,215,250][tier]||180;
+ return {w,h:w*(woodlandCoopArt.naturalWidth?woodlandCoopArt.naturalHeight/woodlandCoopArt.naturalWidth:171/220)};
+}
+function coopEntrance(){return {x:coopPlot.x-coopSize(state.coopTier).w*.075,y:coopPlot.y+18};}
+function coopTapped(x,y){
+ if(!state.coopTier)return Math.hypot(x-coopPlot.x,y-coopPlot.y)<95;
+ const {w,h}=coopSize(state.coopTier);
+ return Math.abs(x-coopPlot.x)<w*.5&&y>coopPlot.y+15-h&&y<coopPlot.y+33;
+}
 const woodlandCoopArt=new Image();woodlandCoopArt.decoding='async';
 woodlandCoopArt.src='assets/coop-woodland.png?v=373';
 // Shared timber, stone and foliage vocabulary for real built homestead plots.
@@ -6645,14 +6655,13 @@ function worldDrawHomestead(p,tier){
  if(p.kind==='coop'){
   if(woodlandCoopArt.complete&&woodlandCoopArt.naturalWidth>0){
    // Scale up gradually as the keeper upgrades from a small coop to a full run.
-   const w=[0,180,215,250][tier]||180;
-   const h=w*woodlandCoopArt.naturalHeight/woodlandCoopArt.naturalWidth;
+   const {w,h}=coopSize(tier);
    ctx.save();ctx.imageSmoothingEnabled=false;
    ctx.drawImage(woodlandCoopArt,Math.round(-w/2),Math.round(15-h),w,h);
    ctx.restore();ctx.restore();return true;
   }
   const w=85+tier*12,h=73+tier*12;
-  ellipse(0,12,w*.68,18,'#263e3266');
+  f(-w*.40,13,w*.80,3,'#33281e66');
   f(-w/2-4,-h+5,w+8,h+14,'#2c3631');
   f(-w/2,-h+8,w,h+6,'#8c6b4a');
   for(let i=0;i<8;i++){const xx=-w/2+6+i*w/8;f(xx,-h+8,4,h+4,i%2?'#b48a56':'#684c35')}
@@ -7309,7 +7318,7 @@ function interactHomestead(){
   const n=state.nestEggs;state.eggs+=n;state.nestEggs=0;notify('🥚 Collected '+n+' eggs!');save();return true;
  }
  if(state.gardenTier&&Math.abs(state.x-gardenPlot.x)<225&&Math.abs(state.y-gardenPlot.y)<155){gardenHarvestMenu();return true}
- const p=homesteadPlots.filter(p=>Math.hypot(state.x-p.x,state.y-p.y)<(p.kind==='garden'?235:108)).sort((a,b)=>Math.hypot(state.x-a.x,state.y-a.y)-Math.hypot(state.x-b.x,state.y-b.y))[0];
+ const p=homesteadPlots.filter(p=>dist(state,p.kind==='coop'&&state.coopTier?coopEntrance():p)<(p.kind==='garden'?235:108)).sort((a,b)=>dist(state,a)-dist(state,b))[0];
  if(p){homesteadMenu(p.kind);return true}return false;
 }
 
@@ -9261,6 +9270,7 @@ function updateSquirrel(c,dt){
  }else{c.squirrelMode='watch';c.squirrelNextAt=time+650+seeded(c.phase+Math.floor(time/700)+61)*950}
 }
 
+function fireflyVisibleAtDusk(woodland,nightOnly,night){return (!woodland||night>=.10)&&(!nightOnly||night>=.38);}
 function drawWoodlandCritter(c){if(c.hiddenUntil>time)return;
  if(c.kind==='squirrel'){
   const mode=c.squirrelMode||'forage',moving=['scamper','flee','climb','descend'].includes(mode);
@@ -9345,9 +9355,9 @@ function drawWoodlandCritter(c){if(c.hiddenUntil>time)return;
   const x=c.x+Math.sin(time*pace+phase)*23+Math.sin(time*.00037+phase*2)*10+Math.sin(time*.00027+phase)*drift
    +(woodland?Math.sin(phase*2.3)*gather*26:0);
   const y=c.y-22+Math.cos(time*(woodland?.0011+seeded(phase+107)*.0008:.0017)+phase)*14;
-  if((woodland&&night<.12)||(c.nightOnly&&night<.55))return;
+  if(!fireflyVisibleAtDusk(woodland,c.nightOnly,night))return;
   if(night<.35&&roadDistance(x,y)<47)return;
-  const pulse=(.55+.45*Math.sin(time*(woodland?.002+seeded(phase+109)*.002:.003)+phase))*(woodland?night:(.48+night*.52));
+  const pulse=(.55+.45*Math.sin(time*(woodland?.002+seeded(phase+109)*.002:.003)+phase))*(woodland?Math.min(1,.12+night*1.13):(.48+night*.52));
   ctx.save();ctx.globalAlpha=Math.min(1,pulse*(1+night*.45));ctx.shadowBlur=13+night*23;
   ctx.shadowColor=c.phase%3<1?'#b9f5a0':'#f9df7c';
   ellipse(x,y,5.8+night*2,5.8+night*2,'#ffe79c55');ellipse(x,y,2.7,2.7,c.phase%3<1?'#e2ffc4':'#fff5bd');ctx.restore();
@@ -11181,8 +11191,8 @@ function blockedByHomestead(x,y){
  if(homeExteriorBlocked(x,y))return true;
  if(farmFenceBlocked(x,y))return true;
  if(state.coopTier){
-  const w=75+state.coopTier*12,h=65+state.coopTier*13;
-  if(Math.abs(x-coopPlot.x)<w/2+11&&y>coopPlot.y-h-11&&y<coopPlot.y+10)return true;
+  const {w,h}=coopSize(state.coopTier);
+  if(Math.abs(x-coopPlot.x)<w*.40&&y>coopPlot.y-h*.44&&y<coopPlot.y+11)return true;
  }
  if(state.woodStorageTier){
   const w=[0,236,300,360][state.woodStorageTier],h=w*2/3;
@@ -13216,6 +13226,24 @@ function useShipFire(f){
 function findEinarPouch(){const p=workshopPlan();if(!p.metEinar||p.pouch||p.departed||Math.hypot(state.x-775,state.y-2300)>45)return false;p.pouch=true;recordDigPatch(state.x,state.y);memory('I found Astrid’s leather pouch, with her ring and a lock of hair.');notify('Found Astrid’s keepsake. Return it to Einar.');save();return true;}
 function talkEinar(){const p=workshopPlan();if(p.pouch&&!p.departed){p.blueprint=true;p.hammer=true;p.departed=true;renderHotbar();memory('Einar entrusted me with his workshop, hammer and plans.');open('<h2>Einar</h2><p>You found her. Thank you, lad. Take my hammer and plans. The workshop is yours. Give it a new life.</p>');save();return;}p.metEinar=true;open('<h2>Einar, the carpenter</h2><p>My workshop has been cold since Astrid passed. I lost her little leather pouch in the soft ground southwest of the workshop. I cannot leave without it. Would you look for it?</p>');save();}
 function repairWorkshop(){const p=workshopPlan();if(p.built||!p.hammer||!p.blueprint||Math.hypot(state.x-p.x,state.y-p.y)>100){notify('Approach the workshop to repair it.');return;}const stage=p.repairStage||0;const costs=[[0,0],[20,10],[10,5]],names=['Debris cleared','Framework and roof repaired','Workshop restored'];const [wood,stone]=costs[stage];if(availableCampWood()<wood||state.stone<stone){notify('Repairs require '+wood+' wood and '+stone+' stone.');return;}spendCampWood(wood);state.stone-=stone;p.repairStage=stage+1;startToolSwing('hammer');soundEffect('chop');if(p.repairStage===3){p.built=true;memory('I restored Einar’s workshop.');}notify(names[stage]);save();}
+function campfireAt(x,y,reach){
+ let match=null;
+ for(const fire of state.structures){
+  if(fire.kind!=='campfire')continue;
+  const distance=Math.hypot(x-fire.x,y-fire.y);
+  if(distance<=reach){match=fire;reach=distance;}
+ }
+ return match;
+}
+function tapCampfire(x,y){
+ if(homeInside||visitorRoom||state.skiffAtSea||state.raftAfloat)return false;
+ const fire=campfireAt(x,y,65);
+ if(!fire)return false;
+ if(dist(state,fire)>112)notify('Move closer to the firepit.');
+ else if(fire.lit)notify('The campfire is burning.');
+ else useCampfire(fire);
+ return true;
+}
 function useCampfire(fire){
  if(!fireLoaded(fire)){
   if(!loadCampfire(fire))notify('You need 3 wood in your inventory or nearby wood shed to load this fire.');
@@ -13231,12 +13259,7 @@ function interact(){if(controlledSibling==='inca'){if(!incaVisit)beginIncaVisit(
  if(hearth&&!homeInside&&!mountainInside&&!trollStumpInside&&dist(state,hearth)<=112){useShipFire(hearth);return}
  if(frostholdInteract())return;if(mountainInside){leaveMountain();return}if(trollStumpInside){if(!chairAction())leaveTrollRoom();return}if(trollDoorCooldown===0&&trollStumpDoorNear()){enterTrollRoom();return}if(collapseRemaining>0)return;
  if(!homeInside&&!visitorRoom&&!worldEditorActive&&!state.skiffAtSea){
-  let nearest=null,reach=112;
-  for(const fire of state.structures){
-   if(fire.kind!=='campfire')continue;
-   const distance=dist(state,fire);
-   if(distance<=reach){nearest=fire;reach=distance;}
-  }
+  const nearest=campfireAt(state.x,state.y,112);
   if(nearest){useCampfire(nearest);return}
   if(foodStore?.ready&&dist(state,foodStore)<=112){openFoodStore();return;}
   if(!campsiteFire()&&dist(state,firstFire)<=112){notify('Open Build to make a campfire in this fire pit.');return}
@@ -14052,6 +14075,7 @@ function tapCampLevelEditor(x,y){
  return false;
 }
 function tappedBuildable(wx,wy){
+ if(tapCampfire(wx,wy))return true;
  const hx=cottage.x+35,hy=cottage.y-10,t=state.campTier;
  const w=t>=5?375:t===4?322:t===3?260:225;
  const h=t>=5?246:t===4?215:t===3?185:158;
@@ -14060,10 +14084,10 @@ function tappedBuildable(wx,wy){
   if(state.autonomy)setAutonomy(false);
   campBuild();return true;
  }
- const p=homesteadPlots.find(p=>Math.hypot(wx-p.x,wy-p.y)<(p.kind==='garden'?125:95));
+ const p=homesteadPlots.find(p=>p.kind==='coop'?coopTapped(wx,wy):Math.hypot(wx-p.x,wy-p.y)<(p.kind==='garden'?125:95));
  if(p){if(state.autonomy)setAutonomy(false);homesteadMenu(p.kind);return true}
- const built=state.structures.find(o=>Math.hypot(wx-o.x,wy-o.y)<65&&['shelter','hut','lodge','manor','castle','campfire'].includes(o.kind));
- if(built){if(built.kind==='campfire'){if(dist(state,built)>112){notify('Move closer to the firepit.');return true}if(!fireLoaded(built)){if(!loadCampfire(built))notify('Need 3 wood in the wood store.')}else if(built.lit!==true)lightCampfire(built);else notify('The campfire is burning.');return true}if(state.autonomy)setAutonomy(false);if(campStages.some(t=>t.kind===built.kind))campBuild();else craft('building');return true}
+ const built=state.structures.find(o=>Math.hypot(wx-o.x,wy-o.y)<65&&['shelter','hut','lodge','manor','castle'].includes(o.kind));
+ if(built){if(state.autonomy)setAutonomy(false);if(campStages.some(t=>t.kind===built.kind))campBuild();else craft('building');return true}
  return false;
 }
 let autonomousHomeVisit=false;
@@ -14160,6 +14184,7 @@ gameCanvas.addEventListener('pointerup',e=>{
   if(!incaVisit&&Math.hypot(wx-incaActor.x,wy-incaActor.y)<100)beginIncaVisit();
   return;
  }
+ if(tapCampfire(wx,wy))return;
  if(tapCampLevelEditor(wx,wy))return;
  if(visitTappedBuilding(wx,wy))return;
  if(Math.abs(wx-artCart.x)<=58&&wy>=artCart.y-128&&wy<=artCart.y+9){artGallery();return}
@@ -14816,6 +14841,7 @@ function blueFrame(img,col,row,cols,rows){
  g.putImageData(d,0,0);const f={c,l,t,w:Math.max(1,r-l+1),h:Math.max(1,b-t+1)};blueFrames.set(key,f);return f;
 }
 
+const foodStoreSize={w:390,h:230};
 var foodStore={x:2276,y:2144,ready:false};
 const campRodents=[];
 function initFoodStore(){
@@ -14853,22 +14879,27 @@ function drawIronsideBanner(){
  const im=ironsideBannerArt;if(!im.complete||!im.naturalWidth)return;
  const cw=im.naturalWidth/4,ch=im.naturalHeight/2,h=190,w=h*cw/ch;
  ctx.save();ctx.imageSmoothingEnabled=false;ctx.translate(ironsideBanner.x-w/2,ironsideBanner.y-h);
- const top=Math.round(ch*.27),bottom=Math.round(ch*.66),scale=h/ch;
- ctx.drawImage(im,0,0,cw,top,0,0,w,top*scale);
- // Flex the hanging fabric while the crossbar, pole and foot stay anchored.
+ // Timber, crossbar and base always use the same frame and transform.
+ ctx.drawImage(im,0,0,cw,ch,0,0,w,h);
+ // Only resample the cloth interior below the skull. Never move the pole or rocks with it.
+ ctx.beginPath();
+ const cloth=[[.29,.31],[.78,.31],[.77,.59],[.68,.66],[.55,.72],[.43,.67],[.33,.59]];
+ cloth.forEach(([x,y],i)=>i?ctx.lineTo(x*w,y*h):ctx.moveTo(x*w,y*h));
+ ctx.closePath();ctx.clip();
+ const top=Math.round(ch*.31),bottom=Math.round(ch*.72),scale=h/ch;
  for(let y=top;y<bottom;y+=8){
   const strip=Math.min(8,bottom-y),t=(y-top)/(bottom-top);
   const sway=Math.sin(t*Math.PI)*Math.sin(time*.0025-t*2)*2.3;
   ctx.drawImage(im,0,y,cw,strip,sway,y*scale,w,strip*scale+.15);
  }
- ctx.drawImage(im,0,bottom,cw,ch-bottom,0,bottom*scale,w,(ch-bottom)*scale);ctx.restore();
+ ctx.restore();
 }
 const foodStorageArt=new Image();foodStorageArt.src='food_storage_atlas.png?v=587';
 function drawFoodStore(){
  if(!foodStorageArt.complete||!foodStorageArt.naturalWidth)return;
  const im=foodStorageArt,sx=im.naturalWidth/1600,sy=im.naturalHeight/600;
  ctx.save();ctx.imageSmoothingEnabled=false;
- ctx.drawImage(im,1284*sx,128*sy,312*sx,184*sy,foodStore.x-195,foodStore.y-230,390,230);
+ ctx.drawImage(im,1284*sx,128*sy,312*sx,184*sy,foodStore.x-foodStoreSize.w/2,foodStore.y-foodStoreSize.h,foodStoreSize.w,foodStoreSize.h);
  ctx.restore();
 }
 function drawCampRodent(p){

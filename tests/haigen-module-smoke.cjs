@@ -137,3 +137,31 @@ assert.ok(Math.hypot(testHaigen.x-20,testHaigen.y-10)<=5);assert.equal(testHaige
 reserve=1;assert.equal(fc.farmTask(true),null);
 assert.ok(source.includes("if(stage==='ripe'){const cx=Math.round(x),cy=Math.round(y-dh-6);"));
 console.log('Garden checks passed: alternating sow/harvest, crouching in the bed, gate approach and seed reserve.');
+
+const sourceRange=(first,last)=>source.slice(source.indexOf(first),source.indexOf(last,source.indexOf(first)));
+const rdraw=[],noop=()=>{};
+const rc=vm.createContext({Image:class{},time:123,state:{coopTier:1},coopPlot:{x:1010,y:1272},ctx:{save:noop,restore:noop,translate:noop,beginPath:noop,moveTo:noop,lineTo:noop,closePath:noop,clip:()=>rdraw.push('clip'),drawImage:(...args)=>rdraw.push(args.slice(1))}});
+vm.runInContext(sourceRange('const foodStoreSize=', 'function openFoodStore(')+sourceRange('const ironsideBannerArt=', 'function drawCampRodent(')+sourceRange('function coopSize(tier)', 'const woodShedArt='),rc);
+for(const saveState of [{},{campTier:4,structures:[{kind:'campfire'}]}]){
+ rc.state=saveState;
+ rdraw.length=0;
+ vm.runInContext('Object.assign(foodStorageArt,{complete:true,naturalWidth:1600,naturalHeight:600}); initFoodStore(); initFoodStore(); drawFoodStore();',rc);
+ assert.equal(rdraw.length,1);assert.deepEqual(rdraw[0].slice(-2),[390,230]);
+ assert.equal(vm.runInContext('campRodents.length',rc),5);
+}
+rdraw.length=0;vm.runInContext('Object.assign(ironsideBannerArt,{complete:true,naturalWidth:1024,naturalHeight:1400});drawIronsideBanner();',rc);
+assert.deepEqual(rdraw[0].slice(0,6),[0,0,256,700,0,0]);assert.equal(rdraw[1],'clip');assert.ok(rdraw.slice(2).some(args=>args[4]!==0));
+rc.state={coopTier:1};const entrance=rc.coopEntrance();assert.equal(rc.coopTapped(entrance.x,entrance.y),true);assert.equal(rc.coopTapped(entrance.x+130,entrance.y),false);
+const fire={kind:'campfire',x:12,y:0},fly={kind:'firefly',x:1,y:0};
+const fireState={x:0,y:0,structures:[fly,fire]},fireReports=[];
+const ic=vm.createContext({state:fireState,homeInside:false,visitorRoom:false,notify:v=>fireReports.push(v),dist:(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),
+ fireLoaded:f=>!!f.loaded,loadCampfire:f=>{f.loaded=true;return true;},lightCampfire:f=>{f.lit=true;}});
+vm.runInContext(sourceRange('function campfireAt(x,y,reach)', 'function interact(){'),ic);
+assert.equal(ic.campfireAt(0,0,112),fire);assert.equal(ic.tapCampfire(1,0),true);assert.equal(fire.loaded,true);
+assert.equal(ic.tapCampfire(1,0),true);assert.equal(fire.lit,true);
+assert.equal(ic.tapCampfire(90,0),false);
+console.log('Camp rendering checks passed: single real-size food store, fixed banner anchor, coop entrance, and firefly overlap.');
+const fx=vm.createContext({});vm.runInContext(sourceRange('function fireflyVisibleAtDusk(', 'function drawWoodlandCritter('),fx);
+assert.equal(fx.fireflyVisibleAtDusk(true,true,0),false);
+assert.equal(fx.fireflyVisibleAtDusk(true,true,.40),true);
+assert.equal(fx.fireflyVisibleAtDusk(true,false,.12),true);
