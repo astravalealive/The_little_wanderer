@@ -14288,7 +14288,8 @@ function siblingExpeditionTick(dt,a,m,n){
  if(siblingExpedition){
   const p=siblingExpedition;
   if(!partyEligible(a,m)||time>p.until||dist(a,state)>550){endSiblingParty(m,false);return false;}
-  if(dist(a,p.incaGoal)>32)incaWalkTo(p.incaGoal,dt,30);else a.moving=false;
+  if(campDanger(p.goal.x,p.goal.y)||campDanger(p.incaGoal.x,p.incaGoal.y)){endSiblingParty(m,false);return false;}
+  if(dist(a,state)>170&&dist(a,p.incaGoal)<dist(state,p.goal)){a.moving=false;}else if(dist(a,p.incaGoal)>32)incaWalkTo(p.incaGoal,dt,30);else a.moving=false;
   if(dist(a,p.incaGoal)<48&&dist(state,p.goal)<48){
    if(!p.arrived){p.arrived=time;if(p.resource&&berryReady(p.resource)&&!state.removed.includes(p.resource.id)){state.harvestedAt[p.resource.id]=Date.now();state.berries+=2;m.inventory.berries+=2;recordFieldLesson('haigen','berries',p.resource,'Shared harvest');recordFieldLesson('inca','berries',p.resource,'Shared harvest');m.thought='We gathered berries together.';think('Some berries for each of us!',4000,true);save();}else{m.thought='This would make a lovely sketch.';think('Look what we found together!',4000,true);}}
    if(time-p.arrived>6500){endSiblingParty(m,true);return false;}
@@ -14314,7 +14315,7 @@ function siblingExpeditionTick(dt,a,m,n){
  }
  if(!goal)return false;
  if(Math.random()>.82){const line=leader==='inca'?'Haigen has other plans today.':'Inca has other plans today.';incaRemember(m,line,'social');mindWrite(line,'social');return false;}
- siblingExpedition={members:['haigen','inca'],leader,goal,incaGoal,label,resource,until:time+65000,arrived:0};
+ siblingExpedition={members:['haigen','inca'],leader,goal,incaGoal,label,resource,until:time+100000,arrived:0};
  a.target=null;a.route=null;incaLeisure=null;haigenLeisure=null;autoDestination=null;autoResetNav();
  m.thought=leader==='inca'?'Haigen, shall we find somewhere new to sketch?':'Yes, let us explore together!';
  think(leader==='inca'?'Good idea, Inca. Let us go!':'Inca, fancy exploring somewhere new?',4000,true);
