@@ -14349,7 +14349,7 @@ function incaThink(dt,a){
  if(state.divineGoals?.inca?.action==='forage'){delete state.divineGoals.inca;m.thought='I have the blessing to seek berries.';a.nextBerrySearch=0;save();}
  if(siblingExpeditionTick(dt,a,m,n))return true;
  if(incaStudyTick(dt,a,m,n))return true;
- if(a.ready&&!a.room&&n.energy>40&&n.hunger>65&&!(a.foodPause>0)&&nightStrength()<=.60&&!campDanger(a.x,a.y)&&time>=(a.fireRetry||0)){
+ if(time>=(a.choreRestUntil||0)&&a.ready&&!a.room&&n.energy>40&&n.hunger>65&&!(a.foodPause>0)&&nightStrength()<=.60&&!campDanger(a.x,a.y)&&time>=(a.fireRetry||0)){
  const fire=campsiteFire();
  if(fire&&!fire.lit&&dist(a,fire)<650&&state.food<3){
  const available=(Number.isFinite(state.wood)?Math.max(0,state.wood):0)+(state.woodStorageTier&&dist(fire,cottage)<510&&Number.isFinite(state.woodStored)?Math.max(0,state.woodStored):0);
@@ -14359,16 +14359,16 @@ function incaThink(dt,a){
  if(time-a.fireStarted>18000){a.fireRetry=time+30000;a.fireJob=null;}
  else{m.thought=log?'I should gather fallen wood.':'I should get the campfire going.';if(dist(a,goal)>(log?83:105)){incaWalkTo(goal,dt,log?75:95);return true;}
  if(log&&looseWoodReady(log)){state.looseWoodTaken[log.seed]=Date.now();gainWood(2);gatheringPose(true,900);incaRemember(m,'Gathered fallen timber for camp.','gathering');save();}else if(!log&&tendFire(fire,a)){incaRemember(m,'Tended our campfire.','camp');save();}
- a.fireJob=null;a.foodPause=1000;a.moving=false;return true;}}
+ a.fireJob=null;a.foodPause=1000;a.moving=false;a.choreRestUntil=time+12000;return true;}}
  }else a.fireJob=null;
  }
- if(a.ready&&!a.room&&n.energy>40&&n.hunger>65&&!(a.foodPause>0)&&nightStrength()<=.60&&!campDanger(a.x,a.y)&&state.coopTier&&state.nestEggs>=2&&state.eggs<10&&dist(a,chickenNest)<650&&time>=(a.eggRetry||0)){
+ if(time>=(a.choreRestUntil||0)&&a.ready&&!a.room&&n.energy>40&&n.hunger>65&&!(a.foodPause>0)&&nightStrength()<=.60&&!campDanger(a.x,a.y)&&state.coopTier&&state.nestEggs>=2&&state.eggs<10&&dist(a,chickenNest)<650&&time>=(a.eggRetry||0)){
  if(dist(a,chickenNest)>78){a.eggTravel=(a.eggTravel||0)+dt;if(a.eggTravel<15000){m.thought='I should collect the eggs.';incaWalkTo(chickenNest,dt,70);return true;}a.eggTravel=0;a.eggRetry=time+30000;}
- else{const count=Math.min(Math.floor(state.nestEggs),10-state.eggs);if(count>0){state.nestEggs-=count;state.eggs+=count;gatheringPose(true,1200);a.foodPause=1400;a.moving=false;a.eggTravel=0;incaRemember(m,'Collected '+count+' eggs for camp.','food');save();return true;}}
+ else{const count=Math.min(Math.floor(state.nestEggs),10-state.eggs);if(count>0){state.nestEggs-=count;state.eggs+=count;gatheringPose(true,1200);a.foodPause=1400;a.moving=false;a.eggTravel=0;a.choreRestUntil=time+20000;incaRemember(m,'Collected '+count+' eggs for camp.','food');save();return true;}}
  }else a.eggTravel=0;
- if(a.ready&&!a.room&&n.energy>40&&n.hunger>65&&!(a.foodPause>0)&&nightStrength()<=.60&&!campDanger(a.x,a.y)&&state.woodStorageTier&&state.wood>=9&&state.woodStored<woodStoreLimit()&&dist(a,woodPlot)<650&&time>=(a.storeRetry||0)){
+ if(time>=(a.choreRestUntil||0)&&a.ready&&!a.room&&n.energy>40&&n.hunger>65&&!(a.foodPause>0)&&nightStrength()<=.60&&!campDanger(a.x,a.y)&&state.woodStorageTier&&state.wood>=9&&state.woodStored<woodStoreLimit()&&dist(a,woodPlot)<650&&time>=(a.storeRetry||0)){
  if(dist(a,woodPlot)>112){a.storeTravel=(a.storeTravel||0)+dt;if(a.storeTravel<15000){m.thought='I should put our spare timber away.';incaWalkTo(woodPlot,dt,105);return true;}a.storeTravel=0;a.storeRetry=time+30000;}
- else{const count=Math.min(Math.floor(state.wood)-3,Math.floor(woodStoreLimit()-state.woodStored));if(count>0){state.wood-=count;state.woodStored+=count;a.storeTravel=0;a.foodPause=1200;a.moving=false;gatheringPose(true,1000);incaRemember(m,'Stored '+count+' timber for camp.','camp');save();return true;}}
+ else{const count=Math.min(Math.floor(state.wood)-3,Math.floor(woodStoreLimit()-state.woodStored));if(count>0){state.wood-=count;state.woodStored+=count;a.storeTravel=0;a.choreRestUntil=time+20000;a.foodPause=1200;a.moving=false;gatheringPose(true,1000);incaRemember(m,'Stored '+count+' timber for camp.','camp');save();return true;}}
  }else a.storeTravel=0;
  return window.HaigenIncaSurvival(dt,a,m,n,{siblingTalk,sharedEncounter,campDanger,campsiteFire,dist,incaLand,incaWalkTo,incaRemember,save,berryReady,state,objects,gatheringPose,gardenPlot,farmWork,siblingLeisureTick,incaChooseActivity,nightStrength});
 }
