@@ -14362,6 +14362,10 @@ function incaThink(dt,a){
  a.fireJob=null;a.foodPause=1000;a.moving=false;return true;}}
  }else a.fireJob=null;
  }
+ if(a.ready&&!a.room&&n.energy>40&&n.hunger>65&&!(a.foodPause>0)&&nightStrength()<=.60&&!campDanger(a.x,a.y)&&state.coopTier&&state.nestEggs>=2&&state.eggs<10&&dist(a,chickenNest)<650&&time>=(a.eggRetry||0)){
+ if(dist(a,chickenNest)>78){a.eggTravel=(a.eggTravel||0)+dt;if(a.eggTravel<15000){m.thought='I should collect the eggs.';incaWalkTo(chickenNest,dt,70);return true;}a.eggTravel=0;a.eggRetry=time+30000;}
+ else{const count=Math.min(Math.floor(state.nestEggs),10-state.eggs);if(count>0){state.nestEggs-=count;state.eggs+=count;gatheringPose(true,1200);a.foodPause=1400;a.moving=false;a.eggTravel=0;incaRemember(m,'Collected '+count+' eggs for camp.','food');save();return true;}}
+ }else a.eggTravel=0;
  return window.HaigenIncaSurvival(dt,a,m,n,{siblingTalk,sharedEncounter,campDanger,campsiteFire,dist,incaLand,incaWalkTo,incaRemember,save,berryReady,state,objects,gatheringPose,gardenPlot,farmWork,siblingLeisureTick,incaChooseActivity,nightStrength});
 }
 
