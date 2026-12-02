@@ -3723,7 +3723,7 @@ function drawTravelCamp(){
  ctx.restore();
 }
 function fireLoaded(f){return f.loaded===true||f.lit===true}
-function loadCampfire(f,actor=state){if(fireLoaded(f)||dist(actor,f)>112||!state.woodStorageTier||state.woodStored<3)return false;state.woodStored-=3;f.loaded=true;f.lit=false;f.fuel=0;save();notify('🪵 Campfire loaded.');return true}
+function loadCampfire(f,actor=state){if(fireLoaded(f)||dist(actor,f)>112)return false;const stored=state.woodStorageTier&&dist(actor,cottage)<510?state.woodStored:0;if(stored+state.wood<3)return false;const fromStore=Math.min(3,stored);state.woodStored-=fromStore;state.wood-=3-fromStore;f.loaded=true;f.lit=false;f.fuel=0;save();notify('🪵 Campfire loaded.');return true}
 function lightCampfire(f,actor=state){if(!fireLoaded(f)||f.lit===true||dist(actor,f)>112)return false;f.lit=true;f.fuel=1200;save();notify('🔥 Campfire lit!');return true}
 function tendFire(f,actor){
  if(!f||dist(actor,f)>112)return false;
@@ -3731,14 +3731,14 @@ function tendFire(f,actor){
  return lightCampfire(f,actor);
 }
 function tickFire(f,dt){
- if(!f?.lit||!Number.isFinite(f.fuel))return;
+ if(!f?.lit)return;if(!Number.isFinite(f.fuel))f.fuel=1200;
  f.fuel-=dt/1000;
  if(f.fuel<=0){f.lit=false;f.loaded=false;f.fuel=0;save();notify('🔥 A fire has burned out.')}
 }
 function campsiteFire(){return state.structures.find(f=>f.kind==='campfire'&&dist(f,firstFire)<2)}
 function autoFireChore(dt){
  if(dist(state,cottage)>510)return false;
- const f=state.structures.find(f=>f.kind==='campfire'&&dist(f,cottage)<510&&f.lit!==true&&(fireLoaded(f)?(nightStrength()>.35||state.food<2):state.woodStorageTier&&state.woodStored>=3));
+ const f=state.structures.find(f=>f.kind==='campfire'&&dist(f,cottage)<510&&f.lit!==true&&(fireLoaded(f)?(nightStrength()>.35||state.food<2):(state.wood||0)+(state.woodStorageTier?state.woodStored:0)>=3));
  if(!f)return false;
  autoPlan(fireLoaded(f)?'light the campfire':'load the campfire','fire');
  if(dist(state,f)>100){autoTravel(f,dt,100);return true}
@@ -13062,7 +13062,7 @@ function talkEinar(){const p=workshopPlan();if(p.pouch&&!p.departed){p.blueprint
 function repairWorkshop(){const p=workshopPlan();if(p.built||!p.hammer||!p.blueprint||Math.hypot(state.x-p.x,state.y-p.y)>100){notify('Approach the workshop to repair it.');return;}const stage=p.repairStage||0;const costs=[[0,0],[20,10],[10,5]],names=['Debris cleared','Framework and roof repaired','Workshop restored'];const [wood,stone]=costs[stage];if(availableCampWood()<wood||state.stone<stone){notify('Repairs require '+wood+' wood and '+stone+' stone.');return;}spendCampWood(wood);state.stone-=stone;p.repairStage=stage+1;startToolSwing('hammer');soundEffect('chop');if(p.repairStage===3){p.built=true;memory('I restored Einar’s workshop.');}notify(names[stage]);save();}
 function useCampfire(fire){
  if(!fireLoaded(fire)){
-  if(!loadCampfire(fire))notify('Store 3 wood in the wood shed to load this fire.');
+  if(!loadCampfire(fire))notify('You need 3 wood in your inventory or nearby wood shed to load this fire.');
  }else if(!fire.lit){
   lightCampfire(fire);
  }else if(state.fish||state.fishRoast){
