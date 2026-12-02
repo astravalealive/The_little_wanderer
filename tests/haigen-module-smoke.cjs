@@ -264,3 +264,29 @@ for(const rat of [false,true])for(let dir=0;dir<4;dir++)for(let i=0;i<3;i++){
  if(dir===3)assert.ok(dy+dh>300,'rear tail should draw below paw level');
 }
 console.log('Rodent renderer passed all 24 mouse and rat frames.');
+
+{
+const camp={x:1400,y:1450},radius=750,start={x:470,y:1450},goal={x:2330,y:1450};
+const campDistance=(x,y)=>Math.hypot(x-camp.x,y-camp.y);
+const woodland=()=>true,solid=(x,y)=>y<camp.y&&x>980&&x<1810;
+assert.equal(ctx.deerCrossesCamp(start,goal,camp,radius),true);
+assert.equal(ctx.deerCrossesCamp(start,{x:470,y:1900},camp,radius),false);
+const detour=ctx.deerCampDetour(start,goal,camp,radius,woodland,solid);
+assert.ok(detour.length>1&&detour.some(p=>p.y>camp.y+radius-30),'deer should go round the unblocked side');
+const path=[start,...detour,goal];
+for(let i=1;i<path.length;i++)assert.equal(ctx.deerCrossesCamp(path[i-1],path[i],camp,radius),false);
+assert.equal(ctx.deerCampDetour(start,goal,camp,radius,(_,y)=>Math.abs(y-camp.y)<50,()=>false).length,0);
+const deer={...start,homeX:start.x,homeY:start.y,targetX:goal.x,targetY:goal.y,placed:true,phase:0,gait:0,pause:0,scaredUntil:0,alertUntil:0};
+const deerEnv={woodlandDailyPhase:()=>1,companions:[],woodlandDeer:[deer],wildlifeBudget:(a,dt)=>dt,time:320000,
+ blockedBySolid:solid,rbWoodland:woodland,deerThreat:()=>({x:6000,y:6000}),dist:(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),
+ clamp:(v,l,h)=>Math.max(l,Math.min(h,v)),seeded:()=>.3,campDistance,campProtectionRadius:650,cottage:camp,
+ deerEscape:()=>{assert.fail('clear detour must not overwrite the deer’s target')},birds:[],
+ wildlifeCampStep:(p,x,y,r)=>campDistance(x,y)>=r,resolveSolidMovement:(x,y)=>({x,y})};
+for(let i=0;i<5000&&Math.hypot(deer.x-goal.x,deer.y-goal.y)>6;i++){
+ deerEnv.time+=50;ctx.HaigenUpdateWoodlandDeer(50,deerEnv);
+ assert.ok(campDistance(deer.x,deer.y)>=radius&&!solid(deer.x,deer.y));
+ assert.equal(deer.targetX,goal.x);assert.equal(deer.targetY,goal.y);
+}
+assert.ok(Math.hypot(deer.x-goal.x,deer.y-goal.y)<=6,'deer reaches its original target around camp');
+console.log('Deer detour passed: clear woodland route around camp and solid obstacles.');
+}

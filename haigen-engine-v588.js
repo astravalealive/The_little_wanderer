@@ -172,7 +172,7 @@ function wildlifeBudget(a,dt,fullRate){
  if(!near&&elapsed<100){wildlifeUpdateDebt.set(a,elapsed);return 0}
  wildlifeUpdateDebt.set(a,0);return near?Math.min(elapsed,50):elapsed;
 }
-function updateWoodlandDeer(frameDt){return window.HaigenUpdateWoodlandDeer(frameDt,{woodlandDailyPhase,companions,woodlandDeer,wildlifeBudget,time,blockedBySolid,rbWoodland,deerThreat,dist,clamp,seeded,campDistance,campProtectionRadius,deerEscape,birds,wildlifeCampStep,resolveSolidMovement});}
+function updateWoodlandDeer(frameDt){return window.HaigenUpdateWoodlandDeer(frameDt,{woodlandDailyPhase,companions,woodlandDeer,wildlifeBudget,time,blockedBySolid,rbWoodland,deerThreat,dist,clamp,seeded,campDistance,campProtectionRadius,cottage,deerEscape,birds,wildlifeCampStep,resolveSolidMovement});}
 
 function drawWoodlandDeer(){
  for(const a of woodlandDeer){

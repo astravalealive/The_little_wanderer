@@ -1,5 +1,52 @@
 /* Woodland deer behaviour; live dependencies supplied each update. */
-window.HaigenUpdateWoodlandDeer=function(frameDt,{woodlandDailyPhase,companions,woodlandDeer,wildlifeBudget,time,blockedBySolid,rbWoodland,deerThreat,dist,clamp,seeded,campDistance,campProtectionRadius,deerEscape,birds,wildlifeCampStep,resolveSolidMovement}){
+// Check the whole chord, not just its endpoints: both may be clear while
+// the straight line between them cuts through the camp.
+function deerCrossesCamp(from,to,center,radius){
+ const dx=to.x-from.x,dy=to.y-from.y,length=dx*dx+dy*dy;
+ if(!length)return false;
+ const t=Math.max(0,Math.min(1,((center.x-from.x)*dx+(center.y-from.y)*dy)/length));
+ return Math.hypot(from.x+t*dx-center.x,from.y+t*dy-center.y)<radius;
+}
+
+function deerCampDetour(from,to,center,radius,woodland,blocked){
+ const size=24,ring=radius+100,points=[from,to];
+ for(let i=0;i<size;i++){
+  const angle=i*2*Math.PI/size;
+  points.push({x:center.x+Math.cos(angle)*ring,y:center.y+Math.sin(angle)*ring});
+ }
+ const usable=points.map(p=>woodland(p.x,p.y)&&!blocked(p.x,p.y));
+ const costs=points.map(()=>Infinity), prev=points.map(()=>-1),done=new Set();
+ costs[0]=0;
+ const clear=(a,b,d)=>{
+  if(deerCrossesCamp(a,b,center,radius))return false;
+  const steps=Math.ceil(d/24);
+  for(let i=1;i<steps;i++){
+   const x=a.x+(b.x-a.x)*i/steps,y=a.y+(b.y-a.y)*i/steps;
+   if(!woodland(x,y)||blocked(x,y))return false;
+  }
+  return true;
+ };
+ for(let i=0;i<points.length;i++){
+  let u=-1;
+  for(let j=0;j<points.length;j++)if(!done.has(j)&&Number.isFinite(costs[j])&&(u<0||costs[j]<costs[u]))u=j;
+  if(u<0)break;
+  if(u===1){
+   const route=[];
+   for(let j=prev[1];j>1;j=prev[j])route.unshift(points[j]);
+   return route;
+  }
+  done.add(u);
+  const next=u===0?points.map((_,j)=>j).slice(2):[1,2+(u-2+size-1)%size,2+(u-2+1)%size];
+  for(const v of next){
+   if(done.has(v)||!usable[v])continue;
+   const a=points[u],b=points[v],d=Math.hypot(a.x-b.x,a.y-b.y),price=costs[u]+d;
+   if(price<costs[v]&&clear(a,b,d)){costs[v]=price;prev[v]=u;}
+  }
+ }
+ return [];
+}
+
+window.HaigenUpdateWoodlandDeer=function(frameDt,{woodlandDailyPhase,companions,woodlandDeer,wildlifeBudget,time,blockedBySolid,rbWoodland,deerThreat,dist,clamp,seeded,campDistance,campProtectionRadius,cottage,deerEscape,birds,wildlifeCampStep,resolveSolidMovement}){
 const daily=woodlandDailyPhase(),skolli=companions[1];
  for(const a of woodlandDeer){
   const dt=wildlifeBudget(a,frameDt,!a.placed||time<a.scaredUntil||time<a.alertUntil);
@@ -96,7 +143,21 @@ const daily=woodlandDailyPhase(),skolli=companions[1];
   else if(!a.restUntil&&a.pause>0&&seeded(a.phase+Math.floor(time/17000))>(daily===1?.78:daily===3?.84:.91))a.restUntil=time+4500+seeded(a.phase+17)*4200;
   if(quiet&&time<(a.restUntil||0)){a.walking=false;a.pause=Math.max(a.pause,250);continue}
   if(a.pause>0){a.pause=Math.max(0,a.pause-dt);a.walking=false;continue}
-  const dx=a.targetX-a.x,dy=a.targetY-a.y,distToTarget=Math.hypot(dx,dy);
+  const target={x:a.targetX,y:a.targetY},campRadius=campProtectionRadius+100;
+  if(a.campRoute&&(a.campRoute.x!==target.x||a.campRoute.y!==target.y))a.campRoute=null;
+  if(!a.campRoute&&campDistance(a.x,a.y)>=campRadius&&deerCrossesCamp(a,target,cottage,campRadius)){
+   const via=deerCampDetour(a,target,cottage,campRadius,rbWoodland,blockedBySolid);
+   if(via.length)a.campRoute={...target,via};
+   else{
+    const escape=deerEscape(a,campRadius);
+    a.targetX=escape.x;a.targetY=escape.y;a.pause=300;a.walking=false;continue;
+   }
+  }
+  const via=a.campRoute?.via;
+  if(via?.length&&Math.hypot(via[0].x-a.x,via[0].y-a.y)<5)via.shift();
+  if(via&&!via.length)a.campRoute=null;
+  const next=via?.[0]??target;
+  const dx=next.x-a.x,dy=next.y-a.y,distToTarget=Math.hypot(dx,dy);
   if(distToTarget<5){
    const phase=a.phase+Math.floor(time/3500)*2.4,range=55+seeded(92230+phase)*85;
    // If two deer naturally meet, sometimes graze nearby without locking movement.
@@ -110,12 +171,12 @@ const daily=woodlandDailyPhase(),skolli=companions[1];
   }
   const move=Math.min(distToTarget,(time<a.scaredUntil?52:a.groupGathering?20:15)*step);
   const nx=a.x+dx/distToTarget*move,ny=a.y+dy/distToTarget*move;
-  if(!wildlifeCampStep(a,nx,ny,campProtectionRadius+100)){const p=deerEscape(a,campProtectionRadius+70);a.targetX=p.x;a.targetY=p.y;a.pause=0;continue;}
+  if(!wildlifeCampStep(a,nx,ny,campRadius)){a.campRoute=null;const p=deerEscape(a,campRadius);a.targetX=p.x;a.targetY=p.y;a.pause=0;a.walking=false;continue;}
   if(!rbWoodland(nx,ny)||blockedBySolid(nx,ny)){
    // Use the game's collision slide, but never slide outside the woodland.
    const slide=resolveSolidMovement(a.x,a.y,nx,ny);
    if(!wildlifeCampStep(a,slide.x,slide.y,campProtectionRadius+100)||!rbWoodland(slide.x,slide.y)||(slide.x===a.x&&slide.y===a.y)){
-    const turn=a.phase+Math.floor(time/1700)*2.399;
+    a.campRoute=null;const turn=a.phase+Math.floor(time/1700)*2.399;
     a.targetX=clamp(a.x+Math.cos(turn)*75,100,3400);
     a.targetY=clamp(a.y+Math.sin(turn)*75,100,3000);
     a.pause=450;a.walking=false;continue;
