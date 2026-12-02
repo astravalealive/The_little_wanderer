@@ -14954,19 +14954,33 @@ function drawSecondBed(art,tier,left,top,width,height){
  ctx.restore();
 }
 const incaRestArt=new Image();incaRestArt.src='./assets/inca_resting.png';
+// Same head-to-foot scale for each breathing frame; the floor contact never shifts.
+function incaShipRestPlacement(image,frame,left,top,w,h){
+ const bounds=[[4,434],[446,875],[893,1321],[1336,1767]],slice=bounds[frame%4];
+ const sx=image.naturalWidth/1774,sy=image.naturalHeight/240;
+ const unit=w*.132/432,sw=(slice[1]-slice[0])*sx,sh=222*sy;
+ const dw=(slice[1]-slice[0])*unit,dh=222*unit;
+ return [slice[0]*sx,13*sy,sw,sh,left+w*.478-dw/2,top+h*.814-218*unit,dw,dh];
+}
+function drawIncaShipRest(left,top,w,h){
+ if(incaActor.room!=='ship'||incaVisit?.kind==='ship'||!incaRestArt.naturalWidth)return;
+ const frame=Math.floor(performance.now()/650)%4;
+ ctx.save();ctx.imageSmoothingEnabled=false;
+ ctx.drawImage(incaRestArt,...incaShipRestPlacement(incaRestArt,frame,left,top,w,h));ctx.restore();
+}
 let shipFireHit=null;
 function drawShipContents(p,left,top,w,h){
- const f=shipHearth(p);if(!f)return;
+ const f=shipHearth(p);
  // Match the stone ring already painted into the wreck.
  const cx=left+w*.65,cy=top+h*.71;
- const img=f.lit?campfireArt[2]:campfireArt[1];
- if(fireLoaded(f)&&img?.naturalWidth){
+ const img=f?.lit?campfireArt[2]:campfireArt[1];
+ if(f&&fireLoaded(f)&&img?.naturalWidth){
   const sw=f.lit?106:img.naturalWidth,sh=f.lit?116:img.naturalHeight;
   const frame=f.lit?Math.floor(performance.now()/120)%8:0;
   const dw=w*.115,dh=dw*sh/sw;
   ctx.drawImage(img,frame*sw,0,sw,sh,cx-dw/2,cy+h*.045-dh,dw,dh);
  }
- if(incaActor.room==='ship'&&incaRestArt.naturalWidth){const frame=Math.floor(performance.now()/650)%4,sw=incaRestArt.naturalWidth/4,sh=incaRestArt.naturalHeight,dw=w*.12,dh=dw*sh/sw;ctx.drawImage(incaRestArt,frame*sw,0,sw,sh,left+w*.49-dw/2,top+h*.66-dh/2,dw,dh);}
+ drawIncaShipRest(left,top,w,h);
 
 }
 function drawShipRoom(){

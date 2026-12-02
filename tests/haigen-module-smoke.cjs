@@ -516,3 +516,25 @@ console.log('Torch lighting checks passed: unlit stays dark, local flame and gro
  assert.match(source,/gradedCampProp\(im,'food'\),1284\*sx,128\*sy,312\*sx,184\*sy/);
 }
 console.log('Camp prop checks passed: muted timber, preserved transparency and stock-dependent logs.');
+
+{
+ const calls=[],sc=vm.createContext({incaActor:{room:'ship'},incaVisit:null,
+  incaRestArt:{naturalWidth:1774,naturalHeight:240},
+  performance:{now:()=>670},shipHearth:()=>null,campfireArt:[null,{},{}],fireLoaded:()=>false,
+  ctx:{save:noop,restore:noop,drawImage:(...a)=>calls.push(a)}});
+ vm.runInContext(sourceRange('function incaShipRestPlacement','function drawShipRoom'),sc);
+ for(const bounds of [[0,0,700,420],[80,60,1060,636]]){
+  const [left,top,w,h]=bounds;
+  for(let i=0;i<4;i++){
+   const [x,y,sw,sh,dx,dy,dw,dh]=sc.incaShipRestPlacement(sc.incaRestArt,i,...bounds);
+   assert.equal(sh,222);assert.ok(x>=0&&x+sw<=1774&&y+sh<=240);
+   assert.ok(Math.abs((dx+dw/2-left)/w-.478)<1e-8);
+   assert.ok(Math.abs((dy+dh*218/222-top)/h-.814)<1e-8,'every frame has the same floor contact');
+   assert.ok((dx+dw-left)/w<.55,'pose remains clear of the hearth');
+  }
+ }
+ sc.drawShipContents({},0,0,700,420);assert.equal(calls.length,1,'sleeper renders even when the hearth is absent');
+ sc.incaVisit={kind:'ship'};sc.drawShipContents({},0,0,700,420);assert.equal(calls.length,1,'no duplicate sleeper while controlling Inca inside');
+ sc.incaVisit=null;sc.incaActor.room='home';sc.drawShipContents({},0,0,700,420);assert.equal(calls.length,1,'not drawn if she sleeps at home');
+}
+console.log('Longship rest checks passed: stable frame alignment, clear of the hearth, no duplicate actor.');
