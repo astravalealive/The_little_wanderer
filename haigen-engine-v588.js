@@ -14365,7 +14365,7 @@ function incaThink(dt,a){
  }
  if(time>=(a.choreRestUntil||0)&&a.ready&&!a.room&&n.energy>40&&n.hunger>65&&!(a.foodPause>0)&&nightStrength()<=.60&&!campDanger(a.x,a.y)&&state.coopTier&&state.nestEggs>=2&&state.eggs<10&&dist(a,chickenNest)<650&&time>=(a.eggRetry||0)){
  if(dist(a,chickenNest)>78){a.eggTravel=(a.eggTravel||0)+dt;if(a.eggTravel<15000){m.thought='I should collect the eggs.';incaWalkTo(chickenNest,dt,70);return true;}a.eggTravel=0;a.eggRetry=time+30000;}
- else{const count=Math.min(Math.floor(state.nestEggs),10-state.eggs);if(count>0){state.nestEggs-=count;state.eggs+=count;gatheringPose(true,1200);a.foodPause=1400;a.moving=false;a.eggTravel=0;a.choreRestUntil=time+20000;incaRemember(m,'Collected '+count+' eggs for camp.','food');save();return true;}}
+ else{const count=Math.min(Math.floor(state.nestEggs),Math.floor(10-state.eggs));if(count>0){state.nestEggs-=count;state.eggs+=count;gatheringPose(true,1200);a.foodPause=1400;a.moving=false;a.eggTravel=0;a.choreRestUntil=time+20000;incaRemember(m,'Collected '+count+' eggs for camp.','food');save();return true;}a.eggTravel=0;a.eggRetry=time+30000;}
  }else a.eggTravel=0;
  if(time>=(a.choreRestUntil||0)&&a.ready&&!a.room&&n.energy>40&&n.hunger>65&&!(a.foodPause>0)&&nightStrength()<=.60&&!campDanger(a.x,a.y)&&state.woodStorageTier&&state.wood>=9&&state.woodStored<woodStoreLimit()&&dist(a,woodPlot)<650&&time>=(a.storeRetry||0)){
  if(dist(a,woodPlot)>112){a.storeTravel=(a.storeTravel||0)+dt;if(a.storeTravel<15000){m.thought='I should put our spare timber away.';incaWalkTo(woodPlot,dt,105);return true;}a.storeTravel=0;a.storeRetry=time+30000;}
