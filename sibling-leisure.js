@@ -69,7 +69,7 @@ const a=isInca?incaActor:state,m=isInca?incaMind():null,n=isInca?m.needs:state,n
  }
  if(isInca)a.moving=false;else playerMotion.moving=false;
  t.remaining-=dt;n.energy=Math.min(100,n.energy+dt*.00035);if(isInca)m.enjoyment=Math.min(100,(m.enjoyment??65)+dt*.0003);else state.fun=Math.min(100,state.fun+dt*.0003);
- if(other?.seat&&dist(t.seat,other.seat)<165){t.pose=0;t.left=t.seat.x>other.seat.x;if(!t.socialRecorded){t.socialRecorded=true;if(isInca)incaRemember(m,'I enjoyed sitting with Haigen.','social');else mindWrite('I enjoyed sitting with Inca.','social');}}
+ if(other?.seat&&dist(t.seat,other.seat)<165){if(!t.socialRecorded){t.socialRecorded=true;if(isInca)incaRemember(m,'I enjoyed sitting with Haigen.','social');else mindWrite('I enjoyed sitting with Inca.','social');}}
  if(t.remaining<=0){const line='I watched the '+t.goal.kind+' and found an idea for a painting.';if(isInca){incaRemember(m,line,'reflection');m.lastScenicInspiration={...t.goal,day:state.daytime};}else{mindWrite(line,'reflection');haigenMind.lastScenicInspiration={...t.goal,day:state.daytime};}finish();save();}return true;
 
 };

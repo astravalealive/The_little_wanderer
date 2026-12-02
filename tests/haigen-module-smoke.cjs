@@ -418,7 +418,7 @@ console.log('Inca matte checks passed: hair gaps transparent, red streaks and co
  const im={getContext:()=>({getImageData:()=>p})};
  assert.strictEqual(gs.siblingFrameFeet(im,0,0,w,h),gs.siblingFrameFeet(im,0,0,w,h),'sprite contacts are cached');
  assert.match(source,/if\(!deepWater\)drawSiblingContacts/);
- assert.match(source,/drawSiblingContacts\(x-w\/2,y-h,w,h,siblingFrameFeet\(f\.c/);
+ assert.match(source,/drawSiblingContacts\(left,y-h,w,h,feet/);
 }
 console.log('Sibling shadow checks passed: tracks boot positions, ignores specks, stays small.');
 
@@ -522,7 +522,7 @@ console.log('Camp prop checks passed: muted timber, preserved transparency and s
   incaRestArt:{naturalWidth:1774,naturalHeight:240},
   performance:{now:()=>670},shipHearth:()=>null,campfireArt:[null,{},{}],fireLoaded:()=>false,
   ctx:{save:noop,restore:noop,drawImage:(...a)=>calls.push(a)}});
- vm.runInContext(sourceRange('function incaShipRestPlacement','function drawShipRoom'),sc);
+ vm.runInContext(sourceRange('function incaLyingPlacement','function drawShipRoom'),sc);
  for(const bounds of [[0,0,700,420],[80,60,1060,636]]){
   const [left,top,w,h]=bounds;
   for(let i=0;i<4;i++){
@@ -581,10 +581,27 @@ console.log('Resting spot checks passed: both siblings prefer safe dry banks by 
  assert.ok(dist(l.haigenLeisure.seat,l.incaLeisure.seat)>=118);
  assert.ok(dist(l.haigenLeisure.seat,l.incaLeisure.seat)<165,'still close enough to sit together');
  assert.deepEqual(history,[8,8]);assert.equal(inca.route,null);
- const locked=l.incaLeisure.seat.x;inca.x+=4;
+ const locked=l.incaLeisure.seat.x;l.haigenLeisure.pose=2;lc.HaigenSiblingLeisure(16,false,env,l);assert.equal(l.haigenLeisure.pose,2,"a sibling joining must not kick her partner into another posture");inca.x+=4;
  lc.HaigenSiblingLeisure(16,true,env,l);assert.equal(l.incaLeisure.seat.x,locked,'seat anchor remains fixed');
  inca.x+=12;assert.equal(lc.HaigenSiblingLeisure(16,true,env,l),false);assert.equal(l.incaLeisure,null,'moving away ends the pose without snapping back');
  assert.match(source,/drawSiblingLeisure\(haigenLeisure\.seat\.x/);
  assert.match(source,/drawSiblingLeisure\(incaLeisure\.seat\.x/);
 }
 console.log('Shared seat checks passed: separate reserved seats and fixed anchors for both siblings.');
+
+{
+ const rc2=vm.createContext({});
+ vm.runInContext(sourceRange('function siblingGroundedLeft','const siblingFootprintCache=')+sourceRange('function incaLyingPlacement','function drawIncaShipRest'),rc2);
+ for(const mid of [.45,.5,.55]){
+  const left=rc2.siblingGroundedLeft(500,100,[{x:mid-.08},{x:mid+.08}]);
+  assert.ok(Math.abs(left+mid*100-500)<1e-9,'visible boot midpoint anchors during frame swaps');
+ }
+ assert.equal(rc2.siblingGroundedLeft(500,100,[{x:.1}]),458,'boot bias is bounded');
+ for(let i=0;i<4;i++){
+  const [, , , sh,x,y,dw,dh]=rc2.incaLyingPlacement({naturalWidth:1774,naturalHeight:240},i,500,600,95);
+  assert.equal(x+dw/2,500);assert.ok(Math.abs(y+dh*218/sh-600)<1e-8);
+ }
+ assert.match(source,/ctx\.translate\(x,y\+7\);ctx\.rotate\(\.10\);ctx\.drawImage\(haigenSleepFinal,-w\/2,-h\*breath,w,h\*breath\)/);
+ assert.match(source,/character\(x,y,'boy',\{dir:'right',moving:false,anim:0\}\)/,'painting shares the grounded standing sprite');
+}
+console.log('Pose anchor checks passed: boots and breathing stay fixed through pause, sketch and rest.');

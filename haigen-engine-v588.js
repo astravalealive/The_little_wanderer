@@ -5473,6 +5473,16 @@ function siblingFootprint(p,w,h){
  }
  return pads.sort((a,b)=>a.lift-b.lift||b.width-a.width).slice(0,2);
 }
+function siblingGroundedLeft(center,width,feet){
+ if(!feet.length)return center-width/2;
+ const mid=feet.reduce((sum,f)=>sum+f.x,0)/feet.length;
+ return center-width/2+Math.max(-8,Math.min(8,(.5-mid)*width));
+}
+function siblingRestPoseFrame(row,pose,atlas){
+ const sw=atlas.naturalWidth/4,sh=atlas.naturalHeight/2;
+ const pivots=[[.50,.52,.48,.51],[.50,.51,.49,.51]];
+ return {x:Math.round(pose*sw),y:Math.round(row*sh),w:Math.floor(sw),h:Math.floor(sh),anchor:pivots[row][pose]??.50};
+}
 const siblingFootprintCache=new WeakMap();
 function siblingFrameFeet(image,x,y,w,h){
  let frames=siblingFootprintCache.get(image);
@@ -8550,8 +8560,8 @@ function drawHaigenLevelOne(x,y,actor,status,deepWater){
   if(count>96)for(const [oldKey,value] of haigenApprovedSheets){if(value instanceof HTMLCanvasElement&&oldKey!==key){haigenApprovedSheets.delete(oldKey);break;}}
  }
  const sprite=haigenApprovedSheets.get(key),w=120,h=120;
- const left=Math.round(x-w/2),top=Math.round(y-h+7+(sprite.footOffset||0)*h/sprite.height);
- ctx.save();ctx.imageSmoothingEnabled=false;drawSiblingContacts(left,top,w,h,siblingFrameFeet(sprite,0,0,sprite.width,sprite.height));
+ const feet=siblingFrameFeet(sprite,0,0,sprite.width,sprite.height),left=siblingGroundedLeft(x,w,feet),top=y-h+7+(sprite.footOffset||0)*h/sprite.height;
+ ctx.save();ctx.imageSmoothingEnabled=false;drawSiblingContacts(left,top,w,h,feet);
  ctx.drawImage(sprite,left,top,w,h);ctx.restore();
  window.__haigenSpriteProbe={dir,row,frame,mirrored:false,bakedLeft:false,source:name};
  return true;
@@ -8583,9 +8593,10 @@ function drawApprovedHaigen(x,y,actor,deepWater=false){
  // Match Haigen's original on-screen stature (not the shrunken V121 view).
   // Keep the same foot baseline and let the wrist-mounted props inherit scale.
   const scale=1.67,w=48*scale,h=72*scale;
- const left=Math.round(x-w/2),top=Math.round(y-h+7);
+ const feet=deepWater?[]:siblingFrameFeet(spriteAtlas,frame*48,row*72,48,72);
+ const left=siblingGroundedLeft(x,w,feet),top=y-h+7;
  ctx.save();ctx.imageSmoothingEnabled=false;
- if(!deepWater)drawSiblingContacts(left,top,w,h,siblingFrameFeet(spriteAtlas,frame*48,row*72,48,72));
+ if(!deepWater)drawSiblingContacts(left,top,w,h,feet);
  // Keep 3/4 right/left artwork, complete feet, and constant 48x72 sprite box.
  if(displayDir==='up'&&status.equip)haigenDrawPixelTool(status.equip,displayDir,frame,status.action,scale,left,top);
  // Draw from the baked left/right row with an identical foot baseline.
@@ -8628,7 +8639,7 @@ function drawApprovedRestingHaigen(x,y){
  const w=126,h=w*haigenSleepFinal.naturalHeight/haigenSleepFinal.naturalWidth;
  const breath=1+0.012*Math.sin(time*.003);
  ctx.save();ctx.imageSmoothingEnabled=true;
- ctx.translate(x,y+7-h/2);ctx.rotate(.10);ctx.drawImage(haigenSleepFinal,-w/2,-h*breath/2,w,h*breath);
+ ctx.translate(x,y+7);ctx.rotate(.10);ctx.drawImage(haigenSleepFinal,-w/2,-h*breath,w,h*breath);
  ctx.restore();return true;
 }
 
@@ -8667,7 +8678,7 @@ function drawSkolliLockedFallback(px,py,actor){
  ctx.restore();
 }
 function character(x,y,type,actor,deepWater=false){
- if(type==='boy'&&!actor&&!deepWater&&!playerMotion.moving&&haigenLeisure?.seat&&dist(state,haigenLeisure.seat)<=8&&drawSiblingLeisure(haigenLeisure.seat.x,haigenLeisure.seat.y,0,haigenLeisure,110))return;
+ if(type==='boy'&&!actor&&!deepWater&&!playerMotion.moving&&haigenLeisure?.seat&&dist(state,haigenLeisure.seat)<=8&&drawSiblingLeisure(haigenLeisure.seat.x,haigenLeisure.seat.y+7,0,haigenLeisure,110))return;
  if(type==='fox'){if(drawApprovedSkolli(x,y,actor))return;drawSkolliLockedFallback(x,y,actor);return}
  if(type==='rabbit'&&drawIllustratedCompanion(x,y,type,actor))return;
  // Original companion renderer remains as a fallback if the sprite asset fails.
@@ -14694,7 +14705,14 @@ let incaMindSaveClock=0,incaMindRestored=false;
 function incaChooseActivity(dt,a,m){return window.HaigenIncaChooseActivity(dt,a,m,{woodlandCritters,dist,incaLand,incaWalkTo,state,incaRemember,save});}
 const siblingLeisureArt=new Image();siblingLeisureArt.src='./assets/sibling_rest_poses.png';
 let haigenLeisure=null,incaLeisure=null,haigenLeisureNext=0,incaLeisureNext=0;
-function drawSiblingLeisure(x,y,row,t,h){if(!siblingLeisureArt.naturalWidth)return false;const sw=siblingLeisureArt.naturalWidth/4,sh=siblingLeisureArt.naturalHeight/2,w=h*.88,dh=w*sh/sw;ctx.save();ctx.imageSmoothingEnabled=false;ctx.translate(x,y);if(t.left)ctx.scale(-1,1);drawSiblingContacts(-w/2,-dh,w,dh,siblingFrameFeet(siblingLeisureArt,Math.round(t.pose*sw),Math.round(row*sh),Math.floor(sw),Math.floor(sh)),'low');ctx.drawImage(siblingLeisureArt,t.pose*sw,row*sh,sw,sh,-w/2,-dh,w,dh);ctx.restore();return true;}
+function drawSiblingLeisure(x,y,row,t,h){
+ if(!siblingLeisureArt.naturalWidth)return false;
+ const f=siblingRestPoseFrame(row,t.pose,siblingLeisureArt),w=h*.88,dh=w*f.h/f.w;
+ const left=-w*f.anchor,top=-dh;
+ ctx.save();ctx.imageSmoothingEnabled=false;ctx.translate(x,y);if(t.left)ctx.scale(-1,1);
+ drawSiblingContacts(left,top,w,dh,siblingFrameFeet(siblingLeisureArt,f.x,f.y,f.w,f.h),'low');
+ ctx.drawImage(siblingLeisureArt,f.x,f.y,f.w,f.h,left,top,w,dh);ctx.restore();return true;
+}
 function siblingLeisureTick(dt,isInca){return window.HaigenSiblingLeisure(dt,isInca,{incaActor,state,incaMind,dist,controlledSibling,campDanger,incaVisit,homeInside,paintingNow,campsiteFire,walkingLakeLevel,autoStand,incaWalkTo,autoTravel,autoResetNav,think,playerMotion,incaRemember,mindWrite,haigenMind,save},{get incaLeisure(){return incaLeisure},set incaLeisure(v){incaLeisure=v},get haigenLeisure(){return haigenLeisure},set haigenLeisure(v){haigenLeisure=v},get incaLeisureNext(){return incaLeisureNext},set incaLeisureNext(v){incaLeisureNext=v},get haigenLeisureNext(){return haigenLeisureNext},set haigenLeisureNext(v){haigenLeisureNext=v},get autoDestination(){return autoDestination},set autoDestination(v){autoDestination=v}});}
 let sharedEncounterCheck=0;
 let siblingTalk=null;
@@ -14955,12 +14973,15 @@ function drawSecondBed(art,tier,left,top,width,height){
 }
 const incaRestArt=new Image();incaRestArt.src='./assets/inca_resting.png';
 // Same head-to-foot scale for each breathing frame; the floor contact never shifts.
-function incaShipRestPlacement(image,frame,left,top,w,h){
+function incaLyingPlacement(image,frame,center,floor,width){
  const bounds=[[4,434],[446,875],[893,1321],[1336,1767]],slice=bounds[frame%4];
  const sx=image.naturalWidth/1774,sy=image.naturalHeight/240;
- const unit=w*.132/432,sw=(slice[1]-slice[0])*sx,sh=222*sy;
+ const unit=width/432,sw=(slice[1]-slice[0])*sx,sh=222*sy;
  const dw=(slice[1]-slice[0])*unit,dh=222*unit;
- return [slice[0]*sx,13*sy,sw,sh,left+w*.478-dw/2,top+h*.814-218*unit,dw,dh];
+ return [slice[0]*sx,13*sy,sw,sh,center-dw/2,floor-218*unit,dw,dh];
+}
+function incaShipRestPlacement(image,frame,left,top,w,h){
+ return incaLyingPlacement(image,frame,left+w*.478,top+h*.814,w*.132);
 }
 function drawIncaShipRest(left,top,w,h){
  if(incaActor.room!=='ship'||incaVisit?.kind==='ship'||!incaRestArt.naturalWidth)return;
@@ -15034,10 +15055,11 @@ function updateIncaHud(){
 function drawInca(a=incaActor,x=a.x,y=a.y+7,h=127.5){
  if(a===incaActor&&!a.moving&&drawGathering(x,y,a.dir,true,h))return;
  if(a===incaActor&&!a.moving&&incaLeisure?.seat&&dist(a,incaLeisure.seat)<=8&&drawSiblingLeisure(incaLeisure.seat.x,incaLeisure.seat.y+7,1,incaLeisure,h))return;
- if(a.napping&&incaRestArt.naturalWidth){const sw=incaRestArt.naturalWidth/4,sh=incaRestArt.naturalHeight,dw=h*.78,dh=dw*sh/sw;ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(incaRestArt,Math.floor(performance.now()/650)%4*sw,0,sw,sh,x-dw/2,y-dh,dw,dh);ctx.restore();return;}
+ if(a.napping&&incaRestArt.naturalWidth){ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(incaRestArt,...incaLyingPlacement(incaRestArt,Math.floor(performance.now()/650)%4,x,y,h*.78));ctx.restore();return;}
 
  const frames=incaFrames.walk[a.dir],f=(a.moving&&frames?.length?frames[Math.floor(a.anim/145)%frames.length]:null)||incaFrames.idle[a.dir];if(!f)return;
- const w=h*f.w/f.h;ctx.save();ctx.imageSmoothingEnabled=false;drawSiblingContacts(x-w/2,y-h,w,h,siblingFrameFeet(f.c,f.x,f.y,f.w,f.h));ctx.drawImage(f.c,f.x,f.y,f.w,f.h,x-w/2,y-h,w,h);ctx.restore();
+ const w=h*f.w/f.h,feet=siblingFrameFeet(f.c,f.x,f.y,f.w,f.h),left=siblingGroundedLeft(x,w,feet);
+ ctx.save();ctx.imageSmoothingEnabled=false;drawSiblingContacts(left,y-h,w,h,feet);ctx.drawImage(f.c,f.x,f.y,f.w,f.h,left,y-h,w,h);ctx.restore();
 }
 
 const collisionAudit={enabled:new URLSearchParams(location.search).get('collision')==='1',last:0,canvas:null,key:''};
