@@ -11762,7 +11762,7 @@ var stumpPositionReady=false;
 let trollStumpInside=false;
 let trollDoorCooldown=0;
 // Paintings keep their seed so the cart, gallery and buyer display the same work.
-const artCart={x:2184,y:1973},artSeat={x:2079,y:2008};
+const artCart={x:1410,y:870},artSeat={x:1305,y:905};
 const artProps=new Image();artProps.src='./assets/painters-cart.webp';
 const atelier=state.atelier??={works:[],purse:0,stash:66,next:1};
 const artVisitors=['Bram','Pip','Orla'];
@@ -11950,7 +11950,7 @@ function placeArtCart(){
  // A saved camp can contain player-built scenery. Find a usable aisle before placing the props.
  for(let ring=0;ring<6;ring++)for(let i=0;i<(ring?12:1);i++){
   const dx=Math.round(Math.cos(i*Math.PI/6)*ring*40),dy=Math.round(Math.sin(i*Math.PI/6)*ring*40);
-  if([[2079,2008],[2090,2008]].every(([x,y])=>autoStand(x+dx,y+dy))){
+  if([[1305,905],[1316,905]].every(([x,y])=>autoStand(x+dx,y+dy))){
    artSeat.x+=dx;artSeat.y+=dy;return;
   }
  }
@@ -14575,14 +14575,10 @@ function blueFrame(img,col,row,cols,rows){
  g.putImageData(d,0,0);const f={c,l,t,w:Math.max(1,r-l+1),h:Math.max(1,b-t+1)};blueFrames.set(key,f);return f;
 }
 
-var foodStore={x:1690,y:1770,ready:false};
+var foodStore={x:2276,y:2144,ready:false};
 const campRodents=[];
 function initFoodStore(){
  if(foodStore.ready)return;
- for(const [dx,dy] of [[140,-130],[170,120],[-150,140],[210,0],[-180,-120]]){
- const x=gardenPlot.x+dx,y=gardenPlot.y+dy;
- if([[-55,0],[55,0],[0,-65],[0,25],[0,0]].every(([a,b])=>autoStand(x+a,y+b))){foodStore.x=x;foodStore.y=y;break;}
- }
  foodStore.ready=true;
  for(let i=0;i<5;i++){const a=i*2.4;campRodents.push({kind:i<3?'mouse':'rat',x:foodStore.x+Math.cos(a)*145,y:foodStore.y+Math.sin(a)*145,homeAngle:a,hiddenUntil:0,nextTheft:time+30000+i*12000,dir:1,phase:i*2});}
 }
