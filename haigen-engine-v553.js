@@ -14698,12 +14698,20 @@ function blueDropCatch(b,x,y){
  b.catchItem=null;save();
 }
 const rabbitBurrowArt=new Image();rabbitBurrowArt.src='rabbit_burrows_atlas.png';const wildRabbits=[];const wildRabbitArt=['brown','grey','white'].map(c=>{const im=new Image();im.src='wild_rabbit_'+c+'.png';return im;});
+const rabbitPredatorHunger=new WeakMap();
 function tickWildRabbits(dt){
  if(!wildRabbits.length){for(let i=0;i<12;i++){const a=i*2.399;for(let j=0;j<160;j++){const t=a+j*.618,r=380+i*65+(j%8)*90,x=gardenPlot.x+Math.cos(t)*r,y=gardenPlot.y+Math.sin(t)*r;if(rbWoodland(x,y)&&autoStand(x,y)&&wildRabbits.every(p=>Math.hypot(p.homeX-x,p.homeY-y)>180)){wildRabbits.push({kind:'wildRabbit',burrowIndex:i,x,y,homeX:x,homeY:y,phase:i*300,dir:'down',nextRaid:time+30000+i*35000});break;}}}}
+ const predators=[...beasts,...regionalWildlife,...companions.filter(c=>c.kind==='fox')].filter(a=>['wolf','fox'].includes(a.kind||a.type)&&(companions.includes(a)||animalAlive(a)));
+ for(const a of predators){let h=rabbitPredatorHunger.get(a)||{food:55};h.food=Math.min(100,h.food+dt*.00065);rabbitPredatorHunger.set(a,h);if(h.food<65)continue;
+ const prey=wildRabbits.filter(p=>!p.dead&&!(p.burrowUntil>time)&&dist(a,p)<220).sort((p,q)=>dist(a,p)-dist(a,q))[0];if(!prey)continue;
+ if(dist(a,prey)<22){prey.dead=true;prey.rebreedAt=time+180000+Math.random()*180000;prey.raid=null;h.food=0;continue;}
+ const angle=Math.atan2(prey.y-a.y,prey.x-a.x),v=dt*.15;for(const off of [0,.6,-.6]){const x=a.x+Math.cos(angle+off)*v,y=a.y+Math.sin(angle+off)*v;if(autoStand(x,y)){a.x=x;a.y=y;a.moving=true;a.mode='chasing';break;}}
+ }
  for(const p of wildRabbits){
+ if(p.dead){const mate=wildRabbits.find(q=>q!==p&&!q.dead&&Math.hypot(q.homeX-p.homeX,q.homeY-p.homeY)<850&&!(q.nextLitter>time));if(time>p.rebreedAt&&mate){mate.nextLitter=time+240000;p.dead=false;p.x=p.homeX;p.y=p.homeY;p.burrowUntil=time+45000;p.juvenileUntil=time+240000;p.goal=null;p.nextRaid=time+240000;}continue;}
  if(p.burrowUntil>time){p.moving=false;continue;}
  if(p.burrowUntil){p.burrowUntil=0;p.goal=null;}
- const danger=bluePet.ready&&!bluePet.sheltered&&dist(p,bluePet)<145;
+ const danger=(bluePet.ready&&!bluePet.sheltered&&dist(p,bluePet)<145)||predators.some(a=>rabbitPredatorHunger.get(a)?.food>=65&&dist(a,p)<150);
  if(danger){p.fleeUntil=time+6500;p.raid=null;p.goal={x:p.homeX,y:p.homeY};p.nextRaid=time+60000+Math.random()*90000;}
  if(!p.raid&&!(p.fleeUntil>time)&&time>p.nextRaid&&state.gardenTier&&dist(p,gardenPlot)<850){
  const ripe=[];for(const crop of gardenCrops)for(let k=0;k<gardenCapacity();k++)if(gardenCropRipe(crop,k))ripe.push({crop,k,goal:farmCropPoint(crop,k)});
@@ -14717,10 +14725,10 @@ function tickWildRabbits(dt){
  }
 }
 function drawRabbitBurrow(p){if(rabbitBurrowArt.complete&&rabbitBurrowArt.naturalWidth){const i=p.burrowIndex,cw=Math.floor(rabbitBurrowArt.naturalWidth/4),ch=Math.floor(rabbitBurrowArt.naturalHeight/3),f=animalRegion(rabbitBurrowArt,'burrow:'+i,(i%4)*cw,Math.floor(i/4)*ch,cw,ch),w=72,h=w*f.h/f.w;ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(f.c,f.l,f.t,f.w,f.h,p.homeX-w/2,p.homeY-h*.85,w,h);ctx.restore();return;}ctx.save();ctx.translate(p.homeX,p.homeY);ellipse(0,1,15,9,'#79634b');ellipse(0,0,11,6,'#493a2b');ellipse(0,-1,8,5,'#211b16');ellipse(-8,5,4,2,'#9b805e');ellipse(7,5,5,2,'#8d7355');ctx.restore();}
-function drawWildRabbit(p){if(p.burrowUntil>time)return;const variant=wildRabbits.indexOf(p)%3,img=wildRabbitArt[variant];if(img?.complete&&img.naturalWidth){const white=variant===2,side=p.dir==='left'||p.dir==='right',flee=p.fleeUntil>time,row=p.moving?(flee?(white?2:5):1):0;let centers,cy,ww,hh,flip=false;
+function drawWildRabbit(p){if(p.dead||p.burrowUntil>time)return;const variant=wildRabbits.indexOf(p)%3,img=wildRabbitArt[variant];if(img?.complete&&img.naturalWidth){const white=variant===2,side=p.dir==='left'||p.dir==='right',flee=p.fleeUntil>time,row=p.moving?(flee?(white?2:5):1):0;let centers,cy,ww,hh,flip=false;
  if(white){centers=p.dir==='up'?[.55,.60,.65,.70]:p.dir==='down'?[.038,.095,.15,.207]:p.dir==='left'?[.80,.875,.945]:[.29,.37,.445];cy=[.10,.29,.47,.65,.82,.95][row];ww=side?.082:.057;hh=.18;}
  else{if(!side){row=0;centers=p.dir==='up'?[.56]:[.078,.18];cy=.105;ww=.10;hh=.21;}else{centers=row===0?[.30]:row===1?[.105,.24,.37,.50,.64,.77,.91]:[.09,.22,.35,.48,.61,.74,.87];cy=[.105,.30,.47,.63,.78,.92][row];ww=row===0?.11:.12;hh=row===0?.21:.17;flip=p.dir==='left';}}
- const n=Math.floor(p.phase/(flee?90:150))%centers.length,x=Math.max(0,Math.round((centers[n]-ww/2)*img.naturalWidth)),y=Math.max(0,Math.round((cy-hh/2)*img.naturalHeight)),w=Math.min(img.naturalWidth-x,Math.round(ww*img.naturalWidth)),h=Math.min(img.naturalHeight-y,Math.round(hh*img.naturalHeight));const f=animalRegion(img,'wild:'+variant+':'+p.dir+':'+row+':'+n,x,y,w,h);const scale=38/Math.max(f.h,f.w*.78),dw=f.w*scale,dh=f.h*scale;ctx.save();ctx.translate(p.x,p.y);ellipse(0,1,10,3,'#26321e55');ctx.scale(flip?-1:1,1);ctx.imageSmoothingEnabled=false;ctx.drawImage(f.c,f.l,f.t,f.w,f.h,-dw/2,-dh-(p.moving?Math.abs(Math.sin(p.phase*.018))*3:0),dw,dh);ctx.restore();return;}ctx.save();ctx.translate(p.x,p.y);const flip=p.dir==='left'?-1:1;ctx.scale(flip,1);const hop=p.moving?Math.abs(Math.sin(p.phase*.018))*5:0;ellipse(0,2,13,4,'#26321e55');ctx.translate(0,-hop);ellipse(-4,-10,13,9,'#8b7961');ellipse(8,-15,8,7,'#a28b6e');ellipse(5,-25,3,11,'#8b7961');ellipse(11,-24,3,10,'#a28b6e');ellipse(-15,-10,5,5,'#c3b59b');ellipse(11,-16,1.7,1.7,'#241d19');ctx.restore();}
+ const n=Math.floor(p.phase/(flee?90:150))%centers.length,x=Math.max(0,Math.round((centers[n]-ww/2)*img.naturalWidth)),y=Math.max(0,Math.round((cy-hh/2)*img.naturalHeight)),w=Math.min(img.naturalWidth-x,Math.round(ww*img.naturalWidth)),h=Math.min(img.naturalHeight-y,Math.round(hh*img.naturalHeight));const f=animalRegion(img,'wild:'+variant+':'+p.dir+':'+row+':'+n,x,y,w,h);const scale=(p.juvenileUntil>time?24+14*(1-(p.juvenileUntil-time)/240000):38)/Math.max(f.h,f.w*.78),dw=f.w*scale,dh=f.h*scale;ctx.save();ctx.translate(p.x,p.y);ellipse(0,1,10,3,'#26321e55');ctx.scale(flip?-1:1,1);ctx.imageSmoothingEnabled=false;ctx.drawImage(f.c,f.l,f.t,f.w,f.h,-dw/2,-dh-(p.moving?Math.abs(Math.sin(p.phase*.018))*3:0),dw,dh);ctx.restore();return;}ctx.save();ctx.translate(p.x,p.y);const flip=p.dir==='left'?-1:1;ctx.scale(flip,1);const hop=p.moving?Math.abs(Math.sin(p.phase*.018))*5:0;ellipse(0,2,13,4,'#26321e55');ctx.translate(0,-hop);ellipse(-4,-10,13,9,'#8b7961');ellipse(8,-15,8,7,'#a28b6e');ellipse(5,-25,3,11,'#8b7961');ellipse(11,-24,3,10,'#a28b6e');ellipse(-15,-10,5,5,'#c3b59b');ellipse(11,-16,1.7,1.7,'#241d19');ctx.restore();}
 function tickBlue(dt){
  const b=bluePet;if(!b.ready){b.x=cottage.x+65;b.y=cottage.y+85;b.ready=true;}
  b.hunger=Math.min(100,b.hunger+dt*.0015);b.wait=Math.max(0,b.wait-dt);b.walk=false;
@@ -14744,7 +14752,7 @@ function tickBlue(dt){
  }
  const rain=(state.weather?.rain||0)>.2;
  const warmFire=state.structures.filter(f=>f.kind==='campfire'&&f.lit).sort((a,c)=>dist(a,b)-dist(c,b))[0];
- const pest=!rain&&!(b.recoverUntil>time)?[...campRodents,...wildRabbits.filter(p=>p.raid)].filter(p=>!(p.hiddenUntil>time)&&dist(p,b)<380&&!(b.avoid&&b.avoid.until>time&&dist(p,b.avoid)<90)).sort((a,c)=>dist(a,b)-dist(c,b))[0]:null;
+ const pest=!rain&&!(b.recoverUntil>time)?[...campRodents,...wildRabbits.filter(p=>p.raid&&!p.dead)].filter(p=>!(p.hiddenUntil>time)&&dist(p,b)<380&&!(b.avoid&&b.avoid.until>time&&dist(p,b.avoid)<90)).sort((a,c)=>dist(a,b)-dist(c,b))[0]:null;
  if(!b.fireRestUntil&&warmFire&&!rain)b.fireRestUntil=time+18000;
  if(!warmFire||rain)b.fireRestUntil=0;
  if(warmFire&&!rain&&time>b.fireRestUntil+22000)b.fireRestUntil=time+18000+Math.random()*12000;
