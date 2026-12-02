@@ -1,6 +1,6 @@
 /* Shared sibling encounters and conversations. */
 window.HaigenSharedEncounter=function(dt,a,m,{state,dist,nightStrength,playerMotion,think,paintingNow,homeInside,visitorRoom,mountainInside,frostholdRoom,trollStumpInside,incaRemember,mindWrite,save,sharedCampNeeds,campDanger},live){
-if(live.siblingTalk){if(!state.autonomy||state.resting||state.playerInstruction||a.room||dist(a,state)>140||nightStrength()>.60||campDanger?.(a.x,a.y)||campDanger?.(state.x,state.y)){live.siblingTalk=null;return false;}live.siblingTalk.left-=dt;a.moving=false;a.dir=state.x<a.x?'left':'right';playerMotion.dir=a.x<state.x?'left':'right';live.autoPause=Math.max(live.autoPause,300);if(live.siblingTalk.left<=0){const line=live.siblingTalk.lines.shift();if(!line){live.siblingTalk=null;return false;}if(line[0]==='inca'){m.thought=line[1];live.incaSpeechUntil=performance.now()+4000;}else think(line[1],4000,true);live.siblingTalk.left=4200;}return true;}
+if(live.siblingTalk){if(!state.autonomy||state.resting||state.playerInstruction||a.room||dist(a,state)>140||nightStrength()>.60||campDanger?.(a.x,a.y)||campDanger?.(state.x,state.y)){live.siblingTalk=null;return false;}live.siblingTalk.left-=dt;a.moving=false;a.dir=state.x<a.x?'left':'right';playerMotion.dir=a.x<state.x?'left':'right';live.autoPause=Math.max(live.autoPause,300);if(live.siblingTalk.left<=0){const line=live.siblingTalk.lines.shift();if(!line){live.siblingTalk=null;return false;}if(line[0]==='inca'){m.thought=line[1];live.incaSpeechUntil=performance.now()+4000;}else think(line[1],4000,true);if(line[2]!==undefined){const bond=state.sharedSiblingBond;bond.choreReports=(bond.choreReports||[]).concat(line[2]).slice(-80);save();}live.siblingTalk.left=4200;}return true;}
 
  live.sharedEncounterCheck+=dt;if(live.sharedEncounterCheck<1000)return false;live.sharedEncounterCheck=0;
  if(!state.autonomy||state.resting||paintingNow||homeInside||visitorRoom||mountainInside||frostholdRoom||trollStumpInside||state.skiffAtSea||dist(a,state)>115)return false;
@@ -9,7 +9,7 @@ if(live.siblingTalk){if(!state.autonomy||state.resting||state.playerInstruction|
  if(bond.lastAt>=0&&state.daytime-bond.lastAt<12)return false;
  let hers,his,kind,report,lines;
  const journal=(Array.isArray(state.campChoreJournal)?state.campChoreJournal:[]).filter(v=>v&&['haigen','inca'].includes(v.owner)&&['eggs','store','fire'].includes(v.job)&&state.daytime>=v.day&&state.daytime-v.day<120&&!(bond.choreReports||[]).includes(v.id));
- const describe=v=>v.job==='eggs'?'I collected '+v.detail+' eggs for camp.':v.job==='store'?'I put '+v.detail+' pieces of timber in the store.':v.detail==='lit'?'I lit the campfire.':'I loaded the campfire with timber.';
+ const describe=v=>v.job==='eggs'?'I collected '+v.detail+(v.detail===1?' egg for camp.':' eggs for camp.'):v.job==='store'?'I put '+v.detail+(v.detail===1?' piece of timber in the store.':' pieces of timber in the store.'):v.detail==='lit'?'I lit the campfire.':'I loaded the campfire with timber.';
  const needs=sharedCampNeeds?.()||[];
  const ready=m.needs.hunger>=55&&state.hunger>=55;
  const needKey=needs.map(v=>v.job+':'+v.line).join('|');
@@ -19,15 +19,13 @@ if(live.siblingTalk){if(!state.autonomy||state.resting||state.playerInstruction|
   kind='chores-report';
   const latest=['haigen','inca'].map(owner=>journal.slice().reverse().find(v=>v.owner===owner)).filter(Boolean);
   lines=[];const said={};
-  for(const v of latest){const other=v.owner==='inca'?'haigen':'inca';said[v.owner]=describe(v);lines.push([v.owner,said[v.owner]],[other,'Good, that will help us.']);}
+  for(const v of latest){const other=v.owner==='inca'?'haigen':'inca';said[v.owner]=describe(v);lines.push([v.owner,said[v.owner],v.id],[other,'Good, that will help us.']);}
   if(needs.length&&lines.length<=4){const v=needs[0];lines.push(['inca',v.line]);lines.push(['haigen','We still have that to do.']);}
   his=said.haigen||'Inca told me: '+said.inca;hers=said.inca||'Haigen told me: '+said.haigen;
-  bond.choreReports=(bond.choreReports||[]).concat(latest.map(v=>v.id)).slice(-80);
  }
  else if(ready&&needs.length&&(bond.lastNeedsKey!==needKey||state.daytime-(bond.lastNeedsAt??-100)>=36)){
   kind='camp-needs';const v=needs[0];
-  const response=v.owner?(v.owner==='inca'?'Inca has that duty in hand.':'Haigen has that duty in hand.'):'We can take turns getting it done.';
-  lines=[['inca',v.line],['haigen',response]];
+  lines=v.owner?[['inca',v.line],[v.owner,'I’ve got that one.']]:[['inca',v.line],['haigen','We can take turns getting it done.']];
   if(needs.length>1)lines.push(['haigen',needs[1].line],['inca','We should keep that in mind too.']);
   hers='We discussed camp needs: '+needs.map(v=>v.line).join(' ');his=hers;
   bond.lastNeedsKey=needKey;bond.lastNeedsAt=state.daytime;
