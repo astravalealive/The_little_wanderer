@@ -3749,7 +3749,11 @@ const campChoreRetry=new Map();
 const campChoreTurn=new Map([['fire','haigen'],['eggs','inca'],['store','haigen']]);
 const campChoreWait=new Map();
 function campChoreEligible(job,owner,now){
+ if((owner!=='inca'&&owner!=='haigen')||!campChoreTurn.has(job))return false;
  if((campChoreRetry.get(owner+':'+job)||0)>now)return false;
+ if(job==='eggs'&&(!state.coopTier||state.nestEggs<2||Math.floor(10-state.eggs)<1))return false;
+ if(job==='store'&&(!state.woodStorageTier||state.wood<9||Math.floor(woodStoreLimit()-state.woodStored)<1))return false;
+ if(campDanger(cottage.x,cottage.y))return false;
  if(owner==='inca'){
   const a=incaActor,n=state.incaMind?.needs;
   if(!a.ready||a.room||incaVisit||controlledSibling==='inca'||!n||n.energy<=40||n.hunger<=65||a.foodPause>0||time<(a.choreRestUntil||0)||nightStrength()>.60||campDanger(a.x,a.y))return false;
@@ -3770,10 +3774,23 @@ function finishCampChore(job,owner,detail){
  campChoreTurn.set(job,owner==='inca'?'haigen':'inca');
  campChoreWait.delete(job);
 }
+function pruneCampChoreClaims(now){
+ for(const [job,claim] of campChoreClaims){
+  if(claim.until>now&&campChoreEligible(job,claim.owner,now))continue;
+  campChoreClaims.delete(job);
+  campChoreWait.delete(job);
+ }
+}
 function claimCampChore(job,owner){
- const now=performance.now(),old=campChoreClaims.get(job),key=owner+':'+job;
- if(old&&old.until>now&&old.owner!==owner)return false;
- if((campChoreRetry.get(key)||0)>now)return false;
+ const now=performance.now(),key=owner+':'+job;
+ if(!campChoreEligible(job,owner,now)){releaseCampChore(job,owner);return false;}
+ let old=campChoreClaims.get(job);
+ if(old&&old.owner!==owner){
+  if(old.until>now&&campChoreEligible(job,old.owner,now))return false;
+  campChoreClaims.delete(job);
+  campChoreWait.delete(job);
+  old=null;
+ }
  if(old&&old.owner===owner&&old.until>now&&now-old.started>20000){
   campChoreClaims.delete(job);campChoreRetry.set(key,now+30000);return false;
  }
@@ -11303,6 +11320,7 @@ function recoverAutonomousHaigen(dt,oldX,oldY){
  autoDestination=null;autoPause=1800;
 }
 function update(dt){
+ if(campChoreClaims.size)pruneCampChoreClaims(performance.now());
  tickMeatDecay();
  tickEinar(dt);workshopDoorCooldown=Math.max(0,workshopDoorCooldown-dt);if(workshopInside){updateWorkshop(dt);return;}if(workshopEnter())return;
  if(workshopPreview&&!workshopPreviewClosed&&workshopArt.complete&&workshopArt.naturalWidth){workshopInside=true;updateWorkshop(dt);return;}

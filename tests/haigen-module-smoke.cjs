@@ -52,3 +52,33 @@ choreState.sharedSiblingBond.choreReports={old:true};assert.ok(tick());
 assert.notEqual(choreState.sharedSiblingBond.memories.at(-1).kind,'chores-report');
 assert.ok(source.includes('state.nestEggs>=2&&Math.floor(10-state.eggs)>=1&&dist(a,chickenNest)<650'));
 console.log('Camp dialogue checks passed: singular counts, interrupted report recovery, deduplication and duty ownership.');
+
+const choreSrc=source.slice(source.indexOf('const campChoreClaims=new Map();'),source.indexOf('function autoFireChore(dt)'));
+const es={autonomy:true,energy:80,hunger:80,structures:[],coopTier:1,nestEggs:5,eggs:0,woodStorageTier:1,wood:30,woodStored:0,daytime:20,incaMind:{needs:{energy:80,hunger:80}}};
+const inca={ready:true,x:1,y:0};let now=1000,threat=false;
+const cs=vm.createContext({state:es,incaActor:inca,cottage:{x:0,y:0},chickenNest:{x:0,y:0},woodPlot:{x:0,y:0},controlledSibling:'haigen',homeInside:false,visitorRoom:false,incaVisit:false,
+ dist:()=>1,time:1000,nightStrength:()=>0,campDanger:()=>threat,woodStoreLimit:()=>80,performance:{now:()=>now}});
+vm.runInContext(choreSrc,cs);
+assert.equal(cs.claimCampChore('eggs','inca'),true);
+assert.equal(cs.claimCampChore('eggs','haigen'),false);
+inca.ready=false;
+assert.equal(cs.claimCampChore('eggs','haigen'),true); // no wait for an unavailable sibling
+inca.ready=true;es.playerInstruction={};
+cs.pruneCampChoreClaims(now);
+assert.equal(cs.claimCampChore('eggs','inca'),true);
+assert.equal(cs.claimCampChore('eggs','haigen'),false);
+es.playerInstruction=null;threat=true;
+cs.pruneCampChoreClaims(now);
+assert.equal(cs.claimCampChore('eggs','haigen'),false);
+assert.equal(cs.claimCampChore('eggs','inca'),false);
+threat=false;
+assert.equal(cs.claimCampChore('eggs','haigen'),false); // give the preferred owner its window
+now+=3500;
+assert.equal(cs.claimCampChore('eggs','haigen'),true); // do not idle indefinitely
+es.eggs=9.5;cs.pruneCampChoreClaims(now);
+assert.equal(cs.claimCampChore('eggs','inca'),false);
+assert.equal(cs.claimCampChore('eggs','haigen'),false);
+es.woodStored=79.5;
+assert.equal(cs.claimCampChore('store','haigen'),false);
+assert.equal(cs.claimCampChore('store','inca'),false);
+console.log('Camp chore checks passed: exclusive claims, availability fallback, order preemption, danger, and whole-item capacity.');
