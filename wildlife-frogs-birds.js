@@ -146,8 +146,8 @@ for(const b of birds){
     const resting=woodlandIdle&&!nearby&&Math.sin(time*.00032+b.phase)>(daily===1?.65:daily===3?.45:daily===0?.94:.84);
     if(resting){b.pecking=false;b.wormUntil=0}
     else{
-     b.x+=Math.sin(time*.001+b.phase)*step*2;
-     b.y+=Math.cos(time*.0011+b.phase)*step*2;
+     const nx=b.x+Math.sin(time*.001+b.phase)*step*2,ny=b.y+Math.cos(time*.0011+b.phase)*step*2;
+     if(birdLandingSuitable(nx,ny)){b.x=nx;b.y=ny;}else b.groundedUntil=time-1;
     }
    }else b.groundedUntil=time;
   }
