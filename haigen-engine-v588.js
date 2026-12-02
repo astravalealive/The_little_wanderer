@@ -14855,9 +14855,20 @@ function animalRegion(img,key,x,y,w,h){
  g.putImageData(d,0,0);let l=w,t=h,r=0,b=0;for(let i=0;i<w*h;i++)if(p[i*4+3]>100){const x=i%w,y=Math.floor(i/w);l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);}const f={c,l,t,w:Math.max(1,r-l+1),h:Math.max(1,b-t+1)};blueFrames.set(key,f);return f;
 }
 
+// Blue's walk atlas has uneven row gutters and real transparency. Keep the
+// hips centred and the paws on the ground instead of anchoring to the tail.
+function blueWalkFrame(img,col,row){
+ const rows=[0,350,660,957,1280],feet=[301,621,941,1246],center=[180,204,192,192];
+ const sx=img.naturalWidth/1536,sy=img.naturalHeight/1280;
+ const l=Math.round(col*384*sx),r=Math.round((col+1)*384*sx);
+ const t=Math.round(rows[row]*sy),b=Math.round(rows[row+1]*sy);
+ return {c:img,l,t,w:r-l,h:b-t,anchorX:(col*384+center[row])*sx-l,
+  anchorY:feet[row]*sy-t,shadowWidth:(row<2?330:124)*sx,scale:Math.min(78/(340*sx),66/(290*sy))};
+}
+
 function blueFrame(img,col,row,cols,rows){
  const key=img.src+':'+col+':'+row;if(blueFrames.has(key))return blueFrames.get(key);
- const w=Math.floor(img.naturalWidth/cols),edges=img===blueWalk?[0,.27,.51,.75,1]:null,y=edges?Math.round(edges[row]*img.naturalHeight):Math.floor(img.naturalHeight/rows)*row,h=edges?Math.round(edges[row+1]*img.naturalHeight)-y:Math.floor(img.naturalHeight/rows),c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.drawImage(img,col*w,y,w,h,0,0,w,h);
+ const w=Math.floor(img.naturalWidth/cols),h=Math.floor(img.naturalHeight/rows),y=h*row,c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.drawImage(img,col*w,y,w,h,0,0,w,h);
  const d=g.getImageData(0,0,w,h),p=d.data;let l=w,t=h,r=0,b=0;
  for(let i=0;i<p.length;i+=4){const x=(i/4)%w,y=Math.floor(i/4/w),lo=Math.min(p[i],p[i+1],p[i+2]),hi=Math.max(p[i],p[i+1],p[i+2]);if(lo>225&&hi-lo<18)p[i+3]=0;if(p[i+3]>100){l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);}}
  g.putImageData(d,0,0);const f={c,l,t,w:Math.max(1,r-l+1),h:Math.max(1,b-t+1)};blueFrames.set(key,f);return f;
@@ -15086,10 +15097,10 @@ function tickBlue(dt){
 function drawBlue(){
  const b=bluePet;if(!b.ready||b.sheltered)return; const hunt=drawBlue.huntV2||(drawBlue.huntV2=Object.assign(new Image(),{src:'blue_hunt_v2_atlas.png'})); if(hunt.complete&&hunt.naturalWidth&&(b.action||b.prey&&b.walk)){const bird=b.catchItem?.kind==='bird',carry=b.action==='carry',pounce=b.action==='pounce',row=carry?5:pounce?2:b.action==='eat'?(bird?4:3):0;const elapsed=pounce?Math.max(0,450-(b.actionUntil-time)):time;const col=carry?(bird?3+Math.floor(elapsed/140)%4:Math.floor(elapsed/140)%3):pounce?Math.min(6,Math.floor(elapsed/65)):Math.floor(elapsed/140)%7;const xs=[0,225,450,675,900,1125,1340,1536],ys=[0,115,255,395,520,640,768];const x=xs[col]*hunt.naturalWidth/1536,y=ys[row]*hunt.naturalHeight/768,w=(xs[col+1]-xs[col])*hunt.naturalWidth/1536,h=(ys[row+1]-ys[row])*hunt.naturalHeight/768;const scale=78/(225*hunt.naturalWidth/1536);ctx.save();ctx.translate(b.x,b.y);if(b.dir===1)ctx.scale(-1,1);ctx.imageSmoothingEnabled=false;ctx.drawImage(hunt,x,y,w,h,-w*scale/2,-h*scale,w*scale,h*scale);ctx.restore();return;}const running=b.walk&&!!b.prey&&blueRun.complete&&blueRun.naturalWidth>0;const img=running?blueRun:b.walk?blueWalk:blueSit;if(!img.complete||!img.naturalWidth)return;
  const col=b.walk?Math.floor(b.phase/(running?100:135))%4:[1,3,0,2][b.dir],row=running?[1,3,2,0][b.dir]:b.walk?b.dir:(b.comfort==='warmth'&&!b.walk?1:time%7000>6600?1:0);
- let f=blueFrame(img,col,row,4,b.walk?4:2);const special=!!b.action&&blueHunt.complete&&blueHunt.naturalWidth>0;
+ let f=img===blueWalk?blueWalkFrame(img,col,row):blueFrame(img,col,row,4,b.walk?4:2);const special=!!b.action&&blueHunt.complete&&blueHunt.naturalWidth>0;
  if(special){const rr=[3,2,0,1][b.dir],bounds=b.action==='carry'?[1200,1536,3]:b.action==='eat'?[785,1190,4]:[440,785,3],n=bounds[2],idx=b.action==='pounce'?Math.min(n-1,Math.floor((450-(b.actionUntil-time))/150)):Math.floor(time/150)%n;const x=Math.floor((bounds[0]+(bounds[1]-bounds[0])*idx/n)*blueHunt.naturalWidth/1536),w=Math.floor((bounds[1]-bounds[0])/n*blueHunt.naturalWidth/1536),ch=Math.floor(blueHunt.naturalHeight/4);f=animalRegion(blueHunt,'hunt:'+b.action+':'+rr+':'+idx,x,rr*ch,w,ch);}
- const scale=img===blueWalk&&!special?Math.min(78/(340*img.naturalWidth/1536),66/(290*img.naturalHeight/1280)):Math.min(66/f.h,78/f.w),h=f.h*scale,w=f.w*scale;
- ctx.save();ctx.imageSmoothingEnabled=false;ctx.fillStyle='rgba(20,25,20,.20)';ctx.beginPath();ctx.ellipse(b.x,b.y,Math.min(24,w*.36),4,0,0,Math.PI*2);ctx.fill();const crouch=b.action==='eat'||b.action==='pounce';const dh=crouch&&!special?h*.72:h;ctx.drawImage(f.c,f.l,f.t,f.w,f.h,b.x-w/2,b.y-dh,w,dh);if(b.catchItem&&!special){const p=b.catchItem,carrying=b.action==='carry',x=carrying?b.x+(b.dir===0?18:b.dir===1?-18:0):p.x,y=carrying?b.y-15:p.y;ellipse(x,y,8,4,'#71635d');ellipse(x+6,y-1,3,3,'#88766e');ctx.strokeStyle='#9b8178';ctx.beginPath();ctx.moveTo(x-6,y);ctx.quadraticCurveTo(x-12,y+5,x-15,y+1);ctx.stroke();}ctx.restore();
+ const scale=f.scale??Math.min(66/f.h,78/f.w),h=f.h*scale,w=f.w*scale;
+ ctx.save();ctx.imageSmoothingEnabled=false;ctx.fillStyle='rgba(20,25,20,.20)';ctx.beginPath();ctx.ellipse(b.x,b.y,Math.min(24,(f.shadowWidth??f.w)*scale*.36),4,0,0,Math.PI*2);ctx.fill();const crouch=b.action==='eat'||b.action==='pounce';const dh=crouch&&!special?h*.72:h;ctx.drawImage(f.c,f.l,f.t,f.w,f.h,b.x-(f.anchorX??f.w/2)*scale,b.y-(f.anchorY??f.h)*dh/f.h,w,dh);if(b.catchItem&&!special){const p=b.catchItem,carrying=b.action==='carry',x=carrying?b.x+(b.dir===0?18:b.dir===1?-18:0):p.x,y=carrying?b.y-15:p.y;ellipse(x,y,8,4,'#71635d');ellipse(x+6,y-1,3,3,'#88766e');ctx.strokeStyle='#9b8178';ctx.beginPath();ctx.moveTo(x-6,y);ctx.quadraticCurveTo(x-12,y+5,x-15,y+1);ctx.stroke();}ctx.restore();
 }
 
 function frame(now){

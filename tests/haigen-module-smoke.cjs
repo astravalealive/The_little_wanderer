@@ -218,3 +218,27 @@ ctx.HaigenUpdateBirds(16,birdEnv);assert.ok(bird.air>=.30);assert.equal(bird.pec
 const safe={x:1400,y:775,phase:0,flock:0,vx:0,vy:0};birdEnv.birds=[safe];
 ctx.HaigenUpdateBirds(16,birdEnv);assert.equal(safe.air,0);
 console.log('Bird landing checks passed: house, store and shop roofs blocked; clear ground allowed.');
+
+const walkSource=source.match(/function blueWalkFrame\([\s\S]*?\n}/)?.[0];
+const drawBlueSource=source.match(/function drawBlue\([\s\S]*?\n}/)?.[0];
+assert.ok(walkSource&&drawBlueSource,'Blue walk renderer missing');
+const walkAtlas=fs.readFileSync('blue_walk_atlas.png');
+assert.equal(walkAtlas[25],6,'Blue walk atlas must have real RGBA transparency');
+const walkImage={complete:true,naturalWidth:walkAtlas.readUInt32BE(16),naturalHeight:walkAtlas.readUInt32BE(20)};
+let drawArgs;
+const canvas={save(){},restore(){},beginPath(){},ellipse(){},fill(){},drawImage(...args){drawArgs=args}};
+const blueTest=vm.createContext({ctx:canvas,bluePet:{x:200,y:300,ready:true,walk:true},blueWalk:walkImage,
+ blueHunt:{complete:false},blueRun:{complete:false},Image:function(){},time:0,blueFrame(){assert.fail('walk should preserve atlas alpha directly')}});
+vm.runInContext(walkSource+'\n'+drawBlueSource,blueTest);
+const paws=[301,621,941,1246],gutterRows=[0,350,660,957,1280],hips=[180,204,192,192];
+for(let dir=0;dir<4;dir++)for(let col=0;col<4;col++){
+ Object.assign(blueTest.bluePet,{dir,phase:col*135});
+ blueTest.drawBlue();
+ const [atlas,x,y,w,h,dx,dy,dw,dh]=drawArgs;
+ assert.equal(atlas,walkImage);assert.equal(x,col*384);assert.equal(w,384);
+ assert.equal(y,gutterRows[dir]);assert.equal(y+h,gutterRows[dir+1]);
+ assert.ok(Math.abs(dx+hips[dir]*dw/w-200)<1e-8,'hip drifts between frames');
+ assert.ok(Math.abs(dy+(paws[dir]-y)*dh/h-300)<1e-8,'paw baseline drifts');
+ if(dir===3)assert.ok(dy+dh>300,'tail must not set the paw baseline');
+}
+console.log('Blue walk renderer keeps all 16 frames isolated and anchored.');
