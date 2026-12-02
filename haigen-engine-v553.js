@@ -14690,7 +14690,7 @@ function tickBlue(dt){
  }
  const rain=(state.weather?.rain||0)>.2;
  const warmFire=state.structures.filter(f=>f.kind==='campfire'&&f.lit).sort((a,c)=>dist(a,b)-dist(c,b))[0];
- const pest=!rain&&!(b.recoverUntil>time)?[...campRodents,...wildRabbits.filter(p=>p.raid&&!p.dead)].filter(p=>!(p.hiddenUntil>time)&&dist(p,b)<380&&!(b.avoid&&b.avoid.until>time&&dist(p,b.avoid)<90)).sort((a,c)=>dist(a,b)-dist(c,b))[0]:null;
+ const pest=!rain&&!(b.recoverUntil>time)?[...campRodents].filter(p=>!(p.hiddenUntil>time)&&dist(p,b)<380&&!(b.avoid&&b.avoid.until>time&&dist(p,b.avoid)<90)).sort((a,c)=>dist(a,b)-dist(c,b))[0]:null;
  if(!b.fireRestUntil&&warmFire&&!rain)b.fireRestUntil=time+18000;
  if(!warmFire||rain)b.fireRestUntil=0;
  if(warmFire&&!rain&&time>b.fireRestUntil+22000)b.fireRestUntil=time+18000+Math.random()*12000;
@@ -14723,7 +14723,7 @@ function tickBlue(dt){
  if(!b.goal||b.stuck>650){
  b.comfortTarget=false;
  b.stuck=0;b.prey=null;
- const pool=[...campRodents.map(a=>[a,a.kind]),...birds.filter(a=>a.air<.12).map(a=>[a,'bird']),...woodlandCritters.filter(a=>['butterfly','squirrel'].includes(a.kind)&&!(a.squirrelHeight>15)).map(a=>[a,a.kind]),...chickens.map(a=>[a,'chicken']),...frogs.filter(a=>a.id!==state.carriedFrogId).map(a=>[a,'frog'])];
+ const pool=[...campRodents.map(a=>[a,a.kind]),...birds.filter(a=>a.air<.12).map(a=>[a,'bird'])];
  const prey=pool.filter(([a])=>!(a.hiddenUntil>time)&&dist(a,b)<330).sort((a,c)=>dist(a[0],b)-dist(c[0],b))[0];
  if(prey&&!(b.recoverUntil>time)&&!(b.avoid&&b.avoid.until>time&&dist(prey[0],b.avoid)<90)&&Math.random()<(b.hunger>35?.85:.5)){b.prey=prey[0];b.preyKind=prey[1];b.goal=b.prey;b.huntUntil=time+8500;}
  else if(sleepers.length&&Math.random()<.75){const a=sleepers[0];b.goal={x:a.x+30,y:a.y+18};}
@@ -14770,7 +14770,7 @@ function tickBlue(dt){
  }
 }
 function drawBlue(){
- const b=bluePet;if(!b.ready||b.sheltered)return;const running=b.walk&&!!b.prey&&blueRun.complete&&blueRun.naturalWidth>0;const img=running?blueRun:b.walk?blueWalk:blueSit;if(!img.complete||!img.naturalWidth)return;
+ const b=bluePet;if(!b.ready||b.sheltered)return; const hunt=drawBlue.huntV2||(drawBlue.huntV2=Object.assign(new Image(),{src:'blue_hunt_v2_atlas.png'})); if(hunt.complete&&hunt.naturalWidth&&(b.action||b.prey&&b.walk)){const bird=b.catchItem?.kind==='bird',carry=b.action==='carry',pounce=b.action==='pounce',row=carry?5:pounce?2:b.action==='eat'?(bird?4:3):0;const elapsed=pounce?Math.max(0,450-(b.actionUntil-time)):time;const col=carry?(bird?3+Math.floor(elapsed/140)%4:Math.floor(elapsed/140)%3):pounce?Math.min(6,Math.floor(elapsed/65)):Math.floor(elapsed/140)%7;const xs=[0,225,450,675,900,1125,1340,1536],ys=[0,115,255,395,520,640,768];const x=xs[col]*hunt.naturalWidth/1536,y=ys[row]*hunt.naturalHeight/768,w=(xs[col+1]-xs[col])*hunt.naturalWidth/1536,h=(ys[row+1]-ys[row])*hunt.naturalHeight/768;const scale=78/(225*hunt.naturalWidth/1536);ctx.save();ctx.translate(b.x,b.y);if(b.dir===1)ctx.scale(-1,1);ctx.imageSmoothingEnabled=false;ctx.drawImage(hunt,x,y,w,h,-w*scale/2,-h*scale,w*scale,h*scale);ctx.restore();return;}const running=b.walk&&!!b.prey&&blueRun.complete&&blueRun.naturalWidth>0;const img=running?blueRun:b.walk?blueWalk:blueSit;if(!img.complete||!img.naturalWidth)return;
  const col=b.walk?Math.floor(b.phase/(running?100:135))%4:[1,3,0,2][b.dir],row=running?[1,3,2,0][b.dir]:b.walk?b.dir:(b.comfort==='warmth'&&!b.walk?1:time%7000>6600?1:0);
  let f=blueFrame(img,col,row,4,b.walk?4:2);const special=!!b.action&&blueHunt.complete&&blueHunt.naturalWidth>0;
  if(special){const rr=[3,2,0,1][b.dir],bounds=b.action==='carry'?[1200,1536,3]:b.action==='eat'?[785,1190,4]:[440,785,3],n=bounds[2],idx=b.action==='pounce'?Math.min(n-1,Math.floor((450-(b.actionUntil-time))/150)):Math.floor(time/150)%n;const x=Math.floor((bounds[0]+(bounds[1]-bounds[0])*idx/n)*blueHunt.naturalWidth/1536),w=Math.floor((bounds[1]-bounds[0])/n*blueHunt.naturalWidth/1536),ch=Math.floor(blueHunt.naturalHeight/4);f=animalRegion(blueHunt,'hunt:'+b.action+':'+rr+':'+idx,x,rr*ch,w,ch);}
