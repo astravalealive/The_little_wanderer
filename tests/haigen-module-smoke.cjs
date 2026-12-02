@@ -538,3 +538,27 @@ console.log('Camp prop checks passed: muted timber, preserved transparency and s
  sc.incaVisit=null;sc.incaActor.room='home';sc.drawShipContents({},0,0,700,420);assert.equal(calls.length,1,'not drawn if she sleeps at home');
 }
 console.log('Longship rest checks passed: stable frame alignment, clear of the hearth, no duplicate actor.');
+
+{
+ const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),a={x:0,y:0},f={x:5,y:5,lit:true};
+ const e={dist:distance,walkingLakeLevel:x=>x<240?1.2:.6,autoStand:x=>x<240,campDanger:()=>false};
+ const atDay=ctx.chooseSiblingRestSpot(a,null,f,50,e),atNight=ctx.chooseSiblingRestSpot(a,null,f,110,e);
+ assert.equal(atDay.kind,'waterside');assert.ok(atDay.x<=222&&atDay.x>152,'shore is close, but the whole sitting area stays dry');
+ assert.equal(atNight.kind,'fireside');assert.ok(distance(atNight,f)>100);
+ const cold=ctx.chooseSiblingRestSpot(a,null,{...f,lit:false},110,e);assert.notEqual(cold.kind,'fireside');
+ const danger=(x,y)=>x<160&&Math.abs(y)<190;
+ const backup=ctx.chooseSiblingRestSpot(a,null,f,110,{...e,campDanger:danger});
+ assert.ok(backup&&!danger(backup.x,backup.y));
+ assert.equal(ctx.chooseSiblingRestSpot(a,null,f,110,{...e,autoStand:()=>false}),null);
+ assert.equal(ctx.siblingRestClear({x:225,y:0},e.autoStand,e.campDanger),false,'reject if a foot falls in water');
+ for(const isInca of [false,true]){
+  const state={...a,autonomy:true,daytime:110,hunger:90,energy:90,health:100},actor={...a,ready:true},mind={needs:{hunger:90,energy:90,health:100}},l={};
+  const steps=[],go=(p)=>{steps.push(p);return false;};
+  const env={...e,incaActor:actor,state,incaMind:()=>mind,campsiteFire:()=>f,autoTravel:go,incaWalkTo:go,save:noop};
+  const lc=vm.createContext({performance:{now:()=>1000}});
+  vm.runInContext(fs.readFileSync('sibling-leisure.js','utf8'),Object.assign(lc,{window:lc}));
+  assert.equal(lc.HaigenSiblingLeisure(16,isInca,env,l),true);
+  assert.equal(steps[0].kind,'fireside');
+ }
+}
+console.log('Resting spot checks passed: both siblings prefer safe dry banks by day or lit fires after dark.');
