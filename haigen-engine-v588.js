@@ -14288,6 +14288,7 @@ function siblingExpeditionTick(dt,a,m,n){
  if(siblingExpedition){
   const p=siblingExpedition;
   if(!partyEligible(a,m)||time>p.until||dist(a,state)>550){endSiblingParty(m,false);return false;}
+  const remaining=dist(a,p.incaGoal)+dist(state,p.goal);if(p.bestRemaining===undefined||remaining<p.bestRemaining-12){p.bestRemaining=remaining;p.progressAt=time;}else if(!p.arrived&&time-p.progressAt>18000){endSiblingParty(m,false);return false;}
   if(campDanger(p.goal.x,p.goal.y)||campDanger(p.incaGoal.x,p.incaGoal.y)){endSiblingParty(m,false);return false;}
   if(dist(a,state)>170&&dist(a,p.incaGoal)<dist(state,p.goal)){a.moving=false;}else if(dist(a,p.incaGoal)>32)incaWalkTo(p.incaGoal,dt,30);else a.moving=false;
   if(dist(a,p.incaGoal)<48&&dist(state,p.goal)<48){
