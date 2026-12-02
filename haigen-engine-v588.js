@@ -9346,7 +9346,7 @@ function birdLandingSuitable(x,y){
   &&!inPond(x,y,70)&&!onLakeIsland(x,y)
   &&Math.hypot(x-cottage.x,y-cottage.y)>120
   &&!(Math.abs(x-cottage.x)<230&&y>cottage.y-340&&y<cottage.y+55)
-  &&[[0,0],[-18,0],[18,0],[0,-35],[0,12]].every(([dx,dy])=>autoStand(x+dx,y+dy));
+  &&[[0,0],[-30,0],[30,0],[0,-45],[0,25],[0,70],[0,125],[0,180],[-30,100],[30,100]].every(([dx,dy])=>autoStand(x+dx,y+dy));
 }
 function chooseBirdLanding(flock,originX,originY){
  for(let k=0;k<28;k++){
