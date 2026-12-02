@@ -10,7 +10,8 @@ updateWoodlandDeer(frameDt);
   a.attackCooldown=Math.max(0,(a.attackCooldown||0)-dt);
   const hostile=hostileTypes.has(a.type);
   const campSafe=Math.hypot(a.x-cottage.x,a.y-cottage.y)<safeRadius+65;
-  if(hostile&&collapseRemaining===0&&!state.resting&&pd<155&&!campSafe){
+  const playerSafe=Math.hypot(state.x-cottage.x,state.y-cottage.y)<safeRadius+65;
+  if(hostile&&collapseRemaining===0&&!state.resting&&pd<155&&!campSafe&&!playerSafe){
    // Telegraph a quick lunge, then back off; enemies can't chase beyond their habitat.
    if(a.attackCooldown===0&&!a.windupMs&&!a.lungeMs&&pd<100){
     a.windupMs=a.type==='scorpion'?380:550;a.pause=0;a.walking=false;
