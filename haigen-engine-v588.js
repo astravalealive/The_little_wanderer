@@ -3587,7 +3587,7 @@ function autoTravel(target,dt,reach=80,speed=.14){
  if(d<=reach){if(learnedJourney&&dist(learnedJourney.target,target)<30){const mem=haigenMind.routeMemory;for(const k of learnedJourney.cells){const r=mem[k]||{success:0};mem[k]={success:Math.min(20,r.success+1),at:Date.now()};}const keys=Object.keys(mem);if(keys.length>1200)keys.sort((a,b)=>mem[a].at-mem[b].at).slice(0,keys.length-1200).forEach(k=>delete mem[k]);learnedJourney=null;}autoResetNav();return true}
  const key=(target.id===undefined?'place':target.id)+':'+Math.round(target.x/56)+':'+Math.round(target.y/56);
  if(!learnedJourney||learnedJourney.key!==key)learnedJourney={key,target:{x:target.x,y:target.y},cells:new Set()};if(learnedJourney.cells.size<240)learnedJourney.cells.add(Math.round(state.x/56)+','+Math.round(state.y/56));
- if((blockedAutoGoals.get(key)||0)>time){autoDestination=null;autoWaypoint=null;autoPause=Math.max(autoPause,350);return false;}
+ if((blockedAutoGoals.get(key)||0)>time){autoDestination=null;autoWaypoint=null;if(state.autoFreeJob){state.autoFreeJob=null;independentAgenda.remaining=0;}autoPause=Math.max(autoPause,350);return false;}
  if(time<autoRouteRetryAt)return false;
  if(autoNav.key!==key){
   // Keep the exploration goal while starting its route.
@@ -3657,7 +3657,7 @@ function autoTravel(target,dt,reach=80,speed=.14){
   }
  }
  if(autoNav.failures>=3){
-  if(blockedAutoGoals.size>256)blockedAutoGoals.clear();blockedAutoGoals.set(key,time+30000);autoRouteRetryAt=time+1200;
+  if(blockedAutoGoals.size>256)blockedAutoGoals.clear();blockedAutoGoals.set(key,time+90000);autoRouteRetryAt=time+1200;
   if(target.id!==undefined)autoIgnore.set(target.id,Date.now()+90000);
   if(state.autoFreeJob){
    const failed=state.autoFreeJob.kind;
