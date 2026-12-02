@@ -479,3 +479,25 @@ console.log('Tree eye checks passed: glow stays in the hollow, and blinks have a
  assert.match(source,/dist\(\{x:state.x,y:state.y-28\},butterflyFlightPose\(c,time\)\)/);
 }
 console.log('Butterfly checks passed: above ground in flight, flower-only perching, stable pose frames and net reach.');
+
+{
+ const seen=[],frames=Array.from({length:6},(_,i)=>({w:30,h:22+i,x:0,y:0}));
+ const torch=vm.createContext({nordicFlameFrames:frames,nordicPostFrames:[{w:20,h:60}],time:500,nightStrength:()=>1,
+  homeInside:false,visitorRoom:false,mountainInside:false,workshopInside:false,frostholdRoom:false,trollStumpInside:false,
+  W:900,H:780,cam:{x:500,y:400},worldZoom:()=>1,controlledSibling:'haigen',ruins:{x:-2000,y:-2000},
+  shipHearth:()=>null,landingSite:()=>null,
+  state:{x:500,y:400,equipped:'hands',structures:[{kind:'trailLantern',x:500,y:400},{kind:'trailLantern',x:550,y:400,lit:false}]},
+  document:{createElement:()=>({getContext:()=>mask})},
+  ctx:{canvas:{width:900,height:780},save:noop,restore:noop,setTransform:noop,drawImage:noop,fillRect:noop,
+   createRadialGradient:(...a)=>{seen.push(a);return {addColorStop:noop};}}});
+ const mask={setTransform:noop,clearRect:noop,fillRect:noop,createRadialGradient:()=>({addColorStop:noop})};
+ vm.runInContext(sourceRange('function nordicTorchFlame','function drawNordicTorch')+sourceRange('const moonMask=','const bluePet='),torch);
+ const lamp=torch.state.structures[0],out=torch.standaloneTorchNightLights(lamp,500);
+ const fh=torch.nordicTorchFlame(lamp,500).fh;
+ assert.ok(Math.abs(out[0][1]-(400-116-fh*.53))<.001,'halo and drawn flame share an anchor');
+ assert.equal(out[1][1],383);assert.ok(out.every(l=>l[2]<100));
+ assert.equal(torch.standaloneTorchNightLights(torch.state.structures[1],500).length,0);
+ torch.drawMoonlight();assert.equal(seen.length,2,'only lit torch supplies the two local pools');
+ torch.nightStrength=()=>0;torch.drawMoonlight();assert.equal(seen.length,2,'no daytime torch contribution');
+}
+console.log('Torch lighting checks passed: unlit stays dark, local flame and ground pools share the night mask.');

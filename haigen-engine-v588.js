@@ -6812,13 +6812,29 @@ function sliceNordicTorch(img,count,out){
 nordicPosts.onload=()=>sliceNordicTorch(nordicPosts,4,nordicPostFrames);
 nordicFlames.onload=()=>sliceNordicTorch(nordicFlames,6,nordicFlameFrames);
 nordicPosts.src='./nordic_torch_posts.png';nordicFlames.src='./nordic_torch_flames.png';
+function nordicTorchFlame(s,now){
+ if(nordicFlameFrames.length!==6)return null;
+ const seed=Math.abs(Math.round(s.x*17+s.y*31)),f=nordicFlameFrames[(Math.floor(now/125)+seed)%6];
+ const scale=34/Math.max(...nordicFlameFrames.map(q=>q.w));
+ return {f,fw:f.w*scale,fh:f.h*scale};
+}
+function standaloneTorchNightLights(s,now){
+ if(s.kind!=='trailLantern'||s.lit===false)return [];
+ const flame=nordicTorchFlame(s,now);
+ const y=flame?s.y-116-flame.fh*.53:s.y-124;
+ const flicker=1+.055*Math.sin(now*.011+s.x*.019)+.025*Math.sin(now*.024+s.y*.013);
+ // Small halo around the flame, and a separate soft patch at walking height.
+ return [[s.x,y,64*flicker,'255,173,75',.84,.17],[s.x,s.y-17,89*flicker,'255,151,65',.60,.105]];
+}
 function drawNordicTorch(s){
  if(nordicPostFrames.length!==4||nordicFlameFrames.length!==6)return false;
  const seed=Math.abs(Math.round(s.x*17+s.y*31)),p=nordicPostFrames[seed%4],h=132,w=h*p.w/p.h;
  ctx.save();ctx.imageSmoothingEnabled=false;
  ctx.drawImage(nordicPosts,p.x,p.y,p.w,p.h,s.x-w/2,s.y-h,w,h);
- if(s.lit!==false){const f=nordicFlameFrames[(Math.floor(time/125)+seed)%6],scale=34/Math.max(...nordicFlameFrames.map(q=>q.w)),fw=f.w*scale,fh=f.h*scale;
- ctx.drawImage(nordicFlames,f.x,f.y,f.w,f.h,s.x-fw/2,s.y-116-fh,fw,fh);}
+ if(s.lit!==false){
+  const {f,fw,fh}=nordicTorchFlame(s,time);
+  ctx.drawImage(nordicFlames,f.x,f.y,f.w,f.h,s.x-fw/2,s.y-116-fh,fw,fh);
+ }
  ctx.restore();return true;
 }
 function structure(s){if(s.kind==='trailLantern'&&drawNordicTorch(s))return;if(s.kind==='campfire'&&drawLayeredCampfire(s))return;if(s.kind==='trailLantern'||s.kind==='waymarker'){
@@ -15039,12 +15055,12 @@ function drawMoonlight(){
  const g=moonMask.getContext('2d');g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,mw,mh);
  g.globalCompositeOperation='source-over';const twilight=Math.sin(Math.PI*n);const red=Math.round(12+22*twilight),green=Math.round(23+5*twilight),blue=Math.round(55-10*twilight);g.fillStyle='rgba('+red+','+green+','+blue+','+(n*.60)+')';g.fillRect(0,0,mw,mh);
  const lights=[];
- for(const f of state.structures){if(f.kind==='campfire'&&f.lit)lights.push([f.x,f.y-18,245+8*Math.sin(time*.007),'255,168,65']);if(f.kind==='trailLantern'&&f.lit!==false)lights.push([f.x,f.y-128,210,'255,197,105']);}
+ for(const f of state.structures){if(f.kind==='campfire'&&f.lit)lights.push([f.x,f.y-18,245+8*Math.sin(time*.007),'255,168,65']);if(f.kind==='trailLantern')lights.push(...standaloneTorchNightLights(f,time));}
  if(state.equipped==='torch'&&controlledSibling!=='inca')lights.push([state.x,state.y-45,185,'255,174,76']);lights.push([ruins.x,ruins.y-65,155,'95,190,255']);const hearth=shipHearth(landingSite());if(hearth?.lit)lights.push([hearth.x,hearth.y-18,175,'255,168,65']);
  g.globalCompositeOperation='destination-out';
- for(const [x,y,r,color='255,168,65'] of lights){const px=((x-cam.x)*z+W/2)*sx/3,py=((y-cam.y)*z+H/2)*sy/3,rr=r*z*sx/3;if(px+rr<0||py+rr<0||px-rr>mw||py-rr>mh)continue;const a=g.createRadialGradient(px,py,0,px,py,rr);a.addColorStop(0,'rgba(0,0,0,.98)');a.addColorStop(.35,'rgba(0,0,0,.82)');a.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=a;g.fillRect(px-rr,py-rr,rr*2,rr*2);}
+ for(const [x,y,r,,cut=.98] of lights){const px=((x-cam.x)*z+W/2)*sx/3,py=((y-cam.y)*z+H/2)*sy/3,rr=r*z*sx/3;if(px+rr<0||py+rr<0||px-rr>mw||py-rr>mh)continue;const a=g.createRadialGradient(px,py,0,px,py,rr);a.addColorStop(0,'rgba(0,0,0,'+cut+')');a.addColorStop(.35,'rgba(0,0,0,'+(cut*.837)+')');a.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=a;g.fillRect(px-rr,py-rr,rr*2,rr*2);}
  ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.imageSmoothingEnabled=true;ctx.drawImage(moonMask,0,0,w,h);
- for(const [x,y,r,color='255,168,65'] of lights){const px=((x-cam.x)*z+W/2)*sx,py=((y-cam.y)*z+H/2)*sy,rr=r*z*sx;if(px+rr<0||py+rr<0||px-rr>w||py-rr>h)continue;const a=ctx.createRadialGradient(px,py,0,px,py,rr);a.addColorStop(0,'rgba('+color+','+(n*.30)+')');a.addColorStop(1,'rgba('+color+',0)');ctx.fillStyle=a;ctx.fillRect(px-rr,py-rr,rr*2,rr*2);}
+ for(const [x,y,r,color='255,168,65',,warm=.30] of lights){const px=((x-cam.x)*z+W/2)*sx,py=((y-cam.y)*z+H/2)*sy,rr=r*z*sx;if(px+rr<0||py+rr<0||px-rr>w||py-rr>h)continue;const a=ctx.createRadialGradient(px,py,0,px,py,rr);a.addColorStop(0,'rgba('+color+','+(n*warm)+')');a.addColorStop(1,'rgba('+color+',0)');ctx.fillStyle=a;ctx.fillRect(px-rr,py-rr,rr*2,rr*2);}
  ctx.restore();
 }
 
