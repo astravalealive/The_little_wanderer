@@ -14617,8 +14617,8 @@ const ironsideBannerArt=new Image();ironsideBannerArt.src='ironside_banner_atlas
 const ironsideBanner={x:2288,y:1216};
 function drawIronsideBanner(){
  const im=ironsideBannerArt;if(!im.complete||!im.naturalWidth)return;
- const sequence=[0,1,2,3,4,5,6,7,6,5,4,3,2,1],f=sequence[Math.floor(time/190)%sequence.length],cw=im.naturalWidth/4,ch=im.naturalHeight/2,h=190,w=h*cw/ch;
- ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(im,(f%4)*cw,Math.floor(f/4)*ch,cw,ch,ironsideBanner.x-w/2,ironsideBanner.y-h,w,h);ctx.restore();
+ const cw=im.naturalWidth/4,ch=im.naturalHeight/2,h=190,w=h*cw/ch;
+ ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(im,0,0,cw,ch,ironsideBanner.x-w/2,ironsideBanner.y-h,w,h);ctx.restore();
 }
 const foodStorageArt=new Image();foodStorageArt.src='food_storage_atlas.png';
 function drawFoodStore(){
