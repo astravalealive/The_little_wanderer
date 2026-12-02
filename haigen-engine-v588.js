@@ -3974,12 +3974,13 @@ function nextHaigenTrailProject(){
  }return null;
 }
 let darknessMemoryClock=0;
+let darkRouteSample=null;
 function rememberDarkRoute(dt){
  tidyHaigenLamps();
- if(nightStrength()<.45||homeInside||state.resting)return;
+ if(nightStrength()<.45||homeInside||state.resting){darkRouteSample=null;return;}
  darknessMemoryClock+=dt;if(darknessMemoryClock<4000)return;darknessMemoryClock=0;
- if(localTorchClarity(state.x,state.y)>.25)return;
- const spots=state.darkRouteNeeds||(state.darkRouteNeeds=[]);let p=spots.find(p=>dist(p,state)<180);if(p)p.visits++;else spots.push({x:state.x,y:state.y,visits:1});if(spots.length>40)spots.shift();
+ const moved=darkRouteSample&&dist(darkRouteSample,state)>=70;if(!darkRouteSample||moved)darkRouteSample={x:state.x,y:state.y};if(!moved||localTorchClarity(state.x,state.y)>.25)return;
+ const spots=state.darkRouteNeeds||(state.darkRouteNeeds=[]);let p=spots.find(p=>dist(p,state)<180);if(p){if(time-(p.lastVisit||-60000)>=60000){p.visits++;p.lastVisit=time;}}else spots.push({x:state.x,y:state.y,visits:1,lastVisit:time});if(spots.length>40)spots.shift();
 }
 function autoBuildTrailProject(dt){
  const project=nextHaigenTrailProject();
