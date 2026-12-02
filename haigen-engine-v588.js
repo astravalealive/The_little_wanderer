@@ -14741,14 +14741,15 @@ function tickBlue(dt){
  if(b.hunger>35){b.action='eat';b.actionUntil=time+3500;return;}
  if((b.catchItem.kind==='mouse'||b.catchItem.kind==='rat')&&Math.random()<.35){
  const spots=[[65,105],[-65,105],[0,145]].map(([x,y])=>({x:cottage.x+x,y:cottage.y+y})).filter(p=>blueClear(p.x,p.y));
- if(spots.length){b.action='carry';b.giftGoal=spots[0];b.goal=b.giftGoal;b.carryUntil=time+18000;}
+ if(spots.length){b.action='carry';b.giftGoal=spots[0];b.goal=b.giftGoal;b.carryUntil=time+18000;b.carrySample=null;}
  else {blueDropCatch(b,b.catchItem.x,b.catchItem.y);b.action=null;}
  }else{blueDropCatch(b,b.catchItem.x,b.catchItem.y);b.action=null;}
  }else{b.hunger=Math.max(0,b.hunger-50);b.catchItem=null;b.action=null;b.wait=800;return;}
  }
  if(b.action==='carry'){
  const g=b.giftGoal,d=dist(b,g);
- if(d<12||time>b.carryUntil){blueDropCatch(b,b.x,b.y);b.action=null;b.goal=null;b.wait=1000;return;}
+ if(!b.carrySample||time-b.carrySample.at>=2500){const stalled=b.carrySample&&Math.hypot(b.x-b.carrySample.x,b.y-b.carrySample.y)<8;b.carrySample={x:b.x,y:b.y,at:time};if(stalled)b.carryUntil=time-1;}
+ if(d<12||time>b.carryUntil){b.carrySample=null;blueDropCatch(b,b.x,b.y);b.action=null;b.goal=null;b.wait=1000;return;}
  const a=Math.atan2(g.y-b.y,g.x-b.x),step=Math.min(d,dt*.085);
  for(const t of [0,.65,-.65,1.2,-1.2]){const x=b.x+Math.cos(a+t)*step,y=b.y+Math.sin(a+t)*step;if(blueClear(x,y)){b.dir=Math.abs(x-b.x)>Math.abs(y-b.y)?(x>b.x?0:1):(y>b.y?2:3);b.x=x;b.y=y;b.walk=true;b.phase+=dt;break;}}
  return;
