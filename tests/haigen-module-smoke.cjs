@@ -82,3 +82,31 @@ es.woodStored=79.5;
 assert.equal(cs.claimCampChore('store','haigen'),false);
 assert.equal(cs.claimCampChore('store','inca'),false);
 console.log('Camp chore checks passed: exclusive claims, availability fallback, order preemption, danger, and whole-item capacity.');
+
+es.woodStored=79.5;
+assert.equal(cs.claimCampChore('store','inca'),false);
+es.woodStored=70;cs.finishCampChore('store','haigen',10);
+assert.equal(cs.preferredCampChoreOwner('store'),'inca');
+cs.state=JSON.parse(JSON.stringify(es));
+assert.equal(cs.preferredCampChoreOwner('store'),'inca');
+cs.finishCampChore('fire','haigen','loaded');
+cs.finishCampChore('fire','inca','lit');
+assert.equal(cs.state.campChoreJournal.filter(v=>v.job==='fire').map(v=>v.detail).join(','),'loaded,lit');
+
+const woodSrc=source.slice(source.indexOf('function looseWoodReady(o)'),source.indexOf('function collectLooseWood(o)'));
+const log={kind:'log',seed:10};
+const wc=vm.createContext({woodCarryLimit:10,state:{wood:9,looseWoodTaken:{}}});
+wc.gainWood=n=>{const added=Math.min(n,10-wc.state.wood);wc.state.wood+=added;return added;};
+vm.runInContext(woodSrc,wc);
+assert.equal(wc.claimFallenTimber(log),false);
+assert.equal(wc.state.wood,9);assert.equal(wc.state.looseWoodTaken[log.seed],undefined);
+wc.state.wood=8;assert.equal(wc.claimFallenTimber(log),true);
+assert.equal(wc.state.wood,10);assert.equal(wc.claimFallenTimber(log),false);
+const mealSrc=source.slice(source.indexOf('const sharedCampMeals'),source.indexOf('function autoCampChores(dt)'));
+const mc=vm.createContext({state:{food:0,eggs:2,fish:1,berries:0}});
+vm.runInContext(mealSrc,mc);
+assert.ok(mc.campMealRecipe(true)); // Inca starts toward the fire.
+assert.equal(mc.cookCampMeal(false),'fried eggs'); // Haigen cooks first.
+assert.equal(mc.cookCampMeal(true),null);
+assert.equal(mc.state.eggs,0);assert.equal(mc.state.fish,1);assert.equal(mc.state.food,1);
+console.log('Camp supply checks passed: persisted turns, separate fire records, whole timber bundles and no double-spent ingredients.');

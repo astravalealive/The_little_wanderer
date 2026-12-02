@@ -3748,6 +3748,10 @@ const campChoreRetry=new Map();
 // Alternate successful duties; a short opportunity window is never a hard assignment.
 const campChoreTurn=new Map([['fire','haigen'],['eggs','inca'],['store','haigen']]);
 const campChoreWait=new Map();
+function preferredCampChoreOwner(job){
+ const owner=state.campChoreNext?.[job];
+ return owner==='inca'||owner==='haigen'?owner:campChoreTurn.get(job);
+}
 function campChoreEligible(job,owner,now){
  if((owner!=='inca'&&owner!=='haigen')||!campChoreTurn.has(job))return false;
  if((campChoreRetry.get(owner+':'+job)||0)>now)return false;
@@ -3771,7 +3775,8 @@ function finishCampChore(job,owner,detail){
  state.campChoreSerial=(Number(state.campChoreSerial)||0)+1;
  journal.push({id:state.campChoreSerial,day:state.daytime,job,owner,detail});
  if(journal.length>40)journal.splice(0,journal.length-40);
- campChoreTurn.set(job,owner==='inca'?'haigen':'inca');
+ if(!state.campChoreNext||typeof state.campChoreNext!=='object'||Array.isArray(state.campChoreNext))state.campChoreNext={};
+ state.campChoreNext[job]=owner==='inca'?'haigen':'inca';
  campChoreWait.delete(job);
 }
 function pruneCampChoreClaims(now){
@@ -3795,7 +3800,7 @@ function claimCampChore(job,owner){
   campChoreClaims.delete(job);campChoreRetry.set(key,now+30000);return false;
  }
  const continuing=old&&old.owner===owner&&old.until>now;
- const preferred=campChoreTurn.get(job);
+ const preferred=preferredCampChoreOwner(job);
  if(!continuing&&preferred&&preferred!==owner&&campChoreEligible(job,preferred,now)){
   if(!campChoreWait.has(job))campChoreWait.set(job,now);
   if(now-campChoreWait.get(job)<3500)return false;
@@ -3815,6 +3820,17 @@ function autoFireChore(dt){
  const worked=fireLoaded(f)?lightCampfire(f):loadCampfire(f);
  if(worked){finishCampChore('fire','haigen',f.lit?'lit':'loaded');save();}else releaseCampChore('fire','haigen');autoPause=1200;return true;
 }
+const sharedCampMeals=[['vegetables',3,'garden stew'],['eggs',2,'fried eggs'],['mushrooms',3,'mushroom stew'],['berries',6,'berry meal']];
+const haigenCampMeals=[['rawMeat',1,'campfire roast'],...sharedCampMeals];
+function campMealRecipe(inca=false){
+ return (inca?sharedCampMeals:haigenCampMeals).find(([key,count])=>Number.isFinite(state[key])&&state[key]>=count);
+}
+function cookCampMeal(inca=false){
+ const selected=campMealRecipe(inca);
+ if(!selected)return null;
+ const [key,count,label]=selected;
+ state[key]-=count;state.food++;return label;
+}
 function autoCampChores(dt){
  if(dist(state,cottage)>510)return false;
  if(state.woodStorageTier&&state.wood>=9&&Math.floor(woodStoreLimit()-state.woodStored)>=1&&claimCampChore('store','haigen')){
@@ -3831,13 +3847,12 @@ function autoCampChores(dt){
   const n=Math.min(Math.floor(state.nestEggs),Math.floor(10-state.eggs));releaseCampChore('eggs','haigen');if(n>0){state.nestEggs-=n;state.eggs+=n;finishCampChore('eggs','haigen',n);state.autoSteps++;save();notify('🥚 Haigen collected '+n+' eggs.');}return true;
  }
  if(state.gardenTier&&farmWork(state,dt))return true;
- if(state.food<2&&(state.rawMeat>=1||state.vegetables>=3||state.eggs>=2||state.fish>=1||state.mushrooms>=3||state.berries>=6)){
+ if(state.food<2&&campMealRecipe()){
   autoPlan('cook meals at camp','cook');
   if(dist(state,cottage)>225){autoTravel(autoCampSpot(),dt,175);return true}
-  const options=[['rawMeat',1,'campfire roast'],['vegetables',3,'garden stew'],['eggs',2,'fried eggs'],['mushrooms',3,'mushroom stew'],['berries',3,'berry meal']];
-  const selected=options.find(([resource,count])=>(state[resource]||0)>=count);
-  if(selected){state[selected[0]]-=selected[1];state.food++;startHaigenAction('cook',900);state.autoSteps++;save();notify('🍲 Haigen cooked '+selected[2]+'.')}
-  return true;
+  const meal=cookCampMeal();
+  if(!meal)return false;
+  startHaigenAction('cook',900);state.autoSteps++;save();notify('🍲 Haigen cooked '+meal+'.');return true;
  }
  return false;
 }
@@ -3954,9 +3969,14 @@ function lifeProjectTick(dt){
 // Mining is a real, tool-gated journey. A boulder is never collected by hand.
 // Accessible progression: pick up fallen logs first, then craft axes and picks.
 function looseWoodReady(o){const at=Number(state.looseWoodTaken[o.seed])||0;return o.kind==='log'&&(!at||Date.now()-at>20*60000)}
+function claimFallenTimber(o){
+ if(!o||!looseWoodReady(o)||!Number.isFinite(state.wood)||state.wood>woodCarryLimit-2)return false;
+ if(gainWood(2)!==2)return false;
+ state.looseWoodTaken[o.seed]=Date.now();return true;
+}
 function collectLooseWood(o){
- if(!looseWoodReady(o)||state.wood>woodCarryLimit-2)return false;
- state.looseWoodTaken[o.seed]=Date.now();gainWood(2);state.twigs++;state.autoSteps++;
+ if(!claimFallenTimber(o))return false;
+ state.twigs++;state.autoSteps++;
  startHaigenAction('gather',550);
  if(!state.autonomy)notify('🪵 Picked up fallen timber and a twig.');
  save();return true;
@@ -4727,7 +4747,7 @@ function livingPreparation(dt){
  if(seed&&wanderer.ready&&atelier.purse>=5&&dist(state,wanderer)<900){autoPlan('buy seeds to grow future food','survival-seeds');if(dist(state,wanderer)>=85){autoTravel(wanderer,dt,75);return true}if(wandererBuySeed(seed)){autoPause=800;return true}}
  }
  if(state.food<1&&state.hunger>60&&state.hunger<85&&homeDistance<510){
-  const ingredient=state.rawMeat>=1||state.fish>=1||state.eggs>=2||state.vegetables>=3||state.mushrooms>=3||state.berries>=6;
+  const ingredient=campMealRecipe();
   if(ingredient){autoPlan('prepare a spare meal before exploring','living-provisions');return autoCampChores(dt)}
   autoPlan('collect provisions for my next journey','living-provisions-forage');
   return livingForage('bush',dt);
@@ -14441,7 +14461,7 @@ function incaThink(dt,a){
  if(goal&&claimCampChore('fire','inca')){const key=log?'log:'+log.seed:'fire';if(a.fireJob!==key){a.fireJob=key;a.fireStarted=time;}
  if(time-a.fireStarted>18000){a.fireRetry=time+30000;a.fireJob=null;releaseCampChore('fire','inca');}
  else{m.thought=log?'I should gather fallen wood.':'I should get the campfire going.';if(dist(a,goal)>(log?83:105)){incaWalkTo(goal,dt,log?75:95);return true;}
- if(log&&looseWoodReady(log)){const gained=gainWood(2);if(gained>0){state.looseWoodTaken[log.seed]=Date.now();gatheringPose(true,900);incaRemember(m,'Gathered fallen timber for camp.','gathering');save();}else a.fireRetry=time+30000;}else if(!log&&tendFire(fire,a)){finishCampChore('fire','inca',fire.lit?'lit':'loaded');incaRemember(m,fire.lit?'Lit our campfire.':'Loaded our campfire with timber.','camp');save();}else a.fireRetry=time+30000;
+ if(log&&claimFallenTimber(log)){gatheringPose(true,900);incaRemember(m,'Gathered fallen timber for camp.','gathering');save();}else if(!log&&tendFire(fire,a)){finishCampChore('fire','inca',fire.lit?'lit':'loaded');incaRemember(m,fire.lit?'Lit our campfire.':'Loaded our campfire with timber.','camp');save();}else a.fireRetry=time+30000;
  releaseCampChore('fire','inca');a.fireJob=null;a.foodPause=1000;a.moving=false;a.choreRestUntil=time+12000;return true;}}
   else{a.fireJob=null;if(!goal)a.fireRetry=time+30000;}
  }else a.fireJob=null;
@@ -14454,7 +14474,7 @@ function incaThink(dt,a){
  if(dist(a,woodPlot)>112){a.storeTravel=(a.storeTravel||0)+dt;if(a.storeTravel<15000){m.thought='I should put our spare timber away.';incaWalkTo(woodPlot,dt,105);return true;}a.storeTravel=0;a.storeRetry=time+30000;releaseCampChore('store','inca');}
  else{releaseCampChore('store','inca');const count=Math.min(Math.floor(state.wood)-3,Math.floor(woodStoreLimit()-state.woodStored));if(count>0){state.wood-=count;state.woodStored+=count;finishCampChore('store','inca',count);a.storeTravel=0;a.choreRestUntil=time+20000;a.foodPause=1200;a.moving=false;gatheringPose(true,1000);incaRemember(m,'Stored '+count+' timber for camp.','camp');save();return true;}a.storeTravel=0;a.storeRetry=time+30000;}
  }else a.storeTravel=0;
- return window.HaigenIncaSurvival(dt,a,m,n,{siblingTalk,sharedEncounter,campDanger,campsiteFire,dist,incaLand,incaWalkTo,incaRemember,save,berryReady,state,objects,gatheringPose,gardenPlot,farmWork,siblingLeisureTick,incaChooseActivity,nightStrength});
+ return window.HaigenIncaSurvival(dt,a,m,n,{siblingTalk,sharedEncounter,campDanger,campsiteFire,dist,incaLand,incaWalkTo,incaRemember,save,berryReady,state,objects,gatheringPose,gardenPlot,farmWork,siblingLeisureTick,incaChooseActivity,nightStrength,campMealRecipe,cookCampMeal});
 }
 
 let controlledSibling='haigen',incaVisit=null;
