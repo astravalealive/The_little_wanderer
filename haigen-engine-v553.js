@@ -3963,15 +3963,25 @@ function localTorchClarity(x,y){
  let light=0;for(const f of state.structures){if(f.lit===false)continue;const radius=f.kind==='trailLantern'?210:f.kind==='campfire'&&f.lit?245:0;if(radius)light=Math.max(light,1-Math.hypot(x-f.x,y-f.y)/radius);}
  return Math.max(0,light);
 }
+function tidyHaigenLamps(){
+ if(state.lampSpacingV582)return;
+ const lamps=state.structures.filter(f=>f.kind==='trailLantern'),kept=lamps.filter(f=>!String(f.id).startsWith('haigen-')&&!f.haigenProject),removed=new Set();
+ for(const f of lamps){if(kept.includes(f))continue;if(kept.some(q=>dist(q,f)<320)||kept.filter(q=>dist(q,f)<650).length>=4){removed.add(f);continue;}kept.push(f);}
+ state.structures=state.structures.filter(f=>!removed.has(f));state.lampSpacingV582=true;save();
+}
 function nextHaigenTrailProject(){
+ tidyHaigenLamps();
+ if(Date.now()-(state.lastAutoLampAt||0)<600000)return null;
+ const lamps=state.structures.filter(f=>f.kind==='trailLantern');
  const spots=state.darkRouteNeeds||[];
  for(const p of spots.slice().sort((a,b)=>b.visits-a.visits)){
- if(localTorchClarity(p.x,p.y)>.12||campDanger(p.x,p.y))continue;
- for(let i=0;i<18;i++){const a=i*2.399,rad=45+i*5,x=Math.round(p.x+Math.cos(a)*rad),y=Math.round(p.y+Math.sin(a)*rad);if(placementAllowed(x,y)&&localTorchClarity(x,y)<.15)return {x,y,kind:'trailLantern',name:'Torch post '+Math.round(x/100)+','+Math.round(y/100)};}
+ if(p.visits<5||localTorchClarity(p.x,p.y)>.12||campDanger(p.x,p.y))continue;
+ for(let i=0;i<18;i++){const a=i*2.399,rad=45+i*5,x=Math.round(p.x+Math.cos(a)*rad),y=Math.round(p.y+Math.sin(a)*rad);if(placementAllowed(x,y)&&localTorchClarity(x,y)<.15&&lamps.every(f=>Math.hypot(x-f.x,y-f.y)>=320)&&lamps.filter(f=>Math.hypot(x-f.x,y-f.y)<650).length<4)return {x,y,kind:'trailLantern',name:'Torch post '+Math.round(x/100)+','+Math.round(y/100)};}
  }return null;
 }
 let darknessMemoryClock=0;
 function rememberDarkRoute(dt){
+ tidyHaigenLamps();
  if(nightStrength()<.45||homeInside||state.resting)return;
  darknessMemoryClock+=dt;if(darknessMemoryClock<4000)return;darknessMemoryClock=0;
  if(localTorchClarity(state.x,state.y)>.25)return;
@@ -3989,7 +3999,7 @@ function autoBuildTrailProject(dt){
  state.wood-=cost.wood;state.stone-=cost.stone;state.twigs-=cost.twigs;
  state.structures.push({id:'haigen-'+Date.now()+'-'+project.kind,kind:project.kind,
   x:project.x,y:project.y,lit:true,haigenProject:project.name});
- state.autoSteps++;
+ state.lastAutoLampAt=Date.now();state.autoSteps++;
  mindWrite('I built the '+project.name.toLowerCase()+'. Travellers will have a safer path now.','achievement');
  think('I made something that will stay here!',4500,true);
  save();return 'built';
