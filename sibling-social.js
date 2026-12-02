@@ -1,18 +1,48 @@
 /* Shared sibling encounters and conversations. */
-window.HaigenSharedEncounter=function(dt,a,m,{state,dist,nightStrength,playerMotion,think,paintingNow,homeInside,visitorRoom,mountainInside,frostholdRoom,trollStumpInside,incaRemember,mindWrite,save,sharedCampNeeds,campDanger},live){
-if(live.siblingTalk){if(!state.autonomy||state.resting||state.playerInstruction||a.room||dist(a,state)>140||nightStrength()>.60||campDanger?.(a.x,a.y)||campDanger?.(state.x,state.y)){live.siblingTalk=null;return false;}live.siblingTalk.left-=dt;a.moving=false;a.dir=state.x<a.x?'left':'right';playerMotion.dir=a.x<state.x?'left':'right';live.autoPause=Math.max(live.autoPause,300);if(live.siblingTalk.left<=0){const line=live.siblingTalk.lines.shift();if(!line){live.siblingTalk=null;return false;}if(line[0]==='inca'){m.thought=line[1];live.incaSpeechUntil=performance.now()+4000;}else think(line[1],4000,true);if(line[2]!==undefined){const bond=state.sharedSiblingBond;bond.choreReports=(bond.choreReports||[]).concat(line[2]).slice(-80);save();}live.siblingTalk.left=4200;}return true;}
+window.HaigenSharedEncounter=function(dt,a,m,{state,dist,nightStrength,playerMotion,think,paintingNow,homeInside,visitorRoom,mountainInside,frostholdRoom,trollStumpInside,incaRemember,mindWrite,save,sharedCampNeeds,campDanger,sceneBlocked,clearSiblingSpeech},live){
+ const blocked=sceneBlocked||paintingNow||homeInside||visitorRoom||mountainInside||frostholdRoom||trollStumpInside||state.skiffAtSea||state.raftAfloat||state.playerInstruction||a.room;
+ const unsafe=()=>campDanger?.(a.x,a.y)||campDanger?.(state.x,state.y);
+ const urgent=a.napping||m.needs.energy<32||m.needs.hunger<35||m.needs.health<35||state.health<35||state.energy<25||state.hunger<35;
+ if(live.siblingTalk){
+  const talk=live.siblingTalk;
+  if(!state.autonomy||state.resting||blocked||urgent||dist(a,state)>140||nightStrength()>.60||unsafe()){
+   for(const line of Object.values(talk.spoken||{}))clearSiblingSpeech?.(line,m);
+   live.siblingTalk=null;return false;
+  }
+  talk.left-=dt;a.moving=false;a.dir=state.x<a.x?'left':'right';playerMotion.dir=a.x<state.x?'left':'right';live.autoPause=Math.max(live.autoPause,300);
+  if(talk.left<=0){
+   const line=talk.lines.shift();if(!line){live.siblingTalk=null;return false;}
+   (talk.spoken??={})[line[0]]=line;
+   if(line[0]==='inca'){m.thought=line[1];live.incaSpeechUntil=performance.now()+4000;}else think(line[1],4000,true);
+   if(line[2]!==undefined||line[3]!==undefined){
+    const bond=state.sharedSiblingBond;
+    if(line[2]!==undefined)bond.choreReports=bond.choreReports.concat(line[2]).slice(-80);
+    if(line[3]!==undefined){bond.lastNeedsKey=line[3];bond.lastNeedsAt=state.daytime;}
+    save();
+   }
+   talk.left=4200;
+  }
+  return true;
+ }
 
  live.sharedEncounterCheck+=dt;if(live.sharedEncounterCheck<1000)return false;live.sharedEncounterCheck=0;
- if(!state.autonomy||state.resting||paintingNow||homeInside||visitorRoom||mountainInside||frostholdRoom||trollStumpInside||state.skiffAtSea||dist(a,state)>115)return false;
- if(m.needs.energy<25||m.needs.health<35||state.health<35||state.energy<25||state.playerInstruction||a.room||campDanger?.(a.x,a.y)||campDanger?.(state.x,state.y))return false;
+ if(!state.autonomy||state.resting||blocked||urgent||nightStrength()>.60||dist(a,state)>115||unsafe())return false;
  const bond=state.sharedSiblingBond??={trust:50,encounters:0,lastAt:-1,memories:[]};
  if(bond.lastAt>=0&&state.daytime-bond.lastAt<12)return false;
  let hers,his,kind,report,lines;
- const journal=(Array.isArray(state.campChoreJournal)?state.campChoreJournal:[]).filter(v=>v&&['haigen','inca'].includes(v.owner)&&['eggs','store','fire'].includes(v.job)&&state.daytime>=v.day&&state.daytime-v.day<120&&!(bond.choreReports||[]).includes(v.id));
+ const recentReports=bond.choreReports=Array.isArray(bond.choreReports)?bond.choreReports.filter(Number.isSafeInteger).slice(-80):[];
+ const seen=new Set();
+ const journal=(Array.isArray(state.campChoreJournal)?state.campChoreJournal:[]).filter(v=>{
+  if(!v||!Number.isSafeInteger(v.id)||v.id<1||!['haigen','inca'].includes(v.owner)||!Number.isFinite(v.day)||
+    state.daytime<v.day||state.daytime-v.day>=120||recentReports.includes(v.id)||seen.has(v.id))return false;
+  if(v.job==='fire'?!['lit','loaded'].includes(v.detail):!['eggs','store'].includes(v.job)||!Number.isSafeInteger(v.detail)||v.detail<1)return false;
+  seen.add(v.id);return true;
+ });
  const describe=v=>v.job==='eggs'?'I collected '+v.detail+(v.detail===1?' egg for camp.':' eggs for camp.'):v.job==='store'?'I put '+v.detail+(v.detail===1?' piece of timber in the store.':' pieces of timber in the store.'):v.detail==='lit'?'I lit the campfire.':'I loaded the campfire with timber.';
  const needs=sharedCampNeeds?.()||[];
  const ready=m.needs.hunger>=55&&state.hunger>=55;
- const needKey=needs.map(v=>v.job+':'+v.line).join('|');
+ const needKey=needs.map(v=>[v.job,v.line,v.owner||null].join(':')).join('|');
+ const discussNeeds=needs.length&&(bond.lastNeedsKey!==needKey||state.daytime-(bond.lastNeedsAt??-100)>=36);
  if(m.needs.hunger<55&&state.berries>1){state.berries--;m.inventory.berries++;kind='sharing';hers='Haigen gave me some berries. I needed those.';his='I shared some berries with Inca.';}
  else if(state.hunger<55&&m.inventory.berries>1){m.inventory.berries--;state.berries++;kind='sharing';hers='I gave Haigen some of my berries.';his='Inca shared her berries with me.';}
  else if(ready&&journal.length){
@@ -20,15 +50,15 @@ if(live.siblingTalk){if(!state.autonomy||state.resting||state.playerInstruction|
   const latest=['haigen','inca'].map(owner=>journal.slice().reverse().find(v=>v.owner===owner)).filter(Boolean);
   lines=[];const said={};
   for(const v of latest){const other=v.owner==='inca'?'haigen':'inca';said[v.owner]=describe(v);lines.push([v.owner,said[v.owner],v.id],[other,'Good, that will help us.']);}
-  if(needs.length&&lines.length<=4){const v=needs[0];lines.push(['inca',v.line]);lines.push(['haigen','We still have that to do.']);}
+  if(discussNeeds&&lines.length<=4){const v=needs[0];lines.push(['inca',v.line,undefined,needs.length===1?needKey:undefined]);lines.push(v.owner?[v.owner,'I’ve got that one.']:['haigen','We still have that to do.']);}
   his=said.haigen||'Inca told me: '+said.inca;hers=said.inca||'Haigen told me: '+said.haigen;
  }
- else if(ready&&needs.length&&(bond.lastNeedsKey!==needKey||state.daytime-(bond.lastNeedsAt??-100)>=36)){
+ else if(ready&&discussNeeds){
   kind='camp-needs';const v=needs[0];
   lines=v.owner?[['inca',v.line],[v.owner,'I’ve got that one.']]:[['inca',v.line],['haigen','We can take turns getting it done.']];
   if(needs.length>1)lines.push(['haigen',needs[1].line],['inca','We should keep that in mind too.']);
+  lines[lines.length-1][3]=needKey;
   hers='We discussed camp needs: '+needs.map(v=>v.line).join(' ');his=hers;
-  bond.lastNeedsKey=needKey;bond.lastNeedsAt=state.daytime;
  }
  else if(m.needs.hunger>=55&&state.hunger>=55&&(report=(m.memories||[]).slice().reverse().find(v=>['food','camp','gathering','foraging','farming'].includes(v.kind)&&typeof v.thought==='string'&&v.thought.length>0&&state.daytime>=v.day&&state.daytime-v.day<120&&!(bond.reported||[]).includes(v.day+':'+v.thought)))){kind='report';hers='I told Haigen: '+report.thought;his='Inca told me: '+report.thought;bond.reported=(bond.reported||[]).concat(report.day+':'+report.thought).slice(-40);}
  else if(state.gardenTier>0&&state.vegetables<30&&m.needs.hunger>=65&&state.hunger>=55&&m.needs.energy>40&&state.energy>40&&(!state.farmAgreement||state.daytime-state.farmAgreement.at>=24)){kind='work';const first=(m.needs.energy>state.energy||m.needs.hunger>state.hunger+10)?'inca':'haigen';state.farmAgreement={at:state.daytime,first,stock:state.vegetables};state.farmDutyTurn=first;hers=first==='inca'?'I agreed to take the next garden duty, then Haigen will take a turn.':'Haigen agreed to take the next garden duty, then I will take a turn.';his=first==='haigen'?'I agreed to take the next garden duty, then Inca will take a turn.':'Inca agreed to take the next garden duty, then I will take a turn.';}

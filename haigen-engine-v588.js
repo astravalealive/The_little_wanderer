@@ -14335,7 +14335,13 @@ function sharedCampNeeds(){
  if(state.food<2)add('food','We are running low on prepared meals.');
  return needs;
 }
-function sharedEncounter(dt,a,m){return window.HaigenSharedEncounter(dt,a,m,{state,dist,nightStrength,playerMotion,think,paintingNow,homeInside,visitorRoom,mountainInside,frostholdRoom,trollStumpInside,incaRemember,mindWrite,save,sharedCampNeeds,campDanger},{get siblingTalk(){return siblingTalk},set siblingTalk(v){siblingTalk=v},get autoPause(){return autoPause},set autoPause(v){autoPause=v},get incaSpeechUntil(){return incaSpeechUntil},set incaSpeechUntil(v){incaSpeechUntil=v},get sharedEncounterCheck(){return sharedEncounterCheck},set sharedEncounterCheck(v){sharedEncounterCheck=v}});}
+function siblingTalkSceneBlocked(){return workshopInside||controlledSibling==='inca';}
+function clearSiblingSpeech(line,m){
+ if(!line)return;
+ if(line[0]==='inca'&&m.thought===line[1]){m.thought='';incaSpeechUntil=0;}
+ if(line[0]==='haigen'&&autoBubble===line[1])autoBubbleTimer=0;
+}
+function sharedEncounter(dt,a,m){return window.HaigenSharedEncounter(dt,a,m,{state,dist,nightStrength,playerMotion,think,paintingNow,homeInside,visitorRoom,mountainInside,frostholdRoom,trollStumpInside,incaRemember,mindWrite,save,sharedCampNeeds,campDanger,sceneBlocked:siblingTalkSceneBlocked(),clearSiblingSpeech},{get siblingTalk(){return siblingTalk},set siblingTalk(v){siblingTalk=v},get autoPause(){return autoPause},set autoPause(v){autoPause=v},get incaSpeechUntil(){return incaSpeechUntil},set incaSpeechUntil(v){incaSpeechUntil=v},get sharedEncounterCheck(){return sharedEncounterCheck},set sharedEncounterCheck(v){sharedEncounterCheck=v}});}
 let siblingExpedition=null,nextSiblingInvite=0;
 function partyEligible(a,m){
  const n=m.needs;
@@ -14405,6 +14411,7 @@ function incaThink(dt,a){
  incaMindSaveClock+=dt;if(incaMindSaveClock>=15000){incaMindSaveClock=0;if(a.ready)m.position={x:a.x,y:a.y,room:a.room||null};save();}
  shareAncestralKnowledge();
  if(state.divineGoals?.inca?.action==='forage'){delete state.divineGoals.inca;m.thought='I have the blessing to seek berries.';a.nextBerrySearch=0;save();}
+ if(siblingTalk&&sharedEncounter(dt,a,m))return true;
  if(siblingExpeditionTick(dt,a,m,n))return true;
  if(incaStudyTick(dt,a,m,n))return true;
  if(time>=(a.choreRestUntil||0)&&a.ready&&!a.room&&n.energy>40&&n.hunger>65&&!(a.foodPause>0)&&nightStrength()<=.60&&!campDanger(a.x,a.y)&&time>=(a.fireRetry||0)){
@@ -14421,7 +14428,7 @@ function incaThink(dt,a){
   else{a.fireJob=null;if(!goal)a.fireRetry=time+30000;}
  }else a.fireJob=null;
  }
- if(time>=(a.choreRestUntil||0)&&a.ready&&!a.room&&n.energy>40&&n.hunger>65&&!(a.foodPause>0)&&nightStrength()<=.60&&!campDanger(a.x,a.y)&&state.coopTier&&state.nestEggs>=2&&state.eggs<10&&dist(a,chickenNest)<650&&time>=(a.eggRetry||0)&&claimCampChore('eggs','inca')){
+ if(time>=(a.choreRestUntil||0)&&a.ready&&!a.room&&n.energy>40&&n.hunger>65&&!(a.foodPause>0)&&nightStrength()<=.60&&!campDanger(a.x,a.y)&&state.coopTier&&state.nestEggs>=2&&Math.floor(10-state.eggs)>=1&&dist(a,chickenNest)<650&&time>=(a.eggRetry||0)&&claimCampChore('eggs','inca')){
  if(dist(a,chickenNest)>78){a.eggTravel=(a.eggTravel||0)+dt;if(a.eggTravel<15000){m.thought='I should collect the eggs.';incaWalkTo(chickenNest,dt,70);return true;}a.eggTravel=0;a.eggRetry=time+30000;releaseCampChore('eggs','inca');}
  else{releaseCampChore('eggs','inca');const count=Math.min(Math.floor(state.nestEggs),Math.floor(10-state.eggs));if(count>0){state.nestEggs-=count;state.eggs+=count;finishCampChore('eggs','inca',count);gatheringPose(true,1200);a.foodPause=1400;a.moving=false;a.eggTravel=0;a.choreRestUntil=time+20000;incaRemember(m,'Collected '+count+' eggs for camp.','food');save();return true;}a.eggTravel=0;a.eggRetry=time+30000;}
  }else a.eggTravel=0;
@@ -14938,7 +14945,7 @@ function frame(now){
  if(state.resting&&!homeInside&&campDanger(state.x,state.y)){state.resting=false;travelCamp=null;if(state.autonomy){autoPause=0;autoPlan('danger woke me: escape','escape')}notify('⚠️ Danger nearby! Haigen wakes up.');}
  try{
   menuController();
-  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;update(dt);if(!workshopInside){tickInca(dt);tickAmy(dt);tickIronside(dt);tickCampRodents(dt);tickWildRabbits(dt);tickBlue(dt);}if(measure)diag.updateMs+=performance.now()-t}
+  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;update(dt);if(siblingTalk&&siblingTalkSceneBlocked())sharedEncounter(0,incaActor,incaMind());if(!workshopInside){tickInca(dt);tickAmy(dt);tickIronside(dt);tickCampRodents(dt);tickWildRabbits(dt);tickBlue(dt);}if(measure)diag.updateMs+=performance.now()-t}
   if(!Number.isFinite(cam.x)||!Number.isFinite(cam.y)){cam.x=Number(state.x)||1250;cam.y=Number(state.y)||1310;}
   let t=measure?performance.now():0;draw();drawMoonlight();updateIncaHud();
   if(visitorRoom==='ship')drawShipRoom();
