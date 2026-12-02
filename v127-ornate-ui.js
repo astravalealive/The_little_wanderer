@@ -44,12 +44,12 @@ el.innerHTML=[
  '<div class="v127-period v127-framed">',icons.sun,'<span id="v127Day">Day 1 · Morning</span></div>',
  '<div class="v127-companions"><div class="v127-companion v127-framed"><i class="v127-companion-mark"></i><span>Skölli · <em>Fox</em></span></div><div class="v127-companion v127-framed"><i class="v127-companion-mark"></i><span>Dylan · <em>Rabbit</em></span></div></div>',
  '<section class="v127-quest v127-framed" id="v127Quest"><button type="button" class="v127-quest-toggle" aria-label="Toggle quest objectives" id="v127QuestToggle">−</button><h3>The Silent Pond</h3><ul id="v127QuestList"></ul></section>',
- '<div class="v127-mini" aria-label="Local area minimap"><span class="v127-north">N</span><canvas width="112" height="112" id="v127MiniCanvas"></canvas><span class="v127-mini-marker"></span><div class="v127-map-control"><button type="button" id="v127ZoomIn">+</button><button type="button" id="v127ZoomOut">−</button></div></div>',
+ '<div class="v127-mini" aria-label="Local area minimap"><span class="v127-north">N</span><canvas width="112" height="112" id="v127MiniCanvas"></canvas><span class="v127-mini-marker"></span><div class="v127-map-control"><button type="button" aria-label="Zoom minimap in" id="v127ZoomIn">+</button><button type="button" aria-label="Zoom minimap out" id="v127ZoomOut">−</button></div></div>',
  '<nav class="v127-utilities" aria-label="Adventure tools">',
  '<button class="v127-utility" data-action="journalBtn" aria-label="Journal">',icons.book,'</button>',
  '<button class="v127-utility" data-action="packBtn" aria-label="Backpack">',icons.pack,'</button>',
  '<button class="v127-utility" data-action="mapBtn" aria-label="Map">',icons.map,'</button></nav>',
- '<button class="v127-gear" id="v127Gear" type="button" aria-label="Settings">',icons.gear,'</button>',
+ '<button class="v127-gear" id="v127Gear" type="button" aria-label="Adventure menu" aria-controls="v127Settings" aria-expanded="false">',icons.gear,'</button>',
  '<aside class="v127-settings v127-framed" id="v127Settings" aria-label="Adventure menu"><h3>Adventure Menu</h3>',
  '<div class="v127-settings-grid">',
  '<button data-action="modeBtn">🎮 Take control</button>',
@@ -118,10 +118,21 @@ if(window.innerWidth<=1100){
 }
 el.querySelectorAll('[data-action]').forEach(button=>button.addEventListener('click',()=>{
  const existing=$(button.dataset.action);if(existing)existing.click();
- $('v127Settings').classList.remove('open');
+ setMenuOpen(false);
 }));
-$('v127Gear').onclick=()=>$('v127Settings').classList.toggle('open');
-$('v127CloseSettings').onclick=()=>$('v127Settings').classList.remove('open');
+function setMenuOpen(open){
+ $('v127Settings').classList.toggle('open',open);
+ $('v127Gear').setAttribute('aria-expanded',String(open));
+ if(open)el.querySelector('[data-action="modeBtn"]').textContent=$('modeBtn').textContent;
+}
+function dismissMenu(){setMenuOpen(false);$('v127Gear').focus()}
+$('v127Gear').onclick=()=>setMenuOpen(!$('v127Settings').classList.contains('open'));
+$('v127CloseSettings').onclick=dismissMenu;
+el.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&$('v127Settings').classList.contains('open')){
+  e.preventDefault();e.stopPropagation();dismissMenu();
+ }
+});
 $('v127QuestToggle').onclick=()=>{
  const quest=$('v127Quest'),collapsed=quest.dataset.collapsed!=='true';
  quest.dataset.collapsed=String(collapsed);

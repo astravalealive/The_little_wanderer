@@ -8,7 +8,10 @@ const build=Number(version.build);
 assert(Number.isInteger(build)&&build>0,'haigen-version.json build missing');
 const label='V'+build;
 
-const buildDecl=source.match(/const GAME_BUILD=(\d+)/);
+const enginePath=source.match(/<script src="\.\/(haigen-engine-v\d+\.js)/)[1];
+assert.equal(enginePath,'haigen-engine-v'+build+'.js');
+const engine=fs.readFileSync(path.join(root,enginePath),'utf8');
+const buildDecl=engine.match(/const GAME_BUILD=(\d+)/);
 assert(buildDecl,'GAME_BUILD declaration missing');
 assert.equal(Number(buildDecl[1]),build,'GAME_BUILD must match haigen-version.json');
 
@@ -16,9 +19,9 @@ assert.match(source,new RegExp(`<title>Haigen's World ${label} · Woodland Paths
 assert.match(source,new RegExp(`id="hudBuildBadge"[^>]*>${label}</span>`),'HUD badge default must use GAME_BUILD');
 assert.match(source,new RegExp(`id="devVersion"[^>]*>${label}</div>`),'devVersion chrome default must use GAME_BUILD');
 
-assert.match(source,/hudBuildBadge\.textContent=buildLabel/,'runtime must sync HUD badge from GAME_BUILD');
-assert.match(source,/buildBadge\.textContent=buildLabel/,'runtime must sync bottom-right badge from GAME_BUILD');
-assert.match(source,/document\.title="Haigen's World "\+buildLabel\+" · Woodland Paths"/,'runtime must sync document title from GAME_BUILD');
+assert.match(engine,/hudBuildBadge\.textContent=buildLabel/,'runtime must sync HUD badge from GAME_BUILD');
+assert.match(engine,/buildBadge\.textContent=buildLabel/,'runtime must sync bottom-right badge from GAME_BUILD');
+assert.match(engine,/document\.title="Haigen's World "\+buildLabel\+" · Woodland Paths"/,'runtime must sync document title from GAME_BUILD');
 
 const body=source.slice(source.indexOf('<body>'),source.indexOf('<script>'));
 const bodyVersions=[...body.matchAll(/V\d{3,}/g)].map(m=>m[0]);
