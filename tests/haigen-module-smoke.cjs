@@ -389,7 +389,7 @@ console.log('Bush atlas checks passed: corrected gutters, thin branches kept, be
  const put=(x,y,c)=>p.data.set(c,pixel(x,y)),get=(x,y)=>[...p.data.slice(pixel(x,y),pixel(x,y)+4)];
  for(let y=0;y<h;y++)for(let x=0;x<w;x++)put(x,y,[255,255,255,255]);
  for(let y=4;y<27;y++)for(let x=7;x<29;x++)put(x,y,[44,35,31,255]);
- for(let y=7;y<13;y++)for(let x=9;x<13;x++)put(x,y,[253,253,253,255]);
+ for(let y=7;y<13;y++)for(let x=9;x<13;x++)put(x,y,[224,222,221,255]);
  put(6,15,[165,160,157,255]);put(28,16,[174,44,51,255]);put(21,8,[245,230,196,255]);put(35,25,[100,100,100,255]);
  sc.cleanIncaIdleMatte(p,w,h);
  assert.equal(get(0,0)[3],0,'background removed');

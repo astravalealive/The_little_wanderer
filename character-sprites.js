@@ -20,10 +20,14 @@ function cleanIncaIdleMatte(p,w,h){
  for(let x=0;x<w;x++){add(x);add((h-1)*w+x);}
  for(let y=0;y<h;y++){add(y*w);add(y*w+w-1);}
  // White trapped between curls can be disconnected from the outer matte.
- const white=k=>Math.min(d[k*4],d[k*4+1],d[k*4+2])>=242;
+ const white=(k,loLimit,chroma)=>{
+  const i=k*4,lo=Math.min(d[i],d[i+1],d[i+2]),hi=Math.max(d[i],d[i+1],d[i+2]);
+  return lo>=loLimit&&hi-lo<=chroma;
+ };
  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
   const k=y*w+x;
-  if(!seen[k]&&white(k)&&white(k-1)&&white(k+1)&&white(k-w)&&white(k+w))add(k);
+  const hair=y<h*.34;
+  if(!seen[k]&&white(k,hair?219:242,hair?10:8)&&white(k-1,hair?204:242,hair?18:8)&&white(k+1,hair?204:242,hair?18:8)&&white(k-w,hair?204:242,hair?18:8)&&white(k+w,hair?204:242,hair?18:8))add(k);
  }
  for(let head=0;head<tail;head++){
   const k=q[head],x=k%w;d[k*4+3]=0;
