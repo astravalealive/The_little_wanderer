@@ -290,3 +290,28 @@ for(let i=0;i<5000&&Math.hypot(deer.x-goal.x,deer.y-goal.y)>6;i++){
 assert.ok(Math.hypot(deer.x-goal.x,deer.y-goal.y)<=6,'deer reaches its original target around camp');
 console.log('Deer detour passed: clear woodland route around camp and solid obstacles.');
 }
+
+{
+ const patrol=source.slice(source.indexOf('function greyfangPatrolGround'),source.indexOf('// V115 native pixel creatures'));
+ const center={x:1500,y:1500},distance=(x,y)=>Math.hypot(x-center.x,y-center.y);
+ const wolf={x:2550,y:580,homeX:2550,homeY:580,kind:'wolf',name:'Greyfang',angle:0,t:0,cooldown:0,anim:0};
+ const boar={x:2935,y:2049,homeX:2935,homeY:2049,kind:'boar',anim:0,t:0,cooldown:0};
+ const log=[],terrain=(x,y)=>y>270?'woodland':'shore',pond=(x,y)=>x>2680&&x<2840&&y<655;
+ const env=vm.createContext({time:1000,terrainAt:terrain,islandDepth:()=>120,inPond:pond,blockedBySolid:()=>false,
+ campDistance:distance,wildlifeCampRadius:850,rand:(a,b)=>(a+b)*.5,dist:(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),
+ beasts:[wolf,boar],cottage:center,state:{...center},companions:[{...center}],dangerWarningCooldown:0,
+ collapseRemaining:0,animalAlive:()=>true,homeInside:false,visitorRoom:false,mountainInside:false,trollStumpInside:false,frostholdRoom:false,
+ incaActor:{},amyActor:{},ironsideActor:{},elfResidents:[],caveTrolls:[],
+ moveBeast(b,x,y,dt,speed){const d=Math.hypot(x-b.x,y-b.y);if(d>2){const s=Math.min(d,dt*speed);b.x+=(x-b.x)*s/d;b.y+=(y-b.y)*s/d;}log.push(b.mode);}});
+ vm.runInContext(patrol,env);
+ assert.equal(env.greyfangPatrolLeg(wolf,3150,580),false,'cannot shortcut through a pond');
+ const point=env.greyfangPatrolPoint(wolf);assert.ok(point&&Math.hypot(point.x-wolf.x,point.y-wolf.y)>=180);
+ for(let i=0;i<220;i++){
+  env.time+=100;env.updateBeasts(100);
+  assert.ok(distance(wolf.x,wolf.y)>=930&&terrain(wolf.x,wolf.y)==='woodland'&&!pond(wolf.x,wolf.y));
+ }
+ assert.ok(Math.hypot(wolf.x-wolf.homeX,wolf.y-wolf.homeY)>250,'Greyfang patrols while Haigen remains at camp');
+ assert.equal(wolf.mode,'patrol');assert.equal(boar.mode,'retreating','boar retains existing camp protection');
+ assert.match(source,/if\(b\.kind!==['"]wolf['"]\)ctx\.fillText\(b\.name,0,-74\)/);
+ console.log('Greyfang patrol passed: protected camp, clear woodland legs, no fallback overhead name.');
+}

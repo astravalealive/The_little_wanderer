@@ -1769,26 +1769,42 @@ function eatFood(){normalizeFoodInventory();if(state.hunger>=100){notify('🍲 H
 function healSelf(){if(curePoison())return true;if(state.poisonMs>0&&state.potions<=0)return false;if(state.health>=100){notify('❤️ No healing needed.');return false}if(state.potions>0){state.potions--;state.health=Math.min(100,state.health+45);startHaigenAction('medicine',880);notify('🌿 Applied woodland salve! +45 health.');save();return true}notify('🌿 Make a woodland salve at the cooking station to treat injuries.');return false}
 function toggleRest(){if(!state.resting&&campDanger(state.x,state.y)){notify('⚠️ Enemies nearby! Find somewhere safe before sleeping.');return}if(state.resting){state.resting=false;notify('🌤️ Haigen wakes up. Apparently the ground is still there.');save();return}if(state.campTier>=2?!homeInside:dist(state,cottage)>125){notify('💤 Return to your home to sleep.');return}state.resting=true;mindEvent('rest');state.autonomy=false;autoDestination=null;notify('💤 Haigen settles down at home.');save()}
 function cookingStation(){if(dist(state,cottage)>270&&!state.structures.some(f=>f.kind==='campfire'&&dist(state,f)<160)){notify('🔥 Get near the campfire or campsite to cook.');return}craft('remedies')}
-// V382: Greyfang roams the wider northern/eastern woodland, rather than a 110px home circle.
-function greyfangPatrolPoint(b){
- for(let attempt=0;attempt<48;attempt++){
-  const x=rand(450,3450),y=rand(350,3600);
-  if(campDistance(x,y)<wildlifeCampRadius+180)continue;
-  if(terrainAt(x,y)!=='woodland'&&terrainAt(x,y)!=='grove')continue;
-  if(islandDepth(x,y)<110||inPond(x,y,80)||blockedBySolid(x,y))continue;
-  if(Math.hypot(x-b.x,y-b.y)<210)continue;
-  return {x,y};
+// Greyfang patrols in continuous legs through the north/east woods.
+function greyfangPatrolGround(x,y){
+ const terrain=terrainAt(x,y);
+ return (terrain==='woodland'||terrain==='grove')&&islandDepth(x,y)>=110&&!inPond(x,y,80)&&!blockedBySolid(x,y);
+}
+function greyfangPatrolLeg(b,x,y){
+ const d=Math.hypot(x-b.x,y-b.y),steps=Math.max(1,Math.ceil(d/24));
+ for(let i=1;i<=steps;i++){
+  const px=b.x+(x-b.x)*i/steps,py=b.y+(y-b.y)*i/steps;
+  if(campDistance(px,py)<wildlifeCampRadius+80||!greyfangPatrolGround(px,py))return false;
  }
- return {x:b.homeX,y:b.homeY};
+ return true;
+}
+function greyfangPatrolPoint(b){
+ const heading=(b.patrolHeading??b.angle??0)+rand(-.48,.48);
+ for(const turn of [0,.55,-.55,1.1,-1.1,1.8,-1.8,Math.PI]){
+  for(const distance of [rand(540,720),360,180]){
+   const angle=heading+turn,x=b.x+Math.cos(angle)*distance,y=b.y+Math.sin(angle)*distance;
+   if(x<450||x>3450||y<350||y>3000||(y>1900&&x<2450)||campDistance(x,y)<wildlifeCampRadius+150)continue;
+   if(greyfangPatrolLeg(b,x,y)){b.patrolHeading=angle;return {x,y};}
+  }
+ }
+ return null;
 }
 function updateGreyfangPatrol(b,dt){
- if(!b.patrolSample||time-b.patrolSample.at>=2500){const stuck=b.patrolSample&&Math.hypot(b.x-b.patrolSample.x,b.y-b.patrolSample.y)<12;b.patrolSample={x:b.x,y:b.y,at:time};if(stuck)b.patrolTarget=null;}
- if(!b.patrolTarget||Math.hypot(b.x-b.patrolTarget.x,b.y-b.patrolTarget.y)<30||b.t<=0){
+ if(!b.patrolTarget||Math.hypot(b.x-b.patrolTarget.x,b.y-b.patrolTarget.y)<18||b.t<=0){
+  if(!b.patrolTarget&&b.patrolRetryAt>time){b.mode='watching';return;}
   b.patrolTarget=greyfangPatrolPoint(b);
-  b.t=rand(30000,55000);
+  if(!b.patrolTarget){b.patrolRetryAt=time+850;b.mode='watching';return;}
+  b.t=18000;
  }
- b.mode='patrol';
- moveBeast(b,b.patrolTarget.x,b.patrolTarget.y,dt,.065);
+ const p=b.patrolTarget,d=Math.hypot(p.x-b.x,p.y-b.y),step=Math.min(d,dt*.065);
+ if(d>2&&!greyfangPatrolLeg(b,b.x+(p.x-b.x)*step/d,b.y+(p.y-b.y)*step/d)){
+  b.patrolTarget=null;b.mode='watching';return;
+ }
+ b.mode='patrol';moveBeast(b,p.x,p.y,dt,.065);
 }
 function updateBeasts(dt){
  dangerWarningCooldown=Math.max(0,dangerWarningCooldown-dt);
@@ -1824,7 +1840,7 @@ function updateBeasts(dt){
   if(time<(b.residentRepelledUntil||0)){b.mode='retreating';b.windupMs=0;b.lungeMs=0;moveBeast(b,b.homeX,b.homeY,dt,.20);continue;}
   const pd=dist(b,state),campDist=Math.hypot(b.x-cottage.x,b.y-cottage.y);
   const playerSafe=campDistance(state.x,state.y)<wildlifeCampRadius+100;
-  if(collapseRemaining>0||campDist<wildlifeCampRadius+80||playerSafe){
+  if(collapseRemaining>0||campDist<wildlifeCampRadius+80||(playerSafe&&b.kind!=='wolf')){
    b.windupMs=0;b.lungeMs=0;b.mode='retreating';
    moveBeast(b,b.homeX,b.homeY,dt,.13);continue;
   }
@@ -2441,7 +2457,6 @@ window.__greyfangAtlasStatus=()=>({ready:greyfangAtlasReady,source:'greyfang_app
 function drawBeast(b){
  if(b.kind==='wolf'&&b.name==='Greyfang'&&drawGreyfangAtlas(b)){
   ctx.save();ctx.textAlign='center';ctx.font='bold 12px system-ui';ctx.fillStyle='#fff0ce';
-  if(b.kind!=='wolf')ctx.fillText(b.name,b.x,b.y-98);
   if(b.windupMs>0||b.mode==='confronting')ctx.fillText('!',b.x,b.y-114);
   if(animalHp(b)<(wildlifeHealth[b.kind]||7)){
    ctx.fillStyle='#263b33';ctx.fillRect(b.x-27,b.y-112,54,7);
@@ -2531,7 +2546,7 @@ function drawBeast(b){
    }
   }
  }
- ctx.font='bold 13px system-ui';ctx.fillStyle='#fce7c3';ctx.textAlign='center';ctx.fillText(b.name,0,-74);
+ ctx.font='bold 13px system-ui';ctx.fillStyle='#fce7c3';ctx.textAlign='center';if(b.kind!=='wolf')ctx.fillText(b.name,0,-74);
  if(b.mode==='confronting'||b.windupMs>0){ctx.font='20px system-ui';ctx.fillText('!',0,-94)}
  if(animalHp(b)<(wildlifeHealth[b.kind]||7)){
   ctx.fillStyle='#273431';ctx.fillRect(-29,-91,58,8);
