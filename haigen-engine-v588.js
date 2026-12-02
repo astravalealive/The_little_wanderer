@@ -1714,6 +1714,7 @@ function greyfangPatrolPoint(b){
  return {x:b.homeX,y:b.homeY};
 }
 function updateGreyfangPatrol(b,dt){
+ if(!b.patrolSample||time-b.patrolSample.at>=2500){const stuck=b.patrolSample&&Math.hypot(b.x-b.patrolSample.x,b.y-b.patrolSample.y)<12;b.patrolSample={x:b.x,y:b.y,at:time};if(stuck)b.patrolTarget=null;}
  if(!b.patrolTarget||Math.hypot(b.x-b.patrolTarget.x,b.y-b.patrolTarget.y)<30||b.t<=0){
   b.patrolTarget=greyfangPatrolPoint(b);
   b.t=rand(30000,55000);
@@ -1755,7 +1756,7 @@ function updateBeasts(dt){
   if(time<(b.residentRepelledUntil||0)){b.mode='retreating';b.windupMs=0;b.lungeMs=0;moveBeast(b,b.homeX,b.homeY,dt,.20);continue;}
   const pd=dist(b,state),campDist=Math.hypot(b.x-cottage.x,b.y-cottage.y);
   const playerSafe=campDistance(state.x,state.y)<wildlifeCampRadius+100;
-  if(collapseRemaining>0||campDist<wildlifeCampRadius+80||(playerSafe&&b.kind!=='wolf')){
+  if(collapseRemaining>0||campDist<wildlifeCampRadius+80||playerSafe){
    b.windupMs=0;b.lungeMs=0;b.mode='retreating';
    moveBeast(b,b.homeX,b.homeY,dt,.13);continue;
   }
