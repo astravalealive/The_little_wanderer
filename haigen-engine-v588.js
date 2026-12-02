@@ -3733,7 +3733,8 @@ function tendFire(f,actor){
 }
 function tickFire(f,dt){
  if(!f?.lit)return;if(!Number.isFinite(f.fuel))f.fuel=1200;
- f.fuel-=dt/1000;
+ if(!Number.isFinite(dt)||dt<=0)return;
+ f.fuel=Math.min(1200,f.fuel)-dt/1000;
  if(f.fuel<=0){f.lit=false;f.loaded=false;f.fuel=0;save();notify('🔥 A fire has burned out.')}
 }
 function campsiteFire(){return state.structures.find(f=>f.kind==='campfire'&&dist(f,firstFire)<2)}
