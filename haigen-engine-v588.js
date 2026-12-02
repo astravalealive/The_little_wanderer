@@ -6433,22 +6433,44 @@ function drawSpeciesButterfly(c,x,y,rest){
  ctx.save();ctx.translate(x,y-(1-rest)*25);ctx.imageSmoothingEnabled=true;
  ctx.drawImage(im,frame*sw,row*sh,sw,sh,-19,-15,38,30);ctx.restore();return true;
 }
+// Per-sprite coordinates are measured from the trimmed tree artwork.
+const hollowEyeLayouts={
+ 1:{x:.526,y:.529,half:.0068,spread:.0104,mask:[[.520,.510],[.533,.509],[.544,.524],[.545,.544],[.533,.555],[.516,.550],[.510,.534]]},
+ 3:{x:.526,y:.694,half:.0064,spread:.0095,mask:[[.530,.663],[.543,.675],[.546,.695],[.537,.723],[.518,.739],[.509,.727],[.508,.700],[.517,.680]]}
+};
+function hollowEyeBlink(phase,period){
+ const t=(phase%period+period)%period;
+ const ease=v=>v*v*(3-2*v);
+ if(t<170)return 1-ease(t/170);
+ if(t<295)return 0;
+ if(t<565)return ease((t-295)/270);
+ return 1;
+}
 function drawHollowEyes(o,i,x,y,w,h){
- const pos=i===1?[.53,.53,.012]:i===3?[.525,.705,.012]:null;
- const p=(state.daytime%180+180)%180;
- if(!pos||p<90||p>=162)return;
- const period=4200+seeded(o.id*83+7)*2800;
- const phase=(performance.now()+seeded(o.id*47+3)*period)%period;
- const blink=phase<period-750?1:Math.abs((phase-(period-375))/375);
- if(blink<.12)return;
- const cx=x+w*pos[0],cy=y+h*pos[1],r=w*pos[2];
+ const layout=hollowEyeLayouts[i];if(!layout)return;
+ const dark=nightStrength();if(dark<.68)return;
+ const period=4450+seeded(o.id*83+7)*2350;
+ const phase=time+seeded(o.id*47+3)*period;
+ const open=hollowEyeBlink(phase,period);
+ if(open<.035)return;
+ const cx=x+w*layout.x,cy=y+h*layout.y,half=w*layout.half,spread=w*layout.spread,glowRadius=w*.023;
  ctx.save();
+ ctx.globalAlpha*=Math.min(1,(dark-.68)/.24);
+ ctx.beginPath();
+ layout.mask.forEach(([u,v],j)=>j?ctx.lineTo(x+w*u,y+h*v):ctx.moveTo(x+w*u,y+h*v));
+ ctx.closePath();ctx.clip();
+ const glow=ctx.createRadialGradient(cx,cy,0,cx,cy,glowRadius);
+ const heat=.86+Math.sin(phase*.004)*.07;
+ glow.addColorStop(0,'rgba(255,103,19,'+(.59*open*heat)+')');
+ glow.addColorStop(.55,'rgba(255,102,14,'+(.20*open)+')');
+ glow.addColorStop(1,'rgba(255,85,8,0)');
+ ctx.fillStyle=glow;ctx.fillRect(cx-glowRadius,cy-glowRadius,2*glowRadius,2*glowRadius);
+ ctx.fillStyle='#ffad45';
  for(const side of [-1,1]){
- const ex=cx+side*r*.7,ey=cy,rad=r*.85;
- const glow=ctx.createRadialGradient(ex,ey,0,ex,ey,rad);
- glow.addColorStop(0,'#ff8a30a0');glow.addColorStop(1,'#ff650000');
- ctx.fillStyle=glow;ctx.fillRect(ex-rad,ey-rad,rad*2,rad*2);
- ctx.fillStyle='#ffbf58';ctx.beginPath();ctx.ellipse(ex,ey,r*.39,Math.max(.05,r*.23*blink),side*-.23,0,Math.PI*2);ctx.fill();
+  const ex=cx+side*spread,ey=cy+side*h*.0011,dh=half*.64*open;
+  ctx.beginPath();ctx.moveTo(ex-half,ey);
+  ctx.quadraticCurveTo(ex,ey-dh*1.45,ex+half,ey-dh*.1);
+  ctx.quadraticCurveTo(ex,ey+dh,ex-half,ey);ctx.closePath();ctx.fill();
  }
  ctx.restore();
 }

@@ -435,3 +435,31 @@ console.log('Sibling shadow checks passed: tracks boot positions, ignores specks
  assert.match(source,/smallWildlifeShadow\(p\.x,p\.y\+1,Math\.min\(10/);
 }
 console.log('Small wildlife shadow checks passed: contact scales by species; flying shadow fades on the ground.');
+
+{
+ const ops=[],ends=[];
+ let night=1;
+ const hc=vm.createContext({time:1000,nightStrength:()=>night,seeded:()=>0,ctx:{
+  globalAlpha:1,save:noop,restore:noop,beginPath:noop,lineTo:noop,closePath:noop,
+  moveTo:(...args)=>ops.push(args),clip:()=>ops.push('clip'),
+  createRadialGradient:()=>({addColorStop:noop}),fill:()=>ends.push(1),fillRect:noop,
+  quadraticCurveTo:noop}});
+ vm.runInContext(sourceRange('const hollowEyeLayouts','function drawForestVariety'),hc);
+ assert.equal(hc.hollowEyeBlink(210,5000),0);
+ assert.equal(hc.hollowEyeBlink(700,5000),1);
+ assert.equal(hc.hollowEyeBlink(4800,5000),1);
+ assert.equal(hc.hollowEyeBlink(5210,5000),0);
+ assert.ok(hc.hollowEyeBlink(88,5000)<1&&hc.hollowEyeBlink(430,5000)>0);
+ for(const index of [1,3]){
+  ops.length=0;ends.length=0;
+  hc.drawHollowEyes({id:4},index,0,0,100,100);
+  const clip=ops.indexOf('clip');
+  assert.ok(clip>=0&&ends.length===2);
+  assert.ok(ops[clip+2][0]-ops[clip+1][0]>1.8,'eye centers are distinct');
+ }
+ ops.length=0;hc.time=210;hc.drawHollowEyes({id:4},1,0,0,100,100);
+ assert.equal(ops.length,0,'no lingering glow with eyelids closed');
+ hc.time=1000;night=0;hc.drawHollowEyes({id:4},1,0,0,100,100);
+ assert.equal(ops.length,0,'no eyes during the day');
+}
+console.log('Tree eye checks passed: glow stays in the hollow, and blinks have a steady open pause.');
