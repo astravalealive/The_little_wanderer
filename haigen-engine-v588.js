@@ -44,6 +44,8 @@
  const useLiveSnapshot=new URLSearchParams(location.search).get('restore')==='1';
  try{state=Object.assign(fresh(),readHaigenSave(localStorage,useLiveSnapshot))}
  catch(_){state=fresh();window.__haigenSaveWriteBlocked=true}
+ function normalizeFoodInventory(){for(const k of ['food','berries','mushrooms','fish','eggs','vegetables']){const n=Number(state[k]);state[k]=Number.isFinite(n)?Math.max(0,Math.floor(n)):0;}const inv=state.incaMind?.inventory;if(inv&&typeof inv==='object'){for(const k of ['food','berries','mushrooms','fish','eggs','vegetables']){if(!(k in inv))continue;const n=Number(inv[k]);inv[k]=Number.isFinite(n)?Math.max(0,Math.floor(n)):0;}}}
+ normalizeFoodInventory();
  if(state.skiffBerth!=='saltwick'&&state.skiffBerth!=='island')delete state.skiffBerth;
  delete state.skiffAtSea;
  state.raftAfloat=false;
@@ -1697,7 +1699,7 @@ function stepHaigenKnock(dt){
 
 function moveBeast(b,tx,ty,dt,speed){const d=Math.hypot(tx-b.x,ty-b.y);if(d>2){const nx=b.x+(tx-b.x)/d*Math.min(d,dt*speed),ny=b.y+(ty-b.y)/d*Math.min(d,dt*speed);if(b.mode!=='helping'&&!wildlifeCampStep(b,nx,ny)){b.patrolTarget=null;b.t=0;return;}b.x=nx;b.y=ny;b.dir=Math.abs(tx-b.x)>Math.abs(ty-b.y)?(tx>b.x?'right':'left'):(ty>b.y?'down':'up')}}
 function takeDamage(amount,name,venom=false,attacker=null){if(collapseRemaining>0||time-state.lastHitAt<1500)return false;state.lastHitAt=time;damageFlashUntil=time+1050;startHaigenShock(attacker);mindEvent('hurt',name);state.health=Math.max(0,state.health-amount);soundEffect('hurt');notify('💥 '+name+' lunged! -'+amount+' health');if(venom)applyPoison();if(state.health<=0)rescueHaigen();save();return true}
-function eatFood(){if(state.hunger>=100){notify('🍲 Haigen is already full!');return}let gain=0;if(state.food>0){state.food--;gain=42}else if(state.eggs>=2){state.eggs-=2;gain=24}else if(state.vegetables>=2){state.vegetables-=2;gain=22}else if(state.berries>=3){state.berries-=3;gain=16}else{notify('🥕 Gather berries, eggs or vegetables, or prepare a meal.');return}state.hunger=Math.min(100,state.hunger+gain);startHaigenAction('eat',820);notify('🍲 Tummy filled! +'+gain+' hunger.');save()}
+function eatFood(){normalizeFoodInventory();if(state.hunger>=100){notify('🍲 Haigen is already full!');return}let gain=0;if(state.food>0){state.food--;gain=42}else if(state.eggs>=2){state.eggs-=2;gain=24}else if(state.vegetables>=2){state.vegetables-=2;gain=22}else if(state.berries>=3){state.berries-=3;gain=16}else{notify('🥕 Gather berries, eggs or vegetables, or prepare a meal.');return}state.hunger=Math.min(100,state.hunger+gain);startHaigenAction('eat',820);notify('🍲 Tummy filled! +'+gain+' hunger.');save()}
 function healSelf(){if(curePoison())return true;if(state.poisonMs>0&&state.potions<=0)return false;if(state.health>=100){notify('❤️ No healing needed.');return false}if(state.potions>0){state.potions--;state.health=Math.min(100,state.health+45);startHaigenAction('medicine',880);notify('🌿 Applied woodland salve! +45 health.');save();return true}notify('🌿 Make a woodland salve at the cooking station to treat injuries.');return false}
 function toggleRest(){if(!state.resting&&campDanger(state.x,state.y)){notify('⚠️ Enemies nearby! Find somewhere safe before sleeping.');return}if(state.resting){state.resting=false;notify('🌤️ Haigen wakes up. Apparently the ground is still there.');save();return}if(state.campTier>=2?!homeInside:dist(state,cottage)>125){notify('💤 Return to your home to sleep.');return}state.resting=true;mindEvent('rest');state.autonomy=false;autoDestination=null;notify('💤 Haigen settles down at home.');save()}
 function cookingStation(){if(dist(state,cottage)>270&&!state.structures.some(f=>f.kind==='campfire'&&dist(state,f)<160)){notify('🔥 Get near the campfire or campsite to cook.');return}craft('remedies')}
@@ -2501,6 +2503,7 @@ function finishSkiffCrossing(berth,landing){
  return true;
 }
 function save(){
+ normalizeFoodInventory();
  if(stumpPositionReady)saveTrollPosition();
  state.lastSavedAt=Date.now();
  // A crossing can be interrupted by iPad Safari at any frame. Save both travellers at the departure shore.
@@ -14644,7 +14647,7 @@ function tickCampRodents(dt){
  const target=danger?bluePet:{x:site.x+Math.cos(p.homeAngle)*85,y:site.y+Math.sin(p.homeAngle)*65+55};
  const a=Math.atan2(target.y-p.y,target.x-p.x)+(danger?Math.PI:0);
  if(!danger&&dist(p,target)<14){
- if(time>p.nextTheft){p.nextTheft=time+65000+Math.random()*70000;if(site!==foodStore){p.homeAngle+=2.4;continue;}if(state.vegetables>0){state.vegetables--;save();notify('A rodent stole a vegetable from the food store.');}else if(state.food>0){state.food--;save();}p.homeAngle+=2.4;}
+ if(time>p.nextTheft){p.nextTheft=time+65000+Math.random()*70000;if(site!==foodStore){p.homeAngle+=2.4;continue;}normalizeFoodInventory();if(state.vegetables>0){state.vegetables--;save();notify('A rodent stole a vegetable from the food store.');}else if(state.food>0){state.food--;save();}p.homeAngle+=2.4;}
  continue;
  }
  for(const turn of [0,.8,-.8,1.5,-1.5]){
