@@ -339,3 +339,24 @@ console.log('Deer detour passed: clear woodland route around camp and solid obst
  assert.equal(frog.x,1200,'regional frogs retain their existing movement');
  console.log('Wildlife enclosure checks passed: closed to ground wildlife, open at player approach, flight unchanged.');
 }
+
+{
+ const tc=vm.createContext({});
+ vm.runInContext(sourceRange('function cleanForestMatte','function trimSceneryAlpha'),tc);
+ const w=48,h=31,p={data:new Uint8ClampedArray(w*h*4)};
+ const put=(x,y,r,g,b,a=255)=>p.data.set([r,g,b,a],(y*w+x)*4);
+ const get=(x,y)=>[...p.data.slice((y*w+x)*4,(y*w+x)*4+4)];
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++)put(x,y,255,255,255);
+ for(let y=4;y<27;y++)for(let x=8;x<40;x++)put(x,y,81,91,52);
+ for(let y=9;y<22;y++)for(let x=12;x<24;x++)put(x,y,255,255,255);
+ put(7,10,168,173,154); // Antialiased white spill at the exterior.
+ put(32,12,247,246,240); // A real highlight in the middle of birch bark.
+ put(31,3,180,161,128); // A thin warm twig at the edge.
+ tc.cleanForestMatte(p,w,h);
+ assert.equal(get(0,0)[3],0,'perimeter matte removed');
+ assert.equal(get(17,15)[3],0,'matte in an enclosed branch gap removed');
+ assert.ok(get(7,10)[0]<110&&get(7,10)[3]>80&&get(7,10)[3]<180,'edge is unmatted but retains coverage');
+ assert.deepEqual(get(32,12),[247,246,240,255],'interior bark highlight is preserved');
+ assert.ok(get(31,3)[3]>=180,'warm twig is retained');
+}
+console.log('Tree matte checks passed: clear backdrop and branch gaps, bark and thin twigs retained.');

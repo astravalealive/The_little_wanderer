@@ -6268,49 +6268,69 @@ function updateWastelandGhosts(dt){
 }
 const woodlandSceneryArt=new Image();
 woodlandSceneryArt.src='./assets/woodland-scenery-v333.webp';
-// Tree-only white matte removal and edge colour decontamination, before downsampling.
+// Remove the imported white backdrop, then unblend only pixels next to it.
+// Pale birch bark and highlights inside the silhouette are real artwork.
 function cleanForestMatte(p,w,h){
- const d=p.data,src=new Uint8ClampedArray(d);
- for(let i=0;i<d.length;i+=4){
-  const lo=Math.min(src[i],src[i+1],src[i+2]),hi=Math.max(src[i],src[i+1],src[i+2]);
-  if(lo>=220&&hi-lo<=30)d[i+3]=0;
+ const d=p.data,n=w*h,matte=new Uint8Array(n),queue=new Int32Array(n);
+ let tail=0;
+ const pale=k=>{
+  const i=k*4,lo=Math.min(d[i],d[i+1],d[i+2]),hi=Math.max(d[i],d[i+1],d[i+2]);
+  return d[i+3]>240&&lo>=223&&hi-lo<=26;
+ };
+ const add=k=>{if(!matte[k]&&pale(k)){matte[k]=1;queue[tail++]=k;}};
+ // No background to key out if the submitted asset is already transparent.
+ let opaqueEdge=0;
+ for(let x=0;x<w;x++)opaqueEdge+=Number(pale(x))+Number(pale((h-1)*w+x));
+ for(let y=0;y<h;y++)opaqueEdge+=Number(pale(y*w))+Number(pale(y*w+w-1));
+ if(opaqueEdge<(w+h)*1.5)return;
+ for(let x=0;x<w;x++){add(x);add((h-1)*w+x);}
+ for(let y=0;y<h;y++){add(y*w);add(y*w+w-1);}
+ // Seed substantial white gaps between branches, not individual bright flecks.
+ const r=1,white=k=>{
+  const i=k*4,lo=Math.min(d[i],d[i+1],d[i+2]),hi=Math.max(d[i],d[i+1],d[i+2]);return lo>=236&&hi-lo<=10&&d[i+3]>240;
+ };
+ for(let y=r;y<h-r;y++)for(let x=r;x<w-r;x++){
+  const k=y*w+x;
+  if(!matte[k]&&white(k)&&white(k-r)&&white(k+r)&&white(k-r*w)&&white(k+r*w)&&white(k-r*w-r)&&white(k-r*w+r)&&white(k+r*w-r)&&white(k+r*w+r))add(k);
  }
+ for(let head=0;head<tail;head++){
+  const k=queue[head],x=k%w;
+  if(x>0)add(k-1);if(x<w-1)add(k+1);
+  if(k>=w)add(k-w);if(k+w<n)add(k+w);
+ }
+ for(let j=0;j<tail;j++)d[queue[j]*4+3]=0;
+ const src=new Uint8ClampedArray(d);
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-  const i=(y*w+x)*4;if(!d[i+3])continue;
-  const lo=Math.min(src[i],src[i+1],src[i+2]);if(lo<115)continue;
+  const k=y*w+x,i=k*4;if(matte[k]||!src[i+3])continue;
+  const lo=Math.min(src[i],src[i+1],src[i+2]),hi=Math.max(src[i],src[i+1],src[i+2]);
+  if(lo<128||hi-lo>100)continue;
   let edge=false,best=-1,score=Infinity;
   for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
-   if(!dx&&!dy)continue;const xx=x+dx,yy=y+dy;if(xx<0||yy<0||xx>=w||yy>=h)continue;
-   const j=(yy*w+xx)*4;if(!d[j+3]){edge=true;continue;}
-   const m=Math.min(src[j],src[j+1],src[j+2]);if(m>=lo-25||m>190)continue;
-   const s=dx*dx+dy*dy;if(s<score){score=s;best=j;}
+   const xx=x+dx,yy=y+dy;
+   if(xx>=0&&xx<w&&yy>=0&&yy<h&&matte[yy*w+xx])edge=true;
   }
   if(!edge)continue;
-  if(best>=0){
-   let num=0,den=0;for(let k=0;k<3;k++){const f=255-src[best+k];num+=(255-src[i+k])*f;den+=f*f;}
-   const a=Math.max(0,Math.min(1,num/Math.max(1,den)));
-   if(a<.07){d[i+3]=0;continue;}
-   if(a<.94){for(let k=0;k<3;k++)d[i+k]=Math.max(0,Math.min(255,255-(255-src[i+k])/a));d[i+3]=Math.round(src[i+3]*a);}
-  }else if(lo>200){d[i+3]=Math.round(src[i+3]*Math.max(0,(238-lo)/38));}
- }
-}
-// Remove remaining light matte only along transparent silhouette boundaries.
-function defringeForestEdges(p,w,h){
- const d=p.data,src=new Uint8ClampedArray(d);
- for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-  const i=(y*w+x)*4;if(!src[i+3])continue;
-  const lo=Math.min(src[i],src[i+1],src[i+2]),hi=Math.max(src[i],src[i+1],src[i+2]);
-  if(lo<145||hi-lo>70)continue;
-  let edge=false,best=-1,score=Infinity;
-  for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){
-   const xx=x+dx,yy=y+dy;if(xx<0||yy<0||xx>=w||yy>=h){edge=true;continue;}
-   const j=(yy*w+xx)*4,dist=dx*dx+dy*dy;
-   if(dist<=4&&src[j+3]<48)edge=true;
-   if(src[j+3]>200&&Math.min(src[j],src[j+1],src[j+2])<lo-35&&dist<score){best=j;score=dist;}
+  for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){
+   const xx=x+dx,yy=y+dy;if(xx<0||xx>=w||yy<0||yy>=h)continue;
+   const j=(yy*w+xx)*4,m=Math.min(src[j],src[j+1],src[j+2]),distance=dx*dx+dy*dy;
+   if(src[j+3]>240&&m<lo-24&&distance<score){best=j;score=distance;}
   }
-  if(!edge)continue;
-  if(best>=0){let n=0,v=0;for(let k=0;k<3;k++){const f=255-src[best+k];n+=(255-src[i+k])*f;v+=f*f;}const a=Math.max(0,Math.min(1,n/Math.max(1,v)));for(let k=0;k<3;k++)d[i+k]=src[best+k];d[i+3]=Math.round(src[i+3]*a);}
-  else if(lo>215&&hi-lo<35)d[i+3]=Math.round(src[i+3]*.35);
+  let alpha;
+  if(best<0){
+   // A narrow warm twig with no dark core is real art, not white spill.
+   if(lo<184||hi-lo>27)continue;
+   alpha=(255-lo)/155;
+  }else{
+   let dot=0,norm=0,length=0;
+   for(let c=0;c<3;c++){const ink=255-src[best+c],v=255-src[i+c];dot+=v*ink;norm+=ink*ink;length+=v*v;}
+   // Don't borrow a differently coloured trunk/leaf as an opaque reference.
+   if(dot*dot<length*norm*.981&&hi-lo>35)continue;
+   alpha=Math.min(1,dot/Math.max(1,norm));
+  }
+  if(alpha>=.93)continue;
+  // Unmatte against white instead of borrowing a neighbour's flat colour.
+  for(let c=0;c<3;c++)d[i+c]=255-(255-src[i+c])/Math.max(.04,alpha);
+  d[i+3]=Math.max(1,Math.round(src[i+3]*alpha));
  }
 }
 function trimSceneryAlpha(c){
@@ -6323,7 +6343,7 @@ function trimSceneryAlpha(c){
 }
 const forestVarietySprites=['tree_rowan.png','tree_oak_01.png','tree_oak_02.png','tree_oak_03.png','tree_birch_01.png','tree_birch_02.png','tree_birch_03.png','pine_variant_01.png','pine_variant_02.png'].map((file)=>{
  const asset={canvas:null};const img=new Image();
- img.onload=()=>{try{const c=document.createElement('canvas');const scale=Math.min(1,384/Math.max(img.naturalWidth,img.naturalHeight));c.width=img.naturalWidth;c.height=img.naturalHeight;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(img,0,0);const p=g.getImageData(0,0,c.width,c.height);cleanForestMatte(p,c.width,c.height);defringeForestEdges(p,c.width,c.height);g.putImageData(p,0,0);const out=document.createElement('canvas');out.width=Math.max(1,Math.round(c.width*scale));out.height=Math.max(1,Math.round(c.height*scale));out.getContext('2d').drawImage(c,0,0,out.width,out.height);asset.canvas=trimSceneryAlpha(out);}catch(e){console.warn('Forest sprite',file,e);}};
+ img.onload=()=>{try{const c=document.createElement('canvas');const scale=Math.min(1,384/Math.max(img.naturalWidth,img.naturalHeight));c.width=img.naturalWidth;c.height=img.naturalHeight;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(img,0,0);const p=g.getImageData(0,0,c.width,c.height);cleanForestMatte(p,c.width,c.height);g.putImageData(p,0,0);const out=document.createElement('canvas');out.width=Math.max(1,Math.round(c.width*scale));out.height=Math.max(1,Math.round(c.height*scale));out.getContext('2d').drawImage(c,0,0,out.width,out.height);asset.canvas=trimSceneryAlpha(out);}catch(e){console.warn('Forest sprite',file,e);}};
  img.src='./'+file+'?v=457';return asset;
 });
 function forestVarietyIndex(o){if(o.type!=='tree'||(!rbWoodland(o.x,o.y)&&!(o.id>=710000&&o.id<711400))||seeded(o.id*73+19)<.35)return -1;const cluster=seeded(Math.floor(o.x/420)*137+Math.floor(o.y/420)*311+7);const v=seeded(o.id*97+31);return cluster<.15?0:cluster<.43?1+Math.floor(v*3):cluster<.73?4+Math.floor(v*3):7+Math.floor(v*2);}
