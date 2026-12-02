@@ -1285,7 +1285,7 @@ function farmDimensions(){const tier=Math.max(1,Math.min(5,state.gardenTier||1))
 function farmFenceBlocked(x,y){if(!state.gardenTier)return false;const {w,h}=farmDimensions(),u=(x-gardenPlot.x)/w,v=(y-gardenPlot.y)/h;const side=Math.abs(u)>.40&&Math.abs(u)<.49&&Math.abs(v)<.43;const end=Math.abs(v)>.35&&Math.abs(v)<.45&&Math.abs(u)<.49&&Math.abs(u)>.15;return side||end;}
 function farmCropPoint(crop,k){const {w,h}=farmDimensions(),cols=5+state.gardenTier,rows=Math.ceil(gardenCapacity()/cols);return {x:gardenPlot.x+((k%cols)/(cols-1)-.5)*w*.68,y:gardenPlot.y+(Math.floor(k/cols)/Math.max(1,rows-1)-.5)*h*.55};}
 function farmProtected(x,y,pad=35){if(!state.gardenTier)return false;const {w,h}=farmDimensions();return Math.abs(x-gardenPlot.x)<w/2+pad&&Math.abs(y-gardenPlot.y)<h/2+pad;}
-function placementAllowed(x,y){return !farmProtected(x,y)&&autoStand(x,y)&&roadDistance(x,y)>32&&!state.structures.some(s=>Math.hypot(s.x-x,s.y-y)<45);}
+function placementAllowed(x,y){return Math.hypot(x-2288,y-1216)>=65&&!farmProtected(x,y)&&autoStand(x,y)&&roadDistance(x,y)>32&&!state.structures.some(s=>Math.hypot(s.x-x,s.y-y)<45);}
 function relocateFarmStructures(){for(const s of state.structures){if(!farmProtected(s.x,s.y))continue;const {w,h}=farmDimensions();for(let i=0;i<48;i++){const a=i*2.399,rad=1+Math.floor(i/12)*.3,x=gardenPlot.x+Math.cos(a)*(w/2+65)*rad,y=gardenPlot.y+Math.sin(a)*(h/2+65)*rad;if(placementAllowed(x,y)){s.x=x;s.y=y;break;}}}}
 function farmTask(){if(!state.gardenTier)return null;for(const pick of [true,false])for(const crop of gardenCrops){const k=pick?Array.from({length:gardenCapacity()},(_,i)=>i).find(i=>gardenCropRipe(crop,i)):state.gardenSeeds[crop]>0?gardenEmptySlot(crop):undefined;if(k!==undefined)return {crop,k,pick,goal:farmCropPoint(crop,k)};}return null;}
 let farmRouteCooldown=0,farmRouteAttempt=null;
@@ -3964,6 +3964,7 @@ function localTorchClarity(x,y){
  return Math.max(0,light);
 }
 function tidyHaigenLamps(){
+ if(!state.bannerClearV583){state.structures=state.structures.filter(f=>f.kind!=='trailLantern'||Math.hypot(f.x-2288,f.y-1216)>=65);state.bannerClearV583=true;save();}
  if(state.lampSpacingV582)return;
  const lamps=state.structures.filter(f=>f.kind==='trailLantern'),kept=lamps.filter(f=>!String(f.id).startsWith('haigen-')&&!f.haigenProject),removed=new Set();
  for(const f of lamps){if(kept.includes(f))continue;if(kept.some(q=>dist(q,f)<320)||kept.filter(q=>dist(q,f)<650).length>=4){removed.add(f);continue;}kept.push(f);}
@@ -10216,7 +10217,7 @@ const visible=sceneryInView(cam.x,cam.y,W/zoom/2+150,H/zoom/2+150).filter(o=>Mat
 drawables.push(...woodlandDeer.filter(a=>Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>worldFaunaDraw('stag',a.x,a.y,a.face<0?'left':'right',a.walking,a.gait*150,2.1,time<a.scaredUntil?'flee':time<a.alertUntil?'alert':a.walking?'walk':'forage')})));
 drawables.push(...regionalWildlife.filter(a=>animalAlive(a)&&Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>drawWildAnimal(a)})));
 drawables.push(...beasts.filter(animalAlive).map(b=>({y:b.y,draw:()=>drawBeast(b)})));for(const t of caveTrolls){if(t.room==='woods'&&Math.abs(t.x-cam.x)<1050&&Math.abs(t.y-cam.y)<800)drawables.push({y:t.y,draw:()=>drawTrollSprite(t.sprite,t.x,t.y,trollSpriteSize,t.dir,t.walking,t.clock)});}for(const e of elfResidents)if(e.room==='woods')drawables.push({y:e.y,draw:()=>drawElf(e,e.x,e.y,120)});artDrawables(drawables);workshopDrawables(drawables);if(nico.ready)drawables.push({y:nico.y,draw:drawNico});if(wanderer.ready)drawables.push({y:wanderer.y,draw:drawWanderer});drawables.push({y:abandonedTrollStump.y+24,draw:drawAbandonedTrollStump},{y:trollStumpHome.y+24,draw:drawTrollStump});if(state.skiffBerth&&!state.skiffAtSea)drawSkiff();if(incaActor.ready&&!incaActor.room&&Math.abs(incaActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(incaActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:incaActor.y,draw:drawInca});if(amyActor.ready&&Math.abs(amyActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(amyActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:amyActor.y,draw:drawAmy});if(ironsideActor.ready&&Math.abs(ironsideActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(ironsideActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:ironsideActor.y,draw:drawIronside});sacredGroveQueue(drawables);queueEmberDwarves(drawables);drawables.forEach((o,i)=>{o.depthOrder=i});
-drawFrosthold();drawEmberMountain();if(foodStore.ready){drawables.push({y:foodStore.y,draw:drawFoodStore});for(const p of campRodents)drawables.push({y:p.y,draw:()=>drawCampRodent(p)});}for(const p of wildRabbits){drawables.push({y:p.homeY-1,draw:()=>drawRabbitBurrow(p)});drawables.push({y:p.y,draw:()=>drawWildRabbit(p)});}if(bluePet.ready)drawables.push({y:bluePet.y,draw:drawBlue});drawables.sort((a,b)=>a.y-b.y||a.depthOrder-b.depthOrder).forEach(o=>o.draw());drawFrostholdForeground();worldEditorOutline();if(!state.skiffAtSea)drawPaddleSplash();if(window.__gloamAddon)window.__gloamAddon.drawEffects();drawStoryMarker();drawWardenOmen();drawRain();drawToolSwing();updateHaigenSpeech();updateIncaSpeech();const darkness=nightStrength();if(darkness>.005){
+drawFrosthold();drawEmberMountain();if(foodStore.ready){drawables.push({y:foodStore.y,draw:drawFoodStore});for(const p of campRodents)drawables.push({y:p.y,draw:()=>drawCampRodent(p)});}for(const p of wildRabbits){drawables.push({y:p.homeY-1,draw:()=>drawRabbitBurrow(p)});drawables.push({y:p.y,draw:()=>drawWildRabbit(p)});}if(bluePet.ready)drawables.push({y:bluePet.y,draw:drawBlue});drawables.push({y:1216,draw:drawIronsideBanner});drawables.sort((a,b)=>a.y-b.y||a.depthOrder-b.depthOrder).forEach(o=>o.draw());drawFrostholdForeground();worldEditorOutline();if(!state.skiffAtSea)drawPaddleSplash();if(window.__gloamAddon)window.__gloamAddon.drawEffects();drawStoryMarker();drawWardenOmen();drawRain();drawToolSwing();updateHaigenSpeech();updateIncaSpeech();const darkness=nightStrength();if(darkness>.005){
  // Night is now painted into the landscape itself: no purple fog/filter.
  // A very light midnight tint preserves individual object colours and bright flowers.
  const viewX=cam.x-W/zoom,viewY=cam.y-H/zoom,viewW=W/zoom*2,viewH=H/zoom*2;
@@ -11182,7 +11183,7 @@ function greatStumpBlocked(x,y){
  const right=[[.51,.36],[.76,.36],[.82,.48],[.90,.60],[.96,.69],[.99,.77],[.93,.77],[.89,.75],[.88,.84],[.84,.82],[.82,.85],[.76,.83],[.72,.88],[.68,.86],[.69,.93],[.63,.91],[.59,.85],[.55,.88],[.50,.88],[.53,.80],[.55,.75],[.56,.69],[.51,.64]];
  return caveContains(left,u,v)||caveContains(right,u,v);
 }
-function blockedBySolid(x,y){if(foodStoreBlocked(x,y))return true;if(emberMountainBlocked(x,y)||emberLavaAt(x,y))return true;if(workshopExteriorBlocked(x,y))return true;if(sacredGroveBlocked(x,y))return true;if(greatStumpBlocked(x,y))return true;if(landingBlocked(x,y))return true;if(frostholdBlocked(x,y))return true;if(window.__gloamAddon?.arena(x,y))return false;
+function blockedBySolid(x,y){if(Math.hypot((x-2288)/32,(y-1216)/18)<1)return true;if(foodStoreBlocked(x,y))return true;if(emberMountainBlocked(x,y)||emberLavaAt(x,y))return true;if(workshopExteriorBlocked(x,y))return true;if(sacredGroveBlocked(x,y))return true;if(greatStumpBlocked(x,y))return true;if(landingBlocked(x,y))return true;if(frostholdBlocked(x,y))return true;if(window.__gloamAddon?.arena(x,y))return false;
  if(easternRiverWalkBlocked(x,y))return true;
  if(worldEditorBuildingBlocks(x,y))return true;
  if(islandDepth(x,y)<-105)return true; // V157: generous walkable shallows, deep sea still gated by flippers
@@ -14611,6 +14612,13 @@ function tickCampRodents(dt){
  if(!blockedBySolid(x,y)&&autoStand(x,y)&&dist({x,y},cottage)<950){p.face=Math.abs(x-p.x)>Math.abs(y-p.y)?(x>=p.x?0:1):(y>=p.y?2:3);p.dir=x>=p.x?1:-1;p.x=x;p.y=y;p.phase+=dt*(danger?.035:.018);break;}
  }
  }
+}
+const ironsideBannerArt=new Image();ironsideBannerArt.src='ironside_banner_atlas.png';
+const ironsideBanner={x:2288,y:1216};
+function drawIronsideBanner(){
+ const im=ironsideBannerArt;if(!im.complete||!im.naturalWidth)return;
+ const sequence=[0,1,2,3,4,5,6,7,6,5,4,3,2,1],f=sequence[Math.floor(time/190)%sequence.length],cw=im.naturalWidth/4,ch=im.naturalHeight/2,h=190,w=h*cw/ch;
+ ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(im,(f%4)*cw,Math.floor(f/4)*ch,cw,ch,ironsideBanner.x-w/2,ironsideBanner.y-h,w,h);ctx.restore();
 }
 const foodStorageArt=new Image();foodStorageArt.src='food_storage_atlas.png';
 function drawFoodStore(){
