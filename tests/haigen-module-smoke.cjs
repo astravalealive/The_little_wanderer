@@ -501,3 +501,18 @@ console.log('Butterfly checks passed: above ground in flight, flower-only perchi
  torch.nightStrength=()=>0;torch.drawMoonlight();assert.equal(seen.length,2,'no daytime torch contribution');
 }
 console.log('Torch lighting checks passed: unlit stays dark, local flame and ground pools share the night mask.');
+
+{
+ const sample={data:new Uint8ClampedArray([224,137,55,255,131,109,83,72,19,42,28,0])},draws=[];
+ const fakeCanvas={getContext:()=>({drawImage:noop,getImageData:()=>sample,putImageData:noop})};
+ const wc=vm.createContext({document:{createElement:()=>{draws.push(1);return fakeCanvas;}}});
+ vm.runInContext(sourceRange('const campPropGrades=','const storedTimberStamps='),wc);
+ const sourceImage={naturalWidth:3,naturalHeight:1},out=wc.gradedCampProp(sourceImage,'wood');
+ assert.equal(out,fakeCanvas);
+ assert.ok(sample.data[0]-sample.data[2]<169&&sample.data[0]>sample.data[1]&&sample.data[1]>sample.data[2]);
+ assert.deepEqual([sample.data[3],sample.data[7],sample.data[11]],[255,72,0],'prop transparency unchanged');
+ assert.strictEqual(wc.gradedCampProp(sourceImage,'wood'),out);assert.equal(draws.length,1,'grade cached');
+ assert.match(source,/drawStoredTimber\(x,y,\(i\*5\+tier\)%6\)/);
+ assert.match(source,/gradedCampProp\(im,'food'\),1284\*sx,128\*sy,312\*sx,184\*sy/);
+}
+console.log('Camp prop checks passed: muted timber, preserved transparency and stock-dependent logs.');

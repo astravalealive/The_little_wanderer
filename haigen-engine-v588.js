@@ -6865,7 +6865,13 @@ function drawCampDecor(){
  ctx.strokeStyle='#795c42';ctx.lineWidth=7;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(lx,ly+37);ctx.lineTo(lx,ly-51);ctx.lineTo(lx+25,ly-51);ctx.stroke();
  ctx.strokeStyle='#d2b37b';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(lx+25,ly-51);ctx.lineTo(lx+25,ly-37);ctx.stroke();
  const glow=nightStrength();if(glow>.01){ctx.save();ctx.globalAlpha=glow*.35;const gr=ctx.createRadialGradient(lx+25,ly-27,2,lx+25,ly-27,90);gr.addColorStop(0,'#ffe6a8');gr.addColorStop(1,'#ffe6a800');ctx.fillStyle=gr;ctx.fillRect(lx-65,ly-117,180,180);ctx.restore()}
- ellipse(lx+25,ly-26,9,12,'#77583d');ellipse(lx+25,ly-26,5,9,'#ffdd87');ellipse(lx+25,ly-26,2.5,5,'#fff3bc');
+ // Riveted iron housing with a small amber pane, not a painted glowing oval.
+ const ax=lx+25,ay=ly-27;
+ poly([[ax-7,ay-11],[ax+7,ay-11],[ax+10,ay+9],[ax-10,ay+9]],'#36342b','#242722');
+ poly([[ax-4,ay-8],[ax+4,ay-8],[ax+6,ay+6],[ax-6,ay+6]],mixColour('#82684a','#da9a4d',glow));
+ ctx.fillStyle='#545043';ctx.fillRect(ax-10,ay-12,20,3);ctx.fillRect(ax-11,ay+8,22,3);
+ ctx.fillStyle='#302c24';ctx.fillRect(ax-1,ay-9,2,17);
+ if(glow>.12){ctx.fillStyle=mixColour('#82684a','#f0c477',glow);ctx.fillRect(ax+1,ay-2,2,6);}
  // Small wildflowers and tufted grass soften the clearing edge.
  for(let i=0;i<28;i++){const a=i*2.399,px=x+Math.cos(a)*(192+seeded(6600+i)*36),py=y+Math.sin(a)*(115+seeded(6700+i)*28);
   ctx.strokeStyle='#4d8750';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(px,py+5);ctx.lineTo(px,py-7);ctx.stroke();
@@ -6927,14 +6933,14 @@ function worldDrawHomestead(p,tier){
   if(woodShedArt.complete&&woodShedArt.naturalWidth>0){
  const w=[0,236,300,360][tier],h=w*woodShedArt.naturalHeight/woodShedArt.naturalWidth;
  ctx.save();ctx.translate(-w/2,11-h);ctx.scale(w/768,h/512);
- ctx.drawImage(woodShedArt,0,0,768,512);
+ ctx.drawImage(gradedCampProp(woodShedArt,'wood'),0,0,768,512);
  const slots=[];
  for(const [left,right,bottom,rows] of [[516,595,405,2],[410,485,405,2],[175,245,405,1],[420,595,305,3],[175,350,326,3]]){
  for(let row=0;row<rows;row++)for(let x=left+12;x<right-8;x+=23)slots.push([x+(row%2)*3,bottom-10-row*22]);
  }
  const ratio=Math.max(0,Math.min(1,state.woodStored/Math.max(1,woodStoreLimit())));
  const count=Math.ceil(ratio*slots.length);
- for(let i=0;i<count;i++){const [x,y]=slots[i];f(x-10,y-18,24,20,'#39271c');f(x-8,y-17,21,17,'#80502c');f(x-7,y-16,19,4,'#b47c46');ellipse(x+8,y-3,10,10,'#422b1c');ellipse(x+8,y-3,8,8,'#d49b59');ellipse(x+8,y-3,5,5,'#a66c37');ellipse(x+8,y-3,3,3,'#e0ac70');}
+ for(let i=0;i<count;i++){const [x,y]=slots[i];drawStoredTimber(x,y,(i*5+tier)%6);}
  ctx.restore();ctx.restore();return true;
  }
  // V372: layered timber-and-stone woodshed, drawn with the same warm,
@@ -15159,12 +15165,60 @@ function drawIronsideBanner(){
  }
  ctx.restore();
 }
+// Muted materials keep the approved shapes and their transparency.
+const campPropGrades=new WeakMap();
+function campPropPixel(r,g,b,material){
+ const l=(r*54+g*183+b*19)/256,w=material==='wood'?.72:.79;
+ const shade=l>154?(l-154)*.115:0;
+ return [
+  Math.round(l+(r-l)*w-shade-3),
+  Math.round(l+(g-l)*w-shade+1),
+  Math.round(l+(b-l)*w-shade+2)
+ ];
+}
+function gradedCampProp(image,material){
+ if(campPropGrades.has(image))return campPropGrades.get(image);
+ try{
+  const c=document.createElement('canvas');c.width=image.naturalWidth;c.height=image.naturalHeight;
+  const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(image,0,0);
+  const p=g.getImageData(0,0,c.width,c.height),d=p.data;
+  for(let i=0;i<d.length;i+=4){
+   if(!d[i+3])continue;
+   const [r,g,b]=campPropPixel(d[i],d[i+1],d[i+2],material);
+   d[i]=r;d[i+1]=g;d[i+2]=b;
+  }
+  g.putImageData(p,0,0);campPropGrades.set(image,c);return c;
+ }catch(e){return image;}
+}
+const storedTimberStamps=[];
+function drawStoredTimber(x,y,variant){
+ let c=storedTimberStamps[variant];
+ if(!c){
+  c=document.createElement('canvas');c.width=46;c.height=34;
+  const g=c.getContext('2d');if(!g)return;
+  const cx=28+(variant%3),cy=17+((variant%2)-.5)*2,rx=7+(variant%3),ry=8+(variant%2);
+  g.lineCap='round';g.lineJoin='round';
+  g.fillStyle='#34281f';g.beginPath();g.moveTo(6,cy-ry);g.lineTo(cx-1,cy-ry-1);g.lineTo(cx+4,cy+ry);g.lineTo(5,cy+ry-1);g.lineTo(3,cy+3);g.lineTo(4,cy-3);g.closePath();g.fill();
+  g.fillStyle=variant%2?'#624733':'#6c5039';g.beginPath();g.moveTo(7,cy-ry+2);g.lineTo(cx,cy-ry+1);g.lineTo(cx+1,cy+ry-2);g.lineTo(7,cy+ry-3);g.lineTo(5,cy+1);g.closePath();g.fill();
+  for(let i=0;i<4;i++){
+   const yy=cy-ry+3+i*3;g.strokeStyle=i%2?'#8d6c4d':'#453528';g.lineWidth=1;
+   g.beginPath();g.moveTo(7+i,yy);g.lineTo(14+i,yy+(i%2));g.lineTo(cx-2,yy-1);g.stroke();
+  }
+  const oval=(a,b,col)=>{g.fillStyle=col;g.beginPath();g.ellipse(cx,cy,a,b,.13,0,Math.PI*2);g.fill();};
+  oval(rx,ry,'#3f3125');oval(rx-1.4,ry-1.6,variant%2?'#a0845d':'#a98b62');
+  g.strokeStyle='#796045';g.lineWidth=.75;
+  for(const k of [.42,.68]){g.beginPath();g.ellipse(cx+.4,cy-.2,rx*k,ry*k,.28,.25,5.55);g.stroke();}
+  g.beginPath();g.moveTo(cx+rx-2,cy-2);g.lineTo(cx+2,cy);g.lineTo(cx+1,cy+2);g.stroke();
+  storedTimberStamps[variant]=c;
+ }
+ ctx.drawImage(c,x-16,y-19);
+}
 const foodStorageArt=new Image();foodStorageArt.src='food_storage_atlas.png?v=587';
 function drawFoodStore(){
  if(!foodStorageArt.complete||!foodStorageArt.naturalWidth)return;
  const im=foodStorageArt,sx=im.naturalWidth/1600,sy=im.naturalHeight/600;
  ctx.save();ctx.imageSmoothingEnabled=false;
- ctx.drawImage(im,1284*sx,128*sy,312*sx,184*sy,foodStore.x-foodStoreSize.w/2,foodStore.y-foodStoreSize.h,foodStoreSize.w,foodStoreSize.h);
+ ctx.drawImage(gradedCampProp(im,'food'),1284*sx,128*sy,312*sx,184*sy,foodStore.x-foodStoreSize.w/2,foodStore.y-foodStoreSize.h,foodStoreSize.w,foodStoreSize.h);
  ctx.restore();
 }
 // Atlas rows group different directions. Use the transparent gutters and
