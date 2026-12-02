@@ -14724,6 +14724,16 @@ function tickBlue(dt){
  const comfort=rain?'shelter':nightStrength()>.45&&warmFire&&!pest?'warmth':null;
  if(b.comfort!==comfort){b.comfort=comfort;b.goal=null;b.prey=null;b.wait=0;b.progress=null;b.stuck=0;b.sheltered=false;}
  if(comfort==='shelter'&&b.sheltered)return;
+ if(!rain&&!b.prey&&!b.action&&!pest){
+ const kids=[state,incaActor];
+ if(b.petUntil>time){
+ const i=b.petKid,k=kids[i];if(dist(k,b)<65&&!k.resting&&!(i===1&&k.room)&&!(i===0&&homeInside)){gatheringPose(i===1);b.walk=false;b.progress=null;return;}b.petUntil=0;
+ }
+ if(!(b.nextPet>time)&&!b.walk){
+ for(let i=0;i<kids.length;i++){const k=kids[i];if((i===0? !homeInside:k.ready&&!k.room)&&!k.resting&&dist(k,b)<55&&!(i===0?playerMotion.moving:k.moving)){b.petKid=i;b.petUntil=time+2400;b.nextPet=time+25000;gatheringPose(i===1);b.walk=false;b.progress=null;return;}}
+ }
+ }
+
  if(pest&&!b.prey&&!(b.nextPestCheck>time)){b.prey=pest;b.preyKind=pest.kind;b.goal=pest;b.huntUntil=time+10000;b.wait=0;b.comfortTarget=false;b.nextPestCheck=time+12000;}
  if(b.wait>0){b.progress=null;return;}
  if(comfort&&!b.goal){
