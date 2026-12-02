@@ -14623,9 +14623,9 @@ function drawIronsideBanner(){
 const foodStorageArt=new Image();foodStorageArt.src='food_storage_atlas.png';
 function drawFoodStore(){
  if(!foodStorageArt.complete||!foodStorageArt.naturalWidth)return;
- const im=foodStorageArt,sx=im.naturalWidth/1536,sy=im.naturalHeight/1024;
+ const im=foodStorageArt,sx=im.naturalWidth/1600,sy=im.naturalHeight/600;
  ctx.save();ctx.imageSmoothingEnabled=false;
- ctx.drawImage(im,0,0,940*sx,550*sy,foodStore.x-110,foodStore.y-129,220,129);
+ ctx.drawImage(im,1280*sx,115*sy,320*sx,200*sy,foodStore.x-110,foodStore.y-137.5,220,137.5);
  ctx.restore();
 }
 function drawCampRodent(p){
