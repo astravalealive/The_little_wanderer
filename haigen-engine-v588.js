@@ -9510,11 +9510,29 @@ function frogReturnPoint(f,x,y){
 function updateFrogs(){return window.HaigenUpdateFrogs({updateFrogLifecycle,frogs,state,lilyBeds,lakeReedBeds,time,seeded,caveTrolls,dist,frogHabitat,pond,frogReturnPoint});}
 // V271: flocking birds fly between suitable habitats, land and forage for worms.
 const birdFlockPlans=new Map();
+function birdBuildingOverhang(x,y){
+ const covers=(cx,cy,w,h,front=0)=>Math.abs(x-cx)<w/2+17&&y>cy-h-17&&y<cy+front+17;
+ if((state.campTier>0||housePreviewTier>0)&&Math.abs(x-cottage.x)<540&&Math.abs(y-cottage.y)<730){
+  const g=homeExteriorGeometry();
+  if(covers(g.x,g.baseY,g.w,g.h,8))return true;
+ }
+ if(state.coopTier&&Math.abs(x-coopPlot.x)<160&&Math.abs(y-coopPlot.y)<235){
+  const {w,h}=coopSize(state.coopTier);
+  if(covers(coopPlot.x,coopPlot.y+15,w,h,5))return true;
+ }
+ if(state.woodStorageTier){
+  const w=[0,236,300,360][state.woodStorageTier];
+  if(covers(woodPlot.x,woodPlot.y+11,w,w*2/3,5))return true;
+ }
+ if(foodStore?.ready&&covers(foodStore.x,foodStore.y,foodStoreSize.w,foodStoreSize.h))return true;
+ if(Math.abs(x-775)<420&&Math.abs(y-2300)<440&&workshopExteriorBlocked(x,y))return true;
+ const isHamletRoof=o=>o.type?.startsWith('hamlet-')&&!worldEditorHidden.has(o.id)&&covers(o.x,o.y,185,173,10);
+ return worldEditorBuiltinBuildings.some(isHamletRoof)||worldEditorData.placed.some(isHamletRoof);
+}
 function birdLandingSuitable(x,y){
  return x>WORLD_MIN+120&&x<WORLD-120&&y>WORLD_MIN+120&&y<WORLD-120
   &&!inPond(x,y,70)&&!onLakeIsland(x,y)
-  &&Math.hypot(x-cottage.x,y-cottage.y)>120
-  &&!(Math.abs(x-cottage.x)<230&&y>cottage.y-340&&y<cottage.y+55)
+  &&!birdBuildingOverhang(x,y)
   &&[[0,0],[-30,0],[30,0],[0,-45],[0,25],[0,70],[0,125],[0,180],[-30,100],[30,100]].every(([dx,dy])=>autoStand(x+dx,y+dy));
 }
 function chooseBirdLanding(flock,originX,originY){
@@ -9525,7 +9543,12 @@ function chooseBirdLanding(flock,originX,originY){
   const y=Math.max(WORLD_MIN+130,Math.min(WORLD-130,originY+Math.sin(a)*r));
   if(birdLandingSuitable(x,y))return {x,y};
  }
- return {x:originX,y:originY};
+ // A failed flock-wide search must not treat an obstructed origin as a perch.
+ for(const radius of [96,180,300])for(let i=0;i<8;i++){
+  const a=i*Math.PI/4,x=originX+Math.cos(a)*radius,y=originY+Math.sin(a)*radius;
+  if(birdLandingSuitable(x,y))return {x,y};
+ }
+ return null;
 }
 // Distant ambient birds use a bounded lower-frequency simulation.
 const birdUpdateDebt=new WeakMap();

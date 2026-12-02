@@ -72,6 +72,8 @@ for(const b of birds){
    b.birdReady=true;b.groundedUntil=time+400+seeded(b.phase)*1800;
    b.flightUntil=0;b.air=0;b.targetX=b.x;b.targetY=b.y;
   }
+  const safeGround=b.air<.08?birdLandingSuitable(b.x,b.y):false;
+  if(b.air<.08&&!safeGround){b.air=.30;b.groundedUntil=time;b.pecking=false;b.wormUntil=0;}
   // Job 20: woodland birds notice Haigen or Skolli, with individual alert radii.
   const woodlandBird=rbWoodland(b.x,b.y);
   const skolli=woodlandBird?companions[1]:null;
@@ -83,7 +85,7 @@ for(const b of birds){
   if(!plan||time>plan.until){
    const leader=flockMembers.get(b.flock)[0]||b;
    const target=chooseBirdLanding(b.flock,leader.x,leader.y);
-   plan={x:target.x,y:target.y,until:time+22000+seeded(b.flock+Math.floor(time/18000))*14000};
+   plan=target?{...target,until:time+22000+seeded(b.flock+Math.floor(time/18000))*14000}:{x:leader.x,y:leader.y,until:time+1200,searching:true};
    birdFlockPlans.set(b.flock,plan);
   }
   const isFlying=b.air>.03||time>b.groundedUntil||nearby;
@@ -91,12 +93,17 @@ for(const b of birds){
    if(b.air<.03){b.targetX=plan.x;b.targetY=plan.y;b.flightUntil=time+24000;
     if(woodlandBird)b.takeoffAt=time;}
    // Climb only while travelling; allow a complete descent at the destination.
-   if(Math.hypot(plan.x-b.x,plan.y-b.y)>55||nearby)b.air=Math.min(1,b.air+step*1.7);
+   if(Math.hypot(plan.x-b.x,plan.y-b.y)>55||nearby||plan.searching)b.air=Math.min(1,b.air+step*1.7);
    const flock=flockMembers.get(b.flock),mates=flock;
    const index=flock.indexOf(b);
    const row=Math.floor(index/2),side=index%2===0?-1:1;
-   const tx=plan.x+side*(row+1)*28,ty=plan.y+row*28;
-   let dx=tx-b.x,dy=ty-b.y;
+   if(b.landingPlan!==plan){
+    const tx=plan.x+side*(row+1)*28,ty=plan.y+row*28;
+    b.landingPlan=plan;
+    b.landingTarget=birdLandingSuitable(tx,ty)?{x:tx,y:ty}:plan;
+   }
+   const landing=b.landingTarget;
+   let dx=landing.x-b.x,dy=landing.y-b.y;
    for(const m of mates){
     const ox=b.x-m.x,oy=b.y-m.y,d=Math.hypot(ox,oy);
     if(d>0&&d<27){dx+=ox/d*(27-d)*3;dy+=oy/d*(27-d)*3}
@@ -112,7 +119,7 @@ for(const b of birds){
    b.x=Math.max(WORLD_MIN+35,Math.min(WORLD-35,b.x+b.vx*step));
    b.y=Math.max(WORLD_MIN+35,Math.min(WORLD-35,b.y+b.vy*step));
    b.heading=Math.atan2(b.vy,b.vx);
-   if(distance<65&&!nearby&&birdLandingSuitable(b.x,b.y)){
+   if(!plan.searching&&distance<65&&!nearby&&birdLandingSuitable(b.x,b.y)){
     b.air=Math.max(0,b.air-step*2.5);
     if(b.air<.04){b.air=0;b.groundedUntil=time+3500+seeded(b.phase+Math.floor(time/1000))*5500;b.vx=0;b.vy=0;
      if(woodlandBird)b.settleUntil=time+800+seeded(b.phase+29)*1100;}
@@ -120,7 +127,7 @@ for(const b of birds){
   }else{
    b.air=0;b.vx=0;b.vy=0;
    // Slow ground foraging, not a walking migration.
-   if(birdLandingSuitable(b.x,b.y)){
+   if(safeGround){
     // Job 11: individual woodland ground-bird pauses and peck rhythms.
     const woodlandIdle=rbWoodland(b.x,b.y);
     const peck=Math.sin(time*(woodlandIdle?.0045+seeded(b.phase+11)*.003:.007)+b.phase);

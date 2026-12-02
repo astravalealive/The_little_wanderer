@@ -200,3 +200,21 @@ vm.runInContext(sourceRange('function focusGameSiblingCamera(', 'let incaHudLast
 cameraContext.focusGameSiblingCamera({x:200,y:125});assert.deepEqual(camera,{x:200,y:125});assert.equal(pointerMap.size,0);
 assert.deepEqual(released,[1]);assert.equal(cameraContext.cameraDetached,false);assert.equal(cameraContext.pinchDistance,0);
 console.log('Route recovery passed: third bump reroutes, direct orders persist, character switch clears stale pan state.');
+
+const roof=vm.createContext({state:{campTier:3,coopTier:0,woodStorageTier:0},housePreviewTier:0,cottage:{x:1000,y:1000},
+ homeExteriorGeometry:()=>({x:1035,baseY:1005,w:560,h:373}),coopPlot:{x:1010,y:1272},woodPlot:{x:2398,y:1711},foodStore:{x:2276,y:2144,ready:true},foodStoreSize:{w:390,h:230},
+ worldEditorBuiltinBuildings:[{id:1,type:'hamlet-bakery',x:2000,y:2000}],worldEditorHidden:new Set(),worldEditorData:{placed:[]},
+ WORLD_MIN:-500,WORLD:5000,inPond:()=>false,onLakeIsland:()=>false,autoStand:()=>true,workshopExteriorBlocked:()=>false});
+vm.runInContext(sourceRange('function birdBuildingOverhang(', 'const birdUpdateDebt='),roof);
+assert.equal(roof.birdLandingSuitable(1035,775),false);
+assert.equal(roof.birdLandingSuitable(2276,2025),false);
+assert.equal(roof.birdLandingSuitable(2000,1890),false);
+assert.equal(roof.birdLandingSuitable(1400,775),true);
+const bird={x:1035,y:775,phase:0,flock:0,vx:0,vy:0};
+const birdEnv={birds:[bird],state:{x:3500,y:3500},worldZoom:()=>1,cam:{x:1035,y:775},W:1200,H:800,companions:[],birdUpdateDebt:new WeakMap(),
+ time:1000,seeded:()=>.4,rbWoodland:()=>true,woodlandDeer:[],birdFlockPlans:new Map(),chooseBirdLanding:()=>({x:1400,y:775}),
+ WORLD_MIN:-500,WORLD:5000,birdLandingSuitable:roof.birdLandingSuitable,woodlandDailyPhase:()=>1};
+ctx.HaigenUpdateBirds(16,birdEnv);assert.ok(bird.air>=.30);assert.equal(bird.pecking,false);
+const safe={x:1400,y:775,phase:0,flock:0,vx:0,vy:0};birdEnv.birds=[safe];
+ctx.HaigenUpdateBirds(16,birdEnv);assert.equal(safe.air,0);
+console.log('Bird landing checks passed: house, store and shop roofs blocked; clear ground allowed.');
