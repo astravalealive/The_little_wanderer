@@ -14628,8 +14628,16 @@ function blueDropCatch(b,x,y){
 }
 const rabbitBurrowArt=new Image();rabbitBurrowArt.src='rabbit_burrows_atlas.png';const wildRabbits=[];const wildRabbitArt=['brown','grey','white'].map(c=>{const im=new Image();im.src='wild_rabbit_'+c+'.png';return im;});
 const rabbitPredatorHunger=new WeakMap();
+let burrowTrailPixels=null;
+function burrowOffTrail(x,y){
+ if(!paintedTrailsReady)return false;
+ if(!burrowTrailPixels){const c=document.createElement('canvas');c.width=c.height=2600;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(paintedTrails,0,0);burrowTrailPixels=g.getImageData(0,0,2600,2600).data;}
+ for(let dx=-48;dx<=48;dx+=12)for(let dy=-48;dy<=48;dy+=12){const px=Math.round((x+dx)/3),py=Math.round((y+dy)/3);if(px>=0&&py>=0&&px<2600&&py<2600&&burrowTrailPixels[(py*2600+px)*4+3]>85)return false;}
+ return true;
+}
 function tickWildRabbits(dt){
- if(!wildRabbits.length){for(let i=0;i<12;i++){const a=i*2.399;for(let j=0;j<160;j++){const t=a+j*.618,r=380+i*65+(j%8)*90,x=gardenPlot.x+Math.cos(t)*r,y=gardenPlot.y+Math.sin(t)*r;if(rbWoodland(x,y)&&autoStand(x,y)&&wildRabbits.every(p=>Math.hypot(p.homeX-x,p.homeY-y)>180)){wildRabbits.push({kind:'wildRabbit',burrowIndex:i,x,y,homeX:x,homeY:y,phase:i*300,dir:'down',nextRaid:time+30000+i*35000});break;}}}}
+ if(!paintedTrailsReady)return;
+ if(!wildRabbits.length){for(let i=0;i<12;i++){const a=i*2.399;for(let j=0;j<160;j++){const t=a+j*.618,r=380+i*65+(j%8)*90,x=gardenPlot.x+Math.cos(t)*r,y=gardenPlot.y+Math.sin(t)*r;if(rbWoodland(x,y)&&autoStand(x,y)&&burrowOffTrail(x,y)&&wildRabbits.every(p=>Math.hypot(p.homeX-x,p.homeY-y)>180)){wildRabbits.push({kind:'wildRabbit',burrowIndex:i,x,y,homeX:x,homeY:y,phase:i*300,dir:'down',nextRaid:time+30000+i*35000});break;}}}}
  const predators=[...beasts,...regionalWildlife,...companions.filter(c=>c.kind==='fox')].filter(a=>['wolf','fox'].includes(a.kind||a.type)&&(companions.includes(a)||animalAlive(a)));
  for(const a of predators){let h=rabbitPredatorHunger.get(a)||{food:55};h.food=Math.min(100,h.food+dt*.00065);rabbitPredatorHunger.set(a,h);if(h.food<65)continue;
  const prey=wildRabbits.filter(p=>!p.dead&&!(p.burrowUntil>time)&&dist(a,p)<220).sort((p,q)=>dist(a,p)-dist(a,q))[0];if(!prey)continue;
