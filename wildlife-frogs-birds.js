@@ -58,9 +58,10 @@ updateFrogLifecycle();
 
 };
 window.HaigenUpdateBirds=function(dt,{birds,state,worldZoom,cam,W,H,companions,birdUpdateDebt,time,seeded,rbWoodland,woodlandDeer,birdFlockPlans,chooseBirdLanding,WORLD_MIN,WORLD,birdLandingSuitable,woodlandDailyPhase}){
+const flockMembers=new Map();for(const bird of birds){if(!flockMembers.has(bird.flock))flockMembers.set(bird.flock,[]);flockMembers.get(bird.flock).push(bird);}
+const z=worldZoom();
 for(const b of birds){
   const nearPlayer=Math.abs(b.x-state.x)<1200&&Math.abs(b.y-state.y)<1200;
-  const z=worldZoom();
   const nearCamera=Math.abs(b.x-cam.x)<W/(2*z)+400&&Math.abs(b.y-cam.y)<H/(2*z)+400;
   const nearCompanion=companions.some(c=>Math.abs(b.x-c.x)<250&&Math.abs(b.y-c.y)<250);
   const elapsed=Math.min(200,(birdUpdateDebt.get(b)||0)+dt);
@@ -80,7 +81,7 @@ for(const b of birds){
   const nearby=Math.hypot(b.x-state.x,b.y-state.y)<(woodlandBird?105+seeded(b.phase+17)*45:155)||!!skolliNear||!!deerNear;
   let plan=birdFlockPlans.get(b.flock);
   if(!plan||time>plan.until){
-   const leader=birds.find(other=>other.flock===b.flock)||b;
+   const leader=flockMembers.get(b.flock)[0]||b;
    const target=chooseBirdLanding(b.flock,leader.x,leader.y);
    plan={x:target.x,y:target.y,until:time+22000+seeded(b.flock+Math.floor(time/18000))*14000};
    birdFlockPlans.set(b.flock,plan);
@@ -91,8 +92,8 @@ for(const b of birds){
     if(woodlandBird)b.takeoffAt=time;}
    // Climb only while travelling; allow a complete descent at the destination.
    if(Math.hypot(plan.x-b.x,plan.y-b.y)>55||nearby)b.air=Math.min(1,b.air+step*1.7);
-   const mates=birds.filter(other=>other!==b&&other.flock===b.flock);
-   const index=birds.filter(other=>other.flock===b.flock).indexOf(b);
+   const flock=flockMembers.get(b.flock),mates=flock;
+   const index=flock.indexOf(b);
    const row=Math.floor(index/2),side=index%2===0?-1:1;
    const tx=plan.x+side*(row+1)*28,ty=plan.y+row*28;
    let dx=tx-b.x,dy=ty-b.y;
