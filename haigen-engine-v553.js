@@ -14721,7 +14721,10 @@ function tickBlue(dt){
  const rain=(state.weather?.rain||0)>.2;
  const warmFire=state.structures.filter(f=>f.kind==='campfire'&&f.lit).sort((a,c)=>dist(a,b)-dist(c,b))[0];
  const pest=!rain&&!(b.recoverUntil>time)?campRodents.filter(p=>!(p.hiddenUntil>time)&&dist(p,b)<380&&!(b.avoid&&b.avoid.until>time&&dist(p,b.avoid)<90)).sort((a,c)=>dist(a,b)-dist(c,b))[0]:null;
- const comfort=rain?'shelter':nightStrength()>.45&&warmFire&&!pest?'warmth':null;
+ if(!b.fireRestUntil&&warmFire&&!rain)b.fireRestUntil=time+18000;
+ if(!warmFire||rain)b.fireRestUntil=0;
+ if(warmFire&&!rain&&time>b.fireRestUntil+22000)b.fireRestUntil=time+18000+Math.random()*12000;
+ const comfort=rain?'shelter':warmFire&&!pest&&(nightStrength()>.45||b.fireRestUntil>time)?'warmth':null;
  if(b.comfort!==comfort){b.comfort=comfort;b.goal=null;b.prey=null;b.wait=0;b.progress=null;b.stuck=0;b.sheltered=false;}
  if(comfort==='shelter'&&b.sheltered)return;
  if(!rain&&!b.prey&&!b.action&&!pest){
