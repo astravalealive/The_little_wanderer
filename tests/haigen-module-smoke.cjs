@@ -242,3 +242,25 @@ for(let dir=0;dir<4;dir++)for(let col=0;col<4;col++){
  if(dir===3)assert.ok(dy+dh>300,'tail must not set the paw baseline');
 }
 console.log('Blue walk renderer keeps all 16 frames isolated and anchored.');
+
+const rodentSource=source.match(/const rodentWalkRows=\[[\s\S]*?\nfunction rodentWalkFrame\([\s\S]*?\n}/)?.[0];
+const drawRodentSource=source.match(/function drawCampRodent\([\s\S]*?\n}/)?.[0];
+assert.ok(rodentSource&&drawRodentSource,'rodent renderer missing');
+const rodentPng=fs.readFileSync('camp_rodents_atlas.png');
+assert.equal(rodentPng[25],6,'rodents must have an RGBA atlas');
+const rodentImage={complete:true,naturalWidth:rodentPng.readUInt32BE(16),naturalHeight:rodentPng.readUInt32BE(20)};
+let mouseDraw;
+const rodentTest=vm.createContext({ctx:{drawImage(...args){mouseDraw=args}},rodentAtlas:rodentImage,time:0});
+vm.runInContext(rodentSource+'\n'+drawRodentSource,rodentTest);
+const geometry=vm.runInContext('rodentWalkRows',rodentTest),rowEdges=[0,235,465,720,1024];
+for(const rat of [false,true])for(let dir=0;dir<4;dir++)for(let i=0;i<3;i++){
+ const row=(rat?2:0)+[1,0,0,1][dir],col=[0,3,0,3][dir]+i;
+ rodentTest.drawCampRodent({kind:rat?'rat':'mouse',face:dir,phase:i*2,x:200,y:300});
+ const [atlas,x,y,w,h,dx,dy,dw,dh]=mouseDraw,spec=geometry[row];
+ assert.equal(atlas,rodentImage);assert.equal(x,spec.x[col]);assert.equal(x+w,spec.x[col+1]);
+ assert.equal(y,rowEdges[row]);assert.equal(y+h,rowEdges[row+1]);
+ assert.ok(Math.abs(dx+(spec.cx[col]-x)*dw/w-200)<1e-8);
+ assert.ok(Math.abs(dy+(spec.feet[col]-y)*dh/h-300)<1e-8);
+ if(dir===3)assert.ok(dy+dh>300,'rear tail should draw below paw level');
+}
+console.log('Rodent renderer passed all 24 mouse and rat frames.');

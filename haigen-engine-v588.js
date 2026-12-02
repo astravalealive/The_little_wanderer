@@ -14851,7 +14851,7 @@ function animalRegion(img,key,x,y,w,h){
  // Remove smooth background connected to frame edges, preserving outlined subject.
  const seen=new Uint8Array(w*h),queue=[];const add=(i)=>{if(i<0||i>=seen.length||seen[i])return;seen[i]=1;queue.push(i);};
  for(let x=0;x<w;x++){add(x);add((h-1)*w+x);}for(let y=0;y<h;y++){add(y*w);add(y*w+w-1);}
- for(let j=0;j<queue.length;j++){const i=queue[j],k=i*4,xx=i%w,yy=Math.floor(i/w);const a=p[k],b=p[k+1],cc=p[k+2];if(p[k+3]===0||(img===rodentAtlas?Math.min(a,b,cc)>215&&Math.max(a,b,cc)-Math.min(a,b,cc)<30:((Math.max(a,b,cc)-Math.min(a,b,cc)<35)&&Math.max(a,b,cc)<125))){p[k+3]=0;if(xx)add(i-1);if(xx<w-1)add(i+1);if(yy)add(i-w);if(yy<h-1)add(i+w);}}
+ for(let j=0;j<queue.length;j++){const i=queue[j],k=i*4,xx=i%w,yy=Math.floor(i/w);const a=p[k],b=p[k+1],cc=p[k+2];if(p[k+3]===0||(Math.max(a,b,cc)-Math.min(a,b,cc)<35&&Math.max(a,b,cc)<125)){p[k+3]=0;if(xx)add(i-1);if(xx<w-1)add(i+1);if(yy)add(i-w);if(yy<h-1)add(i+w);}}
  g.putImageData(d,0,0);let l=w,t=h,r=0,b=0;for(let i=0;i<w*h;i++)if(p[i*4+3]>100){const x=i%w,y=Math.floor(i/w);l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);}const f={c,l,t,w:Math.max(1,r-l+1),h:Math.max(1,b-t+1)};blueFrames.set(key,f);return f;
 }
 
@@ -14935,9 +14935,29 @@ function drawFoodStore(){
  ctx.drawImage(im,1284*sx,128*sy,312*sx,184*sy,foodStore.x-foodStoreSize.w/2,foodStore.y-foodStoreSize.h,foodStoreSize.w,foodStoreSize.h);
  ctx.restore();
 }
+// Atlas rows group different directions. Use the transparent gutters and
+// anchor to the torso and paws, not to the changing silhouette of the tail.
+const rodentWalkRows=[
+ {x:[0,242,464,720,1016,1270,1536],cx:[130,354,576,856,1110,1361],feet:[196,199,199,172,177,176]},
+ {x:[0,245,463,755,998,1245,1536],cx:[132,352,578,875,1122,1368],feet:[380,379,379,383,384,377]},
+ {x:[0,240,465,720,1002,1263,1536],cx:[120,346,569,858,1115,1378],feet:[687,690,693,661,659,658]},
+ {x:[0,239,466,740,998,1240,1536],cx:[126,357,587,873,1120,1366],feet:[896,894,894,900,904,907]}
+];
+function rodentWalkFrame(img,rat,dir,frame){
+ const row=(rat?2:0)+([1,0,0,1][dir]),col=([0,3,0,3][dir])+frame;
+ const spec=rodentWalkRows[row],ys=[0,235,465,720,1024];
+ const sx=img.naturalWidth/1536,sy=img.naturalHeight/1024;
+ const x=Math.round(spec.x[col]*sx),y=Math.round(ys[row]*sy);
+ const w=Math.round(spec.x[col+1]*sx)-x,h=Math.round(ys[row+1]*sy)-y;
+ const scale=(rat?27/250:19/220)/sx;
+ return {x,y,w,h,dx:(x-spec.cx[col]*sx)*scale,dy:(y-spec.feet[col]*sy)*scale,dw:w*scale,dh:h*scale};
+}
 function drawCampRodent(p){
  if(p.hiddenUntil>time)return;
- if(rodentAtlas.complete&&rodentAtlas.naturalWidth){const dir=p.face??0,frame=Math.floor(p.phase/2)%3,row=(p.kind==='rat'?2:0)+([1,0,0,1][dir]),col=([0,3,0,3][dir])+frame;const xs=row<2?[0,245,465,720,1015,1270,1536]:[0,240,465,720,1000,1265,1536],ys=[0,235,465,720,1024];const x=Math.round(xs[col]*rodentAtlas.naturalWidth/1536),y=Math.round(ys[row]*rodentAtlas.naturalHeight/1024),cw=Math.round(xs[col+1]*rodentAtlas.naturalWidth/1536)-x,ch=Math.round(ys[row+1]*rodentAtlas.naturalHeight/1024)-y;const f=animalRegion(rodentAtlas,'rodent:'+row+':'+col,x,y,cw,ch),scale=(p.kind==='rat'?27/250:19/220)*1536/rodentAtlas.naturalWidth,w=f.w*scale,h=f.h*scale;ctx.drawImage(f.c,f.l,f.t,f.w,f.h,p.x-w/2,p.y-h,w,h);return;}
+ if(rodentAtlas.complete&&rodentAtlas.naturalWidth){
+  const f=rodentWalkFrame(rodentAtlas,p.kind==='rat',p.face??0,Math.floor(p.phase/2)%3);
+  ctx.drawImage(rodentAtlas,f.x,f.y,f.w,f.h,p.x+f.dx,p.y+f.dy,f.dw,f.dh);return;
+ }
  ctx.save();ctx.translate(p.x,p.y);ctx.scale(p.dir,1);
  const z=p.kind==='rat'?.95:.65;ctx.scale(z,z);
  ellipse(0,2,9,3,'#26321e55');ctx.strokeStyle='#8e7266';ctx.lineWidth=1.7;ctx.beginPath();ctx.moveTo(-7,-3);const wag=Math.sin(p.phase*1.7),tip=Math.sin(p.phase*1.7-1.2);ctx.bezierCurveTo(-11,-5+wag*2,-16,-5+wag*5,-20,-3+tip*7);ctx.stroke();
