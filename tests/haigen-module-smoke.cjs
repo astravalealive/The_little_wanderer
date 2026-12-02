@@ -463,3 +463,19 @@ console.log('Small wildlife shadow checks passed: contact scales by species; fly
  assert.equal(ops.length,0,'no eyes during the day');
 }
 console.log('Tree eye checks passed: glow stays in the hollow, and blinks have a steady open pause.');
+
+{
+ const bc=vm.createContext({seeded:()=>0,clamp:(x,a,b)=>Math.min(b,Math.max(a,x))});
+ vm.runInContext(sourceRange('const butterflyThoraxes','function drawSpeciesButterfly'),bc);
+ const c={x:900,y:700,phase:0},flower={x:950,y:740};
+ for(let n=0;n<10500;n+=100)assert.ok(bc.butterflyFlightPoint(c,n,null).y<c.y-25);
+ const landed=bc.butterflyFlightPoint(c,7100,flower);
+ assert.equal(landed.perched,true);assert.equal(landed.x,flower.x);assert.equal(landed.y,flower.y-22);
+ assert.equal(bc.butterflyFlightPoint(c,9500,flower).perched,false);
+ assert.deepEqual([0,83,166,249,332].map(t=>bc.butterflyWings(t,0,false)),[2,3,4,3,2]);
+ assert.equal(bc.butterflyWings(332,0,true),0);
+ const f=bc.butterflyFrame(4,3,1536,1024);
+ assert.ok(f.x<771&&f.x+f.w>1053,'open swallowtail wings must fit in the same frame');
+ assert.match(source,/dist\(\{x:state.x,y:state.y-28\},butterflyFlightPose\(c,time\)\)/);
+}
+console.log('Butterfly checks passed: above ground in flight, flower-only perching, stable pose frames and net reach.');

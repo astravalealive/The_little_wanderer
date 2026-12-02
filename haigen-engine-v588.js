@@ -6424,14 +6424,54 @@ const forestVarietySprites=['tree_rowan.png','tree_oak_01.png','tree_oak_02.png'
 function forestVarietyIndex(o){if(o.type!=='tree'||(!rbWoodland(o.x,o.y)&&!(o.id>=710000&&o.id<711400))||seeded(o.id*73+19)<.35)return -1;const cluster=seeded(Math.floor(o.x/420)*137+Math.floor(o.y/420)*311+7);const v=seeded(o.id*97+31);return cluster<.15?0:cluster<.43?1+Math.floor(v*3):cluster<.73?4+Math.floor(v*3):7+Math.floor(v*2);}
 const butterflySpeciesAtlas=new Image();
 butterflySpeciesAtlas.src='./butterfly_species_sheet.png?v=547';
-function drawSpeciesButterfly(c,x,y,rest){
+const butterflyThoraxes=[
+ [[171,128],[421,129],[646,120],[910,116],[1182,123],[1424,127]],
+ [[167,315],[418,314],[642,304],[908,306],[1181,311],[1433,314]],
+ [[165,508],[414,514],[648,498],[908,502],[1184,506],[1435,510]],
+ [[166,701],[414,704],[645,693],[908,690],[1180,697],[1431,700]],
+ [[171,891],[422,895],[644,882],[912,880],[1186,890],[1434,895]]
+];
+function butterflyFrame(row,col,width,height){
+ const xs=[0,266,510,758,1059,1320,1536],ys=[0,205,402,588,777,1024];
+ const [ax,ay]=butterflyThoraxes[row][col],sx=width/1536,sy=height/1024;
+ const x=Math.round(xs[col]*sx),y=Math.round(ys[row]*sy);
+ return {x,y,w:Math.round(xs[col+1]*sx)-x,h:Math.round(ys[row+1]*sy)-y,dx:(x-ax*sx)*.14/sx,dy:(y-ay*sy)*.14/sy,sx:.14/sx,sy:.14/sy};
+}
+function butterflyWings(now,phase,perched){
+ if(perched)return phase%1<.5?0:5;
+ const frames=[2,3,4,3],tick=Math.floor(now/(83+seeded(phase+391)*29)+phase*7);
+ return frames[((tick%frames.length)+frames.length)%frames.length];
+}
+function butterflyFlightPoint(c,now,flower){
+ const phase=c.phase,period=10500+seeded(phase+73)*4400;
+ const t=((now/period+seeded(phase+83))%1+1)%1;
+ const smooth=v=>{const u=clamp(v,0,1);return u*u*(3-2*u);};
+ const visit=flower?smooth((t-.48)/.15)*(1-smooth((t-.72)/.14)):0;
+ const drift=now*(.0016+seeded(phase+94)*.00045)+phase;
+ const altitude=58+Math.sin(drift*1.37)*12+Math.sin(drift*.41)*7;
+ const x=c.x+((flower?.x??c.x)-c.x)*visit+(1-visit)*(Math.sin(drift)*29+Math.sin(drift*2.4)*7);
+ const y=c.y+((flower?.y??c.y)-c.y)*visit-(1-visit)*(altitude+Math.cos(drift)*11)-visit*22;
+ return {x,y,perched:visit>=.999,bank:Math.cos(drift)*.14*(1-visit)};
+}
+function butterflyFlightPose(c,now){
+ if(!c.butterflyFlowerChecked){
+  c.butterflyFlowerChecked=true;
+  let best=115*115;
+  for(const o of objects){
+   if(o.type!=='flower'||!rbWoodland(o.x,o.y))continue;
+   const d2=(o.x-c.x)**2+(o.y-c.y)**2;
+   if(d2<best){best=d2;c.butterflyFlower=o;}
+  }
+ }
+ const f=c.butterflyFlower;
+ return butterflyFlightPoint(c,now,f&&!state.removed.includes(f.id)&&flowerHasHabitat(f)?f:null);
+}
+function drawSpeciesButterfly(c,pose){
  const im=butterflySpeciesAtlas;if(!im.complete||!im.naturalWidth)return false;
- const row=Math.min(4,Math.floor(seeded(c.phase+92)*5));
- const sequence=[1,2,3,4,3,2];
- const frame=rest>.8?0:sequence[((Math.floor(time/95+c.phase*7)%6)+6)%6];
- const sw=im.naturalWidth/6,sh=im.naturalHeight/5;
- ctx.save();ctx.translate(x,y-(1-rest)*25);ctx.imageSmoothingEnabled=true;
- ctx.drawImage(im,frame*sw,row*sh,sw,sh,-19,-15,38,30);ctx.restore();return true;
+ const row=Math.min(4,Math.floor(seeded(c.phase+37)*5)),col=butterflyWings(time,c.phase,pose.perched);
+ const f=butterflyFrame(row,col,im.naturalWidth,im.naturalHeight);
+ ctx.save();ctx.translate(pose.x,pose.y);ctx.rotate(pose.bank);ctx.imageSmoothingEnabled=true;
+ ctx.drawImage(im,f.x,f.y,f.w,f.h,f.dx,f.dy,f.w*f.sx,f.h*f.sy);ctx.restore();return true;
 }
 // Per-sprite coordinates are measured from the trimmed tree artwork.
 const hollowEyeLayouts={
@@ -9499,41 +9539,8 @@ function drawWoodlandCritter(c){if(c.hiddenUntil>time)return;
  }
 
  if(c.hiddenUntil&&time<c.hiddenUntil)return;
- if(c.kind==='butterfly'){
-  // Job 13: individual flight/rest cycles, visiting existing nearby woodland flowers.
-  // Render-only: no changes to critter coordinates, population or save data.
-  if(!c.butterflyFlowerChecked){
-   c.butterflyFlowerChecked=true;
-   let best=115*115;
-   for(const o of objects){
-    if(o.type!=='flower'||!rbWoodland(o.x,o.y))continue;
-    const d2=(o.x-c.x)**2+(o.y-c.y)**2;
-    if(d2<best){best=d2;c.butterflyFlower=o}
-   }
-  }
-  const flower=c.butterflyFlower;
-  const validFlower=flower&&!state.removed.includes(flower.id)&&flowerHasHabitat(flower);
-  const phase=time*(.00075+seeded(c.phase+73)*.00055)+c.phase;
-  const visitWave=Math.sin(phase*.19+seeded(c.phase+83)*6.28);
-  const visit=validFlower?Math.max(0,Math.min(1,(visitWave+.35)/1.15)):0;
-  const restWave=Math.sin(phase*.28+seeded(c.phase+79)*6.28);
-  const rest=Math.max(0,Math.min(1,(restWave-.55)/.35))*visit;
-  const x=c.x+(validFlower?(flower.x-c.x)*visit:0)+(1-rest)*(Math.sin(phase*.83)*33+Math.sin(phase*1.67)*9);
-  const y=c.y+(validFlower?(flower.y-c.y)*visit:0)-(65*(1-visit)+19*visit)*(1-rest)-9*rest-Math.sin(phase*2.1)*7*(1-rest);
-  if(drawSpeciesButterfly(c,x,y,rest))return;
-  return;
-  if(illustratedFaunaReady){worldFaunaDraw('butterfly',x,y,Math.sin(phase*.7)<0?'left':'right',rest<.8,time+c.phase*220,.65,rest<.8?'fly':'idle');return;}
-  const flap=Math.sin(time*.034+c.phase*3),wing=Math.max(.18,Math.abs(flap));
-  ctx.save();ctx.translate(x,y);ctx.scale(Math.sin(phase*.7)<0?-1:1,1);
-  ctx.fillStyle='#bd844b';ctx.beginPath();ctx.ellipse(-8,-4,10*wing,13,-.35,0,Math.PI*2);ctx.fill();
-  ctx.fillStyle='#e7b56b';ctx.beginPath();ctx.ellipse(8,-4,10*wing,13,.35,0,Math.PI*2);ctx.fill();
-  ctx.fillStyle='#4a3b35';ctx.fillRect(-1,-10,3,18);ctx.restore();
-  return;
- }
- if(illustratedFaunaReady&&['squirrel','butterfly'].includes(c.kind)){
-  worldFaunaDraw(c.kind,c.x+Math.sin(time*.0013+c.phase)*22,c.y-(c.kind==='butterfly'?38+Math.sin(time*.004+c.phase)*13:0),Math.sin(time*.0011+c.phase)<0?'left':'right',time<c.scaredUntil||c.kind==='butterfly',time+c.phase*220,.8,time<c.scaredUntil?'flee':c.kind==='butterfly'?'fly':'forage');return;
- }
- const scared=time<c.scaredUntil,wiggle=Math.sin(time*.004+c.phase);
+ if(c.kind==='butterfly'){drawSpeciesButterfly(c,butterflyFlightPose(c,time));return;}
+ const scared=time<c.scaredUntil;
  if(c.kind==='squirrel'){
   const run=scared?1:Math.sin(time*.0009+c.phase)>.5?.45:0;
   const leap=Math.max(0,Math.sin(time*.007+c.phase))*run*14;
@@ -9551,9 +9558,6 @@ function drawWoodlandCritter(c){if(c.hiddenUntil>time)return;
   ellipse(4,-37,3,4,'#e7b69b');ellipse(16,-37,3,4,'#e7b69b');
   ellipse(12,-30,2.2,2.2,'#252d26');ellipse(19,-25,2.5,2,'#513b32');
   ellipse(3,-1,5,3,'#845431');ellipse(12,0,5,3,'#845431');if(!scared&&Math.sin(time*.0011+c.phase)>.35){const nib=Math.sin(time*.025+c.phase)*2;ellipse(13,-19+nib,4,5,'#b98a58');ellipse(17,-18+nib,2,3,'#e3b987');}if(!scared&&Math.sin(time*.0008+c.phase)>.94){ellipse(12,-30,3,1,'#3e342e');}ctx.restore();
- }else if(c.kind==='butterfly'){
-  const x=c.x+Math.sin(time*.001+c.phase)*18,y=c.y-24+wiggle*8;const flutter=.55+.45*Math.abs(Math.sin(time*.019+c.phase));
-  ellipse(x-7,y-4,8*flutter,11,'#e8a54f');ellipse(x+7,y-4,8*flutter,11,'#d58cb7');ellipse(x-6,y+5,5*flutter,7,'#f5d78c');ellipse(x+6,y+5,5*flutter,7,'#f5b6d4');ellipse(x-8,y-5,2,2,'#fff0c2');ellipse(x+8,y-5,2,2,'#fff0c2');ellipse(x,y,2,11,'#463b32');ctx.strokeStyle='#463b32';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,y-8);ctx.lineTo(x-4,y-14);ctx.moveTo(x,y-8);ctx.lineTo(x+4,y-14);ctx.stroke();
  }else{
   const night=nightStrength(),woodland=rbWoodland(c.homeX,c.homeY);
   // Job 14: woodland fireflies only. Analytic motion avoids per-frame searches or allocations.
@@ -13671,8 +13675,8 @@ function haigenUseNet(){
  const targets=[
   ...frogs.filter(f=>(!f.safeUntil||time>=f.safeUntil)&&Math.hypot(state.x-f.x,state.y-f.y)<110)
    .map(f=>({kind:'frog',creature:f,d:dist(state,f)})),
-  ...woodlandCritters.filter(c=>c.kind==='butterfly'&&!(c.hiddenUntil&&time<c.hiddenUntil)&&Math.hypot(c.x-state.x,c.y-state.y)<100)
-   .map(c=>({kind:'butterfly',creature:c,d:dist(state,c)}))
+  ...woodlandCritters.filter(c=>c.kind==='butterfly'&&!(c.hiddenUntil&&time<c.hiddenUntil)&&dist(state,c)<235)
+   .map(c=>({kind:'butterfly',creature:c,d:dist({x:state.x,y:state.y-28},butterflyFlightPose(c,time))})).filter(t=>t.d<100)
  ].sort((a,b)=>a.d-b.d);
  const target=targets[0];
  if(target?.kind==='frog'){
