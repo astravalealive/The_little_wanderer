@@ -10089,7 +10089,7 @@ function drawNordicFishSprite(fish,speciesId,alpha){
  const art=atlases[speciesId];if(art&&art.complete&&art.naturalWidth){
  const cw=art.naturalWidth/4,scaleY=art.naturalHeight/1024,frame=Math.floor(time/(fish.speed<8?260:130)+(fish.phase||0))%8;
  const col=frame%4,row=frame<4?0:1,sy=(row?700:420)*scaleY,sh=(row?324:280)*scaleY;
- const length=(lakeFishSpeciesCatalog[speciesId]?.len||22)*(fish.size||1)*1.45;
+ const length=(lakeFishSpeciesCatalog[speciesId]?.len||22)*(fish.size||1)*2.05;
  ctx.save();ctx.translate(fish.x,fish.y);ctx.rotate((fish.heading||0)+Math.PI/2);ctx.globalAlpha=alpha??.72;ctx.imageSmoothingEnabled=false;
  ctx.drawImage(art,col*cw,sy,cw,sh,-length*cw/sh/2,-length/2,length*cw/sh,length);ctx.restore();return;
  }
@@ -10101,7 +10101,7 @@ function drawNordicFishSprite(fish,speciesId,alpha){
  ctx.rotate(fish.heading||0);
  ctx.imageSmoothingEnabled=false;
  ctx.globalAlpha=alpha==null?.94:alpha;
- const sc=(fish.size||1)*1.45;
+ const sc=(fish.size||1)*2.05;
  ctx.scale(sc,sc);
  const out=spec.outline||'#1d2420';
  // Depth shadow
