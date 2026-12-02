@@ -14627,13 +14627,13 @@ function animalRegion(img,key,x,y,w,h){
  // Remove smooth background connected to frame edges, preserving outlined subject.
  const seen=new Uint8Array(w*h),queue=[];const add=(i)=>{if(i<0||i>=seen.length||seen[i])return;seen[i]=1;queue.push(i);};
  for(let x=0;x<w;x++){add(x);add((h-1)*w+x);}for(let y=0;y<h;y++){add(y*w);add(y*w+w-1);}
- for(let j=0;j<queue.length;j++){const i=queue[j],k=i*4,xx=i%w,yy=Math.floor(i/w);const a=p[k],b=p[k+1],cc=p[k+2];if(p[k+3]===0||((Math.max(a,b,cc)-Math.min(a,b,cc)<35)&&Math.max(a,b,cc)<125)){p[k+3]=0;if(xx)add(i-1);if(xx<w-1)add(i+1);if(yy)add(i-w);if(yy<h-1)add(i+w);}}
+ for(let j=0;j<queue.length;j++){const i=queue[j],k=i*4,xx=i%w,yy=Math.floor(i/w);const a=p[k],b=p[k+1],cc=p[k+2];if(p[k+3]===0||(img===rodentAtlas?Math.min(a,b,cc)>215&&Math.max(a,b,cc)-Math.min(a,b,cc)<30:((Math.max(a,b,cc)-Math.min(a,b,cc)<35)&&Math.max(a,b,cc)<125))){p[k+3]=0;if(xx)add(i-1);if(xx<w-1)add(i+1);if(yy)add(i-w);if(yy<h-1)add(i+w);}}
  g.putImageData(d,0,0);let l=w,t=h,r=0,b=0;for(let i=0;i<w*h;i++)if(p[i*4+3]>100){const x=i%w,y=Math.floor(i/w);l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);}const f={c,l,t,w:Math.max(1,r-l+1),h:Math.max(1,b-t+1)};blueFrames.set(key,f);return f;
 }
 
 function blueFrame(img,col,row,cols,rows){
  const key=img.src+':'+col+':'+row;if(blueFrames.has(key))return blueFrames.get(key);
- const w=Math.floor(img.naturalWidth/cols),h=Math.floor(img.naturalHeight/rows),c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.drawImage(img,col*w,row*h,w,h,0,0,w,h);
+ const w=Math.floor(img.naturalWidth/cols),edges=img===blueWalk?[0,.27,.51,.75,1]:null,y=edges?Math.round(edges[row]*img.naturalHeight):Math.floor(img.naturalHeight/rows)*row,h=edges?Math.round(edges[row+1]*img.naturalHeight)-y:Math.floor(img.naturalHeight/rows),c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.drawImage(img,col*w,y,w,h,0,0,w,h);
  const d=g.getImageData(0,0,w,h),p=d.data;let l=w,t=h,r=0,b=0;
  for(let i=0;i<p.length;i+=4){const x=(i/4)%w,y=Math.floor(i/4/w),lo=Math.min(p[i],p[i+1],p[i+2]),hi=Math.max(p[i],p[i+1],p[i+2]);if(lo>225&&hi-lo<18)p[i+3]=0;if(p[i+3]>100){l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);}}
  g.putImageData(d,0,0);const f={c,l,t,w:Math.max(1,r-l+1),h:Math.max(1,b-t+1)};blueFrames.set(key,f);return f;
@@ -14685,7 +14685,7 @@ function drawFoodStore(){
 }
 function drawCampRodent(p){
  if(p.hiddenUntil>time)return;
- if(rodentAtlas.complete&&rodentAtlas.naturalWidth){const dir=p.face??0,frame=Math.floor(p.phase/2)%3,row=(p.kind==='rat'?2:0)+([1,0,0,1][dir]),col=([0,3,0,3][dir])+frame;const cw=Math.floor(rodentAtlas.naturalWidth/6),ch=Math.floor(rodentAtlas.naturalHeight/4);const f=animalRegion(rodentAtlas,'rodent:'+row+':'+col,col*cw,row*ch,cw,ch),w=p.kind==='rat'?27:19,h=w*f.h/f.w;ctx.drawImage(f.c,f.l,f.t,f.w,f.h,p.x-w/2,p.y-h,w,h);return;}
+ if(rodentAtlas.complete&&rodentAtlas.naturalWidth){const dir=p.face??0,frame=Math.floor(p.phase/2)%3,row=(p.kind==='rat'?2:0)+([1,0,0,1][dir]),col=([0,3,0,3][dir])+frame;const xs=row<2?[0,245,465,720,1015,1270,1536]:[0,240,465,720,1000,1265,1536],ys=[0,235,465,720,1024];const x=Math.round(xs[col]*rodentAtlas.naturalWidth/1536),y=Math.round(ys[row]*rodentAtlas.naturalHeight/1024),cw=Math.round(xs[col+1]*rodentAtlas.naturalWidth/1536)-x,ch=Math.round(ys[row+1]*rodentAtlas.naturalHeight/1024)-y;const f=animalRegion(rodentAtlas,'rodent:'+row+':'+col,x,y,cw,ch),scale=(p.kind==='rat'?27/250:19/220)*1536/rodentAtlas.naturalWidth,w=f.w*scale,h=f.h*scale;ctx.drawImage(f.c,f.l,f.t,f.w,f.h,p.x-w/2,p.y-h,w,h);return;}
  ctx.save();ctx.translate(p.x,p.y);ctx.scale(p.dir,1);
  const z=p.kind==='rat'?.95:.65;ctx.scale(z,z);
  ellipse(0,2,9,3,'#26321e55');ctx.strokeStyle='#8e7266';ctx.lineWidth=1.7;ctx.beginPath();ctx.moveTo(-7,-3);const wag=Math.sin(p.phase*1.7),tip=Math.sin(p.phase*1.7-1.2);ctx.bezierCurveTo(-11,-5+wag*2,-16,-5+wag*5,-20,-3+tip*7);ctx.stroke();
@@ -14838,7 +14838,7 @@ function drawBlue(){
  const col=b.walk?Math.floor(b.phase/(running?100:135))%4:[1,3,0,2][b.dir],row=running?[1,3,2,0][b.dir]:b.walk?b.dir:(b.comfort==='warmth'&&!b.walk?1:time%7000>6600?1:0);
  let f=blueFrame(img,col,row,4,b.walk?4:2);const special=!!b.action&&blueHunt.complete&&blueHunt.naturalWidth>0;
  if(special){const rr=[3,2,0,1][b.dir],bounds=b.action==='carry'?[1200,1536,3]:b.action==='eat'?[785,1190,4]:[440,785,3],n=bounds[2],idx=b.action==='pounce'?Math.min(n-1,Math.floor((450-(b.actionUntil-time))/150)):Math.floor(time/150)%n;const x=Math.floor((bounds[0]+(bounds[1]-bounds[0])*idx/n)*blueHunt.naturalWidth/1536),w=Math.floor((bounds[1]-bounds[0])/n*blueHunt.naturalWidth/1536),ch=Math.floor(blueHunt.naturalHeight/4);f=animalRegion(blueHunt,'hunt:'+b.action+':'+rr+':'+idx,x,rr*ch,w,ch);}
- const h=66,w=Math.min(78,h*f.w/f.h);
+ const scale=img===blueWalk&&!special?Math.min(78/(340*img.naturalWidth/1536),66/(290*img.naturalHeight/1280)):Math.min(66/f.h,78/f.w),h=f.h*scale,w=f.w*scale;
  ctx.save();ctx.imageSmoothingEnabled=false;ctx.fillStyle='rgba(20,25,20,.20)';ctx.beginPath();ctx.ellipse(b.x,b.y,Math.min(24,w*.36),4,0,0,Math.PI*2);ctx.fill();const crouch=b.action==='eat'||b.action==='pounce';const dh=crouch&&!special?h*.72:h;ctx.drawImage(f.c,f.l,f.t,f.w,f.h,b.x-w/2,b.y-dh,w,dh);if(b.catchItem&&!special){const p=b.catchItem,carrying=b.action==='carry',x=carrying?b.x+(b.dir===0?18:b.dir===1?-18:0):p.x,y=carrying?b.y-15:p.y;ellipse(x,y,8,4,'#71635d');ellipse(x+6,y-1,3,3,'#88766e');ctx.strokeStyle='#9b8178';ctx.beginPath();ctx.moveTo(x-6,y);ctx.quadraticCurveTo(x-12,y+5,x-15,y+1);ctx.stroke();}ctx.restore();
 }
 
