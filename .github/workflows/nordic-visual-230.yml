@@ -3,6 +3,8 @@ on:
   push:
     paths:
       - haigen.html
+      - haigen-engine-v*.js
+      - tests/live/canonical-entry.cjs
       - haigen-version.json
       - docs/nordic-visual-bible-230/**
       - tests/live/nordic-visual-230.cjs
@@ -10,6 +12,8 @@ on:
   pull_request:
     paths:
       - haigen.html
+      - haigen-engine-v*.js
+      - tests/live/canonical-entry.cjs
       - haigen-version.json
       - docs/nordic-visual-bible-230/**
       - tests/live/nordic-visual-230.cjs

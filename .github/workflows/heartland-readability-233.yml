@@ -3,12 +3,16 @@ on:
   push:
     paths:
       - haigen.html
+      - haigen-engine-v*.js
+      - tests/live/canonical-entry.cjs
       - haigen-version.json
       - tests/live/heartland-readability-233.cjs
       - .github/workflows/heartland-readability-233.yml
   pull_request:
     paths:
       - haigen.html
+      - haigen-engine-v*.js
+      - tests/live/canonical-entry.cjs
       - haigen-version.json
       - tests/live/heartland-readability-233.cjs
       - .github/workflows/heartland-readability-233.yml

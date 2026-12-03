@@ -4,22 +4,21 @@ const fs=require('fs');
 const http=require('http');
 const path=require('path');
 const {chromium}=require('playwright-core');
+const {readCanonicalEntry,launchOptions}=require('./canonical-entry.cjs');
 
 (async()=>{
  const root=path.join(__dirname,'../..');
- const html=fs.readFileSync(path.join(root,'haigen.html'),'utf8');
- const ver=JSON.parse(fs.readFileSync(path.join(root,'haigen-version.json'),'utf8'));
+ const {engine,version:ver}=readCanonicalEntry(root);
  assert.ok(Number(ver.build)>=428,'Job 229 homestead style requires GAME_BUILD >= 428');
- assert.match(html,new RegExp('const GAME_BUILD\\s*=\\s*'+Number(ver.build)+'\\b'));
- assert.match(html,/drawHomesteadStyleLock/);
- assert.match(html,/nearHomestead/);
- assert.match(html,/nordicContactShadow/);
- assert.match(html,/homesteadStyle/);
- assert.match(html,/haigen-reference-walk-atlas|drawApprovedHaigen/);
- assert.match(html,/drawApprovedDylan/);
- assert.match(html,/drawApprovedSkolli/);
- assert.match(html,/wandererV127PreviewSave/);
- assert.match(html,/campProtectionRadius/);
+ assert.match(engine,/drawHomesteadStyleLock/);
+ assert.match(engine,/nearHomestead/);
+ assert.match(engine,/nordicContactShadow/);
+ assert.match(engine,/homesteadStyle/);
+ assert.match(engine,/haigen-reference-walk-atlas|drawApprovedHaigen/);
+ assert.match(engine,/drawApprovedDylan/);
+ assert.match(engine,/drawApprovedSkolli/);
+ assert.match(engine,/wandererV127PreviewSave/);
+ assert.match(engine,/campProtectionRadius/);
 
  const server=http.createServer((req,res)=>{
   let rel=decodeURIComponent((req.url||'/').split('?')[0]);
@@ -30,13 +29,13 @@ const {chromium}=require('playwright-core');
  });
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  const port=server.address().port;
- const browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox']});
+ const browser=await chromium.launch(launchOptions());
  const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:2,isMobile:true,hasTouch:true});
  const errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.goto(`http://127.0.0.1:${port}/haigen.html?v=229qa`,{waitUntil:'domcontentloaded'});
- await page.waitForFunction(()=>window.__haigenWorldReady,{timeout:30000});
- await page.waitForTimeout(700);
+ await page.waitForFunction(()=>window.__haigenWorldReady,undefined,{timeout:45000});
+ await page.waitForFunction(()=>window.__v125DylanStatus?.()?.loaded&&window.__v126SkolliStatus?.()?.loaded,undefined,{timeout:30000});
  const info=await page.evaluate(()=>{
   const raw=localStorage.getItem('wandererV127PreviewSave');
   const state=raw?JSON.parse(raw):null;

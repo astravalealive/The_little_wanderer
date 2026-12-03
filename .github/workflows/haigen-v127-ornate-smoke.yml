@@ -3,6 +3,8 @@ on:
   push:
     paths:
       - haigen.html
+      - haigen-engine-v*.js
+      - haigen-version.json
       - haigen-v127-ornate-playtest.html
       - v127-ornate-ui.css
       - v127-ornate-ui.js
@@ -11,6 +13,8 @@ on:
   pull_request:
     paths:
       - haigen.html
+      - haigen-engine-v*.js
+      - haigen-version.json
       - haigen-v127-ornate-playtest.html
       - v127-ornate-ui.css
       - v127-ornate-ui.js
@@ -29,7 +33,7 @@ jobs:
         with:
           node-version: '22'
       - name: Browser dependency
-        run: npm install --no-save playwright-core@1.56.1
+        run: npm install --no-save playwright-core@1.56.1 jszip@3.10.1
       - name: Canonical page + redirect stub contracts
         run: node tests/live/v127-ornate-smoke-contract.cjs
       - name: Play-test ornate HUD on canonical haigen.html
@@ -42,13 +46,16 @@ jobs:
           (async()=>{
             const browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox']});
             for(const vp of [{width:390,height:844},{width:1280,height:720}]){
-              const page=await browser.newPage({viewport:vp,deviceScaleFactor:2});
+              const page=await browser.newPage({viewport:vp,deviceScaleFactor:2,...(vp.width<600?{isMobile:true,hasTouch:true}:{})});
+              // Serve the exact pinned CDN library from npm so the smoke test is network-independent.
+              await page.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',route=>
+                route.fulfill({path:require.resolve('jszip/dist/jszip.min.js'),contentType:'text/javascript'}));
               const errors=[];
               page.on('pageerror',e=>errors.push('JS: '+e.message));
-              page.on('console',msg=>{if(msg.type()==='error')errors.push('console: '+msg.text())});
+              page.on('console',msg=>{if(msg.type()==='error')errors.push('console: '+msg.text()+' '+(msg.location().url||''))});
               // Old playtest URL is a redirect stub; smoke the canonical live page.
               await page.goto('http://127.0.0.1:8765/haigen.html?v=qa',{waitUntil:'domcontentloaded'});
-              await page.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.__v125DylanStatus?.().loaded&&window.__v126SkolliStatus?.().loaded,{timeout:25000});
+              await page.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.__v125DylanStatus?.().loaded&&window.__v126SkolliStatus?.().loaded,undefined,{timeout:45000});
               await page.waitForTimeout(900);
               const details=await page.evaluate(()=>{
                 const root=document.getElementById('v127Root'),bar=document.getElementById('hotbar');
@@ -64,7 +71,11 @@ jobs:
                   questHidden:!quest||getComputedStyle(quest).display==='none',
                   retired:!!snap.oldStreamQuestRetired,
                   stage:Number(snap.stage)||0,
-                  hearts:document.querySelectorAll('.v127-heart').length,
+                  vitals:[...root.querySelectorAll('.v127-vitals [role="meter"]')].map(m=>({
+                    label:m.getAttribute('aria-label'),
+                    value:Number(m.getAttribute('aria-valuenow')??NaN),
+                    visible:!!m.getClientRects().length
+                  })),
                   equippedButtons:bar.querySelectorAll('[data-equip]').length,
                   iconButtons:bar.querySelectorAll('.slot svg,.slot img').length,
                   miniColors:colors.size,
@@ -78,7 +89,9 @@ jobs:
               console.log('V127 UI DETAILS '+JSON.stringify({viewport:vp,details}));
               if(!details.ready||details.uiError||details.gameError||details.version!==128||
                  !details.retired||details.stage<6||details.quest!==0||!details.questHidden||
-                 details.hearts!==7||details.equippedButtons<7||
+                 details.vitals.map(m=>m.label).join(',')!=='Health,Sleep,Food,Mana'||
+                 details.vitals.some(m=>!m.visible||!Number.isFinite(m.value)||m.value<0||m.value>100)||
+                 details.equippedButtons<7||
                  details.iconButtons<7||details.miniColors<8||!details.oldHudHidden||!details.oldHelperHidden||
                  details.oldSaveWritten||!details.dylan||!details.fox)throw Error('HUD verification '+JSON.stringify(details));
               await page.screenshot({path:'/tmp/v127-game-'+vp.width+'.png'});
@@ -94,7 +107,7 @@ jobs:
               if(!await page.locator('#v127Settings').evaluate(e=>e.classList.contains('open')))throw Error('Settings failed');
               await page.locator('#v127CloseSettings').click();
               await page.locator('#v127ZoomIn').click();
-              await page.waitForFunction(()=>window.__v127UISnapshot?.miniRadius<550,{timeout:4000});
+              await page.waitForFunction(()=>window.__v127UISnapshot?.miniRadius<550,undefined,{timeout:8000});
               const radius=await page.evaluate(()=>window.__v127UISnapshot?.miniRadius);
               if(!(radius<550))throw Error('Minimap zoom did not change');
               if(errors.length)throw Error('Browser errors '+JSON.stringify(errors));

@@ -3,12 +3,16 @@ on:
   push:
     paths:
       - haigen.html
+      - haigen-engine-v*.js
+      - tests/live/canonical-entry.cjs
       - haigen-version.json
       - tests/live/homestead-style-229.cjs
       - .github/workflows/homestead-style-229.yml
   pull_request:
     paths:
       - haigen.html
+      - haigen-engine-v*.js
+      - tests/live/canonical-entry.cjs
       - haigen-version.json
       - tests/live/homestead-style-229.cjs
       - .github/workflows/homestead-style-229.yml
