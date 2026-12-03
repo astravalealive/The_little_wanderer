@@ -14642,15 +14642,61 @@ cv.addEventListener('pointerup',hwRealFinish,true);cv.addEventListener('pointerc
 /* Inca: approved directional artwork, independent woodland patrol. */
 const amyActor={x:0,y:0,ready:false,dir:'down',moving:false,anim:0,wait:0,target:null};
 const amyFrames={walk:{},idle:{}},amyArt=new Image();
+function prepareAmyFrame(c,g,bakedShadow=false){
+ const w=c.width,h=c.height,p=g.getImageData(0,0,w,h),d=p.data;
+ cleanCharacterMatte(p,w,h);
+ let l=w,t=h,r=-1,b=-1;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(d[(y*w+x)*4+3]>100){l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);}
+ if(l>r)return null;
+ if(bakedShadow){
+  // The walk sheet has a painted grey ground mark that isn't part of her boots.
+  const lower=Math.max(t,b-Math.ceil((b-t+1)*.06));
+  for(let y=lower;y<=b;y++)for(let x=l;x<=r;x++){
+   const i=(y*w+x)*4,lo=Math.min(d[i],d[i+1],d[i+2]),hi=Math.max(d[i],d[i+1],d[i+2]);
+   if(lo>68&&hi-lo<=30)d[i+3]=0;
+  }
+  l=w;r=-1;b=-1;
+  for(let y=t;y<h;y++)for(let x=0;x<w;x++)if(d[(y*w+x)*4+3]>100){l=Math.min(l,x);r=Math.max(r,x);b=Math.max(b,y);}
+  if(l>r)return null;
+ }
+ const height=b-t+1,width=r-l+1,body=[];
+ for(let y=t+Math.floor(height*.30);y<t+Math.floor(height*.55);y++){
+  let span=0;for(let x=l;x<=r;x++)if(d[(y*w+x)*4+3]>100)span++;
+  body.push(span);
+ }
+ body.sort((a,b)=>a-b);
+ g.putImageData(p,0,0);
+ return {c,x:l,y:t,w:width,h:height,coreRatio:(body[Math.floor(body.length/2)]||width)/height};
+}
+function amyFrameWidth(frame,walk,height){
+ if(!frame.sideIdle)return height*frame.w/frame.h;
+ const body=(walk||[]).map(f=>f.coreRatio).filter(v=>v>0).sort((a,b)=>a-b);
+ const target=body[Math.floor(body.length/2)]||.25;
+ const match=Math.max(1.15,Math.min(1.51,target/Math.max(.05,frame.coreRatio)));
+ return height*frame.w/frame.h*match;
+}
 amyArt.onload=()=>{
  const sx=amyArt.naturalWidth/1536,sy=amyArt.naturalHeight/1024;
- function crop(l,t,r,b){const c=document.createElement('canvas');c.width=Math.round((r-l)*sx);c.height=Math.round((b-t)*sy);const g=c.getContext('2d');g.drawImage(amyArt,l*sx,t*sy,c.width,c.height,0,0,c.width,c.height);const p=g.getImageData(0,0,c.width,c.height);cleanCharacterMatte(p,c.width,c.height);let x0=c.width,y0=c.height,x1=-1,y1=-1;for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++){const i=(y*c.width+x)*4;if(p.data[i+3]<100){p.data[i+3]=0;continue}x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);}g.putImageData(p,0,0);return x1>=x0?{c,x:x0,y:y0,w:x1-x0+1,h:y1-y0+1}:null;}
+ function crop(l,t,r,b){
+  const c=document.createElement('canvas');c.width=Math.round((r-l)*sx);c.height=Math.round((b-t)*sy);
+  const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(amyArt,l*sx,t*sy,c.width,c.height,0,0,c.width,c.height);
+  return prepareAmyFrame(c,g,true);
+ }
  const xs=[135,315,500,685,870,1050,1240],ys=[0,260,510,758,1024];
  ['down','right','left','up'].forEach((dir,row)=>{amyFrames.walk[dir]=xs.slice(0,6).map((x,i)=>crop(x,ys[row],xs[i+1],ys[row+1])).filter(Boolean);amyFrames.idle[dir]??=amyFrames.walk[dir][5]||amyFrames.walk[dir][0];});
  amyFrames.idle.down=crop(1300,270,1490,615);amyFrames.idle.up=crop(1300,620,1490,975);
 };
 amyArt.src='./amy_sprite.png';
-const amySideIdle=new Image();amySideIdle.onload=()=>{for(const [i,dir] of ['left','right'].entries()){const c=document.createElement('canvas');c.width=Math.floor(amySideIdle.naturalWidth/2);c.height=amySideIdle.naturalHeight;const g=c.getContext('2d');g.drawImage(amySideIdle,i*c.width,0,c.width,c.height,0,0,c.width,c.height);const p=g.getImageData(0,0,c.width,c.height);cleanCharacterMatte(p,c.width,c.height);let l=c.width,t=c.height,r=-1,b=-1;for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++)if(p.data[(y*c.width+x)*4+3]>100){l=Math.min(l,x);t=Math.min(t,y);r=Math.max(r,x);b=Math.max(b,y);}g.putImageData(p,0,0);if(r>=l)amyFrames.idle[dir]={c,x:l,y:t,w:r-l+1,h:b-t+1};}};amySideIdle.src='./amy_side_idle.png?v=2';
+const amySideIdle=new Image();
+amySideIdle.onload=()=>{
+ for(const [i,dir] of ['left','right'].entries()){
+  const c=document.createElement('canvas');c.width=Math.floor(amySideIdle.naturalWidth/2);c.height=amySideIdle.naturalHeight;
+  const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(amySideIdle,i*c.width,0,c.width,c.height,0,0,c.width,c.height);
+  const f=prepareAmyFrame(c,g);
+  if(f)amyFrames.idle[dir]={...f,sideIdle:true};
+ }
+};
+amySideIdle.src='./amy_side_idle.png?v=2';
 const ironsideActor={x:0,y:0,ready:false,dir:'down',moving:false,anim:0,wait:0,target:null};
 const ironsideFrames={walk:{},idle:{}};
 const drawIronside=window.HaigenIronsideAnimation(ironsideFrames,ironsideActor,ctx,cleanCharacterMatte);
@@ -14673,7 +14719,13 @@ function tickAmy(dt){
  const step=Math.min(d,dt*.105),x=a.x,y=a.y,n=Math.max(1,Math.ceil(step/3));for(let i=0;i<n;i++){const nx=a.x+dx/d*step/n,ny=a.y+dy/d*step/n;if(incaLand(nx,a.y))a.x=nx;if(incaLand(a.x,ny))a.y=ny;}
  a.moving=Math.hypot(a.x-x,a.y-y)>.05;if(a.moving){a.anim+=dt;a.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');}else{a.target=null;a.wait=1500+Math.random()*2500;}
 }
-function drawAmy(){const a=amyActor,frames=amyFrames.walk[a.dir],f=(a.moving&&frames?.length?frames[Math.floor(a.anim/155)%frames.length]:null)||amyFrames.idle[a.dir];if(!f)return;const h=178,w=h*f.w/f.h;ctx.save();ctx.imageSmoothingEnabled=false;actorContactShadow(a.x,a.y-1,Math.min(44,w*.55),a.dir,a.moving,a.anim);ctx.drawImage(f.c,f.x,f.y,f.w,f.h,a.x-w/2,a.y-h,w,h);ctx.restore();}
+function drawAmy(){
+ const a=amyActor,frames=amyFrames.walk[a.dir],f=(a.moving&&frames?.length?frames[Math.floor(a.anim/155)%frames.length]:null)||amyFrames.idle[a.dir];if(!f)return;
+ const h=178,w=amyFrameWidth(f,frames,h),feet=siblingFrameFeet(f.c,f.x,f.y,f.w,f.h),left=siblingGroundedLeft(a.x,w,feet);
+ ctx.save();ctx.imageSmoothingEnabled=false;
+ drawSiblingContacts(left,a.y-h,w,h,feet);ctx.drawImage(f.c,f.x,f.y,f.w,f.h,left,a.y-h,w,h);
+ ctx.restore();
+}
 const incaActor={x:0,y:0,homeX:0,homeY:0,dir:'down',moving:false,anim:0,wait:0,target:null,ready:false};
 const incaFrames={idle:{},walk:{}};
 window.HaigenCharacterSprites.loadInca(incaFrames);

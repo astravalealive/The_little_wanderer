@@ -605,3 +605,22 @@ console.log('Shared seat checks passed: separate reserved seats and fixed anchor
  assert.match(source,/character\(x,y,'boy',\{dir:'right',moving:false,anim:0\}\)/,'painting shares the grounded standing sprite');
 }
 console.log('Pose anchor checks passed: boots and breathing stay fixed through pause, sketch and rest.');
+
+{
+ const a=vm.createContext({cleanCharacterMatte:noop});
+ vm.runInContext(sourceRange('function prepareAmyFrame','amyArt.onload='),a);
+ const width=36,height=100,d=new Uint8ClampedArray(width*height*4);
+ const patch=(l,t,r,b,c)=>{for(let y=t;y<b;y++)for(let x=l;x<r;x++)d.set(c,(y*width+x)*4);};
+ patch(11,4,23,62,[75,65,52,255]);patch(13,62,21,91,[39,30,25,255]);
+ patch(3,91,32,95,[120,115,108,226]);
+ let p={data:d};
+ const c={width,height},g={getImageData:()=>p,putImageData:noop};
+ const wf=a.prepareAmyFrame(c,g,true);
+ assert.equal(wf.y,4);assert.equal(wf.y+wf.h,91,'Amy stands on boots, not baked shading');
+ const still={h:820,w:202,coreRatio:.176,sideIdle:true},walk=[{coreRatio:.242},{coreRatio:.258},{coreRatio:.251}];
+ const scaled=a.amyFrameWidth(still,walk,178);
+ assert.ok(scaled>55&&scaled<68,'side still matches width of the walking torso, not its wide stride');
+ assert.equal(a.amyFrameWidth({w:40,h:100},walk,178),71.2);
+ assert.match(source,/w=amyFrameWidth\(f,frames,h\),feet=siblingFrameFeet/);
+}
+console.log('Amy scale checks passed: consistent adult height and torso width, boots stay on the ground.');
