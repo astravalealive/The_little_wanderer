@@ -56,7 +56,7 @@ console.log('Camp dialogue checks passed: singular counts, interrupted report re
 const choreSrc=source.slice(source.indexOf('const campChoreClaims=new Map();'),source.indexOf('function autoFireChore(dt)'));
 const es={autonomy:true,energy:80,hunger:80,structures:[],coopTier:1,nestEggs:5,eggs:0,woodStorageTier:1,wood:30,woodStored:0,daytime:20,incaMind:{needs:{energy:80,hunger:80}}};
 const inca={ready:true,x:1,y:0};let now=1000,threat=false;
-const cs=vm.createContext({state:es,incaActor:inca,cottage:{x:0,y:0},chickenNest:{x:0,y:0},woodPlot:{x:0,y:0},controlledSibling:'haigen',homeInside:false,visitorRoom:false,incaVisit:false,
+const cs=vm.createContext({chosenCampCompanion:{phase:'idle'},state:es,incaActor:inca,cottage:{x:0,y:0},chickenNest:{x:0,y:0},woodPlot:{x:0,y:0},controlledSibling:'haigen',homeInside:false,visitorRoom:false,incaVisit:false,
  dist:()=>1,time:1000,nightStrength:()=>0,campDanger:()=>threat,woodStoreLimit:()=>80,performance:{now:()=>now}});
 vm.runInContext(choreSrc,cs);
 assert.equal(cs.claimCampChore('eggs','inca'),true);
@@ -745,4 +745,36 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
  const atDusk=buttons[0];shopState.daytime=185;atDusk.onclick();assert.equal(writes,1);
  shop.window.__haigenLastSaveError='Storage full';buttons[0].onclick();assert.equal(writes,2);assert.match(markup,/could not save/);
  next.onclick();vendor.activity='returning';buttons[0].onclick();assert.equal(writes,2);assert.match(markup,/No berries were spent/);
+}
+
+{
+ const a={x:30,y:20,ready:true},p={x:50,y:20},camp={x:0,y:20};
+ let reset=0,stop=0,unsafe=false,pathBlocked=false;
+ const notes=[],walks=[],party=ctx.HaigenCampCompanion();
+ const data={follower:a,leader:p,camp,now:0,outside:true,manualInca:false,fit:true,canReturn:true,busy:false,
+  safe:()=>!unsafe,walkable:q=>q.y===20,campSpot:()=>({x:60,y:20})};
+ const move={reset(){reset++;},stop(){stop++;},say:x=>notes.push(x),
+  walk(q){walks.push({x:q.x,y:q.y});if(!pathBlocked)a.x+=Math.sign(q.x-a.x)*Math.min(4,Math.abs(q.x-a.x));}};
+ const tick=(dt=50)=>{data.now+=dt;return party.tick(data,move);};
+ data.fit=false;assert.match(party.unavailable(data),/healing/);assert.equal(party.invite(data,move),false);
+ data.fit=true;assert.equal(party.invite(data,move),true);assert.equal(party.invite(data,move),false);
+ assert(tick());assert(stop>0);assert.equal(walks.length,0);
+ for(let i=0;i<90;i++){p.x+=3;tick();}
+ assert.equal(party.phase,'following');assert(a.x>90,'Inca followed Haigen');assert(p.x-a.x>=82);
+ assert(walks.every(q=>q.y===20));
+ assert(party.dismiss(data,move));assert.equal(party.dismiss(data,move),false);
+ assert.equal(party.phase,'returning');assert(!notes.includes('Inca is back at camp.'));
+ for(let i=0;i<150&&party.phase!=='idle';i++)tick();
+ assert.equal(party.phase,'idle');assert(notes.includes('Inca is back at camp.'));
+ p.x=120;assert(party.invite(data,move));data.outside=false;tick();
+ assert.notEqual(party.phase,'following');assert(notes.some(x=>x.includes('stays on land')));
+ data.outside=true;p.x=a.x;assert.equal(party.phase,'idle');
+ assert(party.invite(data,move));data.manualInca=true;assert.equal(tick(),false);
+ assert.equal(party.phase,'idle');assert(notes.some(x=>x.includes('controlling Inca')));
+ data.manualInca=false;assert(party.invite(data,move));pathBlocked=true;
+ for(let i=0;i<440&&party.phase==='following';i++){if(i<70)p.x+=3;tick();}
+ assert.equal(party.phase,'returning');assert(notes.some(x=>x.includes('lost the trail')));
+ unsafe=true;assert.equal(tick(),false);assert.equal(party.phase,'idle');assert(reset>3);
+ assert.match(source,/actor\.residentRouteKey\?null:actor===incaActor\?incaMind\(\)\.routeMemory/);
+ console.log('Companion checks passed: eligibility, no overlap, return without a teleport, blocked trail, danger and immediate manual control.');
 }

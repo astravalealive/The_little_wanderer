@@ -31,7 +31,7 @@ const elfSeedExchange=Object.freeze({
 });
 window.HaigenElfSeedExchange=elfSeedExchange;
 window.HaigenElves=function({ctx,cleanCharacterMatte,getStump,getDaytime,trollRoomWalkable,trollFacing,stand,woodland,awakeningRoute}){
-const elfResidents=['male','female','elder','blonde'].map((name,i)=>({name,i,routeKey:'elf:'+i,x:[.26,.34,.76,.79][i],y:[.70,.78,.77,.68][i],room:'stump',activity:'home',outingDay:-1,dir:'up',clock:0,wait:2500+i*4000,walking:false,goal:null,frames:[]}));
+const elfResidents=['male','female','elder','blonde'].map((name,i)=>({name,i,residentRouteKey:'elf:'+i,x:[.26,.34,.76,.79][i],y:[.70,.78,.77,.68][i],room:'stump',activity:'home',outingDay:-1,dir:'up',clock:0,wait:2500+i*4000,walking:false,goal:null,frames:[]}));
 for(const e of elfResidents){
  const img=new Image();
  img.onload=()=>{

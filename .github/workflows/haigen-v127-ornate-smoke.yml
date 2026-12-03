@@ -103,6 +103,11 @@ jobs:
               await page.waitForTimeout(250);
               if(!await page.locator('#worldMap').count())throw Error('Map shortcut failed');
               await page.locator('#closeBtn').click();
+              const huginn=page.getByRole('button',{name:'Huginn messages'});
+              if(vp.width<600)await huginn.tap();else await huginn.click();
+              await page.getByRole('heading',{name:'Camp companions'}).waitFor({timeout:8000});
+              if(!await page.locator('#overlay').evaluate(e=>e.classList.contains('open')))throw Error('Huginn panel closed on activation');
+              await page.locator('#closeBtn').click();
               await page.locator('#v127Gear').click();
               if(!await page.locator('#v127Settings').evaluate(e=>e.classList.contains('open')))throw Error('Settings failed');
               await page.locator('#v127CloseSettings').click();

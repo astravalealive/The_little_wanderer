@@ -3622,7 +3622,7 @@ let awakeningPath=[],awakeningPathKey='',awakeningRetry=0;
 function awakeningRoute(target,reach,actor=state){
  const cell=56,origin={x:Math.round(actor.x/cell),y:Math.round(actor.y/cell)};
  const stand=actor===incaActor?incaLand:autoStand;
- const cacheKey=(actor.routeKey?actor.routeKey+':':actor===incaActor?'inca:':'haigen:')+origin.x+','+origin.y+'>'+Math.round(target.x/cell)+','+Math.round(target.y/cell)+':'+reach;
+ const cacheKey=(actor.residentRouteKey?actor.residentRouteKey+':':actor===incaActor?'inca:':'haigen:')+origin.x+','+origin.y+'>'+Math.round(target.x/cell)+','+Math.round(target.y/cell)+':'+reach;
  const cached=awakeningRoutes.get(cacheKey);
  if(cached&&time-cached.at<3000&&cached.path.length&&Math.hypot(cached.path[0].x-actor.x,cached.path[0].y-actor.y)<70)return cached.path.slice();
  const open=[],best=new Map(),closed=new Set();
@@ -3676,9 +3676,9 @@ function awakeningRoute(target,reach,actor=state){
    if(closed.has(nk)||Math.abs(x-origin.x)>22||Math.abs(y-origin.y)>22)continue;
    
    if(dx&&dy&&(!stand((cur.x+dx)*cell,cur.y*cell)||!stand(cur.x*cell,(cur.y+dy)*cell)))continue;
-   const mem=actor.routeKey?null:actor===incaActor?incaMind().routeMemory:haigenMind.routeMemory;
+   const mem=actor.residentRouteKey?null:actor===incaActor?incaMind().routeMemory:haigenMind.routeMemory;
    const familiarity=Math.min(.22,(mem?.[nk]?.success||0)*.035);
-   const g=cur.g+Math.hypot(dx,dy)*(1-familiarity)+(!actor.routeKey&&((actor===incaActor?incaRouteAvoid:loopAvoid).get(nk)||0)>time?12:0);
+   const g=cur.g+Math.hypot(dx,dy)*(1-familiarity)+(!actor.residentRouteKey&&((actor===incaActor?incaRouteAvoid:loopAvoid).get(nk)||0)>time?12:0);
    if(g>=(best.get(nk)??Infinity))continue;
    if(!clearSegment(px,py,x*cell,y*cell))continue;
    best.set(nk,g);
@@ -3859,7 +3859,7 @@ function campChoreEligible(job,owner,now){
  if(campDanger(cottage.x,cottage.y))return false;
  if(owner==='inca'){
   const a=incaActor,n=state.incaMind?.needs;
-  if(!a.ready||a.room||incaVisit||controlledSibling==='inca'||!n||n.energy<=40||n.hunger<=65||a.foodPause>0||time<(a.choreRestUntil||0)||nightStrength()>.60||campDanger(a.x,a.y))return false;
+  if(!a.ready||a.room||incaVisit||controlledSibling==='inca'||chosenCampCompanion.phase!=='idle'||!n||n.energy<=40||n.hunger<=65||a.foodPause>0||time<(a.choreRestUntil||0)||nightStrength()>.60||campDanger(a.x,a.y))return false;
   if(job==='fire'){const f=campsiteFire();return !!f&&!f.lit&&state.food<3&&dist(a,f)<650&&time>=(a.fireRetry||0);}
   return job==='eggs'?dist(a,chickenNest)<650&&time>=(a.eggRetry||0):dist(a,woodPlot)<650&&time>=(a.storeRetry||0);
  }
@@ -7781,10 +7781,11 @@ function ravenPanel(name){
  const d=ravenData();
  if(name==='muninn'){open('<h2>Muninn · Memory</h2><h3>Haigen</h3>'+((state.memories||[]).slice(-30).reverse().map(m=>'<p>'+safe(m)+'</p>').join('')||'<p>No memories yet.</p>')+'<h3>Inca</h3>'+incaMind().memories.slice(-30).reverse().map(m=>'<p>'+safe(m.thought)+'</p>').join(''));return;}
  const cards=d.outbox.map((m,i)=>({m,i})).reverse().slice(0,40).map(({m,i})=>'<section style="border:1px solid #a78c55;border-radius:10px;padding:12px;margin:10px 0;background:#172c29;color:#f4e7c8"><small>'+safe(m.sender||'Haigen')+' · '+safe(m.status||'thought')+' · '+new Date(m.at).toLocaleString()+'</small><p>'+safe(m.text)+'</p>'+(m.status==='pending'?'<textarea id="prayerReply'+i+'" maxlength="500" rows="2" style="width:100%;box-sizing:border-box;touch-action:auto;user-select:text" placeholder="Optional guidance"></textarea><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-prayer="'+i+'" data-verdict="approved">Grant</button><button class="btn" data-prayer="'+i+'" data-verdict="denied">Decline</button></div>':m.reply?'<p>Answer: '+safe(m.reply)+'</p>':'')+'</section>').join('');
- open('<h2>Huginn · Whispers to the Gods</h2><p>Prayers awaiting your guidance: '+d.outbox.filter(m=>m.status==='pending').length+'</p>'+cards+'<h3>Send guidance</h3><select id="ravenRecipient"><option>Haigen</option><option>Inca</option></select><textarea id="ravenLetter" maxlength="500" style="width:100%;min-height:70px;touch-action:auto;user-select:text" placeholder="Words from the gods"></textarea><button class="btn" id="ravenSend">Send with Huginn</button><h3>Replies</h3>'+d.inbox.slice(-20).reverse().map(m=>'<p>'+safe(m.recipient||'Haigen')+' · '+safe(m.status)+' — '+safe(m.text)+'</p>').join(''));
+ open('<h2>Huginn · Whispers to the Gods</h2><p>Prayers awaiting your guidance: '+d.outbox.filter(m=>m.status==='pending').length+'</p>'+companionChoices()+cards+'<h3>Send guidance</h3><select id="ravenRecipient"><option>Haigen</option><option>Inca</option></select><textarea id="ravenLetter" maxlength="500" style="width:100%;min-height:70px;touch-action:auto;user-select:text" placeholder="Words from the gods"></textarea><button class="btn" id="ravenSend">Send with Huginn</button><h3>Replies</h3>'+d.inbox.slice(-20).reverse().map(m=>'<p>'+safe(m.recipient||'Haigen')+' · '+safe(m.status)+' — '+safe(m.text)+'</p>').join(''));
  const queue=(recipient,text,action,verdict)=>d.inbox.push({id:String(Date.now())+'-'+recipient+'-'+d.inbox.length,recipient,text,action,verdict,status:'queued'});
  document.querySelectorAll('[data-prayer]').forEach(btn=>btn.onclick=()=>{const i=Number(btn.dataset.prayer),m=d.outbox[i];if(!m||m.status!=='pending')return;const verdict=btn.dataset.verdict,extra=$('prayerReply'+i)?.value.trim();m.status=verdict;m.reply=(verdict==='approved'?'Your request is granted.':'Your request is declined for now.')+(extra?' '+extra:'');queue(m.sender||'Haigen',m.reply,m.action,verdict);save();ravenPanel('huginn');});
  $('ravenSend').onclick=()=>{const msg=$('ravenLetter').value.trim();if(!msg)return;queue($('ravenRecipient').value,msg);save();ravenPanel('huginn');};
+ bindCompanionChoices();
 }
 function installRavenButtons(){
  const bar=document.createElement('div');bar.id='ravenPortraits';bar.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 100px);right:8px;z-index:20;display:flex;gap:4px;pointer-events:auto;touch-action:manipulation';
@@ -7794,7 +7795,8 @@ function installRavenButtons(){
   const g=c.getContext('2d');g.font='24px sans-serif';g.fillText('🐦‍⬛',8,33);
   const paint=()=>{if(!ravenArt.atlas)return false;const cell=ravenArt.atlas.cell,f=ravenArt.atlas[name].idle;g.clearRect(0,0,48,48);g.drawImage(ravenArt[name],0,f.row*cell.height,cell.width,cell.height,0,0,48,48);return true};
   const timer=setInterval(()=>{if(paint())clearInterval(timer)},500);setTimeout(()=>clearInterval(timer),30000);
-  b.addEventListener('pointerdown',e=>e.stopPropagation());b.addEventListener('pointerup',e=>{e.stopPropagation();e.preventDefault();ravenPanel(name)});b.addEventListener('click',e=>{e.stopPropagation();if(e.detail===0)ravenPanel(name)});
+  // Open on the semantic click so the same touch cannot click the new backdrop.
+  b.addEventListener('pointerdown',e=>e.stopPropagation());b.addEventListener('click',e=>{e.stopPropagation();ravenPanel(name);});
   bar.append(b);
  }
  document.body.append(bar);
@@ -14829,7 +14831,7 @@ function moveIncaOutside(dx,dy,dt){
  return a.moving;
 }
 const incaRouteAvoid=new Map(),incaBlockedGoals=new Map();
-function incaWalkTo(goal,dt,reach){return window.HaigenIncaWalkTo(goal,dt,reach,{incaActor,incaMind,dist,incaBlockedGoals,time,incaRouteAvoid,awakeningRoutes,awakeningRoute,moveIncaOutside,incaLand,preserveGoal:!!(incaActor.activity?.directed||state.divineGoals?.inca?.action)});}
+function incaWalkTo(goal,dt,reach,keepGoal=false,speed=.09){return window.HaigenIncaWalkTo(goal,dt,reach,{incaActor,incaMind,dist,incaBlockedGoals,time,incaRouteAvoid,awakeningRoutes,awakeningRoute,moveIncaOutside,incaLand,speed,preserveGoal:!!(keepGoal||incaActor.activity?.directed||state.divineGoals?.inca?.action)});}
 function incaMind(){
  return state.incaMind??={version:1,needs:{health:100,hunger:100,energy:100,mana:100},inventory:{berries:0},coins:0,traits:{art:.95,music:.9,animals:.95,berries:.95,exploration:.8,courage:.85,craft:.85,opportunism:.65},skills:{art:0,music:0,bow:0,spear:0,dagger:0},memories:[],relationships:{},thought:'I wonder what I will discover today.',visits:{},harvested:{},position:null};
 }
@@ -14870,6 +14872,75 @@ function clearSiblingSpeech(line,m){
 }
 function sharedEncounter(dt,a,m){return window.HaigenSharedEncounter(dt,a,m,{state,dist,nightStrength,playerMotion,think,paintingNow,homeInside,visitorRoom,mountainInside,frostholdRoom,trollStumpInside,incaRemember,mindWrite,save,sharedCampNeeds,campDanger,sceneBlocked:siblingTalkSceneBlocked(),clearSiblingSpeech},{get siblingTalk(){return siblingTalk},set siblingTalk(v){siblingTalk=v},get autoPause(){return autoPause},set autoPause(v){autoPause=v},get incaSpeechUntil(){return incaSpeechUntil},set incaSpeechUntil(v){incaSpeechUntil=v},get sharedEncounterCheck(){return sharedEncounterCheck},set sharedEncounterCheck(v){sharedEncounterCheck=v}});}
 let siblingExpedition=null,nextSiblingInvite=0;
+const chosenCampCompanion=window.HaigenCampCompanion();
+let companionSafetyAt=-Infinity;
+const companionSafety=new Map();
+function companionSafe(p){
+ if(time>=companionSafetyAt+220){companionSafetyAt=time;companionSafety.clear();}
+ const key=Math.round(p.x/24)+','+Math.round(p.y/24);
+ if(!companionSafety.has(key))companionSafety.set(key,!campDanger(p.x,p.y));
+ return companionSafety.get(key);
+}
+function companionOutside(){
+ return !homeInside&&!workshopInside&&!mountainInside&&!trollStumpInside&&!frostholdRoom&&!visitorRoom&&
+  !incaVisit&&!state.raftAfloat&&!state.skiffAtSea&&!worldEditorActive&&!collapseRemaining;
+}
+function companionFrame(){
+ const n=incaMind().needs;
+ return {leader:state,follower:incaActor,camp:cottage,now:time,outside:companionOutside(),manualInca:controlledSibling!=='haigen',
+  fit:n.hunger>48&&n.energy>40&&n.health>62,canReturn:n.energy>18&&n.health>35,
+  busy:!!(incaActor.activity?.directed||state.divineGoals?.inca?.action||siblingTalk),
+  safe:companionSafe,walkable:p=>incaLand(p.x,p.y),campSpot:companionCampSpot};
+}
+function companionCampSpot(){
+ let best=null,score=Infinity;
+ for(const r of [100,165,225])for(let k=0;k<12;k++){
+  const a=k*Math.PI/6,p={x:cottage.x+Math.cos(a)*r,y:cottage.y+Math.sin(a)*r};
+  if(!incaLand(p.x,p.y)||nearSiblingsDoor(p)||dist(p,state)<95||!companionSafe(p))continue;
+  const rank=dist(incaActor,p)+r*.6;
+  if(rank<score){best=p;score=rank;}
+ }
+ return best;
+}
+function nearSiblingsDoor(p){
+ return Math.abs(p.x-cottage.x)<75&&Math.abs(p.y-cottage.y)<158;
+}
+function companionMovement(dt=0){
+ return {
+  walk:(goal,reach)=>incaWalkTo(goal,dt,reach,true,chosenCampCompanion.phase==='following'?.17:.11),
+  stop:()=>{incaActor.moving=false;},
+  reset:()=>{incaActor.route=null;incaActor.routeKey=null;incaActor.retry=0;incaActor.journeyCells=null;incaActor.navSamples=[];incaActor.navFailures=0;incaActor.blockedSteps?.reset();incaActor.moving=false;},
+  say:line=>{incaMind().thought=line;notify(line);}
+ };
+}
+function companionChoices(){
+ if(chosenCampCompanion.phase==='following')return '<h3>Camp companions</h3><p>Inca is travelling with Haigen.</p><button type="button" class="btn" id="companionDismiss">Send Inca back to camp</button>';
+ if(chosenCampCompanion.phase==='returning')return '<h3>Camp companions</h3><p>Inca is heading back to camp.</p>';
+ const reason=chosenCampCompanion.unavailable(companionFrame());
+ return '<h3>Camp companions</h3><p>'+(reason||'Ask Inca to come with Haigen. She can make her own way home.')+'</p>'+
+  (reason?'':'<button type="button" class="btn" id="companionInvite">Invite Inca</button>');
+}
+function bindCompanionChoices(){
+ const invite=$('companionInvite'),dismiss=$('companionDismiss');
+ if(invite)invite.onclick=()=>{
+  if(!invite.isConnected||!$('overlay').classList.contains('open'))return;
+  const m=incaMind();
+  if(!chosenCampCompanion.invite(companionFrame(),companionMovement())){ravenPanel('huginn');return;}
+  if(siblingExpedition)endSiblingParty(m,false);
+  for(const job of ['fire','eggs','store'])releaseCampChore(job,'inca');
+  incaLeisure=null;incaActor.activity=null;incaActor.target=null;incaActor.fireJob=null;
+  incaActor.eggTravel=0;incaActor.storeTravel=0;incaActor.wait=0;
+  close();companionMovement().say('Inca is coming with Haigen.');
+ };
+ if(dismiss)dismiss.onclick=()=>{
+  if(!dismiss.isConnected||!$('overlay').classList.contains('open'))return;
+  if(chosenCampCompanion.dismiss(companionFrame(),companionMovement()))close();
+ };
+}
+function tickChosenCompanion(dt){
+ return chosenCampCompanion.phase!=='idle'&&chosenCampCompanion.tick(companionFrame(),companionMovement(dt));
+}
+
 function partyEligible(a,m){
  const n=m.needs;
  return state.autonomy&&controlledSibling==='haigen'&&a.ready&&!a.room&&!incaVisit&&!homeInside&&!visitorRoom&&!mountainInside&&!trollStumpInside&&!frostholdRoom&&!state.skiffAtSea&&!state.resting&&!state.playerInstruction&&!paintingNow&&!a.napping&&nightStrength()<.45&&n.hunger>50&&n.energy>45&&n.health>65&&state.hunger>55&&state.energy>50&&state.health>70&&!campDanger(a.x,a.y)&&!campDanger(state.x,state.y);
@@ -14938,6 +15009,7 @@ function incaThink(dt,a){
  incaMindSaveClock+=dt;if(incaMindSaveClock>=15000){incaMindSaveClock=0;if(a.ready)m.position={x:a.x,y:a.y,room:a.room||null};save();}
  shareAncestralKnowledge();
  if(state.divineGoals?.inca?.action==='forage'){delete state.divineGoals.inca;m.thought='I have the blessing to seek berries.';a.nextBerrySearch=0;save();}
+ if(tickChosenCompanion(dt))return true;
  if(siblingTalk&&sharedEncounter(dt,a,m))return true;
  if(siblingExpeditionTick(dt,a,m,n))return true;
  if(incaStudyTick(dt,a,m,n))return true;
@@ -15039,7 +15111,7 @@ function drawIncaVisit(left,top,w,h){
 
 function tickInca(dt){
  const a=incaActor;
- if(controlledSibling==='inca'&&a.ready){const p=controllerMove();let dx=joy.x+p.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0),dy=joy.y+p.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);const mag=Math.hypot(dx,dy);a.moving=false;
+ if(controlledSibling==='inca'&&a.ready){tickChosenCompanion(dt);const p=controllerMove();let dx=joy.x+p.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0),dy=joy.y+p.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);const mag=Math.hypot(dx,dy);a.moving=false;
  if(incaVisit){if(visitorRoom)tickIncaVisit(dx,dy,dt);return;}
  if(mag>.08){
   a.napping=false;a.napGoal=null;a.room=null;const scale=Math.min(50,dt)*.19/Math.max(1,mag);
@@ -15590,7 +15662,7 @@ function frame(now){
  if(state.resting&&!homeInside&&campDanger(state.x,state.y)){state.resting=false;travelCamp=null;if(state.autonomy){autoPause=0;autoPlan('danger woke me: escape','escape')}notify('⚠️ Danger nearby! Haigen wakes up.');}
  try{
   menuController();
-  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;update(dt);if(siblingTalk&&siblingTalkSceneBlocked())sharedEncounter(0,incaActor,incaMind());if(!workshopInside){tickInca(dt);tickAmy(dt);tickIronside(dt);tickCampRodents(dt);tickWildRabbits(dt);tickBlue(dt);}if(measure)diag.updateMs+=performance.now()-t}
+  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;update(dt);if(siblingTalk&&siblingTalkSceneBlocked())sharedEncounter(0,incaActor,incaMind());if(workshopInside&&chosenCampCompanion.phase==='following')chosenCampCompanion.dismiss(companionFrame(),companionMovement());if(!workshopInside){tickInca(dt);tickAmy(dt);tickIronside(dt);tickCampRodents(dt);tickWildRabbits(dt);tickBlue(dt);}if(measure)diag.updateMs+=performance.now()-t}
   if(!Number.isFinite(cam.x)||!Number.isFinite(cam.y)){cam.x=Number(state.x)||1250;cam.y=Number(state.y)||1310;}
   let t=measure?performance.now():0;draw();drawMoonlight();updateIncaHud();
   if(visitorRoom==='ship')drawShipRoom();

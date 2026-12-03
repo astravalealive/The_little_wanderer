@@ -1,5 +1,5 @@
 /* Inca route learning and anti-loop navigation. */
-window.HaigenIncaWalkTo=function(goal,dt,reach,{incaActor,incaMind,dist,incaBlockedGoals,time,incaRouteAvoid,awakeningRoutes,awakeningRoute,moveIncaOutside,incaLand,preserveGoal=false}){
+window.HaigenIncaWalkTo=function(goal,dt,reach,{incaActor,incaMind,dist,incaBlockedGoals,time,incaRouteAvoid,awakeningRoutes,awakeningRoute,moveIncaOutside,incaLand,preserveGoal=false,speed=.09}){
 const a=incaActor,m=incaMind();m.routeMemory??={};
  const key=Math.round(goal.x/56)+','+Math.round(goal.y/56);
  if(dist(a,goal)<=reach){
@@ -25,7 +25,7 @@ const a=incaActor,m=incaMind();m.routeMemory??={};
  }
  if(!a.route?.length){if(a.retry>0){a.retry-=dt;return false}a.route=awakeningRoute(goal,reach,a);a.retry=900;}
  const q=a.route[0];if(!q){a.moving=false;return false;}
- const dx=q.x-a.x,dy=q.y-a.y,d=Math.hypot(dx,dy),step=Math.min(d,Math.min(dt,50)*.09);
+ const dx=q.x-a.x,dy=q.y-a.y,d=Math.hypot(dx,dy),step=Math.min(d,Math.min(dt,50)*speed);
  if(d<1){a.route.shift();return false;}
  if(!moveIncaOutside(dx/d*step,dy/d*step,dt)){
   a.route=null;a.retry=80;
