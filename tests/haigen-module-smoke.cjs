@@ -810,3 +810,30 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
  assert.doesNotMatch(Array.from(live.siblingTalk.lines,line=>line[1]).join(' '),/berry patch/);
  console.log('Shared expedition discovery checks passed: a real new patch, no duplicate note, interrupted dialogue is retried and only counted when spoken.');
 }
+
+// Knowledge is only acquired from the authored stone catalogue or a sibling who already knows it.
+{
+ const learners={x:0,y:0,runeCuriosity:80,runeQuestions:[{topic:'a question'}],
+  ancestralKnowledge:{haigen:{odin:{text:'Legacy placeholder prose',source:'Knowledge Stone'},unknown:{text:'Not a lesson'}},inca:{}}};
+ const inca={x:1000,y:0,ready:true}; let writes=0;
+ const lore=vm.createContext({state:learners,incaActor:inca,ruins:{x:0,y:0},incaVisit:false,homeInside:false,visitorRoom:false,trollStumpInside:false,
+  mountainInside:false,frostholdRoom:false,dist:(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),incaMind:()=>({}),incaRemember(){writes++;},mindWrite(){writes++;},save(){}});
+ vm.runInContext(source.slice(source.indexOf('const ancestralLore=['),source.indexOf('function runeResearchPanel()'))+'\nthis.testLore={stoneTeachings,learnLore,studyStone};',lore);
+ const {stoneTeachings,learnLore,studyStone}=lore.testLore;
+ const old=stoneTeachings('haigen');assert.equal(old.length,1);assert.equal(old[0].topic,'Odin');
+ assert.match(old[0].text,/Huginn and Muninn/);assert.equal(old[0].source,'Knowledge Stone');
+ assert.equal(studyStone('inca'),false,'the study actor must actually reach the stone');
+ assert.equal(learnLore('inca','unknown','haigen'),false);assert.equal(learnLore('inca','thor','haigen'),false);
+ assert.equal(learnLore('inca','odin','remote'),false);assert.equal(writes,0);
+ assert.equal(learnLore('inca','odin','haigen'),true);assert.equal(learnLore('inca','odin','haigen'),false);
+ assert.equal(stoneTeachings('inca')[0].source,'Taught by Haigen');
+ inca.x=40;inca.room='inside';assert.equal(studyStone('inca'),false);inca.room=null;
+ assert.equal(studyStone('inca'),true);assert.equal(learners.runeCuriosity,80);
+ for(let i=0;i<13;i++)assert.equal(studyStone('haigen'),true);
+ assert.equal(studyStone('haigen'),false);assert.equal(stoneTeachings('haigen').length,14);
+ lore.state=JSON.parse(JSON.stringify(learners));
+ assert.equal(studyStone('haigen'),false,'the same lessons cannot be relearned after reload');
+ assert.equal(stoneTeachings('inca').length,2);
+ assert.equal(learners.ancestralKnowledge.haigen.unknown.text,'Not a lesson','legacy saves remain intact');
+ console.log('Knowledge Stone: curated texts, correct actor/range, trusted sources, sharing and reload passed.');
+}

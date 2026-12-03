@@ -2942,26 +2942,57 @@ const ancestralLore=[
  ['winter','Winter','Gather supplies and prepare shelter before the cold.','practice'],
  ['ships','Ships','Wooden vessels carry travellers across water; sound construction matters.','culture']
 ];
-function loreBook(who){const all=state.ancestralKnowledge??={haigen:{},inca:{}};return all[who]??={};}
-function learnLore(who,entry,source){
- const book=loreBook(who);if(book[entry[0]])return false;
- book[entry[0]]={topic:entry[1],text:entry[2],kind:entry[3],source,at:Date.now()};
+// Only this authored catalogue can supply teachings; saved prose is never a lesson source.
+const loreSources={'stone':'Knowledge Stone',haigen:'Taught by Haigen',inca:'Taught by Inca'};
+function loreBook(who){
+ const record=v=>v&&typeof v==='object'&&!Array.isArray(v);
+ if(!record(state.ancestralKnowledge))state.ancestralKnowledge={};
+ if(!record(state.ancestralKnowledge[who]))state.ancestralKnowledge[who]={};
+ return state.ancestralKnowledge[who];
+}
+function loreKnown(book,id){return Object.prototype.hasOwnProperty.call(book,id)&&!!book[id];}
+function learnLore(who,id,source){
+ if(who!=='haigen'&&who!=='inca')return false;
+ const entry=ancestralLore.find(e=>e[0]===id);
+ if(!entry||(source!=='stone'&&source!==(who==='haigen'?'inca':'haigen')))return false;
+ const book=loreBook(who);
+ if(loreKnown(book,id)||(source!=='stone'&&!loreKnown(loreBook(source),id)))return false;
+ book[id]={topic:entry[1],text:entry[2],kind:entry[3],source:loreSources[source],at:Date.now()};
  const line='I learned about '+entry[1]+': '+entry[2];
  if(who==='inca')incaRemember(incaMind(),line,'knowledge');else mindWrite(line,'discovery');
  save();return true;
 }
-function nextLore(who){const book=loreBook(who);const choices=ancestralLore.filter(e=>!book[e[0]]);return choices[Math.floor(Math.random()*choices.length)];}
+function nextLore(who){const book=loreBook(who);const choices=ancestralLore.filter(e=>!loreKnown(book,e[0]));return choices[Math.floor(Math.random()*choices.length)];}
+function stoneWithinReach(who){
+ if(who==='inca')return incaActor.ready&&!incaActor.room&&!incaVisit&&dist(incaActor,ruins)<=210;
+ return who==='haigen'&&!homeInside&&!visitorRoom&&!trollStumpInside&&!mountainInside&&!frostholdRoom&&dist(state,ruins)<=210;
+}
+function studyStone(who){
+ if(!stoneWithinReach(who))return false;
+ const entry=nextLore(who);if(!entry||!learnLore(who,entry[0],'stone'))return false;
+ if(who==='haigen'){
+  state.runeCuriosity=Math.max(12,state.runeCuriosity-42);state.runeQuestions=[];save();
+ }
+ return true;
+}
+function stoneTeachings(who){
+ const book=loreBook(who);
+ return ancestralLore.filter(([id])=>loreKnown(book,id)).map(([id,topic,text,kind])=>{
+  const oldSource=book[id]?.source;
+  const source=who==='haigen'&&(oldSource===loreSources.inca||oldSource==='Taught by inca')?loreSources.inca:
+   who==='inca'&&(oldSource===loreSources.haigen||oldSource==='Taught by haigen')?loreSources.haigen:
+   oldSource===loreSources.stone?loreSources.stone:'Ancestral teaching';
+  return {topic,text,kind,source,at:Number(book[id]?.at)||0};
+ }).sort((a,b)=>b.at-a.at);
+}
 function runeResearchPanel(){
  const who=controlledSibling==='inca'?'inca':'haigen';
- const book=loreBook(who);
- open('<h2>ᚲ Knowledge Stone</h2><p>Wisdom of our ancestors · '+who+'</p><button class="btn" id="runeCurious">Study the old wisdom</button><h3>Remembered teachings</h3>'+Object.values(book).reverse().map(e=>'<p><b>'+safeText(e.topic)+'</b> · '+safeText(e.kind)+'<br>'+safeText(e.text)+'<br><small>'+safeText(e.source)+'</small></p>').join(''));
- $('runeCurious').onclick=()=>runeLookup('').then(()=>runeResearchPanel());
-}
-async function runeLookup(input){
- const who=controlledSibling==='inca'?'inca':'haigen',actor=who==='inca'?incaActor:state;
- if(dist(actor,ruins)>210)return;
- const e=nextLore(who);if(e)learnLore(who,e,'Knowledge Stone');
- state.runeCuriosity=Math.max(12,state.runeCuriosity-42);state.runeQuestions=[];save();
+ if(!stoneWithinReach(who))return;
+ const teachings=stoneTeachings(who),hasMore=teachings.length<ancestralLore.length;
+ open('<h2>ᚲ Knowledge Stone</h2><p>Wisdom of our ancestors · '+(who==='inca'?'Inca':'Haigen')+'</p>'+
+  (hasMore?'<button class="btn" id="runeCurious">Study the old wisdom</button>':'<p>You know every teaching carved here.</p>')+
+  '<h3>Remembered teachings</h3>'+teachings.map(e=>'<p><b>'+safeText(e.topic)+'</b> · '+safeText(e.kind)+'<br>'+safeText(e.text)+'<br><small>'+safeText(e.source)+'</small></p>').join(''));
+ if(hasMore)$('runeCurious').onclick=()=>{if((controlledSibling==='inca'?'inca':'haigen')!==who)return;if(studyStone(who))runeResearchPanel();};
 }
 let incaStudy=null,incaStudyNext=0,knowledgeTalkNext=0;
 function incaStudyTick(dt,a,m,n){
@@ -2970,7 +3001,7 @@ function incaStudyTick(dt,a,m,n){
  if(!incaStudy){if(time<incaStudyNext||!nextLore('inca'))return false;incaStudyNext=time+180000;incaStudy={until:time+90000,goal:{x:ruins.x,y:ruins.y+113}};m.thought='I wonder what the ancestors can teach me.';}
  if(time>incaStudy.until){incaStudy=null;return false;}
  if(!incaWalkTo(incaStudy.goal,dt,50))return true;
- const e=nextLore('inca');if(e)learnLore('inca',e,'Knowledge Stone');incaStudy=null;return true;
+ studyStone('inca');incaStudy=null;return true;
 }
 function fieldBook(who){const b=state.fieldKnowledge??={haigen:[],inca:[]};return b[who]??=[];}
 function recordFieldLesson(who,kind,p,detail){
@@ -3000,8 +3031,8 @@ function shareAncestralKnowledge(){
  if(time<knowledgeTalkNext||!haigenLeisure?.seated||!incaLeisure?.seated||dist(state,incaActor)>160)return;
  knowledgeTalkNext=time+45000;shareFieldLessons();
  for(const [from,to] of [['haigen','inca'],['inca','haigen']]){
-  const e=ancestralLore.find(e=>loreBook(from)[e[0]]&&!loreBook(to)[e[0]]);
-  if(e&&learnLore(to,e,'Taught by '+from)){const line='I learned about '+e[1]+' from '+from+'.';if(to==='inca')incaMind().thought=line;else think(line,4000,true);}
+  const e=ancestralLore.find(e=>loreKnown(loreBook(from),e[0])&&!loreKnown(loreBook(to),e[0]));
+  if(e&&learnLore(to,e[0],from)){const line='I learned about '+e[1]+' from '+from+'.';if(to==='inca')incaMind().thought=line;else think(line,4000,true);}
  }
 }
 const runeKnowledgeBtn=document.createElement('button');
@@ -3009,7 +3040,7 @@ runeKnowledgeBtn.className='btn';runeKnowledgeBtn.id='runeKnowledgeBtn';
 runeKnowledgeBtn.textContent='🪨 Study runestone';
 runeKnowledgeBtn.style.cssText='position:fixed;left:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 67px);z-index:9;font-size:12px;padding:7px;display:none';
 runeKnowledgeBtn.onclick=runeResearchPanel;document.body.appendChild(runeKnowledgeBtn);
-setInterval(()=>{runeKnowledgeBtn.style.display=Math.hypot(state.x-ruins.x,state.y-ruins.y)<210?'block':'none'},600);
+setInterval(()=>{runeKnowledgeBtn.style.display=stoneWithinReach(controlledSibling==='inca'?'inca':'haigen')?'block':'none'},600);
 
 // V310: direct, persistent two-way conversations with Haigen (local rule-based dialogue).
 state.haigenConversations=Array.isArray(state.haigenConversations)?state.haigenConversations:[];
@@ -4667,7 +4698,7 @@ function runeCuriosityTick(dt){
   mindWrite('A question is growing in my mind: what can I learn about '+candidate+'?','idea');
  }
 }
-let runeJourneyActive=false,runeJourneyStartedAt=0,runeJourneyPending=false;
+let runeJourneyActive=false,runeJourneyStartedAt=0;
 // V309: he earns study time by finishing nearby household responsibilities.
 let runeChoreThoughtAt=0;
 function runeOutstandingChores(){
@@ -4687,7 +4718,7 @@ function autonomousRuneTick(dt){
  const now=Date.now();
  if(!runeJourneyActive){
   // Occasional curiosity-driven visits, never every frame and never immediately on load.
-  if(now<state.runeNextAttemptAt||state.runeCuriosity<60)return false;
+  if(now<state.runeNextAttemptAt||state.runeCuriosity<60||!nextLore('haigen'))return false;
   const chores=runeOutstandingChores();
   if(chores.length){
    // Let the existing chore planner perform the actual work instead of teleporting rewards.
@@ -4699,9 +4730,8 @@ function autonomousRuneTick(dt){
   runeJourneyActive=true;runeJourneyStartedAt=now;
   if(time>runeChoreThoughtAt+12000){runeChoreThoughtAt=time;think('Jobs done! Time for the runestone. I have questions!',4600,true)}
   autoDestination=null;autoWaypoint=null;autoResetNav();
-  const topic=runeChosenTopic();
-  mindWrite('I want to visit the runestone and find out more about '+topic+'.','plan');
-  think('I wonder what the runestone knows about '+topic+'?',4700,true);
+  mindWrite('I want to visit the runestone and study the old teachings.','plan');
+  think('I wonder what the ancestors will teach me?',4700,true);
  }
  if(now-runeJourneyStartedAt>100000){
   runeJourneyActive=false;autoResetNav();
@@ -4714,12 +4744,7 @@ function autonomousRuneTick(dt){
   autoTravel(approach,dt,50,.13);return true;
  }
  runeJourneyActive=false;autoResetNav();
- if(!runeJourneyPending){
-  runeJourneyPending=true;
-  const topic=runeChosenTopic();
-  think('Runestone, teach me about '+topic+'.',4800,true);
-  runeLookup(topic).finally(()=>{runeJourneyPending=false});
- }
+ if(studyStone('haigen'))think('I will remember what the ancestors taught me.',4800,true);
  state.runeNextAttemptAt=Date.now()+4*60000;
  return true;
 }
