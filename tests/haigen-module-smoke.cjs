@@ -624,3 +624,23 @@ console.log('Pose anchor checks passed: boots and breathing stay fixed through p
  assert.match(source,/w=amyFrameWidth\(f,frames,h\),feet=siblingFrameFeet/);
 }
 console.log('Amy scale checks passed: consistent adult height and torso width, boots stay on the ground.');
+
+{
+ const raw=fs.readFileSync('ironside-animation.js','utf8'),gaps=[],draws=[];
+ const canvas={getContext:()=>({drawImage:(...a)=>gaps.push(a)})};
+ const io=vm.createContext({document:{createElement:()=>canvas},ctx:{save:noop,restore:noop,translate:noop,drawImage:(...a)=>draws.push(a)}});
+ vm.runInContext(raw.slice(raw.indexOf('function ironsideSolePivot'),raw.indexOf('function loadIronside')),io);
+ const w=90,h=110,d=new Uint8ClampedArray(w*h*4);
+ for(let y=105;y<h;y++)for(let x=0;x<w;x++)if(x>=15&&x<29||x>=55&&x<70)d[(y*w+x)*4+3]=255;
+ const sole=io.ironsideSolePivot(d,w,{x:0,y:0,w,h});
+ assert.equal(sole,42.25);
+ const frame=io.widenIronsideIdle({c:{},x:0,y:0,w,h,sole});
+ assert.equal(frame.h,h);assert.equal(frame.sole,54.25);
+ assert.equal(io.ironsideIdleSpan(70,h),1,'cape above the hem is unchanged');
+ assert.equal(io.ironsideIdleSpan(h-1,h),1.12);
+ assert.equal(gaps.at(-1)[6],109,'sole stays on the same floor row');
+ assert.ok(gaps.at(-1)[7]>w,'only bottom stance gets wider');
+ assert.match(raw,/i===0\|\|i===3\?widenIronsideIdle\(f\):f/);
+ assert.match(raw,/-\(f\.sole\?\?f\.w\/2\)\*h\/f\.h,-h,w,h/);
+}
+console.log('Ironside stance checks passed: front/back boots set wider around unchanged foot anchor.');
