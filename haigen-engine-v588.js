@@ -845,7 +845,7 @@ function habitatClearance(o){return [[2500,2200,450,550],[3712,493,365,430]].som
 function workshopClearing(o){const dx=o.x-864,dy=o.y-2183;return (Math.abs(dx)<260&&dy>-235&&dy<165)||(Math.abs(dx)<85&&dy>=165&&dy<235);}
 const abandonedTrollStump={x:3967,y:1887,width:700,height:476};
 function stumpEntranceClear(o){const a=abandonedTrollStump;return ['tree','fir','bareTree','rock'].includes(o.type)&&Math.abs(o.x-a.x)<115&&o.y>a.y-65&&o.y<a.y+250;}
-const sceneryWaterCache=new WeakMap();
+const sceneryWaterCache=new WeakMap(),saltwickVergeHidden=new Set();
 function drySceneryGround(x,y,margin=0){
  if(islandDepth(x,y)<=margin||easternRiverDepth(x,y)<=margin||emberLavaAt(x,y))return false;
  if(!onLakeIsland(x,y)&&lakeSceneryOverlap(x,y,margin))return false;
@@ -863,7 +863,7 @@ function landSceneryFootprint(o){
  const dry=drySceneryGround(o.x,o.y,margin);
  sceneryWaterCache.set(o,{x:o.x,y:o.y,margin,dry});return dry;
 }
-function canPlaceScenery(o){return !stumpEntranceClear(o)&&!farmSceneryClear(o)&&!workshopClearing(o)&&!sacredGroveClear(o)&&!frostholdSceneryClear(o)&&!habitatClearance(o)&&islandDepth(o.x,o.y)>shoreSceneryClearance(o)&&landSceneryFootprint(o)}
+function canPlaceScenery(o){return !stumpEntranceClear(o)&&!farmSceneryClear(o)&&!workshopClearing(o)&&!sacredGroveClear(o)&&!frostholdSceneryClear(o)&&!habitatClearance(o)&&islandDepth(o.x,o.y)>shoreSceneryClearance(o)&&landSceneryFootprint(o)&&!saltwickVergeHidden.has(o.id)}
 const objects=[];for(let i=0;i<1050;i++){let x=80+seeded(i*3)*2840,y=80+seeded(i*3+1)*2840;if(Math.hypot(x-1500,y-1500)<235)continue;const r=seeded(i*3+2);objects.push({id:i,x,y,type:r<.48?'tree':r<.69?'rock':r<.88?'bush':'flower',size:rand(0.85,1.25)})}for(let i=1050;i<1230;i++){let x=80+seeded(i*3)*2840,y=80+seeded(i*3+1)*2840;objects.push({id:i,x,y,type:'mushroom',size:.65+seeded(i*3+2)*.5})}for(let i=1230;i<2030;i++){const x=80+seeded(i*3)*2840,y=80+seeded(i*3+1)*2840;const v=seeded(i*3+2);objects.push({id:i,x,y,type:v<.42?'flower':v<.73?'bush':v<.92?'mushroom':'tree',size:.7+v*.5})}// New outer woodland ring preserves every original object and existing save coordinate.
 for(let i=2030;i<4400;i++){const x=100+seeded(i*3)*4000,y=100+seeded(i*3+1)*4000;if(x<2990&&y<2990)continue;const v=seeded(i*3+2);objects.push({id:i,x,y,type:v<.44?'tree':v<.62?'rock':v<.8?'bush':v<.93?'flower':'mushroom',size:.75+v*.55})}
 // Extra scenery uses fresh IDs; existing 0-4399 object IDs remain stable.
@@ -5181,6 +5181,96 @@ function setAutonomy(enabled,keepInstruction=false){
 // Roads connect the camp to actual destinations, rather than ending in the woods.
 // One continuous woodland trail with smaller branches. Junctions share exact endpoints.
 const roadRoutes=[[{"x":70,"y":980},{"x":440,"y":1040},{"x":760,"y":1140},{"x":1050,"y":1100},{"x":1350,"y":1080},{"x":1600,"y":1110},{"x":1900,"y":1120},{"x":2160,"y":1150},{"x":2450,"y":1150},{"x":2650,"y":1060},{"x":2750,"y":900},{"x":2910,"y":650},{"x":3230,"y":730},{"x":3510,"y":970},{"x":3810,"y":1160},{"x":4130,"y":1300}],[{"x":2160,"y":1150},{"x":2168,"y":1080}],[{"x":1900,"y":1120},{"x":1930,"y":1200},{"x":2200,"y":1300},{"x":2470,"y":1280},{"x":2730,"y":1490},{"x":2890,"y":1780},{"x":3200,"y":2020},{"x":3500,"y":2220},{"x":3780,"y":2510},{"x":4130,"y":2740}],[{"x":1600,"y":1110},{"x":1570,"y":1330},{"x":1500,"y":1500},{"x":1500,"y":1600},{"x":1660,"y":1740}],[{"x":2200,"y":1300},{"x":2140,"y":1630},{"x":2030,"y":1950},{"x":2100,"y":2420},{"x":2320,"y":2760},{"x":2560,"y":3060},{"x":2930,"y":3280},{"x":3300,"y":3500},{"x":3670,"y":3790},{"x":4130,"y":4030}],[{"x":1050,"y":1100},{"x":750,"y":820},{"x":450,"y":500},{"x":160,"y":180}],[{"x":1350,"y":1080},{"x":1190,"y":1220},{"x":1080,"y":1400},{"x":1050,"y":1450}],[{"x":1500,"y":1600},{"x":1390,"y":1680},{"x":1280,"y":1840}],[{"x":1390,"y":1680},{"x":1250,"y":1580},{"x":1130,"y":1510},{"x":1050,"y":1450}],[{"x":2100,"y":2420},{"x":1760,"y":2860},{"x":1420,"y":3270},{"x":1050,"y":3630},{"x":680,"y":4130}],[{"x":3500,"y":2220},{"x":3520,"y":2710},{"x":3300,"y":3500}]];
+// The existing painted trail joins the inland green lane at (680,4130).
+// Only generated clutter yields to this route; authored buildings and saves do not move.
+const saltwickTrail=Object.freeze([[680,4130],[646,4360],[718,4630],[850,4900],[1020,5180],[1140,5450],[1390,5670],[1440,5940],[1390,6200],[1480,6440],[1640,6670],[1785,6900],[1840,7160],[1897,7365],[1912,7480],[1904,7524],[2090,7533],[2320,7504],[2510,7540],[2609,7688],[2626,7832],[2770,7884],[2880,7930],[3060,8085],[3215,8240],[3340,8305],[3430,8390]].map(([x,y])=>Object.freeze({x,y})));
+const saltwickTileSize=256,saltwickTilePixels=96;
+const saltwickSegments=new Map(),saltwickSurfaces=new Map();
+const saltwickYard={x:1925,y:7513,rx:96,ry:54};
+function saltwickBuckets(bounds,fn){
+ const k=saltwickTileSize;
+ for(let ix=Math.floor(bounds[0]/k);ix<=Math.floor(bounds[2]/k);ix++)
+ for(let iy=Math.floor(bounds[1]/k);iy<=Math.floor(bounds[3]/k);iy++)fn(ix+','+iy);
+}
+for(let i=1;i<saltwickTrail.length;i++){
+ const a=saltwickTrail[i-1],b=saltwickTrail[i],dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
+ const seg={a,b,dx,dy,len,i};
+ saltwickBuckets([Math.min(a.x,b.x)-78,Math.min(a.y,b.y)-78,Math.max(a.x,b.x)+78,Math.max(a.y,b.y)+78],key=>{
+  if(!saltwickSegments.has(key))saltwickSegments.set(key,[]);
+  saltwickSegments.get(key).push(seg);
+ });
+}
+saltwickBuckets([saltwickYard.x-105,saltwickYard.y-65,saltwickYard.x+105,saltwickYard.y+65],key=>{
+ if(!saltwickSegments.has(key))saltwickSegments.set(key,[]);
+});
+function saltwickDistance(x,y,segments){
+ let closest=Infinity,segment=null;
+ for(const s of segments){
+  const dx=x-s.a.x,dy=y-s.a.y,len2=s.len*s.len,t=Math.max(0,Math.min(1,(dx*s.dx+dy*s.dy)/len2));
+  const d=(dx-t*s.dx)**2+(dy-t*s.dy)**2;
+  if(d<closest){closest=d;segment=s;}
+ }
+ return {distance:Math.sqrt(closest),segment};
+}
+function saltwickGeneratedVerge(o){
+ if(!(o.id>=0&&o.id<23900||o.id>=710000&&o.id<711400||o.type==='mushroom'&&o.id>=2000000)||!['tree','fir','rock','palm','bareTree','bush','cactus','mushroom'].includes(o.type))return false;
+ const segments=saltwickSegments.get(Math.floor(o.x/saltwickTileSize)+','+Math.floor(o.y/saltwickTileSize));
+ if(!segments)return false;
+ const d=saltwickDistance(o.x,o.y,segments).distance;
+ const yard=Math.hypot((o.x-saltwickYard.x)/saltwickYard.rx,(o.y-saltwickYard.y)/saltwickYard.ry);
+ const clearance=solidRadius(o)+22;
+ return o.y>=saltwickTrail[0].y+25&&(d<Math.max(38,clearance)||yard<.9);
+}
+function saltwickSurfacePixel(x,y,segments){
+ const {distance:d}=saltwickDistance(x,y,segments);
+ const down=coastSmooth(4250,4800,y),sand=coastSmooth(6650,7430,y);
+ const noise=Math.sin(x*.09+y*.063)*Math.cos(y*.067-x*.02);
+ const border=21+down*9+sand*6+4*Math.sin(y*.081+x*.032)+3*Math.cos(x*.12-y*.048);
+ const track=(1-coastSmooth(border-7,border+8,d));
+ const yard=(1-coastSmooth(.81,1.04,Math.hypot((x-saltwickYard.x)/saltwickYard.rx,(y-saltwickYard.y)/saltwickYard.ry)));
+ let alpha=Math.max(track*.82,yard*.83);
+ alpha*=coastSmooth(4090,4220,y)*(1-coastSmooth(8385,8435,y));
+ if(alpha<.018)return null;
+ // Two muted cart ruts, grass on the running verge, and more grit in the harbour yard.
+ const ruts=1-coastSmooth(1,5,Math.abs(d-(10+down*3)));
+ const n=seeded(x*.73+y*1.31),grit=(n-.5)*19+noise*9+((yard>.4&&n>.89)?21:0);
+ const worn=(ruts*8*(1-yard)),green=(1-coastSmooth(1,7,d))*down*(1-sand);
+ return [133+26*sand+grit-worn-9*green,110+25*sand+grit-worn+5*green,72+31*sand+grit-worn-9*green,Math.round(alpha*255)];
+}
+function saltwickSurfaceTile(ix,iy,segments){
+ const key=ix+','+iy;
+ if(saltwickSurfaces.has(key)){
+  const tile=saltwickSurfaces.get(key);saltwickSurfaces.delete(key);saltwickSurfaces.set(key,tile);return tile;
+ }
+ const tile=document.createElement('canvas');tile.width=tile.height=saltwickTilePixels;
+ const g=tile.getContext('2d'),p=g.createImageData(tile.width,tile.height);
+ const step=saltwickTileSize/saltwickTilePixels;
+ for(let py=0;py<tile.height;py++)for(let px=0;px<tile.width;px++){
+  const x=ix*saltwickTileSize+(px+.5)*step,y=iy*saltwickTileSize+(py+.5)*step;
+  const rgba=saltwickSurfacePixel(x,y,segments);
+  if(rgba&&islandDepth(x,y)>10)p.data.set(rgba,(py*tile.width+px)*4);
+ }
+ g.putImageData(p,0,0);saltwickSurfaces.set(key,tile);
+ if(saltwickSurfaces.size>28)saltwickSurfaces.delete(saltwickSurfaces.keys().next().value);
+ return tile;
+}
+function drawSaltwickGround(){
+ const z=worldZoom(),k=saltwickTileSize,hw=W/(2*z),hh=H/(2*z);
+ if(cam.y+hh<4060||cam.y-hh>8460||cam.x+hw<520||cam.x-hw>3540)return;
+ ctx.save();ctx.imageSmoothingEnabled=true;
+ for(let iy=Math.floor((cam.y-hh)/k);iy<=Math.floor((cam.y+hh)/k);iy++)
+ for(let ix=Math.floor((cam.x-hw)/k);ix<=Math.floor((cam.x+hw)/k);ix++){
+  const segments=saltwickSegments.get(ix+','+iy);
+  if(segments)ctx.drawImage(saltwickSurfaceTile(ix,iy,segments),ix*k,iy*k,k,k);
+ }
+ ctx.restore();
+}
+function drawSaltwickRouteOnChart(g,scale=1){
+ g.save();g.lineCap='round';g.lineJoin='round';g.strokeStyle='#8a6446';
+ g.lineWidth=scale===1?25:1.65;g.beginPath();
+ saltwickTrail.forEach((p,i)=>i?g.lineTo(p.x*scale,p.y*scale):g.moveTo(p.x*scale,p.y*scale));
+ g.stroke();g.restore();
+}
 function roadDistance(x,y){let best=Infinity;for(const route of roadRoutes)for(let i=1;i<route.length;i++){const a=route[i-1],b=route[i],dx=b.x-a.x,dy=b.y-a.y,t=Math.max(0,Math.min(1,((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy)));best=Math.min(best,Math.hypot(x-a.x-t*dx,y-a.y-t*dy))}return best}
 // Expand forest margins and scattered inland groves without changing existing object IDs.
 for(let i=0;i<1400;i++){
@@ -10519,7 +10609,7 @@ function draw(){if(frostholdRoom){drawFrostholdRoom();return}ensureWorldLocator(
  const nightMix=0;ctx.fillStyle=mixColour('#7f9f64','#283c65',nightMix);ctx.fillRect(cam.x-W/(2*zoom)-120,cam.y-H/(2*zoom)-120,W/zoom+240,H/zoom+240);drawExpandedTerrain(nightMix);drawFenDetail(nightMix);overhaulBiomeFloor(nightMix);drawEmberGround();ctx.save();/* V154: do not clip actors and shoreline to obsolete original-island outline; expanded coast lies beyond it. *//* Woodland floor now baked into continuous terrain; retire cell overlays. */if(!woodlandFloorTile)drawHomesteadStyleLock(nightMix);if(!draw.groundPatchLayout){draw.groundPatchLayout=Array.from({length:410},(_,i)=>({x:WORLD_MIN+seeded(i+950)*WORLD_SPAN,y:WORLD_MIN+seeded(i+1200)*WORLD_SPAN,rx:30+seeded(i+800)*90,ry:18+seeded(i+700)*65,shade:i%2}))}for(const p of draw.groundPatchLayout){if(Math.abs(p.x-cam.x)>1100||Math.abs(p.y-cam.y)>850||expandedRegion(p.x,p.y)||!expandedRegion(p.x,p.y))continue;ellipse(p.x,p.y,p.rx,p.ry,mixColour(p.shade?'#8bb06c':'#648c58',p.shade?'#2f4658':'#39547c',nightMix)+'66')}for(const l of landmarks){if(Math.abs(l.x-cam.x)>1300||Math.abs(l.y-cam.y)>1000||(woodlandFloorTile&&rbWoodland(l.x,l.y)))continue;ctx.save();ctx.translate(l.x,l.y);ctx.scale(l.kind==='highlands'?620:510,l.kind==='highlands'?400:360);
 const tint=ctx.createRadialGradient(0,0,.04,0,0,1),shade=l.kind==='highlands'?'#829480':l.kind==='marsh'?'#6e9d83':'#5b9564';
 tint.addColorStop(0,shade+'cc');tint.addColorStop(.67,shade+'77');tint.addColorStop(1,shade+'00');
-ctx.fillStyle=tint;ctx.fillRect(-1,-1,2,2);ctx.restore();for(const p of l.detailOffsets){const px=l.x+p.x,py=l.y+p.y;if(!expandedRegion(px,py))continue;if(l.kind==='highlands'){poly([[px-42,py+20],[px,py-62],[px+44,py+20]],p.shape?'#a6aaa0':'#c1bdb0')}else if(l.kind==='marsh'){ellipse(px,py,32,14,p.shade?'#80b9a4':'#507f6b')}else{ellipse(px,py-28,32,42,p.shade?'#477c4e':'#396a49')}}ctx.fillStyle='#f5e5b5';ctx.font='bold 20px system-ui';ctx.textAlign='center';ctx.fillText(l.name,l.x,l.y-285)}sacredGrovePath();path();sacredGroveGround();drawWetGround();drawEasternIslandLandmarks();if(window.__gloamAddon)window.__gloamAddon.drawGround();if(window.__thrummaw)window.__thrummaw.ground();if(window.__krakkle)window.__krakkle.draw();if(window.__swampBosses)window.__swampBosses.draw();drawCampDecor();drawDigPatches();drawMountainRiver(nightMix);lakeShape(1.055);ctx.fillStyle='#d9c89c';ctx.fill();lakeShape();ctx.fillStyle=mixColour('#69b6bd','#446b91',nightMix);ctx.fill();ctx.save();// V266: the cabin's eastern approach is a broad shallow shelf; depths migrate west.
+ctx.fillStyle=tint;ctx.fillRect(-1,-1,2,2);ctx.restore();for(const p of l.detailOffsets){const px=l.x+p.x,py=l.y+p.y;if(!expandedRegion(px,py))continue;if(l.kind==='highlands'){poly([[px-42,py+20],[px,py-62],[px+44,py+20]],p.shape?'#a6aaa0':'#c1bdb0')}else if(l.kind==='marsh'){ellipse(px,py,32,14,p.shade?'#80b9a4':'#507f6b')}else{ellipse(px,py-28,32,42,p.shade?'#477c4e':'#396a49')}}ctx.fillStyle='#f5e5b5';ctx.font='bold 20px system-ui';ctx.textAlign='center';ctx.fillText(l.name,l.x,l.y-285)}sacredGrovePath();path();drawSaltwickGround();sacredGroveGround();drawWetGround();drawEasternIslandLandmarks();if(window.__gloamAddon)window.__gloamAddon.drawGround();if(window.__thrummaw)window.__thrummaw.ground();if(window.__krakkle)window.__krakkle.draw();if(window.__swampBosses)window.__swampBosses.draw();drawCampDecor();drawDigPatches();drawMountainRiver(nightMix);lakeShape(1.055);ctx.fillStyle='#d9c89c';ctx.fill();lakeShape();ctx.fillStyle=mixColour('#69b6bd','#446b91',nightMix);ctx.fill();ctx.save();// V266: the cabin's eastern approach is a broad shallow shelf; depths migrate west.
 lakeShape();ctx.clip();
 ctx.save();ctx.translate(-360,-110);
 lakeShape(.73);ctx.fillStyle=mixColour('#398eaa','#37577c',nightMix);ctx.fill();
@@ -11641,10 +11731,13 @@ function tidySceneryPlacement(){
 }
 let sceneryTidied=false;
 function rebuildWorldEditorSolids(){
+ saltwickVergeHidden.clear();
  if(!sceneryTidied&&window.__haigenTrailsReady){sceneryTidied=true;tidySceneryPlacement();}
+ for(const o of objects)if(o.y>=4150&&o.y<=8490&&o.x>=550&&o.x<=3510&&
+    !worldEditorData.moves[o.id]&&saltwickGeneratedVerge(o))saltwickVergeHidden.add(o.id);
  solidCells.clear();
  for(const o of objects.concat(worldEditorData.placed)){
-  if(sacredGroveClear(o)||habitatClearance(o)||!solidTypes.has(o.type)||worldEditorHidden.has(o.id)||!beachScenerySolid(o)||!landSceneryFootprint(o))continue;
+  if(sacredGroveClear(o)||habitatClearance(o)||!solidTypes.has(o.type)||worldEditorHidden.has(o.id)||!beachScenerySolid(o)||!landSceneryFootprint(o)||saltwickVergeHidden.has(o.id))continue;
   if(expandedRegion(o.x,o.y)?.id==='fen'&&(
     fenTrailDistance(o.x,o.y)<185||fenArenaDistance(o.x,o.y)<370||
     seeded(o.id*37+42024)<.77))continue;
@@ -14207,7 +14300,7 @@ for(const r of expandedRegions){g.fillStyle='#35483f';g.font='bold 9px system-ui
 g.save();g.lineCap='round';g.lineJoin='round';g.beginPath();mountainRiverPoints.forEach((p,i)=>i?g.lineTo(p.x*sc,p.y*sc):g.moveTo(p.x*sc,p.y*sc));g.strokeStyle='#3f9fba';g.lineWidth=Math.max(2,110*sc);g.stroke();g.restore();for(const o of objects){if(o.type!=='tree'||o.x>4200||o.y>4200||islandDepth(o.x,o.y)<25||state.removed.includes(o.id))continue;g.fillStyle='#4d8051';g.fillRect(o.x*sc,o.y*sc,2,2)}for(const [p,label,color] of [[cottage,'CAMP','#f9e6a0'],[ruins,'RUNE','#e5c6f7'],[landmarks[0],'HIGHLANDS','#e7e4d4'],[state.story.oldStreamQuestRetired?null:storyStep().place,'QUEST','#f9bd64']]){if(!p)continue;g.fillStyle=color;g.beginPath();g.arc(p.x*sc,p.y*sc,4,0,Math.PI*2);g.fill();g.font='bold 10px system-ui';g.fillText(label,p.x*sc+7,p.y*sc-6)}for(const l of landmarks.slice(1)){g.fillStyle='#f4eed3';g.font='bold 10px system-ui';g.fillText(l.name,l.x*sc+6,l.y*sc-6)}for(const b of state.structures){g.fillStyle=b.kind==='campfire'?'#efaa5a':'#fff0bc';g.fillRect(b.x*sc-2,b.y*sc-2,4,4)}for(const bridge of easternBridges){const bx=easternRiverX(bridge.y)*sc,by=bridge.y*sc;g.fillStyle='#dfb678';g.fillRect(bx-7,by-2,14,4)}if(state.skiffBerth){
  const dock=skiffLanding(state.skiffBerth);
  if(dock){g.fillStyle='#172e39';g.fillRect(dock.x*sc-3,dock.y*sc-3,6,6);g.font='bold 9px system-ui';g.fillText('SKIFF',dock.x*sc+5,dock.y*sc-2)}
-}g.restore();mapBase=document.createElement('canvas');mapBase.width=560;mapBase.height=560;mapBase.getContext('2d').drawImage(canvas,0,0);canvas.style.touchAction='none';const pointers=new Map();let pinch=0;canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY});});canvas.addEventListener('pointermove',e=>{const p=pointers.get(e.pointerId);if(!p)return;p.x=e.clientX;p.y=e.clientY;if(pointers.size===2){const q=[...pointers.values()],d=Math.hypot(q[0].x-q[1].x,q[0].y-q[1].y);if(pinch)changeMapZoom((d/pinch-1)*mapZoom);pinch=d;}});canvas.addEventListener('pointerup',e=>{const p=pointers.get(e.pointerId),single=pointers.size===1;pointers.delete(e.pointerId);pinch=0;if(!single||!p||Math.hypot(e.clientX-p.sx,e.clientY-p.sy)>12)return;const rect=canvas.getBoundingClientRect(),u=clamp((e.clientX-rect.left)/rect.width,0,1),v=clamp((e.clientY-rect.top)/rect.height,0,1),size=560/mapZoom,sc=560/WORLD_SPAN,cx=clamp((state.x-WORLD_MIN)*sc-size/2,0,560-size),cy=clamp((state.y-WORLD_MIN)*sc-size/2,0,560-size);const hx=((state.x-WORLD_MIN)*sc-cx)*560/size,hy=((state.y-WORLD_MIN)*sc-cy)*560/size;if(Math.hypot(u*560-hx,v*560-hy)<22){cam.x=state.x;cam.y=state.y;cameraDetached=false;close();notify('🧭 Camera following Haigen.');return;}const tx=clamp(WORLD_MIN+(cx+u*size)/sc,WORLD_MIN,WORLD),ty=clamp(WORLD_MIN+(cy+v*size)/sc,WORLD_MIN,WORLD);if($('mapBringHaigen').checked){const spot=worldEditorFindSafeHaigenSpot(tx,ty);if(!spot){notify('⚠️ No safe landing spot here. Choose clearer ground.');return;}leaveSkiffBehind();state.x=spot.x;state.y=spot.y;state.resting=false;autoDestination=null;autoPause=1000;cam.x=spot.x;cam.y=spot.y;cameraDetached=false;save();close();notify('⚔️ Haigen travelled with you to safe ground.');return;}cam.x=tx;cam.y=ty;cameraDetached=true;cameraLastPanAt=performance.now();close();notify('🗺️ Camera moved. Haigen keeps exploring.');});canvas.addEventListener('pointercancel',e=>{pointers.delete(e.pointerId);pinch=0;});$('mapZoomIn').onclick=()=>changeMapZoom(.5);$('mapZoomOut').onclick=()=>changeMapZoom(-.5);drawMapZoom()}$('regionsQuickBtn').onclick=showMap;
+}drawSaltwickRouteOnChart(g,sc);g.restore();mapBase=document.createElement('canvas');mapBase.width=560;mapBase.height=560;mapBase.getContext('2d').drawImage(canvas,0,0);canvas.style.touchAction='none';const pointers=new Map();let pinch=0;canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY});});canvas.addEventListener('pointermove',e=>{const p=pointers.get(e.pointerId);if(!p)return;p.x=e.clientX;p.y=e.clientY;if(pointers.size===2){const q=[...pointers.values()],d=Math.hypot(q[0].x-q[1].x,q[0].y-q[1].y);if(pinch)changeMapZoom((d/pinch-1)*mapZoom);pinch=d;}});canvas.addEventListener('pointerup',e=>{const p=pointers.get(e.pointerId),single=pointers.size===1;pointers.delete(e.pointerId);pinch=0;if(!single||!p||Math.hypot(e.clientX-p.sx,e.clientY-p.sy)>12)return;const rect=canvas.getBoundingClientRect(),u=clamp((e.clientX-rect.left)/rect.width,0,1),v=clamp((e.clientY-rect.top)/rect.height,0,1),size=560/mapZoom,sc=560/WORLD_SPAN,cx=clamp((state.x-WORLD_MIN)*sc-size/2,0,560-size),cy=clamp((state.y-WORLD_MIN)*sc-size/2,0,560-size);const hx=((state.x-WORLD_MIN)*sc-cx)*560/size,hy=((state.y-WORLD_MIN)*sc-cy)*560/size;if(Math.hypot(u*560-hx,v*560-hy)<22){cam.x=state.x;cam.y=state.y;cameraDetached=false;close();notify('🧭 Camera following Haigen.');return;}const tx=clamp(WORLD_MIN+(cx+u*size)/sc,WORLD_MIN,WORLD),ty=clamp(WORLD_MIN+(cy+v*size)/sc,WORLD_MIN,WORLD);if($('mapBringHaigen').checked){const spot=worldEditorFindSafeHaigenSpot(tx,ty);if(!spot){notify('⚠️ No safe landing spot here. Choose clearer ground.');return;}leaveSkiffBehind();state.x=spot.x;state.y=spot.y;state.resting=false;autoDestination=null;autoPause=1000;cam.x=spot.x;cam.y=spot.y;cameraDetached=false;save();close();notify('⚔️ Haigen travelled with you to safe ground.');return;}cam.x=tx;cam.y=ty;cameraDetached=true;cameraLastPanAt=performance.now();close();notify('🗺️ Camera moved. Haigen keeps exploring.');});canvas.addEventListener('pointercancel',e=>{pointers.delete(e.pointerId);pinch=0;});$('mapZoomIn').onclick=()=>changeMapZoom(.5);$('mapZoomOut').onclick=()=>changeMapZoom(-.5);drawMapZoom()}$('regionsQuickBtn').onclick=showMap;
 setInterval(()=>{const map=$('worldMap');if(map&&mapBase&&map.getClientRects().length&&$('overlay')?.classList.contains('open'))drawMapZoom()},220);
 function changeMapZoom(delta){if(!mapBase||!$('worldMap'))return;mapZoom=clamp(mapZoom+delta,1,6);drawMapZoom()}function drawMapZoom(){const c=$('worldMap');if(!c||!mapBase)return;const g=c.getContext('2d'),size=560/mapZoom,sc=560/WORLD_SPAN,cx=clamp((state.x-WORLD_MIN)*sc-size/2,0,560-size),cy=clamp((state.y-WORLD_MIN)*sc-size/2,0,560-size);g.clearRect(0,0,560,560);g.imageSmoothingEnabled=true;g.drawImage(mapBase,cx,cy,size,size,0,0,560,560);const px=((state.x-WORLD_MIN)*sc-cx)*560/size,py=((state.y-WORLD_MIN)*sc-cy)*560/size,pulse=2+Math.sin(Date.now()*.006)*1.5;g.fillStyle='#ffe46e';g.strokeStyle='#1d302b';g.lineWidth=2;g.beginPath();g.arc(px,py,6+pulse,0,Math.PI*2);g.fill();g.stroke();g.fillStyle='#fff5d7';g.font='bold 12px system-ui';g.fillText('HAIGEN',Math.min(490,px+12),Math.max(15,py-9));$('mapZoomLabel').textContent=mapZoom.toFixed(1)+'×'}function safeText(v){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function mood(){if(state.health<35)return 'hurt';if(state.energy<25)return 'sleepy';if(state.hunger<25)return 'hungry';if(state.fun<25)return 'bored';if(state.health>75&&state.energy>55&&state.hunger>45&&state.fun>55)return 'happy';return 'thoughtful'}
@@ -14522,7 +14615,7 @@ function drawWideCamera(zoom){
   if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);
  }
  ctx.closePath();ctx.fillStyle='#448caa';ctx.fill();
- drawMountainRiver(0,true);
+ drawMountainRiver(0,true);drawSaltwickRouteOnChart(ctx);
  ctx.font='bold '+(12/zoom)+'px system-ui';ctx.textAlign='center';ctx.lineWidth=3/zoom;ctx.strokeStyle='#26382c';
  for(const p of regionDestinations()){
   ctx.strokeText(p.name,p.x,p.y-12/zoom);ctx.fillStyle='#fff4dc';ctx.fillText(p.name,p.x,p.y-12/zoom);
