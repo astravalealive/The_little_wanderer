@@ -945,7 +945,7 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
  let saved,blocked=false,boats=0;
  const CT=vm.createContext({state:player,lakeLevel,onLakeIsland,interruptedRaft:null,raft:boat,raftEnds:()=>boat,
   homeInside:false,visitorRoom:false,worldEditorActive:false,blockedBySolid:()=>blocked,notify(){},raftRipple(){boats++;},save(){},
-  normalizeFoodInventory(){},stumpPositionReady:false,skiffDeparture:null,window:{},localStorage:{setItem(k,v){saved=JSON.parse(v);}}});
+  normalizeFoodInventory(){},saveAlfheimVisit(){},stumpPositionReady:false,skiffDeparture:null,window:{},localStorage:{setItem(k,v){saved=JSON.parse(v);}}});
  const boot=source.slice(source.indexOf('function resumeAtRaftShore(){'),source.indexOf('if(!resumeAtSkiffShore()'));
  const controls=source.slice(source.indexOf('function raftMooring('),source.indexOf('function drawRaft(){'));
  const saver=source.slice(source.indexOf('function save(){'),source.indexOf('setInterval(save,5000)')).replace('function save(){','function snapshotSave(){');
@@ -1046,3 +1046,4 @@ require("./landmark-nameplates.cjs");
 require("./ember-crew.cjs");
 require("./ember-commons.cjs");
 require("./ember-trade.cjs");
+require("./alfheim-terrace.cjs");
