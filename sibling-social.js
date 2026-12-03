@@ -14,10 +14,17 @@ window.HaigenSharedEncounter=function(dt,a,m,{state,dist,nightStrength,playerMot
    const line=talk.lines.shift();if(!line){live.siblingTalk=null;return false;}
    (talk.spoken??={})[line[0]]=line;
    if(line[0]==='inca'){m.thought=line[1];live.incaSpeechUntil=performance.now()+4000;}else think(line[1],4000,true);
-   if(line[2]!==undefined||line[3]!==undefined){
+   if(line[2]!==undefined||line[3]!==undefined||line[4]!==undefined){
     const bond=state.sharedSiblingBond;
     if(line[2]!==undefined)bond.choreReports=bond.choreReports.concat(line[2]).slice(-80);
     if(line[3]!==undefined){bond.lastNeedsKey=line[3];bond.lastNeedsAt=state.daytime;}
+    if(line[4]!==undefined){
+     const shown=Array.isArray(bond.berryDiscoveriesSpoken)?bond.berryDiscoveriesSpoken:[];
+     if(!shown.includes(line[4]))bond.berryDiscoveriesSpoken=[...shown,line[4]].slice(-48);
+     incaRemember(m,'We talked about the berry patch we found together.','knowledge');
+     mindWrite('We talked about the berry patch we found together.','knowledge');
+     if(line[0]==='inca')m.thought=line[1]; // keep the spoken line visible while recording the memory
+    }
     save();
    }
    talk.left=4200;
@@ -29,7 +36,7 @@ window.HaigenSharedEncounter=function(dt,a,m,{state,dist,nightStrength,playerMot
  if(!state.autonomy||state.resting||blocked||urgent||nightStrength()>.60||dist(a,state)>115||unsafe())return false;
  const bond=state.sharedSiblingBond??={trust:50,encounters:0,lastAt:-1,memories:[]};
  if(bond.lastAt>=0&&state.daytime-bond.lastAt<12)return false;
- let hers,his,kind,report,lines;
+ let hers,his,kind,report,lines,discovery;
  const recentReports=bond.choreReports=Array.isArray(bond.choreReports)?bond.choreReports.filter(Number.isSafeInteger).slice(-80):[];
  const seen=new Set();
  const journal=(Array.isArray(state.campChoreJournal)?state.campChoreJournal:[]).filter(v=>{
@@ -41,6 +48,10 @@ window.HaigenSharedEncounter=function(dt,a,m,{state,dist,nightStrength,playerMot
  const describe=v=>v.job==='eggs'?'I collected '+v.detail+(v.detail===1?' egg for camp.':' eggs for camp.'):v.job==='store'?'I put '+v.detail+(v.detail===1?' piece of timber in the store.':' pieces of timber in the store.'):v.detail==='lit'?'I lit the campfire.':'I loaded the campfire with timber.';
  const needs=sharedCampNeeds?.()||[];
  const ready=m.needs.hunger>=55&&state.hunger>=55;
+ const shown=Array.isArray(bond.berryDiscoveriesSpoken)?bond.berryDiscoveriesSpoken:[];
+ if(ready&&Array.isArray(state.sharedBerryDiscoveries))discovery=state.sharedBerryDiscoveries.slice(-24).reverse().find(v=>
+  typeof v?.key==='string'&&/^berries:-?\d+:-?\d+$/.test(v.key)&&
+  Number.isFinite(v.x)&&Number.isFinite(v.y)&&Number.isFinite(v.day)&&v.day<=state.daytime&&!shown.includes(v.key));
  const needKey=needs.map(v=>[v.job,v.line,v.owner||null].join(':')).join('|');
  const discussNeeds=needs.length&&(bond.lastNeedsKey!==needKey||state.daytime-(bond.lastNeedsAt??-100)>=36);
  if(m.needs.hunger<55&&state.berries>1){state.berries--;m.inventory.berries++;kind='sharing';hers='Haigen gave me some berries. I needed those.';his='I shared some berries with Inca.';}
@@ -60,10 +71,19 @@ window.HaigenSharedEncounter=function(dt,a,m,{state,dist,nightStrength,playerMot
   lines[lines.length-1][3]=needKey;
   hers='We discussed camp needs: '+needs.map(v=>v.line).join(' ');his=hers;
  }
+ else if(discovery){
+  kind='shared-discovery';
+  lines=[['haigen','Do you remember the berry patch we picked together?'],
+   ['inca','I marked it in my notes. We can check it once it grows back.',undefined,undefined,discovery.key]];
+ }
  else if(m.needs.hunger>=55&&state.hunger>=55&&(report=(m.memories||[]).slice().reverse().find(v=>['food','camp','gathering','foraging','farming'].includes(v.kind)&&typeof v.thought==='string'&&v.thought.length>0&&state.daytime>=v.day&&state.daytime-v.day<120&&!(bond.reported||[]).includes(v.day+':'+v.thought)))){kind='report';hers='I told Haigen: '+report.thought;his='Inca told me: '+report.thought;bond.reported=(bond.reported||[]).concat(report.day+':'+report.thought).slice(-40);}
  else if(state.gardenTier>0&&state.vegetables<30&&m.needs.hunger>=65&&state.hunger>=55&&m.needs.energy>40&&state.energy>40&&(!state.farmAgreement||state.daytime-state.farmAgreement.at>=24)){kind='work';const first=(m.needs.energy>state.energy||m.needs.hunger>state.hunger+10)?'inca':'haigen';state.farmAgreement={at:state.daytime,first,stock:state.vegetables};state.farmDutyTurn=first;hers=first==='inca'?'I agreed to take the next garden duty, then Haigen will take a turn.':'Haigen agreed to take the next garden duty, then I will take a turn.';his=first==='haigen'?'I agreed to take the next garden duty, then Inca will take a turn.':'Inca agreed to take the next garden duty, then I will take a turn.';}
  else if(m.needs.hunger>=55&&state.hunger>=55){kind='conversation';hers='It was nice to catch up with Haigen.';his='I enjoyed catching up with Inca.';}
  else return false;
+ if(kind==='shared-discovery'){
+  // The interrupted opener is not evidence of a discovery being discussed.
+  bond.lastAt=state.daytime;live.siblingTalk={left:0,lines};a.moving=false;save();return true;
+ }
  bond.lastAt=state.daytime;bond.encounters++;bond.trust=Math.min(100,bond.trust+(kind==='sharing'?2:1));
  bond.memories.push({day:state.daytime,kind,x:a.x,y:a.y,haigen:his,inca:hers});if(bond.memories.length>80)bond.memories.shift();
  incaRemember(m,hers,kind);mindWrite(his,'social');if(lines){live.siblingTalk={left:0,lines};}else if(kind==='report'){live.siblingTalk={left:0,lines:[['haigen','What have you been doing?'],['inca',report.thought],['haigen','Thanks for keeping me informed.']]};}else if(kind==='work'){const first=state.farmAgreement.first;const other=first==='inca'?'haigen':'inca';live.siblingTalk={left:0,lines:[['inca','We have '+state.vegetables+' vegetables in our supplies. Shall we share the garden work?'],[first,'I can take the next garden duty.'],[other,'Agreed. I will take the following turn.'],['inca','We can take turns until the work is finished.']]};}else if(kind==='conversation'){const pairs=[[['inca','Have you found anything interesting today?'],['haigen','There is always something new in these woods.'],['inca','We should explore together sometime.'],['haigen','I would like that.']],[['haigen','How is your artwork coming along?'],['inca','I have been looking for new things to sketch.'],['haigen','Show me when it is finished!'],['inca','Of course!']]];live.siblingTalk={left:0,lines:pairs[bond.encounters%pairs.length].slice()};}else think(his,3400,true);

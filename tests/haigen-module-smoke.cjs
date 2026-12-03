@@ -778,3 +778,35 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
  assert.match(source,/actor\.residentRouteKey\?null:actor===incaActor\?incaMind\(\)\.routeMemory/);
  console.log('Companion checks passed: eligibility, no overlap, return without a teleport, blocked trail, danger and immediate manual control.');
 }
+
+{
+ const state={autonomy:true,daytime:14,x:20,y:20,health:100,energy:100,hunger:100,berries:0};
+ const a={x:40,y:20,ready:true},m={needs:{energy:100,hunger:100,health:100},memories:[],inventory:{}};
+ const notes=[],effects=[],live={sharedEncounterCheck:0,autoPause:0};
+ const lessons=vm.createContext({state,Date});
+ vm.runInContext(sourceRange('function fieldBook(', 'function shareFieldLessons('),lessons);
+ let unsafe=false;
+ const props={state,dist:(u,v)=>Math.hypot(u.x-v.x,u.y-v.y),nightStrength:()=>0,playerMotion:{},
+  think:line=>notes.push(line),incaRemember:(mind,line)=>{mind.thought=line;effects.push(line);},mindWrite:line=>effects.push(line),
+  save(){},campDanger:()=>unsafe,sharedCampNeeds:()=>[]};
+ const tick=(ms=1000)=>ctx.HaigenSharedEncounter(ms,a,m,props,live);
+ assert.equal(lessons.recordSharedBerryDiscovery({x:NaN,y:0}),false);
+ assert.equal(state.sharedBerryDiscoveries,undefined);
+ assert.equal(lessons.recordSharedBerryDiscovery({x:310,y:132}),true);
+ assert.equal(lessons.recordSharedBerryDiscovery({x:311,y:133}),false);
+ assert.equal(state.sharedBerryDiscoveries.length,1);
+ assert.equal(state.fieldKnowledge.inca[0].source,'experience');
+ assert.equal(state.fieldKnowledge.haigen[0].source,'experience');
+ assert(tick());assert(tick());assert.match(notes.at(-1),/berry patch/);
+ assert.equal(effects.length,0);assert.equal(state.sharedSiblingBond.berryDiscoveriesSpoken,undefined);
+ unsafe=true;assert.equal(tick(),false);assert.equal(effects.length,0);
+ unsafe=false;state.daytime+=13;assert(tick());assert(tick());assert(tick(4200));
+ assert.match(m.thought,/marked it in my notes/);
+ assert.equal(state.sharedSiblingBond.berryDiscoveriesSpoken.length,1);
+ assert.equal(state.sharedSiblingBond.berryDiscoveriesSpoken[0],state.sharedBerryDiscoveries[0].key);
+ assert.equal(effects.length,2);
+ for(let i=0;i<4&&live.siblingTalk;i++)tick(4200);
+ state.daytime+=13;assert(tick());
+ assert.doesNotMatch(Array.from(live.siblingTalk.lines,line=>line[1]).join(' '),/berry patch/);
+ console.log('Shared expedition discovery checks passed: a real new patch, no duplicate note, interrupted dialogue is retried and only counted when spoken.');
+}

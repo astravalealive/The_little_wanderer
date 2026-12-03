@@ -2974,10 +2974,21 @@ function incaStudyTick(dt,a,m,n){
 }
 function fieldBook(who){const b=state.fieldKnowledge??={haigen:[],inca:[]};return b[who]??=[];}
 function recordFieldLesson(who,kind,p,detail){
- if(!Number.isFinite(p.x)||!Number.isFinite(p.y))return;
+ if(!Number.isFinite(p.x)||!Number.isFinite(p.y))return null;
  const book=fieldBook(who),key=kind+':'+Math.round(p.x/120)+':'+Math.round(p.y/120);
- if(book.some(e=>e.key===key))return;
- book.push({key,kind,x:p.x,y:p.y,detail,source:'experience',at:Date.now()});if(book.length>100)book.shift();
+ if(book.some(e=>e.key===key))return null;
+ const entry={key,kind,x:p.x,y:p.y,detail,source:'experience',at:Date.now()};
+ book.push(entry);if(book.length>100)book.shift();return entry;
+}
+function recordSharedBerryDiscovery(resource){
+ const h=recordFieldLesson('haigen','berries',resource,'Shared harvest');
+ const i=recordFieldLesson('inca','berries',resource,'Shared harvest');
+ const found=h||i;if(!found)return false;
+ const notes=Array.isArray(state.sharedBerryDiscoveries)?state.sharedBerryDiscoveries:[];
+ if(!notes.some(v=>v?.key===found.key)){
+  state.sharedBerryDiscoveries=[...notes,{key:found.key,day:state.daytime,x:found.x,y:found.y}].slice(-24);
+ }
+ return true;
 }
 function shareFieldLessons(){
  for(const [from,to] of [['haigen','inca'],['inca','haigen']]){
@@ -14962,7 +14973,7 @@ function siblingExpeditionTick(dt,a,m,n){
   if(campDanger(p.goal.x,p.goal.y)||campDanger(p.incaGoal.x,p.incaGoal.y)){endSiblingParty(m,false);return false;}
   if(dist(a,state)>170&&dist(a,p.incaGoal)<dist(state,p.goal)){a.moving=false;}else if(dist(a,p.incaGoal)>32)incaWalkTo(p.incaGoal,dt,30);else a.moving=false;
   if(dist(a,p.incaGoal)<48&&dist(state,p.goal)<48){
-   if(!p.arrived){p.arrived=time;if(p.resource&&berryReady(p.resource)&&!state.removed.includes(p.resource.id)){state.harvestedAt[p.resource.id]=Date.now();state.berries+=2;m.inventory.berries+=2;recordFieldLesson('haigen','berries',p.resource,'Shared harvest');recordFieldLesson('inca','berries',p.resource,'Shared harvest');m.thought='We gathered berries together.';think('Some berries for each of us!',4000,true);save();}else{m.thought='This would make a lovely sketch.';think('Look what we found together!',4000,true);}}
+   if(!p.arrived){p.arrived=time;if(p.resource&&berryReady(p.resource)&&!state.removed.includes(p.resource.id)){state.harvestedAt[p.resource.id]=Date.now();state.berries+=2;m.inventory.berries+=2;recordSharedBerryDiscovery(p.resource);m.thought='We gathered berries together.';think('Some berries for each of us!',4000,true);save();}else{m.thought='This would make a lovely sketch.';think('Look what we found together!',4000,true);}}
    if(time-p.arrived>6500){endSiblingParty(m,true);return false;}
   }
   return true;
