@@ -14756,8 +14756,7 @@ function chartLabel(g,label,x,y){
 }
 function showMap(){
  const name=chartActor()===state?'Haigen':'Inca';
- open('<section class="world-chart"><header><h2>Midgard</h2><button class="btn" id="mapCloseBtn" type="button" aria-label="Close map">✕</button></header><canvas id="worldMap" width="560" height="560" aria-label="Midgard overview. Tap a location to look closer."></canvas><div class="chart-controls"><p id="chartHint">Tap anywhere to look closer. Your character stays put.</p><button class="btn" id="mapReturnBtn" type="button">Back to '+name+'</button><button class="btn" id="mapEmberView" type="button">View Ember Mountain</button></div></section>');
- $('mapCloseBtn').onclick=close;
+ open('<section class="world-chart"><header><h2>Midgard</h2></header><canvas id="worldMap" width="560" height="560" aria-label="Midgard overview. Tap a location to look closer."></canvas><div class="chart-controls"><p id="chartHint">Tap anywhere to look closer. Your character stays put.</p><button class="btn" id="mapReturnBtn" type="button">Back to '+name+'</button><button class="btn" id="mapEmberView" type="button">View Ember Mountain</button></div></section>');
  $('mapReturnBtn').onclick=()=>chartCamera(0,0,true);
  $('mapEmberView').onclick=()=>chartCamera(W<H?7100:7285,1900);
  const canvas=$('worldMap'),g=canvas.getContext('2d'),sc=canvas.width/WORLD_SPAN;const mini=islandOverview();g.drawImage(mini,0,0,560,560);g.save();g.translate(-WORLD_MIN*sc,-WORLD_MIN*sc);

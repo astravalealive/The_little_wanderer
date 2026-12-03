@@ -454,12 +454,11 @@ body.v127-rpg #v127Root .v127-quest[data-collapsed="true"]{
 .overlay:has(.world-chart){padding:max(6px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));}
 .modal:has(.world-chart){width:min(100%,620px);max-height:95dvh;padding:10px 14px;}
 body.v127-rpg .modal:has(.world-chart){background:#203a32f7;}
-.modal:has(.world-chart)>#closeBtn{display:none;}
+.overlay .modal:has(.world-chart)>#closeBtn{position:absolute;top:10px;right:14px;margin:0;min-width:44px;min-height:42px;float:none;}
 .world-chart{display:grid;gap:6px;justify-items:center;color:#fff2d2;}
-.world-chart header{display:flex;align-items:center;justify-content:space-between;width:100%;}
+.world-chart header{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:42px;padding-right:50px;}
 .world-chart h2,.world-chart p{margin:0;}
 .world-chart h2{font-size:clamp(19px,4vw,28px);}
-.world-chart #mapCloseBtn{min-width:44px;}
 .world-chart .btn{min-height:42px;margin:0;}
 .world-chart canvas#worldMap{display:block;position:static!important;box-sizing:content-box;width:min(100%,560px,max(150px,calc(100dvh - 205px)))!important;height:auto;aspect-ratio:1;border-radius:9px;outline:1px solid #c5a772;touch-action:none;cursor:crosshair;}
 .chart-controls{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:6px 10px;text-align:center;}

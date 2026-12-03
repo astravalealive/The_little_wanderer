@@ -32,7 +32,7 @@ const url=process.env.GAME_PROFILE_URL||'http://127.0.0.1:8769/haigen.html';
   assert.equal(await page.locator('#mapBringHaigen').count(),0);
   for(const viewport of [{width:393,height:740},{width:844,height:390},{width:1024,height:768}]){
    await page.setViewportSize(viewport);
-   const r=await map.boundingBox(),close=await page.locator('#mapCloseBtn').boundingBox();
+   const r=await map.boundingBox(),close=await page.locator('#closeBtn').boundingBox();
    assert.ok(r.width>=Math.min(viewport.width,viewport.height)*.70,JSON.stringify({viewport,r}));
    assert.ok(r.y>=0&&r.y+r.height<=viewport.height&&close.y>=0&&close.y+close.height<=viewport.height);
    if(process.env.CHART_CAPTURE)await page.screenshot({path:`${process.env.CHART_CAPTURE}-${viewport.width}.png`});
