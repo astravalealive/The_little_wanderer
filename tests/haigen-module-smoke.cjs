@@ -1037,8 +1037,8 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
  z.setCameraZoom(NaN);assert.ok(Number.isFinite(z.worldZoom()));
  Z.trollStumpInside=true;const before=z.worldZoom();z.setCameraZoom(2);assert.equal(z.worldZoom(),before);
  assert.match(source,/cameraViewportChanged\?\.\(\);/);
- assert.match(source,/function showMap\(\)\{mapZoom=1/);
- console.log('Camera zoom: bounded on both axes, reclamped after resize, keeps separate map zoom.');
+ assert.match(source,/function showMap\(\)\{[\s\S]*?islandOverview\(\)/);
+ console.log('Camera zoom: bounded on both axes, reclamped after resize, keeps a separate overview.');
 }
 
 require("./ember-forge.cjs");
