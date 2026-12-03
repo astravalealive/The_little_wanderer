@@ -2,7 +2,11 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
-const source=fs.readFileSync('haigen.html','utf8');
+const path=require('node:path');
+const root=path.resolve(__dirname,'../..');
+const entry=fs.readFileSync(path.join(root,'haigen.html'),'utf8');
+const engine=entry.match(/<script src="\.\/(haigen-engine-[^"?]+)/)?.[1];
+const source=engine?fs.readFileSync(path.join(root,engine),'utf8'):entry;
 const begin=source.indexOf(' function readHaigenSave(storage,restore){');
 const finish=source.indexOf('\n const useLiveSnapshot=',begin);
 assert(begin>=0&&finish>begin,'live save reader must exist');

@@ -1,0 +1,28 @@
+{
+  "worldLayout": 3000,
+  "autonomy": false,
+  "devKitEnabled": false,
+  "daytime": 120,
+  "wood": 37,
+  "stone": 13,
+  "berries": 16,
+  "mushrooms": 7,
+  "food": 12,
+  "atelier": {"works": [], "purse": 11, "stash": 66, "next": 1},
+  "structures": [],
+  "memories": ["A distinct camp memory in the saved game."],
+  "incaMind": {
+    "version": 1,
+    "needs": {"health": 96, "hunger": 64, "energy": 84, "mana": 59},
+    "inventory": {"berries": 9, "mushrooms": 4, "food": 3},
+    "coins": 23,
+    "traits": {"art": 0.95, "music": 0.9, "animals": 0.95, "berries": 0.95, "exploration": 0.8, "courage": 0.85, "craft": 0.85, "opportunism": 0.65},
+    "skills": {"art": 2, "music": 1, "bow": 0, "spear": 0, "dagger": 0},
+    "memories": [],
+    "relationships": {},
+    "thought": "I wonder what I will discover today.",
+    "visits": {},
+    "harvested": {},
+    "position": null
+  }
+}
