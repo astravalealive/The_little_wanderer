@@ -847,10 +847,10 @@ const abandonedTrollStump={x:3967,y:1887,width:700,height:476};
 function stumpEntranceClear(o){const a=abandonedTrollStump;return ['tree','fir','bareTree','rock'].includes(o.type)&&Math.abs(o.x-a.x)<115&&o.y>a.y-65&&o.y<a.y+250;}
 const sceneryWaterCache=new WeakMap(),saltwickVergeHidden=new Set(),emberInteriorAPI=window.HaigenEmberInterior;
 function emberDoorApron(x,y){
- return emberInteriorAPI.pathAt(x,y,20);
+ return x>6570&&x<7730&&y>1740&&y<2480&&Object.values(emberInteriorAPI.gates).some(g=>emberInteriorAPI.approachDistance(x,y,g)<g.width);
 }
 function emberApproachClutter(o){
- return ['tree','fir','bareTree','rock','stump','bush','log'].includes(o.type||o.kind)&&(emberDoorApron(o.x,o.y)||emberInteriorAPI.exteriorBlocked(o.x,o.y));
+ return ['tree','fir','bareTree','rock','stump','bush','log'].includes(o.type||o.kind)&&emberDoorApron(o.x,o.y);
 }
 function drySceneryGround(x,y,margin=0){
  if(islandDepth(x,y)<=margin||easternRiverDepth(x,y)<=margin||emberLavaAt(x,y))return false;
@@ -11961,30 +11961,19 @@ function queueEmberDwarves(drawables){
   if(Math.abs(d.x-cam.x)<1300&&Math.abs(d.y-cam.y)<1000)drawables.push({y:d.y,draw:()=>drawEmberDwarf(d)});
  }
 }
-let emberExteriorCanvas=null;
-function emberMountainBlocked(x,y){return emberInteriorAPI.exteriorBlocked(x,y);}
-function drawEmberMountain(){
- const zone=emberInteriorAPI.exterior,z=worldZoom();
- if(cam.x+W/(2*z)<zone.left||cam.x-W/(2*z)>zone.left+zone.width||
-    cam.y+H/(2*z)<zone.top||cam.y-H/(2*z)>zone.top+zone.height)return;
- if(!emberExteriorCanvas){
-  emberExteriorCanvas=document.createElement('canvas');
-  emberExteriorCanvas.width=Math.ceil(zone.width*760/2400);emberExteriorCanvas.height=Math.ceil(zone.height*760/2400);
-  emberInteriorAPI.paintExterior(emberExteriorCanvas.getContext('2d'));
- }
- ctx.save();ctx.imageSmoothingEnabled=false;
- ctx.drawImage(emberExteriorCanvas,zone.left,zone.top,zone.width,zone.height);
- if(!worldEditorActive&&z>.3){
+const emberMountainArt=new Image();emberMountainArt.src='./ember_mountain_clean.png';
+function emberMountainBlocked(x,y){return emberMountainArt.naturalWidth>0&&!emberDoorApron(x,y)&&Math.pow((x-6800)/1060,2)+Math.pow((y-1800)/520,2)<1;}
+function drawEmberMountain(){if(!emberMountainArt.naturalWidth)return;const w=2400,h=w*emberMountainArt.naturalHeight/emberMountainArt.naturalWidth;ctx.save();const g=ctx.createRadialGradient(6800,2200,100,6800,2200,1450);g.addColorStop(0,'#423a32aa');g.addColorStop(1,'#423a3200');ctx.fillStyle=g;ctx.fillRect(5350,750,2900,2900);ctx.drawImage(emberMountainArt,5600,2400-h,w,h);
+ if(!worldEditorActive&&worldZoom()>.3){
   const near=controlledSibling==='haigen'?emberInteriorAPI.nearGate(state.x,state.y,108):null;
   for(const gate of Object.values(emberInteriorAPI.gates)){
    const p=emberInteriorAPI.artPoint(...gate.art),label=gate.name+(gate===near?' · Collect':' · Tap');
-   ctx.font='bold '+clamp(18/z,18,37)+'px Georgia';ctx.textAlign='center';
-   ctx.strokeStyle='#261e22';ctx.lineWidth=5/z;ctx.strokeText(label,p.x,p.y-150);
+   ctx.font='bold '+clamp(18/worldZoom(),18,37)+'px Georgia';ctx.textAlign='center';
+   ctx.strokeStyle='#261e22';ctx.lineWidth=5/worldZoom();ctx.strokeText(label,p.x,p.y-150);
    ctx.fillStyle='#ffe1aa';ctx.fillText(label,p.x,p.y-150);
   }
  }
- ctx.restore();
-}
+ ctx.restore();}
 let emberRoom=null,emberFloorCanvas=null,emberClock=0,emberGateCooldown=0;
 const emberVisitExit=document.createElement('button');
 emberVisitExit.type='button';emberVisitExit.className='btn';emberVisitExit.id='emberVisitExit';
@@ -12190,7 +12179,7 @@ function emberTap(e){
   }
  }else{
   const z=worldZoom(),x=cam.x+(sx-W/2)/z,y=cam.y+(sy-H/2)/z;
-  const gate=z>.3&&emberInteriorAPI.screenGate(x,y,Math.max(86,23*W/rect.width/z),Math.max(108,23*H/rect.height/z));
+  const gate=emberMountainArt.naturalWidth&&z>.3&&emberInteriorAPI.screenGate(x,y,Math.max(86,23*W/rect.width/z),Math.max(108,23*H/rect.height/z));
   if(gate)used=emberEnter(gate,true);
  }
  if(used){

@@ -7,9 +7,9 @@
  const WIDTH=1280,HEIGHT=1040;
  const gates={
   great:{id:'great',name:'Great Gate',art:[442,206],start:{x:638,y:721},inside:{x:638,y:785},
-   approach:[[380,465],[380,433],[312,421],[302,397],[342,384],[344,348],[366,328],[372,307],[383,284],[408,262],[431,241],[442,216],[442,206]],width:49},
+   approach:[[342,384],[344,348],[366,328],[372,307],[383,284],[408,262],[431,241],[442,216],[442,206]],width:49},
   service:{id:'service',name:'Ore Gate',art:[631,235],start:{x:1125,y:555},inside:{x:1208,y:555},
-   approach:[[380,465],[365,435],[390,423],[452,410],[492,374],[506,337],[540,307],[588,295],[614,303],[626,293],[632,267],[631,244],[631,235]],width:43}
+   approach:[[647,386],[638,354],[633,324],[626,293],[632,267],[631,244],[631,235]],width:43}
  };
  const floor=[
   [452,437,372,374,'Gatehall'],[550,395,176,89,'Gatehall'],
@@ -70,36 +70,6 @@
   return Object.values(gates).map(g=>{const p=artPoint(...g.art);return {g,d:Math.hypot(x-p.x,y-p.y)};}).filter(q=>q.d<r).sort((a,b)=>a.d-b.d)[0]?.g||null;
  }
  const rnd=(i)=>{const a=Math.sin(i*71.193+12.814)*48121.197;return a-Math.floor(a);};
- // Art-space contours and paths are also the only exterior collision source.
- const exterior={left:5280,top:1060,width:2880,height:1640};
- const ridge=[[12,296],[38,269],[59,264],[77,226],[101,211],[126,169],[143,161],[158,117],[187,109],[213,68],
-  [241,80],[273,50],[294,64],[327,11],[362,28],[396,5],[428,25],[460,14],[493,47],[522,42],[545,82],[571,67],
-  [605,111],[628,101],[655,139],[695,149],[711,195],[743,211],[754,264],[772,276],[781,314],[772,345],[743,372],
-  [705,386],[665,409],[605,400],[558,415],[510,407],[463,424],[413,399],[361,423],[325,405],[280,420],
-  [229,402],[196,411],[141,391],[97,392],[72,368],[35,355],[-3,330]];
- const crest=[
-  [[52,279],[108,254],[151,217],[187,207],[245,144],[305,147],[351,103],[406,82],[449,102],[498,86],[542,131],[588,135],[647,172],[694,186],[728,240]],
-  [[42,321],[108,318],[145,297],[199,293],[259,244],[308,244],[347,224],[387,228],[418,198],[442,193],[485,206],[520,191],[561,222],[602,207],[632,222],[658,208],[708,245],[747,268]],
-  [[30,343],[107,350],[168,326],[207,333],[265,304],[313,323],[353,310],[394,329],[444,276],[489,295],[540,266],[583,284],[630,262],[670,284],[714,278],[760,320]],
-  [[89,372],[147,371],[198,357],[260,366],[297,353],[346,375],[397,352],[451,364],[511,336],[555,342],[599,322],[651,342],[701,314],[751,340]]
- ];
- function exteriorPixel(x,y){return [(x-5600)*760/2400,(y-1200)*380/1200];}
- function rockAt(px,py){
-  let inside=false;
-  for(let i=0,j=ridge.length-1;i<ridge.length;j=i++){
-   const [x,y]=ridge[i],[u,v]=ridge[j];
-   if((y>py)!==(v>py)&&px<(u-x)*(py-y)/(v-y)+x)inside=!inside;
-  }
-  return inside;
- }
- function pathAt(x,y,margin=0){
-  if(x<6430||x>7850||y<1760||y>2720)return false;
-  return Object.values(gates).some(g=>approachDistance(x,y,g)<g.width+margin);
- }
- function exteriorBlocked(x,y){
-  if(x<exterior.left||x>exterior.left+exterior.width||y<exterior.top||y>exterior.top+exterior.height)return false;
-  return !pathAt(x,y)&&rockAt(...exteriorPixel(x,y));
- }
  function screenGate(x,y,halfWidth,halfHeight){
   return Object.values(gates).map(g=>{
    const p=artPoint(...g.art);
@@ -113,86 +83,6 @@
  function stroke(g,points,width,color){
   g.lineJoin='round';g.lineCap='round';g.lineWidth=width;g.strokeStyle=color;g.beginPath();
   points.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.stroke();
- }
- function gateArt(g,x,y,great){
-  g.save();g.translate(x,y);
-  const u=great?1:.88;g.scale(u,u);
-  // A portal inset in basalt: no floating castle façade.
-  shape(g,[[-30,3],[-29,-18],[-22,-29],[-14,-43],[13,-45],[28,-29],[33,-9],[31,3]],'#252228');
-  shape(g,[[-24,1],[-24,-20],[-15,-36],[-5,-40],[12,-39],[24,-29],[27,-18],[27,1]],'#67594d');
-  shape(g,[[-18,1],[-18,-19],[-11,-29],[0,-34],[12,-29],[19,-18],[19,1]],'#211d22');
-  shape(g,[[-13,1],[-13,-18],[-6,-26],[4,-27],[12,-23],[15,-15],[15,1]],'#312527');
-  for(let i=0;i<5;i++){
-   const a=Math.PI+(i+.34)*Math.PI/5,b=a+.44;
-   stroke(g,[[Math.cos(a)*25,-13+Math.sin(a)*23],[Math.cos(b)*25,-13+Math.sin(b)*23]],1.5,i%2?'#bc9d77':'#937e61');
-  }
-  for(const dx of [-24,23]){
-   rect(g,dx-1,-13,3,14,'#40342e');rect(g,dx-2,-16,5,5,'#cf7938');rect(g,dx,-17,1.5,4,'#ffd280');
-   rect(g,dx-4,-20,9,2,'#604237');
-  }
-  rect(g,-20,1,41,3,'#9c815e');rect(g,-20,4,41,2,'#544336');
-  if(great){
-   shape(g,[[-23,-29],[-30,-25],[-30,-9],[-24,-14],[-19,-11],[-20,-30]],'#655748');
-   shape(g,[[23,-30],[29,-25],[30,-10],[24,-15],[19,-11],[20,-30]],'#655748');
-   rect(g,-4,-39,8,5,'#b5a181');rect(g,0,-38,1,3,'#4a4038');
-  }
-  g.restore();
- }
- function paintExterior(g){
-  // Draw at ~3 world units per pixel; the cache is reused at every zoom.
-  const f=2400/760;
-  g.translate((5600-exterior.left)/f,(1200-exterior.top)/f);
-  for(let i=0;i<1700;i++){
-   const x=-65+rnd(i*7)*900,y=267+rnd(i*7+1)*194,fade=Math.max(0,1-(y-280)/187);
-   if(rockAt(x,y)||rnd(i*7+2)>fade*.83)continue;
-   const k=2+rnd(i*7+3)*7;
-   shape(g,[[x-k,y],[x-k*.34,y-k*.57],[x+k*.35,y-k*.62],[x+k,y],[x+k*.15,y+2]],['#544d43','#676054','#4a463e','#797063','#625e45'][i%5]);
-  }
-  g.save();g.beginPath();ridge.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.clip();
-  const base=g.createLinearGradient(0,0,60,432);base.addColorStop(0,'#44464b');base.addColorStop(.55,'#555250');base.addColorStop(1,'#51483e');rect(g,-8,0,805,429,base);
-  for(let i=0;i<crest.length;i++){
-   const lip=crest[i],depth=[39,31,24,19][i];
-   for(let j=1;j<lip.length;j++){
-    const [x,y]=lip[j-1],[u,v]=lip[j],s=depth*(.64+rnd(i*51+j)*.52);
-    shape(g,[[x,y-2],[u,v-2],[u-2,v+s],[x-3,y+s]],['#37363a','#353337','#40393a','#47403c','#3e3938'][(j+i)%5]);
-    shape(g,[[x+1,y+1],[u,v+1],[u-2,v+5],[x-1,y+7]],['#74706a','#6c665f','#716c62','#82756a'][(j+i)%4]);
-    stroke(g,[[x+3,y+9],[x+(u-x)*.61,y+(v-y)*.61+10],[u-3,v+9]],1.1,'#605951');
-    stroke(g,[[x+(u-x)*.68,y+(v-y)*.68+9],[x+(u-x)*.65,y+(v-y)*.65+s-2]],1.8,'#28272a78');
-   }
-  }
-  for(let i=0;i<10600;i++){
-   const x=Math.floor(-8+rnd(i*4)*796),y=Math.floor(rnd(i*4+1)*425),w=rnd(i*4+2)*6+1;
-   rect(g,x,y,w,i%11===0?2:1,['#a1917826','#c4b19a1d','#27242a3d','#2e282b35'][i%4]);
-  }
-  // Sparse ash scrub and ochre lichen break up the volcanic strata.
-  for(let i=0;i<225;i++){
-   const x=rnd(i*6+1)*774,y=241+rnd(i*6+2)*173,p=artPoint(x,y);
-   if(pathAt(p.x,p.y,20))continue;
-   const k=2+rnd(i*6+3)*8;
-   shape(g,[[x-k,y+3],[x-3,y-2],[x+1,y-4],[x+k,y-1],[x+k,y+2]],['#635942','#75664b','#5b5540','#807052'][i%4]);
-   rect(g,x-2,y-3,3,1,'#938155');
-  }
-  g.restore();
-  for(const gate of Object.values(gates)){
-   const line=gate.approach,w=gate.width/f;
-   stroke(g,line,w*2+9,'#42392f');stroke(g,line,w*2+4,'#746653');stroke(g,line,w*2,'#897359');stroke(g,line,w*1.45,'#928064');
-   for(let j=1;j<line.length;j++){
-    const [x,y]=line[j-1],[u,v]=line[j],d=Math.hypot(u-x,v-y),nx=(y-v)/d,ny=(u-x)/d;
-    const stairs=j>=line.length-(gate.id==='great'?6:5)||j===2&&gate.id==='great';
-    for(let t=7;t<d;t+=stairs?5:8){
-     const a=x+(u-x)*t/d,b=y+(v-y)*t/d,k=stairs?w*.86:w*(.23+rnd(j*100+t)*.44);
-     stroke(g,[[a-nx*k,b-ny*k],[a+nx*k,b+ny*k]],stairs?2:1,stairs?'#514637':'#a39173');
-     if(stairs)stroke(g,[[a-nx*k,b-ny*k-1.5],[a+nx*k,b+ny*k-1.5]],1,'#ad9877');
-    }
-   }
-   gateArt(g,...gate.art,gate.id==='great');
-  }
-  // Weathered waystones mark the split at the base and shelter the landings.
-  for(const [x,y] of [[403,448],[344,409],[402,358],[598,407],[696,400],[588,318],[461,266]]){
-   shape(g,[[x-5,y+2],[x-4,y-11],[x,y-16],[x+4,y-10],[x+5,y+2]],'#514a43');
-   shape(g,[[x-4,y-11],[x,y-16],[x+3,y-10],[x,y+1],[x-4,y+2]],'#8d7e6b');
-   rect(g,x-1,y-10,2,5,'#50443a');
-  }
  }
  const ellipse=(g,x,y,rx,ry,c)=>{g.fillStyle=c;g.beginPath();g.ellipse(x,y,rx,ry,0,0,Math.PI*2);g.fill();};
  const rect=(g,x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h);};
@@ -315,5 +205,5 @@
    }
   }
  }
- return {WIDTH,HEIGHT,gates,floor,props,lamps,residents,area,walkable,move,target,artPoint,approachDistance,nearGate,paintFloor,exterior,pathAt,exteriorBlocked,screenGate,paintExterior};
+ return {WIDTH,HEIGHT,gates,floor,props,lamps,residents,area,walkable,move,target,artPoint,approachDistance,nearGate,paintFloor,screenGate};
 });

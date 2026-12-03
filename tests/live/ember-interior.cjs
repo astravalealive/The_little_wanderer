@@ -6,8 +6,6 @@ const scene=require('../../ember-interior.js');
 assert.equal(scene.walkable(640,190),false,'the lava itself is not walkable');
 assert.equal(scene.walkable(635,282),false,'anvil footprint is solid');
 assert.equal(scene.walkable(418,709),false,'basalt wall is solid');
-const rock=scene.artPoint(430,276);
-assert.equal(scene.exteriorBlocked(rock.x,rock.y),true,'cliff cannot be shortcut across');
 assert.equal(scene.screenGate(6400,2450,86,108),null,'tapping a trail is not an entry');
 for(const g of Object.values(scene.gates)){
  assert.ok(scene.walkable(g.start.x,g.start.y));assert.ok(scene.walkable(g.inside.x,g.inside.y));
@@ -21,7 +19,8 @@ const out=process.env.EMBER_QA_OUT||'/tmp/ember-qa';fs.mkdirSync(out,{recursive:
  try{
   const page=await b.newPage({viewport:{width:1024,height:768},isMobile:true,hasTouch:true,deviceScaleFactor:1}),errors=[],bad=[];
   page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&/Haigen world rendering error/.test(m.text()))errors.push(m.text());});
-  page.on('response',r=>{if(r.status()>=400)bad.push(r.url());});
+  let priorExteriorLoaded=false;
+  page.on('response',r=>{if(r.status()>=400)bad.push(r.url());if(r.status()===200&&r.url().includes('/ember_mountain_clean.png'))priorExteriorLoaded=true;});
   await page.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'text/javascript'}));
   await page.route('**/haigen-engine-v588.js?*',async r=>{
    const response=await r.fetch(),raw=await response.text(),mark=' window.__v127Bridge={';
@@ -84,6 +83,7 @@ const out=process.env.EMBER_QA_OUT||'/tmp/ember-qa';fs.mkdirSync(out,{recursive:
   await page.goto(url.href,{waitUntil:'domcontentloaded'});
   const ready=()=>page.waitForFunction(()=>window.__haigenWorldReady&&window.emberQA&&window.__v127UIReady,undefined,{timeout:45000});
   await ready();await page.waitForTimeout(900);
+  assert.ok(priorExteriorLoaded,'the previous mountain artwork loads in the canonical game');
   const approaches=await page.evaluate(()=>emberQA.approach());
   assert.deepEqual(approaches.great.bad,[],'Great Gate path intersects an obstacle: '+JSON.stringify(approaches.great.bad));
   assert.deepEqual(approaches.service.bad,[],'Ore Gate path intersects an obstacle: '+JSON.stringify(approaches.service.bad));
@@ -184,6 +184,6 @@ const out=process.env.EMBER_QA_OUT||'/tmp/ember-qa';fs.mkdirSync(out,{recursive:
   const outGreat=await page.evaluate(()=>emberQA.snapshot());
   assert.equal(outGreat.room,null);assert.ok(Math.hypot(outGreat.world[0]-approaches.great.foot.x,outGreat.world[1]-approaches.great.foot.y)<10);
   assert.equal(outGreat.visit,null);assert.deepEqual(errors,[]);assert.deepEqual(bad,[]);
-  console.log('PASS: two clear ascents and blocked rock, portrait/landscape guest taps, drag rejection, no teleport, five chambers, forge stock and saves, and both normal exits.');
+  console.log('PASS: restored exterior art, both approaches clear, portrait/landscape guest taps, drag rejection, no teleport, five chambers, forge stock and saves, and both normal exits.');
  }finally{await b.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
