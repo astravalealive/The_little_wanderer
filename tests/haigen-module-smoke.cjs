@@ -985,6 +985,7 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
   $:()=>null,navigateMenu(){},focusChoice(){},viewSince:null,viewOpened:false,menuDirection:0,gamepadStartHeld:false,gamepadBHeld:false,menuAHeld:false,
   gamepadXHeld:false,gamepadRTHeld:false,state:{autonomy:false},controlledSibling:'haigen',
   interact(){collects++;},useTool(){swings++;}});
+ C.getGameplayPad=()=>Array.from(C.navigator.getGamepads()).find(p=>p&&p.connected);
  vm.runInContext(source.slice(source.indexOf('function menuController(){'),source.indexOf('function call(){',source.indexOf('function checkActions(')))+'\nthis.ctrl={menuController,checkActions};',C);
  const frame=()=>{const was=showing;C.ctrl.menuController();if(was||showing)C.ctrl.checkActions(true);if(!showing)C.ctrl.checkActions();};
  const key=(k,v)=>{pad.buttons[k].pressed=v;frame();};

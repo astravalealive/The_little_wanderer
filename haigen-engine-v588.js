@@ -2594,7 +2594,7 @@ function notify(s){
  if(uiPanelOpen()){toast.classList.remove('show');return}
  toast.classList.add('show');
  toastTimer=setTimeout(()=>toast.classList.remove('show'),3000);
-}function memory(s){if(!state.memories.includes(s)){state.memories.unshift(s);state.memories=state.memories.slice(0,80);notify('📖 '+s)}}const toolSlots=[{id:'hands',icon:'✋',name:'Hands'},{id:'hammer',icon:'🔨',name:'Hammer'},{id:'axe',icon:'🪓',name:'Axe'},{id:'torch',icon:'🔦',name:'Torch'},{id:'shovel',icon:'🥄',name:'Shovel'},{id:'pickaxe',icon:'⛏️',name:'Pickaxe'},{id:'rod',icon:'🎣',name:'Rod'},{id:'net',icon:'🦋',name:'Net'}];function availableTools(){return toolSlots.filter(t=>t.id==='hands'||(t.id==='hammer'?workshopPlan().hammer:t.id==='rod'?state.fishingRod:state.tools[t.id]>0))}function equipTool(id){if(!availableTools().some(t=>t.id===id))return;state.equipped=id;renderHotbar();save()}function cycleTool(direction){const list=availableTools();const i=list.findIndex(t=>t.id===state.equipped);equipTool(list[(i+direction+list.length)%list.length].id)}function renderHotbar(){const bar=$('hotbar');if(!bar)return;bar.innerHTML=toolSlots.map((t,i)=>{const owned=t.id==='hands'||(t.id==='hammer'?workshopPlan().hammer:t.id==='rod'?state.fishingRod:state.tools[t.id]>0);return `<button class="slot ${state.equipped===t.id?'selected':''}" data-equip="${t.id}" ${owned?'':'disabled'} aria-label="Equip ${t.name}"><span class="rpg-index">${i+1}</span>${window.__v127ToolIcon?window.__v127ToolIcon(t.id):t.icon}<small>${t.name}</small></button>`}).join('');bar.querySelectorAll('[data-equip]').forEach(b=>{b.addEventListener('pointerdown',e=>{e.preventDefault();equipTool(b.dataset.equip)});b.addEventListener('click',()=>equipTool(b.dataset.equip))})}let shoulderLeft=false,shoulderRight=false;function checkShoulders(){const p=navigator.getGamepads&&Array.from(navigator.getGamepads()||[]).find(p=>p&&p.connected);const left=!!(p&&p.buttons&&p.buttons[4]&&p.buttons[4].pressed),right=!!(p&&p.buttons&&p.buttons[5]&&p.buttons[5].pressed);if(left&&!shoulderLeft)cycleTool(-1);if(right&&!shoulderRight)cycleTool(1);shoulderLeft=left;shoulderRight=right}
+}function memory(s){if(!state.memories.includes(s)){state.memories.unshift(s);state.memories=state.memories.slice(0,80);notify('📖 '+s)}}const toolSlots=[{id:'hands',icon:'✋',name:'Hands'},{id:'hammer',icon:'🔨',name:'Hammer'},{id:'axe',icon:'🪓',name:'Axe'},{id:'torch',icon:'🔦',name:'Torch'},{id:'shovel',icon:'🥄',name:'Shovel'},{id:'pickaxe',icon:'⛏️',name:'Pickaxe'},{id:'rod',icon:'🎣',name:'Rod'},{id:'net',icon:'🦋',name:'Net'}];function availableTools(){return toolSlots.filter(t=>t.id==='hands'||(t.id==='hammer'?workshopPlan().hammer:t.id==='rod'?state.fishingRod:state.tools[t.id]>0))}function equipTool(id){if(!availableTools().some(t=>t.id===id))return;state.equipped=id;renderHotbar();save()}function cycleTool(direction){const list=availableTools();const i=list.findIndex(t=>t.id===state.equipped);equipTool(list[(i+direction+list.length)%list.length].id)}function renderHotbar(){const bar=$('hotbar');if(!bar)return;bar.innerHTML=toolSlots.map((t,i)=>{const owned=t.id==='hands'||(t.id==='hammer'?workshopPlan().hammer:t.id==='rod'?state.fishingRod:state.tools[t.id]>0);return `<button class="slot ${state.equipped===t.id?'selected':''}" data-equip="${t.id}" ${owned?'':'disabled'} aria-label="Equip ${t.name}"><span class="rpg-index">${i+1}</span>${window.__v127ToolIcon?window.__v127ToolIcon(t.id):t.icon}<small>${t.name}</small></button>`}).join('');bar.querySelectorAll('[data-equip]').forEach(b=>{b.addEventListener('pointerdown',e=>{e.preventDefault();equipTool(b.dataset.equip)});b.addEventListener('click',()=>equipTool(b.dataset.equip))})}let shoulderLeft=false,shoulderRight=false;function checkShoulders(){const p=getGameplayPad();const left=!!(p&&p.buttons&&p.buttons[4]&&p.buttons[4].pressed),right=!!(p&&p.buttons&&p.buttons[5]&&p.buttons[5].pressed);if(left&&!shoulderLeft)cycleTool(-1);if(right&&!shoulderRight)cycleTool(1);shoulderLeft=left;shoulderRight=right}
 function beginSkiffCrossing(){
  if(skiffDeparture||!state.skiffBerth||!Number.isFinite(state.x)||!Number.isFinite(state.y))return false;
  skiffDeparture={x:state.x,y:state.y};
@@ -10826,7 +10826,7 @@ drawFrosthold();drawEmberMountain();
  moon.addColorStop(0,'rgba(143,185,240,'+(darkness*.15)+')');
  moon.addColorStop(1,'rgba(143,185,240,0)');
  ctx.fillStyle=moon;ctx.fillRect(state.x-155,state.y-155,310,310);ctx.restore();
-} ctx.restore();ctx.restore();const regionLabel=$('regionName');if(regionLabel){const place=expandedRegion(state.x,state.y)?.name||'Haigen’s Woodlands';regionLabel.textContent=place+(state.autonomy&&autoJobLabel?' · 🤖 '+autoJobLabel:'');}const day=1+Math.floor(state.daytime/180),phase=(()=>{const p=(state.daytime%180+180)%180;return p<45?'Morning':p<72?'Afternoon':p<90?'Sunset':p<162?'Night':'Sunrise'})();$('day').textContent=`Day ${day} • ${phase} • ${state.weather.mode==='rain'?'🌧️ Showers':'🌤️ Clear'}`;$('resources').textContent=`🪵 ${state.wood}   🪨 ${state.stone}   🍓 ${state.berries}   🪓 ${state.tools.axe}   🔦 ${state.tools.torch}   🍲 ${state.food}   🌿 ${state.twigs}   🍃 ${state.leaves}   🥚 ${state.eggs}   🍄 ${state.mushrooms}   🌼 ${Object.values(state.herbs).reduce((a,b)=>a+b,0)}   🧪 ${state.potions}`;}function controllerMove(){if(!navigator.getGamepads)return {x:0,y:0};const pad=Array.from(navigator.getGamepads()||[]).find(p=>p&&p.connected);if(!pad)return {x:0,y:0};const axis=i=>Math.abs(pad.axes[i]||0)>.18?pad.axes[i]:0;const down=i=>pad.buttons[i]&&pad.buttons[i].pressed?1:0;let x=axis(0),y=axis(1);if(pad.mapping==='standard'){x+=down(15)-down(14);y+=down(13)-down(12)}return {x,y}}const playerMotion={dir:'down',moving:false,anim:0};function trackMotion(m,x0,y0,x1,y1,dt){const dx=x1-x0,dy=y1-y0,amount=Math.hypot(dx,dy);m.moving=amount>.25;if(m.moving){const dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');if(!m.dir||m.dir===dir){m.pendingDir=null;m.dir=dir;}else{if(m.pendingDir!==dir){m.pendingDir=dir;m.dirMs=0;}m.dirMs+=dt;if(m.dirMs>=120){m.dir=dir;m.pendingDir=null;}}m.anim=(m.anim||0)+dt}else{m.pendingDir=null;m.anim=0;}}// Shared-layout safety mode: pause device-local world edits without deleting saved layouts.
+} ctx.restore();ctx.restore();const regionLabel=$('regionName');if(regionLabel){const place=expandedRegion(state.x,state.y)?.name||'Haigen’s Woodlands';regionLabel.textContent=place+(state.autonomy&&autoJobLabel?' · 🤖 '+autoJobLabel:'');}const day=1+Math.floor(state.daytime/180),phase=(()=>{const p=(state.daytime%180+180)%180;return p<45?'Morning':p<72?'Afternoon':p<90?'Sunset':p<162?'Night':'Sunrise'})();$('day').textContent=`Day ${day} • ${phase} • ${state.weather.mode==='rain'?'🌧️ Showers':'🌤️ Clear'}`;$('resources').textContent=`🪵 ${state.wood}   🪨 ${state.stone}   🍓 ${state.berries}   🪓 ${state.tools.axe}   🔦 ${state.tools.torch}   🍲 ${state.food}   🌿 ${state.twigs}   🍃 ${state.leaves}   🥚 ${state.eggs}   🍄 ${state.mushrooms}   🌼 ${Object.values(state.herbs).reduce((a,b)=>a+b,0)}   🧪 ${state.potions}`;}function controllerMove(){const pad=getGameplayPad();if(!pad)return {x:0,y:0};const axis=i=>Math.abs(pad.axes[i]||0)>.18?pad.axes[i]:0;const down=i=>pad.buttons[i]&&pad.buttons[i].pressed?1:0;let x=axis(0),y=axis(1);if(pad.mapping==='standard'){x+=down(15)-down(14);y+=down(13)-down(12)}return {x,y}}const playerMotion={dir:'down',moving:false,anim:0};function trackMotion(m,x0,y0,x1,y1,dt){const dx=x1-x0,dy=y1-y0,amount=Math.hypot(dx,dy);m.moving=amount>.25;if(m.moving){const dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');if(!m.dir||m.dir===dir){m.pendingDir=null;m.dir=dir;}else{if(m.pendingDir!==dir){m.pendingDir=dir;m.dirMs=0;}m.dirMs+=dt;if(m.dirMs>=120){m.dir=dir;m.pendingDir=null;}}m.anim=(m.anim||0)+dt}else{m.pendingDir=null;m.anim=0;}}// Shared-layout safety mode: pause device-local world edits without deleting saved layouts.
 const worldLayoutEditingPaused=true;
 // V192: on-device visual world editor. Layout is separate from story saves.
 const worldEditorKindGroups=[
@@ -12063,7 +12063,7 @@ if(!rabbit){
  }else{c.patrolTarget=null;c.patrolStallMs=0}
 }
 trackMotion(c,oldX,oldY,c.x,c.y,dt);
-}const activePad=navigator.getGamepads&&Array.from(navigator.getGamepads()||[]).find(p=>p&&p.connected);
+}const activePad=getGameplayPad();
 // Direct finger panning wins while held; a right-stick nudge can deliberately resume following.
 const draggingCamera=cameraTouches.size>0;
 const cameraViewBlocked=worldEditorActive||visitorRoom||homeInside||trollStumpInside||autonomousHomeVisit;
@@ -14040,7 +14040,7 @@ function playtestMenu(){
  };
 }
 function menuController(){
- const p=navigator.getGamepads&&Array.from(navigator.getGamepads()||[]).find(p=>p&&p.connected);
+ const p=getGameplayPad();
  if(!p){viewSince=null;viewOpened=false;gamepadStartHeld=gamepadBHeld=menuAHeld=false;menuDirection=0;focusChoice(null);return}
  const now=performance.now(),pressed=i=>!!p.buttons[i]?.pressed;
  const start=pressed(9),back=pressed(1),accept=pressed(0),view=pressed(8);
@@ -14061,7 +14061,7 @@ function menuController(){
  gamepadStartHeld=start;gamepadBHeld=back;menuAHeld=accept;
 }
 function checkActions(suppress=false){
- const p=navigator.getGamepads&&Array.from(navigator.getGamepads()||[]).find(p=>p&&p.connected);
+ const p=getGameplayPad();
  const x=!!p?.buttons?.[2]?.pressed,trigger=p?.buttons?.[7],rt=!!(trigger&&(trigger.pressed||trigger.value>.55));
  const collect=x&&!gamepadXHeld,swing=rt&&!gamepadRTHeld;
  gamepadXHeld=x;gamepadRTHeld=rt;
@@ -14341,8 +14341,26 @@ addEventListener('keydown',e=>{
 });
 addEventListener('keyup',e=>{delete keys[e.key]});
 function releaseMovement(){keys={};release()}
-addEventListener('blur',releaseMovement);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseMovement()});
+let pageSuspended=false,resetFrameClock=false,padNeedsNeutral=false;
+function getGameplayPad(){
+ if(padNeedsNeutral)return null;
+ return navigator.getGamepads&&Array.from(navigator.getGamepads()||[]).find(p=>p&&p.connected);
+}
+function cancelPageInput(){
+ releaseMovement();padNeedsNeutral=true;viewSince=null;viewOpened=false;menuDirection=0;
+ const ids=new Set([...cameraTouches.keys(),...worldEditorTouches.keys()]);
+ cameraTouches.clear();stumpTapCapture.clear();homesteadTap.clear();pinchDistance=0;
+ worldEditorTouches.clear();editorCancelHold();editorPinchDistance=0;worldEditorDrag=null;
+ for(const id of ids)if(gameCanvas.hasPointerCapture(id))gameCanvas.releasePointerCapture(id);
+ look.x=0;look.y=0;rightStickFollowing=false;cameraReleaseAt=-Infinity;
+}
+function resetPageInputAndClock(){cancelPageInput();resetFrameClock=true;}
+addEventListener('blur',cancelPageInput);
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden)resetPageInputAndClock();else resetFrameClock=true;
+});
+addEventListener('pagehide',()=>{pageSuspended=true;resetPageInputAndClock();});
+addEventListener('pageshow',e=>{if(pageSuspended||e.persisted){pageSuspended=false;resetPageInputAndClock();}});
 j.addEventListener('lostpointercapture',release);
 $('interactBtn').onclick=interact;$('useBtn').onclick=useTool;$('callBtn').onclick=call;$('mapBtn').onclick=showMap;$('journalBtn').onclick=journal;$('storyBtn').onclick=storyJournal;$('modeBtn').onclick=()=>setAutonomy(!state.autonomy);$('packBtn').onclick=backpack;$('autoTouchBtn').addEventListener('pointerup',e=>{e.preventDefault();setAutonomy(!state.autonomy)});$('craftBtn').onclick=craft;$('devKitBtn').onclick=devKit;$('artBtn').onclick=toggleRebirthArt;$('helpBtn').onclick=help;// Touch-first HUD: invoke directly on pointerdown, suppress its synthetic click.
 for(const [id,fn] of [['modeBtn',()=>setAutonomy(!state.autonomy)],['packBtn',backpack],['mapBtn',showMap],['journalBtn',journal],['storyBtn',storyJournal],['craftBtn',craft],['artBtn',toggleRebirthArt],['helpBtn',help]]){const el=$(id);let handled=0;el.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'||e.pointerType==='pen'){e.preventDefault();e.stopPropagation();handled=Date.now();const drawer=document.querySelector('.mobile-menu');if(drawer)drawer.open=false;fn()}},true);el.addEventListener('click',e=>{if(Date.now()-handled<800){e.preventDefault();e.stopImmediatePropagation()}},true)}$('closeBtn').onclick=close;$('overlay').addEventListener('click',e=>{if(e.target===$('overlay'))close()});// iPad camera: one finger pans, two fingers pinch to zoom; controls remain separate.
@@ -14594,7 +14612,7 @@ gameCanvas.addEventListener('pointermove',e=>{
  e.preventDefault();
 });
 function stopCameraPointer(e){
- cameraTouches.delete(e.pointerId);pinchDistance=0;
+ if(!cameraTouches.delete(e.pointerId))return;pinchDistance=0;
  if(cameraTouches.size===0)cameraReleaseAt=performance.now();
 }
 gameCanvas.addEventListener('pointerup',stopCameraPointer);
@@ -15875,9 +15893,16 @@ function drawBlue(){
 }
 
 function frame(now){
+ if(document.hidden||pageSuspended){last=now;requestAnimationFrame(frame);return;}
+ // A held button or stick from before a tab switch is not a fresh input.
+ if(padNeedsNeutral){
+  const pad=navigator.getGamepads&&Array.from(navigator.getGamepads()||[]).find(p=>p&&p.connected);
+  if(pad&&Array.from(pad.axes).every(axis=>Math.abs(axis)<=.18)&&
+     Array.from(pad.buttons).every(button=>!button?.pressed)&&!(pad.buttons[7]?.value>.55))padNeedsNeutral=false;
+ }
  if(now-lastRavenTick>=200){lastRavenTick=now;ravenTick();}
  const diag=window.__haigenPerfDiag,measure=!!(diag&&diag.enabled),frameStart=measure?performance.now():0,frameGap=measure&&diag.lastFrame?now-diag.lastFrame:0;if(measure)diag.lastFrame=now;
- const dt=Math.min(Math.max(0,now-last),50);last=now;
+ const dt=resetFrameClock?0:Math.min(Math.max(0,now-last),50);resetFrameClock=false;last=now;
  if(state.resting&&!homeInside&&campDanger(state.x,state.y)){state.resting=false;travelCamp=null;if(state.autonomy){autoPause=0;autoPlan('danger woke me: escape','escape')}notify('⚠️ Danger nearby! Haigen wakes up.');}
  try{
   const menuWasOpen=menuOpen();
