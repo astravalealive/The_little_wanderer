@@ -15,6 +15,7 @@ const url=process.env.GAME_PROFILE_URL||'http://127.0.0.1:8772/haigen.html';
     assert.ok(body.includes(mark));
     await r.fulfill({response,body:body.replace(mark,`
      window.terraceQA={
+      recall(who,q){return siblingMemoryAnswer(who,q);},
       outside(who){
        const a=abandonedTrollStump;
        const p={x:a.x,y:a.y-a.height*.30+23};state.daytime=40;trollDoorCooldown=0;
@@ -77,6 +78,8 @@ const url=process.env.GAME_PROFILE_URL||'http://127.0.0.1:8772/haigen.html';
    await page.evaluate(()=>terraceQA.save());
    await page.reload({waitUntil:'domcontentloaded'});await ready();
    const resumed=await get();assert.equal(resumed.who,who);assert.equal(resumed.learned[who],true);
+   assert.match(await page.evaluate(w=>terraceQA.recall(w,'What did you learn about Lightleaf?'),who),/In Álfheim.*clear water/);
+   assert.match(await page.evaluate(w=>terraceQA.recall(w,'What do you know about Lightleaf?'),who==='inca'?'haigen':'inca'),/don’t remember/);
    assert.equal(resumed.p.x,walking.p.x);assert.equal(resumed.p.y,walking.p.y);
    assert.equal(await page.getByRole('button',{name:'Control '+(who==='haigen'?'Haigen':'Inca')}).getAttribute('aria-pressed'),'true');
    assert.deepEqual(resumed[who],before[who]);

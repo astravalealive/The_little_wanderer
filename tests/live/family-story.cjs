@@ -16,6 +16,15 @@ const url=process.env.GAME_PROFILE_URL||'http://127.0.0.1:8777/haigen.html';
      old(){state.haigenConversations.push({from:'haigen',text:'I arrived alone aboard a wrecked Norse longboat.',at:1});save();},
      setBrain(){haigenAI.url='https://example.invalid/brain';haigenAI.token='fixture';},
      context(){return haigenAIContext().awareness.origin;},
+     memories(){return haigenAIContext().awareness.livedMemories;},
+     stageBerryBush(){
+      state.autonomy=false;state.resting=false;
+      const o=objects.find(o=>o.type==='bush'&&o.x>2650&&o.x<3100&&o.y>950&&o.y<1480&&canPlaceScenery(o)&&!campsiteProtected(o)&&berryReady(o)&&!state.removed.includes(o.id)&&!woodlandDetails.some(d=>looseWoodReady(d)&&dist(d,o)<103));
+      if(!o)throw new Error('Need a real ripe bush in the woodland test plot.');
+      Object.assign(state,{x:o.x,y:o.y});focusGameSiblingCamera(state);
+      return state.berries;
+     },
+     berryCount(){return state.berries;},
      jumpDelivery(){ravenTick();if(ravenFlight?.kind==='inbound')ravenFlight.start=Date.now()-13000;ravenTick();},
      data:()=>({inbox:ravenData().inbox,met:state.familyAmyMeet,saved:state.haigenConversations}),
      stageAmy(){state.autonomy=false;state.resting=false;amyActor.ready=true;amyActor.x=state.x+23;amyActor.y=state.y;amyActor.wait=15000;}
@@ -35,7 +44,8 @@ const url=process.env.GAME_PROFILE_URL||'http://127.0.0.1:8777/haigen.html';
    assert.match(await recent.textContent(),expected);
   };
   await talk();
-  await ask('Do you have a sister?',/Inca is my older sister/);
+  await ask('Do you have a sister?',/Inca is my older sister.*known her my whole life/);
+  await ask('Did you pick any berries?',/don’t remember gathering berries/);
   await ask('Surely all your life being your sister?',/All my life/);
   await ask('How long have you known her?',/All my life/);
   const latest=await page.locator('#haigenTalkHistory p').allTextContents();
@@ -71,6 +81,21 @@ const url=process.env.GAME_PROFILE_URL||'http://127.0.0.1:8777/haigen.html';
   assert.deepEqual((await page.evaluate(()=>familyQA.data())).met,{haigen:true});
   assert.match((await page.evaluate(()=>familyQA.data())).inbox.at(-1).answer,/Inca Seansdóttir/);
   await talk();await ask('Has your father been found?',/missing since we woke/);
+  await page.locator('#closeBtn').tap();
+  const beforeBerries=await page.evaluate(()=>familyQA.stageBerryBush());
+  await page.locator('#interactBtn').tap();
+  await page.waitForFunction(n=>familyQA.berryCount()===n+3,beforeBerries);
+  assert.ok((await page.evaluate(()=>familyQA.memories())).some(e=>e.source==='firsthand'&&e.subject==='berries'));
+  await page.reload({waitUntil:'domcontentloaded'});await ready();
+  await talk();await ask('Did you pick any berries?',/remember gathering berries/);
+  await page.locator('#closeBtn').tap();
+  await page.getByRole('button',{name:'Muninn memories'}).tap();
+  assert.match(await page.locator('#modalBody').textContent(),/I remember gathering berries/);
+  await page.locator('#closeBtn').tap();await archive();
+  await page.locator('#ravenRecipient').selectOption('Inca');
+  await page.locator('#ravenLetter').fill('Did you gather any berries?');await page.locator('#ravenSend').tap();
+  await page.evaluate(()=>familyQA.jumpDelivery());
+  assert.match((await page.evaluate(()=>familyQA.data())).inbox.at(-1).answer,/don’t remember gathering berries/);
   assert.deepEqual(bad,[]);
   console.log('PASS: Haigen chat, canonical answers without a gateway, Inca’s actual Huginn reply, Amy’s first conversation, and persistence after reload.');
  }finally{await browser.close();}

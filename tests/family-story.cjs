@@ -30,3 +30,22 @@ assert.match(s.answer('haigen','How long have you known her?',{previousQuestion:
 assert.match(s.answer('inca','How long have you known him?',{previousQuestion:'Who is your brother?'}),/^Since he was born/);
 assert.equal(s.answer('haigen','How long have you known her?',{previousQuestion:'Who is Amy?'}),null);
 console.log('Family story: stable names and kinship, pre-crash memories, limited knowledge of the crash, and gated introductions.');
+
+const experience={kind:'gather',detail:'berries',x:120,y:320,at:1,source:'experience'};
+assert.match(s.answer('haigen','When did you first meet Inca?'),/^All my life/);
+assert.match(s.answer('haigen','Who is Inca?'),/known her my whole life/);
+assert.doesNotMatch(s.answer('haigen','Who is Inca?'),/ship|woods|arrived/);
+assert.match(s.recall('haigen','Did you pick any berries?'),/don’t remember/);
+assert.match(s.recall('haigen','Did you pick any berries?',{field:[experience]}),/remember gathering berries/);
+assert.match(s.recall('haigen','What did you gather?',{field:[experience,{...experience,detail:'mushroom'}]}),/mushrooms and berries/);
+assert.match(s.recall('inca','Have you gathered berries?',{field:[{...experience,source:'haigen'}]}),/Haigen told me.*haven’t gathered/);
+assert.match(s.recall('inca','What did you gather?',{field:[{...experience,source:'haigen'}]}),/don’t remember/);
+assert.equal(s.recall('haigen','I found berries and you picked them too.'),null);
+assert.equal(s.recall('haigen','Could you gather some berries?'),null);
+assert.deepEqual(s.memories('haigen',{field:[{...experience,source:'player'},{...experience,x:null},{...experience,detail:'unrecognized'}]}),[]);
+const leaflet=require('../alfheim-terrace').leaflet;
+assert.match(s.recall('haigen','What do you know about Lightleaf?',{leaflet}),/don’t remember/);
+assert.match(s.recall('haigen','Where does it grow?',{previousQuestion:'What do you know about Lightleaf?',lightleaf:true,leaflet}),/Álfheim.*clear water/);
+assert.equal(s.recall('haigen','Where does it grow?',{previousQuestion:'What is that oak?',lightleaf:true,leaflet}),null);
+assert.match(s.recall('haigen','Did you pick any berries?',{field:[experience,{...experience,source:'inca',at:2}]}),/^I remember gathering/);
+assert.equal(s.recall(null,'Did you pick berries?',{field:[experience]}),null);

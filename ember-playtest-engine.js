@@ -3175,13 +3175,17 @@ state.haigenConversations=Array.isArray(state.haigenConversations)?state.haigenC
 
 const haigenFamily=window.HaigenFamilyStory;
 function siblingFamilyKnown(actor){
- return {metAmy:state.familyAmyMeet?.[actor]===true};
+ return {metAmy:state.familyAmyMeet?.[actor]===true,lightleaf:state.alfheimLightleaf?.[actor]===true,leaflet:window.HaigenAlfheim?.leaflet,field:state.fieldKnowledge?.[actor]};
 }
-function siblingFamilyAnswer(actor,message,previousQuestion=''){
- return haigenFamily.answer(actor,message,{...siblingFamilyKnown(actor),previousQuestion});
+function siblingMemoryAnswer(actor,message,previousQuestion=''){
+ const known={...siblingFamilyKnown(actor),previousQuestion};
+ return haigenFamily.answer(actor,message,known)||haigenFamily.recall(actor,message,known);
+}
+function siblingLivedMemories(actor){
+ return haigenFamily.memories(actor,siblingFamilyKnown(actor));
 }
 function haigenAnswer(message){
- const fixed=siblingFamilyAnswer('haigen',message);if(fixed)return fixed;
+ const fixed=siblingMemoryAnswer('haigen',message);if(fixed)return fixed;
  const q=message.toLowerCase();
  const grounded=livingAnswer(q);if(grounded)return grounded;
  const recent=state.runeResearch?.[state.runeResearch.length-1];
@@ -3231,7 +3235,7 @@ function haigenPerception(){
 function haigenAIContext(){
  const b=livingInner();
  const works=atelier.works||[];
- const awareness={identity:'Haigen, a young woodland adventurer',origin:{...haigenFamily.awareness(siblingFamilyKnown('haigen')),landing:state.forgottenLanding||null,investigated:!!state.landingInvestigated},capabilities:['paint woodland scenes and sell them at my painting cart','forage, farm, cook, fish, craft and trade when the required tools and resources are available'],painting:{lessons:works.filter(w=>w.review).slice(-5).map(w=>({title:w.title,...w.review})),created:works.length,sold:works.filter(w=>w.buyer).length,available:works.filter(w=>!w.buyer).length,recent:works.slice(-8).map(w=>({title:w.title,price:w.price,buyer:w.buyer||null}))},gold:atelier.purse,farm:{tier:state.gardenTier||0,seeds:state.gardenSeeds||{},harvestReady:!!state.gardenTier&&!!gardenRipe()},buildings:(state.structures||[]).map(o=>o.kind).slice(0,30),discoveries:(state.discoveries||[]).slice(-30),friends:state.friends,currentActivity:autoJobLabel||haigenMind.lastGoal,autonomous:!!state.autonomy,recentDiary:(state.diaryEntries||[]).slice(-8).map(e=>String(e.text||'').slice(0,200)),limits:'Only claim actions supported by the game state. The test avatar is not evidence that Sean has been found. Original paintings can be designed using drawing commands and completed at the easel. Distinguish wishes from completed actions.'};
+ const awareness={identity:'Haigen Seansson, Inca’s younger brother',livedMemories:siblingLivedMemories('haigen'),origin:{...haigenFamily.awareness(siblingFamilyKnown('haigen')),landing:state.forgottenLanding||null,investigated:!!state.landingInvestigated},capabilities:['paint woodland scenes and sell them at my painting cart','forage, farm, cook, fish, craft and trade when the required tools and resources are available'],painting:{lessons:works.filter(w=>w.review).slice(-5).map(w=>({title:w.title,...w.review})),created:works.length,sold:works.filter(w=>w.buyer).length,available:works.filter(w=>!w.buyer).length,recent:works.slice(-8).map(w=>({title:w.title,price:w.price,buyer:w.buyer||null}))},gold:atelier.purse,farm:{tier:state.gardenTier||0,seeds:state.gardenSeeds||{},harvestReady:!!state.gardenTier&&!!gardenRipe()},buildings:(state.structures||[]).map(o=>o.kind).slice(0,30),discoveries:(state.discoveries||[]).slice(-30),friends:state.friends,currentActivity:autoJobLabel||haigenMind.lastGoal,autonomous:!!state.autonomy,recentDiary:(state.diaryEntries||[]).slice(-8).map(e=>String(e.text||'').slice(0,200)),limits:'Use origin facts and livedMemories as evidence, not a script. A player message is not an observed event. Answer in your own words and admit gaps. Only claim actions supported by game state. The test avatar is not evidence that Sean has been found. Original paintings can be designed using drawing commands and completed at the easel. Distinguish wishes from completed actions.'};
  return {awareness,perception:haigenPerception(),health:Math.round(state.health),energy:Math.round(state.energy),food:Math.round(state.hunger),mana:state.mana||0,region:expandedRegion(state.x,state.y)?.name||'woodland',night:nightStrength()>.5,homeDistance:Math.round(dist(state,cottage)),inventory:Object.fromEntries(['food','berries','mushrooms','wood','stone','fish','eggs','vegetables','potions'].map(k=>[k,Number(state[k])||0])),tools:state.tools,goal:haigenMind.lastGoal,ambition:b.ambition,emotions:b.emotions,relationships:b.relationships,history:b.history.slice(0,12),notes:haigenMind.notes.slice(0,8).map(n=>({text:String(n.text).slice(0,200),type:n.type})),conversation:state.haigenConversations.filter(m=>m.from==='you'||!haigenFamily.staleReply(m.text)).slice(-6).map(m=>({from:m.from,text:String(m.text).slice(0,250)}))};
 }
 function haigenVisionSnapshot(){
@@ -3300,7 +3304,7 @@ function haigenTalkPanel(){
   const previous=state.haigenConversations.slice().reverse().find(turn=>turn.from==='you')?.text;
   state.haigenConversations.push({from:'you',text:message,at:Date.now()});livingBond('Alfather','conversation');
   if(/mycolog|mushroom|fung|mycel/i.test(message)&&!state.runeQuestions.some(q=>/mycolog/i.test(q.topic)))state.runeQuestions.unshift({topic:'Mycology',why:'Alfather asked me about fungi.',at:Date.now()});
-  const fixed=siblingFamilyAnswer('haigen',message,previous);
+  const fixed=siblingMemoryAnswer('haigen',message,previous);
   const learned=!fixed&&livingAdvice(message);
   const reply=fixed?null:await haigenAIRequest('talk',message);
   const originQuestion=/how (?:you|did you) (?:got|get|arriv)|where did you come from|remember.*(?:arriv|got here)|long\s*boat|longship|wreck/i.test(message);if(originQuestion&&/investigat|explor|visit|look at/i.test(message))state.landingInvestigationRequested=true;
@@ -8034,7 +8038,9 @@ function ravenTick(){
   }else{
    const m=d.inbox.find(v=>v.id===ravenFlight.id&&v.status==='queued');
    if(m){
-   const answer=!m.requestId&&siblingFamilyAnswer(ravenActorId(m),m.text);
+    const actor=ravenActorId(m);
+    const previous=d.inbox.slice(0,d.inbox.indexOf(m)).reverse().find(v=>!v.requestId&&ravenActorId(v)===actor)?.text;
+    const answer=!m.requestId&&siblingMemoryAnswer(actor,m.text,previous);
     if(answer){m.status='answered';m.answer=answer;m.readAt=now;notify('Huginn brings a reply from '+ravenActors[ravenActorId(m)]+'.');}
     else m.status='waiting';
    }
@@ -8097,7 +8103,8 @@ function drawRavenPerch(){
 function ravenPanel(name){
  const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const d=ravenData();
- if(name==='muninn'){open('<h2>Muninn · Memory</h2><h3>Haigen</h3><p>'+safe(haigenFamily.relationship('haigen'))+'</p>'+((state.memories||[]).slice(-30).reverse().map(m=>'<p>'+safe(m)+'</p>').join('')||'<p>No memories yet.</p>')+'<h3>Inca</h3><p>'+safe(haigenFamily.relationship('inca'))+'</p>'+incaMind().memories.slice(-30).reverse().map(m=>'<p>'+safe(m.thought)+'</p>').join(''));return;}
+ const lived=actor=>siblingLivedMemories(actor).map(e=>'<p>'+safe(haigenFamily.recallText(e))+'</p>').join('');
+ if(name==='muninn'){open('<h2>Muninn · Memory</h2><h3>Haigen</h3><p>'+safe(haigenFamily.relationship('haigen'))+'</p>'+lived('haigen')+((state.memories||[]).slice(-30).reverse().map(m=>'<p>'+safe(m)+'</p>').join('')||'<p>No other entries yet.</p>')+'<h3>Inca</h3><p>'+safe(haigenFamily.relationship('inca'))+'</p>'+lived('inca')+incaMind().memories.slice(-30).reverse().map(m=>'<p>'+safe(m.thought)+'</p>').join(''));return;}
  const cards=d.outbox.filter(m=>m.status!=='in-flight').slice(-40).reverse().map((m,i)=>{
   const label={pending:'Awaiting your answer',approved:'Granted',denied:'Declined'}[m.status]||'Thought';
   return '<section style="border:1px solid #a78c55;border-radius:10px;padding:12px;margin:10px 0;background:#172c29;color:#f4e7c8">'+

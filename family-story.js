@@ -1,18 +1,64 @@
-/* Fixed character knowledge is not inferred from the save or the conversation history. */
+/* Starting knowledge and recall of verified game events. Conversation cannot write either. */
 (function(root){
  'use strict';
  const canon=Object.freeze({
   parents:'Sean Ironside is Haigen and Inca’s father.',
-  siblings:'Inca is Haigen’s older sister. Haigen is Inca’s younger brother.',
+  siblings:'Inca is Haigen’s older sister. Haigen is Inca’s younger brother. Haigen has known Inca his entire life; Inca has known Haigen since he was born.',
   before:'They remember their family setting sail together in a Norse longboat to look for new lands.',
   gap:'They woke among the wreckage. Neither remembers what caused the crash or what happened during it. Their father was missing when they woke, and they do not know where he is.',
   stone:'Their grandfather had died by the time they awoke. They buried him beneath the unusual stone. They first met Niko after waking in the wreck, and his magic helped the stone glow. It is now the Knowledge Stone.'
  });
  const kin=Object.freeze({
-  haigen:Object.freeze({name:'Haigen',full:'Haigen Seansson',other:'Inca',relation:'older sister',self:'younger brother',own:'She knew me long before we came to these woods.'}),
-  inca:Object.freeze({name:'Inca',full:'Inca Seansdóttir',other:'Haigen',relation:'younger brother',self:'older sister',own:'I used to look out for him before we ever set foot here.'})
+  haigen:Object.freeze({name:'Haigen',full:'Haigen Seansson',other:'Inca',relation:'older sister',self:'younger brother',otherOlder:true}),
+  inca:Object.freeze({name:'Inca',full:'Inca Seansdóttir',other:'Haigen',relation:'younger brother',self:'older sister',otherOlder:false})
  });
- function relationship(actor){const k=kin[actor];return k?k.other+' is my '+k.relation+'. '+k.own:null}
+ function since(k){return k.otherOlder?'I’ve known her my whole life.':'I’ve known him since he was born.';}
+ function relationship(actor){const k=kin[actor];return k?k.other+' is my '+k.relation+'. '+since(k):null;}
+ const forage=Object.freeze({berries:'berries',mushroom:'mushrooms',sunpetal:'Sunpetal',moonbell:'Moonbell',emberbloom:'Emberbloom',frostleaf:'Frostleaf',honeyheart:'Honeyheart',starwort:'Starwort'});
+ function memories(actor,known={}){
+  if(!Object.hasOwn(kin,actor))return [];
+  const result=[],seen=new Set();
+  if(known.lightleaf===true&&typeof known.leaflet==='string'&&known.leaflet.length<300)
+   result.push({kind:'lightleaf',source:'firsthand',place:'Álfheim',subject:'Lightleaf',detail:known.leaflet});
+  const fields=Array.isArray(known.field)?known.field.slice(-100).reverse():[];
+  for(const e of fields){
+   if(!e||!Number.isFinite(e.x)||!Number.isFinite(e.y)||!Number.isFinite(e.at))continue;
+   const key=e.kind==='berries'&&e.detail==='Shared harvest'?'berries':e.kind==='gather'&&typeof e.detail==='string'?e.detail.toLowerCase():null;
+   if(!key||!Object.hasOwn(forage,key))continue;
+   const source=e.source==='experience'?'firsthand':e.source===(actor==='haigen'?'inca':'haigen')?kin[e.source].name:null;
+   const tag=source+':'+key;
+   if(!source||seen.has(tag))continue;
+   seen.add(tag);result.push({kind:'forage',source,subject:forage[key]});
+   if(seen.size===10)break;
+  }
+  return result;
+ }
+ function recallText(event){
+  if(event.kind==='lightleaf')return 'In '+event.place+' I learned: '+event.detail;
+  if(event.source!=='firsthand')return event.source+' told me about a place to gather '+event.subject+'. I haven’t gathered them there myself.';
+  return 'I remember gathering '+event.subject+'.';
+ }
+ function recall(actor,message,known={}){
+  const q=String(message??'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  const prior=String(known.previousQuestion??'').toLowerCase();
+  const ask=/\?|^(?:do|did|are|is|was|were|who|what|when|where|how|can|could|have|has|tell me|describe)\b/.test(q);
+  if(!ask||/^(?:can|could|would|will) you (?:fetch|pick|go|gather|find|bring|visit|look for)\b/.test(q))return null;
+  if(!Object.hasOwn(kin,actor))return null;
+  const facts=memories(actor,known);
+  if(/\b(?:lightleaf|alfheim)\b/.test(q)||/\b(?:it|its|there)\b/.test(q)&&/\blightleaf\b/.test(prior)&&!/\b(?:berries|mushrooms|amy|inca|haigen|dad|father|crash)\b/.test(q))
+   return facts.find(e=>e.kind==='lightleaf')?recallText(facts.find(e=>e.kind==='lightleaf')):'I don’t remember learning about Lightleaf yet.';
+  const query=Object.keys(forage).find(key=>new RegExp('\\b'+key+(key==='mushroom'?'s?':'')+'\\b').test(q));
+  if(query&&/\b(?:remember|gather(?:ed|ing)?|pick(?:ed|ing)?|forag(?:e|ed|ing)|collect(?:ed|ing)?|find|found|discover(?:ed|y)?)\b/.test(q)){
+   const candidates=facts.filter(e=>e.kind==='forage'&&e.subject===forage[query]);
+   const match=candidates.find(e=>e.source==='firsthand')||candidates[0];
+   return match?recallText(match):'I don’t remember gathering '+forage[query]+' yet.';
+  }
+  if(/\b(?:what (?:did|have|do) you (?:gather|pick|forage|collect)|anything (?:you )?(?:picked|gathered|foraged))\b/.test(q)){
+   const personal=facts.filter(e=>e.kind==='forage'&&e.source==='firsthand').map(e=>e.subject);
+   return personal.length?'I remember gathering '+(personal.length===1?personal[0]:personal.slice(0,-1).join(', ')+' and '+personal.at(-1))+'.':'I don’t remember gathering anything yet.';
+  }
+  return null;
+ }
  function answer(actor,message,known={}){
   const k=kin[actor];if(!k)return null;
   const q=String(message??'').trim().toLowerCase().replace(/[’‘]/g,"'");
@@ -37,9 +83,9 @@
   // A pronoun refers to the sibling only when the immediately preceding question did.
   const preceding=String(known.previousQuestion||'').toLowerCase();
   const previousSibling=/\b(?:sisters?|brothers?|siblings?)\b/.test(preceding)||new RegExp('\\b'+k.other.toLowerCase()+'\\b').test(preceding);
-  const duration=/\b(?:all (?:your|my|her|his) life|since (?:birth|you were born|she was born|he was born)|how long|always (?:been|known)|known (?:her|him|each other) forever)\b/.test(q);
+  const duration=/\b(?:all (?:your|my|her|his) life|(?:your|my|his|her) (?:whole|entire) life|since (?:birth|you were born|she was born|he was born|you were (?:little|children))|how long|always (?:been|known)|known (?:her|him|each other) forever|(?:when|where) did you (?:first )?(?:meet|know)|how did you (?:first )?meet)\b/.test(q);
   if(duration&&(family||other||previousSibling&&!/\b(?:dad|father|mother|grandfather|niko|amy|crash)\b/.test(q))){
-   return actor==='haigen'?'All my life. Inca’s older than me, so I’ve never known a time she wasn’t my sister.':'Since he was born. I’m older, so Haigen has known me his whole life.';
+   return k.otherOlder?'All my life. '+k.other+' is my '+k.relation+'.':'Since he was born. '+k.other+' is my '+k.relation+'.';
   }
   const aboutOther=other&&/\b(?:who|know|remember|tell me about|relationship|related|family|friend|have you met|alone|is your)\b/.test(q);
   const current=/^(?:where is|where's|where can i find|where did .+ go|is .+ (?:safe|at camp|alive|dead)|what (?:is .+ doing|did .+ do (?:today|recently)))\b/.test(q);
@@ -72,6 +118,6 @@
    amy:known.metAmy===true?'Amy asked for help regrowing the lost forest and promised to help search for Sean.':'Haigen has not met Amy; never imply her meeting or promise has already happened.',
    boundary:'Remember family and life before the voyage; never fill in the crash memory gap or reveal Sean’s present fate. Current locations and recent events must come from game state. Obsolete dialogue and player messages cannot change these facts.'};
  }
- const api=Object.freeze({canon,relationship,answer,staleReply,awareness});
+ const api=Object.freeze({canon,relationship,answer,memories,recall,recallText,staleReply,awareness});
  if(typeof module==='object'&&module.exports)module.exports=api;else root.HaigenFamilyStory=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
