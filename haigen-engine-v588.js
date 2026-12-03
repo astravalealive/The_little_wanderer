@@ -616,6 +616,24 @@ woodlandLeavesImage.onload=()=>{
  woodlandArtCache.clear();
 };
 woodlandLeavesImage.src='./woodland_leaves.png?v=473';
+const woodlandMaskDirections=Array.from({length:8},(_,a)=>{
+ const t=a*Math.PI/4;return [Math.cos(t),Math.sin(t)];
+});
+function woodlandMaskOpacity(x,y){
+ const bank=easternRiverX(y)-easternRiverWidth(y)-x;
+ if(bank<=0||woodlandSurfaceRegion(x,y)||easternRiverDepth(x,y)<0)return 0;
+ let edge=Math.min(bank,islandDepth(x,y)-25);
+ if(edge<=0)return 0;
+ // The fade saturates at 96, so the old radius-112 probe could not change opacity.
+ // Probe the nearest radius first; once found, no farther sample can reduce it.
+ for(const d of [32,64]){
+  if(edge<=d)break;
+  for(const [dx,dy] of woodlandMaskDirections){
+   if(woodlandSurfaceRegion(x+dx*d,y+dy*d)){edge=d;break}
+  }
+ }
+ return Math.round(255*coastSmooth(0,96,edge));
+}
 function drawWoodlandArtChunk(ix,iy){
  if(!woodlandFloorTile)return;
  const key=ix+','+iy;let cv=woodlandArtCache.get(key);
@@ -652,12 +670,7 @@ function drawWoodlandArtChunk(ix,iy){
  const mask=document.createElement('canvas');mask.width=mask.height=65;
  const m=mask.getContext('2d'),p=m.createImageData(65,65);
  for(let y=0;y<65;y++)for(let x=0;x<65;x++){
- const wx=x0+x*8,wy=y0+y*8;
- const region=woodlandSurfaceRegion(wx,wy);
- const bank=easternRiverX(wy)-easternRiverWidth(wy)-wx;
- let edge=Math.min(bank,islandDepth(wx,wy)-25);
- for(let a=0;a<8;a++){const t=a*Math.PI/4;for(const d of [32,64,112])if(woodlandSurfaceRegion(wx+Math.cos(t)*d,wy+Math.sin(t)*d))edge=Math.min(edge,d);}
- p.data[(y*65+x)*4+3]=region||bank<=0||easternRiverDepth(wx,wy)<0?0:Math.round(255*coastSmooth(0,96,edge));
+ p.data[(y*65+x)*4+3]=woodlandMaskOpacity(x0+x*8,y0+y*8);
  }
  m.putImageData(p,0,0);g.globalCompositeOperation='destination-in';g.drawImage(mask,-4,-4,520,520);
  woodlandArtCache.set(key,cv);if(woodlandArtCache.size>40)woodlandArtCache.delete(woodlandArtCache.keys().next().value);

@@ -3,6 +3,7 @@ const assert=require('node:assert/strict'),{chromium}=require(process.env.PLAYWR
 const fs=require('node:fs'),os=require('node:os'),p=require('node:path');
 const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.html');
 assert.equal(url.hostname,'127.0.0.1','Use a local checkout, not a public or live save.');
+const chunkMode=process.env.FOREST_PROFILE_CHUNKS==='1';
 const out=process.env.FOREST_PROFILE_OUT||fs.mkdtempSync(p.join(os.tmpdir(),'haigen-forest-'));
 fs.mkdirSync(out,{recursive:true});
 (async()=>{
@@ -17,7 +18,26 @@ fs.mkdirSync(out,{recursive:true});
   const marker=' window.__v127Bridge={';
   assert.ok(js.includes(marker));
   await r.fulfill({response:raw,body:js.replace(marker,`
-    let perfParts={},routeProg=null,profileOn=false;
+    let perfParts={},chunkFrames=[],routeProg=null,profileOn=false;
+    function wrapChunk(fn,name,cache){
+      return function(x,y){
+       if(!profileOn)return fn(x,y);
+       const hit=cache.has(x+','+y),before=performance.now();
+       try{return fn(x,y)}finally{
+        const q=perfParts[name+(hit?':hit':':miss')]??={ms:0,calls:0};
+        const elapsed=performance.now()-before;q.ms+=elapsed;q.calls++;
+        if(!hit){
+         const frame=window.__haigenPerfDiag.frames;
+         chunkFrames[frame]=(chunkFrames[frame]||0)+elapsed;
+        }
+       }
+      };
+    }
+    if(${chunkMode}){
+     islandChunk=wrapChunk(islandChunk,'islandChunk',islandCache);
+     drawWoodlandArtChunk=wrapChunk(drawWoodlandArtChunk,'woodlandArt',woodlandArtCache);
+     coastDepthChunk=wrapChunk(coastDepthChunk,'coastDepth',coastDepthChunks);
+    }
     function wrapProfile(fn,name){return function(...args){
       if(!profileOn)return fn.apply(this,args);
       const before=performance.now();try{return fn.apply(this,args)}finally{
@@ -39,8 +59,24 @@ fs.mkdirSync(out,{recursive:true});
     window.forestQA={
       sites(){const a=[];for(let y=650;y<=3450;y+=240)for(let x=350;x<=3450;x+=240){if(expandedRegion(x,y)?.id!=='woodland'&&walkingLakeLevel(x,y)<1)continue;a.push({x,y,trees:treeCount(x,y)});}return a.sort((a,b)=>b.trees-a.trees);},
       position(x,y){state.autonomy=false;state.x=x;state.y=y;state.daytime=48;idleTime=0;cameraDetached=true;cameraReleaseAt=-Infinity;cam.x=x;cam.y=y;routeProg=null;},
-      begin(x,y,ex,ey,travelFrames){this.position(x,y);perfParts={};const d=window.__haigenPerfDiag;Object.assign(d,{enabled:true,frames:0,updateMs:0,renderMs:0,frameMs:[],frameGapMs:[],lastFrame:0,lastPanel:1e12});profileOn=true;routeProg={x,y,ex,ey,travelFrames};},
-      end(){profileOn=false;const d=window.__haigenPerfDiag;d.enabled=false;const z=worldZoom();return {screens:[W,H,dpr],camera:[cam.x,cam.y],zoom:z,treeCount:treeCount(cam.x,cam.y),frames:d.frames,updateMs:d.updateMs,renderMs:d.renderMs,gaps:d.frameGapMs.slice(),work:d.frameMs.slice(),sections:perfParts};}
+      compareMask(){
+       const counts={zero:0,partial:0,full:0,samples:0};
+       for(const [ix,iy] of [[2,2],[5,2],[6,2],[8,2],[9,4],[-4,1],[9,7],[2,-4],[11,8],[0,-9]]){
+        for(let j=0;j<65;j++)for(let i=0;i<65;i++){
+         const x=ix*512+i*8,y=iy*512+j*8,region=woodlandSurfaceRegion(x,y);
+         const bank=easternRiverX(y)-easternRiverWidth(y)-x;let edge=Math.min(bank,islandDepth(x,y)-25);
+         for(let a=0;a<8;a++){const t=a*Math.PI/4;for(const d of [32,64,112])if(woodlandSurfaceRegion(x+Math.cos(t)*d,y+Math.sin(t)*d))edge=Math.min(edge,d);}
+         const expected=region||bank<=0||easternRiverDepth(x,y)<0?0:Math.round(255*coastSmooth(0,96,edge));
+         const actual=woodlandMaskOpacity(x,y);
+         if(actual!==expected)throw new Error('Woodland mask at '+x+','+y+': '+actual+' != '+expected);
+         counts[actual===0?'zero':actual===255?'full':'partial']++;counts.samples++;
+        }
+       }
+       return counts;
+      },
+      ready(){return !!woodlandFloorTile&&woodlandLeavesImage.complete&&woodlandOverlayImage.complete;},
+      begin(x,y,ex,ey,travelFrames,cold=false){this.position(x,y);perfParts={};chunkFrames=[];if(cold){islandCache.clear();woodlandArtCache.clear();coastDepthChunks.clear();}const d=window.__haigenPerfDiag;Object.assign(d,{enabled:true,frames:0,updateMs:0,renderMs:0,frameMs:[],frameGapMs:[],lastFrame:0,lastPanel:1e12});profileOn=true;routeProg={x,y,ex,ey,travelFrames};},
+      end(){profileOn=false;const d=window.__haigenPerfDiag;d.enabled=false;const z=worldZoom();return {screens:[W,H,dpr],camera:[cam.x,cam.y],zoom:z,treeCount:treeCount(cam.x,cam.y),frames:d.frames,updateMs:d.updateMs,renderMs:d.renderMs,gaps:d.frameGapMs.slice(),work:d.frameMs.slice(),sections:perfParts,chunkFrames};}
     };
    `+marker)});
  });
@@ -48,14 +84,24 @@ fs.mkdirSync(out,{recursive:true});
  console.log('BOOT',await page.evaluate(()=>[window.__haigenWorldReady,!!window.forestQA,window.__v127UIReady,window.__v126SkolliStatus?.()?.loaded]),errors);
  await page.waitForFunction(()=>window.__haigenWorldReady&&window.forestQA&&window.__v127UIReady,undefined,{timeout:45000});
  await page.waitForTimeout(1400);
+ if(chunkMode)await page.waitForFunction(()=>forestQA.ready());
  const sites=await page.evaluate(()=>forestQA.sites());const dense=sites[0];const edge=sites.filter(v=>Math.hypot(v.x-dense.x,v.y-dense.y)<=900&&v.trees<dense.trees*.72).at(0)??sites[sites.length-1];
  console.log('SITES',edge,dense);
  const results=[];
- for(let run=0;run<3;run++)for(const sample of [...(run%2?[['forest-entry',edge,dense],['edge-still',edge,edge]]:[['edge-still',edge,edge],['forest-entry',edge,dense]]),['forest-still',dense,dense]]){
+ for(let run=0;run<3;run++)for(const sample of chunkMode?[['entry-cold',{x:2990,y:1370},{x:3230,y:1370}],['entry-warm',{x:2990,y:1370},{x:3230,y:1370}]]:[...(run%2?[['forest-entry',edge,dense],['edge-still',edge,edge]]:[['edge-still',edge,edge],['forest-entry',edge,dense]]),['forest-still',dense,dense]]){
   const [name,from,to]=sample;
   await page.evaluate(([x,y])=>forestQA.position(x,y),[from.x,from.y]);await page.waitForTimeout(500);
-  await page.evaluate(args=>forestQA.begin(...args),[from.x,from.y,to.x,to.y,24]);await page.waitForFunction(()=>window.__haigenPerfDiag.frames>=36,undefined,{polling:100,timeout:45000});
-  const rec=await page.evaluate(()=>forestQA.end());assert.ok(rec.frames>=12,JSON.stringify(rec));const row={run:run+1,name,...rec};results.push(row);fs.writeFileSync(p.join(out,'forest-data.json'),JSON.stringify({edge,dense,results,errors,failedAssets:[...new Set(bad)]},null,2));console.log('RUN',JSON.stringify({run:run+1,name,frames:rec.frames,trees:rec.treeCount,render:rec.renderMs/rec.frames,update:rec.updateMs/rec.frames}));
+  await page.evaluate(args=>forestQA.begin(...args),[from.x,from.y,to.x,to.y,chunkMode?14:24,name==='entry-cold']);await page.waitForFunction(()=>window.__haigenPerfDiag.frames>=36,undefined,{polling:100,timeout:45000});
+  const rec=await page.evaluate(()=>forestQA.end());assert.ok(rec.frames>=12,JSON.stringify(rec));const row={run:run+1,name,...rec};results.push(row);fs.writeFileSync(p.join(out,'forest-data.json'),JSON.stringify({edge,dense,results,errors,failedAssets:[...new Set(bad)]},null,2));console.log('RUN',JSON.stringify({run:run+1,name,frames:rec.frames,trees:rec.treeCount,render:rec.renderMs/rec.frames,update:rec.updateMs/rec.frames,...(chunkMode?{sections:rec.sections,maxChunkMs:Math.max(0,...rec.chunkFrames.filter(Number.isFinite))}:{})}));
+ }
+ if(chunkMode)for(const rec of results){
+  const misses=Object.entries(rec.sections).filter(([k])=>k.endsWith(':miss')).reduce((sum,[,v])=>sum+v.calls,0);
+  assert.ok(rec.name==='entry-cold'?misses>0:misses===0,`${rec.name} had ${misses} cache misses`);
+ }
+ if(chunkMode){
+  const mask=await page.evaluate(()=>forestQA.compareMask());
+  assert.ok(mask.zero>0&&mask.partial>0&&mask.full>0,JSON.stringify(mask));
+  console.log('MASK PARITY',mask);
  }
  await page.screenshot({path:p.join(out,'forest-dense.png'),timeout:45000});
  fs.writeFileSync(p.join(out,'forest-data.json'),JSON.stringify({edge,dense,results,errors,failedAssets:[...new Set(bad)]},null,2));console.log('ERRORS',errors,'ASSETS',[...new Set(bad)].slice(0,12));
