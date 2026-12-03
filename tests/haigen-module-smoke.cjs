@@ -667,3 +667,82 @@ console.log('Ironside stance checks passed: front/back boots set wider around un
  assert.ok(free.moving&&free.gait===free.x&&free.x>0);assert.equal(free.dir,'right');
 }
 console.log('Dwarf checks passed: authored directions and spacing, blocked gait stops rather than looping.');
+
+const elfTrade=ctx.HaigenElfSeedExchange, elfCrops=['turnips','cabbage','onions','leeks','peas','parsnips'];
+const seeds=Object.fromEntries(elfCrops.map(c=>[c,0]));
+const elfState={daytime:8,berries:9,gardenSeeds:seeds,elfSeedTrades:{'0:elder':1}};
+const trader={name:'male',i:0}, firstQuote=elfTrade.offer(elfState,elfCrops,trader);
+assert.equal(elfTrade.commit(elfState,elfCrops,trader,firstQuote,'parsnips'),false);
+seeds.turnips=Number.MAX_SAFE_INTEGER;
+assert.equal(elfTrade.commit(elfState,elfCrops,trader,firstQuote,'turnips'),false);
+seeds.turnips=0;elfState.berries=2;
+assert.equal(elfTrade.commit(elfState,elfCrops,trader,firstQuote,'turnips'),false);
+assert.equal(seeds.turnips,0);assert.equal(elfState.elfSeedTrades['0:male'],undefined);
+elfState.berries=9;
+assert.equal(elfTrade.commit(elfState,elfCrops,trader,firstQuote,'turnips'),true);
+assert.equal(elfTrade.commit(elfState,elfCrops,trader,firstQuote,'onions'),false);
+assert.equal(elfState.berries,6);assert.equal(seeds.turnips,1);assert.equal(seeds.onions,0);
+const roundTrip=JSON.parse(JSON.stringify(elfState));
+const secondQuote=elfTrade.offer(roundTrip,elfCrops,trader);
+assert.equal(elfTrade.commit(roundTrip,elfCrops,trader,secondQuote,'onions'),true);
+assert.equal(elfTrade.commit(roundTrip,elfCrops,trader,elfTrade.offer(roundTrip,elfCrops,trader),'turnips'),false);
+assert.equal(roundTrip.berries,3);assert.equal(roundTrip.elfSeedTrades['0:elder'],1);
+roundTrip.daytime=181;
+assert.equal(elfTrade.commit(roundTrip,elfCrops,trader,secondQuote,'onions'),false);
+assert.equal(elfTrade.commit(roundTrip,elfCrops,trader,elfTrade.offer(roundTrip,elfCrops,trader),'cabbage'),true);
+assert.equal(roundTrip.berries,0);assert.equal(roundTrip.gardenSeeds.cabbage,1);
+
+let elfDay=5, corridorOpen=false, routeCalls=0;
+ctx.Image=class {};
+const elfOutside=(x,y)=>y>=120&&y<700&&x<=60&&!(x<-45&&x>-135&&y<190)&&
+ (!corridorOpen?!(x<-135&&x>-210&&y<390):true);
+const roomGeometry=vm.createContext({});
+vm.runInContext(sourceRange('function caveContains(', '// Foot-level boundary traced')+
+ '\n'+sourceRange('function trollRoomWalkable(', 'function enterTrollRoom('),roomGeometry);
+const elves=ctx.HaigenElves({ctx:{},cleanCharacterMatte(){},getStump:()=>({x:0,y:0}),getDaytime:()=>elfDay,
+ trollRoomWalkable:roomGeometry.trollRoomWalkable,trollFacing:()=> 'down',stand:elfOutside,woodland:(x,y)=>x<0&&y>185,
+ awakeningRoute(goal,reach,elf){
+  routeCalls++;if(!corridorOpen)return [];
+  return [{x:elf.x,y:240},{x:goal.x,y:240},goal];
+ }});
+const routeElf=elves.elfResidents[0];let sawWalk=false;
+for(let k=0;k<770;k++){
+ if(k===320)corridorOpen=true;
+ elves.updateElves(50);if(routeElf.room==='woods'){assert(elfOutside(routeElf.x,routeElf.y));sawWalk||=routeElf.walking;}
+}
+assert(sawWalk);assert(routeCalls>=2);assert.equal(routeElf.activity,'collecting seeds');assert(routeElf.x<-200);
+elfDay=90;
+// Give the return router waypoints with clearance around the obstacle.
+const originalReturn=elves.updateElves;
+for(let k=0;k<600;k++)originalReturn(50);
+assert.equal(routeElf.room,'stump');assert.equal(routeElf.activity,'home');
+elfDay=185;for(let k=0;k<580;k++)elves.updateElves(50);
+assert.equal(routeElf.activity,'collecting seeds');
+console.log('Elf checks passed: daylight outing, blocked-route retry, safe return, and one atomic seed trade per fresh quote.');
+
+// Exercise the real modal handler, including an old node's retained callback.
+{
+ const vendor={room:'woods',activity:'collecting seeds',name:'male',i:0,x:10,y:10};
+ const shopState={x:10,y:10,daytime:5,berries:9,gardenSeeds:{...seeds},elfSeedTrades:{'x:bad':1,'-9:male':2}};
+ let buttons=[],next,markup,shown=true,writes=0;
+ const modal={querySelectorAll:()=>buttons},overlay={classList:{contains:()=>shown}};
+ const shop=vm.createContext({state:shopState,controlledSibling:'haigen',homeInside:false,visitorRoom:false,
+  trollStumpInside:false,mountainInside:false,frostholdRoom:false,workshopInside:false,worldEditorActive:false,
+  elfResidents:[vendor],gardenCrops:elfCrops,dist:(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),window:{HaigenElfSeedExchange:elfTrade},
+  safeText:String,save(){writes++;},notify(){},$:id=>({modalBody:modal,overlay,elfTradeAgain:next})[id],
+  open(html){
+   for(const b of buttons)b.isConnected=false;
+   if(next)next.isConnected=false;
+   markup=html;shown=true;
+   buttons=Array.from(html.matchAll(/data-elfseed="([^"]+)"/g),m=>({dataset:{elfseed:m[1]},isConnected:true}));
+   next=html.includes('id="elfTradeAgain"')?{isConnected:true}:null;
+  }});
+ vm.runInContext(sourceRange('function canMeetSeedElf(', 'function speakToWanderer('),shop);
+ assert(shop.speakToSeedElf());
+ const stale=buttons[0];stale.onclick();stale.onclick();assert.equal(writes,1);assert.equal(shopState.berries,6);
+ assert.equal(shopState.elfSeedTrades['-9:male'],undefined);assert.equal(shopState.elfSeedTrades['x:bad'],undefined);
+ assert.match(markup,/Choose another exchange/);next.onclick();
+ const atDusk=buttons[0];shopState.daytime=185;atDusk.onclick();assert.equal(writes,1);
+ shop.window.__haigenLastSaveError='Storage full';buttons[0].onclick();assert.equal(writes,2);assert.match(markup,/could not save/);
+ next.onclick();vendor.activity='returning';buttons[0].onclick();assert.equal(writes,2);assert.match(markup,/No berries were spent/);
+}

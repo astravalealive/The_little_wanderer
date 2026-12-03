@@ -3622,7 +3622,7 @@ let awakeningPath=[],awakeningPathKey='',awakeningRetry=0;
 function awakeningRoute(target,reach,actor=state){
  const cell=56,origin={x:Math.round(actor.x/cell),y:Math.round(actor.y/cell)};
  const stand=actor===incaActor?incaLand:autoStand;
- const cacheKey=(actor===incaActor?'inca:':'haigen:')+origin.x+','+origin.y+'>'+Math.round(target.x/cell)+','+Math.round(target.y/cell)+':'+reach;
+ const cacheKey=(actor.routeKey?actor.routeKey+':':actor===incaActor?'inca:':'haigen:')+origin.x+','+origin.y+'>'+Math.round(target.x/cell)+','+Math.round(target.y/cell)+':'+reach;
  const cached=awakeningRoutes.get(cacheKey);
  if(cached&&time-cached.at<3000&&cached.path.length&&Math.hypot(cached.path[0].x-actor.x,cached.path[0].y-actor.y)<70)return cached.path.slice();
  const open=[],best=new Map(),closed=new Set();
@@ -3676,9 +3676,9 @@ function awakeningRoute(target,reach,actor=state){
    if(closed.has(nk)||Math.abs(x-origin.x)>22||Math.abs(y-origin.y)>22)continue;
    
    if(dx&&dy&&(!stand((cur.x+dx)*cell,cur.y*cell)||!stand(cur.x*cell,(cur.y+dy)*cell)))continue;
-   const mem=actor===incaActor?incaMind().routeMemory:haigenMind.routeMemory;
+   const mem=actor.routeKey?null:actor===incaActor?incaMind().routeMemory:haigenMind.routeMemory;
    const familiarity=Math.min(.22,(mem?.[nk]?.success||0)*.035);
-   const g=cur.g+Math.hypot(dx,dy)*(1-familiarity)+(((actor===incaActor?incaRouteAvoid:loopAvoid).get(nk)||0)>time?12:0);
+   const g=cur.g+Math.hypot(dx,dy)*(1-familiarity)+(!actor.routeKey&&((actor===incaActor?incaRouteAvoid:loopAvoid).get(nk)||0)>time?12:0);
    if(g>=(best.get(nk)??Infinity))continue;
    if(!clearSegment(px,py,x*cell,y*cell))continue;
    best.set(nk,g);
@@ -10642,7 +10642,7 @@ const visible=sceneryInView(cam.x,cam.y,W/zoom/2+150,H/zoom/2+150).filter(o=>Mat
  const depth=walkingLakeLevel(state.x,state.y),seaDepth=islandDepth(state.x,state.y);if(state.raftAfloat){drawRaft();character(state.x,state.y-8,'boy')}else if(state.skiffAtSea){drawSkiff();character(state.x,state.y,'boy')}else if(depth>=1&&seaDepth<0){character(state.x,state.y,'boy');ctx.save();ctx.fillStyle='rgba(58,157,179,'+Math.min(.62,.16+(-seaDepth/62)*.38)+')';ctx.beginPath();ctx.ellipse(state.x,state.y+3,24,10,0,Math.PI,Math.PI*2);ctx.lineTo(state.x+24,state.y+4);ctx.ellipse(state.x,state.y+4,24,9,0,0,Math.PI);ctx.fill();ctx.strokeStyle='#d8f6edaa';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(state.x,state.y+3,27,7,0,0,Math.PI*2);ctx.stroke();ctx.restore()}else if(depth<1){ctx.save();ctx.beginPath();ctx.rect(state.x-50,state.y-100,100,100);ctx.clip();ctx.translate(0,depth<.55?30:depth<.82?18:7);((state.resting||collapseRemaining>0)?drawSleepingHaigen(state.x,state.y):character(state.x,state.y,'boy',null,depth<.82));ctx.restore();ellipse(state.x,state.y+3,depth<.55?29:23,depth<.55?7:5,'#b3e4dc99');ctx.strokeStyle='#e4f7e8a9';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(state.x,state.y+3,depth<.55?35:26,depth<.55?12:8,0,0,Math.PI*2);ctx.stroke()}else if(state.resting||collapseRemaining>0)drawSleepingHaigen(state.x,state.y);else if(paintingNow)paintHaigen();else character(state.x,state.y,'boy');ctx.restore()}},...chickens.map(h=>({y:h.y,draw:()=>drawHen(h)})),...companions.map(c=>({y:c.y,draw:()=>{const depth=lakeLevel(c.x,c.y);if(depth<1){ctx.save();ctx.beginPath();ctx.rect(c.x-48,c.y-85,96,87);ctx.clip();ctx.translate(0,depth<.65?21:10);character(c.x,c.y,c.kind,c);ctx.restore();ellipse(c.x,c.y+3,23,6,'#b3e4dc99');ctx.strokeStyle='#e4f7e8a9';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(c.x,c.y+3,28,9,0,0,Math.PI*2);ctx.stroke()}else character(c.x,c.y,c.kind,c)}}))];drawables.push(...state.pondFamilies.filter(f=>f.stage!=='gather'||f.twigs>=2).map(f=>({y:f.nestY,draw:()=>drawDuckNest(f)})));drawables.push(...state.pondFamilies.flatMap(f=>f.chicks).filter(ch=>Math.abs(ch.x-cam.x)<1100&&Math.abs(ch.y-cam.y)<900).map(ch=>({y:ch.y,draw:()=>drawDuckling(ch)})));drawables.push(...ducks.filter(d=>Math.abs(d.x-cam.x)<1100&&Math.abs(d.y-cam.y)<900).map(d=>({y:d.y,draw:()=>drawDuck(d)})));drawables.push(...birds.filter(b=>islandDepth(b.x,b.y)>50&&Math.abs(b.x-cam.x)<1100&&Math.abs(b.y-cam.y)<900).map(b=>({y:b.y,draw:()=>drawBird(b)})));if(state.coopTier){drawables.push({y:chickenNest.y,draw:drawChickenNest});if(state.rooster)drawables.push({y:coopPlot.y+52,draw:drawRooster})}// Queue deer and regional wildlife by ground position alongside rocks and the troll stump.
 drawables.push(...woodlandDeer.filter(a=>Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>worldFaunaDraw('stag',a.x,a.y,a.face<0?'left':'right',a.walking,a.gait*150,2.1,time<a.scaredUntil?'flee':time<a.alertUntil?'alert':a.walking?'walk':'forage')})));
 drawables.push(...regionalWildlife.filter(a=>animalAlive(a)&&Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>drawWildAnimal(a)})));
-drawables.push(...beasts.filter(animalAlive).map(b=>({y:b.y,draw:()=>drawBeast(b)})));for(const t of caveTrolls){if(t.room==='woods'&&Math.abs(t.x-cam.x)<1050&&Math.abs(t.y-cam.y)<800)drawables.push({y:t.y,draw:()=>drawTrollSprite(t.sprite,t.x,t.y,trollSpriteSize,t.dir,t.walking,t.clock)});}for(const e of elfResidents)if(e.room==='woods')drawables.push({y:e.y,draw:()=>drawElf(e,e.x,e.y,120)});artDrawables(drawables);workshopDrawables(drawables);if(nico.ready)drawables.push({y:nico.y,draw:drawNico});if(wanderer.ready)drawables.push({y:wanderer.y,draw:drawWanderer});drawables.push({y:abandonedTrollStump.y+24,draw:drawAbandonedTrollStump},{y:trollStumpHome.y+24,draw:drawTrollStump});if(state.skiffBerth&&!state.skiffAtSea)drawSkiff();if(incaActor.ready&&!incaActor.room&&Math.abs(incaActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(incaActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:incaActor.y,draw:drawInca});if(amyActor.ready&&Math.abs(amyActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(amyActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:amyActor.y,draw:drawAmy});if(ironsideActor.ready&&Math.abs(ironsideActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(ironsideActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:ironsideActor.y,draw:drawIronside});sacredGroveQueue(drawables);queueEmberDwarves(drawables);
+drawables.push(...beasts.filter(animalAlive).map(b=>({y:b.y,draw:()=>drawBeast(b)})));for(const t of caveTrolls){if(t.room==='woods'&&Math.abs(t.x-cam.x)<1050&&Math.abs(t.y-cam.y)<800)drawables.push({y:t.y,draw:()=>drawTrollSprite(t.sprite,t.x,t.y,trollSpriteSize,t.dir,t.walking,t.clock)});}const tradingElf=nearbySeedElf();for(const e of elfResidents)if(e.room==='woods'&&Math.abs(e.x-cam.x)<W/(2*zoom)+180&&Math.abs(e.y-cam.y)<H/(2*zoom)+180)drawables.push({y:e.y,draw:()=>drawOutdoorElf(e,e===tradingElf)});artDrawables(drawables);workshopDrawables(drawables);if(nico.ready)drawables.push({y:nico.y,draw:drawNico});if(wanderer.ready)drawables.push({y:wanderer.y,draw:drawWanderer});drawables.push({y:abandonedTrollStump.y+24,draw:drawAbandonedTrollStump},{y:trollStumpHome.y+24,draw:drawTrollStump});if(state.skiffBerth&&!state.skiffAtSea)drawSkiff();if(incaActor.ready&&!incaActor.room&&Math.abs(incaActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(incaActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:incaActor.y,draw:drawInca});if(amyActor.ready&&Math.abs(amyActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(amyActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:amyActor.y,draw:drawAmy});if(ironsideActor.ready&&Math.abs(ironsideActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(ironsideActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:ironsideActor.y,draw:drawIronside});sacredGroveQueue(drawables);queueEmberDwarves(drawables);
 drawFrosthold();drawEmberMountain();
  const inView=(x,y,pad)=>Math.abs(x-cam.x)<=W/(2*zoom)+pad&&Math.abs(y-cam.y)<=H/(2*zoom)+pad;
  if(foodStore.ready){
@@ -12260,7 +12260,7 @@ const trollStumpHome={x:3712,y:493,width:540,height:360};
 /* Great Stump elf residents: independent indoor/outdoor routines. */
 // Remove only border-connected neutral matte and its antialiased fringe.
 const cleanCharacterMatte=window.HaigenCharacterSprites.cleanCharacterMatte;
-const {elfResidents,drawElf,updateElves}=window.HaigenElves({ctx,cleanCharacterMatte,getStump:()=>abandonedTrollStump,nightStrength:(...a)=>nightStrength(...a),trollRoomWalkable:(...a)=>trollRoomWalkable(...a),trollFacing:(...a)=>trollFacing(...a),blockedBySolid:(...a)=>blockedBySolid(...a),awakeningRoute:(...a)=>awakeningRoute(...a)});
+const {elfResidents,drawElf,updateElves}=window.HaigenElves({ctx,cleanCharacterMatte,getStump:()=>abandonedTrollStump,getDaytime:()=>state.daytime,trollRoomWalkable:(...a)=>trollRoomWalkable(...a),trollFacing:(...a)=>trollFacing(...a),stand:(...a)=>autoStand(...a),woodland:(...a)=>rbWoodland(...a),awakeningRoute:(...a)=>awakeningRoute(...a)});
 const trollStumpImage=new Image();trollStumpImage.src='./assets/troll-cave.png';
 var stumpPositionReady=false;
 let trollStumpInside=false;
@@ -12605,19 +12605,44 @@ function wandererShop(message=''){
   if(row&&wandererTrade(row[0],row[1],row[2],buy))wandererShop('Trade complete.');
  });
 }
-function nearbySeedElf(){if(homeInside||visitorRoom||trollStumpInside)return null;return elfResidents.find(e=>e.room==='woods'&&dist(e,state)<85)||null;}
-function speakToSeedElf(){
- const elf=nearbySeedElf();if(!elf)return false;
- const crops=gardenCrops;
- const day=Math.floor(state.daytime/180);
- const offers=[crops[(day+elf.i)%crops.length],crops[(day+elf.i+2)%crops.length]];
- const ledger=state.elfSeedTrades??={};
- const key=day+':'+elf.name;
- const used=ledger[key]||0;
- open('<h2>Woodland seed exchange</h2><p>Three berries for one seed. Two exchanges per elf each day.</p>'+offers.map(c=>'<button class="btn" data-elfseed="'+c+'" '+(state.berries<3||used>=2?'disabled':'')+'>Exchange for '+c+' seed</button>').join(' '));
- $('modalBody').querySelectorAll('[data-elfseed]').forEach(b=>b.onclick=()=>{
- if(nearbySeedElf()!==elf||state.berries<3||(ledger[key]||0)>=2||!offers.includes(b.dataset.elfseed))return;
- state.berries-=3;const c=b.dataset.elfseed;state.gardenSeeds[c]=(state.gardenSeeds[c]||0)+1;ledger[key]=(ledger[key]||0)+1;save();notify('🌱 Exchanged berries for '+c+' seed.');speakToSeedElf();
+function canMeetSeedElf(elf){
+ return controlledSibling==='haigen'&&!homeInside&&!visitorRoom&&!trollStumpInside&&!mountainInside&&!frostholdRoom&&
+  !workshopInside&&!worldEditorActive&&!state.raftAfloat&&!state.skiffAtSea&&
+  elf.room==='woods'&&elf.activity==='collecting seeds'&&dist(elf,state)<85;
+}
+function nearbySeedElf(){
+ let best=null,r=85;for(const e of elfResidents)if(canMeetSeedElf(e)){const d=dist(e,state);if(d<r){r=d;best=e;}}return best;
+}
+function drawOutdoorElf(elf,highlight){
+ drawElf(elf,elf.x,elf.y,120);
+ if(!highlight)return;
+ ctx.save();ctx.textAlign='center';ctx.font='bold 15px system-ui';ctx.lineWidth=4;
+ ctx.strokeStyle='#202a22';ctx.fillStyle='#f3e4b0';
+ ctx.strokeText('Seed exchange',elf.x,elf.y-135);ctx.fillText('Seed exchange',elf.x,elf.y-135);ctx.restore();
+}
+function speakToSeedElf(elf=nearbySeedElf()){
+ if(!elf||!canMeetSeedElf(elf))return false;
+ const trade=window.HaigenElfSeedExchange,quote=trade.offer(state,gardenCrops,elf);
+ const left=Math.max(0,trade.limit-quote.used),body=$('modalBody');
+ open('<h2>Woodland elf · Seed exchange</h2><p>'+trade.price+' berries for one seed. Berries carried: '+state.berries+' · Trades left with this elf today: '+left+'</p>'+
+ quote.crops.map(c=>'<div class="item"><span>'+safeText(c)+' · '+state.gardenSeeds[c]+' owned</span><button type="button" class="btn" data-elfseed="'+c+'" '+(trade.canBuy(state,quote,c)?'':'disabled')+'>Trade '+trade.price+' berries</button></div>').join(''));
+ let spent=false;
+ body.querySelectorAll('[data-elfseed]').forEach(b=>b.onclick=()=>{
+  if(spent||!b.isConnected||!$('overlay').classList.contains('open'))return;
+  if(!canMeetSeedElf(elf)){open('<h2>Woodland elf · Seed exchange</h2><p>The elf has moved on. No berries were spent.</p>');return;}
+  const c=b.dataset.elfseed;
+  if(!trade.commit(state,gardenCrops,elf,quote,c)){speakToSeedElf(elf);return;}
+  spent=true;save();notify('🌱 Exchanged berries for '+c+' seed.');
+  const again=trade.offer(state,gardenCrops,elf);
+  const more=again.crops.some(crop=>trade.canBuy(state,again,crop));
+  const notSaved=window.__haigenSaveWriteBlocked||window.__haigenLastSaveError;
+  open('<h2>Seed exchanged</h2><p>Received one '+safeText(c)+' seed for '+trade.price+' berries. Berries left: '+state.berries+'.</p>'+
+   (notSaved?'<p>This exchange is active in this session, but the game could not save it yet.</p>':'')+
+   (more?'<button type="button" id="elfTradeAgain" class="btn">Choose another exchange</button>':''));
+  const next=$('elfTradeAgain');if(next)next.onclick=()=>{
+   if(!next.isConnected||!$('overlay').classList.contains('open'))return;
+   if(!speakToSeedElf(elf))open('<h2>Woodland elf · Seed exchange</h2><p>The elf has moved on.</p>');
+  };
  });return true;
 }
 function speakToWanderer(){
