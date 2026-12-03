@@ -19,7 +19,7 @@
   {x:641,y:190,w:348,h:88,type:'lava',label:'Lava sluice'},
   {x:635,y:282,w:114,h:38,type:'anvil',label:'The great anvil',inspect:[636,323],line:'Brokkr: The sluice carries the mountain’s heat under the forge. Keep clear of the open channel.'},
   {x:438,y:306,w:72,h:38,type:'bench',label:'Tool bench',inspect:[445,347],line:'Hammers, tongs and cold chisels are laid out in order. Someone has been at work here today.'},
-  {x:835,y:307,w:68,h:44,type:'rack',label:'Quench trough',inspect:[831,354],line:'The trough is warm. A film of black scale floats on top.'},
+  {x:835,y:307,w:68,h:44,type:'trough',label:'Quench trough',inspect:[831,354],line:'The trough is warm. A film of black scale floats on top.'},
   {x:949,y:462,w:70,h:42,type:'ore',label:'Ore tally',inspect:[955,506],line:'Dave Ironroot: Iron goes up to the forge. The bad stone goes out through the Ore Gate.'},
   {x:1123,y:459,w:100,h:40,type:'rack',label:'Store shelves',inspect:[1130,505],line:'Bars of iron are stacked by weight, with room left for the next delivery.'},
   {x:1084,y:644,w:111,h:36,type:'ore',label:'Ore bins',inspect:[1085,599],line:'Fresh ore is stacked here, clear of the path the carts take to the gate.'},
@@ -143,6 +143,12 @@
    rect(g,x-24,y-8,48,h*.8,'#5a3c2f');rect(g,x-21,y-8,5,h*.75,'#885a45');
    g.beginPath();g.moveTo(x-w/2,y-20);g.lineTo(x+w/2,y-22);g.lineTo(x+w*.31,y-7);g.lineTo(x+11,y);g.lineTo(x-26,y-4);g.closePath();
    g.fillStyle='#57606a';g.fill();g.strokeStyle='#a8aab0';g.lineWidth=2;g.beginPath();g.moveTo(x-w/2+4,y-20);g.lineTo(x+w/2-2,y-23);g.stroke();
+  }else if(type==='trough'){
+   rect(g,x-w/2,y-h/2,w,h,'#403039');
+   rect(g,x-w/2+4,y-h/2+3,w-8,h-7,'#9e6f52');
+   rect(g,x-w/2+9,y-h/2+9,w-18,h-19,'#374e52');
+   rect(g,x-w/2+13,y-h/2+14,w-26,3,'#65807c');
+   rect(g,x-w/2+19,y-h/2+21,w-41,1,'#9fa59a');
   }else{
    rect(g,x-w/2,y-h/2,w,h,type==='rack'?'#574235':'#76503a');
    rect(g,x-w/2,y-h/2,w,3,'#a97753');

@@ -1,0 +1,96 @@
+(function(root,factory){
+ const api=factory();
+ if(typeof module!=='undefined'&&module.exports)module.exports=api;
+ else root.HaigenEmberForge=api;
+})(typeof window!=='undefined'?window:globalThis,()=>{
+ 'use strict';
+ const ORE_LIMIT=12,BAR_LIMIT=6;
+ const phases=Object.freeze({
+  fetch:{ms:1460,next:'carry',line:'Dave is collecting iron from the ore bins.'},
+  carry:{ms:9200,next:'heat',line:'Dave is carrying iron to the forge.'},
+  heat:{ms:3300,next:'hammer',line:'Brokkr is heating the charge.'},
+  hammer:{ms:4300,next:'quench',line:'Brokkr is working the iron at the anvil.'},
+  quench:{ms:5200,next:'rack',line:'Sindri is cooling the bar at the trough.'},
+  rack:{ms:9200,next:'return',line:'Sindri is carrying the finished bar to the racks.'},
+  return:{ms:7900,next:'idle',line:'The bar is racked. Sindri is walking back to the forge.'}
+ });
+ const idle={
+  brokkr:[704,346],sindri:[514,351],dave:[999,596],watch:[766,632]
+ };
+ // Waypoints stay inside actual chamber openings. Keep the two cart lanes staggered.
+ const fetch=[idle.dave,[981,562],[955,513]];
+ const carry=[fetch.at(-1),[938,553],[882,553],[682,549],[638,449],[638,406],[599,351]];
+ const returnDave=[carry.at(-1),[639,405],[648,445],[673,561],[882,567],[969,574],idle.dave];
+ const heat=[idle.brokkr,[718,333],[716,315]];
+ const hammer=[heat.at(-1),[716,342],[661,332]];
+ const smithHome=[hammer.at(-1),[686,341],idle.brokkr];
+ const quench=[idle.sindri,[535,371],[710,376],[823,354]];
+ const rack=[quench.at(-1),[754,373],[666,396],[650,552],[881,550],[982,552],[1106,515]];
+ const returnSindri=[rack.at(-1),[987,547],[884,548],[651,544],[646,456],[639,403],[620,375],[545,376],idle.sindri];
+ const paths={fetch,carry,returnDave,heat,hammer,smithHome,quench,rack,returnSindri};
+ function count(v,max){return Number.isFinite(v)?Math.max(0,Math.min(max,Math.floor(v))):0;}
+ function clean(raw){
+  if(!raw||raw.version!==1)return {version:1,ore:3,bars:0,completed:0,phase:'idle',elapsed:0};
+  const phase=Object.prototype.hasOwnProperty.call(phases,raw.phase)?raw.phase:'idle';
+  return {version:1,ore:count(raw.ore,ORE_LIMIT),bars:count(raw.bars,BAR_LIMIT),
+   completed:count(raw.completed,1000000),phase,elapsed:phase==='idle'?0:count(raw.elapsed,phases[phase].ms-1)};
+ }
+ function tick(work,dt){
+  if(!Number.isFinite(dt)||dt<=0)return false;
+  // A regular frame supplies at most 50 ms. The larger bound also lets tests fast-forward.
+  let left=Math.min(dt,120000),changed=false;
+  while(left>0){
+   if(work.phase==='idle'){
+    if(work.ore<=0||work.bars>=BAR_LIMIT)break;
+    work.ore--;work.phase='fetch';work.elapsed=0;changed=true;
+   }
+   const stage=phases[work.phase],spend=Math.min(left,stage.ms-work.elapsed);
+   work.elapsed+=spend;left-=spend;
+   if(work.elapsed<stage.ms)break;
+   if(work.phase==='rack'){
+    work.bars=Math.min(BAR_LIMIT,work.bars+1);
+    work.completed=Math.min(1000000,work.completed+1);
+   }
+   work.phase=stage.next;work.elapsed=0;changed=true;
+  }
+  return changed;
+ }
+ function donate(work,inventory){
+  if(!work||!inventory||!Number.isFinite(inventory.iron)||inventory.iron<1||work.ore>=ORE_LIMIT)return false;
+  inventory.iron--;work.ore++;return true;
+ }
+ function describe(work){
+  return phases[work.phase]?.line||(work.bars>=BAR_LIMIT?'The rack is full. The smiths are keeping the furnace banked.':
+   work.ore<=0?'The forge is waiting for iron.':'The smiths are ready for the next charge.');
+ }
+ function at(path,t,cargo){
+  const spans=path.slice(1).map((p,i)=>Math.hypot(p[0]-path[i][0],p[1]-path[i][1]));
+  const distance=spans.reduce((a,b)=>a+b,0);
+  let left=Math.max(0,Math.min(1,t))*distance;
+  for(let i=0;i<spans.length;i++){
+   if(left>spans[i]&&i+1<spans.length){left-=spans[i];continue;}
+   const a=path[i],b=path[i+1],u=left/spans[i],dx=b[0]-a[0],dy=b[1]-a[1];
+   return {x:a[0]+u*dx,y:a[1]+u*dy,dir:Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'front':'back',
+    moving:t>0&&t<1,gait:t*distance,cargo};
+  }
+ }
+ const still=(p,dir='front',cargo)=>({x:p[0],y:p[1],dir,moving:false,gait:0,cargo});
+ function poses(work){
+  const id=work.phase,e=work.elapsed,f=id==='idle'?0:e/phases[id].ms;
+  let a=still(idle.brokkr,'left'),b=still(idle.sindri,'right'),c=still(idle.dave),w=still(idle.watch,'back');
+  if(id==='fetch')c=at(fetch,f);
+  if(id==='carry')c=at(carry,f,'ore');
+  if(id==='heat'||id==='hammer'||id==='quench'){
+   const homeTime=e+(id==='heat'?0:id==='hammer'?phases.heat.ms:phases.heat.ms+phases.hammer.ms);
+   c=at(returnDave,Math.min(1,homeTime/9200));
+  }
+  if(id==='heat')a=at(heat,Math.min(1,f*2.5));
+  if(id==='hammer')a=at(hammer,Math.min(1,f*4));
+  if(id==='quench'||id==='rack'||id==='return')a=id==='quench'?at(smithHome,Math.min(1,f*5)):still(idle.brokkr,'left');
+  if(id==='quench')b=at(quench,Math.min(1,f*1.45),'hot');
+  if(id==='rack')b=at(rack,f,'bar');
+  if(id==='return')b=at(returnSindri,f);
+  return [a,b,c,w];
+ }
+ return {ORE_LIMIT,BAR_LIMIT,phases,paths,clean,tick,donate,describe,poses};
+});

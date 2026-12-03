@@ -1040,3 +1040,5 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
  assert.match(source,/function showMap\(\)\{mapZoom=1/);
  console.log('Camera zoom: bounded on both axes, reclamped after resize, keeps separate map zoom.');
 }
+
+require("./ember-forge.cjs");

@@ -11970,6 +11970,74 @@ function drawEmberMountain(){if(!emberMountainArt.naturalWidth)return;const w=24
   ctx.fillStyle='#ffe1aa';ctx.fillText(gate.name+' · Collect',p.x,p.y-47);}
  ctx.restore();}
 let emberRoom=null,emberFloorCanvas=null,emberClock=0,emberGateCooldown=0;
+const emberForge=window.HaigenEmberForge;
+function emberForgeWork(){
+ if(!state.emberForgeWork)state.emberForgeWork=emberForge.clean(null);
+ return state.emberForgeWork;
+}
+function showEmberForgeTally(donated=false){
+ const work=emberForgeWork(),iron=Math.max(0,Number(state.minerals?.iron)||0),can=iron>=1&&work.ore<emberForge.ORE_LIMIT;
+ open('<h2>Ore Stores · Forge tally</h2><p>Iron available: <b>'+work.ore+'</b> · Finished bars: <b>'+work.bars+'</b></p>'+
+  '<p>'+emberForge.describe(work)+'</p>'+
+  (donated?'<p>Dave added one iron to the ore bins.</p>':
+   '<p>Haigen carries '+iron+' iron.</p><button class="btn" id="emberDonate" '+(can?'':'disabled')+'>Offer 1 iron to the forge</button>'));
+ if(!donated&&can)$('emberDonate').onclick=()=>{
+  const spot=emberRoom&&emberInteriorAPI.target(emberRoom.x,emberRoom.y);
+  if(spot?.label!=='Ore tally'||!emberForge.donate(work,state.minerals))return;
+  save();showEmberForgeTally(true);
+ };
+}
+function drawForgeGoods(work){
+ for(let i=0;i<work.ore;i++){
+  const x=925+i%6*9,y=451+Math.floor(i/6)*8;
+  ctx.fillStyle=i%2?'#a18470':'#73584c';ctx.fillRect(x,y,7,5);
+  ctx.fillStyle='#cba47f';ctx.fillRect(x+1,y,4,1);
+ }
+ for(let i=0;i<work.bars;i++){
+  const x=1094+i%3*20,y=454+Math.floor(i/3)*9;
+  ctx.fillStyle='#34343b';ctx.fillRect(x+1,y+1,15,6);
+  ctx.fillStyle='#a5a5a1';ctx.fillRect(x,y,15,5);
+  ctx.fillStyle='#d0bab1';ctx.fillRect(x+1,y,12,1);
+ }
+ if(work.phase==='heat'||work.phase==='hammer'){
+  const charge=work.phase==='heat',u=(work.elapsed%(charge?720:600))/(charge?720:600);
+  if(charge){
+   ctx.fillStyle='#f77b43';ctx.fillRect(703,292,15,5);ctx.fillStyle='#ffd476';ctx.fillRect(705,292,10,2);
+  }else{
+   ctx.fillStyle='#fd9148';ctx.fillRect(639,263,18,5);ctx.fillStyle='#ffc565';ctx.fillRect(640,263,14,2);
+   if(work.elapsed>1280&&u<.62){
+    for(let i=0;i<9;i++){
+     const a=seeded(i*13+85)*Math.PI*2,dx=Math.cos(a)*u*(16+i*5),dy=Math.sin(a)*u*(11+i*2)-u*28;
+     ctx.globalAlpha=(1-u)*.9;ctx.fillStyle=i%2?'#ffb75b':'#fa8047';ctx.fillRect(647+dx,264+dy,2,2);
+    }
+    ctx.globalAlpha=1;
+   }
+  }
+ }
+ if(work.phase==='quench'&&work.elapsed>3500){
+  const u=(work.elapsed%1000)/1000;
+  for(let i=0;i<6;i++){
+   ctx.globalAlpha=(1-u)*.38;ctx.fillStyle='#d7c5b9';ctx.fillRect(822+i*5+Math.sin(u*7+i)*3,308-u*(18+i*2),5+3*u,3);
+  }
+  ctx.globalAlpha=1;
+ }
+}
+function drawEmberHammer(d,work){
+ if(d.variant!==1||work.phase!=='hammer'||work.elapsed<1280)return;
+ const u=(work.elapsed%600)/600,swing=Math.sin(u*Math.PI);
+ ctx.save();ctx.translate(d.x-16,d.y-49);ctx.rotate(-.58-1.42*swing);ctx.imageSmoothingEnabled=false;
+ ctx.fillStyle='#4f382f';ctx.fillRect(-3,-2,29,5);ctx.fillStyle='#ad7952';ctx.fillRect(0,-2,23,2);
+ ctx.fillStyle='#34333a';ctx.fillRect(22,-8,12,16);ctx.fillStyle='#93908a';ctx.fillRect(23,-8,10,4);
+ ctx.restore();
+}
+function drawCarriedForgeGoods(d){
+ if(!d.cargo)return;
+ const x=d.x+(d.dir==='left'?-17:8),y=d.y-47;
+ ctx.fillStyle='#382725';ctx.fillRect(x-1,y-1,16,8);
+ ctx.fillStyle=d.cargo==='ore'?'#86705c':d.cargo==='hot'?'#f39a5c':'#b7b3b1';ctx.fillRect(x,y,14,6);
+ ctx.fillStyle=d.cargo==='hot'?'#ffe7a9':'#d3c1ae';ctx.fillRect(x+2,y,9,1);
+}
+
 function emberDoorReturn(g){
  const p=emberInteriorAPI.artPoint(...g.approach.at(-2));
  return {x:p.x,y:p.y+19};
@@ -11985,7 +12053,7 @@ function emberEnter(g){
   state.skiffAtSea||state.raftAfloat||worldEditorActive||collapseRemaining>0)return false;
  emberSetExterior(g);releaseMovement();
  emberRoom={gate:g.id,x:g.start.x,y:g.start.y,dir:g.id==='great'?'up':'left',moving:false,anim:0};
- state.emberVisit={gate:g.id,x:g.start.x,y:g.start.y};save();
+ state.emberVisit={gate:g.id,x:g.start.x,y:g.start.y};emberForgeWork();save();
  notify('Ember Mountain · '+emberInteriorAPI.area(emberRoom.x,emberRoom.y));return true;
 }
 function emberLeave(g){
@@ -11994,18 +12062,19 @@ function emberLeave(g){
  notify('Outside · '+g.name);save();return true;
 }
 function restoreEmberVisit(){
+ if(state.emberForgeWork)state.emberForgeWork=emberForge.clean(state.emberForgeWork);
  const saved=state.emberVisit,g=Object.prototype.hasOwnProperty.call(emberInteriorAPI.gates,saved?.gate)?emberInteriorAPI.gates[saved.gate]:null;
  if(!g||!Number.isFinite(saved.x)||!Number.isFinite(saved.y)||!emberInteriorAPI.walkable(saved.x,saved.y)){
   delete state.emberVisit;return false;
  }
  emberSetExterior(g);
- emberRoom={gate:g.id,x:saved.x,y:saved.y,dir:'down',moving:false,anim:0};return true;
+ emberRoom={gate:g.id,x:saved.x,y:saved.y,dir:'down',moving:false,anim:0};emberForgeWork();return true;
 }
 function emberInteract(){
  if(emberRoom){
   const t=emberInteriorAPI.target(emberRoom.x,emberRoom.y);
   if(t?.type==='exit')return emberLeave(emberInteriorAPI.gates[t.id]);
-  if(t?.type==='inspect'){notify(t.line);return true;}
+  if(t?.type==='inspect'){if(t.label==='Ore tally')showEmberForgeTally();else notify(t.line);return true;}
   notify('Walk to a gate, workbench or ore tally to inspect it.');return true;
  }
  return emberEnter(emberInteriorAPI.nearGate(state.x,state.y));
@@ -12042,9 +12111,10 @@ function drawEmberInterior(){
   ctx.fillStyle=i%3?'#ff9c51':'#fff0b2';ctx.globalAlpha=(1-t)*.82;ctx.fillRect(x,y,i%2?2:3,2);
  }
  ctx.globalAlpha=1;
- const people=scene.residents.map((d,i)=>({...d,y:d.y+Math.sin(emberClock*.001+d.phase)*1.8,
-  name:emberDwarves[i].name,moving:false,gait:0}));
- const entries=people.map(d=>({y:d.y,draw:()=>drawEmberDwarf(d)}));
+ const work=emberForgeWork();
+ drawForgeGoods(work);
+ const people=emberForge.poses(work).map((d,i)=>({...d,variant:i+1,name:emberDwarves[i].name}));
+ const entries=people.map(d=>({y:d.y,draw:()=>{drawEmberDwarf(d);drawCarriedForgeGoods(d);drawEmberHammer(d,work);}}));
  entries.push({y:room.y,draw:()=>character(room.x,room.y,'boy',room)});
  entries.sort((a,b)=>a.y-b.y).forEach(a=>a.draw());
  const near=scene.target(room.x,room.y);
@@ -12194,6 +12264,7 @@ function recoverAutonomousHaigen(dt,oldX,oldY){
 }
 function update(dt){
  emberGateCooldown=Math.max(0,emberGateCooldown-dt);
+ if(state.emberForgeWork)emberForge.tick(state.emberForgeWork,dt);
  if(campChoreClaims.size)pruneCampChoreClaims(performance.now());
  tickMeatDecay();
  tickEinar(dt);workshopDoorCooldown=Math.max(0,workshopDoorCooldown-dt);if(workshopInside){updateWorkshop(dt);return;}if(workshopEnter())return;

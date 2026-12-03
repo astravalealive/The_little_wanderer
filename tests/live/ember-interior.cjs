@@ -55,7 +55,16 @@ const out=process.env.EMBER_QA_OUT||'/tmp/ember-qa';fs.mkdirSync(out,{recursive:
       }
       joy={x:0,y:0};return {ok:true,at:[emberRoom.x,emberRoom.y]};
      },
-     persist(){save();}
+     persist(){save();},
+     stageFixture(){
+      state.emberForgeWork=emberForge.clean({version:1,ore:1,bars:0,completed:0,phase:'idle'});
+      state.minerals.iron=2;return this.work();
+     },
+     stageAdvance(ms){
+      for(let left=ms;left>0;left-=Math.min(50,left))update(Math.min(50,left));
+      return this.work();
+     },
+     work(){return {state:{...emberForgeWork()},iron:state.minerals.iron,people:emberForge.poses(emberForgeWork())};}
     };
    `+mark)});
   });
@@ -87,6 +96,29 @@ const out=process.env.EMBER_QA_OUT||'/tmp/ember-qa';fs.mkdirSync(out,{recursive:
   assert.equal(after.area,'Ore Stores');assert.deepEqual(after.visit,before.visit);
   await page.setViewportSize({width:402,height:760});
   await page.screenshot({path:path.join(out,'ore-stores-portrait.png'),timeout:45000});
+  await walk([[954,552],[954,512]]);
+  await page.evaluate(()=>emberQA.stageFixture());
+  await page.locator('#interactBtn').tap();
+  await page.waitForSelector('#emberDonate');
+  await page.locator('#emberDonate').tap();
+  assert.match(await page.locator('#modalBody').textContent(),/Dave added one iron/);
+  assert.equal(await page.locator('#emberDonate').count(),0,'same tally has no second charge button');
+  assert.equal(await page.evaluate(()=>emberQA.work().iron),1);
+  await page.locator('#closeBtn').tap();
+  const moving=await page.evaluate(()=>emberQA.stageAdvance(5400));
+  assert.equal(moving.state.phase,'carry');assert.equal(moving.people[2].cargo,'ore');
+  await walk([[954,555],[638,555],[638,410],[638,342]]);
+  const active=await page.evaluate(()=>emberQA.stageAdvance(11200));
+  assert.equal(active.state.phase,'hammer');assert.equal(active.state.bars,0);
+  await page.screenshot({path:path.join(out,'smith-at-work.png'),timeout:45000});
+  const savedForge=await page.evaluate(()=>{emberQA.persist();return emberQA.work()});
+  await page.reload({waitUntil:'domcontentloaded'});await ready();
+  const resumedForge=await page.evaluate(()=>emberQA.work());
+  assert.equal(resumedForge.state.phase,'hammer');assert.equal(resumedForge.iron,savedForge.iron);
+  const done=await page.evaluate(()=>emberQA.stageAdvance(110000));
+  assert.equal(done.state.bars,2);assert.equal(done.state.completed,2);assert.equal(done.state.ore,0);
+  await walk([[638,555],[960,555],[1120,555]]);
+  await page.screenshot({path:path.join(out,'bars-on-the-rack.png'),timeout:45000});
   await walk([[1203,555]]);
   await page.locator('#interactBtn').tap();
   const outOre=await page.evaluate(()=>emberQA.snapshot());
@@ -99,6 +131,6 @@ const out=process.env.EMBER_QA_OUT||'/tmp/ember-qa';fs.mkdirSync(out,{recursive:
   const outGreat=await page.evaluate(()=>emberQA.snapshot());
   assert.equal(outGreat.room,null);assert.ok(Math.hypot(outGreat.world[0]-approaches.great.foot.x,outGreat.world[1]-approaches.great.foot.y)<10);
   assert.equal(outGreat.visit,null);assert.deepEqual(errors,[]);assert.deepEqual(bad,[]);
-  console.log('PASS: both exterior approaches, independent troll cave state, all three chambers, named forge interaction, save reload and both exits by touch and keyboard.');
+  console.log('PASS: both exterior approaches, independent troll cave state, all three chambers, ore shipment, moving smiths, exactly two bars after resuming, and both exits by touch and keyboard.');
  }finally{await b.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
