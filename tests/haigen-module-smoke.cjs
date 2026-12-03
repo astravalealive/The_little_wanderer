@@ -644,3 +644,26 @@ console.log('Amy scale checks passed: consistent adult height and torso width, b
  assert.match(raw,/-\(f\.sole\?\?f\.w\/2\)\*h\/f\.h,-h,w,h/);
 }
 console.log('Ironside stance checks passed: front/back boots set wider around unchanged foot anchor.');
+
+{
+ const std={naturalWidth:1920,naturalHeight:330},atlas={naturalWidth:1312,naturalHeight:1199};
+ const mock=Object.fromEntries(['front','back','left','right'].flatMap(dir=>[['walk'+dir,std],['stand'+dir,std]]));
+ const dv=vm.createContext({dwarfImages:mock,dwarfSecondArt:atlas,dwarfExtraArt:{3:atlas,4:atlas},dwarfVerticalWalks:{"2front":std,"2back":std}});
+ vm.runInContext(sourceRange('const dwarfFrames=new WeakMap','function queueEmberDwarves'),dv);
+ for(let variant=1;variant<=4;variant++)for(const dir of ['left','right','front','back']){
+  const f=dv.dwarfFrameSource({variant,dir,moving:true,gait:31});
+  assert.ok(f.image&&f.col>=0&&f.col<f.cols&&f.top<f.bottom);
+  assert.ok(dv.dwarfCropRect(f).w>0);
+ }
+ const side=dv.dwarfFrameSource({variant:3,dir:'left',moving:true,gait:24});
+ assert.equal(dv.dwarfCropRect(side).x,662,'left-only authored gutter, not a mirrored right stride');
+ assert.equal(dv.dwarfStrideFrame(0),0);assert.equal(dv.dwarfStrideFrame(48),0);
+ const first={x:0,y:0,target:{x:180,y:0},path:[{x:180,y:0}],lastTick:0,home:{x:0,y:0},gait:8}, other={x:55,y:0,target:{x:180,y:0}};
+ assert.equal(dv.dwarfForgeSpotOpen(first,{x:180,y:0},[first,other],true),false,'forge destination already claimed');
+ for(let i=50;i<=600;i+=50)dv.updateEmberDwarf(first,[first,other],i,()=>true,()=>[],()=>0);
+ assert.equal(first.x,0);assert.equal(first.gait,8);assert.equal(first.target,null);assert.ok(first.waitUntil>600);
+ const free={x:0,y:0,target:{x:180,y:0},path:[{x:180,y:0}],lastTick:0,home:{x:0,y:0}};
+ dv.updateEmberDwarf(free,[free],50,()=>true,()=>[],()=>0);
+ assert.ok(free.moving&&free.gait===free.x&&free.x>0);assert.equal(free.dir,'right');
+}
+console.log('Dwarf checks passed: authored directions and spacing, blocked gait stops rather than looping.');

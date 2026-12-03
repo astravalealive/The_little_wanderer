@@ -11531,29 +11531,88 @@ for(const variant of [2,3,4]){
   dwarfVerticalWalks[variant+dir]=image;
  }
 }
-const dwarfFrames=new Map();
+const dwarfFrames=new WeakMap();
+const dwarfSideEdges={
+ 2:{right:[0,230,435,665,869,1074,1312],left:[0,231,447,670,879,1095,1312]},
+ 3:{right:[0,220,434,659,868,1076,1312],left:[0,228,436,662,880,1094,1312]},
+ 4:{right:[0,224,434,654,850,1066,1312],left:[0,227,440,659,861,1090,1312]}
+};
+function dwarfStrideFrame(gait){return Math.floor(Math.max(0,gait||0)/8)%6;}
+function dwarfFrameSource(d){
+ const variant=d.variant||1,dir=d.dir||'front',walking=d.moving,step=dwarfStrideFrame(d.gait);
+ if(variant===1){
+  const walk=dwarfImages['walk'+dir],stand=dwarfImages['stand'+dir],hasWalk=walking&&walk?.naturalWidth;
+  return {image:hasWalk?walk:stand,col:hasWalk?step:0,cols:hasWalk?6:1,top:0,bottom:1};
+ }
+ const vertical=dwarfVerticalWalks[variant+dir];
+ if(walking&&vertical?.naturalWidth)return {image:vertical,col:step,cols:6,top:0,bottom:1};
+ const art=variant===2?dwarfSecondArt:dwarfExtraArt[variant];
+ if(walking&&(dir==='right'||dir==='left')){
+  const [top,bottom]=dir==='right'?[455/1199,804/1199]:[804/1199,1];
+  return {image:art,col:step,cols:6,top,bottom,edges:dwarfSideEdges[variant][dir]};
+ }
+ return {image:art,col:({front:0,right:1,back:2,left:3})[dir]??0,cols:4,top:0,bottom:455/1199};
+}
+function dwarfCropRect(source){
+ const {image,edges,col,cols,top,bottom}=source,W=image.naturalWidth,H=image.naturalHeight;
+ const x=Math.round(W*(edges?edges[col]/1312:col/cols)),r=Math.round(W*(edges?edges[col+1]/1312:(col+1)/cols));
+ const y=Math.round(H*top),b=Math.round(H*bottom);
+ return {x,y,w:r-x,h:b-y};
+}
+function dwarfCachedFrame(source){
+ const img=source.image;if(!img?.naturalWidth)return null;
+ const {x,y,w,h}=dwarfCropRect(source),key=[x,y,w,h].join(':');
+ let cache=dwarfFrames.get(img);if(!cache){cache=new Map();dwarfFrames.set(img,cache);}
+ if(cache.has(key))return cache.get(key);
+ const c=document.createElement('canvas');c.width=w;c.height=h;
+ const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(img,x,y,w,h,0,0,w,h);
+ const p=g.getImageData(0,0,w,h),d=p.data;let l=w,t=h,r=-1,b=-1;
+ for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++)if(d[(yy*w+xx)*4+3]>128){l=Math.min(l,xx);r=Math.max(r,xx);t=Math.min(t,yy);b=Math.max(b,yy);}
+ const f=r>=l?{c,l,t,w:r-l+1,h:b-t+1}:null;cache.set(key,f);return f;
+}
 function drawEmberDwarf(d){
- const verticalWalk=d.moving&&dwarfVerticalWalks[d.variant+d.dir];
- if(d.variant>=2&&!verticalWalk?.naturalWidth){const im=d.variant===2?dwarfSecondArt:dwarfExtraArt[d.variant];if(!im.naturalWidth)return;const side=d.dir==='left'||d.dir==='right',walk=side&&d.moving;const row=walk?(d.dir==='right'?1:2):0,n=walk?6:4,idx=walk?Math.floor(d.clock/150)%6:({front:0,right:1,back:2,left:3})[d.dir]??0;const bounds=[[0,.38],[.39,.67],[.68,.96]][row],sw=im.naturalWidth/n,sh=im.naturalHeight*(bounds[1]-bounds[0]),h=105,w=h*sw/sh;ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(im,idx*sw,im.naturalHeight*bounds[0],sw,sh,d.x-w/2,d.y-h+5,w,h);ctx.restore();return;}
- const key=(d.moving?'walk':'stand')+d.dir,img=verticalWalk||dwarfImages[key];if(!img?.naturalWidth)return;
- const frame=d.moving?Math.floor(d.clock/150)%6:0,k=(d.variant||1)+key+frame;
- if(!dwarfFrames.has(k)){const n=d.moving?6:1,sw=img.naturalWidth/n,c=document.createElement('canvas');c.width=Math.round(sw);c.height=img.naturalHeight;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(img,frame*sw,0,sw,img.naturalHeight,0,0,c.width,c.height);const p=g.getImageData(0,0,c.width,c.height).data;let l=c.width,t=c.height,b=-1,rr=-1;for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++)if(p[(y*c.width+x)*4+3]>128){l=Math.min(l,x);rr=Math.max(rr,x);t=Math.min(t,y);b=Math.max(b,y);}if(b<0)return;dwarfFrames.set(k,{c,l,t,w:rr-l+1,h:b-t+1});}
- const f=dwarfFrames.get(k),h=105,w=h*f.w/f.h;ctx.save();ctx.imageSmoothingEnabled=false;actorContactShadow(d.x,d.y+4,38,d.dir,d.moving,d.anim||0);ctx.drawImage(f.c,f.l,f.t,f.w,f.h,d.x-w/2,d.y-h+5,w,h);ctx.restore();
+ const f=dwarfCachedFrame(dwarfFrameSource(d));if(!f)return;
+ const h=105,w=h*f.w/f.h;ctx.save();ctx.imageSmoothingEnabled=false;
+ actorContactShadow(d.x,d.y+4,Math.min(35,w*.52),d.dir,d.moving,(d.gait||0)*25);
+ ctx.drawImage(f.c,f.l,f.t,f.w,f.h,d.x-w/2,d.y-h+5,w,h);ctx.restore();
+}
+function dwarfForgeSpotOpen(a,p,group,reserve){
+ return group.every(b=>b===a||(Math.hypot(p.x-b.x,p.y-b.y)>=(reserve?105:54)&&
+  (!reserve||!b.target||Math.hypot(p.x-b.target.x,p.y-b.target.y)>=125)));
+}
+function updateEmberDwarf(d,group,now,stand,route,roll){
+ const dt=Math.min(50,Math.max(0,now-(d.lastTick??now)));d.lastTick=now;d.moving=false;d.dir??='front';
+ if(!d.home){d.home={x:d.x,y:d.y};d.waitUntil=now+1000+roll()*5000;}
+ const park=delay=>{d.target=null;d.path=[];d.stalledMs=0;d.waitUntil=now+delay;};
+ if(!d.target&&now>=d.waitUntil){
+  for(let j=0;j<12;j++){
+   const angle=roll()*Math.PI*2,r=80+roll()*275,p={x:d.home.x+Math.cos(angle)*r,y:d.home.y+Math.sin(angle)*r};
+   if(Math.hypot(p.x-d.x,p.y-d.y)<68||!dwarfForgeSpotOpen(d,p,group,true)||!stand(p.x,p.y))continue;
+   if(d.lastStop&&Math.hypot(p.x-d.lastStop.x,p.y-d.lastStop.y)<85)continue;
+   const path=route(p,18,d);if(path.length){d.target=p;d.path=path;break;}
+  }
+  if(!d.target)park(3500+roll()*5000);
+ }
+ if(!d.target)return;
+ if(Math.hypot(d.x-d.target.x,d.y-d.target.y)<=18){d.lastStop=d.target;park(4500+roll()*10500);return;}
+ while(d.path.length&&Math.hypot(d.path[0].x-d.x,d.path[0].y-d.y)<1)d.path.shift();
+ const p=d.path[0];if(!p){park(2200+roll()*4200);return;}
+ const dx=p.x-d.x,dy=p.y-d.y,len=Math.hypot(dx,dy),step=Math.min(len,dt*.055);
+ if(!step)return;
+ const n={x:d.x+dx/len*step,y:d.y+dy/len*step};
+ if(!stand(n.x,n.y)||!dwarfForgeSpotOpen(d,n,group,false)){
+  d.stalledMs=(d.stalledMs||0)+dt;
+  if(d.stalledMs>=560){d.lastStop=d.target;park(1800+roll()*4100);}
+  return;
+ }
+ d.stalledMs=0;d.x=n.x;d.y=n.y;d.moving=true;d.gait=(d.gait||0)+step;
+ d.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'front':'back');
 }
 function queueEmberDwarves(drawables){
  const now=performance.now();
  for(const d of emberDwarves){
-  const dt=Math.min(50,Math.max(0,now-(d.lastTick||now)));d.lastTick=now;d.clock=now;d.moving=false;
-  if(!d.home){d.home={x:d.x,y:d.y};d.waitUntil=now+1000+Math.random()*5000;}
-  if(!d.target&&now>=d.waitUntil){
-   for(let j=0;j<10;j++){const a=Math.random()*Math.PI*2,rad=70+Math.random()*310;const p={x:d.home.x+Math.cos(a)*rad,y:d.home.y+Math.sin(a)*rad};if(!autoStand(p.x,p.y))continue;const path=awakeningRoute(p,18,d);if(path.length){d.target=p;d.path=path;break;}}
-   if(!d.target)d.waitUntil=now+3000+Math.random()*5000;
-  }
-  if(d.target){
-   const p=d.path[0];if(!p||dist(d,d.target)<=18){d.target=null;d.path=[];d.waitUntil=now+3000+Math.random()*12000;}
-   else{const dx=p.x-d.x,dy=p.y-d.y,len=Math.hypot(dx,dy),step=Math.min(len,dt*.055);if(len<1)d.path.shift();else{const x=d.x+dx/len*step,y=d.y+dy/len*step;if(autoStand(x,y)){d.x=x;d.y=y;d.moving=step>0;d.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'front':'back');}else{d.target=null;d.path=[];d.waitUntil=now+2000+Math.random()*4000;}}}
-  }
-  d.dir=d.dir||'front';if(Math.abs(d.x-cam.x)<1300&&Math.abs(d.y-cam.y)<1000)drawables.push({y:d.y,draw:()=>drawEmberDwarf(d)});
+  updateEmberDwarf(d,emberDwarves,now,autoStand,awakeningRoute,Math.random);
+  if(Math.abs(d.x-cam.x)<1300&&Math.abs(d.y-cam.y)<1000)drawables.push({y:d.y,draw:()=>drawEmberDwarf(d)});
  }
 }
 const emberMountainArt=new Image();emberMountainArt.src='./ember_mountain_clean.png';
