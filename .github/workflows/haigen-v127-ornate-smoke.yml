@@ -71,7 +71,7 @@ jobs:
                   questHidden:!quest||getComputedStyle(quest).display==='none',
                   retired:!!snap.oldStreamQuestRetired,
                   stage:Number(snap.stage)||0,
-                  vitals:[...root.querySelectorAll('.v127-vitals [role="meter"]')].map(m=>({
+                  vitals:[...root.querySelectorAll('.v127-vitals:not([hidden]) [role="meter"]')].map(m=>({
                     label:m.getAttribute('aria-label'),
                     value:Number(m.getAttribute('aria-valuenow')??NaN),
                     visible:!!m.getClientRects().length
@@ -95,6 +95,18 @@ jobs:
                  details.iconButtons<7||details.miniColors<8||!details.oldHudHidden||!details.oldHelperHidden||
                  details.oldSaveWritten||!details.dylan||!details.fox)throw Error('HUD verification '+JSON.stringify(details));
               await page.screenshot({path:'/tmp/v127-game-'+vp.width+'.png'});
+              const haigen=page.getByRole('button',{name:'Control Haigen',exact:true});
+              const inca=page.getByRole('button',{name:'Control Inca',exact:true});
+              for(const badge of [haigen,inca]){
+                const bounds=await badge.boundingBox();
+                if(!bounds||bounds.width<44||bounds.height<44)throw Error('Sibling badge hit area below 44px');
+              }
+              if(vp.width<600)await inca.tap();else await inca.click();
+              if(await inca.getAttribute('aria-pressed')!=='true')throw Error('Inca badge did not switch control');
+              const incaMeters=await page.locator('#incaHud [role="meter"]').evaluateAll(nodes=>nodes.map(e=>e.getAttribute('aria-label')));
+              if(incaMeters.join(',')!=='Health,Sleep,Food,Mana')throw Error('Inca vitals missing or mislabeled');
+              if(vp.width<600)await haigen.tap();else await haigen.click();
+              if(await haigen.getAttribute('aria-pressed')!=='true')throw Error('Haigen badge did not switch control back');
               await page.locator('.v127-utility[data-action="packBtn"]').click();
               await page.waitForTimeout(300);
               if(!await page.locator('#overlay').evaluate(e=>e.classList.contains('open')))throw Error('Backpack shortcut failed');

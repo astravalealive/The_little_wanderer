@@ -15399,28 +15399,53 @@ function focusGameSiblingCamera(actor){
 let incaHudLast=0;
 function updateIncaHud(){
  const m=state.incaMind;if(!m)return;
- let el=$('incaHud');
- if(!el){
-  el=document.createElement('div');el.id='incaHud';el.className='v127-head';el.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 178px);left:8px;pointer-events:auto;';
-  const head=document.createElement('button');head.className='v127-portrait';head.style.cssText='display:flex;align-items:center;gap:7px;width:100%;padding:4px';head.innerHTML='<canvas width="68" height="68" id="incaPortrait"></canvas>';head.title='Find Inca';head.onclick=()=>{if(!incaActor.ready)return;cam.x=incaActor.x;cam.y=incaActor.y;cameraDetached=true;cameraLastPanAt=performance.now();cameraReleaseAt=performance.now();};el.appendChild(head);const name=document.createElement('div');name.className='v127-portrait-name';name.textContent='Inca';name.title='Open Inca’s journal';name.style.cursor='pointer';name.onclick=()=>{const q=incaMind();const esc=v=>String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');open('<h2>Inca’s Journal</h2><p>'+esc(q.thought)+'</p><h3>Inventory</h3><p>Berries: '+(q.inventory.berries||0)+' · Coins: '+q.coins+'</p><h3>Skills</h3>'+Object.entries(q.skills).map(([k,v])=>'<p>'+esc(k)+': '+Math.round(v)+'</p>').join('')+'<h3>Memories</h3>'+q.memories.slice(-20).reverse().map(v=>'<p>'+esc(v.thought)+'</p>').join(''));};el.appendChild(name);const vit=document.createElement('div');vit.className='v127-vitals';el.appendChild(vit);
+ if(!$('incaHud')){
+  const original=$('v127Root')?.querySelector('.v127-head');
+  const hp=original?.querySelector('.v127-portrait'),hn=original?.querySelector('.v127-portrait-name'),hv=original?.querySelector('.v127-vitals');
+  if(!hp||!hn||!hv)return;
+  original.classList.add('v127-sibling-hud');
+  const head=document.createElement('button');head.type='button';head.className='v127-portrait';
+  head.innerHTML='<canvas width="68" height="68" id="incaPortrait" aria-hidden="true"></canvas>';
+  const name=document.createElement('button');name.type='button';name.className='v127-portrait-name';name.textContent='Inca';name.setAttribute('aria-label','Open Inca’s journal');
+  name.onclick=()=>{
+   const q=incaMind();
+   open('<h2>Inca’s Journal</h2><p>'+safeText(q.thought)+'</p><h3>Inventory</h3><p>Berries: '+(q.inventory.berries||0)+' · Coins: '+q.coins+'</p><h3>Skills</h3>'+Object.entries(q.skills).map(([k,v])=>'<p>'+safeText(k)+': '+Math.round(v)+'</p>').join('')+'<h3>Memories</h3>'+q.memories.slice(-20).reverse().map(v=>'<p>'+safeText(v.thought)+'</p>').join(''));
+  };
+  const vit=document.createElement('div');vit.id='incaHud';vit.className='v127-vitals';vit.hidden=true;
+  vit.setAttribute('aria-label','Inca’s needs');hv.setAttribute('aria-label','Haigen’s needs');
   for(const [key,label,color] of [['health','Health','#73c977'],['energy','Sleep','#3985d6'],['hunger','Food','#e99535'],['mana','Mana','#935acb']]){
-   const meter=document.createElement('div');meter.className='v127-life';meter.setAttribute('role','progressbar');meter.setAttribute('aria-label','Inca '+label);meter.setAttribute('aria-valuemin','0');meter.setAttribute('aria-valuemax','100');meter.id='incaMeter_'+key;meter.innerHTML='<div class="v127-life-fill" style="background:'+color+'"></div><span>'+label+'</span>';vit.appendChild(meter);
+   const meter=document.createElement('div');meter.className='v127-life';meter.setAttribute('role','meter');meter.setAttribute('aria-label',label);
+   meter.setAttribute('aria-valuemin','0');meter.setAttribute('aria-valuemax','100');meter.id='incaMeter_'+key;
+   meter.innerHTML='<div class="v127-life-fill" style="background:'+color+'"></div><span>'+label+'</span>';
+   vit.appendChild(meter);
   }
-  const panel=$('v127Root'),original=panel?.querySelector('.v127-head');if(!original)return;
-  const hp=original.querySelector('.v127-portrait'),hn=original.querySelector('.v127-portrait-name'),hv=original.querySelector('.v127-vitals');
-  const strip=document.createElement('div');strip.style.cssText='display:flex;gap:4px;align-items:start;justify-content:center';
-  const hwrap=document.createElement('div'),iwrap=document.createElement('div');for(const q of [hwrap,iwrap])q.style.cssText='flex:1;min-width:0;text-align:center';
-  original.style.setProperty('display','flex','important');original.style.setProperty('flex-direction','row','important');original.style.setProperty('align-items','center','important');original.style.setProperty('gap','6px','important');original.style.setProperty('width','min(230px, 62vw)','important');original.style.setProperty('height','auto','important');original.prepend(strip);strip.append(hwrap,iwrap);hwrap.append(hp,hn);iwrap.append(head,name);for(const [wrap,id] of [[hwrap,'haigenGoldHud'],[iwrap,'incaGoldHud']]){const gold=document.createElement('div');gold.id=id;gold.title='Gold coins';gold.style.cssText='font-size:10px;font-weight:700;color:#f5d17b;white-space:nowrap;font-variant-numeric:tabular-nums;text-align:center;line-height:15px';wrap.appendChild(gold);}original.appendChild(vit);for(const q of [hv,vit]){q.style.setProperty('position','static','important');q.style.setProperty('inset','auto','important');q.style.setProperty('width','auto','important');q.style.setProperty('flex','1 1 0','important');q.style.setProperty('min-width','0','important');q.style.setProperty('margin','0','important');}for(const q of [hn,name]){q.style.setProperty('position','static','important');q.style.setProperty('width','100%','important');q.style.setProperty('font-size','10px','important');q.style.setProperty('margin','0','important');}el.style.display='none';original.appendChild(el);
-  let selected='haigen';const choose=k=>{if(k==='inca'){if(!incaActor.ready||homeInside||workshopInside||mountainInside||trollStumpInside||frostholdRoom||visitorRoom||state.raftAfloat||state.skiffAtSea){notify('Switch characters outdoors on land.');return;}if(!state.autonomy)setAutonomy(true);controlledSibling='inca';focusGameSiblingCamera(incaActor);}else{finishIncaVisit();controlledSibling='haigen';focusGameSiblingCamera(state);}selected=k;hv.style.display=selected==='haigen'?'grid':'none';vit.style.display=selected==='inca'?'grid':'none';hp.style.outline=selected==='haigen'?'2px solid #d8b775':'';head.style.outline=selected==='inca'?'2px solid #d8b775':'';};
-  head.onclick=null;head.type='button';head.title='Control Inca';head.setAttribute('aria-label','Control Inca');hp.title='Control Haigen';for(const q of [original,strip,hwrap,iwrap,hp,head,hn,name]){q.style.setProperty('pointer-events','auto','important');q.style.touchAction='manipulation';}for(const q of [hp.querySelector('canvas'),head.querySelector('canvas')])if(q)q.style.setProperty('pointer-events','none','important');head.addEventListener('click',e=>{e.preventDefault();e.stopImmediatePropagation();choose('inca');},true);
-  hp.addEventListener('click',e=>{e.stopImmediatePropagation();choose('haigen');},true);
-  hp.addEventListener('dblclick',()=>focusGameSiblingCamera(state));
-  head.style.cssText='width:100%;padding:2px;display:grid;place-items:center';for(const q of [hp,head]){q.style.setProperty('width','48px','important');q.style.setProperty('height','48px','important');q.style.setProperty('min-width','48px','important');q.style.setProperty('padding','0','important');q.style.setProperty('border-radius','50%','important');q.style.setProperty('display','grid','important');q.style.placeItems='center';}for(const q of [hwrap,iwrap])q.style.cssText='flex:0 0 48px;min-width:48px;text-align:center';strip.style.flexShrink='0';strip.style.position='static';strip.style.width='102px';for(const q of [hp.querySelector('canvas'),head.querySelector('canvas')])if(q){q.style.setProperty('width','42px','important');q.style.setProperty('height','42px','important');q.style.setProperty('max-width','none','important');}
-  selected='';choose('haigen');
+  const strip=document.createElement('div');strip.className='v127-sibling-badges';
+  strip.setAttribute('role','group');strip.setAttribute('aria-label','Choose a sibling');
+  original.prepend(strip);original.appendChild(vit);
+  for(const [badge,caption,id] of [[hp,hn,'haigenGoldHud'],[head,name,'incaGoldHud']]){
+   const wrap=document.createElement('div');wrap.className='v127-sibling-badge';
+   const gold=document.createElement('div');gold.id=id;gold.title='Gold coins';gold.className='v127-sibling-gold';
+   wrap.append(badge,caption,gold);strip.appendChild(wrap);
+  }
+  const pick=(who)=>{
+   if(who==='inca'){
+    if(!incaActor.ready||homeInside||workshopInside||mountainInside||trollStumpInside||frostholdRoom||visitorRoom||state.raftAfloat||state.skiffAtSea){notify('Switch characters outdoors on land.');return;}
+    if(!state.autonomy)setAutonomy(true);
+   }else if(controlledSibling==='inca')finishIncaVisit();
+   controlledSibling=who;focusGameSiblingCamera(who==='inca'?incaActor:state);
+   const isInca=who==='inca';hp.setAttribute('aria-pressed',String(!isInca));head.setAttribute('aria-pressed',String(isInca));
+   hv.hidden=isInca;vit.hidden=!isInca;
+  };
+  hp.title='Control Haigen';hp.setAttribute('aria-label','Control Haigen');
+  head.title='Control Inca';head.setAttribute('aria-label','Control Inca');
+  // Haigen's fallback portrait is a camera locator before the sibling HUD is installed.
+  hp.addEventListener('click',e=>{e.stopImmediatePropagation();pick('haigen');},true);
+  head.addEventListener('click',()=>pick('inca'));
+  pick('haigen');
  }
  if(performance.now()-incaHudLast<250)return;incaHudLast=performance.now();for(const [id,amount] of [['haigenGoldHud',atelier.purse],['incaGoldHud',m.coins]]){const el=$(id);if(el)el.textContent='🪙 '+Math.max(0,Math.floor(Number(amount)||0));}
  const f=incaFrames.idle.down,p=$('incaPortrait');if(f&&p&&!p.dataset.ready){const g=p.getContext('2d');g.imageSmoothingEnabled=false;const sh=f.h*.34,scale=Math.min(64/f.w,64/sh),dw=f.w*scale,dh=sh*scale;g.clearRect(0,0,68,68);g.drawImage(f.c,f.x,f.y,f.w,sh,(68-dw)/2,(68-dh)/2,dw,dh);p.dataset.ready='1';}
- for(const [key,label,color] of [['health','Health','#73c977'],['energy','Sleep','#3985d6'],['hunger','Food','#e99535'],['mana','Mana','#935acb']]){const meter=$('incaMeter_'+key),v=Math.max(0,Math.min(100,m.needs[key]));if(!meter)continue;meter.lastChild.textContent=label;meter.setAttribute('aria-valuenow',String(Math.ceil(v)));const fill=meter.firstChild;fill.style.width=v+'%';fill.style.background=v<=20?'#e35c55':color;}
+ for(const [key,label,color] of [['health','Health','#73c977'],['energy','Sleep','#3985d6'],['hunger','Food','#e99535'],['mana','Mana','#935acb']]){const meter=$('incaMeter_'+key),v=Math.max(0,Math.min(100,Number(m.needs[key])||0));if(!meter)continue;meter.setAttribute('aria-valuenow',String(Math.ceil(v)));const fill=meter.firstChild;fill.style.width=v+'%';fill.style.background=v<=20?'#e35c55':color;}
 }
 
 function drawInca(a=incaActor,x=a.x,y=a.y+7,h=127.5){

@@ -85,6 +85,20 @@ body:has(#v127Settings.open) .haigen-speech{visibility:hidden!important}
 @media (pointer:coarse) and (min-width:601px) and (max-width:1100px){
  body.v127-rpg #v127Root .v127-utilities{left:calc(140px + env(safe-area-inset-left,0px))}
 }
+/* One stable meter column for either sibling; the badges never shrink with the HUD. */
+#v127Root .v127-sibling-hud{display:grid!important;grid-template-columns:104px minmax(68px,1fr);align-items:start;gap:8px;width:min(230px,calc(100vw - 20px));min-width:0;transform:none;height:auto}
+#v127Root .v127-sibling-badges{display:grid;grid-template-columns:repeat(2,48px);gap:8px;pointer-events:auto}
+#v127Root .v127-sibling-badge{text-align:center;min-width:0}
+#v127Root .v127-sibling-badge .v127-portrait{display:grid;place-items:center;width:48px;height:48px;padding:0;pointer-events:auto;touch-action:manipulation}
+#v127Root .v127-sibling-badge .v127-portrait canvas{width:40px;height:40px;pointer-events:none}
+#v127Root .v127-sibling-badge .v127-portrait[aria-pressed="true"]{box-shadow:0 0 0 2px #d8b775}
+#v127Root .v127-sibling-badge > .v127-portrait-name{position:static;transform:none;width:100%;margin:2px 0 0;padding:0;font-size:10px;line-height:15px;color:#f5e3ae;text-align:center}
+#v127Root .v127-sibling-badge > button.v127-portrait-name{border:0;background:transparent;cursor:pointer;pointer-events:auto}
+#v127Root .v127-sibling-gold{font:700 10px/14px system-ui;color:#f5d17b;font-variant-numeric:tabular-nums;white-space:nowrap}
+#v127Root .v127-sibling-hud > .v127-vitals{min-width:0;position:static;inset:auto;margin:0;width:auto;grid-column:2;grid-row:1}
+#v127Root .v127-sibling-hud > .v127-vitals[hidden]{display:none!important}
+#v127Root .v127-sibling-hud > .v127-vitals .v127-life{height:17px;border-width:2px}
+#v127Root .v127-sibling-hud > .v127-vitals span{font:700 10px/12px system-ui;white-space:nowrap}
 #v127Root .v127-companions{display:none!important}
 
 body.v127-rpg .modal,body.v127-rpg .panel,body.v127-rpg .mobile-menu-body,body.v127-rpg .v127-settings,body.v127-rpg .toast,body.v127-rpg .update-banner{background:rgba(24,29,27,.52);text-shadow:0 1px 3px #101713; }
@@ -124,4 +138,4 @@ body.v127-rpg .haigen-speech::after{background:rgba(24,29,27,.62)}
 <script src="./sibling-social.js?v=sha-d16ef91276c1"></script>
 <script src="./haigen-decision-score.js?v=sha-c303fa7ea860"></script>
 <script src="./haigen-job-selection.js?v=sha-ac81101887c0"></script>
-<script src="./haigen-engine-v588.js?v=sha-e6c4bd38689e"></script><script src="./swamp-bosses-v420.js?v=sha-5cc64165ddf2"></script><script src="./v127-ornate-ui.js?v=sha-0b9bb9966f58"></script><script src="./gloamjaw-v128.js?v=sha-0555579c8eed"></script><script src="./gloamjaw-vfx-v136.js?v=sha-d47836d3a87e"></script><!-- Tactical Gloamjaw adapter retired: original real-time boss remains active. --><script src="./thrummaw-v148.js?v=sha-f380f25b4b28"></script><script src="./krakkle-v407.js?v=sha-f082d3e659ba"></script></body></html>
+<script src="./haigen-engine-v588.js?v=sha-345ab72c0076"></script><script src="./swamp-bosses-v420.js?v=sha-5cc64165ddf2"></script><script src="./v127-ornate-ui.js?v=sha-a546ad0c4d61"></script><script src="./gloamjaw-v128.js?v=sha-0555579c8eed"></script><script src="./gloamjaw-vfx-v136.js?v=sha-d47836d3a87e"></script><!-- Tactical Gloamjaw adapter retired: original real-time boss remains active. --><script src="./thrummaw-v148.js?v=sha-f380f25b4b28"></script><script src="./krakkle-v407.js?v=sha-f082d3e659ba"></script></body></html>

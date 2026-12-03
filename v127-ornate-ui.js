@@ -37,7 +37,7 @@ window.__v127ToolIcon=function(id){
 };
 const el=document.createElement('div');el.id='v127Root';
 el.innerHTML=[
- '<div class="v127-head"><div class="v127-portrait"><canvas width="68" height="68" id="v127Portrait"></canvas></div>',
+ '<div class="v127-head"><button type="button" class="v127-portrait" aria-label="Find Haigen on the map"><canvas width="68" height="68" id="v127Portrait"></canvas></button>',
  '<div class="v127-portrait-name">Haigen</div><div class="v127-vitals">',
  ['Health','Sleep','Food','Mana'].map(name=>'<div class="v127-life" role="meter" aria-label="'+name+'" aria-valuemin="0" aria-valuemax="100"><div class="v127-life-fill" id="vital'+name+'"></div><span>'+name+'</span></div>').join(''),
  '</div></div>',
@@ -102,14 +102,10 @@ coordsToggle.addEventListener('click',()=>{
 syncCoordsToggleLabel();
 // V217: portrait acts as a camera locator, not a teleport.
 const haigenPortrait=el.querySelector('.v127-portrait');
-haigenPortrait.setAttribute('role','button');
-haigenPortrait.setAttribute('tabindex','0');
-haigenPortrait.setAttribute('aria-label','Find Haigen on the map');
 haigenPortrait.style.cursor='pointer';
 haigenPortrait.style.pointerEvents='auto';
 const focusHaigen=()=>window.__v127Bridge?.focusHaigen?.();
 haigenPortrait.addEventListener('click',focusHaigen);
-haigenPortrait.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();focusHaigen()}});
 // Keep the iPad landscape readable, while allowing the full objective panel
 // to open from its large + target. Desktop keeps the quest visible.
 if(window.innerWidth<=1100){
