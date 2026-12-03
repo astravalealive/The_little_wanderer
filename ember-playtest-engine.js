@@ -6619,7 +6619,7 @@ const woodlandSceneryArt=new Image();
 woodlandSceneryArt.src='./assets/woodland-scenery-v333.webp';
 // Remove the imported white backdrop, then unblend only pixels next to it.
 // Pale birch bark and highlights inside the silhouette are real artwork.
-function cleanForestMatte(p,w,h){
+function cleanForestMatte(p,w,h,knownWhiteBackdrop=false){
  const d=p.data,n=w*h,matte=new Uint8Array(n),queue=new Int32Array(n);
  let tail=0;
  const pale=k=>{
@@ -6631,7 +6631,7 @@ function cleanForestMatte(p,w,h){
  let opaqueEdge=0;
  for(let x=0;x<w;x++)opaqueEdge+=Number(pale(x))+Number(pale((h-1)*w+x));
  for(let y=0;y<h;y++)opaqueEdge+=Number(pale(y*w))+Number(pale(y*w+w-1));
- if(opaqueEdge<(w+h)*1.5)return;
+ if(opaqueEdge<(w+h)*(knownWhiteBackdrop?1.1:1.5))return;
  for(let x=0;x<w;x++){add(x);add((h-1)*w+x);}
  for(let y=0;y<h;y++){add(y*w);add(y*w+w-1);}
  // Seed substantial white gaps between branches, not individual bright flecks.
@@ -6890,7 +6890,11 @@ fungiSheet.onload=()=>{
  for(const [y,b,xs] of rows)for(let j=0;j<xs.length-1;j++){
  const x=xs[j],w=xs[j+1]-x,h=b-y,cv=document.createElement('canvas');cv.width=w;cv.height=h;
  const g=cv.getContext('2d',{willReadFrequently:true});g.drawImage(fungiSheet,x*fungiSheet.naturalWidth/1536,y*fungiSheet.naturalHeight/1024,w*fungiSheet.naturalWidth/1536,h*fungiSheet.naturalHeight/1024,0,0,w,h);
- const p=g.getImageData(0,0,w,h);cleanForestMatte(p,w,h);g.putImageData(p,0,0);fungiSprites.push(cv);
+ const p=g.getImageData(0,0,w,h);
+ // The scarlet cups have a known white source margin, but their tightly
+ // packed crop touches neighboring art, so the generic edge heuristic misses it.
+ cleanForestMatte(p,w,h,y===430&&x===1050);
+ g.putImageData(p,0,0);fungiSprites.push(cv);
  }
 };
 fungiSheet.src='./mushroom_sprite_sheet.png?v=461';
