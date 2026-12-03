@@ -352,12 +352,24 @@ console.log('Deer detour passed: clear woodland route around camp and solid obst
  put(7,10,168,173,154); // Antialiased white spill at the exterior.
  put(32,12,247,246,240); // A real highlight in the middle of birch bark.
  put(31,3,180,161,128); // A thin warm twig at the edge.
+ // A muted 3px-wide residue: the old 2px recovery missed the inner fringe.
+ for(let x=5;x<8;x++)for(let y=23;y<30;y++)put(x,y,207,208,194);
  tc.cleanForestMatte(p,w,h);
  assert.equal(get(0,0)[3],0,'perimeter matte removed');
  assert.equal(get(17,15)[3],0,'matte in an enclosed branch gap removed');
  assert.ok(get(7,10)[0]<110&&get(7,10)[3]>80&&get(7,10)[3]<180,'edge is unmatted but retains coverage');
  assert.deepEqual(get(32,12),[247,246,240,255],'interior bark highlight is preserved');
  assert.ok(get(31,3)[3]>=180,'warm twig is retained');
+ assert.ok(get(7,25)[3]<200,'pale fringe three pixels from white matte loses spill');
+}
+{
+ const C=vm.createContext({easternRiverX:()=>4100,easternRiverWidth:()=>72});
+ vm.runInContext(sourceRange('const expandedRegions=[','if(islandDepth(state.x,state.y)<-105)'),C);
+ assert.equal(vm.runInContext('expandedRegion(2795,1900).id',C),'wasteland','gameplay region is unchanged');
+ assert.equal(vm.runInContext('woodlandSurfaceRegion(2795,1900)',C),null,'render masks the narrow Ashen sliver');
+ assert.equal(vm.runInContext('woodlandSurfaceRegion(2805,1900)',C),null,'photometric boundary has no biome split');
+ assert.equal(vm.runInContext('woodlandSurfaceRegion(4350,1900).id',C),'wasteland','the true Ashen biome is visible across the river');
+ assert.equal(vm.runInContext('woodlandSurfaceRegion(2795,3400).id',C),'downs','other biomes are unchanged');
 }
 console.log('Tree matte checks passed: clear backdrop and branch gaps, bark and thin twigs retained.');
 

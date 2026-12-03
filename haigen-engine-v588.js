@@ -72,6 +72,15 @@ function biomeMargin(r,p){
  return Math.min(p.x-r.x,r.x+r.w-p.x,p.y-r.y,r.y+r.h-p.y);
 }
 function eastWoodland(x,y){return x>=2800&&y>=950&&y<4900&&x<easternRiverX(y)-easternRiverWidth(y);}
+// Render-only: the warped Ashen edge otherwise peeks through immediately left
+// of the woodland's x=2800 gameplay override. Leave region and collision rules alone.
+function hideAshenSliver(x,y){
+ return y>=950&&y<4900&&x>=2660&&x<easternRiverX(y)-easternRiverWidth(y);
+}
+function woodlandSurfaceRegion(x,y){
+ const region=expandedRegion(x,y);
+ return region?.id==='wasteland'&&hideAshenSliver(x,y)?null:region;
+}
 function expandedRegion(x,y){
  if(eastWoodland(x,y))return null;
  const p=biomePosition(x,y);
@@ -390,14 +399,14 @@ function islandTerrainRGB(x,y){
  // Job 233: ~12% calmer base woodland green (LTTP-readable field, not vivid soup).
  let red=138,green=168,blue=108,snow=0,waste=0,desert=0;
  const p=biomePosition(x,y);
- const terrainRegion=expandedRegion(x,y);
+ const terrainRegion=woodlandSurfaceRegion(x,y),ashHidden=hideAshenSliver(x,y);
  for(let i=0;i<biomePalette.length;i++){
   const r=biomePalette[i];
   // V291: continuous biome blending instead of 24-unit pixel-cell boundary jitter.
   // Organic low-frequency variation keeps transitions natural without square borders.
   const offset=18*Math.sin(x*.0037+y*.0019+i*2.1)+12*Math.sin(y*.0053-x*.0027+i*.7);
   const margin=biomeMargin(r,p)+offset;
-  const w=(eastWoodland(x,y)||(r.id==='desert'&&x<5800))?0:coastSmooth(-36,36,margin);
+  const w=(eastWoodland(x,y)||(r.id==='wasteland'&&ashHidden)||(r.id==='desert'&&x<5800))?0:coastSmooth(-36,36,margin);
   red+=(r.rgb[0]-red)*w;green+=(r.rgb[1]-green)*w;blue+=(r.rgb[2]-blue)*w;
   if(r.id==='snow')snow=w;if(r.id==='wasteland')waste=w;if(r.id==='desert')desert=w;
  }
@@ -420,7 +429,7 @@ function islandTerrainRGB(x,y){
  // Job 4: gently blend woodland ground tones without changing terrain geometry.
  // Smoothly fade the effect at the woodland boundary; keep coast, river and fen intact.
  // Feather woodland colour detail across neighbouring biome edges, never a hard cutoff.
- const neighbouringBiomeBlend=Math.max(0,...expandedRegions.map(r=>coastSmooth(-120,120,biomeMargin(r,p))));
+ const neighbouringBiomeBlend=Math.max(0,...expandedRegions.map(r=>r.id==='wasteland'&&ashHidden?0:coastSmooth(-120,120,biomeMargin(r,p))));
  const woodlandFade=(1-neighbouringBiomeBlend)*coastSmooth(100,380,x)* (1-coastSmooth(2700,3100,x))*
   coastSmooth(100,380,y)*(1-coastSmooth(2700,3100,y));
  const woodlandDetail=(Math.sin(x*.009+y*.006)*Math.cos(y*.008-x*.004)*3.2+
@@ -606,10 +615,10 @@ function drawWoodlandArtChunk(ix,iy){
  const m=mask.getContext('2d'),p=m.createImageData(65,65);
  for(let y=0;y<65;y++)for(let x=0;x<65;x++){
  const wx=x0+x*8,wy=y0+y*8;
- const region=expandedRegion(wx,wy);
+ const region=woodlandSurfaceRegion(wx,wy);
  const bank=easternRiverX(wy)-easternRiverWidth(wy)-wx;
  let edge=Math.min(bank,islandDepth(wx,wy)-25);
- for(let a=0;a<8;a++){const t=a*Math.PI/4;for(const d of [32,64,112])if(expandedRegion(wx+Math.cos(t)*d,wy+Math.sin(t)*d))edge=Math.min(edge,d);}
+ for(let a=0;a<8;a++){const t=a*Math.PI/4;for(const d of [32,64,112])if(woodlandSurfaceRegion(wx+Math.cos(t)*d,wy+Math.sin(t)*d))edge=Math.min(edge,d);}
  p.data[(y*65+x)*4+3]=region||bank<=0||easternRiverDepth(wx,wy)<0?0:Math.round(255*coastSmooth(0,96,edge));
  }
  m.putImageData(p,0,0);g.globalCompositeOperation='destination-in';g.drawImage(mask,-4,-4,520,520);
@@ -6435,7 +6444,10 @@ function cleanForestMatte(p,w,h){
   const lo=Math.min(src[i],src[i+1],src[i+2]),hi=Math.max(src[i],src[i+1],src[i+2]);
   if(lo<128||hi-lo>100)continue;
   let edge=false,best=-1,score=Infinity;
-  for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
+  // Feather beyond the first two source pixels only for brighter,
+  // near-neutral fringe. Colored twigs and interior highlights stay intact.
+  const fringe=lo>=192&&hi-lo<=36?4:2;
+  for(let dy=-fringe;dy<=fringe;dy++)for(let dx=-fringe;dx<=fringe;dx++){
    const xx=x+dx,yy=y+dy;
    if(xx>=0&&xx<w&&yy>=0&&yy<h&&matte[yy*w+xx])edge=true;
   }
