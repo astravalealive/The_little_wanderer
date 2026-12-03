@@ -17016,15 +17016,45 @@ window.__haigenAssetReport=()=>{const x=window.__haigenArtAudit();x.missing=Obje
  const buildLabel='V'+GAME_BUILD;
  const buildBadge=document.getElementById('devVersion');
  buildBadge.textContent=buildLabel;
- buildBadge.title=buildLabel+' · Woodland Paths';
+ const pageRevision=Number(document.querySelector('meta[name="haigen-revision"]')?.content)||0;
+ buildBadge.title=buildLabel+(pageRevision?' · Patch '+pageRevision:'')+' · Woodland Paths';
  const hudBuildBadge=document.getElementById('hudBuildBadge');
- if(hudBuildBadge)hudBuildBadge.textContent=buildLabel;
+ if(hudBuildBadge){
+  hudBuildBadge.textContent=buildLabel;
+  hudBuildBadge.title=buildBadge.title;
+ }
  document.title="Haigen's World "+buildLabel+" · Woodland Paths";
- window.__haigenBuild=GAME_BUILD;let availableBuild=GAME_BUILD;async function checkForUpdates(){try{const response=await fetch('./haigen-version.json?t='+Date.now(),{cache:'no-store'});if(!response.ok)return;const info=await response.json();const latest=Number(info.build)||0;if(latest>GAME_BUILD){availableBuild=latest;$('updateBanner').classList.add('show')}}catch(e){/* Offline play remains available. */}}
-$('applyUpdateBtn').addEventListener('pointerup',e=>{e.preventDefault();save();const u=new URL(location.href);u.searchParams.set('v',String(availableBuild));u.searchParams.set('reload',String(Date.now()));location.replace(u.href)});
-$('applyUpdateBtn').addEventListener('click',()=>{save();const u=new URL(location.href);u.searchParams.set('v',String(availableBuild));location.replace(u.href)});
-$('laterUpdateBtn').addEventListener('pointerup',e=>{e.preventDefault();$('updateBanner').classList.remove('show')});
-$('laterUpdateBtn').addEventListener('click',()=>$('updateBanner').classList.remove('show'));
+ window.__haigenBuild=GAME_BUILD;
+ let availableBuild=GAME_BUILD,availableRevision=pageRevision,updateStarting=false;
+ async function checkForUpdates(){
+  try{
+   const response=await fetch('./haigen-version.json?t='+Date.now(),{cache:'no-store'});
+   if(!response.ok)return;
+   const info=await response.json(),latest=info?.build,revision=info?.revision;
+   if(!Number.isSafeInteger(latest)||latest<GAME_BUILD)return;
+   const latestRevision=Number.isSafeInteger(revision)&&revision>0?revision:0;
+   if(latest===GAME_BUILD&&latestRevision<=pageRevision)return;
+   if(latest>availableBuild||(latest===availableBuild&&latestRevision>=availableRevision)){
+    availableBuild=latest;availableRevision=latestRevision;
+    $('updateBanner').classList.add('show');
+   }
+  }catch(e){/* Offline play remains available. */}
+ }
+ $('applyUpdateBtn').addEventListener('click',()=>{
+  if(updateStarting)return;
+  if(state.raftAfloat||state.skiffAtSea){notify('Reach the shore before updating so your crossing can be saved.');return}
+  save();
+  if(window.__haigenSaveWriteBlocked||window.__haigenLastSaveError){
+   notify('Could not save your adventure. The game has not refreshed.');return;
+  }
+  updateStarting=true;
+  const u=new URL(location.href);
+  u.searchParams.set('v',String(availableBuild));
+  if(availableRevision>0)u.searchParams.set('patch',String(availableRevision));else u.searchParams.delete('patch');
+  u.searchParams.set('reload',String(Date.now()));
+  location.replace(u.href);
+ });
+ $('laterUpdateBtn').addEventListener('click',()=>$('updateBanner').classList.remove('show'));
 setTimeout(checkForUpdates,5000);setInterval(checkForUpdates,60000);addEventListener('visibilitychange',()=>{if(!document.hidden)checkForUpdates()});
 
 

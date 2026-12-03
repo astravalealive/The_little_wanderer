@@ -10,10 +10,28 @@ const updated=html.replace(/(<script\s+src=")((?:\.\/)?[a-zA-Z0-9_/-]+\.js)(\?[^
  args.set('v','sha-'+hash);
  return prefix+asset+'?'+args+end;
 });
-if(process.argv.includes('--write')){
- if(updated!==html)fs.writeFileSync(file,updated);
- console.log('Updated script hashes: '+misses.length);
+// A compatible game build can get several patches without changing its engine filename.
+// The normalized, restamped entry includes the fingerprints of all loaded scripts.
+const meta=/<meta name="haigen-revision" content="(\d+)">/;
+assert.equal([...updated.matchAll(new RegExp(meta,'g'))].length,1,'Missing or duplicate release meta');
+const versionFile=path.join(root,'haigen-version.json');
+const manifest=JSON.parse(fs.readFileSync(versionFile,'utf8'));
+const fingerprint=crypto.createHash('sha256').update(updated.replace(meta,'')).digest('hex');
+const write=process.argv.includes('--write');
+if(write){
+ const previous=Number.isSafeInteger(manifest.revision)&&manifest.revision>=0?manifest.revision:0;
+ const revision=manifest.fingerprint===fingerprint&&previous>0?previous:previous+1;
+ assert.ok(Number.isSafeInteger(revision),'Patch revision exhausted');
+ const patched=updated.replace(meta,'<meta name="haigen-revision" content="'+revision+'">');
+ if(patched!==html)fs.writeFileSync(file,patched);
+ if(revision!==manifest.revision||fingerprint!==manifest.fingerprint){
+  fs.writeFileSync(versionFile,JSON.stringify({...manifest,revision,fingerprint})+'\n');
+ }
+ console.log('Updated script hashes: '+misses.length+'; game patch '+revision);
 }else{
  assert.equal(misses.length,0,'Unstamped scripts: '+misses.join(', ')+'. Run node tests/script-cache-contract.cjs --write.');
- console.log('All local game scripts have current cache hashes.');
+ assert.ok(Number.isSafeInteger(manifest.revision)&&manifest.revision>0,'Missing released patch revision');
+ assert.equal(Number(updated.match(meta)[1]),manifest.revision,'Entry and update manifest disagree');
+ assert.equal(fingerprint,manifest.fingerprint,'Patch manifest is stale. Run node tests/script-cache-contract.cjs --write.');
+ console.log('All local game scripts and the patch revision match.');
 }
