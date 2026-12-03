@@ -845,7 +845,13 @@ function habitatClearance(o){return [[2500,2200,450,550],[3712,493,365,430]].som
 function workshopClearing(o){const dx=o.x-864,dy=o.y-2183;return (Math.abs(dx)<260&&dy>-235&&dy<165)||(Math.abs(dx)<85&&dy>=165&&dy<235);}
 const abandonedTrollStump={x:3967,y:1887,width:700,height:476};
 function stumpEntranceClear(o){const a=abandonedTrollStump;return ['tree','fir','bareTree','rock'].includes(o.type)&&Math.abs(o.x-a.x)<115&&o.y>a.y-65&&o.y<a.y+250;}
-const sceneryWaterCache=new WeakMap(),saltwickVergeHidden=new Set();
+const sceneryWaterCache=new WeakMap(),saltwickVergeHidden=new Set(),emberInteriorAPI=window.HaigenEmberInterior;
+function emberDoorApron(x,y){
+ return x>6570&&x<7730&&y>1740&&y<2480&&Object.values(emberInteriorAPI.gates).some(g=>emberInteriorAPI.approachDistance(x,y,g)<g.width);
+}
+function emberApproachClutter(o){
+ return ['tree','fir','bareTree','rock','stump','bush','log'].includes(o.type||o.kind)&&emberDoorApron(o.x,o.y);
+}
 function drySceneryGround(x,y,margin=0){
  if(islandDepth(x,y)<=margin||easternRiverDepth(x,y)<=margin||emberLavaAt(x,y))return false;
  if(!onLakeIsland(x,y)&&lakeSceneryOverlap(x,y,margin))return false;
@@ -863,7 +869,7 @@ function landSceneryFootprint(o){
  const dry=drySceneryGround(o.x,o.y,margin);
  sceneryWaterCache.set(o,{x:o.x,y:o.y,margin,dry});return dry;
 }
-function canPlaceScenery(o){return !stumpEntranceClear(o)&&!farmSceneryClear(o)&&!workshopClearing(o)&&!sacredGroveClear(o)&&!frostholdSceneryClear(o)&&!habitatClearance(o)&&islandDepth(o.x,o.y)>shoreSceneryClearance(o)&&landSceneryFootprint(o)&&!saltwickVergeHidden.has(o.id)}
+function canPlaceScenery(o){return !stumpEntranceClear(o)&&!farmSceneryClear(o)&&!workshopClearing(o)&&!sacredGroveClear(o)&&!frostholdSceneryClear(o)&&!habitatClearance(o)&&islandDepth(o.x,o.y)>shoreSceneryClearance(o)&&landSceneryFootprint(o)&&!saltwickVergeHidden.has(o.id)&&!emberApproachClutter(o)}
 const objects=[];for(let i=0;i<1050;i++){let x=80+seeded(i*3)*2840,y=80+seeded(i*3+1)*2840;if(Math.hypot(x-1500,y-1500)<235)continue;const r=seeded(i*3+2);objects.push({id:i,x,y,type:r<.48?'tree':r<.69?'rock':r<.88?'bush':'flower',size:rand(0.85,1.25)})}for(let i=1050;i<1230;i++){let x=80+seeded(i*3)*2840,y=80+seeded(i*3+1)*2840;objects.push({id:i,x,y,type:'mushroom',size:.65+seeded(i*3+2)*.5})}for(let i=1230;i<2030;i++){const x=80+seeded(i*3)*2840,y=80+seeded(i*3+1)*2840;const v=seeded(i*3+2);objects.push({id:i,x,y,type:v<.42?'flower':v<.73?'bush':v<.92?'mushroom':'tree',size:.7+v*.5})}// New outer woodland ring preserves every original object and existing save coordinate.
 for(let i=2030;i<4400;i++){const x=100+seeded(i*3)*4000,y=100+seeded(i*3+1)*4000;if(x<2990&&y<2990)continue;const v=seeded(i*3+2);objects.push({id:i,x,y,type:v<.44?'tree':v<.62?'rock':v<.8?'bush':v<.93?'flower':'mushroom',size:.75+v*.55})}
 // Extra scenery uses fresh IDs; existing 0-4399 object IDs remain stable.
@@ -1992,7 +1998,7 @@ function updateBeasts(dt){
    b.rabbitChaseMs=0;
   }
   if(b.kind==='wolf'){
-   const targets=[...(!homeInside&&!visitorRoom&&!mountainInside&&!trollStumpInside&&!frostholdRoom&& !playerSafe?[{actor:state,kind:'haigen'}]:[]),...(incaActor.ready&&!incaActor.room&&!incaVisit?[{actor:incaActor,kind:'inca'}]:[]),...(amyActor.ready?[{actor:amyActor,kind:'amy'}]:[]),...(ironsideActor.ready?[{actor:ironsideActor,kind:'sean'}]:[]),...elfResidents.filter(a=>a.room==='woods').map(actor=>({actor,kind:'elf'})),...caveTrolls.filter(a=>a.room==='woods').map(actor=>({actor,kind:'resident'}))].filter(t=>campDistance(t.actor.x,t.actor.y)>wildlifeCampRadius+100&&dist(b,t.actor)<275).sort((a,c)=>dist(b,a.actor)-dist(b,c.actor));
+   const targets=[...(!emberRoom&&!homeInside&&!visitorRoom&&!mountainInside&&!trollStumpInside&&!frostholdRoom&& !playerSafe?[{actor:state,kind:'haigen'}]:[]),...(incaActor.ready&&!incaActor.room&&!incaVisit?[{actor:incaActor,kind:'inca'}]:[]),...(amyActor.ready?[{actor:amyActor,kind:'amy'}]:[]),...(ironsideActor.ready?[{actor:ironsideActor,kind:'sean'}]:[]),...elfResidents.filter(a=>a.room==='woods').map(actor=>({actor,kind:'elf'})),...caveTrolls.filter(a=>a.room==='woods').map(actor=>({actor,kind:'resident'}))].filter(t=>campDistance(t.actor.x,t.actor.y)>wildlifeCampRadius+100&&dist(b,t.actor)<275).sort((a,c)=>dist(b,a.actor)-dist(b,c.actor));
    const target=targets[0];
    if(target&&target.kind!=='haigen'&&b.cooldown===0){const a=target.actor;b.mode='charging';b.windupMs=0;b.lungeMs=0;moveBeast(b,a.x,a.y,dt,.15);if(dist(b,a)<55){if(target.kind==='inca'){const n=state.incaMind?.needs;if(n)n.health=Math.max(1,n.health-12);}else{a.wait=900;a.target=null;}b.cooldown=5200;b.mode='retreating';save();}continue;}
   }
@@ -5171,6 +5177,7 @@ function showReturnReport(){
   open('<h2>🌅 Welcome back!</h2><p><b>Haigen has been busy while you were away.</b></p>'+lines.map(t=>'<p>'+t+'</p>').join('')+'<p>He is ready to adventure together again.</p>');
 }
 function setAutonomy(enabled,keepInstruction=false){
+  if(enabled&&emberRoom){notify('Leave the mountain before handing back control.');return;}
   if(enabled&&(state.skiffAtSea||state.raftAfloat)){notify('Moor the boat before autonomous exploration.');return}
   if(enabled&&!keepInstruction)state.playerInstruction=null;
   state.autonomy=enabled;haigenMind.controlSwitches++;independentAgenda.remaining=0;autoDestination=null;autoWaypoint=null;autoResetNav();autoJobId='';autoPause=enabled?700:0;if(enabled){nextThoughtAt=0;think('I am Haigen, exploring Haigen\'s World. Alfather made this game, and I can learn its paths, but I cannot change its rules.',4700,true);if(!haigenMind.awakeningIntroduced){haigenMind.awakeningIntroduced=true;mindWrite('I know I am a character in Haigen\'s World. Alfather created this game. I can explore, remember and choose what to do, but I cannot change the game itself.','memory')}}else {autoBubbleTimer=0;idleTime=0;}
@@ -11737,7 +11744,7 @@ function rebuildWorldEditorSolids(){
     !worldEditorData.moves[o.id]&&saltwickGeneratedVerge(o))saltwickVergeHidden.add(o.id);
  solidCells.clear();
  for(const o of objects.concat(worldEditorData.placed)){
-  if(sacredGroveClear(o)||habitatClearance(o)||!solidTypes.has(o.type)||worldEditorHidden.has(o.id)||!beachScenerySolid(o)||!landSceneryFootprint(o)||saltwickVergeHidden.has(o.id))continue;
+  if(sacredGroveClear(o)||habitatClearance(o)||!solidTypes.has(o.type)||worldEditorHidden.has(o.id)||!beachScenerySolid(o)||!landSceneryFootprint(o)||saltwickVergeHidden.has(o.id)||emberApproachClutter(o))continue;
   if(expandedRegion(o.x,o.y)?.id==='fen'&&(
     fenTrailDistance(o.x,o.y)<185||fenArenaDistance(o.x,o.y)<370||
     seeded(o.id*37+42024)<.77))continue;
@@ -11955,8 +11962,115 @@ function queueEmberDwarves(drawables){
  }
 }
 const emberMountainArt=new Image();emberMountainArt.src='./ember_mountain_clean.png';
-function emberMountainBlocked(x,y){return emberMountainArt.naturalWidth>0&&Math.pow((x-6800)/1060,2)+Math.pow((y-1800)/520,2)<1;}
-function drawEmberMountain(){if(!emberMountainArt.naturalWidth)return;const w=2400,h=w*emberMountainArt.naturalHeight/emberMountainArt.naturalWidth;ctx.save();const g=ctx.createRadialGradient(6800,2200,100,6800,2200,1450);g.addColorStop(0,'#423a32aa');g.addColorStop(1,'#423a3200');ctx.fillStyle=g;ctx.fillRect(5350,750,2900,2900);ctx.drawImage(emberMountainArt,5600,2400-h,w,h);ctx.restore();}
+function emberMountainBlocked(x,y){return emberMountainArt.naturalWidth>0&&!emberDoorApron(x,y)&&Math.pow((x-6800)/1060,2)+Math.pow((y-1800)/520,2)<1;}
+function drawEmberMountain(){if(!emberMountainArt.naturalWidth)return;const w=2400,h=w*emberMountainArt.naturalHeight/emberMountainArt.naturalWidth;ctx.save();const g=ctx.createRadialGradient(6800,2200,100,6800,2200,1450);g.addColorStop(0,'#423a32aa');g.addColorStop(1,'#423a3200');ctx.fillStyle=g;ctx.fillRect(5350,750,2900,2900);ctx.drawImage(emberMountainArt,5600,2400-h,w,h);
+ const gate=controlledSibling==='haigen'&&!worldEditorActive?emberInteriorAPI.nearGate(state.x,state.y,108):null;
+ if(gate){const p=emberInteriorAPI.artPoint(...gate.art);ctx.font='bold 24px Georgia';ctx.textAlign='center';
+  ctx.strokeStyle='#261a19';ctx.lineWidth=6;ctx.strokeText(gate.name+' · Collect',p.x,p.y-47);
+  ctx.fillStyle='#ffe1aa';ctx.fillText(gate.name+' · Collect',p.x,p.y-47);}
+ ctx.restore();}
+let emberRoom=null,emberFloorCanvas=null,emberClock=0,emberGateCooldown=0;
+function emberDoorReturn(g){
+ const p=emberInteriorAPI.artPoint(...g.approach.at(-2));
+ return {x:p.x,y:p.y+19};
+}
+function emberSetExterior(g){
+ const p=emberDoorReturn(g);
+ state.x=p.x;state.y=p.y;cam.x=p.x;cam.y=p.y;
+ state.autonomy=false;state.resting=false;cameraDetached=false;look.x=0;look.y=0;
+}
+function emberEnter(g){
+ if(!g||emberGateCooldown||!emberMountainArt.naturalWidth||controlledSibling!=='haigen'||
+  homeInside||workshopInside||visitorRoom||mountainInside||trollStumpInside||frostholdRoom||
+  state.skiffAtSea||state.raftAfloat||worldEditorActive||collapseRemaining>0)return false;
+ emberSetExterior(g);releaseMovement();
+ emberRoom={gate:g.id,x:g.start.x,y:g.start.y,dir:g.id==='great'?'up':'left',moving:false,anim:0};
+ state.emberVisit={gate:g.id,x:g.start.x,y:g.start.y};save();
+ notify('Ember Mountain · '+emberInteriorAPI.area(emberRoom.x,emberRoom.y));return true;
+}
+function emberLeave(g){
+ if(!emberRoom||!g)return false;
+ emberSetExterior(g);emberRoom=null;emberFloorCanvas=null;delete state.emberVisit;emberGateCooldown=650;releaseMovement();
+ notify('Outside · '+g.name);save();return true;
+}
+function restoreEmberVisit(){
+ const saved=state.emberVisit,g=Object.prototype.hasOwnProperty.call(emberInteriorAPI.gates,saved?.gate)?emberInteriorAPI.gates[saved.gate]:null;
+ if(!g||!Number.isFinite(saved.x)||!Number.isFinite(saved.y)||!emberInteriorAPI.walkable(saved.x,saved.y)){
+  delete state.emberVisit;return false;
+ }
+ emberSetExterior(g);
+ emberRoom={gate:g.id,x:saved.x,y:saved.y,dir:'down',moving:false,anim:0};return true;
+}
+function emberInteract(){
+ if(emberRoom){
+  const t=emberInteriorAPI.target(emberRoom.x,emberRoom.y);
+  if(t?.type==='exit')return emberLeave(emberInteriorAPI.gates[t.id]);
+  if(t?.type==='inspect'){notify(t.line);return true;}
+  notify('Walk to a gate, workbench or ore tally to inspect it.');return true;
+ }
+ return emberEnter(emberInteriorAPI.nearGate(state.x,state.y));
+}
+function updateEmberInterior(dt){
+ const pad=controllerMove();checkActions();if(!emberRoom)return;
+ emberClock+=dt;
+ const dx=joy.x+pad.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0);
+ const dy=joy.y+pad.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);
+ const m=Math.hypot(dx,dy),r=emberRoom;
+ if(m<.08){r.moving=false;return;}
+ const step=Math.min(dt,50)*.22/Math.max(1,m);
+ const next=emberInteriorAPI.move(r,dx*step,dy*step);
+ r.moving=Math.hypot(next.x-r.x,next.y-r.y)>.05;
+ r.dir=Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'down':'up';
+ if(r.moving){r.anim+=dt;r.x=next.x;r.y=next.y;Object.assign(state.emberVisit,{x:r.x,y:r.y});}
+}
+function emberView(){
+ const scene=emberInteriorAPI,z=Math.max(.66,Math.min(1.17,Math.min(W/850,H/615)));
+ const x=W>=scene.WIDTH*z?(W-scene.WIDTH*z)/2:Math.max(W-scene.WIDTH*z,Math.min(0,W/2-emberRoom.x*z));
+ const y=H>=scene.HEIGHT*z?(H-scene.HEIGHT*z)/2:Math.max(H-scene.HEIGHT*z,Math.min(0,H/2-emberRoom.y*z));
+ return {x,y,z};
+}
+function drawEmberInterior(){
+ const room=emberRoom,scene=emberInteriorAPI,v=emberView();
+ if(!emberFloorCanvas){
+  emberFloorCanvas=document.createElement('canvas');emberFloorCanvas.width=scene.WIDTH;emberFloorCanvas.height=scene.HEIGHT;
+  scene.paintFloor(emberFloorCanvas.getContext('2d'));
+ }
+ ctx.save();ctx.fillStyle='#1a151b';ctx.fillRect(0,0,W,H);ctx.translate(v.x,v.y);ctx.scale(v.z,v.z);
+ ctx.imageSmoothingEnabled=false;ctx.drawImage(emberFloorCanvas,0,0);
+ for(let i=0;i<19;i++){
+  const t=(emberClock*.0008+i*.381)%1,x=473+seeded(i*71)*333+8*Math.sin(t*5+i),y=184-t*(28+seeded(i)*24);
+  ctx.fillStyle=i%3?'#ff9c51':'#fff0b2';ctx.globalAlpha=(1-t)*.82;ctx.fillRect(x,y,i%2?2:3,2);
+ }
+ ctx.globalAlpha=1;
+ const people=scene.residents.map((d,i)=>({...d,y:d.y+Math.sin(emberClock*.001+d.phase)*1.8,
+  name:emberDwarves[i].name,moving:false,gait:0}));
+ const entries=people.map(d=>({y:d.y,draw:()=>drawEmberDwarf(d)}));
+ entries.push({y:room.y,draw:()=>character(room.x,room.y,'boy',room)});
+ entries.sort((a,b)=>a.y-b.y).forEach(a=>a.draw());
+ const near=scene.target(room.x,room.y);
+ if(near){
+  ctx.font='bold 20px Georgia';ctx.textAlign='center';ctx.strokeStyle='#241a20';ctx.lineWidth=5;
+  ctx.strokeText(near.label,near.x,near.y-49);ctx.fillStyle='#ffe0ad';ctx.fillText(near.label,near.x,near.y-49);
+ }
+ ctx.restore();
+ const region=$('regionName');if(region)region.textContent='Ember Mountain · '+(scene.area(room.x,room.y)||'Passage');
+ $('haigenSpeech').style.visibility='hidden';
+}
+function emberTap(e){
+ if(worldEditorActive||$('overlay').classList.contains('open'))return;
+ const rect=gameCanvas.getBoundingClientRect();
+ const sx=(e.clientX-rect.left)*W/rect.width,sy=(e.clientY-rect.top)*H/rect.height;
+ if(emberRoom){
+  const view=emberView(),x=(sx-view.x)/view.z,y=(sy-view.y)/view.z;
+  const t=emberInteriorAPI.target(emberRoom.x,emberRoom.y);
+  if(t&&Math.hypot(x-t.x,y-t.y)<57){e.stopImmediatePropagation();emberInteract();}
+  return;
+ }
+ const g=emberInteriorAPI.nearGate(state.x,state.y);
+ if(!g)return;
+ const p=emberInteriorAPI.artPoint(...g.art),z=worldZoom(),x=cam.x+(sx-W/2)/z,y=cam.y+(sy-H/2)/z;
+ if(Math.hypot(x-p.x,y-p.y)<75&&emberEnter(g))e.stopImmediatePropagation();
+}
 function drawFrosthold(){if(frostholdArtReady()){const b=frostholdBounds();ctx.drawImage(frostholdArt,b.x,b.y,b.w,b.h);return}
  const {x,y,w,h}=frosthold,l=x-w/2,t=y-h/2,b=y+h/2;
  if(Math.abs(cam.x-x)>w/2+W/worldZoom()||Math.abs(cam.y-y)>h/2+H/worldZoom())return;
@@ -12079,13 +12193,14 @@ function recoverAutonomousHaigen(dt,oldX,oldY){
  autoDestination=null;autoPause=1800;
 }
 function update(dt){
+ emberGateCooldown=Math.max(0,emberGateCooldown-dt);
  if(campChoreClaims.size)pruneCampChoreClaims(performance.now());
  tickMeatDecay();
  tickEinar(dt);workshopDoorCooldown=Math.max(0,workshopDoorCooldown-dt);if(workshopInside){updateWorkshop(dt);return;}if(workshopEnter())return;
  if(workshopPreview&&!workshopPreviewClosed&&workshopArt.complete&&workshopArt.naturalWidth){workshopInside=true;updateWorkshop(dt);return;}
  for(const f of state.structures)if(f.kind==='campfire')tickFire(f,dt);
  tickFire(shipHearth(landingSite()),dt);
- fishRoastTick(dt);if(frostholdRoom){updateFrostholdRoom(dt);return}frostholdEntryCooldown=Math.max(0,frostholdEntryCooldown-dt);if(!frostholdEntryCooldown&&!state.autonomy&&frostholdArtReady()){const p=frostholdPixel(state.x,state.y);if(frostholdArtDoors.some(d=>Math.hypot(state.x-d.x,state.y-d.y)<24)&&frostholdInteract())return;}updateRooster(dt);if(state.mothlightMs>0)state.mothlightMs=Math.max(0,state.mothlightMs-dt);paintingNow=false;updateCaveResidents(dt);updatePeacefulElves(dt);if(trollDoorCooldown>0)trollDoorCooldown=Math.max(0,trollDoorCooldown-dt);if(mountainInside){updateMountain(dt);return}if(trollDoorCooldown===0&&!state.autonomy&&!homeInside&&!visitorRoom&&Math.hypot(state.x-trollStumpHome.x,state.y-trollStumpHome.y+12)<75){enterMountain();if(mountainInside)return}if(trollStumpInside){updateNico(dt);state.daytime+=dt*.00015;const pad=controllerMove();checkShoulders();checkActions();if(!trollStumpInside)return;if(supperElapsed){tickSupper(dt);return}let dx=joy.x+pad.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0),dy=joy.y+pad.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);const mag=Math.hypot(dx,dy);trollRoomPlayer.moving=mag>.08;if(mag>.08){dx/=Math.max(1,mag);dy/=Math.max(1,mag);const nx=trollRoomPlayer.x+dx*dt*.00019,ny=trollRoomPlayer.y+dy*dt*.00019;if(trollRoomWalkable(nx,trollRoomPlayer.y))trollRoomPlayer.x=nx;if(trollRoomWalkable(trollRoomPlayer.x,ny))trollRoomPlayer.y=ny;trollRoomPlayer.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');trollRoomPlayer.steps+=dt;if(inTreasureCave){
+ fishRoastTick(dt);if(emberRoom){updateEmberInterior(dt);return;}if(frostholdRoom){updateFrostholdRoom(dt);return}frostholdEntryCooldown=Math.max(0,frostholdEntryCooldown-dt);if(!frostholdEntryCooldown&&!state.autonomy&&frostholdArtReady()){const p=frostholdPixel(state.x,state.y);if(frostholdArtDoors.some(d=>Math.hypot(state.x-d.x,state.y-d.y)<24)&&frostholdInteract())return;}updateRooster(dt);if(state.mothlightMs>0)state.mothlightMs=Math.max(0,state.mothlightMs-dt);paintingNow=false;updateCaveResidents(dt);updatePeacefulElves(dt);if(trollDoorCooldown>0)trollDoorCooldown=Math.max(0,trollDoorCooldown-dt);if(mountainInside){updateMountain(dt);return}if(trollDoorCooldown===0&&!state.autonomy&&!homeInside&&!visitorRoom&&Math.hypot(state.x-trollStumpHome.x,state.y-trollStumpHome.y+12)<75){enterMountain();if(mountainInside)return}if(trollStumpInside){updateNico(dt);state.daytime+=dt*.00015;const pad=controllerMove();checkShoulders();checkActions();if(!trollStumpInside)return;if(supperElapsed){tickSupper(dt);return}let dx=joy.x+pad.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0),dy=joy.y+pad.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);const mag=Math.hypot(dx,dy);trollRoomPlayer.moving=mag>.08;if(mag>.08){dx/=Math.max(1,mag);dy/=Math.max(1,mag);const nx=trollRoomPlayer.x+dx*dt*.00019,ny=trollRoomPlayer.y+dy*dt*.00019;if(trollRoomWalkable(nx,trollRoomPlayer.y))trollRoomPlayer.x=nx;if(trollRoomWalkable(trollRoomPlayer.x,ny))trollRoomPlayer.y=ny;trollRoomPlayer.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');trollRoomPlayer.steps+=dt;if(inTreasureCave){
  if(dy>0&&trollRoomPlayer.y>=.94)leaveTrollRoom();
 }else if(dy<0&&trollRoomPlayer.y<=.23){
  changeTrollChamber(true);
@@ -13056,7 +13171,7 @@ function nicoThink(dt){
  nico.spellWait=Math.max(0,(nico.spellWait||0)-dt);
  nico.followTime=Math.max(0,(nico.followTime||0)-dt);
  nico.thinkWait=Math.max(0,(nico.thinkWait||0)-dt);
- const kids=[];if(!homeInside&&!trollStumpInside&&!workshopInside&&!mountainInside&&!frostholdRoom&&!visitorRoom&&!state.raftAfloat&&!state.skiffAtSea)kids.push({actor:state,name:'Haigen',needs:state});
+ const kids=[];if(!emberRoom&&!homeInside&&!trollStumpInside&&!workshopInside&&!mountainInside&&!frostholdRoom&&!visitorRoom&&!state.raftAfloat&&!state.skiffAtSea)kids.push({actor:state,name:'Haigen',needs:state});
  if(incaActor.ready&&!incaActor.room&&!incaVisit)kids.push({actor:incaActor,name:'Inca',needs:incaMind().needs});
  const nearby=kids.filter(k=>dist(nico,k.actor)<155);
  const cast=(target,cost,color,thought)=>{m.mana-=cost;nico.spellWait=18000;nico.dir=trollFacing(target.x-nico.x,target.y-nico.y);nicoAction('cast');nico.magic={x:target.x,y:target.y,color};m.thought=thought;save();return true};
@@ -13971,7 +14086,7 @@ function useCampfire(fire){
   state.berries-=2;state.food++;save();notify('🍲 Cooked a berry meal!');
  }else notify('The campfire is burning.');
 }
-function interact(){if(controlledSibling==='inca'){if(!incaVisit)beginIncaVisit();else if(incaVisit.kind==='frosthold')frostholdInteract();return;}const wp=workshopPlan();if(!workshopInside&&!homeInside&&wp.hammer&&!wp.built&&Math.hypot(state.x-wp.x,state.y-wp.y)<65){open('<h2>Workshop restoration</h2><p>Stage '+(wp.repairStage||0)+' of 3 complete.</p><p>Equip the hammer and use it here. Clear debris, then repair the frame (20 wood, 10 stone) and finish (10 wood, 5 stone).</p>');return;}if(!workshopInside&&!homeInside&&!workshopPlan().departed&&dist(state,einar)<65){talkEinar();return;}if(workshopInside){workshopLeave();return;}if(workshopEnter())return;const hearth=shipHearth(landingSite());
+function interact(){if(emberInteract())return;if(controlledSibling==='inca'){if(!incaVisit)beginIncaVisit();else if(incaVisit.kind==='frosthold')frostholdInteract();return;}const wp=workshopPlan();if(!workshopInside&&!homeInside&&wp.hammer&&!wp.built&&Math.hypot(state.x-wp.x,state.y-wp.y)<65){open('<h2>Workshop restoration</h2><p>Stage '+(wp.repairStage||0)+' of 3 complete.</p><p>Equip the hammer and use it here. Clear debris, then repair the frame (20 wood, 10 stone) and finish (10 wood, 5 stone).</p>');return;}if(!workshopInside&&!homeInside&&!workshopPlan().departed&&dist(state,einar)<65){talkEinar();return;}if(workshopInside){workshopLeave();return;}if(workshopEnter())return;const hearth=shipHearth(landingSite());
  if(hearth&&!homeInside&&!mountainInside&&!trollStumpInside&&dist(state,hearth)<=112){useShipFire(hearth);return}
  if(frostholdInteract())return;if(mountainInside){leaveMountain();return}if(trollStumpInside){if(!chairAction())leaveTrollRoom();return}if(trollDoorCooldown===0&&trollStumpDoorNear()){enterTrollRoom();return}if(collapseRemaining>0)return;
  if(!homeInside&&!visitorRoom&&!worldEditorActive&&!state.skiffAtSea){
@@ -14213,7 +14328,7 @@ function haigenUseRod(){
  startHaigenAction('land',1400);
  notify('🐟 Haigen landed '+qty+' fish!');save();return true;
 }
-function useTool(){if(controlledSibling==='inca')return;if(state.equipped==='hammer'&&workshopPlan().hammer){repairWorkshop();return;}if(state.skiffAtSea||collapseRemaining>0)return;if(state.autonomy)setAutonomy(false);if(window.__krakkle&&window.__krakkle.strike())return;if(window.__swampBosses&&window.__swampBosses.strike())return;if(window.__thrummaw&&window.__thrummaw.useTool&&window.__thrummaw.useTool())return;if(window.__gloamAddon&&window.__gloamAddon.useTool())return;if(state.equipped==='net'){haigenUseNet();return}if(state.equipped==='rod'){haigenUseRod();return}if(hitWildlife()){if(state.equipped!=='hands')startToolSwing(state.equipped);return}if(state.equipped!=='hands'&&state.tools[state.equipped])startToolSwing(state.equipped);if(state.equipped==='pickaxe'&&state.tools.pickaxe){const rock=objects.filter(o=>o.type==='rock'&&!state.removed.includes(o.id)&&!campsiteProtected(o)&&dist(o,state)<130).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(rock){breakBoulder(rock);return}digGround('pickaxe');return}if(state.equipped==='shovel'&&state.tools.shovel){digGround('shovel');return}if(state.equipped==='axe'&&state.tools.axe){const tree=objects.filter(o=>o.type==='tree'&&!campsiteProtected(o)&&!state.removed.includes(o.id)&&near(o,145)).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(tree){soundEffect('chop',tree);const hits=(state.treeHits[tree.id]||0)+1;state.treeHits[tree.id]=hits;if(hits>=3){harvest(tree);mindEvent('gather','tree');delete state.treeHits[tree.id];if(tree.id===runeGuardianId)memory('ᚠ Haigen cleared the guardian tree and uncovered the ancient rune stone!');const base=Date.now()+'-'+tree.id;for(const [i,kind] of ['log','log','twig','leaves'].entries())state.fallen.push({id:base+'-'+i,x:clamp(tree.x+(i-1.5)*23,WORLD_MIN+50,WORLD-50),y:clamp(tree.y+20+(i%2)*25,WORLD_MIN+50,WORLD-50),kind});notify('🌲 TIMBER! Collect logs, twigs and leaves with X.')}else notify('🪓 Chop! '+hits+'/3 hits.');save()}else{soundEffect('swing');notify('🪓 Swing! Move closer to a tree.')}}else if(state.equipped==='torch'&&state.tools.torch){soundEffect('swing');notify('🔦 Haigen raises his torch.')}else notify('✋ Equip a tool using LB/RB or the hotbar.')}let gamepadXHeld=false,gamepadRTHeld=false;let gamepadStartHeld=false,gamepadBHeld=false;
+function useTool(){if(emberRoom){notify('Tools stay sheathed inside the forge.');return;}if(controlledSibling==='inca')return;if(state.equipped==='hammer'&&workshopPlan().hammer){repairWorkshop();return;}if(state.skiffAtSea||collapseRemaining>0)return;if(state.autonomy)setAutonomy(false);if(window.__krakkle&&window.__krakkle.strike())return;if(window.__swampBosses&&window.__swampBosses.strike())return;if(window.__thrummaw&&window.__thrummaw.useTool&&window.__thrummaw.useTool())return;if(window.__gloamAddon&&window.__gloamAddon.useTool())return;if(state.equipped==='net'){haigenUseNet();return}if(state.equipped==='rod'){haigenUseRod();return}if(hitWildlife()){if(state.equipped!=='hands')startToolSwing(state.equipped);return}if(state.equipped!=='hands'&&state.tools[state.equipped])startToolSwing(state.equipped);if(state.equipped==='pickaxe'&&state.tools.pickaxe){const rock=objects.filter(o=>o.type==='rock'&&!state.removed.includes(o.id)&&!campsiteProtected(o)&&dist(o,state)<130).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(rock){breakBoulder(rock);return}digGround('pickaxe');return}if(state.equipped==='shovel'&&state.tools.shovel){digGround('shovel');return}if(state.equipped==='axe'&&state.tools.axe){const tree=objects.filter(o=>o.type==='tree'&&!campsiteProtected(o)&&!state.removed.includes(o.id)&&near(o,145)).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(tree){soundEffect('chop',tree);const hits=(state.treeHits[tree.id]||0)+1;state.treeHits[tree.id]=hits;if(hits>=3){harvest(tree);mindEvent('gather','tree');delete state.treeHits[tree.id];if(tree.id===runeGuardianId)memory('ᚠ Haigen cleared the guardian tree and uncovered the ancient rune stone!');const base=Date.now()+'-'+tree.id;for(const [i,kind] of ['log','log','twig','leaves'].entries())state.fallen.push({id:base+'-'+i,x:clamp(tree.x+(i-1.5)*23,WORLD_MIN+50,WORLD-50),y:clamp(tree.y+20+(i%2)*25,WORLD_MIN+50,WORLD-50),kind});notify('🌲 TIMBER! Collect logs, twigs and leaves with X.')}else notify('🪓 Chop! '+hits+'/3 hits.');save()}else{soundEffect('swing');notify('🪓 Swing! Move closer to a tree.')}}else if(state.equipped==='torch'&&state.tools.torch){soundEffect('swing');notify('🔦 Haigen raises his torch.')}else notify('✋ Equip a tool using LB/RB or the hotbar.')}let gamepadXHeld=false,gamepadRTHeld=false;let gamepadStartHeld=false,gamepadBHeld=false;
 let menuAHeld=false, menuDirection=0, menuRepeatAt=0, menuChoice=null;
 let viewSince=null, viewOpened=false;
 const menuOpen=()=>$('overlay').classList.contains('open');
@@ -14527,7 +14642,7 @@ const craftCategories=[
  {id:'building',title:'🏕️ Buildings & Upgrades',subtitle:'Improve your campsite as you progress',kinds:['shelter','hut','lodge','manor','castle','campfire']},
  {id:'remedies',title:'🌿 Remedies & Food',subtitle:'Prepare useful meals and woodland remedies',kinds:['antidote','salve','tea','mushroomMeal','meal','eggMeal','fishMeal','meatMeal','vegetableMeal']}
 ];
-function craft(category){if(!category){open(`<h2>🔨 Crafting & Building</h2><p>Choose what you'd like to make.</p>${craftCategories.map(c=>`<div class="item"><div><b>${c.title}</b><div class="small">${c.subtitle}</div></div><button class="btn" data-category="${c.id}">Open</button></div>`).join('')}<p class="small">New building plans appear as Haigen upgrades his camp.</p>`);document.querySelectorAll('[data-category]').forEach(b=>b.onclick=()=>craft(b.dataset.category));return}
+function craft(category){if(emberRoom){notify('Building is only available outside the mountain.');return;}if(!category){open(`<h2>🔨 Crafting & Building</h2><p>Choose what you'd like to make.</p>${craftCategories.map(c=>`<div class="item"><div><b>${c.title}</b><div class="small">${c.subtitle}</div></div><button class="btn" data-category="${c.id}">Open</button></div>`).join('')}<p class="small">New building plans appear as Haigen upgrades his camp.</p>`);document.querySelectorAll('[data-category]').forEach(b=>b.onclick=()=>craft(b.dataset.category));return}
 const selected=craftCategories.find(c=>c.id===category);if(!selected){craft();return}
 if(category==='building'){campBuild();return}
 const choices=availableRecipes().filter(({r})=>selected.kinds.includes(r.kind));
@@ -14811,7 +14926,7 @@ gameCanvas.addEventListener('pointerup',finishEditorPointer,true);
 gameCanvas.addEventListener('pointercancel',finishEditorPointer,true);
 gameCanvas.addEventListener('pointerdown',e=>{
  if(e.pointerType==='mouse'&&e.button!==0)return;
- if(visitorRoom||trollStumpInside)return;
+ if(emberRoom||visitorRoom||trollStumpInside)return;
  cameraReleaseAt=-1e9;
  e.preventDefault();
  gameCanvas.setPointerCapture(e.pointerId);
@@ -15320,7 +15435,7 @@ function companionSafe(p){
  return companionSafety.get(key);
 }
 function companionOutside(){
- return !homeInside&&!workshopInside&&!mountainInside&&!trollStumpInside&&!frostholdRoom&&!visitorRoom&&
+ return !emberRoom&&!homeInside&&!workshopInside&&!mountainInside&&!trollStumpInside&&!frostholdRoom&&!visitorRoom&&
   !incaVisit&&!state.raftAfloat&&!state.skiffAtSea&&!worldEditorActive&&!collapseRemaining;
 }
 function companionFrame(){
@@ -15704,7 +15819,7 @@ function updateIncaHud(){
   }
   const pick=(who)=>{
    if(who==='inca'){
-    if(!incaActor.ready||homeInside||workshopInside||mountainInside||trollStumpInside||frostholdRoom||visitorRoom||state.raftAfloat||state.skiffAtSea){notify('Switch characters outdoors on land.');return;}
+    if(!incaActor.ready||emberRoom||homeInside||workshopInside||mountainInside||trollStumpInside||frostholdRoom||visitorRoom||state.raftAfloat||state.skiffAtSea){notify('Switch characters outdoors on land.');return;}
     if(!state.autonomy)setAutonomy(true);
    }else if(controlledSibling==='inca')finishIncaVisit();
    controlledSibling=who;focusGameSiblingCamera(who==='inca'?incaActor:state);
@@ -16129,7 +16244,7 @@ function frame(now){
  if(now-lastRavenTick>=200){lastRavenTick=now;ravenTick();}
  const diag=window.__haigenPerfDiag,measure=!!(diag&&diag.enabled),frameStart=measure?performance.now():0,frameGap=measure&&diag.lastFrame?now-diag.lastFrame:0;if(measure)diag.lastFrame=now;
  const dt=resetFrameClock?0:Math.min(Math.max(0,now-last),50);resetFrameClock=false;last=now;
- if(state.resting&&!homeInside&&campDanger(state.x,state.y)){state.resting=false;travelCamp=null;if(state.autonomy){autoPause=0;autoPlan('danger woke me: escape','escape')}notify('⚠️ Danger nearby! Haigen wakes up.');}
+ if(!emberRoom&&state.resting&&!homeInside&&campDanger(state.x,state.y)){state.resting=false;travelCamp=null;if(state.autonomy){autoPause=0;autoPlan('danger woke me: escape','escape')}notify('⚠️ Danger nearby! Haigen wakes up.');}
  try{
   const menuWasOpen=menuOpen();
   menuController();
@@ -16137,13 +16252,15 @@ function frame(now){
   if(menuWasOpen||menuOpen())checkActions(true);
   if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;update(dt);if(siblingTalk&&siblingTalkSceneBlocked())sharedEncounter(0,incaActor,incaMind());if(workshopInside&&chosenCampCompanion.phase==='following')chosenCampCompanion.dismiss(companionFrame(),companionMovement());if(!workshopInside){tickInca(dt);tickAmy(dt);tickIronside(dt);tickCampRodents(dt);tickWildRabbits(dt);tickBlue(dt);}if(measure)diag.updateMs+=performance.now()-t}
   if(!Number.isFinite(cam.x)||!Number.isFinite(cam.y)){cam.x=Number(state.x)||1250;cam.y=Number(state.y)||1310;}
-  let t=measure?performance.now():0;draw();drawMoonlight();updateIncaHud();
+  let t=measure?performance.now():0;
+  if(emberRoom){drawEmberInterior();updateIncaHud();}else{draw();drawMoonlight();updateIncaHud();
   if(visitorRoom==='ship')drawShipRoom();
   else if(visitorRoom==='saltwick')drawSaltwickInterior();
  else if(visitorRoom==='home')drawHomeInteriorScene(true);
   else if(visitorRoom==='stump'||visitorRoom==='vault')drawTrollStumpInterior(true);
   else if(!state.autonomy&&!cameraDetached&&!autonomousHomeVisit){drawHomeInteriorScene();drawTrollStumpInterior()}
-  if(mountainInside)drawMountain();if(workshopInside)drawWorkshop();else drawCollisionAudit();if(measure)diag.renderMs+=performance.now()-t;
+  if(mountainInside)drawMountain();if(workshopInside)drawWorkshop();else drawCollisionAudit();}
+  if(measure)diag.renderMs+=performance.now()-t;
   window.__haigenWorldReady=true;
   const error=$('worldError');if(error&&error.style.display!=='none'){error.style.display='none';lastWorldError='';}
  }catch(error){reportWorldError(error);}
@@ -16560,6 +16677,7 @@ offlineProgress();devInitialAccess();$('artBtn').textContent=rbEnabled?'🎨 Cla
  window.__gloamPort={state,objects,woodlandDetails,toolSlots,recipes,craftCategories,beasts,regionalWildlife,ctx,
  snapshot:()=>({time,x:state.x,y:state.y,worldZoom:worldZoom(),cameraX:cam.x,cameraY:cam.y,width:W,height:H,dir:playerMotion.dir,collapsed:collapseRemaining>0}),
  animalAlive,hurtAnimal,takeDamage,notify,memory,save,equipTool,renderHotbar,startHaigenAction,soundEffect,close};
+ gameCanvas.addEventListener('click',emberTap,true);restoreEmberVisit();
  window.__v127Bridge={
   focusHaigen:()=>{cam.x=state.x;cam.y=state.y;cameraDetached=true;return true},
   snapshot:()=>{
@@ -16614,4 +16732,4 @@ function refreshFrogHud(){
 }
 setInterval(refreshFrogHud,300);refreshFrogHud();
  if(new URLSearchParams(location.search).get('resetEncounters')==='1'&&!state.encounterReset451){state.encounterReset451=true;const p=workshopPlan();Object.assign(p,{blueprint:false,hammer:false,built:false,metEinar:false,pouch:false,departed:false,repairStage:0});Object.assign(einar,{x:p.x-64,y:p.y+97,target:null,wait:0,moving:false});state.gloamBoss={hp:180,defeated:false,discovered:false,emerged:false};state.digPatches=(state.digPatches||[]).filter(q=>Math.hypot(q.x-775,q.y-2300)>50);if(state.equipped==='hammer')state.equipped='hands';renderHotbar();save();window.addEventListener('load',()=>{save();},{once:true});}
-placeArtCart();restoreTrollPosition();relocateFarmStructures();try{const moved=JSON.parse((worldLayoutEditingPaused?null:localStorage.getItem(hwRealKey))||'{}')['named:troll-cave'];if(moved&&Number.isFinite(moved.x)&&Number.isFinite(moved.y)&&moved.x>=0&&moved.y>=0&&moved.x<=5000&&moved.y<=5000){trollStumpHome.x=moved.x;trollStumpHome.y=moved.y}}catch(e){}stumpPositionReady=true;requestAnimationFrame(frame);/* Clean Slate: retired one-off destructive survival test. */if(new URLSearchParams(location.search).get('activateHaigen')==='1'&&!state.autonomy){setAutonomy(true,true);}if(state.returnReport.length)setTimeout(showReturnReport,350);setTimeout(()=>notify(!state.campClearingDone?'🏕️ First task: clear 7 brush piles at camp with X Collect.':state.story.oldStreamQuestRetired?'🌲 Welcome back! Explore the Great Lake and the woodland trails.':state.story.stage===0?'🌲 Welcome! Explore the forest and listen for something strange near the pond.':'🌲 Welcome back! 📜 The Silent Pond quest awaits.'),700)})();
+placeArtCart();restoreTrollPosition();relocateFarmStructures();try{const moved=JSON.parse((worldLayoutEditingPaused?null:localStorage.getItem(hwRealKey))||'{}')['named:troll-cave'];if(moved&&Number.isFinite(moved.x)&&Number.isFinite(moved.y)&&moved.x>=0&&moved.y>=0&&moved.x<=5000&&moved.y<=5000){trollStumpHome.x=moved.x;trollStumpHome.y=moved.y}}catch(e){}stumpPositionReady=true;requestAnimationFrame(frame);/* Clean Slate: retired one-off destructive survival test. */if(new URLSearchParams(location.search).get('activateHaigen')==='1'&&!state.autonomy){setAutonomy(true,true);}if(state.returnReport.length)setTimeout(showReturnReport,350);setTimeout(()=>notify(emberRoom?'Ember Mountain · '+emberInteriorAPI.area(emberRoom.x,emberRoom.y):!state.campClearingDone?'🏕️ First task: clear 7 brush piles at camp with X Collect.':state.story.oldStreamQuestRetired?'🌲 Welcome back! Explore the Great Lake and the woodland trails.':state.story.stage===0?'🌲 Welcome! Explore the forest and listen for something strange near the pond.':'🌲 Welcome back! 📜 The Silent Pond quest awaits.'),700)})();

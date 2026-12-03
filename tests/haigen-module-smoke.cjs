@@ -300,7 +300,7 @@ console.log('Deer detour passed: clear woodland route around camp and solid obst
  const env=vm.createContext({time:1000,terrainAt:terrain,islandDepth:()=>120,inPond:pond,blockedBySolid:()=>false,
  campDistance:distance,wildlifeLandBlocked:()=>false,wildlifeCampRadius:850,rand:(a,b)=>(a+b)*.5,dist:(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),
  beasts:[wolf,boar],cottage:center,state:{...center},companions:[{...center}],dangerWarningCooldown:0,
- collapseRemaining:0,animalAlive:()=>true,homeInside:false,visitorRoom:false,mountainInside:false,trollStumpInside:false,frostholdRoom:false,
+ collapseRemaining:0,animalAlive:()=>true,homeInside:false,visitorRoom:false,mountainInside:false,trollStumpInside:false,emberRoom:null,frostholdRoom:false,
  incaActor:{},amyActor:{},ironsideActor:{},elfResidents:[],caveTrolls:[],
  moveBeast(b,x,y,dt,speed){const d=Math.hypot(x-b.x,y-b.y);if(d>2){const s=Math.min(d,dt*speed);b.x+=(x-b.x)*s/d;b.y+=(y-b.y)*s/d;}log.push(b.mode);}});
  vm.runInContext(patrol,env);
