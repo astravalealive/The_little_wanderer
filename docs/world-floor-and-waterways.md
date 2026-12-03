@@ -1,0 +1,7 @@
+# Regional ground and waterways
+
+This pass gives each biome its own surface grain, broadens the handoff between palettes, and keeps the painted woodland paths, raised fen tracks and working areas readable. The visual profiles distinguish tundra crust, open-down grass, forest litter, marsh mud, coastal sand, desert ripples and Ashen stone. Wet sand follows the actual coastline. No new texture downloads or saved fields.
+
+Ordinary land scenery uses the full lake outline, river banks, sea and lava masks in both drawing and solid lookup. Objects are not deleted or renumbered. Aquatic plants, frogs, fish, rafts and bridges still use their existing paths; an explicit editor bridge can still cross water. The northern river art follows its existing variable channel width; the eastern river has shallows and damp banks; the two volcanic channels show a dark crust, hot core and moving embers. The river crossings, shore geometry and lava hazard are unchanged.
+
+Tablet-size touch Chromium captured a woodland path, lake, mountain river, eastern bridge, lava and all eight expanded regions. The browser test checks dry controls, six geographic water locations and one lava location, the far western lake included. It also verifies movement across Old Timber Crossing with the keyboard. The module smoke, build identity and HUD contracts are separate. Real iPad Safari, a continuous traversal of every coast and close-up refinement of authored trails, cultivated ground and settlement yards remain follow-ups.
