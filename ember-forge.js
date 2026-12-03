@@ -142,10 +142,10 @@
   const ms=Object.fromEntries(Object.entries(paths).map(([id,path])=>[id,Math.ceil(length(path)/.095)]));
   return byDwarf[i]={meal,bed,paths,ms};
  }
- function duty(crew,work,dt,outdoors,commons){
+ function duty(crew,work,dt,outdoors,commons,extraWork=false){
 
   if(!Number.isFinite(dt)||dt<=0)return;
-  const wants=!!work&&(work.phase!=='idle'||(work.ore>0&&work.bars<BAR_LIMIT));
+  const wants=extraWork||!!work&&(work.phase!=='idle'||(work.ore>0&&work.bars<BAR_LIMIT));
   for(const d of crew.people){
    const id=d.id,watch=id===3,q=quartersPaths(commons,id);
    const change=mode=>{d.mode=mode;d.elapsed=0;d.nav=null;d.leg=-1;d.target=null;d.path=[];d.moving=false;};

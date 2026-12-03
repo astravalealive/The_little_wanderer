@@ -12043,7 +12043,7 @@ emberVisitExit.style.cssText='display:none;position:fixed;left:50%;top:calc(env(
 emberVisitExit.onclick=()=>{if(emberRoom?.guest)emberLeave(emberInteriorAPI.gates[emberRoom.gate]);};
 document.body.appendChild(emberVisitExit);
 
-const emberForge=window.HaigenEmberForge;
+const emberForge=window.HaigenEmberForge,emberTrade=window.HaigenEmberTrade;
 const emberCrew=emberForge.cleanCrew(state.emberCrew,state.emberForgeWork&&emberForge.clean(state.emberForgeWork));
 var emberSaveRoster=()=>{state.emberCrew=emberForge.snapshotCrew(emberCrew);};
 let emberCrewTime=0;
@@ -12101,18 +12101,54 @@ function walkEmberDuty(d,mode,dt){
 function tickEmberCrew(dt){
  // No session runs off the page clock. Background/off-camera visitors still use this same roster.
  emberCrewTime+=dt;
- emberForge.duty(emberCrew,state.emberForgeWork,dt,walkEmberDuty,emberInteriorAPI.commons);
+ const work=state.emberForgeWork,trade=state.emberTrade;
+ emberForge.duty(emberCrew,work,dt,walkEmberDuty,emberInteriorAPI.commons,emberTrade.wants(trade,work));
+ if(trade&&work)emberTrade.tick(trade,work,dt,emberForge.crewReady(emberCrew));
 }
 function emberForgeWork(){
  if(!state.emberForgeWork)state.emberForgeWork=emberForge.clean(null);
  return state.emberForgeWork;
 }
+function canUseEmberTrade(){
+ const target=emberRoom&&emberInteriorAPI.target(emberRoom.x,emberRoom.y);
+ return !!(emberRoom&&!emberRoom.guest&&controlledSibling==='haigen'&&target?.type==='inspect'&&target.label==='Ore tally');
+}
+function showEmberTrade(message=''){
+ if(!canUseEmberTrade())return;
+ const work=emberForgeWork();
+ const l=state.emberTrade??=(emberTrade.clean(null));
+ if(!l.active){l.active=true;save();}
+ const canBuy=emberTrade.canBuy(l,state,atelier),canSell=emberTrade.canSell(l,state,atelier,emberCrew);
+ const progress=l.reserved?'Brokkr has a hinge set on the bench.':
+  l.hinges>=emberTrade.STOCK_LIMIT?'The rack has room for no more hinge sets.':
+  work.bars?'A finished iron bar is ready for the next hinge set.':'The smiths need a finished bar to make another set.';
+ const rationNote=emberCrew.provisions>=emberTrade.PANTRY_LIMIT?'Their pantry is full.':
+  l.gold<emberTrade.RATION_PRICE?'They need to sell metalwork before they can buy meals.':
+  state.food<1?'Bring a prepared meal to sell.':'They can buy a prepared meal.';
+ open('<h2>Ember forge trade</h2><p>Your purse: <b>'+atelier.purse+'</b> gold · Dwarf purse: <b>'+l.gold+'</b> gold</p>'+
+  '<p>Hinge sets for sale: <b>'+l.hinges+'</b> · Their provisions: <b>'+emberCrew.provisions+'</b></p>'+
+  (message?'<p>'+message+'</p>':'')+'<p class="small">'+progress+' '+rationNote+'</p>'+
+  '<p class="small">The smiths work while you are walking around. Close the ledger and come back to check stock.</p>'+
+  '<button class="btn" id="emberBuyHinge" '+(canBuy?'':'disabled')+'>Buy a hinge set · '+emberTrade.HINGE_PRICE+' gold</button> '+
+  '<button class="btn" id="emberSellRation" '+(canSell?'':'disabled')+'>Sell a prepared meal · '+emberTrade.RATION_PRICE+' gold</button>'+
+  '<p><button class="btn" id="emberTradeBack">Back to forge tally</button></p>');
+ let settled=false;
+ const take=(action,text)=>{
+  if(settled||!canUseEmberTrade()||!action())return;
+  settled=true;save();showEmberTrade(text);
+ };
+ $('emberBuyHinge').onclick=()=>take(()=>emberTrade.buy(l,state,atelier),'You bought an Ember hinge set. It’s in your backpack.');
+ $('emberSellRation').onclick=()=>take(()=>emberTrade.sell(l,state,atelier,emberCrew),'The dwarves paid for your meal and put it in their pantry.');
+ $('emberTradeBack').onclick=()=>showEmberForgeTally();
+}
 function showEmberForgeTally(donated=false){
  const work=emberForgeWork(),iron=Math.max(0,Number(state.minerals?.iron)||0),can=!emberRoom?.guest&&iron>=1&&work.ore<emberForge.ORE_LIMIT;
  open('<h2>Ore Stores · Forge tally</h2><p>Iron available: <b>'+work.ore+'</b> · Finished bars: <b>'+work.bars+'</b></p>'+
   '<p>'+emberForge.describe(work)+'</p>'+(emberInteriorAPI.commons?'<p>Mess Hall provisions: <b>'+emberCrew.provisions+'</b>'+(!emberCrew.provisions?' · No meals left; food has to come from outside the mountain.':'')+'</p>':'')+
-  (emberRoom?.guest?'':donated?'<p>Dave added one iron to the ore bins.</p>':
-   '<p>Haigen carries '+iron+' iron.</p><button class="btn" id="emberDonate" '+(can?'':'disabled')+'>Offer 1 iron to the forge</button>'));
+  (emberRoom?.guest?'':(donated?'<p>Dave added one iron to the ore bins.</p>':
+   '<p>Haigen carries '+iron+' iron.</p><button class="btn" id="emberDonate" '+(can?'':'disabled')+'>Offer 1 iron to the forge</button>')+
+   ' <button class="btn" id="emberOpenTrade">Trade at the forge</button>'));
+ if($('emberOpenTrade'))$('emberOpenTrade').onclick=()=>showEmberTrade();
  if(!donated&&can)$('emberDonate').onclick=()=>{
   const spot=emberRoom&&emberInteriorAPI.target(emberRoom.x,emberRoom.y);
   if(spot?.label!=='Ore tally'||!emberForge.donate(work,state.minerals))return;
@@ -12130,6 +12166,15 @@ function drawForgeGoods(work){
   ctx.fillStyle='#34343b';ctx.fillRect(x+1,y+1,15,6);
   ctx.fillStyle='#a5a5a1';ctx.fillRect(x,y,15,5);
   ctx.fillStyle='#d0bab1';ctx.fillRect(x+1,y,12,1);
+ }
+ // Hardware sits on the lower rack, separate from the iron bars.
+ for(let i=0;i<(state.emberTrade?.hinges||0);i++){
+  const x=1097+i*19,y=477;
+  ctx.fillStyle='#423832';ctx.fillRect(x,y,12,6);ctx.fillStyle='#b29171';ctx.fillRect(x+1,y+1,10,3);
+  ctx.fillStyle='#645546';ctx.fillRect(x+5,y,2,6);
+ }
+ if(state.emberTrade?.reserved&&work.phase==='idle'&&emberForge.crewReady(emberCrew)){
+  ctx.fillStyle='#a78c6f';ctx.fillRect(640,263,12,4);ctx.fillStyle='#f0b876';ctx.fillRect(641,264,8,2);
  }
  if(work.phase==='heat'||work.phase==='hammer'){
   const charge=work.phase==='heat',u=(work.elapsed%(charge?720:600))/(charge?720:600);
@@ -12216,6 +12261,7 @@ function emberLeave(g){
  notify('Outside · '+g.name);save();return true;
 }
 function restoreEmberVisit(){
+ if(state.emberTrade)state.emberTrade=emberTrade.clean(state.emberTrade);
  if(state.emberForgeWork)state.emberForgeWork=emberForge.clean(state.emberForgeWork);
  const saved=state.emberVisit,g=Object.prototype.hasOwnProperty.call(emberInteriorAPI.gates,saved?.gate)?emberInteriorAPI.gates[saved.gate]:null;
  if(!g||!Number.isFinite(saved.x)||!Number.isFinite(saved.y)||!emberInteriorAPI.walkable(saved.x,saved.y)){
@@ -14846,7 +14892,7 @@ function backpack(){
    ['🍄 Mushrooms',state.mushrooms],['🩵 Medicinal fungi',state.medicinalMushrooms]
   ]},
   {title:'🪵 Materials',items:[
-   ['🪵 Carried wood',state.wood],['🪨 Stone',state.stone],...(state.skiffLashing?[['🌿 Reed lashing',1]]:[]),
+   ['🪵 Carried wood',state.wood],['🪨 Stone',state.stone],['Ember hinge sets',state.emberHinges],...(state.skiffLashing?[['🌿 Reed lashing',1]]:[]),
    ['🌿 Twigs',state.twigs],['🍃 Leaves',state.leaves]
   ].concat(Object.entries(state.minerals||{}).map(([name,count])=>['🪨 '+name,count]))},
   {title:'🏺 Unearthed artefacts',items:Object.entries((state.buriedArtifacts||[]).reduce((counts,a)=>{

@@ -30,3 +30,9 @@ The mortal realm is mainly human, not humans-only. The Great Stump elves are nei
 ### Myth and adaptation
 
 The sources speak of nine worlds without giving us one definitive checklist or map for the game: [Völuspá 2](https://en.wikisource.org/wiki/The_Poetic_Edda_%28tr._Bellows%29/Voluspo) and [Vafþrúðnismál 43](https://en.wikisource.org/wiki/The_Poetic_Edda_%28tr._Bellows%29/Vafthruthnismol). [Gylfaginning 8](https://openedda.is/gylfaginning/8/) supplies the enclosed middle land, [Grímnismál 5](https://en.wikisource.org/wiki/The_Poetic_Edda_%28tr._Bellows%29/Grimnismol) names Álfheim in connection with Freyr, and [Gylfaginning 4](https://openedda.is/gylfaginning/4/) contrasts primeval cold and fire. This roster, routes, inhabitants’ roles and relationships are creative decisions. The choice of **Nidavellir** as the dwarven home and keeping **Hel** distinct from **Niflheim** are game conventions; don’t present them as the sole historical arrangement.
+
+### Atlas layout and movement of the Great Stump
+
+Use Midgard as the large central map. Place the other eight realm silhouettes around it with space between them and draw only discovered crossing links; do not imply that you can sail to Álfheim as if it were an ordinary Midgard island. Each realm loads its own local map through a physically readable threshold. Familiar Midgard sailing routes remain ordinary voyages. A later bridge realm could meet Midgard at a seam without putting all its assets on the same loaded map.
+
+Start with the existing Great Stump as a Midgard entrance and let the other side reveal Álfheim's actual elven homeland. Its position is open to reconsidering if playtesting suggests the route needs a different location or better geographical connection. Do not move the existing building, NPCs or saves before comparing an alternative and verifying saved location migration and return anchors.

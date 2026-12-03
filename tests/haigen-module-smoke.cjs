@@ -1045,3 +1045,4 @@ require("./ember-forge.cjs");
 require("./landmark-nameplates.cjs");
 require("./ember-crew.cjs");
 require("./ember-commons.cjs");
+require("./ember-trade.cjs");
