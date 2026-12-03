@@ -1042,3 +1042,4 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
 }
 
 require("./ember-forge.cjs");
+require("./landmark-nameplates.cjs");

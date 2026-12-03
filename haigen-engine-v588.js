@@ -10611,6 +10611,68 @@ function sceneryInView(x,y,halfW,halfH){
   }
  return found.sort((a,b)=>a.i-b.i).map(entry=>entry.o);
 }
+// Only authored points of interest get an approach name; foliage and resources do not.
+const worldNameFade={id:null,opacity:0};
+let worldNameHud=[],worldNameHudAt=-1000,worldNameHudSize='';
+function worldNameCandidates(){
+ const cottageArt=homeExteriorGeometry(),workshop=workshopPlan();
+ const ship=landingSite(),crossings=easternBridges;
+ const frostGate=(frostholdArtReady()?frostholdArtDoors:frostholdDoors).find(d=>d.id==='gatehouse');
+ const marks=[
+  ['inca-art','Inca’s Art Stall',artCart.x,artCart.y+10,135,artCart.y-128,!!artProps.naturalWidth],
+  ['knowledge','Knowledge Stone',ruins.x,ruins.y+15,210,ruins.y-175,true],
+  ['longhouse','The Longhouse',cottageArt.doorX,cottageArt.stepY+38,175,cottageArt.top+22,displayedHouseTier()>=2],
+  ['workshop',workshop.built?'Einar’s Workshop':'The Old Workshop',workshop.x,workshop.y+18,170,workshop.y-132,true],
+  ['troll-cave','Troll Cave',trollStumpHome.x,trollStumpHome.y+12,165,trollStumpHome.y-110,true],
+  ['great-stump','Great Stump',abandonedTrollStump.x,abandonedTrollStump.y+18,188,abandonedTrollStump.y-112,true],
+  ['saltwick-slip','Saltwick Slipway',3430,8385,210,8340,true],
+  ['riverwatch','Riverwatch Lighthouse',6100,6600,245,6444,true],
+  ...crossings.map((b,i)=>['crossing-'+i,b.name,easternRiverX(b.y),b.y,185,b.y-52,true]),
+ ];
+ if(ship)marks.push(['landing',ship.restored?'Hall of Visions':'The Forgotten Landing',ship.x,ship.y+225,190,ship.y+45,true]);
+ if(frostGate)marks.push(['frosthold','Frosthold Gatehouse',frostGate.x,frostGate.y+18,210,frostGate.y-100,true]);
+ return marks;
+}
+function getWorldNameHud(now){
+ const size=W+'x'+H;
+ if(worldNameHudSize===size&&now-worldNameHudAt<220)return worldNameHud;
+ const frame=gameCanvas.getBoundingClientRect(),props=[
+  '.v127-head','.v127-vitals','.v127-mini','.v127-period','.v127-quest','.v127-utilities','.v127-gear',
+  '.v127-hotbar','.v127-ravens','#incaBadge','#toast','#joy','#interactBtn','#useBtn'
+ ];
+ worldNameHud=[];
+ for(const node of document.querySelectorAll(props.join(','))){
+  const b=node.getBoundingClientRect();if(!b.width||!b.height)continue;
+  const css=getComputedStyle(node);if(css.visibility==='hidden'||Number(css.opacity)<.05)continue;
+  worldNameHud.push({left:b.left-frame.left-5,right:b.right-frame.left+5,top:b.top-frame.top-4,bottom:b.bottom-frame.top+4});
+ }
+ worldNameHudSize=size;worldNameHudAt=now;return worldNameHud;
+}
+function drawWorldLandmarkName(dt,now){
+ const api=window.HaigenLandmarkNames,z=worldZoom();
+ if(!api||emberRoom||frostholdRoom||homeInside||workshopInside||trollStumpInside||mountainInside||
+    visitorRoom||incaVisit||worldEditorActive||state.skiffAtSea||state.raftAfloat||collapseRemaining||
+    menuOpen()||z<.34){worldNameFade.id=null;worldNameFade.opacity=0;return;}
+ const actor=controlledSibling==='inca'&&incaActor.ready?incaActor:state;
+ const project=(x,y)=>({x:W/2+(x-cam.x)*z,y:H/2+(y-cam.y)*z});
+ const marks=worldNameCandidates().map(([id,label,x,y,radius,head,enabled])=>{
+  const base=project(x,y),anchor=project(x,head);
+  const show=enabled&&base.x>-34&&base.x<W+34&&base.y>-20&&anchor.y<H+12;
+  return {id,label,x,y,radius,anchor,show};
+ });
+ const chosen=api.step(worldNameFade,actor,marks,dt);
+ if(!chosen||worldNameFade.opacity<=0)return;
+ const p=project(actor.x,actor.y),obstacles=[...getWorldNameHud(now),
+  {left:p.x-21*z,right:p.x+21*z,top:p.y-77*z,bottom:p.y+6}];
+ ctx.save();ctx.setTransform(gameCanvas.width/W,0,0,gameCanvas.height/H,0,0);
+ ctx.font='bold '+(W<500?16:19)+'px Georgia';ctx.textAlign='center';ctx.lineJoin='round';
+ const spot=api.place(chosen.anchor,W,H,ctx.measureText(chosen.label).width,obstacles);
+ if(spot){
+  ctx.globalAlpha=worldNameFade.opacity;ctx.lineWidth=4;ctx.strokeStyle='#282019';ctx.fillStyle='#ffe4b3';
+  ctx.strokeText(chosen.label,spot.x,spot.y,spot.maxWidth);ctx.fillText(chosen.label,spot.x,spot.y,spot.maxWidth);
+ }
+ ctx.restore();
+}
 function draw(){if(frostholdRoom){drawFrostholdRoom();return}ensureWorldLocator();const energyHud=$('energyMeter');if(energyHud)energyHud.textContent='💤 Energy '+Math.ceil(state.energy)+'/100'+(state.resting?' · Resting':'');const questHud=$('campQuestHud');if(questHud)questHud.textContent=state.campClearingDone?'🏕️ Campsite secure ✓':'🏕️ Clear campsite '+state.campClearingPicked.length+'/'+campDebris.length+' · X Collect brush';const homeHud=$('homesteadHud');if(homeHud)homeHud.textContent='🪵 '+state.wood+'/'+woodCarryLimit+' · 📦 '+state.woodStored+'/'+woodStoreLimit()+' · 🪨 '+state.stone+' · 🥚 '+state.eggs+' · 🐟 '+state.fish+' · 🥩 '+state.rawMeat+' · 🥕 '+state.vegetables+' · 🩵 '+state.medicinalMushrooms+' · 🧪 '+state.antidotes;const restButton=$('restBtn');if(restButton)restButton.textContent=state.resting?'🌤️ Wake up':'💤 Rest';const dayHud=$('day');if(dayHud)dayHud.title=state.weather?.mode==='rain'?'Rain falling over Haigen’s world':'Clear weather';const hungerHud=$('hungerMeter');if(hungerHud){hungerHud.textContent='🍲 Hunger '+Math.ceil(state.hunger)+'/100';hungerHud.style.color=state.hunger<=20?'#ff9990':state.hunger<=45?'#ffd47b':'#f3d18b'}const hp=$('lifeMeter'),fill=$('lifeFill');if(hp&&fill){hp.firstChild.textContent='❤️ Health '+Math.ceil(state.health)+'/100'+(state.poisonMs>0?' · 🟢 POISONED':'')+(collapseRemaining>0?' · 💤 RESCUE':'');hp.setAttribute('aria-valuenow',String(Math.ceil(state.health)));fill.style.width=state.health+'%';fill.style.background=state.health>60?'#73c977':state.health>30?'#e9bd59':'#e35c55'}ctx.clearRect(0,0,W,H);const zoom=worldZoom();ctx.save();ctx.translate(W/2,H/2);ctx.scale(zoom,zoom);ctx.translate(-cam.x,-cam.y);
  if(cameraZoom<.18){drawWideCamera(zoom);ctx.restore();$('haigenSpeech').style.visibility='hidden';return}
  const nightMix=0;ctx.fillStyle=mixColour('#7f9f64','#283c65',nightMix);ctx.fillRect(cam.x-W/(2*zoom)-120,cam.y-H/(2*zoom)-120,W/zoom+240,H/zoom+240);drawExpandedTerrain(nightMix);drawFenDetail(nightMix);overhaulBiomeFloor(nightMix);drawEmberGround();ctx.save();/* V154: do not clip actors and shoreline to obsolete original-island outline; expanded coast lies beyond it. *//* Woodland floor now baked into continuous terrain; retire cell overlays. */if(!woodlandFloorTile)drawHomesteadStyleLock(nightMix);if(!draw.groundPatchLayout){draw.groundPatchLayout=Array.from({length:410},(_,i)=>({x:WORLD_MIN+seeded(i+950)*WORLD_SPAN,y:WORLD_MIN+seeded(i+1200)*WORLD_SPAN,rx:30+seeded(i+800)*90,ry:18+seeded(i+700)*65,shade:i%2}))}for(const p of draw.groundPatchLayout){if(Math.abs(p.x-cam.x)>1100||Math.abs(p.y-cam.y)>850||expandedRegion(p.x,p.y)||!expandedRegion(p.x,p.y))continue;ellipse(p.x,p.y,p.rx,p.ry,mixColour(p.shade?'#8bb06c':'#648c58',p.shade?'#2f4658':'#39547c',nightMix)+'66')}for(const l of landmarks){if(Math.abs(l.x-cam.x)>1300||Math.abs(l.y-cam.y)>1000||(woodlandFloorTile&&rbWoodland(l.x,l.y)))continue;ctx.save();ctx.translate(l.x,l.y);ctx.scale(l.kind==='highlands'?620:510,l.kind==='highlands'?400:360);
@@ -16384,6 +16446,7 @@ function frame(now){
   else if(visitorRoom==='stump'||visitorRoom==='vault')drawTrollStumpInterior(true);
   else if(!state.autonomy&&!cameraDetached&&!autonomousHomeVisit){drawHomeInteriorScene();drawTrollStumpInterior()}
   if(mountainInside)drawMountain();if(workshopInside)drawWorkshop();else drawCollisionAudit();}
+  drawWorldLandmarkName(dt,now);
   if(measure)diag.renderMs+=performance.now()-t;
   window.__haigenWorldReady=true;
   const error=$('worldError');if(error&&error.style.display!=='none'){error.style.display='none';lastWorldError='';}
