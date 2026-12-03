@@ -964,7 +964,20 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
  assert.deepEqual(saved.raftResume,{x:player.raftDock.x,y:9,berth:'island'});
  assert.equal(api.resumeAtRaftShore(),false,'open water is not a safe resume position');
  blocked=true;assert.equal(api.raftMooring(boat),boat.b,'ensure blocked stored docks fall back to the authored dock');
- console.log('Raft: walking direction, real shore dock, and dry reload at either departure passed.');
+ // Load the actual saved island-departure snapshot and finish the return leg.
+ blocked=false;Object.assign(player,saved,{autonomy:false});
+ CT.interruptedRaft=player.raftResume;delete player.raftResume;
+ assert.equal(api.resumeAtRaftShore(),true);
+ assert.equal(player.raftAfloat,false);
+ assert.equal(api.raftWalkBoard(-1,0),false,'walking inland on the island should not board');
+ assert.equal(api.raftWalkBoard(1,0),true);
+ for(let i=0;i<20&&player.raftAfloat;i++)api.raftMove(50,1,0);
+ assert.equal(player.raftBerth,'shore');assert.equal(player.raftAfloat,false);
+ assert.ok(lakeLevel(player.x,player.y)>1.02,'the return lands on dry mainland');
+ api.snapshotSave();assert.equal(saved.raftBerth,'shore');assert.equal(saved.raftResume,undefined);
+ Object.assign(player,saved);CT.interruptedRaft=null;
+ assert.equal(api.resumeAtRaftShore(),true);
+ console.log('Raft: both walk-on directions and landings, dry reload at either departure, and return crossing after recovery passed.');
 }
 
 // World touch guards must be scoped to the two controls, and one extra finger must not stop movement.
