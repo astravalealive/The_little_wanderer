@@ -975,3 +975,38 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
  assert.doesNotMatch(html,/html,body\{[^}]*touch-action:none/);
  console.log('Touch surfaces: canvas/joystick capture without page gestures, second finger ignored, cancel and blur release.');
 }
+
+// Standard Xbox-style mapping: one action per press, never a world action on menu exit.
+{
+ const pad={connected:true,mapping:'standard',buttons:Array.from({length:17},()=>({pressed:false,value:0})),axes:[0,0,0,0]};
+ let showing=false,maps=0,closed=0,collects=0,swings=0;
+ const C=vm.createContext({navigator:{getGamepads:()=>[pad]},performance:{now:()=>0},
+  menuOpen:()=>showing,showMap(){showing=true;maps++;},close(){showing=false;closed++;},
+  $:()=>null,navigateMenu(){},focusChoice(){},viewSince:null,viewOpened:false,menuDirection:0,gamepadStartHeld:false,gamepadBHeld:false,menuAHeld:false,
+  gamepadXHeld:false,gamepadRTHeld:false,state:{autonomy:false},controlledSibling:'haigen',
+  interact(){collects++;},useTool(){swings++;}});
+ vm.runInContext(source.slice(source.indexOf('function menuController(){'),source.indexOf('function call(){',source.indexOf('function checkActions(')))+'\nthis.ctrl={menuController,checkActions};',C);
+ const frame=()=>{const was=showing;C.ctrl.menuController();if(was||showing)C.ctrl.checkActions(true);if(!showing)C.ctrl.checkActions();};
+ const key=(k,v)=>{pad.buttons[k].pressed=v;frame();};
+ key(9,true);frame();assert.equal(maps,1);key(9,false);
+ key(2,true);pad.buttons[7].value=.8;key(1,true);frame();assert.equal(closed,1);
+ assert.equal(collects,0);assert.equal(swings,0);
+ key(2,false);pad.buttons[7].value=0;frame();
+ key(2,true);frame();assert.equal(collects,1);
+ pad.buttons[7].value=.4;frame();assert.equal(swings,0);
+ pad.buttons[7].value=.8;frame();frame();assert.equal(swings,1);
+ assert.match(source,/menuWasOpen\|\|menuOpen\(\)\)checkActions\(true\)/);
+ console.log('Xbox-standard input: Start, B, X and RT edges, trigger threshold, and no world actions on menu close.');
+}
+
+{
+ const C=vm.createContext({look:{x:0,y:0},rightStickFollowing:false,cameraDetached:true,cameraReleaseAt:800});
+ vm.runInContext(source.slice(source.indexOf('function updateRightStickCamera('),source.indexOf("const gameCanvas="))+'\nthis.stick=updateRightStickCamera;',C);
+ assert.equal(C.stick(100,{axes:[0,0,.12,0]},true),false);assert.equal(C.cameraDetached,true);
+ assert.equal(C.stick(100,{axes:[0,0,.75,-.5]},true),true);assert.equal(C.cameraDetached,false);
+ assert.equal(C.rightStickFollowing,true);assert.equal(C.cameraReleaseAt,-Infinity);
+ assert.ok(C.look.x>90&&C.look.y<-45);
+ for(let i=0;i<30;i++)C.stick(50,null,true);assert.ok(Math.abs(C.look.x)<.1);
+ C.stick(50,{axes:[0,0,.9,0]},false);assert.equal(C.look.x,0);assert.equal(C.rightStickFollowing,false);
+ console.log('Right stick: deadzone, pan resumes camera tracking, release decays and touch pan takes priority.');
+}

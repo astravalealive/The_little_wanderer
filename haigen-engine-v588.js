@@ -12062,15 +12062,13 @@ if(!rabbit){
  }else{c.patrolTarget=null;c.patrolStallMs=0}
 }
 trackMotion(c,oldX,oldY,c.x,c.y,dt);
-}const activePad=navigator.getGamepads&&Array.from(navigator.getGamepads()||[]).find(p=>p&&p.connected);const rightX=activePad&&Math.abs(activePad.axes[2]||0)>.2?activePad.axes[2]:0,rightY=activePad&&Math.abs(activePad.axes[3]||0)>.2?activePad.axes[3]:0;const smoothing=Math.min(1,dt*((rightX||rightY)? .008 : .005));look.x+=(rightX*270-look.x)*smoothing;look.y+=(rightY*210-look.y)*smoothing;// Follow the player, but honour active finger pans. Once released, return smoothly.
-// Pan feels direct under the finger. Release holds the view briefly before a gentle recenter.
-// Direct pan: no following force while fingers are on the canvas.
+}const activePad=navigator.getGamepads&&Array.from(navigator.getGamepads()||[]).find(p=>p&&p.connected);
+// Direct finger panning wins while held; a right-stick nudge can deliberately resume following.
 const draggingCamera=cameraTouches.size>0;
-// Manual panning pauses follow. Walking resumes it after the release hold,
-// while autonomous exploration resumes it after the existing idle interval.
-if(draggingCamera)cameraLastPanAt=performance.now();
-const cameraHolding=!draggingCamera&&performance.now()-cameraReleaseAt<950;
 const cameraViewBlocked=worldEditorActive||visitorRoom||homeInside||trollStumpInside||autonomousHomeVisit;
+if(draggingCamera)cameraLastPanAt=performance.now();
+const stickActive=updateRightStickCamera(dt,activePad,!draggingCamera&&!cameraViewBlocked);
+const cameraHolding=!draggingCamera&&performance.now()-cameraReleaseAt<950;
 if(cameraDetached&&!draggingCamera&&!cameraHolding&&!cameraViewBlocked&&
    (controlledSibling==='inca'?(Math.hypot(pad.x+joy.x,pad.y+joy.y)>.12||!!(keys.d||keys.a||keys.w||keys.s||keys.ArrowRight||keys.ArrowLeft||keys.ArrowUp||keys.ArrowDown)):(playerInput||(state.autonomy&&performance.now()-cameraLastPanAt>=CAMERA_IDLE_RETURN_MS)))){
  cameraDetached=false;
@@ -12079,8 +12077,8 @@ if(!draggingCamera&&!cameraHolding&&!cameraDetached&&!cameraViewBlocked){
  const zoom=Math.max(.01,worldZoom());
  const follow=1-Math.exp(-dt/240);
  // A small screen-relative zone prevents camera motion on every footstep.
- const zoneX=Math.min(64,W*.08)/zoom;
- const zoneY=Math.min(48,H*.07)/zoom;
+ const zoneX=rightStickFollowing?0:Math.min(64,W*.08)/zoom;
+ const zoneY=rightStickFollowing?0:Math.min(48,H*.07)/zoom;
  const portraitLift=presentationPortraitFraming()?Math.min(110,H*.075)/zoom:0;
  const focusActor=controlledSibling==='inca'&&incaActor.ready?incaActor:state;
   const focusX=focusActor.x+look.x;
@@ -12091,6 +12089,9 @@ if(!draggingCamera&&!cameraHolding&&!cameraDetached&&!cameraViewBlocked){
  cam.y+=(targetY-cam.y)*follow;
  if(Math.abs(cam.x-targetX)<.25)cam.x=targetX;
  if(Math.abs(cam.y-targetY)<.25)cam.y=targetY;
+ if(rightStickFollowing&&!stickActive&&Math.hypot(look.x,look.y)<.5&&Math.hypot(cam.x-targetX,cam.y-targetY)<.5){
+  look.x=0;look.y=0;rightStickFollowing=false;
+ }
 }if(near(ruins,130)&&!state.discoveries.includes('runestone')){state.discoveries.push('runestone');memory('Haigen discovered an ancient runestone in the eastern woods!')}if(near(pond,180)&&!state.discoveries.includes('pond')){state.discoveries.push('pond');memory('Haigen found the shimmering woodland pond.')}if(state.wood>=3&&state.stone>=2&&!state.quests.collect){state.quests.collect=true;memory('First supplies gathered! Haigen can now build a campfire.')}if(state.friends.skolli>=40&&!state.quests.friend){state.quests.friend=true;memory('Skölli is beginning to trust Haigen.')}}
 // Chapter I: The Silent Pond. Persistent, gentle narrative embedded in the sandbox.
 if(!state.story||typeof state.story!=='object')state.story={chapter:1,stage:0,trust:0,wardenSeen:false};
@@ -14058,7 +14059,16 @@ function menuController(){
  if(!view){viewSince=null;viewOpened=false}
  gamepadStartHeld=start;gamepadBHeld=back;menuAHeld=accept;
 }
-function checkActions(){const p=navigator.getGamepads&&Array.from(navigator.getGamepads()||[]).find(p=>p&&p.connected);const x=!!(p&&p.buttons&&p.buttons[2]&&p.buttons[2].pressed),rt=!!(p&&p.buttons&&p.buttons[7]&&(p.buttons[7].pressed||p.buttons[7].value>.55));if(x&&!gamepadXHeld){if(controlledSibling!=='inca'&&state.autonomy)setAutonomy(false);interact()}if(rt&&!gamepadRTHeld)useTool();gamepadXHeld=x;gamepadRTHeld=rt}function call(){for(let c of companions){c.target={x:clamp(state.x+rand(-60,60),WORLD_MIN+60,WORLD-60),y:clamp(state.y+rand(-60,60),WORLD_MIN+60,WORLD-60)};c.mode='called';c.t=7000}notify('📣 You called Dylan and Skölli! Skölli may take his time...')}let mapZoom=1,mapBase=null;function showMap(){mapZoom=1;open('<h2>🗺️ Haigen’s World</h2><p class="small">Choose whether Haigen travels with the camera. Pinch to zoom. Press B to exit.</p><div style="display:flex;gap:10px;align-items:center;justify-content:space-between;margin:10px 0"><button class="btn" id="mapCloseBtn" type="button">✕ Close map (B)</button><div><button class="btn" id="mapZoomOut" type="button">−</button> <span id="mapZoomLabel">1.0×</span> <button class="btn" id="mapZoomIn" type="button">+</button></div></div><label style="display:flex;align-items:center;gap:10px;margin:10px 0;padding:8px 10px;border:1px solid #a98c62;border-radius:8px"><input id="mapBringHaigen" type="checkbox" style="width:20px;height:20px;accent-color:#cda76c"> <span>⚔️ Bring Haigen with me (teleport)</span></label><canvas id="worldMap" width="560" height="560" style="width:100%;height:auto;aspect-ratio:1;background:#93b47b;border:2px solid #e8d4a1;border-radius:12px"></canvas><p class="small">🏕️ First Clearing · 🐟 Lake · ᚠ Rune stone · ⛰️ Highlands · 🌳 Grove · 🌿 Marsh</p><p class="small">Default: camera only. Tick Bring Haigen to move him safely too. Tap Haigen’s marker to return to him.</p>');$('mapCloseBtn').onclick=close;const canvas=$('worldMap'),g=canvas.getContext('2d'),sc=canvas.width/WORLD_SPAN;const mini=islandOverview();g.drawImage(mini,0,0,560,560);g.save();g.translate(-WORLD_MIN*sc,-WORLD_MIN*sc);
+function checkActions(suppress=false){
+ const p=navigator.getGamepads&&Array.from(navigator.getGamepads()||[]).find(p=>p&&p.connected);
+ const x=!!p?.buttons?.[2]?.pressed,trigger=p?.buttons?.[7],rt=!!(trigger&&(trigger.pressed||trigger.value>.55));
+ const collect=x&&!gamepadXHeld,swing=rt&&!gamepadRTHeld;
+ gamepadXHeld=x;gamepadRTHeld=rt;
+ if(suppress||menuOpen())return;
+ if(collect){if(controlledSibling!=='inca'&&state.autonomy)setAutonomy(false);interact();}
+ if(swing&&!menuOpen())useTool();
+}
+function call(){for(let c of companions){c.target={x:clamp(state.x+rand(-60,60),WORLD_MIN+60,WORLD-60),y:clamp(state.y+rand(-60,60),WORLD_MIN+60,WORLD-60)};c.mode='called';c.t=7000}notify('📣 You called Dylan and Skölli! Skölli may take his time...')}let mapZoom=1,mapBase=null;function showMap(){mapZoom=1;open('<h2>🗺️ Haigen’s World</h2><p class="small">Choose whether Haigen travels with the camera. Pinch to zoom. Press B to exit.</p><div style="display:flex;gap:10px;align-items:center;justify-content:space-between;margin:10px 0"><button class="btn" id="mapCloseBtn" type="button">✕ Close map (B)</button><div><button class="btn" id="mapZoomOut" type="button">−</button> <span id="mapZoomLabel">1.0×</span> <button class="btn" id="mapZoomIn" type="button">+</button></div></div><label style="display:flex;align-items:center;gap:10px;margin:10px 0;padding:8px 10px;border:1px solid #a98c62;border-radius:8px"><input id="mapBringHaigen" type="checkbox" style="width:20px;height:20px;accent-color:#cda76c"> <span>⚔️ Bring Haigen with me (teleport)</span></label><canvas id="worldMap" width="560" height="560" style="width:100%;height:auto;aspect-ratio:1;background:#93b47b;border:2px solid #e8d4a1;border-radius:12px"></canvas><p class="small">🏕️ First Clearing · 🐟 Lake · ᚠ Rune stone · ⛰️ Highlands · 🌳 Grove · 🌿 Marsh</p><p class="small">Default: camera only. Tick Bring Haigen to move him safely too. Tap Haigen’s marker to return to him.</p>');$('mapCloseBtn').onclick=close;const canvas=$('worldMap'),g=canvas.getContext('2d'),sc=canvas.width/WORLD_SPAN;const mini=islandOverview();g.drawImage(mini,0,0,560,560);g.save();g.translate(-WORLD_MIN*sc,-WORLD_MIN*sc);
 for(const r of expandedRegions){g.fillStyle='#35483f';g.font='bold 9px system-ui';g.textAlign='center';g.fillText(r.name,(r.x+r.w*.5)*sc,(r.y+r.h*.5)*sc);g.textAlign='left'}for(const l of landmarks){g.beginPath();g.ellipse(l.x*sc,l.y*sc,(l.kind==='highlands'?620:510)*sc,(l.kind==='highlands'?400:360)*sc,0,0,Math.PI*2);g.fillStyle=l.kind==='highlands'?'#85928a':l.kind==='marsh'?'#6a9b87':'#51865b';g.fill()}g.beginPath();for(let i=0;i<=96;i++){const a=i*Math.PI*2/96,rad=lakeRadius(a),x=(pond.x+Math.cos(a)*pond.rx*rad)*sc,y=(pond.y+Math.sin(a)*pond.ry*rad)*sc;i?g.lineTo(x,y):g.moveTo(x,y)}g.closePath();g.fillStyle='#448caa';g.fill();
 g.save();g.lineCap='round';g.lineJoin='round';g.beginPath();mountainRiverPoints.forEach((p,i)=>i?g.lineTo(p.x*sc,p.y*sc):g.moveTo(p.x*sc,p.y*sc));g.strokeStyle='#3f9fba';g.lineWidth=Math.max(2,110*sc);g.stroke();g.restore();for(const o of objects){if(o.type!=='tree'||o.x>4200||o.y>4200||islandDepth(o.x,o.y)<25||state.removed.includes(o.id))continue;g.fillStyle='#4d8051';g.fillRect(o.x*sc,o.y*sc,2,2)}for(const [p,label,color] of [[cottage,'CAMP','#f9e6a0'],[ruins,'RUNE','#e5c6f7'],[landmarks[0],'HIGHLANDS','#e7e4d4'],[state.story.oldStreamQuestRetired?null:storyStep().place,'QUEST','#f9bd64']]){if(!p)continue;g.fillStyle=color;g.beginPath();g.arc(p.x*sc,p.y*sc,4,0,Math.PI*2);g.fill();g.font='bold 10px system-ui';g.fillText(label,p.x*sc+7,p.y*sc-6)}for(const l of landmarks.slice(1)){g.fillStyle='#f4eed3';g.font='bold 10px system-ui';g.fillText(l.name,l.x*sc+6,l.y*sc-6)}for(const b of state.structures){g.fillStyle=b.kind==='campfire'?'#efaa5a':'#fff0bc';g.fillRect(b.x*sc-2,b.y*sc-2,4,4)}for(const bridge of easternBridges){const bx=easternRiverX(bridge.y)*sc,by=bridge.y*sc;g.fillStyle='#dfb678';g.fillRect(bx-7,by-2,14,4)}if(state.skiffBerth){
  const dock=skiffLanding(state.skiffBerth);
@@ -14421,6 +14431,17 @@ let cameraLastPanAt=performance.now();
 const CAMERA_IDLE_RETURN_MS=12000;
 const cameraTouches=new Map();
 let pinchDistance=0;
+let rightStickFollowing=false;
+function updateRightStickCamera(dt,pad,allowed){
+ if(!allowed){look.x=0;look.y=0;rightStickFollowing=false;return false;}
+ const axis=i=>{const n=Number(pad?.axes?.[i])||0;return Math.abs(n)>.2?Math.max(-1,Math.min(1,n)):0;};
+ const dx=axis(2),dy=axis(3),active=!!(dx||dy);
+ if(active){rightStickFollowing=true;cameraDetached=false;cameraReleaseAt=-Infinity;}
+ const smoothing=1-Math.exp(-Math.max(0,dt)*(active?.008:.005));
+ look.x+=(dx*270-look.x)*smoothing;look.y+=(dy*210-look.y)*smoothing;
+ return active;
+}
+
 const gameCanvas=$('game');
 gameCanvas.style.touchAction='none';
 // V383: prevent iOS Safari rubber-band/pull-to-refresh from stealing world camera swipes.
@@ -15392,7 +15413,7 @@ function drawShipRoom(){
 function focusGameSiblingCamera(actor){
  for(const id of cameraTouches.keys())if(gameCanvas.hasPointerCapture(id))gameCanvas.releasePointerCapture(id);
  cameraTouches.clear();pinchDistance=0;
- look.x=0;look.y=0;
+ look.x=0;look.y=0;rightStickFollowing=false;
  cam.x=actor.x;cam.y=actor.y;
  cameraDetached=false;cameraReleaseAt=-Infinity;cameraLastPanAt=performance.now();
 }
@@ -15849,7 +15870,10 @@ function frame(now){
  const dt=Math.min(Math.max(0,now-last),50);last=now;
  if(state.resting&&!homeInside&&campDanger(state.x,state.y)){state.resting=false;travelCamp=null;if(state.autonomy){autoPause=0;autoPlan('danger woke me: escape','escape')}notify('⚠️ Danger nearby! Haigen wakes up.');}
  try{
+  const menuWasOpen=menuOpen();
   menuController();
+  // A held world button must be released after a menu, even if B closes it this frame.
+  if(menuWasOpen||menuOpen())checkActions(true);
   if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;update(dt);if(siblingTalk&&siblingTalkSceneBlocked())sharedEncounter(0,incaActor,incaMind());if(workshopInside&&chosenCampCompanion.phase==='following')chosenCampCompanion.dismiss(companionFrame(),companionMovement());if(!workshopInside){tickInca(dt);tickAmy(dt);tickIronside(dt);tickCampRodents(dt);tickWildRabbits(dt);tickBlue(dt);}if(measure)diag.updateMs+=performance.now()-t}
   if(!Number.isFinite(cam.x)||!Number.isFinite(cam.y)){cam.x=Number(state.x)||1250;cam.y=Number(state.y)||1310;}
   let t=measure?performance.now():0;draw();drawMoonlight();updateIncaHud();
