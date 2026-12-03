@@ -860,10 +860,10 @@ const abandonedTrollStump={x:3967,y:1887,width:700,height:476};
 function stumpEntranceClear(o){const a=abandonedTrollStump;return ['tree','fir','bareTree','rock'].includes(o.type)&&Math.abs(o.x-a.x)<115&&o.y>a.y-65&&o.y<a.y+250;}
 const sceneryWaterCache=new WeakMap(),saltwickVergeHidden=new Set(),emberInteriorAPI=window.HaigenEmberInterior;
 function emberDoorApron(x,y){
- return x>6570&&x<7730&&y>1740&&y<2480&&Object.values(emberInteriorAPI.gates).some(g=>emberInteriorAPI.approachDistance(x,y,g)<g.width);
+ return emberInteriorAPI.trailAt(x,y,17);
 }
 function emberApproachClutter(o){
- return ['tree','fir','bareTree','rock','stump','bush','log'].includes(o.type||o.kind)&&emberDoorApron(o.x,o.y);
+ return ['tree','fir','bareTree','rock','stump','bush','log'].includes(o.type||o.kind)&&(emberDoorApron(o.x,o.y)||emberInteriorAPI.exteriorSolid(o.x,o.y));
 }
 function drySceneryGround(x,y,margin=0){
  if(islandDepth(x,y)<=margin||easternRiverDepth(x,y)<=margin||emberLavaAt(x,y))return false;
@@ -11056,7 +11056,7 @@ const visible=sceneryInView(cam.x,cam.y,W/zoom/2+150,H/zoom/2+150).filter(o=>Mat
  const depth=walkingLakeLevel(state.x,state.y),seaDepth=islandDepth(state.x,state.y);if(state.raftAfloat){drawRaft();character(state.x,state.y-8,'boy')}else if(state.skiffAtSea){drawSkiff();character(state.x,state.y,'boy')}else if(depth>=1&&seaDepth<0){character(state.x,state.y,'boy');ctx.save();ctx.fillStyle='rgba(58,157,179,'+Math.min(.62,.16+(-seaDepth/62)*.38)+')';ctx.beginPath();ctx.ellipse(state.x,state.y+3,24,10,0,Math.PI,Math.PI*2);ctx.lineTo(state.x+24,state.y+4);ctx.ellipse(state.x,state.y+4,24,9,0,0,Math.PI);ctx.fill();ctx.strokeStyle='#d8f6edaa';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(state.x,state.y+3,27,7,0,0,Math.PI*2);ctx.stroke();ctx.restore()}else if(depth<1){ctx.save();ctx.beginPath();ctx.rect(state.x-50,state.y-100,100,100);ctx.clip();ctx.translate(0,depth<.55?30:depth<.82?18:7);((state.resting||collapseRemaining>0)?drawSleepingHaigen(state.x,state.y):character(state.x,state.y,'boy',null,depth<.82));ctx.restore();ellipse(state.x,state.y+3,depth<.55?29:23,depth<.55?7:5,'#b3e4dc99');ctx.strokeStyle='#e4f7e8a9';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(state.x,state.y+3,depth<.55?35:26,depth<.55?12:8,0,0,Math.PI*2);ctx.stroke()}else if(state.resting||collapseRemaining>0)drawSleepingHaigen(state.x,state.y);else if(paintingNow)paintHaigen();else character(state.x,state.y,'boy');ctx.restore()}},...chickens.map(h=>({y:h.y,draw:()=>drawHen(h)})),...companions.map(c=>({y:c.y,draw:()=>{const depth=lakeLevel(c.x,c.y);if(depth<1){ctx.save();ctx.beginPath();ctx.rect(c.x-48,c.y-85,96,87);ctx.clip();ctx.translate(0,depth<.65?21:10);character(c.x,c.y,c.kind,c);ctx.restore();ellipse(c.x,c.y+3,23,6,'#b3e4dc99');ctx.strokeStyle='#e4f7e8a9';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(c.x,c.y+3,28,9,0,0,Math.PI*2);ctx.stroke()}else character(c.x,c.y,c.kind,c)}}))];drawables.push(...state.pondFamilies.filter(f=>f.stage!=='gather'||f.twigs>=2).map(f=>({y:f.nestY,draw:()=>drawDuckNest(f)})));drawables.push(...state.pondFamilies.flatMap(f=>f.chicks).filter(ch=>Math.abs(ch.x-cam.x)<1100&&Math.abs(ch.y-cam.y)<900).map(ch=>({y:ch.y,draw:()=>drawDuckling(ch)})));drawables.push(...ducks.filter(d=>Math.abs(d.x-cam.x)<1100&&Math.abs(d.y-cam.y)<900).map(d=>({y:d.y,draw:()=>drawDuck(d)})));drawables.push(...birds.filter(b=>islandDepth(b.x,b.y)>50&&Math.abs(b.x-cam.x)<1100&&Math.abs(b.y-cam.y)<900).map(b=>({y:b.y,draw:()=>drawBird(b)})));if(state.coopTier){drawables.push({y:chickenNest.y,draw:drawChickenNest});if(state.rooster)drawables.push({y:coopPlot.y+52,draw:drawRooster})}// Queue deer and regional wildlife by ground position alongside rocks and the troll stump.
 drawables.push(...woodlandDeer.filter(a=>Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>worldFaunaDraw('stag',a.x,a.y,a.face<0?'left':'right',a.walking,a.gait*150,2.1,time<a.scaredUntil?'flee':time<a.alertUntil?'alert':a.walking?'walk':'forage')})));
 drawables.push(...regionalWildlife.filter(a=>animalAlive(a)&&Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>drawWildAnimal(a)})));
-drawables.push(...beasts.filter(animalAlive).map(b=>({y:b.y,draw:()=>drawBeast(b)})));for(const t of caveTrolls){if(t.room==='woods'&&Math.abs(t.x-cam.x)<1050&&Math.abs(t.y-cam.y)<800)drawables.push({y:t.y,draw:()=>drawTrollSprite(t.sprite,t.x,t.y,trollSpriteSize,t.dir,t.walking,t.clock)});}const tradingElf=nearbySeedElf();for(const e of elfResidents)if(e.room==='woods'&&Math.abs(e.x-cam.x)<W/(2*zoom)+180&&Math.abs(e.y-cam.y)<H/(2*zoom)+180)drawables.push({y:e.y,draw:()=>drawOutdoorElf(e,e===tradingElf)});artDrawables(drawables);workshopDrawables(drawables);if(nico.ready)drawables.push({y:nico.y,draw:drawNico});if(wanderer.ready)drawables.push({y:wanderer.y,draw:drawWanderer});drawables.push({y:abandonedTrollStump.y+24,draw:drawAbandonedTrollStump},{y:trollStumpHome.y+24,draw:drawTrollStump});if(state.skiffBerth&&!state.skiffAtSea)drawSkiff();if(incaActor.ready&&!incaActor.room&&Math.abs(incaActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(incaActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:incaActor.y,draw:drawInca});if(amyActor.ready&&Math.abs(amyActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(amyActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:amyActor.y,draw:drawAmy});if(ironsideActor.ready&&Math.abs(ironsideActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(ironsideActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:ironsideActor.y,draw:drawIronside});sacredGroveQueue(drawables);queueEmberDwarves(drawables);
+drawables.push(...beasts.filter(animalAlive).map(b=>({y:b.y,draw:()=>drawBeast(b)})));for(const t of caveTrolls){if(t.room==='woods'&&Math.abs(t.x-cam.x)<1050&&Math.abs(t.y-cam.y)<800)drawables.push({y:t.y,draw:()=>drawTrollSprite(t.sprite,t.x,t.y,trollSpriteSize,t.dir,t.walking,t.clock)});}const tradingElf=nearbySeedElf();for(const e of elfResidents)if(e.room==='woods'&&Math.abs(e.x-cam.x)<W/(2*zoom)+180&&Math.abs(e.y-cam.y)<H/(2*zoom)+180)drawables.push({y:e.y,draw:()=>drawOutdoorElf(e,e===tradingElf)});artDrawables(drawables);workshopDrawables(drawables);if(nico.ready)drawables.push({y:nico.y,draw:drawNico});if(wanderer.ready)drawables.push({y:wanderer.y,draw:drawWanderer});drawables.push({y:abandonedTrollStump.y+24,draw:drawAbandonedTrollStump},{y:trollStumpHome.y+24,draw:drawTrollStump});if(state.skiffBerth&&!state.skiffAtSea)drawSkiff();if(incaActor.ready&&!incaActor.room&&Math.abs(incaActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(incaActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:incaActor.y,draw:drawInca});if(amyActor.ready&&Math.abs(amyActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(amyActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:amyActor.y,draw:drawAmy});if(ironsideActor.ready&&Math.abs(ironsideActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(ironsideActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:ironsideActor.y,draw:drawIronside});sacredGroveQueue(drawables);queueEmberDwarves(drawables);queueEmberArch(drawables);
 drawFrosthold();drawEmberMountain();
  const inView=(x,y,pad)=>Math.abs(x-cam.x)<=W/(2*zoom)+pad&&Math.abs(y-cam.y)<=H/(2*zoom)+pad;
  if(foodStore.ready){
@@ -12064,17 +12064,32 @@ function queueEmberDwarves(drawables){
    drawables.push({y:d.y,draw:()=>drawEmberDwarf(d)});
  }
 }
-const emberMountainArt=new Image();emberMountainArt.src='./ember_mountain_clean.png';
-function emberMountainBlocked(x,y){return emberMountainArt.naturalWidth>0&&!emberDoorApron(x,y)&&Math.pow((x-6800)/1060,2)+Math.pow((y-1800)/520,2)<1;}
-function drawEmberMountain(){if(!emberMountainArt.naturalWidth)return;const w=2400,h=w*emberMountainArt.naturalHeight/emberMountainArt.naturalWidth;ctx.save();const g=ctx.createRadialGradient(6800,2200,100,6800,2200,1450);g.addColorStop(0,'#423a32aa');g.addColorStop(1,'#423a3200');ctx.fillStyle=g;ctx.fillRect(5350,750,2900,2900);ctx.drawImage(emberMountainArt,5600,2400-h,w,h);
- if(!worldEditorActive&&worldZoom()>.3){
-  const near=controlledSibling==='haigen'?emberInteriorAPI.nearGate(state.x,state.y,108):null;
-  for(const gate of Object.values(emberInteriorAPI.gates)){
-   const p=emberInteriorAPI.artPoint(...gate.art),label=gate.name+(gate===near?' · Collect':' · Tap');
-   ctx.font='bold '+clamp(18/worldZoom(),18,37)+'px Georgia';ctx.textAlign='center';
-   ctx.strokeStyle='#261e22';ctx.lineWidth=5/worldZoom();ctx.strokeText(label,p.x,p.y-150);
-   ctx.fillStyle='#ffe1aa';ctx.fillText(label,p.x,p.y-150);
-  }
+const emberMountainArt=new Image();emberMountainArt.src='./ember_mountain_review.webp';
+const emberArchStone=new Image();emberArchStone.src='./ember-arch-stone.png';
+function emberMountainBlocked(x,y){return emberInteriorAPI.exteriorSolid(x,y);}
+let emberOreTrailCanvas=null;
+function drawEmberOreTrail(){
+ if(!emberOreTrailCanvas){
+  emberOreTrailCanvas=document.createElement('canvas');emberOreTrailCanvas.width=760;emberOreTrailCanvas.height=380;
+  emberInteriorAPI.paintOreTrail(emberOreTrailCanvas.getContext('2d'));
+ }
+ ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(emberOreTrailCanvas,5600,1200,2400,1200);ctx.restore();
+}
+function queueEmberArch(drawables){
+ if(!emberMountainArt.naturalWidth||Math.abs(cam.x-6680)>W/(2*worldZoom())+130||Math.abs(cam.y-2240)>H/(2*worldZoom())+175)return;
+ for(const layer of emberInteriorAPI.foreground){
+  drawables.push({y:emberInteriorAPI.artPoint(0,layer.depth).y,draw:()=>{
+   ctx.save();ctx.beginPath();
+   layer.mask.forEach(([u,v],i)=>{const p=emberInteriorAPI.artPoint(u,v);if(i)ctx.lineTo(p.x,p.y);else ctx.moveTo(p.x,p.y);});
+   ctx.closePath();ctx.clip();ctx.drawImage(emberMountainArt,5600,1200,2400,1200);ctx.restore();
+  }});
+ }
+}
+function drawEmberMountain(){if(!emberMountainArt.naturalWidth)return;const w=2400,h=w*emberMountainArt.naturalHeight/emberMountainArt.naturalWidth;ctx.save();const g=ctx.createRadialGradient(6800,2200,100,6800,2200,1450);g.addColorStop(0,'#423a32aa');g.addColorStop(1,'#423a3200');ctx.fillStyle=g;ctx.fillRect(5350,750,2900,2900);ctx.drawImage(emberMountainArt,5600,2400-h,w,h);drawEmberOreTrail();
+ if(emberArchStone.naturalWidth){
+  const scale=w/emberMountainArt.naturalWidth;
+  ctx.drawImage(emberArchStone,5600+772*scale,2400-h+710*scale,
+   emberArchStone.naturalWidth*scale,emberArchStone.naturalHeight*scale);
  }
  ctx.restore();}
 let emberRoom=null,emberFloorCanvas=null,emberClock=0,emberGateCooldown=0;
@@ -12273,8 +12288,8 @@ function drawCarriedForgeGoods(d){
 }
 
 function emberDoorReturn(g){
- const p=emberInteriorAPI.artPoint(...g.approach.at(-2));
- return {x:p.x,y:p.y+19};
+ const p=emberInteriorAPI.artPoint(g.threshold[0],g.threshold[1]+11);
+ return {x:p.x,y:p.y};
 }
 function emberSetExterior(g){
  const p=emberDoorReturn(g);
@@ -12330,6 +12345,9 @@ function updateEmberInterior(dt){
  if(m<.08){r.moving=false;return;}
  const step=Math.min(dt,50)*.22/Math.max(1,m);
  const next=emberInteriorAPI.move(r,dx*step,dy*step);
+ const exit=emberInteriorAPI.steppedOut(r.x,r.y,next.x,next.y);
+ if(exit){emberLeave(exit);return;}
+
  r.moving=Math.hypot(next.x-r.x,next.y-r.y)>.05;
  r.dir=Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'down':'up';
  if(r.moving){r.anim+=dt;r.x=next.x;r.y=next.y;if(state.emberVisit&&!r.guest)Object.assign(state.emberVisit,{x:r.x,y:r.y});}
@@ -12665,6 +12683,10 @@ if(state.campTier>0||housePreviewTier>0){
   state.y=Math.max(floorTop,Math.min(back+(front-back)*frontLimit(state.x),state.y));
  }
  homeDoorOpen=Math.max(0,homeDoorOpen-dt/900);
+}
+if(playerInput&&!state.autonomy&&controlledSibling==='haigen'&&dy<-.08){
+ const gate=emberInteriorAPI.crossing(prevPlayerX,prevPlayerY,state.x,state.y);
+ if(gate&&emberEnter(gate))return;
 }
 recoverAutonomousHaigen(dt,prevPlayerX,prevPlayerY);trackMotion(playerMotion,prevPlayerX,prevPlayerY,state.x,state.y,dt);if(window.__gloamAddon)window.__gloamAddon.update(dt);if(window.__thrummaw)window.__thrummaw.update(dt);if(window.__krakkle)window.__krakkle.update(dt);if(window.__swampBosses)window.__swampBosses.update(dt);
 // With a joystick/gamepad, face the requested direction, not the axis
