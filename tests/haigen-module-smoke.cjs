@@ -1047,3 +1047,4 @@ require("./ember-crew.cjs");
 require("./ember-commons.cjs");
 require("./ember-trade.cjs");
 require("./alfheim-terrace.cjs");
+require("./family-story.cjs");

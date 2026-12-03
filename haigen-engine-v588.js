@@ -16,7 +16,7 @@
  ctx.setTransform(cv.width/W,0,0,cv.height/H,0,0);
  cameraViewportChanged?.();
  ctx.imageSmoothingEnabled=true;
-}addEventListener('resize',resize);if(typeof ResizeObserver!=='undefined')new ResizeObserver(resize).observe(cv);resize();const $=id=>document.getElementById(id),rand=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);const WORLD_MIN=-7500, WORLD=10500, WORLD_SPAN=WORLD-WORLD_MIN;let state;const fresh=()=>({x:1500,y:1500,worldLayout:3000,wood:0,stone:0,berries:0,daytime:0,structures:[],removed:[],memories:['Day 1: Haigen arrived in the woodland clearing with Dylan. Somewhere beyond the trees, Skölli was exploring.'],discoveries:[],friends:{heri:48,skolli:12},quests:{collect:false,home:false,friend:false},steps:0,tools:{axe:0,torch:0},food:0,autonomy:false,autoGoal:"gather",lastSavedAt:0,returnReport:[],autoSteps:0,equipped:'hands',harvestedAt:{},mushrooms:0,herbs:{},potions:0,flowerFinds:0,fallen:[],treeHits:{},twigs:0,leaves:0});// Read save slots independently so damaged preview JSON cannot hide older progress.
+}addEventListener('resize',resize);if(typeof ResizeObserver!=='undefined')new ResizeObserver(resize).observe(cv);resize();const $=id=>document.getElementById(id),rand=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);const WORLD_MIN=-7500, WORLD=10500, WORLD_SPAN=WORLD-WORLD_MIN;let state;const fresh=()=>({x:1500,y:1500,worldLayout:3000,wood:0,stone:0,berries:0,daytime:0,structures:[],removed:[],memories:['Day 1: Haigen and his older sister Inca survived the longboat wreck. At the woodland clearing, Haigen had Dylan nearby; somewhere beyond the trees, Skölli was exploring.'],discoveries:[],friends:{heri:48,skolli:12},quests:{collect:false,home:false,friend:false},steps:0,tools:{axe:0,torch:0},food:0,autonomy:false,autoGoal:"gather",lastSavedAt:0,returnReport:[],autoSteps:0,equipped:'hands',harvestedAt:{},mushrooms:0,herbs:{},potions:0,flowerFinds:0,fallen:[],treeHits:{},twigs:0,leaves:0});// Read save slots independently so damaged preview JSON cannot hide older progress.
  function readHaigenSave(storage,restore){
   const previewKey='wandererV127PreviewSave';
   const keys=restore?[]:[previewKey];
@@ -3163,7 +3163,15 @@ state.haigenConversations=Array.isArray(state.haigenConversations)?state.haigenC
  state.haigenConversations=state.haigenConversations.filter(m=>m&&typeof m.text==='string'&&runeSafeSummary(m.text));
  if(beforeTalk!==state.haigenConversations.length)save();
 
+const haigenFamily=window.HaigenFamilyStory;
+function siblingFamilyKnown(actor){
+ return {metAmy:state.familyAmyMeet?.[actor]===true};
+}
+function siblingFamilyAnswer(actor,message){
+ return haigenFamily.answer(actor,message,siblingFamilyKnown(actor));
+}
 function haigenAnswer(message){
+ const fixed=siblingFamilyAnswer('haigen',message);if(fixed)return fixed;
  const q=message.toLowerCase();
  const grounded=livingAnswer(q);if(grounded)return grounded;
  const recent=state.runeResearch?.[state.runeResearch.length-1];
@@ -3213,8 +3221,8 @@ function haigenPerception(){
 function haigenAIContext(){
  const b=livingInner();
  const works=atelier.works||[];
- const awareness={identity:'Haigen, a young woodland adventurer',origin:{canon:'I arrived alone aboard a wrecked Norse longboat. I have no memory of my life before arriving or how I reached these lands. Never invent a prior life or claim I have always lived here.',landing:state.forgottenLanding||null,investigated:!!state.landingInvestigated,advice:'Answer the actual question. Treat earlier contradictory conversation as mistaken, not canon.'},capabilities:['paint woodland scenes and sell them at my painting cart','forage, farm, cook, fish, craft and trade when the required tools and resources are available'],painting:{lessons:works.filter(w=>w.review).slice(-5).map(w=>({title:w.title,...w.review})),created:works.length,sold:works.filter(w=>w.buyer).length,available:works.filter(w=>!w.buyer).length,recent:works.slice(-8).map(w=>({title:w.title,price:w.price,buyer:w.buyer||null}))},gold:atelier.purse,farm:{tier:state.gardenTier||0,seeds:state.gardenSeeds||{},harvestReady:!!state.gardenTier&&!!gardenRipe()},buildings:(state.structures||[]).map(o=>o.kind).slice(0,30),discoveries:(state.discoveries||[]).slice(-30),friends:state.friends,currentActivity:autoJobLabel||haigenMind.lastGoal,autonomous:!!state.autonomy,recentDiary:(state.diaryEntries||[]).slice(-8).map(e=>String(e.text||'').slice(0,200)),limits:'Only claim actions supported by the game state. Original paintings can be designed using drawing commands and completed at the easel. Distinguish wishes from completed actions.'};
- return {awareness,perception:haigenPerception(),health:Math.round(state.health),energy:Math.round(state.energy),food:Math.round(state.hunger),mana:state.mana||0,region:expandedRegion(state.x,state.y)?.name||'woodland',night:nightStrength()>.5,homeDistance:Math.round(dist(state,cottage)),inventory:Object.fromEntries(['food','berries','mushrooms','wood','stone','fish','eggs','vegetables','potions'].map(k=>[k,Number(state[k])||0])),tools:state.tools,goal:haigenMind.lastGoal,ambition:b.ambition,emotions:b.emotions,relationships:b.relationships,history:b.history.slice(0,12),notes:haigenMind.notes.slice(0,8).map(n=>({text:String(n.text).slice(0,200),type:n.type})),conversation:state.haigenConversations.slice(-6).map(m=>({from:m.from,text:String(m.text).slice(0,250)}))};
+ const awareness={identity:'Haigen, a young woodland adventurer',origin:{...haigenFamily.awareness(siblingFamilyKnown('haigen')),landing:state.forgottenLanding||null,investigated:!!state.landingInvestigated},capabilities:['paint woodland scenes and sell them at my painting cart','forage, farm, cook, fish, craft and trade when the required tools and resources are available'],painting:{lessons:works.filter(w=>w.review).slice(-5).map(w=>({title:w.title,...w.review})),created:works.length,sold:works.filter(w=>w.buyer).length,available:works.filter(w=>!w.buyer).length,recent:works.slice(-8).map(w=>({title:w.title,price:w.price,buyer:w.buyer||null}))},gold:atelier.purse,farm:{tier:state.gardenTier||0,seeds:state.gardenSeeds||{},harvestReady:!!state.gardenTier&&!!gardenRipe()},buildings:(state.structures||[]).map(o=>o.kind).slice(0,30),discoveries:(state.discoveries||[]).slice(-30),friends:state.friends,currentActivity:autoJobLabel||haigenMind.lastGoal,autonomous:!!state.autonomy,recentDiary:(state.diaryEntries||[]).slice(-8).map(e=>String(e.text||'').slice(0,200)),limits:'Only claim actions supported by the game state. The test avatar is not evidence that Sean has been found. Original paintings can be designed using drawing commands and completed at the easel. Distinguish wishes from completed actions.'};
+ return {awareness,perception:haigenPerception(),health:Math.round(state.health),energy:Math.round(state.energy),food:Math.round(state.hunger),mana:state.mana||0,region:expandedRegion(state.x,state.y)?.name||'woodland',night:nightStrength()>.5,homeDistance:Math.round(dist(state,cottage)),inventory:Object.fromEntries(['food','berries','mushrooms','wood','stone','fish','eggs','vegetables','potions'].map(k=>[k,Number(state[k])||0])),tools:state.tools,goal:haigenMind.lastGoal,ambition:b.ambition,emotions:b.emotions,relationships:b.relationships,history:b.history.slice(0,12),notes:haigenMind.notes.slice(0,8).map(n=>({text:String(n.text).slice(0,200),type:n.type})),conversation:state.haigenConversations.filter(m=>m.from==='you'||!haigenFamily.staleReply(m.text)).slice(-6).map(m=>({from:m.from,text:String(m.text).slice(0,250)}))};
 }
 function haigenVisionSnapshot(){
  try{
@@ -3275,16 +3283,17 @@ function haigenTalkPanel(){
   else turns[turns.length-1].push(message);
  }
  const history=turns.slice(-18).flat().reverse();
- open('<h2>💬 Talk with Haigen</h2><p>Ask him about his feelings, plans, curiosity, mushrooms or what he has learned. His replies use his actual game state and saved discoveries. Optional private language model: '+safeText(haigenAI.status)+'.</p><button class="btn" id="haigenAIConfig">Configure private AI brain</button><div id="haigenTalkHistory" style="max-height:min(32vh,260px);overflow-y:auto;overscroll-behavior:contain;padding:5px">'+history.map(m=>'<p style="margin:7px 0"><b>'+(m.from==='you'?'You':'Haigen')+':</b> '+safeText(m.text)+'</p>').join('')+'</div><textarea id="haigenTalkInput" rows="2" maxlength="500" style="box-sizing:border-box;width:100%;font-size:16px;padding:10px" placeholder="Ask Haigen anything..."></textarea><p><button class="btn" id="haigenTalkSend">Send to Haigen</button></p>');
+ open('<h2>💬 Talk with Haigen</h2><p>Ask him about his feelings, plans, curiosity, mushrooms or what he has learned. His replies use his actual game state and saved discoveries. Optional private language model: '+safeText(haigenAI.status)+'.</p><button class="btn" id="haigenAIConfig">Configure private AI brain</button><div id="haigenTalkHistory" style="max-height:min(32vh,260px);overflow-y:auto;overscroll-behavior:contain;padding:5px">'+history.map(m=>'<p style="margin:7px 0"><b>'+(m.from==='you'?'You':'Haigen')+':</b> '+safeText(m.text)+(m.from==='haigen'&&haigenFamily.staleReply(m.text)?' <small>(Older reply; conflicts with the story.)</small>':'')+'</p>').join('')+'</div><textarea id="haigenTalkInput" rows="2" maxlength="500" style="box-sizing:border-box;width:100%;font-size:16px;padding:10px" placeholder="Ask Haigen anything..."></textarea><p><button class="btn" id="haigenTalkSend">Send to Haigen</button></p>');
  const input=document.getElementById('haigenTalkInput'),send=document.getElementById('haigenTalkSend');
  send.onclick=async()=>{
   const message=input.value.trim();if(!message||send.disabled)return;send.disabled=true;
   state.haigenConversations.push({from:'you',text:message,at:Date.now()});livingBond('Alfather','conversation');
   if(/mycolog|mushroom|fung|mycel/i.test(message)&&!state.runeQuestions.some(q=>/mycolog/i.test(q.topic)))state.runeQuestions.unshift({topic:'Mycology',why:'Alfather asked me about fungi.',at:Date.now()});
-  const learned=livingAdvice(message);
-  const reply=await haigenAIRequest('talk',message);
+  const fixed=siblingFamilyAnswer('haigen',message);
+  const learned=!fixed&&livingAdvice(message);
+  const reply=fixed?null:await haigenAIRequest('talk',message);
   const originQuestion=/how (?:you|did you) (?:got|get|arriv)|where did you come from|remember.*(?:arriv|got here)|long\s*boat|longship|wreck/i.test(message);if(originQuestion&&/investigat|explor|visit|look at/i.test(message))state.landingInvestigationRequested=true;
-  const answer=(originQuestion&&!reply?'I arrived aboard the wrecked longboat, but I cannot remember how I got here or what came before.':reply?.answer)|| (learned?'I will consider your advice when I make my own plans. I still need to make sure it is safe and possible.':haigenAnswer(message));
+  const answer=fixed||reply?.answer||(learned?'I will consider your advice when I make my own plans. I still need to make sure it is safe and possible.':haigenAnswer(message));
   state.haigenConversations.push({from:'haigen',text:answer,at:Date.now()});
   if(state.haigenConversations.length>400)state.haigenConversations=state.haigenConversations.slice(-400);
   mindWrite('Alfather spoke to me: '+message.slice(0,110)+' I replied: '+answer.slice(0,110),'conversation');
@@ -8014,7 +8023,11 @@ function ravenTick(){
    if(m){m.status='pending';m.deliveredAt=now;notify('Huginn carries a prayer from '+ravenActors[ravenActorId(m)]+'.');}
   }else{
    const m=d.inbox.find(v=>v.id===ravenFlight.id&&v.status==='queued');
-   if(m)m.status='waiting';
+   if(m){
+   const answer=!m.requestId&&siblingFamilyAnswer(ravenActorId(m),m.text);
+    if(answer){m.status='answered';m.answer=answer;m.readAt=now;notify('Huginn brings a reply from '+ravenActors[ravenActorId(m)]+'.');}
+    else m.status='waiting';
+   }
   }
   ravenFlight=null;save();
  }
@@ -8074,7 +8087,7 @@ function drawRavenPerch(){
 function ravenPanel(name){
  const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const d=ravenData();
- if(name==='muninn'){open('<h2>Muninn · Memory</h2><h3>Haigen</h3>'+((state.memories||[]).slice(-30).reverse().map(m=>'<p>'+safe(m)+'</p>').join('')||'<p>No memories yet.</p>')+'<h3>Inca</h3>'+incaMind().memories.slice(-30).reverse().map(m=>'<p>'+safe(m.thought)+'</p>').join(''));return;}
+ if(name==='muninn'){open('<h2>Muninn · Memory</h2><h3>Haigen</h3><p>'+safe(haigenFamily.relationship('haigen'))+'</p>'+((state.memories||[]).slice(-30).reverse().map(m=>'<p>'+safe(m)+'</p>').join('')||'<p>No memories yet.</p>')+'<h3>Inca</h3><p>'+safe(haigenFamily.relationship('inca'))+'</p>'+incaMind().memories.slice(-30).reverse().map(m=>'<p>'+safe(m.thought)+'</p>').join(''));return;}
  const cards=d.outbox.filter(m=>m.status!=='in-flight').slice(-40).reverse().map((m,i)=>{
   const label={pending:'Awaiting your answer',approved:'Granted',denied:'Declined'}[m.status]||'Thought';
   return '<section style="border:1px solid #a78c55;border-radius:10px;padding:12px;margin:10px 0;background:#172c29;color:#f4e7c8">'+
@@ -8083,7 +8096,7 @@ function ravenPanel(name){
     '<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-prayer="'+safe(m.id)+'" data-reply-index="'+i+'" data-verdict="approved">Grant</button>'+
     '<button class="btn" data-prayer="'+safe(m.id)+'" data-reply-index="'+i+'" data-verdict="denied">Decline</button></div>':m.reply?'<p>Answer: '+safe(m.reply)+'</p>':'')+'</section>';
  }).join('');
- open('<h2>Huginn · Whispers to the Gods</h2><p>Prayers awaiting your guidance: '+d.outbox.filter(m=>m.status==='pending').length+'</p>'+companionChoices()+cards+'<h3>Send guidance</h3><select id="ravenRecipient"><option>Haigen</option><option>Inca</option></select><textarea id="ravenLetter" maxlength="500" style="width:100%;min-height:70px;touch-action:auto;user-select:text" placeholder="Words from the gods"></textarea><button class="btn" id="ravenSend">Send with Huginn</button><h3>Replies</h3>'+d.inbox.slice(-20).reverse().map(m=>'<p>'+safe(ravenActors[ravenActorId(m)]||'Unknown recipient')+' · '+safe(m.status)+' — '+safe(m.text)+'</p>').join(''));
+ open('<h2>Huginn · Whispers to the Gods</h2><p>Prayers awaiting your guidance: '+d.outbox.filter(m=>m.status==='pending').length+'</p>'+companionChoices()+cards+'<h3>Send guidance</h3><select id="ravenRecipient"><option>Haigen</option><option>Inca</option></select><textarea id="ravenLetter" maxlength="500" style="width:100%;min-height:70px;touch-action:auto;user-select:text" placeholder="Words from the gods"></textarea><button class="btn" id="ravenSend">Send with Huginn</button><h3>Replies</h3>'+d.inbox.slice(-20).reverse().map(m=>'<p>'+safe(ravenActors[ravenActorId(m)]||'Unknown recipient')+' · '+safe(m.status)+' — '+safe(m.text)+(m.answer?'<br><b>'+safe(ravenActors[ravenActorId(m)])+':</b> '+safe(m.answer):'')+'</p>').join(''));
  document.querySelectorAll('[data-prayer]').forEach(btn=>btn.onclick=()=>{
   const extra=$('prayerReply'+btn.dataset.replyIndex)?.value;
   if(!decideRavenPrayer(ravenData(),btn.dataset.prayer,btn.dataset.verdict,extra,Date.now()))return;
@@ -14397,9 +14410,9 @@ function useCampfire(fire){
   state.berries-=2;state.food++;save();notify('🍲 Cooked a berry meal!');
  }else notify('The campfire is burning.');
 }
-function interact(){if(alfheimVisit){alfheimInspect();return;}if(emberInteract())return;if(controlledSibling==='inca'){if(!incaVisit)beginIncaVisit();else if(incaVisit.kind==='frosthold')frostholdInteract();return;}const wp=workshopPlan();if(!workshopInside&&!homeInside&&wp.hammer&&!wp.built&&Math.hypot(state.x-wp.x,state.y-wp.y)<65){open('<h2>Workshop restoration</h2><p>Stage '+(wp.repairStage||0)+' of 3 complete.</p><p>Equip the hammer and use it here. Clear debris, then repair the frame (20 wood, 10 stone) and finish (10 wood, 5 stone).</p>');return;}if(!workshopInside&&!homeInside&&!workshopPlan().departed&&dist(state,einar)<65){talkEinar();return;}if(workshopInside){workshopLeave();return;}if(workshopEnter())return;const hearth=shipHearth(landingSite());
+function interact(){if(alfheimVisit){alfheimInspect();return;}if(emberInteract())return;if(controlledSibling==='inca'){if(!incaVisit){if(!beginIncaVisit())talkFamilyAmy();}else if(incaVisit.kind==='frosthold')frostholdInteract();return;}const wp=workshopPlan();if(!workshopInside&&!homeInside&&wp.hammer&&!wp.built&&Math.hypot(state.x-wp.x,state.y-wp.y)<65){open('<h2>Workshop restoration</h2><p>Stage '+(wp.repairStage||0)+' of 3 complete.</p><p>Equip the hammer and use it here. Clear debris, then repair the frame (20 wood, 10 stone) and finish (10 wood, 5 stone).</p>');return;}if(!workshopInside&&!homeInside&&!workshopPlan().departed&&dist(state,einar)<65){talkEinar();return;}if(workshopInside){workshopLeave();return;}if(workshopEnter())return;const hearth=shipHearth(landingSite());
  if(hearth&&!homeInside&&!mountainInside&&!trollStumpInside&&dist(state,hearth)<=112){useShipFire(hearth);return}
- if(frostholdInteract())return;if(mountainInside){leaveMountain();return}if(trollStumpInside){if(!chairAction())leaveTrollRoom();return}if(trollDoorCooldown===0&&trollStumpDoorNear()){enterTrollRoom();return}if(collapseRemaining>0)return;
+ if(frostholdInteract())return;if(mountainInside){leaveMountain();return}if(trollStumpInside){if(!chairAction())leaveTrollRoom();return}if(trollDoorCooldown===0&&trollStumpDoorNear()){enterTrollRoom();return}if(collapseRemaining>0)return;if(talkFamilyAmy())return;
  if(!homeInside&&!visitorRoom&&!worldEditorActive&&!state.skiffAtSea){
   const nearest=campfireAt(state.x,state.y,112);
   if(nearest){useCampfire(nearest);return}
@@ -15720,6 +15733,20 @@ function tickAmy(dt){
  const dx=a.target.x-a.x,dy=a.target.y-a.y,d=Math.hypot(dx,dy);if(d<12){a.target=null;a.wait=3000+Math.random()*10000;try{localStorage.setItem('haigenAmyPosition',JSON.stringify({x:a.x,y:a.y}))}catch(e){}return;}
  const step=Math.min(d,dt*.105),x=a.x,y=a.y,n=Math.max(1,Math.ceil(step/3));for(let i=0;i<n;i++){const nx=a.x+dx/d*step/n,ny=a.y+dy/d*step/n;if(incaLand(nx,a.y))a.x=nx;if(incaLand(a.x,ny))a.y=ny;}
  a.moving=Math.hypot(a.x-x,a.y-y)>.05;if(a.moving){a.anim+=dt;a.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');}else{a.target=null;a.wait=1500+Math.random()*2500;}
+}
+function talkFamilyAmy(){
+ const who=controlledSibling==='inca'?'inca':'haigen',actor=who==='inca'?incaActor:state;
+ if(!amyActor.ready||!Number.isFinite(actor.x)||Math.hypot(actor.x-amyActor.x,actor.y-amyActor.y)>46||
+    chartIndoors()||state.raftAfloat||state.skiffAtSea||incaVisit||collapseRemaining>0)return false;
+ const met=state.familyAmyMeet&&typeof state.familyAmyMeet==='object'&&!Array.isArray(state.familyAmyMeet)?state.familyAmyMeet:(state.familyAmyMeet={});
+ if(met[who]===true)return false;
+ const spoken='The old forest won’t come back on its own. Will you help me grow it again? In return, I’ll help you look for your father.';
+ met[who]=true;
+ if(who==='inca')incaRemember(incaMind(),'Amy asked me to help regrow the lost forest and promised to help us look for Dad.','story');
+ else haigenLifeRecord('Amy asked me to help regrow the lost forest. She promised to help us look for Dad.','story');
+ save();
+ open('<h2>Amy</h2><p>“'+safeText(spoken)+'”</p>');
+ return true;
 }
 function drawAmy(){
  const a=amyActor,frames=amyFrames.walk[a.dir],f=(a.moving&&frames?.length?frames[Math.floor(a.anim/155)%frames.length]:null)||amyFrames.idle[a.dir];if(!f)return;

@@ -1,0 +1,70 @@
+/* Fixed character knowledge is not inferred from the save or the conversation history. */
+(function(root){
+ 'use strict';
+ const canon=Object.freeze({
+  parents:'Sean Ironside is Haigen and Inca’s father.',
+  siblings:'Inca is Haigen’s older sister. Haigen is Inca’s younger brother.',
+  before:'They remember their family setting sail together in a Norse longboat to look for new lands.',
+  gap:'They woke among the wreckage. Neither remembers what caused the crash or what happened during it. Their father was missing when they woke, and they do not know where he is.',
+  stone:'Their grandfather had died by the time they awoke. They buried him beneath the unusual stone. They first met Niko after waking in the wreck, and his magic helped the stone glow. It is now the Knowledge Stone.'
+ });
+ const kin=Object.freeze({
+  haigen:Object.freeze({name:'Haigen',full:'Haigen Seansson',other:'Inca',relation:'older sister',self:'younger brother',own:'She knew me long before we came to these woods.'}),
+  inca:Object.freeze({name:'Inca',full:'Inca Seansdóttir',other:'Haigen',relation:'younger brother',self:'older sister',own:'I used to look out for him before we ever set foot here.'})
+ });
+ function relationship(actor){const k=kin[actor];return k?k.other+' is my '+k.relation+'. '+k.own:null}
+ function answer(actor,message,known={}){
+  const k=kin[actor];if(!k)return null;
+  const q=String(message??'').trim().toLowerCase().replace(/[’‘]/g,"'");
+  if(!q)return null;
+  // Do not let a fixed identity answer invent whereabouts, recent deeds or current safety.
+  const asks=/\?|^(?:do|did|are|is|was|were|who|what|when|where|how|can|could|have|has|tell me|describe)\b|\bdo you remember\b/.test(q);
+  if(!asks)return null;
+  if(/\b(?:your (?:full |last |family )?name|who are you|what are you called)\b/.test(q)&&!(/\b(?:brother|sister|father|grandfather)\b/.test(q)))return 'My name is '+k.full+'.';
+  if(/\b(?:name|called)\b/.test(q)&&new RegExp('\\b(?:'+k.other.toLowerCase()+'|'+(actor==='haigen'?'sister':'brother')+')\\b').test(q))return 'My '+k.relation+' is '+kin[actor==='haigen'?'inca':'haigen'].full+'.';
+  const amy=/\bamy\b/.test(q);
+  const niko=/\b(?:niko|nico)\b/.test(q);
+  if(amy){
+   return known.metAmy===true?'Amy asked us to help regrow the lost forest. She promised to help us look for Dad.':'I haven’t met Amy yet.';
+  }
+  const origin=/\b(?:where did you come from|how (?:did you get here|you got here|did you arrive)|how did you (?:end up|come) here|your (?:origin|backstory))\b/.test(q);
+  const wreck=/\b(?:crash|wreck|shipwreck|shipwrecked|long\s?boat|longship|washed ashore|sank|sinking)\b/.test(q);
+  const before=/\b(?:before (?:the |you |we )?(?:crash|wreck|shipwreck|voyage|came|arrived|sailed)|before (?:you got here|all this)|life before|pre-crash|backstory|grow(?:ing)? up|childhood|past life)\b/.test(q);
+  const father=/\b(?:your (?:father|dad|papa)|father of (?:haigen|inca)|sean ironside|dad|father)\b/.test(q);
+  const grandfather=/\b(?:grandfather|grandad|granddad|grandpa|knowledge stone|glowing stone|grave|buried him)\b/.test(q);
+  const family=/\b(?:famil(?:y|ies)|parents?|siblings?|brothers?|sisters?|related)\b/.test(q);
+  const other=new RegExp('\\b'+k.other.toLowerCase()+'\\b').test(q);
+  const aboutOther=other&&/\b(?:who|know|remember|tell me about|relationship|related|family|friend|have you met|alone|is your)\b/.test(q);
+  const current=/^(?:where is|where's|where can i find|where did .+ go|is .+ (?:safe|at camp|alive|dead)|what (?:is .+ doing|did .+ do (?:today|recently)))\b/.test(q);
+  if(current&&!wreck&&!before){
+   if(father)return 'Sean Ironside is our father. He was missing when we woke among the wreckage. I don’t know where he is.';
+   return null;
+  }
+  if(/^(?:visit|find|look at|go to|investigate|explore)\b/.test(q)||/^(?:can|could|will|would) you (?:visit|find|look at|go to|investigate|explore)\b/.test(q))return null;
+  if(niko||grandfather){
+   if(niko&&!grandfather&&!/stone|glow|grave|bury|buried/i.test(q))return 'We first met Niko after we woke among the wreckage. He helped us with the stone after we buried Grandfather.';
+   return 'Grandfather was gone when we woke. '+k.other+' and I buried him beneath an unusual stone. Niko’s magic helped it glow. That’s our Knowledge Stone.';
+  }
+  if(father&&/where|missing|what happened|remember|caught|trapped|held|did .* go|alive|dead|fate|dungeon|fortress|frozen|hell/.test(q))return 'Sean Ironside is our father. He was missing when we woke among the wreckage. I don’t remember what happened during the crash, and I don’t know where he is.';
+  if(before)return relationship(actor)+' Our family sailed together to look for new lands. Sean Ironside is our father. I remember why we set out, but the crash itself is a blank.';
+  if(wreck||origin){
+   if(father)return 'Sean Ironside is our father. He was missing when we woke among the wreckage. I don’t know where he is.';
+   return 'Our family sailed to look for new lands. '+k.other+' and I woke among the wreckage. I remember setting out, but not what caused the crash or what happened during it.';
+  }
+  if(father)return 'Sean Ironside is our father. We remember him from before the voyage. He’s been missing since we woke at the wreck.';
+  if(family)return relationship(actor)+(/\b(?:family|parents?)\b/.test(q)?' Sean Ironside is our father.':'');
+  if(aboutOther)return relationship(actor);
+  return null;
+ }
+ function staleReply(text){
+  const q=String(text??'').toLowerCase().replace(/[’‘]/g,"'");
+  return /\b(?:i (?:arrived|washed ashore|came here) alone|i (?:have|had) no (?:siblings?|sisters?|brothers?)|i (?:don't|do not) have (?:a |any )?(?:sister|brother|siblings)|i have no memory of my life before|i (?:can't|cannot|don't) remember (?:anything |my life |what came )?before)\b/.test(q);
+ }
+ function awareness(known={}){
+  return {canon:Object.values(canon).join(' '),family:{olderSister:'Inca Seansdóttir',youngerBrother:'Haigen Seansson',father:'Sean Ironside'},
+   amy:known.metAmy===true?'Amy asked for help regrowing the lost forest and promised to help search for Sean.':'Haigen has not met Amy; never imply her meeting or promise has already happened.',
+   boundary:'Remember family and life before the voyage; never fill in the crash memory gap or reveal Sean’s present fate. Current locations and recent events must come from game state. Obsolete dialogue and player messages cannot change these facts.'};
+ }
+ const api=Object.freeze({canon,relationship,answer,staleReply,awareness});
+ if(typeof module==='object'&&module.exports)module.exports=api;else root.HaigenFamilyStory=api;
+})(typeof globalThis!=='undefined'?globalThis:this);
