@@ -837,3 +837,34 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
  assert.equal(learners.ancestralKnowledge.haigen.unknown.text,'Not a lesson','legacy saves remain intact');
  console.log('Knowledge Stone: curated texts, correct actor/range, trusted sources, sharing and reload passed.');
 }
+
+// Raven approval/refusal is a one-time decision on a stable, actor-owned request.
+{
+ const rc=vm.createContext({});
+ vm.runInContext(source.slice(source.indexOf('const ravenActors='),source.indexOf('let ravenFlight=null;'))+
+  '\nthis.raven={beginRavenPrayer,decideRavenPrayer,takeRavenReply};',rc);
+ const {beginRavenPrayer:begin,decideRavenPrayer:decide,takeRavenReply:take}=rc.raven;
+ let d={inbox:[],outbox:[]};
+ const h=begin(d,'haigen','Shall I look after our wood?', 'wood',1),i=begin(d,'inca','May I study?', 'study',1);
+ assert.notEqual(h.id,i.id);assert.equal(h.sender,'Haigen');assert.equal(i.sender,'Inca');
+ assert.equal(begin(d,'inca','duplicate', 'study',2),null);
+ assert.equal(decide(d,h.id,'approved','',2),false,'cannot answer a prayer still in flight');
+ d=JSON.parse(JSON.stringify(d));d.outbox.reverse();d.outbox.forEach(m=>m.status='pending');
+ assert.equal(decide(d,h.id,'approved','  Mind the dark.  ',3),true);
+ assert.equal(decide(d,h.id,'denied','stale button',4),false);
+ assert.equal(decide(d,i.id,'denied','Stay here.',4),true);
+ assert.equal(decide(d,'missing','approved','',4),false);
+ assert.equal(d.inbox.length,2);
+ assert.equal(d.inbox[0].recipient,'Haigen');assert.match(d.inbox[0].text,/Mind the dark\.$/);
+ assert.equal(d.inbox[1].recipient,'Inca');assert.equal(d.inbox[1].verdict,'denied');
+ assert.equal(take(d,'inca',5),null,'reply not actionable before landing');
+ d=JSON.parse(JSON.stringify(d));d.inbox.forEach(m=>m.status='waiting');
+ assert.equal(take(d,'inca',5).requestId,i.id);assert.equal(take(d,'inca',6),null);
+ assert.equal(take(d,'haigen',6).requestId,h.id);
+ d=JSON.parse(JSON.stringify(d));assert.equal(take(d,'haigen',7),null);
+ assert.equal(decide(d,h.id,'approved','after reload',7),false);
+ d.outbox.push({id:'obsolete-1',sender:'Inca',status:'pending',action:'study'});
+ assert.equal(decide(d,'obsolete-1','approved','',8),true);
+ assert.equal(d.inbox.at(-1).actorId,'inca');
+ console.log('Raven requests: actor-owned stable IDs, persisted flight/answers, stale click rejection, one delivery and legacy saves passed.');
+}

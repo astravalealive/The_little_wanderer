@@ -7759,13 +7759,55 @@ function ravenData(){
  if(!state.ravenMessages||!Array.isArray(state.ravenMessages.inbox)||!Array.isArray(state.ravenMessages.outbox))state.ravenMessages={inbox:[],outbox:[],lastThought:'',lastSent:0};
  return state.ravenMessages;
 }
+const ravenActors={haigen:'Haigen',inca:'Inca'};
+function ravenActorId(message){
+ const actor=message.actorId??String(message.sender||message.recipient||'Haigen').toLowerCase();
+ return actor==='haigen'||actor==='inca'?actor:null;
+}
+function beginRavenPrayer(data,actorId,text,action,at){
+ if(actorId!=='haigen'&&actorId!=='inca')return null;
+ if(data.outbox.some(m=>ravenActorId(m)===actorId&&(m.status==='pending'||m.status==='in-flight')))return null;
+ let serial=Number.isSafeInteger(data.requestSerial)&&data.requestSerial>=0&&data.requestSerial<Number.MAX_SAFE_INTEGER?data.requestSerial:0,id;
+ do{id='prayer-'+actorId+'-'+(++serial);}while(data.outbox.some(m=>m.id===id));
+ data.requestSerial=serial;
+ const prayer={id,actorId,sender:ravenActors[actorId],text,action,at,status:'in-flight'};
+ data.outbox.push(prayer);return prayer;
+}
+function decideRavenPrayer(data,id,verdict,extra,now){
+ if(verdict!=='approved'&&verdict!=='denied')return false;
+ const matches=data.outbox.filter(m=>m.id===id);
+ const prayer=matches.length===1?matches[0]:null;
+ const actorId=prayer&&ravenActorId(prayer);
+ if(!actorId||prayer.status!=='pending'||data.inbox.some(m=>m.requestId===id))return false;
+ const note=String(extra||'').trim().slice(0,500);
+ prayer.status=verdict;prayer.decidedAt=now;
+ prayer.reply=(verdict==='approved'?'Your request is granted.':'Your request is declined for now.')+(note?' '+note:'');
+ data.inbox.push({id:'reply:'+id,requestId:id,actorId,recipient:ravenActors[actorId],text:prayer.reply,action:prayer.action,verdict,status:'queued'});
+ return true;
+}
+function takeRavenReply(data,actorId,now){
+ const waiting=data.inbox.find(v=>v.status==='waiting'&&ravenActorId(v)===actorId);
+ if(!waiting)return null;
+ waiting.status='read';waiting.readAt=now;
+ return waiting;
+}
 let ravenFlight=null;
 function ravenTick(){
  const d=ravenData(),now=Date.now();
  d.lastBy??={};d.lastPrayer??={};
+ if(!ravenFlight){
+  // Persist a prayer before flight so a reload cannot swallow it or change its sender.
+  const travelling=d.outbox.find(m=>m.status==='in-flight');
+  if(travelling)ravenFlight={kind:'outbound',id:travelling.id,start:travelling.at};
+ }
  if(ravenFlight&&now-ravenFlight.start>12000){
-  if(ravenFlight.kind==='outbound'){d.outbox.push({id:String(now)+'-'+ravenFlight.sender,sender:ravenFlight.sender,text:ravenFlight.text,action:ravenFlight.action,at:now,status:'pending'});notify('Huginn carries a prayer from '+ravenFlight.sender);}
-  else {const m=d.inbox.find(m=>m.id===ravenFlight.id);if(m)m.status='waiting';}
+  if(ravenFlight.kind==='outbound'){
+   const m=d.outbox.find(v=>v.id===ravenFlight.id&&v.status==='in-flight');
+   if(m){m.status='pending';m.deliveredAt=now;notify('Huginn carries a prayer from '+ravenActors[ravenActorId(m)]+'.');}
+  }else{
+   const m=d.inbox.find(v=>v.id===ravenFlight.id&&v.status==='queued');
+   if(m)m.status='waiting';
+  }
   ravenFlight=null;save();
  }
  if(ravenFlight)return;
@@ -7773,21 +7815,30 @@ function ravenTick(){
  if(queued){ravenFlight={kind:'inbound',id:queued.id,start:now};return;}
  if(!state.autonomy)return;
  const m=incaMind(),a=incaActor;
- for(const who of ['Haigen','Inca']){
-  const isInca=who==='Inca',actor=isInca?a:state,n=isInca?m.needs:state;
+ for(const actorId of ['haigen','inca']){
+  const who=ravenActors[actorId],isInca=actorId==='inca',actor=isInca?a:state,n=isInca?m.needs:state;
   if(isInca&&(!a.ready||a.room||incaVisit)||!isInca&&(homeInside||visitorRoom||mountainInside||frostholdRoom||trollStumpInside))continue;
   if(dist(actor,ravenPerch)>150)continue;
-  const waiting=d.inbox.find(v=>v.status==='waiting'&&(v.recipient||'Haigen')===who);
-  if(waiting){waiting.status='read';waiting.readAt=now;if(waiting.verdict==='approved'){const g=state.divineGoals??={};g[who.toLowerCase()]={action:waiting.action,at:now};}const line='The gods answered: '+waiting.text;if(isInca)incaRemember(m,line,'divine guidance');else{mindWrite(line,'memory');livingAdvice(waiting.text);think(line,4500,true);}save();continue;}
-  if(now-(d.lastBy[who]||0)<180000||d.outbox.some(v=>v.sender===who&&v.status==='pending'))continue;
+  const waiting=takeRavenReply(d,actorId,now);
+  if(waiting){
+   if(waiting.verdict==='approved'&&waiting.action&&waiting.action!=='guidance'){
+    const g=state.divineGoals??={};g[actorId]={action:waiting.action,requestId:waiting.requestId,at:now};
+   }
+   const line='The gods answered: '+waiting.text;
+   if(isInca)incaRemember(m,line,'divine guidance');
+   else{mindWrite(line,'memory');if(waiting.verdict!=='denied')livingAdvice(waiting.text);think(line,4500,true);}
+   save();continue;
+  }
+  if(now-(d.lastBy[who]||0)<180000||d.outbox.some(v=>ravenActorId(v)===actorId&&v.status==='pending'))continue;
   const thought=String(isInca?m.thought:autoThought()||'').trim();
   if(!thought||thought===d.lastPrayer[who]||thought.startsWith('The gods answered:'))continue;
   const need=n.hunger<55?'food':n.energy<45?'rest':n.health<65?'healing':null;
-  const wish=isInca?(loreBook('inca').berries?['forage','May I venture out to find more berries?']:['study','May I study the wisdom of our ancestors?']):mindWish();
+  const wish=isInca?(loreKnown(loreBook('inca'),'berries')?['forage','May I venture out to find more berries?']:['study','May I study the wisdom of our ancestors?']):mindWish();
   const action=need?'guidance':wish[0];
   const prayer=need?'Gods of our ancestors, grant me guidance in finding '+need+'.':'Gods of our ancestors, '+(wish[1]||thought);
+  const request=beginRavenPrayer(d,actorId,prayer,action,now);if(!request)continue;
   d.lastBy[who]=now;d.lastPrayer[who]=thought;
-  ravenFlight={kind:'outbound',sender:who,text:prayer,action,start:now};save();return;
+  ravenFlight={kind:'outbound',id:request.id,start:now};save();return;
  }
 }
 function drawRavenPerch(){
@@ -7816,11 +7867,26 @@ function ravenPanel(name){
  const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const d=ravenData();
  if(name==='muninn'){open('<h2>Muninn · Memory</h2><h3>Haigen</h3>'+((state.memories||[]).slice(-30).reverse().map(m=>'<p>'+safe(m)+'</p>').join('')||'<p>No memories yet.</p>')+'<h3>Inca</h3>'+incaMind().memories.slice(-30).reverse().map(m=>'<p>'+safe(m.thought)+'</p>').join(''));return;}
- const cards=d.outbox.map((m,i)=>({m,i})).reverse().slice(0,40).map(({m,i})=>'<section style="border:1px solid #a78c55;border-radius:10px;padding:12px;margin:10px 0;background:#172c29;color:#f4e7c8"><small>'+safe(m.sender||'Haigen')+' · '+safe(m.status||'thought')+' · '+new Date(m.at).toLocaleString()+'</small><p>'+safe(m.text)+'</p>'+(m.status==='pending'?'<textarea id="prayerReply'+i+'" maxlength="500" rows="2" style="width:100%;box-sizing:border-box;touch-action:auto;user-select:text" placeholder="Optional guidance"></textarea><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-prayer="'+i+'" data-verdict="approved">Grant</button><button class="btn" data-prayer="'+i+'" data-verdict="denied">Decline</button></div>':m.reply?'<p>Answer: '+safe(m.reply)+'</p>':'')+'</section>').join('');
- open('<h2>Huginn · Whispers to the Gods</h2><p>Prayers awaiting your guidance: '+d.outbox.filter(m=>m.status==='pending').length+'</p>'+companionChoices()+cards+'<h3>Send guidance</h3><select id="ravenRecipient"><option>Haigen</option><option>Inca</option></select><textarea id="ravenLetter" maxlength="500" style="width:100%;min-height:70px;touch-action:auto;user-select:text" placeholder="Words from the gods"></textarea><button class="btn" id="ravenSend">Send with Huginn</button><h3>Replies</h3>'+d.inbox.slice(-20).reverse().map(m=>'<p>'+safe(m.recipient||'Haigen')+' · '+safe(m.status)+' — '+safe(m.text)+'</p>').join(''));
- const queue=(recipient,text,action,verdict)=>d.inbox.push({id:String(Date.now())+'-'+recipient+'-'+d.inbox.length,recipient,text,action,verdict,status:'queued'});
- document.querySelectorAll('[data-prayer]').forEach(btn=>btn.onclick=()=>{const i=Number(btn.dataset.prayer),m=d.outbox[i];if(!m||m.status!=='pending')return;const verdict=btn.dataset.verdict,extra=$('prayerReply'+i)?.value.trim();m.status=verdict;m.reply=(verdict==='approved'?'Your request is granted.':'Your request is declined for now.')+(extra?' '+extra:'');queue(m.sender||'Haigen',m.reply,m.action,verdict);save();ravenPanel('huginn');});
- $('ravenSend').onclick=()=>{const msg=$('ravenLetter').value.trim();if(!msg)return;queue($('ravenRecipient').value,msg);save();ravenPanel('huginn');};
+ const cards=d.outbox.filter(m=>m.status!=='in-flight').slice(-40).reverse().map((m,i)=>{
+  const label={pending:'Awaiting your answer',approved:'Granted',denied:'Declined'}[m.status]||'Thought';
+  return '<section style="border:1px solid #a78c55;border-radius:10px;padding:12px;margin:10px 0;background:#172c29;color:#f4e7c8">'+
+   '<small><b>'+safe(ravenActors[ravenActorId(m)]||'Unknown sender')+'</b> · '+label+' · '+new Date(m.deliveredAt||m.at).toLocaleString()+'</small><p>'+safe(m.text)+'</p>'+
+   (m.status==='pending'?'<textarea id="prayerReply'+i+'" maxlength="500" rows="2" style="width:100%;box-sizing:border-box;touch-action:auto;user-select:text" placeholder="Optional guidance"></textarea>'+
+    '<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-prayer="'+safe(m.id)+'" data-reply-index="'+i+'" data-verdict="approved">Grant</button>'+
+    '<button class="btn" data-prayer="'+safe(m.id)+'" data-reply-index="'+i+'" data-verdict="denied">Decline</button></div>':m.reply?'<p>Answer: '+safe(m.reply)+'</p>':'')+'</section>';
+ }).join('');
+ open('<h2>Huginn · Whispers to the Gods</h2><p>Prayers awaiting your guidance: '+d.outbox.filter(m=>m.status==='pending').length+'</p>'+companionChoices()+cards+'<h3>Send guidance</h3><select id="ravenRecipient"><option>Haigen</option><option>Inca</option></select><textarea id="ravenLetter" maxlength="500" style="width:100%;min-height:70px;touch-action:auto;user-select:text" placeholder="Words from the gods"></textarea><button class="btn" id="ravenSend">Send with Huginn</button><h3>Replies</h3>'+d.inbox.slice(-20).reverse().map(m=>'<p>'+safe(ravenActors[ravenActorId(m)]||'Unknown recipient')+' · '+safe(m.status)+' — '+safe(m.text)+'</p>').join(''));
+ document.querySelectorAll('[data-prayer]').forEach(btn=>btn.onclick=()=>{
+  const extra=$('prayerReply'+btn.dataset.replyIndex)?.value;
+  if(!decideRavenPrayer(ravenData(),btn.dataset.prayer,btn.dataset.verdict,extra,Date.now()))return;
+  save();ravenPanel('huginn');
+ });
+ $('ravenSend').onclick=()=>{
+  const msg=$('ravenLetter').value.trim();if(!msg)return;
+  const actorId=$('ravenRecipient').value==='Inca'?'inca':'haigen',recipient=ravenActors[actorId];
+  d.inbox.push({id:String(Date.now())+'-'+recipient+'-'+d.inbox.length,actorId,recipient,text:msg,status:'queued'});
+  save();ravenPanel('huginn');
+ };
  bindCompanionChoices();
 }
 function installRavenButtons(){
