@@ -7,9 +7,9 @@
  const WIDTH=1280,HEIGHT=1040;
  const gates={
   great:{id:'great',name:'Great Gate',art:[442,206],start:{x:638,y:721},inside:{x:638,y:785},
-   approach:[[342,384],[344,348],[366,328],[372,307],[383,284],[408,262],[431,241],[442,216],[442,206]],width:49},
+   approach:[[331,393],[336,378],[338,360],[338,347],[339,331],[342,320],[350,310],[366,302],[386,293],[399,281],[410,268],[425,258],[432,244],[439,232],[440,221],[442,206]],width:47},
   service:{id:'service',name:'Ore Gate',art:[631,235],start:{x:1125,y:555},inside:{x:1208,y:555},
-   approach:[[647,386],[638,354],[633,324],[626,293],[632,267],[631,244],[631,235]],width:43}
+   approach:[[410,268],[433,272],[456,269],[472,257],[491,251],[514,255],[534,258],[554,258],[577,251],[601,250],[619,248],[632,245],[631,235]],width:39}
  };
  const floor=[
   [452,437,372,374,'Gatehall'],[550,395,176,89,'Gatehall'],
@@ -65,6 +65,59 @@
    best=Math.min(best,Math.hypot(x-a.x-u*dx,y-a.y-u*dy));
   }
   return best;
+ }
+ // The solid edge follows the feet of the painted rock, not a generic oval.
+ const face=[[2,274],[15,230],[54,226],[73,186],[94,155],[132,156],[168,113],[222,108],[258,73],
+  [290,79],[329,27],[358,4],[411,14],[468,2],[518,26],[558,44],[587,73],[619,97],[660,118],
+  [694,159],[728,191],[748,232],[758,270],[757,325],[741,342],[695,353],[642,360],[599,352],
+  [552,361],[513,365],[481,359],[444,369],[401,367],[379,374],[347,376],[316,375],[279,374],
+  [248,365],[207,365],[168,360],[131,362],[102,350],[68,348],[47,331],[18,323],[12,302]];
+ function contains(points,x,y){
+  let inPoly=false;
+  for(let i=0,j=points.length-1;i<points.length;j=i++){
+   const [a,b]=points[i],[c,d]=points[j];
+   if((b>y)!==(d>y)&&x<(c-a)*(y-b)/(d-b)+a)inPoly=!inPoly;
+  }
+  return inPoly;
+ }
+ const artPixel=(x,y)=>[(x-5600)*760/2400,(y-1200)*380/1200];
+ function trailAt(x,y,margin=0){
+  if(x<6530||x>7700||y<1780||y>2490)return false;
+  const [u,v]=artPixel(x,y);
+  // The freestanding gateway has narrower stone piers than the road it carries.
+  if(v>=316&&v<=351)return u>=325-margin/3.16&&u<=352+margin/3.16;
+  return Object.values(gates).some(g=>approachDistance(x,y,g)<g.width+margin);
+ }
+ function exteriorSolid(x,y){
+  if(x<5600||x>8000||y<1200||y>2400)return false;
+  return !trailAt(x,y)&&contains(face,...artPixel(x,y));
+ }
+ const foreground=[
+  {depth:337,mask:[[315,326],[317,312],[324,301],[334,293],[347,293],[357,299],[365,307],[368,321],[362,319],[357,310],[350,305],[342,304],[335,306],[328,310],[324,323],[323,329]]},
+  {depth:351,mask:[[313,319],[324,316],[323,329],[322,349],[316,352],[308,347],[307,337]]},
+  {depth:351,mask:[[356,316],[369,317],[375,330],[375,344],[368,351],[359,350],[359,332]]},
+  {depth:341,mask:[[339,309],[351,310],[351,328],[346,334],[339,330]]}
+ ];
+ // Flagstones on the ore terrace use sampled ash-stone colors, not a drawn road ribbon.
+ function paintOreTrail(g){
+  const road=gates.service.approach;
+  for(let i=1;i<road.length-1;i++){
+   const [x,y]=road[i-1],[u,v]=road[i],dx=u-x,dy=v-y,d=Math.hypot(dx,dy);
+   for(let t=2;t<d;t+=3.4){
+    for(let side=-1;side<=1;side++){
+     const seed=i*578+Math.floor(t*17)+side*41;
+     const shift=side*(4+rnd(seed+3)*2)+rnd(seed+1)*2-1;
+     const ax=x+dx*t/d-dy*shift/d,ay=y+dy*t/d+dx*shift/d;
+     if(rnd(seed+9)<.14)continue;
+     const w=2.4+rnd(seed+5)*2.1,h=1.2+rnd(seed+11)*1.4;
+     const k=(seed%4+4)%4;
+     shape(g,[[ax-w-.4,ay+1],[ax-w*.67,ay-h+.2],[ax+w*.5,ay-h],[ax+w,ay+1],[ax+w*.45,ay+h+.5],[ax-w*.5,ay+h+.5]],'#251e1ac9');
+     shape(g,[[ax-w,ay+.25],[ax-w*.68,ay-h],[ax+w*.55,ay-h-.15],[ax+w,ay+.35],[ax+w*.47,ay+h-.35],[ax-w*.48,ay+h-.1]],
+      ['#75674dc4','#8a775cda','#645744d8','#897c63d7'][k]);
+     rect(g,ax-w*.58,ay-h*.76,w*.96,.55,'#b09b746e');
+    }
+   }
+  }
  }
  function nearGate(x,y,r=86){
   return Object.values(gates).map(g=>{const p=artPoint(...g.art);return {g,d:Math.hypot(x-p.x,y-p.y)};}).filter(q=>q.d<r).sort((a,b)=>a.d-b.d)[0]?.g||null;
@@ -205,5 +258,5 @@
    }
   }
  }
- return {WIDTH,HEIGHT,gates,floor,props,lamps,residents,area,walkable,move,target,artPoint,approachDistance,nearGate,paintFloor,screenGate};
+ return {WIDTH,HEIGHT,gates,floor,props,lamps,residents,area,walkable,move,target,artPoint,approachDistance,nearGate,paintFloor,screenGate,trailAt,exteriorSolid,artPixel,foreground,paintOreTrail};
 });

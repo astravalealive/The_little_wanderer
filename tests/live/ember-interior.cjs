@@ -19,14 +19,14 @@ const out=process.env.EMBER_QA_OUT||'/tmp/ember-qa';fs.mkdirSync(out,{recursive:
  try{
   const page=await b.newPage({viewport:{width:1024,height:768},isMobile:true,hasTouch:true,deviceScaleFactor:1}),errors=[],bad=[];
   page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&/Haigen world rendering error/.test(m.text()))errors.push(m.text());});
-  let priorExteriorLoaded=false;
-  page.on('response',r=>{if(r.status()>=400)bad.push(r.url());if(r.status()===200&&r.url().includes('/ember_mountain_clean.png'))priorExteriorLoaded=true;});
+  let reviewExteriorLoaded=false;
+  page.on('response',r=>{if(r.status()>=400)bad.push(r.url());if(r.status()===200&&r.url().includes('/ember_mountain_review.webp'))reviewExteriorLoaded=true;});
   await page.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'text/javascript'}));
   await page.route('**/haigen-engine-v588.js?*',async r=>{
    const response=await r.fetch(),raw=await response.text(),mark=' window.__v127Bridge={';
    assert.ok(raw.includes(mark));
    await r.fulfill({response,body:raw.replace(mark,`
-    window.emberQA={
+    let savedLayers;window.emberQA={
      snapshot(){return {room:emberRoom?{...emberRoom}:null,world:[state.x,state.y],visit:state.emberVisit||null,oldCave:mountainInside,area:emberRoom?emberInteriorAPI.area(emberRoom.x,emberRoom.y):null,toast:$('toast').textContent};},
      gateScreen(id,interior=false){
       const g=emberInteriorAPI.gates[id],r=gameCanvas.getBoundingClientRect();
@@ -38,6 +38,19 @@ const out=process.env.EMBER_QA_OUT||'/tmp/ember-qa';fs.mkdirSync(out,{recursive:
      },
      holdWorld(){state.autonomy=false;return this.snapshot();},
      center(x,y){cameraDetached=true;cam.x=x;cam.y=y;state.daytime=48;},
+     archPosition(u,v){
+      const p=emberInteriorAPI.artPoint(u,v);
+      state.x=p.x;state.y=p.y;state.autonomy=false;state.resting=false;cameraDetached=true;
+      const f=emberInteriorAPI.artPoint(340,339);
+      cam.x=f.x;cam.y=f.y;look.x=0;look.y=0;state.daytime=48;
+     },
+     unmaskArch(){
+      savedLayers=emberInteriorAPI.foreground.splice(0);
+     },
+     remaskArch(){
+      emberInteriorAPI.foreground.push(...savedLayers);
+     },
+
      approach(){
       const reports={};
       for(const g of Object.values(emberInteriorAPI.gates)){
@@ -83,7 +96,10 @@ const out=process.env.EMBER_QA_OUT||'/tmp/ember-qa';fs.mkdirSync(out,{recursive:
   await page.goto(url.href,{waitUntil:'domcontentloaded'});
   const ready=()=>page.waitForFunction(()=>window.__haigenWorldReady&&window.emberQA&&window.__v127UIReady,undefined,{timeout:45000});
   await ready();await page.waitForTimeout(900);
-  assert.ok(priorExteriorLoaded,'the previous mountain artwork loads in the canonical game');
+  assert.ok(reviewExteriorLoaded,'the preview mountain artwork loads in the canonical game');
+  const archStone=scene.artPoint(316,339), passage=scene.artPoint(338,339);
+  assert.ok(scene.exteriorSolid(archStone.x,archStone.y));
+  assert.ok(!scene.exteriorSolid(passage.x,passage.y));
   const approaches=await page.evaluate(()=>emberQA.approach());
   assert.deepEqual(approaches.great.bad,[],'Great Gate path intersects an obstacle: '+JSON.stringify(approaches.great.bad));
   assert.deepEqual(approaches.service.bad,[],'Ore Gate path intersects an obstacle: '+JSON.stringify(approaches.service.bad));
@@ -115,6 +131,18 @@ const out=process.env.EMBER_QA_OUT||'/tmp/ember-qa';fs.mkdirSync(out,{recursive:
   assert.equal(await page.evaluate(()=>emberQA.snapshot().room.guest),true);
   await page.locator('#emberVisitExit').tap();
   assert.equal(await page.evaluate(()=>emberQA.snapshot().room),null);
+  await page.evaluate(()=>emberQA.archPosition(338,346));
+  const beforeArch=await page.evaluate(()=>emberQA.snapshot().world[1]);
+  await page.keyboard.down('ArrowUp');
+  await page.waitForFunction(y=>emberQA.snapshot().world[1]<y-31,beforeArch,{timeout:15000});
+  await page.keyboard.up('ArrowUp');
+  const insideArch=await page.evaluate(()=>emberQA.snapshot());
+  assert.equal(insideArch.room,null,'lower arch remains a passage, not a loading door');
+  await page.evaluate(()=>emberQA.archPosition(339,331));
+  await page.screenshot({path:path.join(out,'ember-arch-occluded.png'),timeout:45000});
+  await page.evaluate(()=>emberQA.unmaskArch());
+  await page.screenshot({path:path.join(out,'ember-arch-unmasked.png'),timeout:45000});
+  await page.evaluate(()=>emberQA.remaskArch());
   await page.evaluate(()=>emberQA.center(6800,2400));await page.waitForTimeout(400);
   await page.screenshot({path:path.join(out,'mountain-ascent.png'),timeout:45000});
   await page.evaluate(()=>emberQA.outside('great'));await page.waitForTimeout(400);
@@ -184,6 +212,6 @@ const out=process.env.EMBER_QA_OUT||'/tmp/ember-qa';fs.mkdirSync(out,{recursive:
   const outGreat=await page.evaluate(()=>emberQA.snapshot());
   assert.equal(outGreat.room,null);assert.ok(Math.hypot(outGreat.world[0]-approaches.great.foot.x,outGreat.world[1]-approaches.great.foot.y)<10);
   assert.equal(outGreat.visit,null);assert.deepEqual(errors,[]);assert.deepEqual(bad,[]);
-  console.log('PASS: restored exterior art, both approaches clear, portrait/landscape guest taps, drag rejection, no teleport, five chambers, forge stock and saves, and both normal exits.');
+  console.log('PASS: sprite preview, both approaches clear, solid arch sides, keyboard walk below arch, portrait/landscape guest taps, drag rejection, no teleport, five chambers, forge stock and saves, and both normal exits.');
  }finally{await b.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
