@@ -1,5 +1,5 @@
 
-(()=>{'use strict';const cv=document.getElementById('game'),ctx=cv.getContext('2d');let W=0,H=0,dpr=1;function resize(){
+(()=>{'use strict';const cv=document.getElementById('game'),ctx=cv.getContext('2d');let W=0,H=0,dpr=1,cameraViewportChanged=null;function resize(){
  const bounds=cv.getBoundingClientRect();
  dpr=Math.min(devicePixelRatio||1,2);
  W=bounds.width||innerWidth;H=bounds.height||innerHeight;
@@ -14,6 +14,7 @@
  if(cv.width!==targetWidth)cv.width=targetWidth;
  if(cv.height!==targetHeight)cv.height=targetHeight;
  ctx.setTransform(cv.width/W,0,0,cv.height/H,0,0);
+ cameraViewportChanged?.();
  ctx.imageSmoothingEnabled=true;
 }addEventListener('resize',resize);if(typeof ResizeObserver!=='undefined')new ResizeObserver(resize).observe(cv);resize();const $=id=>document.getElementById(id),rand=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);const WORLD_MIN=-7500, WORLD=10500, WORLD_SPAN=WORLD-WORLD_MIN;let state;const fresh=()=>({x:1500,y:1500,worldLayout:3000,wood:0,stone:0,berries:0,daytime:0,structures:[],removed:[],memories:['Day 1: Haigen arrived in the woodland clearing with Dylan. Somewhere beyond the trees, Skölli was exploring.'],discoveries:[],friends:{heri:48,skolli:12},quests:{collect:false,home:false,friend:false},steps:0,tools:{axe:0,torch:0},food:0,autonomy:false,autoGoal:"gather",lastSavedAt:0,returnReport:[],autoSteps:0,equipped:'hands',harvestedAt:{},mushrooms:0,herbs:{},potions:0,flowerFinds:0,fallen:[],treeHits:{},twigs:0,leaves:0});// Read save slots independently so damaged preview JSON cannot hide older progress.
  function readHaigenSave(storage,restore){
@@ -14384,13 +14385,22 @@ function baseCameraScale(){
  const base=clamp(Math.min(W/1024,H/768),.52,1)*(rbEnabled?1.18:1);
  return presentationPortraitFraming()?clamp(base*1.12,.52,1.42):base;
 }
+// Keep the gameplay world footprint bounded even on wider displays. The map has its own zoom.
+const GAMEPLAY_VIEW_BUDGET=2200000;
+function gameplayZoomLimits(width,height,baseScale){
+ const min=Math.max(.75,Math.sqrt(width*height/GAMEPLAY_VIEW_BUDGET)/baseScale);
+ return {min,max:Math.max(min,2.4)};
+}
+function clampGameplayZoom(value){
+ const {min,max}=gameplayZoomLimits(W,H,baseCameraScale());
+ return clamp(Number.isFinite(value)?value:1,min,max);
+}
 function setCameraZoom(value){
  if(trollStumpInside)return;
- // Bound visible world area on all gameplay zoom inputs; overview remains in the map.
- const minZoom=Math.min(1,Math.max(.75,Math.sqrt(W*H/2200000)/baseCameraScale()));
- cameraZoom=clamp(value,minZoom,2.4);
+ cameraZoom=clampGameplayZoom(value);
 }
-let cameraZoom=1;
+let cameraZoom=clampGameplayZoom(1);
+cameraViewportChanged=()=>{cameraZoom=clampGameplayZoom(cameraZoom);};
 function worldZoom(){return baseCameraScale()*cameraZoom}
 // V318/V426: live coordinates retained for diagnostics; hidden during normal play.
 const coordinateReadout=document.createElement('div');
@@ -15954,7 +15964,7 @@ function frame(now){
  });
  $('previewFind').onclick=()=>{
    // Keep the live V120 save and Haigen's world objects intact.
-   look.x=0;look.y=0;cameraZoom=1;
+   look.x=0;look.y=0;cameraZoom=clampGameplayZoom(1);
    cam.x=state.x;cam.y=state.y;cameraReleaseAt=-1e9;
    notify('🔎 Camera centred on Haigen.');
  };
@@ -15987,7 +15997,7 @@ function frame(now){
   const nearby=frogs.filter(q=>Math.abs(q.x-bank.x)<500&&Math.abs(q.y-bank.y)<420);
   nearby.slice(0,5).forEach((q,i)=>{if(q.hopUntil<=time)q.hopAt=time+180+i*190});
   const helpPanel=previewTools.querySelector('details');if(helpPanel)helpPanel.open=false;
-  state.playerInstruction=null;look.x=0;look.y=0;cameraZoom=1;
+  state.playerInstruction=null;look.x=0;look.y=0;cameraZoom=clampGameplayZoom(1);
   cam.x=bank.x;cam.y=bank.y;cameraReleaseAt=-1e9;
   // Read-only snapshot for the preview's automated movement and frog tests.
   window.__haigenPondProbe={

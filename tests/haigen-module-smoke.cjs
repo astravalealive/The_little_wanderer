@@ -1010,3 +1010,20 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
  C.stick(50,{axes:[0,0,.9,0]},false);assert.equal(C.look.x,0);assert.equal(C.rightStickFollowing,false);
  console.log('Right stick: deadzone, pan resumes camera tracking, release decays and touch pan takes priority.');
 }
+
+// Cover a larger viewport without traversing more than the browser-world render budget.
+{
+ const Z=vm.createContext({W:1024,H:768,baseCameraScale:()=>1,clamp:(n,a,b)=>Math.max(a,Math.min(b,n)),trollStumpInside:false,cameraViewportChanged:null});
+ vm.runInContext(source.slice(source.indexOf('const GAMEPLAY_VIEW_BUDGET'),source.indexOf('// V318/V426: live coordinates'))+
+  '\nthis.z={setCameraZoom,worldZoom,gameplayZoomLimits};',Z);
+ const z=Z.z;
+ assert.equal(z.worldZoom(),1);z.setCameraZoom(.0001);assert.equal(z.worldZoom(),.75);
+ z.setCameraZoom(100);assert.equal(z.worldZoom(),2.4);
+ z.setCameraZoom(.2);Z.W=2560;Z.H=1440;Z.cameraViewportChanged();
+ assert.ok(Math.abs(Z.W*Z.H/z.worldZoom()**2-2200000)<1);
+ z.setCameraZoom(NaN);assert.ok(Number.isFinite(z.worldZoom()));
+ Z.trollStumpInside=true;const before=z.worldZoom();z.setCameraZoom(2);assert.equal(z.worldZoom(),before);
+ assert.match(source,/cameraViewportChanged\?\.\(\);/);
+ assert.match(source,/function showMap\(\)\{mapZoom=1/);
+ console.log('Camera zoom: bounded on both axes, reclamped after resize, keeps separate map zoom.');
+}
