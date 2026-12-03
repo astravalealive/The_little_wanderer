@@ -6,9 +6,9 @@
  'use strict';
  const WIDTH=1280,HEIGHT=1040;
  const gates={
-  great:{id:'great',name:'Great Gate',art:[442,206],start:{x:638,y:721},inside:{x:638,y:785},
+  great:{id:'great',name:'Great Gate',art:[442,206],threshold:[442,227,16],start:{x:638,y:721},inside:{x:638,y:785},
    approach:[[331,393],[336,378],[338,360],[338,347],[339,331],[342,320],[350,310],[366,302],[386,293],[399,281],[410,268],[425,258],[432,244],[439,232],[440,221],[442,206]],width:47},
-  service:{id:'service',name:'Ore Gate',art:[631,235],start:{x:1125,y:555},inside:{x:1208,y:555},
+  service:{id:'service',name:'Ore Gate',art:[631,235],threshold:[631,244,12],start:{x:1125,y:555},inside:{x:1208,y:555},
    approach:[[410,268],[433,272],[456,269],[472,257],[491,251],[514,255],[534,258],[554,258],[577,251],[601,250],[619,248],[632,245],[631,235]],width:39}
  };
  const floor=[
@@ -108,16 +108,32 @@
      const seed=i*578+Math.floor(t*17)+side*41;
      const shift=side*(4+rnd(seed+3)*2)+rnd(seed+1)*2-1;
      const ax=x+dx*t/d-dy*shift/d,ay=y+dy*t/d+dx*shift/d;
-     if(rnd(seed+9)<.14)continue;
-     const w=2.4+rnd(seed+5)*2.1,h=1.2+rnd(seed+11)*1.4;
+     // Let the fork grow out of the existing steps, not cover them.
+     if((i===1&&t<13)||rnd(seed+9)<.23)continue;
+     const w=2.2+rnd(seed+5)*1.9,h=1.1+rnd(seed+11)*1.2;
      const k=(seed%4+4)%4;
-     shape(g,[[ax-w-.4,ay+1],[ax-w*.67,ay-h+.2],[ax+w*.5,ay-h],[ax+w,ay+1],[ax+w*.45,ay+h+.5],[ax-w*.5,ay+h+.5]],'#251e1ac9');
+     shape(g,[[ax-w-.4,ay+1],[ax-w*.67,ay-h+.2],[ax+w*.5,ay-h],[ax+w,ay+1],[ax+w*.45,ay+h+.5],[ax-w*.5,ay+h+.5]],'#251e1a78');
      shape(g,[[ax-w,ay+.25],[ax-w*.68,ay-h],[ax+w*.55,ay-h-.15],[ax+w,ay+.35],[ax+w*.47,ay+h-.35],[ax-w*.48,ay+h-.1]],
-      ['#75674dc4','#8a775cda','#645744d8','#897c63d7'][k]);
-     rect(g,ax-w*.58,ay-h*.76,w*.96,.55,'#b09b746e');
+      ['#7b624888','#9b8058a2','#65523a94','#8e75528a'][k]);
+     rect(g,ax-w*.58,ay-h*.76,w*.96,.55,'#b59a6c55');
     }
    }
   }
+ }
+ function crossing(x0,y0,x1,y1){
+  if(y1>=y0||x1<6900||x1>7750||y1<1650||y1>2040)return null;
+  for(const g of Object.values(gates)){
+   const [u,v,w]=g.threshold,p=artPoint(u,v);
+   if(y0<=p.y||y1>p.y)continue;
+   const x=x0+(x1-x0)*(y0-p.y)/(y0-y1);
+   if(Math.abs(x-p.x)<=w*2400/760)return g;
+  }
+  return null;
+ }
+ function steppedOut(x0,y0,x1,y1){
+  if(y0<779&&y1>=779&&Math.abs(x1-638)<38)return gates.great;
+  if(x0<1199&&x1>=1199&&Math.abs(y1-555)<32)return gates.service;
+  return null;
  }
  function nearGate(x,y,r=86){
   return Object.values(gates).map(g=>{const p=artPoint(...g.art);return {g,d:Math.hypot(x-p.x,y-p.y)};}).filter(q=>q.d<r).sort((a,b)=>a.d-b.d)[0]?.g||null;
@@ -258,5 +274,5 @@
    }
   }
  }
- return {WIDTH,HEIGHT,gates,floor,props,lamps,residents,area,walkable,move,target,artPoint,approachDistance,nearGate,paintFloor,screenGate,trailAt,exteriorSolid,artPixel,foreground,paintOreTrail};
+ return {WIDTH,HEIGHT,gates,floor,props,lamps,residents,area,walkable,move,target,artPoint,approachDistance,nearGate,paintFloor,screenGate,trailAt,exteriorSolid,artPixel,foreground,paintOreTrail,crossing,steppedOut};
 });
