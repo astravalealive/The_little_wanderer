@@ -868,3 +868,35 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
  assert.equal(d.inbox.at(-1).actorId,'inca');
  console.log('Raven requests: actor-owned stable IDs, persisted flight/answers, stale click rejection, one delivery and legacy saves passed.');
 }
+
+// Einar's keepsake handover and staged repair are recoverable from legacy saves.
+{
+ const workshopState={x:775,y:2300,stone:15};
+ let wood=30,spent=0; const notes=[];
+ const legacy=vm.createContext({state:workshopState,workshopInside:false,homeInside:false,visitorRoom:false,mountainInside:false,trollStumpInside:false,frostholdRoom:false,
+  recordDigPatch(){},memory(s){notes.push(s);},notify(){},save(){},open(){},renderHotbar(){},
+  availableCampWood(){return wood;},spendCampWood(n){wood-=n;spent+=n;},startToolSwing(){},soundEffect(){}});
+ const plan=source.match(/var checkedWorkshopPlan;\nfunction workshopPlan\(\)\{[\s\S]*?\n\}/)?.[0];
+ assert.ok(plan,'workshop state normalizer exists');
+ vm.runInContext(plan+'\n'+source.slice(source.indexOf('function findEinarPouch(){'),source.indexOf('function campfireAt('))+
+  '\nthis.quest={workshopPlan,findEinarPouch,talkEinar,repairWorkshop};',legacy);
+ const {workshopPlan,findEinarPouch,talkEinar,repairWorkshop}=legacy.quest;
+ assert.equal(findEinarPouch(),false);talkEinar();
+ workshopState.x=700;assert.equal(findEinarPouch(),false);workshopState.x=775;
+ assert.equal(findEinarPouch(),true);assert.equal(findEinarPouch(),false);
+ workshopState.workshopPlan=JSON.parse(JSON.stringify(workshopPlan()));talkEinar();
+ let p=workshopPlan();assert.equal(p.hammer,true);assert.equal(p.blueprint,true);assert.equal(p.departed,true);
+ assert.equal(notes.filter(n=>n.includes('entrusted')).length,1);
+ repairWorkshop();assert.equal(p.repairStage,0,'cannot repair from the keepsake site');
+ Object.assign(workshopState,{x:p.x,y:p.y+10});repairWorkshop();assert.equal(p.repairStage,1);assert.equal(spent,0);
+ workshopState.workshopPlan={...p,repairStage:'1',departed:undefined};p=workshopPlan();
+ assert.equal(p.departed,true);
+ legacy.homeInside=true;repairWorkshop();assert.equal(p.repairStage,1);
+ legacy.homeInside=false;workshopState.stone=9;repairWorkshop();assert.equal(spent,0);
+ workshopState.stone=15;repairWorkshop();repairWorkshop();assert.equal(p.built,true);
+ assert.equal(p.repairStage,3);assert.equal(workshopState.stone,0);assert.equal(spent,30);
+ repairWorkshop();assert.equal(spent,30);
+ workshopState.workshopPlan={built:true};p=workshopPlan();assert.equal(p.repairStage,3);assert.equal(p.hammer,true);assert.equal(p.x,864);
+ workshopState.workshopPlan={pouch:true,metEinar:true,repairStage:55};p=workshopPlan();assert.equal(p.built,false);assert.equal(p.repairStage,0);
+ console.log('Einar quest: keepsake order and search radius, one-time rewards, room/distance/cost gates and legacy stages passed.');
+}

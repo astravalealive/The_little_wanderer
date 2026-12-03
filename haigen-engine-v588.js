@@ -12688,7 +12688,24 @@ function workshopWalkable(x,y){if(x>=680&&x<=850&&y>=850&&y<=1000)return true;if
 function updateWorkshop(dt){const p=controllerMove();let dx=joy.x+p.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0),dy=joy.y+p.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);const m=Math.hypot(dx,dy);workshopPlayer.moving=m>.08;if(m>.08){dx/=Math.max(1,m);dy/=Math.max(1,m);const x=workshopPlayer.x+dx*Math.min(dt,50)*.20,y=workshopPlayer.y+dy*Math.min(dt,50)*.20;if(workshopWalkable(x,workshopPlayer.y))workshopPlayer.x=x;if(workshopWalkable(workshopPlayer.x,y))workshopPlayer.y=y;workshopPlayer.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');workshopPlayer.steps+=dt;if(workshopPlayer.y>980&&dy>0){workshopLeave();}}}
 function drawWorkshop(){const w=ctx.canvas.width,h=ctx.canvas.height,sc=Math.min(w/1536,h/1024);ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#100e12';ctx.fillRect(0,0,w,h);ctx.translate((w-1536*sc)/2,(h-1024*sc)/2);ctx.scale(sc,sc);ctx.drawImage(workshopArt,0,0,1536,1024);ctx.save();ctx.translate(workshopPlayer.x,workshopPlayer.y);ctx.scale(.7,.7);workshopPlayer.anim=workshopPlayer.steps;if(incaVisit?.kind==='workshop')drawInca(workshopPlayer,0,0,127.5);else if(!drawApprovedHaigen(0,0,workshopPlayer,false))character(0,0,'boy',workshopPlayer,false);ctx.restore();ctx.restore();}
 
-function workshopPlan(){return state.workshopPlan??={x:864,y:2183,blueprint:false,hammer:false,built:false};}
+// Recover partial older workshop records without losing earned repairs or paying their costs again.
+var checkedWorkshopPlan;
+function workshopPlan(){
+ const raw=state.workshopPlan;
+ if(raw&&raw===checkedWorkshopPlan)return raw;
+ const p=raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{};
+ if(!Number.isFinite(p.x))p.x=864;
+ if(!Number.isFinite(p.y))p.y=2183;
+ const stage=Number(p.repairStage);
+ const validStage=Number.isInteger(stage)&&stage>=0&&stage<=3?stage:0;
+ const handedOver=p.built===true||(p.hammer===true&&p.blueprint===true)||
+  (p.departed===true&&p.metEinar===true&&p.pouch===true);
+ if(handedOver){p.hammer=true;p.blueprint=true;p.metEinar=true;p.pouch=true;p.departed=true;}
+ else if(p.departed===true)p.departed=false;
+ p.built=p.built===true||(handedOver&&validStage===3);
+ p.repairStage=p.built?3:handedOver?validStage:0;
+ state.workshopPlan=p;checkedWorkshopPlan=p;return p;
+}
 function buyWorkshopPlan(){return false;}
 function farmPlans(){return state.farmBlueprints??={};}
 function farmPlanPrice(t){return [0,0,8,15,24,36][t]||0;}
@@ -13675,7 +13692,7 @@ function useShipFire(f){
 }
 function findEinarPouch(){const p=workshopPlan();if(!p.metEinar||p.pouch||p.departed||Math.hypot(state.x-775,state.y-2300)>45)return false;p.pouch=true;recordDigPatch(state.x,state.y);memory('I found Astrid’s leather pouch, with her ring and a lock of hair.');notify('Found Astrid’s keepsake. Return it to Einar.');save();return true;}
 function talkEinar(){const p=workshopPlan();if(p.pouch&&!p.departed){p.blueprint=true;p.hammer=true;p.departed=true;renderHotbar();memory('Einar entrusted me with his workshop, hammer and plans.');open('<h2>Einar</h2><p>You found her. Thank you, lad. Take my hammer and plans. The workshop is yours. Give it a new life.</p>');save();return;}p.metEinar=true;open('<h2>Einar, the carpenter</h2><p>My workshop has been cold since Astrid passed. I lost her little leather pouch in the soft ground southwest of the workshop. I cannot leave without it. Would you look for it?</p>');save();}
-function repairWorkshop(){const p=workshopPlan();if(p.built||!p.hammer||!p.blueprint||Math.hypot(state.x-p.x,state.y-p.y)>100){notify('Approach the workshop to repair it.');return;}const stage=p.repairStage||0;const costs=[[0,0],[20,10],[10,5]],names=['Debris cleared','Framework and roof repaired','Workshop restored'];const [wood,stone]=costs[stage];if(availableCampWood()<wood||state.stone<stone){notify('Repairs require '+wood+' wood and '+stone+' stone.');return;}spendCampWood(wood);state.stone-=stone;p.repairStage=stage+1;startToolSwing('hammer');soundEffect('chop');if(p.repairStage===3){p.built=true;memory('I restored Einar’s workshop.');}notify(names[stage]);save();}
+function repairWorkshop(){const p=workshopPlan();if(p.built||!p.hammer||!p.blueprint||workshopInside||homeInside||visitorRoom||mountainInside||trollStumpInside||frostholdRoom||Math.hypot(state.x-p.x,state.y-p.y)>100){notify('Approach the workshop to repair it.');return;}const stage=p.repairStage||0;const costs=[[0,0],[20,10],[10,5]],names=['Debris cleared','Framework and roof repaired','Workshop restored'];const [wood,stone]=costs[stage];if(availableCampWood()<wood||state.stone<stone){notify('Repairs require '+wood+' wood and '+stone+' stone.');return;}spendCampWood(wood);state.stone-=stone;p.repairStage=stage+1;startToolSwing('hammer');soundEffect('chop');if(p.repairStage===3){p.built=true;memory('I restored Einar’s workshop.');}notify(names[stage]);save();}
 function campfireAt(x,y,reach){
  let match=null;
  for(const fire of state.structures){
