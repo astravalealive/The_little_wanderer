@@ -954,3 +954,24 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
  blocked=true;assert.equal(api.raftMooring(boat),boat.b,'ensure blocked stored docks fall back to the authored dock');
  console.log('Raft: walking direction, real shore dock, and dry reload at either departure passed.');
 }
+
+// World touch guards must be scoped to the two controls, and one extra finger must not stop movement.
+{
+ const capture=new Set(),signals={},stick={style:{}};
+ const surface={addEventListener(name,on,opts){signals[name]={on,opts};},
+  setPointerCapture(id){capture.add(id);},hasPointerCapture(id){return capture.has(id);},releasePointerCapture(id){capture.delete(id);}};
+ const M=vm.createContext({$:k=>k==='joy'?surface:stick,joy:{x:0,y:0},joyMove:e=>{M.joy={x:e.x,y:0};}});
+ vm.runInContext(source.slice(source.indexOf("const j=$('joy');"),source.indexOf('function typingInField'))+'\nthis.releaseStick=release;',M);
+ let prevented=0;const evt=(pointerId,x)=>({pointerId,x,button:0,cancelable:true,preventDefault(){prevented++;}});
+ assert.equal(signals.touchstart.opts.passive,false);assert.equal(signals.touchmove.opts.passive,false);
+ signals.touchstart.on(evt(1,0));signals.touchmove.on(evt(1,1));assert.equal(prevented,2);
+ signals.pointerdown.on(evt(1,.8));assert.equal(M.joy.x,.8);
+ signals.pointerdown.on(evt(2,-.9));signals.pointermove.on(evt(2,-1));signals.pointerup.on(evt(2,0));
+ assert.equal(M.joy.x,.8);assert.ok(capture.has(1));
+ signals.pointermove.on(evt(1,.5));assert.equal(M.joy.x,.5);
+ signals.pointercancel.on(evt(1,0));assert.equal(M.joy.x,0);assert.equal(capture.size,0);
+ signals.pointerdown.on(evt(3,.4));M.releaseStick();assert.equal(M.joy.x,0);assert.equal(capture.size,0);
+ assert.match(source,/gameCanvas.addEventListener\('touchmove',preventSurfaceScroll,\{passive:false\}\)/);
+ assert.doesNotMatch(html,/html,body\{[^}]*touch-action:none/);
+ console.log('Touch surfaces: canvas/joystick capture without page gestures, second finger ignored, cancel and blur release.');
+}
