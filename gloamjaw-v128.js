@@ -135,8 +135,8 @@ function finish(){
 }
 let lastGloamHitAt=-1e9;
 function damageBoss(dmg){
- if(data.defeated)return false;
- data.emerged=true;lastGloamHitAt=P.snapshot().time;
+ if(data.defeated||!data.emerged)return false;
+ lastGloamHitAt=P.snapshot().time;
  gloamAwaken('hit',lastGloamHitAt);
  data.hp=Math.max(0,data.hp-dmg);
  if(!data.hp)finish();return true;
@@ -166,7 +166,7 @@ function fire(){
  if(t-combat.lastShot<(cross?1200-level*100:615-level*75))return;
  combat.lastShot=t;
  let target=null;
- if(!data.defeated&&dist(state,bossPos)<680)target={x,y:y-60};
+ if(!data.defeated&&data.emerged&&dist(state,bossPos)<680)target={x,y:y-60};
  if(!target){
   const animal=[...P.beasts,...P.regionalWildlife].filter(a=>P.animalAlive(a)&&dist(state,a)<385).sort((a,b)=>dist(state,a)-dist(state,b))[0];
   if(animal)target={x:animal.x,y:animal.y-18};
@@ -179,17 +179,17 @@ function fire(){
  state.arrows--;P.startHaigenAction('swing',220);P.soundEffect('swing');P.save();
 }
 function disturbBloom(){
- if(data.defeated||data.emerged||dist(state,bossPos)>=95)return false;
+ if(data.defeated||data.emerged||P.snapshot().collapsed||dist(state,bossPos)>=95)return false;
  data.emerged=true;
  gloamAwaken('disturbed',P.snapshot().time);
  P.save();
  return true;
 }
 function useTool(){
- if(disturbBloom())return true;
+ // Only the flower interaction can reveal the dormant boss.
  if(state.equipped==='bow'||state.equipped==='crossbow'){fire();return true}
  const t=P.snapshot().time;
- if(!data.defeated&&dist(state,bossPos)<138&&['axe','pickaxe'].includes(state.equipped)&&t-combat.lastMelee>580){
+ if(!data.defeated&&data.emerged&&dist(state,bossPos)<138&&['axe','pickaxe'].includes(state.equipped)&&t-combat.lastMelee>580){
   combat.lastMelee=t;damageBoss(state.equipped==='axe'?4:3);P.soundEffect('hit');return true;
  }
  return false;
@@ -199,7 +199,7 @@ function update(dt){
  gloamPerceive(now.time,r,now.collapsed);
  for(const a of combat.arrows){
   a.x+=a.vx*dt/1000;a.y+=a.vy*dt/1000;a.life-=dt;
-  if(!data.defeated&&Math.hypot(a.x-x,a.y-(y-60))<77){damageBoss(a.damage);a.life=0;continue}
+  if(!data.defeated&&data.emerged&&Math.hypot(a.x-x,a.y-(y-60))<77){damageBoss(a.damage);a.life=0;continue}
   for(const animal of [...P.beasts,...P.regionalWildlife]){
    if(P.animalAlive(animal)&&Math.hypot(a.x-animal.x,a.y-(animal.y-18))<30){P.hurtAnimal(animal,Math.max(1,Math.round(a.damage/4)));a.life=0;break}
   }
@@ -469,7 +469,7 @@ function drawEffects(){
  ctx.restore();
 }
 window.__gloamAddon={y:y+10,arena,update,drawGround,drawBoss,drawEffects,craftLocked,crafted,useTool,disturbBloom,revive:reviveGloamjaw,
- snapshot:()=>({build:137,hp:data.hp,defeated:data.defeated,discovered:data.discovered,position:{x,y},arrows:state.arrows,bow:state.tools.bow,crossbow:state.tools.crossbow,combat:combat.mode,shots:combat.arrows.length,spores:combat.spores.length,artReady:gloamArtLoaded,artError:gloamArtError,artPose:gloamPose(),aware:gloamAttention.aware,facing:gloamFacing(),attentionReason:gloamAttention.reason,senseRadius:GLOAM_NEAR_SENSE,sightRadius:GLOAM_SIGHT})};
+ snapshot:()=>({build:137,hp:data.hp,defeated:data.defeated,discovered:data.discovered,emerged:!!data.emerged,position:{x,y},arrows:state.arrows,bow:state.tools.bow,crossbow:state.tools.crossbow,combat:combat.mode,shots:combat.arrows.length,spores:combat.spores.length,artReady:gloamArtLoaded,artError:gloamArtError,artPose:gloamPose(),aware:gloamAttention.aware,facing:gloamFacing(),attentionReason:gloamAttention.reason,senseRadius:GLOAM_NEAR_SENSE,sightRadius:GLOAM_SIGHT})};
 // Visual-only bridge for V136. Live combat timing, damage and attack rules remain here.
 window.__gloamFxInput={ctx,combat,state,data,x,y,rx,ry,time:()=>P.snapshot().time};
 // Once per V137 dev build, restore a previously defeated Gloamjaw automatically.

@@ -900,3 +900,26 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
  workshopState.workshopPlan={pouch:true,metEinar:true,repairStage:55};p=workshopPlan();assert.equal(p.built,false);assert.equal(p.repairStage,0);
  console.log('Einar quest: keepsake order and search radius, one-time rewards, room/distance/cost gates and legacy stages passed.');
 }
+
+// Dormant Gloamjaw can be revealed by Collect only, never by movement or ordinary tools.
+{
+ const bossSource=fs.readFileSync('gloamjaw-v128.js','utf8');
+ const bossData={hp:180,defeated:false,emerged:false}, player={x:0,y:110,equipped:'axe',tools:{bow:1},arrows:2};
+ let saves=0,wakes=[],collapsed=false;
+ const C=vm.createContext({data:bossData,state:player,x:0,y:0,bossPos:{x:0,y:0},
+  combat:{lastShot:0,lastMelee:0,arrows:[]},dist:(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),
+  gloamAwaken(reason){wakes.push(reason);},finish(){throw Error('unexpected defeat');},
+  P:{snapshot:()=>({time:1000,dir:'right',collapsed}),beasts:[],regionalWildlife:[],notify(){},save(){saves++;},soundEffect(){},startHaigenAction(){}}});
+ const start=bossSource.indexOf('let lastGloamHitAt='),end=bossSource.indexOf('function update(dt)');
+ vm.runInContext(bossSource.slice(start,end)+'\nthis.bloom={disturbBloom,useTool,damageBoss,combat};',C);
+ assert.equal(C.bloom.disturbBloom(),false,'Collect outside flower reach should not awaken it');
+ player.y=0;assert.equal(C.bloom.useTool(),false);assert.equal(C.bloom.damageBoss(50),false);
+ player.equipped='bow';assert.equal(C.bloom.useTool(),true);assert.equal(player.arrows,1);
+ assert.ok(C.bloom.combat.arrows[0].vx>0);assert.equal(bossData.hp,180);
+ assert.deepEqual(wakes,[]);collapsed=true;assert.equal(C.bloom.disturbBloom(),false);collapsed=false;
+ const before=saves;assert.equal(C.bloom.disturbBloom(),true);assert.equal(C.bloom.disturbBloom(),false);
+ assert.deepEqual(wakes,['disturbed']);assert.equal(saves,before+1);
+ player.equipped='axe';assert.equal(C.bloom.useTool(),true);assert.equal(bossData.hp,176);
+ assert.equal((source.match(/window\.__gloamAddon\?\.disturbBloom\?\.\(\)/g)||[]).length,1);
+ console.log('Gloamjaw: only nearby Collect emerges; ordinary tools and projectiles cannot reveal or injure the disguise.');
+}
