@@ -1,0 +1,2 @@
+# Ownership policy
+Dot owns all live game implementation during the current programme. ChatGPT owns research/independent review and Raven setup documents only. This is a policy, not an enforced lock. For later handoffs record owner, exact paths, base commit, branch and expiry in an issue; confirm no overlap before edits. Use separate branches and compare current SHA; never force push. Avoid stale locks and conflicting edits.
