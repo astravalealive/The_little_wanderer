@@ -6,6 +6,9 @@ const scene=require('../../ember-interior.js');
 assert.equal(scene.walkable(640,190),false,'the lava itself is not walkable');
 assert.equal(scene.walkable(635,282),false,'anvil footprint is solid');
 assert.equal(scene.walkable(418,709),false,'basalt wall is solid');
+const rock=scene.artPoint(430,276);
+assert.equal(scene.exteriorBlocked(rock.x,rock.y),true,'cliff cannot be shortcut across');
+assert.equal(scene.screenGate(6400,2450,86,108),null,'tapping a trail is not an entry');
 for(const g of Object.values(scene.gates)){
  assert.ok(scene.walkable(g.start.x,g.start.y));assert.ok(scene.walkable(g.inside.x,g.inside.y));
  assert.equal(scene.target(g.inside.x,g.inside.y).id,g.id);
@@ -26,6 +29,16 @@ const out=process.env.EMBER_QA_OUT||'/tmp/ember-qa';fs.mkdirSync(out,{recursive:
    await r.fulfill({response,body:raw.replace(mark,`
     window.emberQA={
      snapshot(){return {room:emberRoom?{...emberRoom}:null,world:[state.x,state.y],visit:state.emberVisit||null,oldCave:mountainInside,area:emberRoom?emberInteriorAPI.area(emberRoom.x,emberRoom.y):null,toast:$('toast').textContent};},
+     gateScreen(id,interior=false){
+      const g=emberInteriorAPI.gates[id],r=gameCanvas.getBoundingClientRect();
+      if(interior){
+       const v=emberView();return [r.left+(v.x+g.inside.x*v.z)*r.width/W,r.top+(v.y+g.inside.y*v.z)*r.height/H];
+      }
+      const p=emberInteriorAPI.artPoint(...g.art),z=worldZoom();
+      return [r.left+(W/2+(p.x-cam.x)*z)*r.width/W,r.top+(H/2+(p.y-60-cam.y)*z)*r.height/H];
+     },
+     holdWorld(){state.autonomy=false;return this.snapshot();},
+     center(x,y){cameraDetached=true;cam.x=x;cam.y=y;state.daytime=48;},
      approach(){
       const reports={};
       for(const g of Object.values(emberInteriorAPI.gates)){
@@ -74,6 +87,36 @@ const out=process.env.EMBER_QA_OUT||'/tmp/ember-qa';fs.mkdirSync(out,{recursive:
   const approaches=await page.evaluate(()=>emberQA.approach());
   assert.deepEqual(approaches.great.bad,[],'Great Gate path intersects an obstacle: '+JSON.stringify(approaches.great.bad));
   assert.deepEqual(approaches.service.bad,[],'Ore Gate path intersects an obstacle: '+JSON.stringify(approaches.service.bad));
+  await page.setViewportSize({width:402,height:760});
+  await page.locator('.v127-utility[data-action=mapBtn]').tap();
+  await page.locator('#mapEmberView').tap();
+  await page.waitForTimeout(250);
+  const gate=await page.evaluate(()=>emberQA.gateScreen('great'));
+  assert.ok(gate[0]>15&&gate[0]<387,'Great Gate visible in portrait: '+gate);
+  await page.screenshot({path:path.join(out,'mountain-portrait.png'),timeout:45000});
+  // A drag beginning on the same doorway must not open it.
+  await page.mouse.move(...gate);await page.mouse.down();await page.mouse.move(gate[0]+18,gate[1]+22,{steps:4});await page.mouse.up();
+  assert.equal(await page.evaluate(()=>emberQA.snapshot().room),null);
+  const beforeVisit=await page.evaluate(()=>emberQA.holdWorld());
+  const freshGate=await page.evaluate(()=>emberQA.gateScreen('great'));
+  await page.touchscreen.tap(...freshGate);
+  const visit=await page.evaluate(()=>emberQA.snapshot());
+  assert.equal(visit.area,'Gatehall');assert.equal(visit.room.guest,true);
+  assert.deepEqual(visit.world,beforeVisit.world);assert.equal(visit.visit,null);
+  await page.touchscreen.tap(...await page.evaluate(()=>emberQA.gateScreen('great',true)));
+  assert.equal(await page.evaluate(()=>emberQA.snapshot().room),null);
+  await page.waitForTimeout(750);
+  await page.setViewportSize({width:1024,height:768});
+  await page.locator('.v127-utility[data-action=mapBtn]').tap();
+  await page.locator('#mapEmberView').tap();
+  const oreGate=await page.evaluate(()=>emberQA.gateScreen('service'));
+  await page.touchscreen.tap(...oreGate);
+  assert.equal(await page.evaluate(()=>emberQA.snapshot().area),'Ore Stores');
+  assert.equal(await page.evaluate(()=>emberQA.snapshot().room.guest),true);
+  await page.locator('#emberVisitExit').tap();
+  assert.equal(await page.evaluate(()=>emberQA.snapshot().room),null);
+  await page.evaluate(()=>emberQA.center(6800,2400));await page.waitForTimeout(400);
+  await page.screenshot({path:path.join(out,'mountain-ascent.png'),timeout:45000});
   await page.evaluate(()=>emberQA.outside('great'));await page.waitForTimeout(400);
   await page.screenshot({path:path.join(out,'outside-great-gate.png'),timeout:45000});
   await page.keyboard.press('Space');
@@ -84,7 +127,17 @@ const out=process.env.EMBER_QA_OUT||'/tmp/ember-qa';fs.mkdirSync(out,{recursive:
    const result=await page.evaluate(q=>emberQA.walk(q),points);
    assert.ok(result?.ok,JSON.stringify(result));
   };
-  await walk([[638,599],[638,475],[638,420],[638,327]]);
+  await walk([[638,622],[445,621],[317,620],[240,613],[171,568]]);
+  assert.equal(await page.evaluate(()=>emberQA.snapshot().area),'Stonecutters’ Hall');
+  await page.keyboard.press('Space');
+  assert.match(await page.evaluate(()=>emberQA.snapshot().toast),/unfinished knotwork/);
+  await page.screenshot({path:path.join(out,'stonecutters-hall.png'),timeout:45000});
+  await walk([[171,618],[426,618],[524,618],[526,811],[527,878],[427,903]]);
+  assert.equal(await page.evaluate(()=>emberQA.snapshot().area),'Pilgrims’ Rest');
+  await page.keyboard.press('Space');
+  assert.match(await page.evaluate(()=>emberQA.snapshot().toast),/Smooth stones/);
+  await page.screenshot({path:path.join(out,'pilgrims-rest.png'),timeout:45000});
+  await walk([[527,881],[529,749],[638,599],[638,475],[638,420],[638,327]]);
   await page.keyboard.press('Space');
   assert.match(await page.evaluate(()=>emberQA.snapshot().toast),/Brokkr: The sluice/);
   await page.screenshot({path:path.join(out,'great-forge.png'),timeout:45000});
@@ -131,6 +184,6 @@ const out=process.env.EMBER_QA_OUT||'/tmp/ember-qa';fs.mkdirSync(out,{recursive:
   const outGreat=await page.evaluate(()=>emberQA.snapshot());
   assert.equal(outGreat.room,null);assert.ok(Math.hypot(outGreat.world[0]-approaches.great.foot.x,outGreat.world[1]-approaches.great.foot.y)<10);
   assert.equal(outGreat.visit,null);assert.deepEqual(errors,[]);assert.deepEqual(bad,[]);
-  console.log('PASS: both exterior approaches, independent troll cave state, all three chambers, ore shipment, moving smiths, exactly two bars after resuming, and both exits by touch and keyboard.');
+  console.log('PASS: two clear ascents and blocked rock, portrait/landscape guest taps, drag rejection, no teleport, five chambers, forge stock and saves, and both normal exits.');
  }finally{await b.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

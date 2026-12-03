@@ -995,7 +995,7 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
  const C=vm.createContext({navigator:{getGamepads:()=>[pad]},performance:{now:()=>0},
   menuOpen:()=>showing,showMap(){showing=true;maps++;},close(){showing=false;closed++;},
   $:()=>null,navigateMenu(){},focusChoice(){},viewSince:null,viewOpened:false,menuDirection:0,gamepadStartHeld:false,gamepadBHeld:false,menuAHeld:false,
-  gamepadXHeld:false,gamepadRTHeld:false,state:{autonomy:false},controlledSibling:'haigen',
+  gamepadXHeld:false,gamepadRTHeld:false,state:{autonomy:false},controlledSibling:'haigen',emberRoom:null,
   interact(){collects++;},useTool(){swings++;}});
  C.getGameplayPad=()=>Array.from(C.navigator.getGamepads()).find(p=>p&&p.connected);
  vm.runInContext(source.slice(source.indexOf('function menuController(){'),source.indexOf('function call(){',source.indexOf('function checkActions(')))+'\nthis.ctrl={menuController,checkActions};',C);
