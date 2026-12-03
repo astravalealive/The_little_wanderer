@@ -12129,12 +12129,7 @@ function updateEmberInterior(dt){
  r.dir=Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'down':'up';
  if(r.moving){r.anim+=dt;r.x=next.x;r.y=next.y;if(state.emberVisit&&!r.guest)Object.assign(state.emberVisit,{x:r.x,y:r.y});}
 }
-function emberView(){
- const scene=emberInteriorAPI,z=Math.max(.66,Math.min(1.17,Math.min(W/850,H/615)));
- const x=W>=scene.WIDTH*z?(W-scene.WIDTH*z)/2:Math.max(W-scene.WIDTH*z,Math.min(0,W/2-emberRoom.x*z));
- const y=H>=scene.HEIGHT*z?(H-scene.HEIGHT*z)/2:Math.max(H-scene.HEIGHT*z,Math.min(0,H/2-emberRoom.y*z));
- return {x,y,z};
-}
+function emberView(){return emberInteriorAPI.view(W,H,emberRoom.x,emberRoom.y);}
 function drawEmberInterior(){
  const room=emberRoom,scene=emberInteriorAPI,v=emberView();
  if(!emberFloorCanvas){
@@ -12162,12 +12157,15 @@ function drawEmberInterior(){
   ctx.fillStyle='#ffd58e';ctx.fillRect(x-2,y-14,4,6);
  }});
  entries.sort((a,b)=>a.y-b.y).forEach(a=>a.draw());
- const near=scene.target(room.x,room.y);
- if(near){
-  ctx.font='bold 20px Georgia';ctx.textAlign='center';ctx.strokeStyle='#241a20';ctx.lineWidth=5;
-  ctx.strokeText(near.label,near.x,near.y-49);ctx.fillStyle='#ffe0ad';ctx.fillText(near.label,near.x,near.y-49);
- }
  ctx.restore();
+ const near=scene.target(room.x,room.y);
+ if(near?.type==='inspect'){
+  ctx.save();ctx.font='bold '+Math.max(16,Math.min(21,20*v.z))+'px Georgia';ctx.textAlign='center';
+  const label=scene.inspectLabel(v,W,H,near.x,near.y,ctx.measureText(near.label).width);
+  ctx.strokeStyle='#241a20';ctx.lineWidth=4;
+  ctx.strokeText(near.label,label.x,label.y,label.maxWidth);
+  ctx.fillStyle='#ffe0ad';ctx.fillText(near.label,label.x,label.y,label.maxWidth);ctx.restore();
+ }
  const region=$('regionName');if(region)region.textContent=(room.guest?'Exploring · ':'Ember Mountain · ')+(scene.area(room.x,room.y)||'Passage');
  $('haigenSpeech').style.visibility='hidden';
 }

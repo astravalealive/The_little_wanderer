@@ -135,6 +135,27 @@
   if(x0<1199&&x1>=1199&&Math.abs(y1-555)<32)return gates.service;
   return null;
  }
+ function view(width,height,x,y){
+  const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+  const z=Math.max(.66,Math.min(1.17,Math.min(width/850,height/615)));
+  const roomW=WIDTH*z,roomH=HEIGHT*z;
+  const fitX=width>=roomW?(width-roomW)/2:clamp(width/2-x*z,width-roomW,0);
+  const fitY=height>=roomH?(height-roomH)/2:clamp(height*.48-y*z,height-roomH,0);
+  // Permit seeing past the art edge so the actor's head is never stuck under the HUD.
+  const labelTop=Math.min(height*.45,Math.max(153,height*.23));
+  const safeFeet=Math.min(height*.61,labelTop+116*z);
+  const floorFeet=Math.max(safeFeet,height*.74);
+  const feet=fitY+y*z;
+  const panY=fitY+clamp(feet,safeFeet,floorFeet)-feet;
+  const projectedX=fitX+x*z,side=Math.min(width*.22,64);
+  return {x:fitX+clamp(projectedX,side,width-side)-projectedX,y:panY,z,labelTop};
+ }
+ function inspectLabel(v,width,height,x,y,textWidth){
+  const pad=Math.min(width/2,Math.min(textWidth,width-24)/2+12);
+  return {x:Math.max(pad,Math.min(width-pad,v.x+x*v.z)),
+   y:Math.max(v.labelTop,Math.min(height*.73,v.y+(y-104)*v.z)),
+   maxWidth:Math.max(1,width-24)};
+ }
  function nearGate(x,y,r=86){
   return Object.values(gates).map(g=>{const p=artPoint(...g.art);return {g,d:Math.hypot(x-p.x,y-p.y)};}).filter(q=>q.d<r).sort((a,b)=>a.d-b.d)[0]?.g||null;
  }
@@ -274,5 +295,5 @@
    }
   }
  }
- return {WIDTH,HEIGHT,gates,floor,props,lamps,residents,area,walkable,move,target,artPoint,approachDistance,nearGate,paintFloor,screenGate,trailAt,exteriorSolid,artPixel,foreground,paintOreTrail,crossing,steppedOut};
+ return {WIDTH,HEIGHT,gates,floor,props,lamps,residents,area,walkable,move,target,artPoint,approachDistance,nearGate,paintFloor,screenGate,trailAt,exteriorSolid,artPixel,foreground,paintOreTrail,crossing,steppedOut,view,inspectLabel};
 });
