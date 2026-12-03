@@ -25,4 +25,8 @@ assert.equal(s.answer('inca','Go find some wood.'),null);
 assert.ok(s.staleReply("I arrived alone aboard a wrecked Norse longboat."));
 assert.ok(s.staleReply("I don't have a sister."));
 assert.ok(!s.staleReply("I don't remember the crash."));
+assert.match(s.answer('haigen','Surely all your life being your sister?'),/^All my life/);
+assert.match(s.answer('haigen','How long have you known her?',{previousQuestion:'Who is Inca?'}),/^All my life/);
+assert.match(s.answer('inca','How long have you known him?',{previousQuestion:'Who is your brother?'}),/^Since he was born/);
+assert.equal(s.answer('haigen','How long have you known her?',{previousQuestion:'Who is Amy?'}),null);
 console.log('Family story: stable names and kinship, pre-crash memories, limited knowledge of the crash, and gated introductions.');

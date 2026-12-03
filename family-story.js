@@ -18,7 +18,7 @@
   const q=String(message??'').trim().toLowerCase().replace(/[’‘]/g,"'");
   if(!q)return null;
   // Do not let a fixed identity answer invent whereabouts, recent deeds or current safety.
-  const asks=/\?|^(?:do|did|are|is|was|were|who|what|when|where|how|can|could|have|has|tell me|describe)\b|\bdo you remember\b/.test(q);
+  const asks=/\?|^surely\b|^(?:do|did|are|is|was|were|who|what|when|where|how|can|could|have|has|tell me|describe)\b|\bdo you remember\b/.test(q);
   if(!asks)return null;
   if(/\b(?:your (?:full |last |family )?name|who are you|what are you called)\b/.test(q)&&!(/\b(?:brother|sister|father|grandfather)\b/.test(q)))return 'My name is '+k.full+'.';
   if(/\b(?:name|called)\b/.test(q)&&new RegExp('\\b(?:'+k.other.toLowerCase()+'|'+(actor==='haigen'?'sister':'brother')+')\\b').test(q))return 'My '+k.relation+' is '+kin[actor==='haigen'?'inca':'haigen'].full+'.';
@@ -34,6 +34,13 @@
   const grandfather=/\b(?:grandfather|grandad|granddad|grandpa|knowledge stone|glowing stone|grave|buried him)\b/.test(q);
   const family=/\b(?:famil(?:y|ies)|parents?|siblings?|brothers?|sisters?|related)\b/.test(q);
   const other=new RegExp('\\b'+k.other.toLowerCase()+'\\b').test(q);
+  // A pronoun refers to the sibling only when the immediately preceding question did.
+  const preceding=String(known.previousQuestion||'').toLowerCase();
+  const previousSibling=/\b(?:sisters?|brothers?|siblings?)\b/.test(preceding)||new RegExp('\\b'+k.other.toLowerCase()+'\\b').test(preceding);
+  const duration=/\b(?:all (?:your|my|her|his) life|since (?:birth|you were born|she was born|he was born)|how long|always (?:been|known)|known (?:her|him|each other) forever)\b/.test(q);
+  if(duration&&(family||other||previousSibling&&!/\b(?:dad|father|mother|grandfather|niko|amy|crash)\b/.test(q))){
+   return actor==='haigen'?'All my life. Inca’s older than me, so I’ve never known a time she wasn’t my sister.':'Since he was born. I’m older, so Haigen has known me his whole life.';
+  }
   const aboutOther=other&&/\b(?:who|know|remember|tell me about|relationship|related|family|friend|have you met|alone|is your)\b/.test(q);
   const current=/^(?:where is|where's|where can i find|where did .+ go|is .+ (?:safe|at camp|alive|dead)|what (?:is .+ doing|did .+ do (?:today|recently)))\b/.test(q);
   if(current&&!wreck&&!before){

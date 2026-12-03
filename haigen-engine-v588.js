@@ -3167,8 +3167,8 @@ const haigenFamily=window.HaigenFamilyStory;
 function siblingFamilyKnown(actor){
  return {metAmy:state.familyAmyMeet?.[actor]===true};
 }
-function siblingFamilyAnswer(actor,message){
- return haigenFamily.answer(actor,message,siblingFamilyKnown(actor));
+function siblingFamilyAnswer(actor,message,previousQuestion=''){
+ return haigenFamily.answer(actor,message,{...siblingFamilyKnown(actor),previousQuestion});
 }
 function haigenAnswer(message){
  const fixed=siblingFamilyAnswer('haigen',message);if(fixed)return fixed;
@@ -3282,14 +3282,15 @@ function haigenTalkPanel(){
   if(message.from==='you'||!turns.length)turns.push([message]);
   else turns[turns.length-1].push(message);
  }
- const history=turns.slice(-18).flat().reverse();
- open('<h2>💬 Talk with Haigen</h2><p>Ask him about his feelings, plans, curiosity, mushrooms or what he has learned. His replies use his actual game state and saved discoveries. Optional private language model: '+safeText(haigenAI.status)+'.</p><button class="btn" id="haigenAIConfig">Configure private AI brain</button><div id="haigenTalkHistory" style="max-height:min(32vh,260px);overflow-y:auto;overscroll-behavior:contain;padding:5px">'+history.map(m=>'<p style="margin:7px 0"><b>'+(m.from==='you'?'You':'Haigen')+':</b> '+safeText(m.text)+(m.from==='haigen'&&haigenFamily.staleReply(m.text)?' <small>(Older reply; conflicts with the story.)</small>':'')+'</p>').join('')+'</div><textarea id="haigenTalkInput" rows="2" maxlength="500" style="box-sizing:border-box;width:100%;font-size:16px;padding:10px" placeholder="Ask Haigen anything..."></textarea><p><button class="btn" id="haigenTalkSend">Send to Haigen</button></p>');
+ const history=turns.slice(-18).flat();
+ open('<h2>💬 Talk with Haigen</h2><p>Ask about his family, memories or what he’s doing. Brain: '+safeText(haigenAI.status)+'.</p><button class="btn" id="haigenAIConfig">Configure private AI brain</button><div id="haigenTalkHistory" style="max-height:min(36vh,300px);overflow-y:auto;overscroll-behavior:contain;padding:9px;border-radius:8px;background:#172a22">'+history.map(m=>'<p style="margin:7px 0"><b>'+(m.from==='you'?'You':'Haigen')+':</b> '+safeText(m.text)+(m.from==='haigen'&&haigenFamily.staleReply(m.text)?' <small>(Older reply; conflicts with the story.)</small>':'')+'</p>').join('')+'</div><textarea id="haigenTalkInput" rows="2" maxlength="500" style="box-sizing:border-box;width:100%;font-size:16px;padding:10px" placeholder="Ask Haigen anything..."></textarea><p><button class="btn" id="haigenTalkSend">Send to Haigen</button></p>');
  const input=document.getElementById('haigenTalkInput'),send=document.getElementById('haigenTalkSend');
  send.onclick=async()=>{
   const message=input.value.trim();if(!message||send.disabled)return;send.disabled=true;
+  const previous=state.haigenConversations.slice().reverse().find(turn=>turn.from==='you')?.text;
   state.haigenConversations.push({from:'you',text:message,at:Date.now()});livingBond('Alfather','conversation');
   if(/mycolog|mushroom|fung|mycel/i.test(message)&&!state.runeQuestions.some(q=>/mycolog/i.test(q.topic)))state.runeQuestions.unshift({topic:'Mycology',why:'Alfather asked me about fungi.',at:Date.now()});
-  const fixed=siblingFamilyAnswer('haigen',message);
+  const fixed=siblingFamilyAnswer('haigen',message,previous);
   const learned=!fixed&&livingAdvice(message);
   const reply=fixed?null:await haigenAIRequest('talk',message);
   const originQuestion=/how (?:you|did you) (?:got|get|arriv)|where did you come from|remember.*(?:arriv|got here)|long\s*boat|longship|wreck/i.test(message);if(originQuestion&&/investigat|explor|visit|look at/i.test(message))state.landingInvestigationRequested=true;
@@ -3300,7 +3301,7 @@ function haigenTalkPanel(){
   think(answer.slice(0,130),5500,true);save();haigenTalkPanel();
  };
  document.getElementById('haigenAIConfig').onclick=()=>{haigenAIConfigure();haigenTalkPanel()};
- document.getElementById('haigenTalkHistory').scrollTop=0;
+ const transcript=$('haigenTalkHistory');transcript.scrollTop=transcript.scrollHeight;
 }
 const haigenTalkBtn=document.createElement('button');
 haigenTalkBtn.id='haigenTalkBtn';haigenTalkBtn.className='btn';haigenTalkBtn.textContent='💬 Talk to Haigen';

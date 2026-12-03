@@ -31,11 +31,17 @@ const url=process.env.GAME_PROFILE_URL||'http://127.0.0.1:8777/haigen.html';
   };
   const ask=async(q,expected)=>{
    await page.locator('#haigenTalkInput').fill(q);await page.locator('#haigenTalkSend').tap();
-   const recent=page.locator('#haigenTalkHistory p').first();await recent.waitFor();
+   const recent=page.locator('#haigenTalkHistory p').last();await recent.waitFor();
    assert.match(await recent.textContent(),expected);
   };
   await talk();
   await ask('Do you have a sister?',/Inca is my older sister/);
+  await ask('Surely all your life being your sister?',/All my life/);
+  await ask('How long have you known her?',/All my life/);
+  const latest=await page.locator('#haigenTalkHistory p').allTextContents();
+  assert.match(latest.at(-2),/^You: How long/);
+  assert.match(latest.at(-1),/^Haigen: All my life/);
+  assert.ok(await page.locator('#haigenTalkHistory').evaluate(e=>e.scrollHeight-e.scrollTop-e.clientHeight<3));
   await ask('What is your full name?',/Haigen Seansson/);
   await ask('What do you remember before the crash?',/sailed together.*crash itself is a blank/);
   await ask('Why is the Knowledge Stone glowing?',/buried him.*Niko’s magic/);
