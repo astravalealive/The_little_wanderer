@@ -4,7 +4,7 @@
  else root.HaigenEmberInterior=api;
 })(typeof window!=='undefined'?window:globalThis,()=>{
  'use strict';
- const WIDTH=1280,HEIGHT=1040;
+ const WIDTH=1280,HEIGHT=1190;
  const gates={
   great:{id:'great',name:'Great Gate',art:[442,206],threshold:[442,227,16],start:{x:638,y:721},inside:{x:638,y:785},
    approach:[[331,393],[336,378],[338,360],[338,347],[339,331],[342,320],[350,310],[366,302],[386,293],[399,281],[410,268],[425,258],[432,244],[439,232],[440,221],[442,206]],width:47},
@@ -15,8 +15,18 @@
   [452,437,372,374,'Gatehall'],[550,395,176,89,'Gatehall'],
   [366,68,544,351,'Great Forge'],[536,16,203,87,'Great Forge'],[794,501,118,112,'Ore Stores'],[882,401,356,296,'Ore Stores'],
   [382,571,94,90,'Gatehall'],[92,473,313,276,'Stonecutters’ Hall'],
-  [474,788,105,91,'Gatehall'],[334,855,262,136,'Pilgrims’ Rest']
+  [474,788,105,91,'Gatehall'],[334,855,262,136,'Pilgrims’ Rest'],
+  [807,714,104,93,'Gatehall'],[886,712,366,174,'Mess Hall'],
+  [1176,868,76,75,'Mess Hall'],[881,912,371,244,'Bunkroom']
  ];
+ // Shared, walkable stops for meal and rest routines. The bunk footprint stays solid.
+ const commons={
+  entry:[[790,755],[920,755]],
+  meal:[[980,755],[1060,755],[1140,755],[1220,755]],
+  bunkHall:[[1220,755],[1220,870],[1212,930],[1205,995]],
+  bed:[[950,1010],[1033,1010],[1116,1010],[1199,1010]],
+  sleep:[[950,1045],[1033,1045],[1116,1045],[1199,1045]]
+ };
  const props=[
   {x:641,y:190,w:348,h:88,type:'lava',label:'Lava sluice'},
   {x:635,y:282,w:114,h:38,type:'anvil',label:'The great anvil',inspect:[636,323],line:'Brokkr: The sluice carries the mountain’s heat under the forge. Keep clear of the open channel.'},
@@ -33,9 +43,14 @@
   {x:139,y:683,w:46,h:49,type:'stone',label:'Basalt offcuts'},
   {x:365,y:702,w:54,h:34,type:'stone',label:'Blocks ready for the climb'},
   {x:392,y:904,w:44,h:48,type:'stone',label:'Wayfarers’ cairn',inspect:[427,903],line:'Smooth stones from the lowlands are stacked here, one for each traveller who made it safely up the old road.'},
-  {x:505,y:961,w:105,h:34,type:'bench',label:'Pilgrim bench'}
+  {x:505,y:961,w:105,h:34,type:'bench',label:'Pilgrim bench'},
+  {x:1089,y:807,w:220,h:49,type:'messTable',label:'Mess table',inspect:[1088,764],line:'Four places are set out. The bowls are mismatched, but nobody takes the one with the cracked rim unless it is their own.'},
+  {x:914,y:835,w:36,h:58,type:'cookHearth',label:'Cook hearth',inspect:[955,842],line:'The cooks bank the coals after supper. The stone still holds enough heat to warm a pot for a late shift.'},
+  ...commons.bed.map(([x],i)=>({x,y:1076,w:66,h:105,type:'bunk',tone:i,
+   ...(i===0?{label:'Dwarves’ bunks',inspect:[950,1002],line:'Four wool blankets, four places for work boots. The rock muffles the forge from this room.'}:{})})),
+  {x:910,y:953,w:38,h:26,type:'rack',label:'Blanket chest'}
  ];
- const lamps=[[490,474],[782,474],[484,742],[790,742],[580,445],[696,445],[405,350],[869,347],[925,531],[1190,621],[1192,481],[133,557],[371,550],[346,711],[141,722],[377,953],[553,908],[546,52],[723,53]];
+ const lamps=[[490,474],[782,474],[484,742],[790,742],[580,445],[696,445],[405,350],[869,347],[925,531],[1190,621],[1192,481],[133,557],[371,550],[346,711],[141,722],[377,953],[553,908],[546,52],[723,53],[909,740],[1230,785],[1219,946],[904,999],[1080,1135],[1230,1135]];
  const residents=[
   {variant:1,x:695,y:346,dir:'left',phase:0},{variant:2,x:515,y:324,dir:'right',phase:1.7},
   {variant:3,x:987,y:556,dir:'front',phase:3.1},{variant:4,x:748,y:572,dir:'back',phase:2.2}
@@ -195,7 +210,9 @@
    const palette=zone==='Great Forge'?['#665048','#5e4b46','#594743','#71574a']:
     zone==='Ore Stores'?['#535050','#5e5a54','#625953','#514e49']:
     zone==='Stonecutters’ Hall'?['#545455','#5d5a58','#62615b','#4f5153']:
-    zone==='Pilgrims’ Rest'?['#53484a','#60514a','#65534b','#51464a']:['#67574f','#5b4e48','#705e51','#62554e'];
+    zone==='Pilgrims’ Rest'?['#53484a','#60514a','#65534b','#51464a']:
+    zone==='Mess Hall'?['#635348','#64554a','#6a584b','#574940']:
+    zone==='Bunkroom'?['#4c4849','#514b4b','#584f4b','#494647']:['#67574f','#5b4e48','#705e51','#62554e'];
    const i=r*73+c,k=Math.floor(rnd(i)*4),w=25+rnd(i+2)*3;
    rect(g,x,y,w,17,palette[k]);rect(g,x+1,y+1,w-2,1,'#c2a08426');rect(g,x+2,y+14,w-4,2,'#241d2455');
    if(rnd(i+4)>.48){rect(g,x+6+rnd(i+5)*12,y+5,4+rnd(i+9)*7,1,'#bba48647');rect(g,x+5,y+11,6,1,'#1f1b2144');}
@@ -212,6 +229,14 @@
     const [ax,ay]=ring[i],[bx,by]=ring[i+1],mx=(ax+bx)/2,my=(ay+by)/2;
     shape(g,[[mx-5,my],[mx,my-4],[mx+5,my],[mx,my+4]],'#ba9873');
    }
+  }
+  // A woven runner keeps grit off the blankets and visually anchors the sleeping area.
+  const runner=[[924,965],[1164,965],[1164,986],[924,986]];
+  shape(g,runner,'#674740');rect(g,927,968,234,15,'#865748');rect(g,927,967,234,2,'#ab765b');rect(g,927,983,234,2,'#9e6d56');
+  for(let x=940;x<1155;x+=18)shape(g,[[x-6,975],[x,971],[x+6,975],[x,979]],'#c08f66');
+  for(const [x,y] of commons.meal){
+   ellipse(g,x,y+3,13,6,'#2b2226aa');ellipse(g,x,y,11,6,'#765542');
+   rect(g,x-8,y+1,16,2,'#4f3b34');rect(g,x-6,y-3,12,1,'#a67a55');
   }
   g.restore();
   // Trace only real chamber edges so passages are not crossed by fake walls.
@@ -269,6 +294,40 @@
     rect(g,tx-8,y-h/2-9,16,10,'#7e6856');rect(g,tx-8,y+h/2-1,16,9,'#655346');
     for(const dy of [-h/2+3,h/2+2])rect(g,tx-2,y+dy,3,3,'#c1a280');
    }
+  }else if(type==='messTable'){
+   const left=x-w/2,top=y-h/2;
+   shape(g,[[left,top+4],[left+w-6,top+4],[left+w,top+22],[left+w,top+h-3],[left+4,top+h],[left,top+h-7]],'#3d302d');
+   shape(g,[[left+1,top+2],[left+w-6,top],[left+w-3,top+10],[left+w-3,top+h-8],[left+5,top+h-9],[left+1,top+h-14]],'#896047');
+   for(let j=3;j<7;j++)rect(g,left+6,top+j*5,w-13,1,j%2?'#b4845e':'#583c31');
+   for(const [i,dx] of [-81,-27,27,81].entries()){
+    const u=x+dx;ellipse(g,u,y-6,11,6,'#523e35');
+    ellipse(g,u,y-7,9,4,i===3?'#8e7661':'#a58b74');ellipse(g,u,y-7,6,2,'#634a39');
+    rect(g,u+12,y-11,5,7,i%2?'#7d8274':'#b28553');
+    rect(g,u-14,y+7,13,2,'#b58b60');
+   }
+   ellipse(g,x-12,y+6,11,4,'#5d402f');ellipse(g,x-12,y+5,8,3,'#be864f');
+  }else if(type==='cookHearth'){
+   const left=x-w/2,top=y-h/2;
+   rect(g,left,top,w,h,'#4d3f3a');rect(g,left+3,top+2,w-6,9,'#92705a');
+   rect(g,left+5,top+12,w-10,30,'#2c2223');rect(g,left+7,top+31,w-14,7,'#95442e');
+   shape(g,[[x-7,y+7],[x-4,y+2],[x-5,y-2],[x,y-8],[x+3,y-2],[x+7,y],[x+6,y+7]],'#d68038');
+   rect(g,x-2,y-1,4,7,'#fbbd56');rect(g,left+2,top+h-10,w-4,7,'#786052');
+   ellipse(g,x,top+10,10,5,'#433e3f');ellipse(g,x,top+9,7,3,'#77706a');
+  }else if(type==='bunk'){
+   const left=x-w/2,top=y-h/2,{tone=0}=o;
+   const [wool,edge,weft]=[
+    ['#77595c','#4b363b','#ae8174'],['#53645d','#35423e','#8d9d86'],
+    ['#635d72','#414052','#9e8f9d'],['#79614a','#4c4034','#b39775']
+   ][tone];
+   rect(g,left,top,w,h,'#3a2f2c');
+   rect(g,left+3,top+3,w-6,h-6,'#90694e');
+   rect(g,left+5,top+8,w-10,h-13,'#6d5243');
+   rect(g,left+9,top+11,w-18,18,'#c7ab88');rect(g,left+12,top+14,w-24,3,'#e0c5a0');
+   rect(g,left+7,top+27,w-14,h-42,edge);rect(g,left+9,top+28,w-18,h-45,wool);
+   rect(g,left+10,top+33,w-20,2,weft);rect(g,left+10,top+h-23,w-20,3,weft);
+   for(let i=15;i<w-9;i+=9)shape(g,[[left+i,top+50],[left+i+3,top+54],[left+i,top+58],[left+i-3,top+54]],weft);
+   rect(g,left+4,top+h-12,w-8,6,'#a57b56');
+   for(const dx of [-w*.46,w*.35])rect(g,x+dx,top+h-3,5,5,'#49372e');
   }else if(type==='stone'){
    shape(g,[[x-w*.55,y+5],[x-w*.45,y-h*.43],[x-w*.15,y-h*.66],[x+w*.39,y-h*.54],[x+w*.54,y-h*.15],[x+w*.38,y+h*.46],[x-w*.28,y+h*.47]],'#38353a');
    shape(g,[[x-w*.47,y-h*.12],[x-w*.30,y-h*.58],[x+w*.30,y-h*.56],[x+w*.50,y-h*.20],[x+w*.21,y+h*.06],[x-w*.27,y+h*.1]],'#736762');
@@ -295,5 +354,5 @@
    }
   }
  }
- return {WIDTH,HEIGHT,gates,floor,props,lamps,residents,area,walkable,move,target,artPoint,approachDistance,nearGate,paintFloor,screenGate,trailAt,exteriorSolid,artPixel,foreground,paintOreTrail,crossing,steppedOut,view,inspectLabel};
+ return {WIDTH,HEIGHT,gates,floor,props,lamps,residents,commons,area,walkable,move,target,artPoint,approachDistance,nearGate,paintFloor,screenGate,trailAt,exteriorSolid,artPixel,foreground,paintOreTrail,crossing,steppedOut,view,inspectLabel};
 });

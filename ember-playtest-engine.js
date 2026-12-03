@@ -2717,6 +2717,7 @@ function finishSkiffCrossing(berth,landing){
  return true;
 }
 function save(){
+ if(typeof emberSaveRoster==='function')emberSaveRoster();
  normalizeFoodInventory();
  if(stumpPositionReady)saveTrollPosition();
  state.lastSavedAt=Date.now();
@@ -11928,7 +11929,6 @@ function drawEmberGround(){
 }
 const dwarfImages={};
 for(const kind of ['stand','walk'])for(const dir of ['front','back','left','right']){const img=new Image();img.src=kind==='walk'&&dir==='right'?'./dwarf_01_walk_right.png':'./dwarf_'+kind+'_'+dir+'.png';dwarfImages[kind+dir]=img;}
-const emberDwarves=[{name:'Brokkr',x:6680,y:2600,phase:0},{name:'Sindri',x:6920,y:2700,phase:2.1,variant:2},{name:'Dave Ironroot',x:6760,y:2780,phase:3.4,variant:3},{name:'Dwarf woman',x:6860,y:2830,phase:4.8,variant:4}];
 const dwarfSecondArt=new Image();dwarfSecondArt.src='./dwarf_02_sprite_sheet.png';
 const dwarfExtraArt={3:new Image(),4:new Image()};dwarfExtraArt[3].src='./dwarf_03_sprite_sheet.png';dwarfExtraArt[4].src='./dwarf_04_sprite_sheet.png';
 const dwarfVerticalWalks={};
@@ -12017,10 +12017,9 @@ function updateEmberDwarf(d,group,now,stand,route,roll){
  d.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'front':'back');
 }
 function queueEmberDwarves(drawables){
- const now=performance.now();
- for(const d of emberDwarves){
-  updateEmberDwarf(d,emberDwarves,now,autoStand,awakeningRoute,Math.random);
-  if(Math.abs(d.x-cam.x)<1300&&Math.abs(d.y-cam.y)<1000)drawables.push({y:d.y,draw:()=>drawEmberDwarf(d)});
+ for(const d of emberCrew.people){
+  if(!emberForge.inRoom(d)&&Math.abs(d.x-cam.x)<1300&&Math.abs(d.y-cam.y)<1000)
+   drawables.push({y:d.y,draw:()=>drawEmberDwarf(d)});
  }
 }
 const emberMountainArt=new Image();emberMountainArt.src='./ember_mountain_review.webp';
@@ -12060,6 +12059,65 @@ emberVisitExit.onclick=()=>{if(emberRoom?.guest)emberLeave(emberInteriorAPI.gate
 document.body.appendChild(emberVisitExit);
 
 const emberForge=window.HaigenEmberForge;
+const emberCrew=emberForge.cleanCrew(state.emberCrew,state.emberForgeWork&&emberForge.clean(state.emberForgeWork));
+var emberSaveRoster=()=>{state.emberCrew=emberForge.snapshotCrew(emberCrew);};
+let emberCrewTime=0;
+for(const d of emberCrew.people){
+ const [x,y]=emberForge.crewHomes[d.id];d.home={x,y};d.waitUntil=500+d.id*1000;d.residentRouteKey='ember:'+d.id;
+}
+const emberCrewGate=emberInteriorAPI.gates.great;
+const emberCrewDoor=emberCrewGate.threshold||[442,227];
+const emberCrewTrail=emberCrewGate.approach.filter(p=>p[1]>emberCrewDoor[1]).map(p=>emberInteriorAPI.artPoint(...p));
+emberCrewTrail.push(emberInteriorAPI.artPoint(emberCrewDoor[0],emberCrewDoor[1]));
+function emberDwarfWalk(d,p,dt,group){
+ const dx=p.x-d.x,dy=p.y-d.y,h=Math.hypot(dx,dy);
+ if(h<.1)return true;
+ const step=Math.min(h,dt*.11),x=d.x+dx/h*step,y=d.y+dy/h*step;
+ if(!autoStand(x,y)||(!dwarfForgeSpotOpen(d,{x,y},group,false)&&
+    !group.every(b=>b===d||Math.hypot(x-b.x,y-b.y)>=Math.hypot(d.x-b.x,d.y-b.y))))return false;
+ d.x=x;d.y=y;d.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'front':'back');
+ d.moving=true;d.gait=(d.gait||0)+step;
+ return step===h;
+}
+function walkEmberDuty(d,mode,dt){
+ const group=emberCrew.people.filter(p=>!emberForge.inRoom(p));
+ if(mode==='yard'){
+  if(!autoStand(d.x,d.y)&&autoStand(d.home.x,d.home.y)){d.x=d.home.x;d.y=d.home.y;d.target=null;d.path=[];}
+  updateEmberDwarf(d,group,emberCrewTime,autoStand,awakeningRoute,Math.random);return false;
+ }
+ d.moving=false;d.lastTick=emberCrewTime;
+ if(mode==='exit'){
+  const p=emberCrewTrail.at(-1);d.x=p.x;d.y=p.y;d.leg=emberCrewTrail.length-2;d.dir='front';return false;
+ }
+ const inwards=mode==='approach';
+ if(inwards&&d.leg<0){
+  const base=emberCrewTrail[0];
+  const distance=Math.hypot(base.x-d.x,base.y-d.y);
+  if(distance<=18){
+   if(emberDwarfWalk(d,base,dt,group)){d.leg=1;d.nav=null;}
+   return false;
+  }
+  if(!d.nav?.length&&emberCrewTime>=(d.retry||0)){
+   // The general route planner can avoid rocks in the yard. The narrow stair follows its authored line.
+   const samples=Math.max(1,Math.ceil(distance/14));
+   let straight=true;
+   for(let j=1;j<=samples;j++)if(!autoStand(d.x+(base.x-d.x)*j/samples,d.y+(base.y-d.y)*j/samples)){straight=false;break;}
+   d.nav=straight?[base]:awakeningRoute(base,16,d);d.retry=emberCrewTime+1100;
+  }
+  if(d.nav?.length&&emberDwarfWalk(d,d.nav[0],dt,group))d.nav.shift();
+  return false;
+ }
+ if(d.leg<0)return true;
+ const p=emberCrewTrail[d.leg];
+ if(!p)return true;
+ if(emberDwarfWalk(d,p,dt,group))d.leg+=inwards?1:-1;
+ return inwards?d.leg>=emberCrewTrail.length:d.leg<0;
+}
+function tickEmberCrew(dt){
+ // No session runs off the page clock. Background/off-camera visitors still use this same roster.
+ emberCrewTime+=dt;
+ emberForge.duty(emberCrew,state.emberForgeWork,dt,walkEmberDuty,emberInteriorAPI.commons);
+}
 function emberForgeWork(){
  if(!state.emberForgeWork)state.emberForgeWork=emberForge.clean(null);
  return state.emberForgeWork;
@@ -12067,7 +12125,7 @@ function emberForgeWork(){
 function showEmberForgeTally(donated=false){
  const work=emberForgeWork(),iron=Math.max(0,Number(state.minerals?.iron)||0),can=!emberRoom?.guest&&iron>=1&&work.ore<emberForge.ORE_LIMIT;
  open('<h2>Ore Stores · Forge tally</h2><p>Iron available: <b>'+work.ore+'</b> · Finished bars: <b>'+work.bars+'</b></p>'+
-  '<p>'+emberForge.describe(work)+'</p>'+
+  '<p>'+emberForge.describe(work)+'</p>'+(emberInteriorAPI.commons?'<p>Mess Hall provisions: <b>'+emberCrew.provisions+'</b>'+(!emberCrew.provisions?' · No meals left; food has to come from outside the mountain.':'')+'</p>':'')+
   (emberRoom?.guest?'':donated?'<p>Dave added one iron to the ore bins.</p>':
    '<p>Haigen carries '+iron+' iron.</p><button class="btn" id="emberDonate" '+(can?'':'disabled')+'>Offer 1 iron to the forge</button>'));
  if(!donated&&can)$('emberDonate').onclick=()=>{
@@ -12117,6 +12175,21 @@ function drawEmberHammer(d,work){
  ctx.save();ctx.translate(d.x-16,d.y-49);ctx.rotate(-.58-1.42*swing);ctx.imageSmoothingEnabled=false;
  ctx.fillStyle='#4f382f';ctx.fillRect(-3,-2,29,5);ctx.fillStyle='#ad7952';ctx.fillRect(0,-2,23,2);
  ctx.fillStyle='#34333a';ctx.fillRect(22,-8,12,16);ctx.fillStyle='#93908a';ctx.fillRect(23,-8,10,4);
+ ctx.restore();
+}
+function drawEmberMeal(d){
+ const bob=Math.sin(d.anim*.008)>0?7:0;
+ ctx.fillStyle='#352721';ctx.beginPath();ctx.ellipse(d.x+7,d.y-43-bob,11,4,0,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#b38859';ctx.fillRect(d.x+2,d.y-47-bob,10,3);
+}
+function drawSleepingEmberDwarf(d,p){
+ const f=dwarfCachedFrame(dwarfFrameSource({...d,dir:'front',moving:false}));if(!f)return;
+ const [x,y]=p,headH=Math.max(8,Math.ceil(f.h*.38));
+ ctx.save();ctx.imageSmoothingEnabled=false;
+ ctx.fillStyle='#342a2b';ctx.fillRect(x-17,y+13,34,31);
+ ctx.fillStyle=['#74544a','#665948','#796054','#715e55'][d.id];ctx.fillRect(x-15,y+14,30,27);
+ ctx.fillStyle='#a07b62';ctx.fillRect(x-14,y+16,28,4);
+ ctx.drawImage(f.c,f.l,f.t,f.w,headH,x-12,y,24,17);
  ctx.restore();
 }
 function drawCarriedForgeGoods(d){
@@ -12207,8 +12280,13 @@ function drawEmberInterior(){
  ctx.globalAlpha=1;
  const work=emberForgeWork();
  drawForgeGoods(work);
- const people=emberForge.poses(work).map((d,i)=>({...d,variant:i+1,name:emberDwarves[i].name}));
- const entries=people.map(d=>({y:d.y,draw:()=>{drawEmberDwarf(d);drawCarriedForgeGoods(d);drawEmberHammer(d,work);}}));
+ const people=emberForge.insideCrew(emberCrew,work,scene.commons);
+ const entries=people.map(d=>({y:d.y,draw:()=>{
+  if(d.activity==='sleeping'&&scene.commons?.sleep?.[d.id])drawSleepingEmberDwarf(d,scene.commons.sleep[d.id]);
+  else drawEmberDwarf(d);
+  if(d.activity==='eating')drawEmberMeal(d);
+  drawCarriedForgeGoods(d);if(d.working)drawEmberHammer(d,work);
+ }}));
  entries.push({y:room.y,draw:()=>{
   if(!room.guest){character(room.x,room.y,'boy',room);return;}
   // A small lantern marks the visitor camera, not a teleported sibling.
@@ -12390,7 +12468,7 @@ function recoverAutonomousHaigen(dt,oldX,oldY){
 }
 function update(dt){
  emberGateCooldown=Math.max(0,emberGateCooldown-dt);
- if(state.emberForgeWork)emberForge.tick(state.emberForgeWork,dt);
+ tickEmberCrew(dt);
  if(emberRoom){updateEmberInterior(dt);return;}
  if(campChoreClaims.size)pruneCampChoreClaims(performance.now());
  tickMeatDecay();

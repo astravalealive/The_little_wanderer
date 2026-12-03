@@ -92,5 +92,120 @@
   if(id==='return')b=at(returnSindri,f);
   return [a,b,c,w];
  }
- return {ORE_LIMIT,BAR_LIMIT,phases,paths,clean,tick,donate,describe,poses};
+ // Each portrait is one person. Only the roster, never the renderer, changes rooms.
+ const crewNames=['Brokkr','Sindri','Dave Ironroot','Dwarf woman'];
+ const crewHomes=[[6680,2600],[6900,2570],[6760,2780],[6860,2830]];
+ const basicModes=['yard','approach','arriving','work','leaving','descending'];
+ const crewModes=[...basicModes,'toMeal','meal','fromMeal','toBed','mealToBed','sleep','fromBed'];
+ const crewIndoorPaths=[
+  [[638,785],[637,655],[637,550],[638,448],[638,406],[653,372],idle.brokkr],
+  [[638,785],[638,662],[640,560],[642,452],[640,409],[609,377],[549,374],idle.sindri],
+  [[638,785],[643,667],[655,568],[836,561],[940,569],idle.dave],
+  [[638,785],[660,693],idle.watch]
+ ];
+ const yardDelay=[500,4100,7700,2700],breakDelay=[13000,16700,20200,8000];
+ const inRoom=d=>d.mode!=='yard'&&d.mode!=='approach'&&d.mode!=='descending';
+ function length(path){let n=0;for(let i=1;i<path.length;i++)n+=Math.hypot(path[i][0]-path[i-1][0],path[i][1]-path[i-1][1]);return n;}
+ const indoorMs=crewIndoorPaths.map(path=>Math.ceil(length(path)/.095));
+ const watchPath=[idle.watch,[763,678],[743,715],[694,709],[722,659],idle.watch];
+ function cleanCrew(raw,work){
+  const source=raw?.version===1&&Array.isArray(raw?.people)?raw.people.slice(0,4):[];
+  const active=work&&work.phase!=='idle';
+  return {version:1,provisions:raw?.version===1?count(raw.provisions??8,24):8,people:crewNames.map((name,i)=>{
+   const q=source.find(d=>d?.id===i);
+   const mode=crewModes.includes(q?.mode)?q.mode:active&&i<3?'work':'yard';
+   const max=mode==='arriving'||mode==='leaving'?indoorMs[i]:120000;
+   // Save only compact positions and bounded timers; routes are rebuilt on reload.
+   const [homeX,homeY]=crewHomes[i];
+   return {id:i,name,variant:i+1,mode,elapsed:count(q?.elapsed,max),leg:Number.isInteger(q?.leg)?Math.max(-1,Math.min(25,q.leg)):-1,
+    hunger:count(q?.hunger??(13+i*6),100),fatigue:count(q?.fatigue??(7+i*5),100),
+    x:Number.isFinite(q?.x)&&q.x>6300&&q.x<7550?q.x:homeX,
+    y:Number.isFinite(q?.y)&&q.y>1750&&q.y<3270?q.y:homeY};
+  })};
+ }
+ function snapshotCrew(crew){
+  return {version:1,provisions:crew.provisions,people:crew.people.map(({id,mode,elapsed,x,y,leg,hunger,fatigue})=>({id,mode,elapsed,x,y,leg,hunger,fatigue}))};
+ }
+ function crewReady(crew){return crew.people.slice(0,3).every(d=>d.mode==='work');}
+ const quartersCache=new WeakMap();
+ function quartersPaths(commons,i){
+  if(!commons?.meal?.[i]||!commons?.bed?.[i])return null;
+  let byDwarf=quartersCache.get(commons);if(!byDwarf){byDwarf=[];quartersCache.set(commons,byDwarf);}
+  if(byDwarf[i])return byDwarf[i];
+  const meal=commons.meal[i],bed=commons.bed[i];
+  const toMeal=[...crewIndoorPaths[i].slice(1).reverse(),[640,755],
+   ...(commons.entry||[[790,755],[920,755]]),meal];
+  const mealToBed=[[...meal],...(commons.bunkHall||[[1220,755],[1220,870],[1212,930],[1205,995]]),[bed[0],995],bed]
+   .filter((p,j,a)=>j===0||Math.hypot(p[0]-a[j-1][0],p[1]-a[j-1][1])>.001);
+  const toBed=toMeal.concat(mealToBed.slice(1));
+  const paths={toMeal,mealToBed,toBed,fromMeal:toMeal.slice().reverse(),fromBed:toBed.slice().reverse()};
+  const ms=Object.fromEntries(Object.entries(paths).map(([id,path])=>[id,Math.ceil(length(path)/.095)]));
+  return byDwarf[i]={meal,bed,paths,ms};
+ }
+ function duty(crew,work,dt,outdoors,commons){
+
+  if(!Number.isFinite(dt)||dt<=0)return;
+  const wants=!!work&&(work.phase!=='idle'||(work.ore>0&&work.bars<BAR_LIMIT));
+  for(const d of crew.people){
+   const id=d.id,watch=id===3,q=quartersPaths(commons,id);
+   const change=mode=>{d.mode=mode;d.elapsed=0;d.nav=null;d.leg=-1;d.target=null;d.path=[];d.moving=false;};
+   if(!basicModes.includes(d.mode)&&!q)change('work');
+   const hungry=29+id*6,tired=40+id*5;
+   d.elapsed=Math.min(120000,d.elapsed+dt);
+   if(d.mode==='yard'){
+    // The fourth dwarf patrols even when the forge is cold.
+    if(((wants&&!watch&&d.elapsed>=yardDelay[id])||(watch&&d.elapsed>=17000))&&
+     !crew.people.some(other=>other.mode==='leaving'||other.mode==='descending'))change('approach');
+    else{d.hunger=Math.min(100,d.hunger+dt*.00021);outdoors(d,'yard',dt);}
+   }else if(d.mode==='approach'){
+    if(outdoors(d,'approach',dt))change('arriving');
+   }else if(d.mode==='arriving'&&d.elapsed>=indoorMs[id]){
+    change('work');
+   }else if(d.mode==='work'){
+    const underway=watch?d.elapsed<9600:!!work&&work.phase!=='idle';
+    const working=underway||watch;
+    d.hunger=Math.min(100,d.hunger+dt*(working?.0011:.00038));
+    d.fatigue=Math.min(100,d.fatigue+dt*(working?.0010:.00030));
+    if(!underway&&q&&d.hunger>=hungry&&crew.provisions>0)change('toMeal');
+    else if(!underway&&q&&d.fatigue>=tired)change('toBed');
+    else if((watch?d.elapsed>=44000:!wants&&d.elapsed>=breakDelay[id])&&
+     !crew.people.some(other=>other.mode==='approach'||other.mode==='arriving'||other.mode==='leaving'))change('leaving');
+   }else if(d.mode==='toMeal'&&d.elapsed>=q.ms.toMeal){
+    if(crew.provisions>0){crew.provisions--;change('meal');}
+    else change(d.fatigue>=tired?'mealToBed':'fromMeal');
+   }else if(d.mode==='meal'&&d.elapsed>=7400){
+    d.hunger=5;change(d.fatigue>=tired?'mealToBed':'fromMeal');
+   }else if((d.mode==='mealToBed'||d.mode==='toBed')&&d.elapsed>=q.ms[d.mode]){
+    change('sleep');
+   }else if(d.mode==='sleep'&&d.elapsed>=14500){
+    d.fatigue=4;change('fromBed');
+   }else if((d.mode==='fromMeal'||d.mode==='fromBed')&&d.elapsed>=q.ms[d.mode]){
+    change('work');
+   }else if(d.mode==='leaving'&&d.elapsed>=indoorMs[id]){
+    change('descending');
+    outdoors(d,'exit',dt);
+   }else if(d.mode==='descending'){
+    if(outdoors(d,'descending',dt))change('yard');
+   }
+  }
+  if(work&&crewReady(crew))tick(work,dt);
+ }
+ function insideCrew(crew,work,commons){
+  const shift=poses(work);
+  return crew.people.filter(inRoom).map(d=>{
+   const i=d.id;
+   let pose=shift[i];
+   if(d.mode==='arriving')pose=at(crewIndoorPaths[i],d.elapsed/indoorMs[i]);
+   if(d.mode==='leaving')pose=at(crewIndoorPaths[i].slice().reverse(),d.elapsed/indoorMs[i]);
+   // The patrol visits the far end of the Gatehall, then waits at the bench.
+   if(i===3&&d.mode==='work'&&d.elapsed<9600)pose=at(watchPath,d.elapsed/9600);
+   const q=quartersPaths(commons,i);
+   if(q?.paths[d.mode])pose=at(q.paths[d.mode],d.elapsed/q.ms[d.mode]);
+   if(q&&d.mode==='meal')pose={...still(q.meal),activity:'eating',anim:d.elapsed};
+   if(q&&d.mode==='sleep')pose={...still(q.bed),activity:'sleeping',anim:d.elapsed};
+   return {...pose,id:i,variant:d.variant,name:d.name,working:d.mode==='work'};
+  });
+ }
+ return {ORE_LIMIT,BAR_LIMIT,phases,paths,clean,tick,donate,describe,poses,
+  crewHomes,crewIndoorPaths,watchPath,quartersPaths,cleanCrew,snapshotCrew,crewReady,duty,inRoom,insideCrew};
 });

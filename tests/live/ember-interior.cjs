@@ -2,7 +2,7 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
-const scene=require('../../ember-interior.js');
+const scene=require('../../ember-interior.js'),forge=require('../../ember-forge.js');
 assert.equal(scene.walkable(640,190),false,'the lava itself is not walkable');
 assert.equal(scene.walkable(635,282),false,'anvil footprint is solid');
 assert.equal(scene.walkable(418,709),false,'basalt wall is solid');
@@ -26,7 +26,10 @@ const out=process.env.EMBER_QA_OUT||'/tmp/ember-qa';fs.mkdirSync(out,{recursive:
    const response=await r.fetch(),raw=await response.text(),mark=' window.__v127Bridge={';
    assert.ok(raw.includes(mark));
    await r.fulfill({response,body:raw.replace(mark,`
+    const loadedForgeAudit={work:state.emberForgeWork?{...state.emberForgeWork}:null,
+     crew:emberForge.snapshotCrew(emberCrew),iron:state.minerals.iron};
     window.emberQA={
+     loadedForge(){return loadedForgeAudit;},
      snapshot(){return {room:emberRoom?{...emberRoom}:null,world:[state.x,state.y],visit:state.emberVisit||null,oldCave:mountainInside,area:emberRoom?emberInteriorAPI.area(emberRoom.x,emberRoom.y):null,toast:$('toast').textContent};},
      gateScreen(id,interior=false){
       const g=emberInteriorAPI.gates[id],r=gameCanvas.getBoundingClientRect();
@@ -67,16 +70,20 @@ const out=process.env.EMBER_QA_OUT||'/tmp/ember-qa';fs.mkdirSync(out,{recursive:
       }
       joy={x:0,y:0};return {ok:true,at:[emberRoom.x,emberRoom.y]};
      },
-     persist(){save();},
+     persist(suspend=false){if(suspend)pageSuspended=true;save();},
      stageFixture(){
       state.emberForgeWork=emberForge.clean({version:1,ore:1,bars:0,completed:0,phase:'idle'});
-      state.minerals.iron=2;return this.work();
+      state.minerals.iron=2;
+      // This fixture isolates an already gathered shift for exact production timing.
+      // The separate crew regression tests the real commute and needs.
+      for(const d of emberCrew.people.slice(0,3)){d.mode='work';d.elapsed=0;d.hunger=0;d.fatigue=0;}
+      return this.work();
      },
      stageAdvance(ms){
       for(let left=ms;left>0;left-=Math.min(50,left))update(Math.min(50,left));
       return this.work();
      },
-     work(){return {state:{...emberForgeWork()},iron:state.minerals.iron,people:emberForge.poses(emberForgeWork())};}
+     work(){return {state:{...emberForgeWork()},iron:state.minerals.iron,crew:emberForge.snapshotCrew(emberCrew),people:emberForge.poses(emberForgeWork())};}
     };
    `+mark)});
   });
@@ -164,11 +171,14 @@ const out=process.env.EMBER_QA_OUT||'/tmp/ember-qa';fs.mkdirSync(out,{recursive:
   const active=await page.evaluate(()=>emberQA.stageAdvance(11200));
   assert.equal(active.state.phase,'hammer');assert.equal(active.state.bars,0);
   await page.screenshot({path:path.join(out,'smith-at-work.png'),timeout:45000});
-  const savedForge=await page.evaluate(()=>{emberQA.persist();return emberQA.work()});
+  const savedForge=await page.evaluate(()=>{emberQA.persist(true);return emberQA.work()});
   await page.reload({waitUntil:'domcontentloaded'});await ready();
-  const resumedForge=await page.evaluate(()=>emberQA.work());
-  assert.equal(resumedForge.state.phase,'hammer');assert.equal(resumedForge.iron,savedForge.iron);
-  const done=await page.evaluate(()=>emberQA.stageAdvance(110000));
+  const resumedForge=await page.evaluate(()=>emberQA.loadedForge());
+  assert.deepEqual(resumedForge.work,forge.clean(savedForge.state),'saved forge restores before the next live frame');
+  assert.deepEqual(resumedForge.crew,forge.snapshotCrew(forge.cleanCrew(savedForge.crew,savedForge.state)),
+   'one saved roster resumes alongside its in-flight charge');
+  assert.equal(resumedForge.iron,savedForge.iron);
+  const done=await page.evaluate(()=>emberQA.stageAdvance(150000));
   assert.equal(done.state.bars,2);assert.equal(done.state.completed,2);assert.equal(done.state.ore,0);
   await walk([[638,555],[960,555],[1120,555]]);
   await page.screenshot({path:path.join(out,'bars-on-the-rack.png'),timeout:45000});
