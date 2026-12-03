@@ -49,6 +49,7 @@
  if(state.skiffBerth!=='saltwick'&&state.skiffBerth!=='island')delete state.skiffBerth;
  delete state.skiffAtSea;
  state.raftAfloat=false;
+ const interruptedRaft=state.raftResume;delete state.raftResume;
  let skiffDeparture=null;
  state.campTier=Math.max(1,Math.min(5,Number(state.campTier)||1));if(state.campTier===0&&state.structures.some(q=>q.kind==='shelter'))state.campTier=1;state.hunger=Math.max(0,Math.min(100,Number.isFinite(state.hunger)?state.hunger:85));state.hungerClock=0;state.energy=Math.max(0,Math.min(100,Number.isFinite(state.energy)?state.energy:85));state.resting=false;state.hairStyle=['waves','curls','short','wild'].includes(state.hairStyle)?state.hairStyle:'waves';state.fun=Math.max(0,Math.min(100,Number.isFinite(state.fun)?state.fun:75));state.activity=Math.max(0,Math.min(100,Number.isFinite(state.activity)?state.activity:65));state.diaryEntries=Array.isArray(state.diaryEntries)?state.diaryEntries:[];state.requests=Array.isArray(state.requests)?state.requests:[];state.health=Math.max(1,Math.min(100,Number.isFinite(state.health)?state.health:100));state.lastHitAt=Number(state.lastHitAt)||0;state.tools=Object.assign({axe:0,torch:0,shovel:0,pickaxe:0,net:0},state.tools||{});state.carriedFrogId=Number.isInteger(state.carriedFrogId)&&state.carriedFrogId>=0&&state.carriedFrogId<22?state.carriedFrogId:-1;state.frogsReleased=Math.max(0,Number(state.frogsReleased)||0);state.butterfliesCaught=Math.max(0,Number(state.butterfliesCaught)||0);state.minerals=Object.assign({clay:0,flint:0,iron:0,copper:0,quartz:0,crystal:0},state.minerals||{});state.excavations=state.excavations||{};state.food=Number(state.food)||0;state.autonomy=!!state.autonomy;state.returnReport=Array.isArray(state.returnReport)?state.returnReport:[];state.autoSteps=Number(state.autoSteps)||0;state.harvestedAt=state.harvestedAt||{};state.mushrooms=Number(state.mushrooms)||0;state.herbs=state.herbs||{};state.potions=Number(state.potions)||0;state.flowerFinds=Number(state.flowerFinds)||0;state.fallen=Array.isArray(state.fallen)?state.fallen:[];state.treeHits=state.treeHits||{};state.boulderHits=state.boulderHits&&typeof state.boulderHits==='object'?state.boulderHits:{};state.stoneDrops=Array.isArray(state.stoneDrops)?state.stoneDrops.filter(d=>d&&Number.isFinite(d.x)&&Number.isFinite(d.y)&&Number(d.amount)>0).slice(0,300):[];state.autoFreeJob=state.autoFreeJob&&typeof state.autoFreeJob==='object'?state.autoFreeJob:null;state.looseWoodTaken=state.looseWoodTaken&&typeof state.looseWoodTaken==='object'?state.looseWoodTaken:{};state.twigs=Number(state.twigs)||0;state.leaves=Number(state.leaves)||0;state.equipped=state.equipped||'hands';state.memories=state.memories.map(m=>m.replaceAll('Héri','Dylan').replaceAll('Dillon','Dylan').replaceAll('Skolli','Skölli'));if(state.worldLayout!==3000){const shift=p=>{if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y))return;p.x=clamp(1500+(p.x-1420)*.39,WORLD_MIN+55,WORLD-55);p.y=clamp(1500+(p.y-1150)*.39,WORLD_MIN+55,WORLD-55)};shift(state);for(const p of state.structures||[])shift(p);for(const p of state.fallen||[])shift(p);state.worldLayout=3000;try{localStorage.setItem('wandererV127PreviewSave',JSON.stringify(state))}catch(e){}}const seeded=n=>{let x=Math.sin(n*127.1+78.233)*43758.5453;return x-Math.floor(x)};
 // The original 4200-unit woodland remains in its exact location for old saves and story quests.
@@ -1141,7 +1142,14 @@ function resumeAtSkiffShore(){
  const distance=island?Math.hypot(state.x-6100,state.y-6600):Math.hypot(state.x-3430,state.y-8390);
  return distance<255&&islandDepth(state.x,state.y)>=0;
 }
-if(!resumeAtSkiffShore()){
+function resumeAtRaftShore(){
+ if(!state.raftBuilt||!Number.isFinite(state.x)||!Number.isFinite(state.y))return false;
+ if(state.raftBerth==='island')return onLakeIsland(state.x,state.y);
+ const point=interruptedRaft||state.raftDock;
+ return point?.berth==='shore'&&Number.isFinite(point.x)&&Number.isFinite(point.y)&&
+  Math.hypot(state.x-point.x,state.y-point.y)<=80&&lakeLevel(state.x,state.y)>1.02;
+}
+if(!resumeAtSkiffShore()&&!resumeAtRaftShore()){
  state.x=cottage.x+30;state.y=cottage.y+155;state.autonomy=true;
 }
 const campProtectionRadius=650;
@@ -2613,7 +2621,7 @@ function save(){
  state.lastSavedAt=Date.now();
  // A crossing can be interrupted by iPad Safari at any frame. Save both travellers at the departure shore.
  let snapshot=state;
- if(state.raftAfloat){const r=raftEnds();if(r.ready){const berth=state.raftBerth==='island'?'island':'shore';const p=berth==='island'?r.b:r.a;snapshot={...state,x:p.x,y:p.y,raftBerth:berth,raftAfloat:false};}else snapshot={...state,raftAfloat:false}}
+ if(state.raftAfloat){const r=raftEnds();if(r.ready){const berth=state.raftBerth==='island'?'island':'shore';const p=raftMooring(r);snapshot={...state,x:p.x,y:p.y,raftBerth:berth,raftAfloat:false,raftResume:{x:p.x,y:p.y,berth}};}else snapshot={...state,raftAfloat:false}}
  if(skiffDeparture){
   snapshot={...state,...skiffDeparture};
   delete snapshot.skiffAtSea;
@@ -10703,7 +10711,7 @@ function lakeFishThreats(){
  if(state.raftAfloat||state.skiffAtSea)threats.push({x:state.x,y:state.y,r:state.skiffAtSea?120:95});
  else if(walkingLakeLevel(state.x,state.y)<1)threats.push({x:state.x,y:state.y,r:72});
  if(state.raftBuilt&&!state.raftAfloat){
-  try{const r=raftEnds();if(r&&r.ready){const p=(state.raftBerth==='island'?r.b:r.a);if(p)threats.push({x:p.x,y:p.y,r:55})}}catch(e){}
+  try{const r=raftEnds();if(r&&r.ready){const p=raftMooring(r,false);if(p)threats.push({x:p.x,y:p.y,r:55})}}catch(e){}
  }
  return threats;
 }
@@ -13495,17 +13503,25 @@ function raftEnds(){
  }
  return raft;
 }
+function raftMooring(r,checkSolid=true){
+ const berth=state.raftBerth==='island'?'island':'shore',p=state.raftDock;
+ if(p?.berth===berth&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&
+  Number.isFinite(p.dx)&&Number.isFinite(p.dy)&&Math.hypot(p.dx,p.dy)>.5&&
+  (berth==='island'?onLakeIsland(p.x,p.y):lakeLevel(p.x,p.y)>1.02&&!onLakeIsland(p.x,p.y))&&(!checkSolid||!blockedBySolid(p.x,p.y)))return p;
+ return berth==='island'?r.b:r.a;
+}
 function raftInteract(){
  if(state.skiffAtSea||homeInside||visitorRoom||worldEditorActive)return false;
  const r=raftEnds();if(!r.ready)return false;
  if(state.raftAfloat){
-  const berth=Math.hypot(state.x-r.a.x,state.y-r.a.y)<110?'shore':Math.hypot(state.x-r.b.x,state.y-r.b.y)<110?'island':null;
+  const current=raftMooring(r),closeTo=p=>Math.hypot(state.x-p.x,state.y-p.y)<110;
+  const berth=closeTo(current)?(state.raftBerth==='island'?'island':'shore'):closeTo(r.a)?'shore':closeTo(r.b)?'island':null;
   if(!berth){notify('Paddle to a mooring before stepping ashore.');return true}
-  const p=berth==='shore'?r.a:r.b;
+  const p=closeTo(current)?current:berth==='shore'?r.a:r.b;
   if(blockedBySolid(p.x,p.y)){notify('Landing blocked.');return true}
-  state.x=p.x;state.y=p.y;state.raftAfloat=false;state.raftBerth=berth;raft.moving=false;raftRipple(p.x,p.y);save();notify('🪢 Raft moored.');return true;
+  state.x=p.x;state.y=p.y;state.raftAfloat=false;state.raftBerth=berth;if(p!==state.raftDock)state.raftDock={x:p.x,y:p.y,berth,dx:berth==='shore'?-1:1,dy:0};raft.moving=false;raftRipple(p.x,p.y);save();notify('🪢 Raft moored.');return true;
  }
- const berth=state.raftBerth||'shore',p=berth==='shore'?r.a:r.b;
+ const berth=state.raftBerth==='island'?'island':'shore',p=raftMooring(r);
  if(Math.hypot(state.x-p.x,state.y-p.y)>110)return false;
  if(!state.raftBuilt){
   if(berth!=='shore')return false;
@@ -13517,15 +13533,19 @@ function raftInteract(){
 // Walking onto the built raft boards automatically. Stepping toward dry land docks automatically.
 function raftWalkBoard(dx,dy){
  if(!state.raftBuilt||state.raftAfloat||state.skiffAtSea||homeInside||visitorRoom||worldEditorActive||state.autonomy||state.resting)return false;
+ if(Math.hypot(dx,dy)<.12)return false;
  const r=raftEnds();if(!r.ready)return false;
- const berth=state.raftBerth==='island'?'island':'shore',p=berth==='island'?r.b:r.a;
- const towardWater=berth==='shore'?-1:1;
+ const berth=state.raftBerth==='island'?'island':'shore';
+ const tentative=raftMooring(r,false),fixed=berth==='island'?r.b:r.a;
+ if(Math.hypot(state.x-tentative.x,state.y-tentative.y)>62&&Math.hypot(state.x-fixed.x,state.y-fixed.y)>62)return false;
+ const p=raftMooring(r);
+ const wx=p.dx??(berth==='shore'?-1:1),wy=p.dy??0;
  // The raft is drawn at its mooring; walking toward the water from any close approach boards it.
- if(Math.hypot(dx,dy)<.12||Math.hypot(state.x-p.x,state.y-p.y)>62)return false;
+ if(Math.hypot(state.x-p.x,state.y-p.y)>62)return false;
  // Require the player to step toward the moored raft, not press Collect.
  const tx=p.x-state.x,ty=p.y-state.y,range=Math.hypot(tx,ty);
- if(range>12?(dx*tx+dy*ty)/Math.max(.001,Math.hypot(dx,dy)*range)<.35:dx*towardWater<.12)return false;
- state.raftAfloat=true;state.autonomy=false;state.x=p.x;state.y=p.y;raft.moving=false;raft.facing=towardWater;raft.heading=towardWater<0?Math.PI:0;raft.visualHeading=raft.heading;raft.stroke=0;save();raftRipple(p.x,p.y);
+ if(range>12?(dx*tx+dy*ty)/Math.max(.001,Math.hypot(dx,dy)*range)<.35:dx*wx+dy*wy<.12)return false;
+ state.raftAfloat=true;state.autonomy=false;state.x=p.x;state.y=p.y;raft.moving=false;raft.facing=wx<0?-1:1;raft.heading=Math.atan2(wy,wx);raft.visualHeading=raft.heading;raft.stroke=0;save();raftRipple(p.x,p.y);
  notify('🛶 Aboard. Steer freely; paddle into a bank to step ashore.');return true;
 }
 function raftMove(dt,dx,dy){
@@ -13539,7 +13559,8 @@ function raftMove(dt,dx,dy){
  if((atIsland||atMainland)&&!blockedBySolid(nx,ny)&&((lakeLevel(state.x,state.y)<1.01&&!onLakeIsland(state.x,state.y))||(atMainland&&lakeLevel(nx,ny)>lakeLevel(state.x,state.y)&&lakeLevel(state.x,state.y)>1.02)||(atIsland&&onLakeIsland(state.x,state.y)&&Math.hypot(nx-lakeIsland.x,ny-lakeIsland.y)<Math.hypot(state.x-lakeIsland.x,state.y-lakeIsland.y)))){
   // A shallow bank is an exit, regardless of approach direction.
   const berth=atIsland?'island':'shore';
-  state.x=nx;state.y=ny;state.raftAfloat=false;state.raftBerth=berth;raft.moving=false;raftRipple(nx,ny);
+  state.x=nx;state.y=ny;state.raftAfloat=false;state.raftBerth=berth;
+  state.raftDock={x:nx,y:ny,berth,dx:-dx/mag,dy:-dy/mag};raft.moving=false;raftRipple(nx,ny);
   notify('🪢 Stepped ashore.');save();return;
  }
  // Remain on lake water; don't sail through mountains, islands or unrelated terrain.
@@ -13573,7 +13594,7 @@ function drawRaft(){
   for(let i=-2;i<=2;i++){ctx.strokeStyle=i%2?'#a8875c':'#d0ae78';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(-20,i*5);ctx.lineTo(20,i*5);ctx.stroke()}
   ctx.fillStyle='#f5d7a2';ctx.font='bold 13px system-ui';ctx.textAlign='center';ctx.fillText('BUILD RAFT · 8 WOOD',0,-29);ctx.font='11px system-ui';ctx.fillText('Collect (X) to build',0,-44);ctx.restore();return;
  }
- const p=state.raftAfloat?state:(state.raftBerth==='island'?r.b:r.a);
+ const p=state.raftAfloat?state:raftMooring(r,false);
  if(Math.abs(p.x-cam.x)>W/worldZoom()/2+80||Math.abs(p.y-cam.y)>H/worldZoom()/2+80)return;
  // Contextual, non-interactive hints only; no change to boarding or docking rules.
  const nearRaft=Math.hypot(state.x-p.x,state.y-p.y)<125;

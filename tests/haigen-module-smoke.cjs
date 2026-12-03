@@ -923,3 +923,34 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
  assert.equal((source.match(/window\.__gloamAddon\?\.disturbBloom\?\.\(\)/g)||[]).length,1);
  console.log('Gloamjaw: only nearby Collect emerges; ordinary tools and projectiles cannot reveal or injure the disguise.');
 }
+
+// Recover an interrupted lake crossing at its correct departure dock, not at camp.
+{
+ const boat={a:{x:110,y:0},b:{x:-10,y:0},ready:true};
+ const player={raftBuilt:true,raftBerth:'shore',raftDock:{x:104,y:9,dx:-1,dy:0,berth:'shore'},raftAfloat:false,autonomy:false,x:104,y:9};
+ const lakeLevel=(x,y)=>x>=100?1+(x-100)*.01:.9;
+ const onLakeIsland=(x,y)=>x<=0;
+ let saved,blocked=false,boats=0;
+ const CT=vm.createContext({state:player,lakeLevel,onLakeIsland,interruptedRaft:null,raft:boat,raftEnds:()=>boat,
+  homeInside:false,visitorRoom:false,worldEditorActive:false,blockedBySolid:()=>blocked,notify(){},raftRipple(){boats++;},save(){},
+  normalizeFoodInventory(){},stumpPositionReady:false,skiffDeparture:null,window:{},localStorage:{setItem(k,v){saved=JSON.parse(v);}}});
+ const boot=source.slice(source.indexOf('function resumeAtRaftShore(){'),source.indexOf('if(!resumeAtSkiffShore()'));
+ const controls=source.slice(source.indexOf('function raftMooring('),source.indexOf('function drawRaft(){'));
+ const saver=source.slice(source.indexOf('function save(){'),source.indexOf('setInterval(save,5000)')).replace('function save(){','function snapshotSave(){');
+ vm.runInContext(boot+controls+saver+'\nthis.boatTest={raftMooring,raftWalkBoard,raftMove,resumeAtRaftShore,snapshotSave};',CT);
+ const api=CT.boatTest;
+ assert.equal(api.resumeAtRaftShore(),true);
+ assert.equal(api.raftWalkBoard(1,0),false,'a step inland should not board');
+ assert.equal(api.raftWalkBoard(-1,0),true);
+ api.raftMove(50,-1,0);assert.equal(player.x,92);
+ api.snapshotSave();assert.deepEqual(saved.raftResume,{x:104,y:9,berth:'shore'});assert.equal(saved.raftAfloat,false);
+ for(let i=0;i<12&&player.raftAfloat;i++)api.raftMove(50,-1,0);
+ assert.equal(player.raftBerth,'island');assert.equal(player.raftAfloat,false);
+ assert.equal(player.raftDock.x,player.x);assert.equal(player.raftDock.y,9);
+ assert.equal(api.resumeAtRaftShore(),true);assert.equal(api.raftWalkBoard(1,0),true);
+ api.raftMove(50,1,0);api.snapshotSave();
+ assert.deepEqual(saved.raftResume,{x:player.raftDock.x,y:9,berth:'island'});
+ assert.equal(api.resumeAtRaftShore(),false,'open water is not a safe resume position');
+ blocked=true;assert.equal(api.raftMooring(boat),boat.b,'ensure blocked stored docks fall back to the authored dock');
+ console.log('Raft: walking direction, real shore dock, and dry reload at either departure passed.');
+}
