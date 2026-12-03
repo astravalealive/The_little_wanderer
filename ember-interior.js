@@ -92,11 +92,11 @@
   if(x<5600||x>8000||y<1200||y>2400)return false;
   return !trailAt(x,y)&&contains(face,...artPixel(x,y));
  }
+ // The inset cloth is painted behind actors; only the stone arch overlaps them.
  const foreground=[
   {depth:337,mask:[[315,326],[317,312],[324,301],[334,293],[347,293],[357,299],[365,307],[368,321],[362,319],[357,310],[350,305],[342,304],[335,306],[328,310],[324,323],[323,329]]},
   {depth:351,mask:[[313,319],[324,316],[323,329],[322,349],[316,352],[308,347],[307,337]]},
-  {depth:351,mask:[[356,316],[369,317],[375,330],[375,344],[368,351],[359,350],[359,332]]},
-  {depth:341,mask:[[339,309],[351,310],[351,328],[346,334],[339,330]]}
+  {depth:351,mask:[[356,316],[369,317],[375,330],[375,344],[368,351],[359,350],[359,332]]}
  ];
  // Flagstones on the ore terrace use sampled ash-stone colors, not a drawn road ribbon.
  function paintOreTrail(g){
