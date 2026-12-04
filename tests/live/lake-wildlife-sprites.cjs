@@ -40,8 +40,8 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
    });
    return {frames,cache:art.length};
   });
-  assert.equal(result.cache,7,'three frames per swimmer and one separate feeding pose');
-  assert.equal(new Set(result.frames.map(p=>p.hash)).size,7);
+  assert.equal(result.cache,11,'seven source poses and exactly four cached underwater otter silhouettes');
+  assert.equal(new Set(result.frames.map(p=>p.hash)).size,11);
   for(const f of result.frames)assert.ok(f.l>=2&&f.t>=2&&f.r<f.w-2&&f.b<f.h-2,JSON.stringify(f));
   const heights=w=>result.frames.filter(f=>f.w===w).map(f=>f.b-f.t+1);
   assert.ok(Math.min(...heights(100))>Math.max(...heights(108))+4,'beaver remains visibly deeper-bodied');
@@ -121,6 +121,6 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
   }
   assert.equal(new Set(otterAtlas.cells.filter(f=>f.n).map(f=>f.h)).size,10);
   if(process.env.LAKE_SPRITE_SHEET)await page.screenshot({path:process.env.LAKE_SPRITE_SHEET});
-  console.log('PASS wildlife sprites: seven distinct cached frames, clear margins and different silhouettes.');
+  console.log('PASS wildlife sprites: seven source poses and four tinted masks, clear margins and different silhouettes.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
