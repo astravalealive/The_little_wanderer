@@ -80,6 +80,18 @@ assert.equal(url.hostname,'127.0.0.1');
       joy.x=joy.y=0;
       return {distance:dist(state,f.centre),day:state.daytime,autonomy:state.autonomy};
      },
+     clueStatus(){
+      return {haigen:firstIronsideClue.has(state.ironsideTrailClue,'haigen'),inca:firstIronsideClue.has(state.ironsideTrailClue,'inca'),
+       fate:siblingMemoryAnswer('haigen','Where is Dad?'),
+       answer:siblingMemoryAnswer('haigen','What did the strap tell you about Dad?'),
+       stage:state.story.stage,stock:[state.wood,state.stone,state.food]};
+     },
+     viewClue(){
+      this.quiet();state.daytime=40;const p=firstIronsideClue.anchor;
+      cam.x=p.x;cam.y=p.y;cameraLastPanAt=performance.now();cameraDetached=true;
+      return autoStand(p.x,p.y);
+     },
+     journal(){storyJournal();},
      travel(f,day){
       this.quiet();state.daytime=day;
       autoResetNav();autoRouteRetryAt=0;loopAvoid.clear();blockedAutoGoals.clear();awakeningRoutes.clear();
@@ -89,6 +101,7 @@ assert.equal(url.hostname,'127.0.0.1');
       let min=Infinity,arrived=false;
       for(let i=0;i<900;i++){
        if(autoTravel(f.target,32,45,.14)){arrived=true;break;}
+       tickIronsideTrailClue();
        min=Math.min(min,dist(state,f.centre));
       }
       return {path,clearance,min,arrived,answer:siblingMemoryAnswer('haigen','Do you remember a warning about wolves?')};
@@ -100,6 +113,13 @@ assert.equal(url.hostname,'127.0.0.1');
   const reload=async()=>{await page.reload({waitUntil:'domcontentloaded'});await ready();};
   await page.goto(url.href,{waitUntil:'domcontentloaded'});await ready();
   const f=await page.evaluate(()=>warningQA.fixture());
+  const beforeClue=await page.evaluate(()=>warningQA.clueStatus());
+  assert.equal(beforeClue.haigen,false);assert.equal(beforeClue.inca,false);
+  assert.match(beforeClue.fate,/I don’t know where he is/);
+  assert.equal(await page.evaluate(()=>warningQA.viewClue()),true);
+  await page.waitForTimeout(330);
+  assert.equal((await page.evaluate(()=>warningQA.clueStatus())).haigen,false,'panning must not discover the clue');
+  if(process.env.IRONSIDE_CLUE_SHOT)await page.screenshot({path:process.env.IRONSIDE_CLUE_SHOT});
   console.log('Firsthand observation',f);
   await reload();
   const alone=await page.evaluate(()=>warningQA.note());
@@ -113,6 +133,17 @@ assert.equal(url.hostname,'127.0.0.1');
   console.log('Next day actual travel',detour);
   assert.ok(detour.arrived&&detour.min>f.baseline+38,JSON.stringify({f,detour}));
   assert.match(detour.answer,/Inca saw a wolf/);
+  const afterClue=await page.evaluate(()=>warningQA.clueStatus());
+  assert.equal(afterClue.haigen,true);assert.equal(afterClue.inca,false);
+  assert.equal(afterClue.stage,beforeClue.stage);assert.deepEqual(afterClue.stock,beforeClue.stock);
+  assert.match(afterClue.answer,/Two copper stitches/);
+  assert.match(afterClue.fate,/I don’t know where he is/);
+  await reload();
+  assert.equal((await page.evaluate(()=>warningQA.clueStatus())).haigen,true);
+  await page.evaluate(()=>warningQA.journal());
+  assert.equal(await page.getByText('The torn pack strap',{exact:true}).count(),1);
+  await page.locator('#closeBtn').click();
+  console.log('PASS: camera-only rejected; the detour discovered the visible clue; reload has one journal entry and no quest-stage, inventory or fate progression.');
   const manual=await page.evaluate(f=>warningQA.manual(f),f);
   assert.ok(!manual.autonomy&&manual.distance<55,JSON.stringify(manual));
   const stale=await page.evaluate(f=>warningQA.travel(f,295),f);

@@ -1,0 +1,17 @@
+'use strict';
+const assert=require('node:assert/strict');
+const c=require('../first-ironside-clue');
+const nearby={x:c.anchor.x+30,y:c.anchor.y},far={x:c.anchor.x,y:c.anchor.y-168};
+assert.equal(c.notice({},'haigen',nearby,false),null);
+assert.equal(c.notice({},'haigen',far,true),null);
+assert.equal(c.notice({},'amy',nearby,true),null);
+const h=c.notice(undefined,'haigen',nearby,true);
+assert.deepEqual(h,{haigen:true,inca:false});
+assert.equal(c.notice(h,'haigen',nearby,true),null);
+assert.equal(c.has(h,'inca'),false);
+assert.deepEqual(c.notice(h,'inca',nearby,true),{haigen:true,inca:true});
+assert.equal(c.answer(h,'haigen','Where is Dad?'),null);
+assert.match(c.answer(h,'haigen','What did the strap tell you about Dad?'),/don’t know/);
+assert.match(c.answer(h,'inca','What did the strap tell you about Dad?'),/haven’t found/);
+assert.match(c.journal,/not who carried/);
+console.log('Ironside clue: physical radius, independent observations, repeat safety and no revelation of Sean’s fate.');
