@@ -111,3 +111,69 @@ assert.equal(cleanFishSchools(undefined),null);
 const over={...saved[0],sizes:Array(250).fill(1)};
 assert.equal(cleanFishSchools([over])[0].sizes.length,fishLimits.individuals);
 assert.deepEqual(cleanFishSchools([{...over,species:'invalid'}]),[]);
+
+// Deep trips are optional, always swimming, and retrace their way around terrain.
+const deepHome={x:0,y:0};
+const deepRoute={route:[{x:95,y:-62},{x:240,y:-116},{x:365,y:-103},{x:550,y:0},{x:730,y:35}]};
+const deepWet=(x,y)=>x>=-70&&x<=850&&Math.abs(y)<180&&Math.hypot(x-237,y)>75;
+const remoteShoals=makeSchools();for(const s of remoteShoals)for(const f of s.fish)f.x+=570;
+const roaming=createOtter(deepHome);
+let tip=0,deepDip=false,back=false,prior=null,loops=0,checks=0;
+for(let t=0;t<52000;t+=50){
+ roaming.advance(t,remoteShoals,(x,y)=>{checks++;return deepWet(x,y);},null,deepRoute);
+ const current=roaming.snapshot();
+ assert.ok(deepWet(current.x,current.y),'stay in the lake; avoid the island');
+ assert.equal(current.gait,'swim');
+ if(prior)assert.ok(Math.hypot(prior.x-current.x,prior.y-current.y)<=5.26,'no warp outward or on return');
+ if(current.mode==='roam'){
+  assert.ok(t>=12000,'allow a normal bank visit before the first tour');
+  tip=Math.max(tip,Math.hypot(current.x,current.y));deepDip ||= current.waterDepth>=.8;
+  if(prior?.mode!=='roam')loops++;
+ }
+ if(tip>680&&current.mode==='surface'&&Math.hypot(current.x,current.y)<75)back=true;
+ if(t===19350)roaming.idle(); // render culling cannot teleport or cancel a trip
+ prior=current;
+}
+assert.ok(tip>=730&&deepDip&&back&&loops===2,'full lake roam, true underwater dip, return and another trip');
+assert.equal(totalFish(remoteShoals),72,'exploration does not consume deep fish');
+assert.equal(roaming.snapshot().catches,0);
+assert.ok(checks<1200,'no per-frame route scan or whole-lake navigation search');
+
+const blockedTour=createOtter(deepHome),blockedWet=(x,y)=>deepWet(x,y)&&!(x>250&&x<310);
+let blockedTip=0,returnedFromBlock=false;
+for(let t=0;t<31000;t+=50){
+ blockedTour.advance(t,[],blockedWet,null,deepRoute);
+ const current=blockedTour.snapshot();
+ assert.ok(blockedWet(current.x,current.y));
+ blockedTip=Math.max(blockedTip,current.x);
+ if(blockedTip>240&&current.mode==='surface'&&Math.hypot(current.x,current.y)<70)returnedFromBlock=true;
+}
+assert.ok(blockedTip>=244&&blockedTip<=250&&returnedFromBlock,'a blocked outward segment retraces the safe route: '+blockedTip+' / '+returnedFromBlock);
+
+const noRoute=createOtter(deepHome);
+for(let t=0;t<31000;t+=50){
+ noRoute.advance(t,[],deepWet,null,{route:[{x:30,y:4},{x:NaN,y:0}]});
+ const a=noRoute.snapshot();
+ assert.equal(a.mode,'surface');
+ assert.ok(Math.hypot(a.x,a.y)<40,'invalid optional data does not end the ordinary bank loop');
+}
+console.log('Great Lake wildlife: long swimming tour, island clearance, optional submergence, dry barrier return and unchanged fish stock passed.');
+
+// An authored basin trip alternates with a second route; bad alternatives are skipped.
+const basinTours=createOtter(deepHome);
+const basins={routes:[deepRoute.route,[{x:NaN,y:0}],
+ [{x:80,y:65},{x:232,y:115},{x:420,y:102},{x:530,y:120}]]};
+const visited=[],turned=new Set(),farByRoute=new Map();
+for(let t=0;t<83000;t+=70){
+ const a=basinTours.advance(t,[],deepWet,null,basins);
+ assert.ok(deepWet(a.x,a.y));
+ const status=basinTours.snapshot();
+ if(status.route!==null){
+  if(visited.at(-1)!==status.route)visited.push(status.route);
+  if(status.returning)turned.add(status.route);
+  const prior=farByRoute.get(status.route)??0;
+  farByRoute.set(status.route,Math.max(prior,status.route===0?-status.y:status.y));
+ }
+}
+assert.deepEqual(visited.slice(0,3),[0,2,0]);
+assert.deepEqual([...turned],[0,2]);assert.ok(farByRoute.get(0)>100&&farByRoute.get(2)>100);

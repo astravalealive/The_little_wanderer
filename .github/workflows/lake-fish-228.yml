@@ -11,6 +11,8 @@ on:
       - assets/great-lake-swimmers.png
       - assets/great-lake-beaver-directions.png
       - assets/great-lake-otter-directions.png
+      - assets/mallard-flight.png
+      - assets/mallard-hen-ground.png
       - tests/live/great-lake-wildlife.cjs
       - tests/live/great-lake-ducks.cjs
       - tests/live/lake-wildlife-sprites.cjs
@@ -26,6 +28,8 @@ on:
       - assets/great-lake-swimmers.png
       - assets/great-lake-beaver-directions.png
       - assets/great-lake-otter-directions.png
+      - assets/mallard-flight.png
+      - assets/mallard-hen-ground.png
       - tests/live/great-lake-wildlife.cjs
       - tests/live/great-lake-ducks.cjs
       - tests/live/lake-wildlife-sprites.cjs

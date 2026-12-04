@@ -105,3 +105,13 @@ oak art and harvest history. It has an authored foothold on dry land so
 the procedural scenery pass cannot nudge it back into the shallows.
 The canonical shoreline test samples the actual sprite's opaque roots
 against the waterline and checks that the footpath remains clear.
+
+## Otter excursions
+
+The otter still fishes near its home bank and walks ashore between catches.
+It also makes regular longer swims to the centre and other cleared basins,
+tracing verified water corridors instead of teleporting or cutting across
+the osprey island. It can dip below the surface in the deeper stretches
+without taking a fish, resumes its visit if it passes out of the camera's
+view, and returns to the bank between trips. This does not change the
+fish ledger, predator floor, or frog and duckling habitat.

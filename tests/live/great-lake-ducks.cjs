@@ -1,5 +1,12 @@
 'use strict';
-const assert=require('node:assert/strict');
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const root=path.resolve(__dirname,'../..');
+const engine=fs.readFileSync(path.join(root,'haigen-engine-v588.js'),'utf8');
+for(const name of ['mallard-flight.png','mallard-hen-ground.png']){
+ const bytes=fs.readFileSync(path.join(root,'assets',name));
+ const key=crypto.createHash('sha256').update(bytes).digest('hex').slice(0,12);
+ assert.ok(engine.includes(name+'?v='+key),'stale atlas cache key: '+name);
+}
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
 const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.html');
 assert.equal(url.hostname,'127.0.0.1');
@@ -19,6 +26,35 @@ assert.equal(url.pathname+url.search,'/haigen.html');
    assert.ok(body.includes(mark));
    await r.fulfill({response,body:body.replace(mark,`
     window.duckQA={
+     artReady(){return mallardHenReady&&mallardLandReady&&mallardAirReady&&ducklingReady;},
+     flightArt(){
+      const original=ctx.drawImage,marks=[];
+      ctx.drawImage=function(img,...args){
+       if(img===mallardAirAtlas||img===mallardHenAtlas||img===mallardLandAtlas)marks.push({atlas:img===mallardAirAtlas?'air':img===mallardHenAtlas?'hen':'drake',args});
+       return original.call(this,img,...args);
+      };
+      const previous=time;
+      try{
+       time=1000;
+       const make=kind=>({kind,x:700,y:500,heading:.1,air:.4,phase:0,size:1,flight:{at:1000},flightProgress:0});
+       for(const k of ['mallard','female']){
+        const d=make(k);
+        for(const [q,ms] of [[.03,10],[.4,4],[.4,30],[.4,55],[.4,95],[.4,132],[.87,150],[.98,170]]){
+         time=1000+ms;d.flightProgress=q;drawDuck(d);
+        }
+        const wet=lakeEdgePoint(.62,.70);Object.assign(d,wet,{flight:null,air:0,activity:'dabble'});drawDuck(d);
+       }
+       drawDuckling({x:720,y:490,age:1,phase:0,departAlt:24,flying:true,face:-1});
+       const d=make('female');d.flight=null;d.air=0;time=2000;
+       const start={x:d.x,y:d.y},goal={x:d.x+400,y:d.y+50};duckStartFlight(d,goal);
+       const trace=[];
+       for(const q of [0,.09,.18,.5,.75,.89,.98,1]){
+        time=d.flight.at+q*d.flight.duration+(q===1?1:0);duckFlight(d,50);
+        trace.push({q,alt:d.air,x:d.x});
+       }
+       return {marks,trace,start,goal};
+      }finally{ctx.drawImage=original;time=previous;}
+     },
      run(){
       const pos={x:state.x,y:state.y,autonomy:state.autonomy},players=state.pondFamilies, initialTime=time;
       state.x=pond.x+3100;state.y=pond.y+3100;state.autonomy=false;
@@ -80,6 +116,19 @@ assert.equal(url.pathname+url.search,'/haigen.html');
   const ready=()=>page.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.duckQA,null,{timeout:45000});
   await page.goto(url.href,{waitUntil:'domcontentloaded',timeout:45000});
   await ready();
+  await page.waitForFunction(()=>duckQA.artReady(),null,{timeout:20000});
+  const art=await page.evaluate(()=>duckQA.flightArt());
+  for(const [i,sex] of ['drake','hen'].entries()){
+   const frames=art.marks.slice(i*9,i*9+9);
+   assert.deepEqual(frames.slice(0,8).map(m=>[m.atlas,m.args[0]/144,m.args[1]/112]),
+    Array.from({length:8},(_,col)=>['air',col,i]));
+   assert.equal(frames[8].atlas,sex,'the surfaced head uses the correct sex-specific art');
+  }
+  assert.equal(art.marks[18].atlas,'air','fledglings use the authored full silhouette');
+  assert.equal(art.trace.at(-1).x,art.goal.x);
+  assert.equal(art.trace.at(-1).alt,0);
+  assert.ok(art.trace[1].alt>.1&&art.trace[3].alt===1&&art.trace[6].alt<.05);
+  assert.ok(art.trace.slice(1).every((m,i)=>m.x>art.trace[i].x));
   const m=await page.evaluate(()=>duckQA.run());
   console.log('Lake duck run:',JSON.stringify(m));
   assert.ok(m.bank&&m.flight>30&&m.swim>30&&m.walk>10,'adults fly, walk and swim');

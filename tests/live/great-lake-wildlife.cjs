@@ -49,13 +49,27 @@ assert.equal(url.pathname+url.search,'/haigen.html');
     lakeWildlifeArt.swimming=(c,a,k,t)=>{paints[k]++;if(a.mode==='eat')paints.eating++;if(a.mode==='dive')paints.diving++;paintingBeaver=k==='beaver'?a:null;paintingOtter=k==='otter'?a:null;animalPaint(c,a,k,t);paintingBeaver=paintingOtter=null;};
     lakeWildlifeArt.signs=(...args)=>{paints.lodge++;signPaint(...args);};
     const catchLog=[],otterTick=lakeOtter.advance;
-    lakeOtter.advance=(tick,schools,wet,shore)=>{
+    lakeOtter.advance=(tick,schools,wet,shore,navigation)=>{
      const old=lakeOtter.snapshot().catches,before=schools.reduce((n,s)=>n+s.fish.length,0);
-     const actor=otterTick(tick,schools,wet,shore);
+     const actor=otterTick(tick,schools,wet,shore,navigation);
      if(actor.catches>old)catchLog.push({before,after:schools.reduce((n,s)=>n+s.fish.length,0)});
      return actor;
     };
     window.faunaQA={
+     tour(){
+      const home=lakeOtterHome,nav=findLakeOtterNavigation();
+      const focal=lakeWildlifeAPI.createOtter(home),zones=new Set();
+      let deepest=1,maxDistance=0,returned=false,wet=0,swimming=0;
+      for(let tick=0;tick<200000;tick+=80){
+       const a=focal.advance(tick,[],lakeWildlifeWet,null,nav);
+       if(a.mode==='roam'){
+        swimming++;if(lakeWildlifeWet(a.x,a.y))wet++;
+        zones.add(focal.snapshot().route);deepest=Math.min(deepest,lakeLevel(a.x,a.y));
+        maxDistance=Math.max(maxDistance,Math.hypot(a.x-home.x,a.y-home.y));
+       }else if(maxDistance>650&&Math.hypot(a.x-home.x,a.y-home.y)<56)returned=true;
+      }
+      return {routes:nav.routes.map(path=>path.length),zones:[...zones],deepest,maxDistance,returned,wet,swimming};
+     },
      nursery(){
       const life=state.fishLifecycle;if(!life||!draw.lakeFishSchools)return null;
       return {free:lakeWildlifeAPI.totalFish(draw.lakeFishSchools),clutches:life.clutches.map(c=>({...c})),
@@ -116,6 +130,10 @@ assert.equal(url.pathname+url.search,'/haigen.html');
    assert.ok(land.warm>0,JSON.stringify(land));
   }
   if(process.env.WILDLIFE_QA_IMAGE)require('node:fs').writeFileSync(process.env.WILDLIFE_QA_IMAGE+'-immersion.png',Buffer.from(water.png,'base64'));
+  const tour=await page.evaluate(()=>faunaQA.tour());
+  assert.ok(tour.routes.length>=2&&tour.zones.length>=2,JSON.stringify(tour));
+  assert.ok(tour.returned&&tour.deepest<.4&&tour.maxDistance>850,JSON.stringify(tour));
+  assert.equal(tour.wet,tour.swimming,'otter stays in water throughout each expedition');
   const snap=()=>page.evaluate(()=>faunaQA.status());
   await page.evaluate(()=>faunaQA.view('lodge',40));
   await page.waitForFunction(()=>faunaQA.status().paints.lodge>=2);

@@ -9492,15 +9492,19 @@ function duckStep(d,x,y,step,speed,brood=false){
 }
 function duckStartFlight(d,goal){
  d.flight={fromX:d.x,fromY:d.y,x:goal.x,y:goal.y,at:time,duration:Math.max(900,Math.hypot(goal.x-d.x,goal.y-d.y)/.23)};
- d.flightCooldown=time+23000;
+ d.heading=Math.atan2(goal.y-d.y,goal.x-d.x);
+ d.flightProgress=0;d.flightCooldown=time+23000;
 }
 function duckFlight(d,dt){
  const f=d.flight;if(!f)return false;
  const q=Math.max(0,Math.min(1,(time-f.at)/f.duration));
- d.x=f.fromX+(f.x-f.fromX)*q;d.y=f.fromY+(f.y-f.fromY)*q;
- d.heading=Math.atan2(f.y-f.fromY,f.x-f.fromX);d.air=Math.min(1,q*8,(1-q)*7);
+ const smooth=n=>{n=Math.max(0,Math.min(1,n));return n*n*(3-2*n)};
+ const travel=q*.36+smooth(q)*.64;
+ d.x=f.fromX+(f.x-f.fromX)*travel;d.y=f.fromY+(f.y-f.fromY)*travel;
+ d.heading=Math.atan2(f.y-f.fromY,f.x-f.fromX);
+ d.air=smooth(q/.19)*smooth((1-q)/.26);d.flightProgress=q;
  d.wing+=dt*.022;d.activity='fly';d.foraging=false;
- if(q>=1){d.flight=null;d.air=0}
+ if(q>=1){d.flight=null;d.air=0;d.activity=lakeLevel(d.x,d.y)<1?'swim':'walk'}
  return true;
 }
 function duckRoam(d,i,step,dt){
@@ -9765,155 +9769,78 @@ function drawDuckWater132(x,y,phase,size=1){
  ctx.moveTo(23,0);ctx.quadraticCurveTo(34,-4,42,2);ctx.stroke();
  ctx.restore();
 }
-// V145: one reliable waterfowl renderer using the clean, approved original art.
-// Motion atlas contains terrestrial poses, not swimming or flight frames.
-function drawWaterfowlWing145(scale,phase,near,female=false){
- ctx.save();
- ctx.translate(-13*scale,-25*scale);
- ctx.scale(scale,scale);
- const flap=Math.sin(phase*.013);
- ctx.rotate((near?-.13:-.38)+flap*(near?.15:.11));
- ctx.fillStyle=female?(near?'#a27c5c':'#78563e'):(near?'#ae9073':'#796958');
- ctx.strokeStyle=female?(near?'#d6b18b':'#b49a7f'):(near?'#e5c29a':'#b29b83');
- ctx.lineWidth=1.2;
- ctx.beginPath();
- ctx.moveTo(4,4);
- ctx.bezierCurveTo(-8,-7,-24,-25,-48,-45);
- ctx.quadraticCurveTo(-52,-43,-45,-29);
- ctx.lineTo(-52,-34);
- ctx.quadraticCurveTo(-48,-22,-39,-16);
- ctx.lineTo(-46,-19);
- ctx.quadraticCurveTo(-40,-8,-29,-5);
- ctx.lineTo(-36,-6);
- ctx.quadraticCurveTo(-20,8,-2,9);
- ctx.closePath();ctx.fill();ctx.stroke();
- // Feather markings stay within the wing silhouette, never detached blue lines.
- ctx.strokeStyle=female?'#614734':near?'#765d4e':'#5a5048';ctx.lineWidth=1.1;
- ctx.beginPath();
- ctx.moveTo(-7,1);ctx.quadraticCurveTo(-25,-11,-43,-34);
- ctx.moveTo(-10,4);ctx.quadraticCurveTo(-28,-6,-39,-19);
- ctx.stroke();
- ctx.restore();
-}
-// V146: the original woodland atlas contains a drake but not a hen.
-// Make a permanent cached, recoloured hen from that same high-quality sprite,
-// retaining feather detail and silhouette rather than painting over the bird.
-let femaleDuckArt146=null;
-function femaleDuckSprite146(){
- if(femaleDuckArt146)return femaleDuckArt146;
- if(!illustratedFaunaReady)return null;
- const canvas=document.createElement('canvas');canvas.width=96;canvas.height=76;
- const c=canvas.getContext('2d',{willReadFrequently:true});
- c.drawImage(illustratedFaunaAtlas,0,76,96,76,0,0,96,76);
- const pixels=c.getImageData(0,0,96,76),d=pixels.data;
- for(let y=0;y<76;y++)for(let x=0;x<96;x++){
-  const i=(y*96+x)*4,r=d[i],g=d[i+1],b=d[i+2],alpha=d[i+3];
-  if(alpha<32)continue;
-  // Recolour iridescent green head/neck to mottled tawny female plumage.
-  const head=x>57&&y<48;
-  if(head&&g>r*1.10&&g>b*1.04&&g>38){
-   const variation=((x*7+y*11)%19)-9;
-   const shade=Math.max(0,Math.min(255,92+g*.42+variation));
-   d[i]=Math.min(255,shade+19);
-   d[i+1]=Math.max(0,shade*.72);
-   d[i+2]=Math.max(0,shade*.48);
-  }else if(x<67&&y>24&&y<65&&Math.max(r,g,b)-Math.min(r,g,b)<55&&r>65){
-   // Change grey drake flanks into warm cryptic-brown hen feathers.
-   const variation=((x*5+y*13)%17)-8;
-   d[i]=Math.min(255,r*.96+12+variation);
-   d[i+1]=Math.min(255,g*.83+variation*.7);
-   d[i+2]=Math.min(255,b*.68+variation*.35);
-  }
- }
- c.putImageData(pixels,0,0);
- femaleDuckArt146=canvas;
- return canvas;
-}
-function drawWaterfowl145(kind,x,y,scale,dir,pose,phase){
- const female=kind==='duckFemale',adult=kind==='duck'||female;
- const femaleArt=female?femaleDuckSprite146():null;
- const src=femaleArt||(adult?illustratedFaunaAtlas:illustratedExtraFauna);
- const ready=female?!!femaleArt:adult?illustratedFaunaReady:illustratedExtraReady;
- const sourceX=femaleArt?0:adult?0:192,sourceY=femaleArt?0:adult?76:228;
- // Sprite feet begin below these source rows. Crop at the source, not with a
- // world-space rectangle that also hides the breast or the whole duckling.
- const cropHeight=adult?55:58;
- const afloat=pose==='swim',flying=pose==='fly';
- const visibleHeight=(afloat||flying)?cropHeight:76;
- const bob=afloat?Math.sin(phase)*1.1:pose==='walk'?Math.abs(Math.sin(phase))*.9:0;
- ctx.save();ctx.translate(Math.round(x),Math.round(y+bob));
- if(dir==='left')ctx.scale(-1,1);
- if(pose==='walk')ellipse(0,3,Math.max(6,scale*27),Math.max(2,scale*4),'#18392b40');
- if(flying)drawWaterfowlWing145(scale,phase,false,female);
- if(ready){
-  ctx.imageSmoothingEnabled=false;
-  ctx.drawImage(src,sourceX,sourceY,96,visibleHeight,
-   -48*scale,-visibleHeight*scale,96*scale,visibleHeight*scale);
- }else{
-  // Simple temporary fallback until the original sprites finish loading.
-  const yellow=!adult;
-  ellipse(-5*scale,-15*scale,31*scale,16*scale,yellow?'#f5cb71':female?'#a47c56':'#a38d75');
-  ellipse(19*scale,-28*scale,13*scale,13*scale,yellow?'#ffe39b':female?'#986d50':'#427d68');
-  poly([[29*scale,-26*scale],[41*scale,-23*scale],[29*scale,-20*scale]],'#dca04b');
-  ellipse(22*scale,-30*scale,2*scale,2*scale,'#202c2b');
-  if(pose==='walk'){ctx.strokeStyle='#d29b4d';ctx.lineWidth=Math.max(1,scale*2);
-   ctx.beginPath();ctx.moveTo(-9*scale,-2*scale);ctx.lineTo(-10*scale,7*scale);
-   ctx.moveTo(9*scale,-2*scale);ctx.lineTo(10*scale,7*scale);ctx.stroke()}
- }
- if(flying)drawWaterfowlWing145(scale,phase,true,female);
- ctx.restore();
-}
-// V396: approved fixed-grid mallard and duckling PNGs. Never sample across cells.
-const mallardLandAtlas=new Image(),mallardFlightAtlas=new Image(),ducklingAtlas=new Image();
-let mallardLandReady=false,mallardFlightReady=false,ducklingReady=false;
+// Adult hen and drake are distinct art, not per-pixel tint masks. Each
+// aerial cell is an entire bird so no wings grow out of the swimming pose.
+const mallardLandAtlas=new Image(),mallardHenAtlas=new Image(),mallardAirAtlas=new Image(),ducklingAtlas=new Image();
+let mallardLandReady=false,mallardHenReady=false,mallardAirReady=false,ducklingReady=false;
 mallardLandAtlas.onload=()=>{mallardLandReady=mallardLandAtlas.naturalWidth===1792&&mallardLandAtlas.naturalHeight===880};
-mallardFlightAtlas.onload=()=>{mallardFlightReady=mallardFlightAtlas.naturalWidth===1792&&mallardFlightAtlas.naturalHeight===896};
+mallardHenAtlas.onload=()=>{mallardHenReady=mallardHenAtlas.naturalWidth===896&&mallardHenAtlas.naturalHeight===440};
+mallardAirAtlas.onload=()=>{mallardAirReady=mallardAirAtlas.naturalWidth===1152&&mallardAirAtlas.naturalHeight===224};
 ducklingAtlas.onload=()=>{ducklingReady=ducklingAtlas.naturalWidth===1792&&ducklingAtlas.naturalHeight===896};
 mallardLandAtlas.src='./assets/haigen_mallard_ground_water_atlas.png?v=396';
-mallardFlightAtlas.src='./assets/haigen_mallard_flight_atlas.png?v=396';
+mallardHenAtlas.src='./assets/mallard-hen-ground.png?v=9870b4aec8f0';
+mallardAirAtlas.src='./assets/mallard-flight.png?v=2e8b02128680';
 ducklingAtlas.src='./assets/haigen_ducklings_fixed_8x4.png?v=396';
-function drawPondAtlas(image,row,col,cellW,cellH,x,y,width,height,flip){
+function drawPondAtlas(image,row,col,cellW,cellH,x,y,width,height,flip,anchor=.82){
  ctx.save();ctx.imageSmoothingEnabled=false;
- const dx=Math.round(x-width/2),dy=Math.round(y-height*.82);
+ const dx=Math.round(x-width/2),dy=Math.round(y-height*anchor);
  if(flip){ctx.translate(dx+width,0);ctx.scale(-1,1);ctx.drawImage(image,col*cellW,row*cellH,cellW,cellH,0,dy,width,height)}
  else ctx.drawImage(image,col*cellW,row*cellH,cellW,cellH,dx,dy,width,height);
  ctx.restore();
 }
-function drawDuck(d){
- const afloat=d.air<.08&&lakeLevel(d.x,d.y)<1;
- const flying=d.air>=.08;
- // Female ducks keep their existing female artwork; the new male atlas is a drake.
- if(d.kind!=='female'){
-  const flip=Math.cos(d.heading)<0;
-  if(flying&&mallardFlightReady){
-   const frame=Math.floor(time/125+d.phase*3)%16;
-   const row=frame<8?1:2,col=frame%8;
-   drawPondAtlas(mallardFlightAtlas,row,col,224,224,d.x,d.y-d.air*54,70*d.size,60*d.size,flip);
-   return;
-  }
-  if(!flying&&mallardLandReady){
-   const frame=Math.floor(time/185+d.phase*2)%8;
-   const row=afloat?(d.activity==='dabble'?4:2):(Math.hypot(d.vx||0,d.vy||0)>.16?1:0);
-   drawPondAtlas(mallardLandAtlas,row,frame,224,176,d.x,d.y,64*d.size,51*d.size,flip);
-   return;
-  }
- }
-
- const dir=Math.cos(d.heading)<0?'left':'right';
- const size=.80*d.size;
- const phase=time*.006+d.phase;
- if(afloat){
-  // Torso sits at the surface. Source-cropped legs cannot flash through.
-  const dip=d.activity==='dabble'?Math.max(0,Math.sin(time*.003+d.phase))*3:0;
-  drawWaterfowl145(d.kind==='female'?'duckFemale':'duck',d.x,d.y-1+dip,size,dir,'swim',phase);
-  drawDuckWater132(d.x,d.y,time*.006+d.phase,d.size*.78);
- }else if(flying){
-  const altitude=d.air*(52+Math.sin(time*.003+d.phase)*5);
-  drawWaterfowl145(d.kind==='female'?'duckFemale':'duck',d.x,d.y-altitude,size,dir,'fly',time*.022+d.wing);
+function mallardFlightFrame(q,altitude,elapsed){
+ if(q!==null&&q<.13)return 0;
+ if(q!==null&&q>=.95)return 7;
+ if(q!==null&&q>=.82)return 6;
+ if(q===null&&altitude<.22)return 0;
+ // Approximately 6.7 wingbeats a second, with more time on the strong downstroke.
+ const cycle=Math.max(0,elapsed)%150;
+ return cycle<26?1:cycle<52?2:cycle<88?3:cycle<122?4:5;
+}
+function drawMallardFlying(x,y,size,heading,altitude,q,elapsed,hen){
+ if(!mallardAirReady)return false;
+ const column=mallardFlightFrame(q,altitude,elapsed),row=hen?1:0;
+ const shadow=1-altitude*.52;
+ ellipse(x,y+2,21*size*shadow,5*size*shadow,'rgba(29,55,46,'+(.17-altitude*.105)+')');
+ drawPondAtlas(mallardAirAtlas,row,column,144,112,x,y-(8+altitude*58)*size,88*size,88*size*112/144,Math.cos(heading)<0,65/112);
+ return true;
+}
+function drawWaterfowlFallback(kind,x,y,scale,flip,afloat){
+ const young=kind==='duckling',hen=kind==='female';
+ ctx.save();ctx.translate(x,y);ctx.scale(flip?-scale:scale,scale);
+ if(young&&illustratedExtraReady){
+  ctx.imageSmoothingEnabled=false;
+  const rows=afloat?58:76;
+  ctx.drawImage(illustratedExtraFauna,192,228,96,rows,-48,-rows,96,rows);
  }else{
-  drawWaterfowl145(d.kind==='female'?'duckFemale':'duck',d.x,d.y,size,dir,'walk',phase);
+  ellipse(-6,-15,26,13,young?'#d9ab59':hen?'#a7825a':'#897e6c');
+  ellipse(17,-28,12,11,young?'#efcb71':hen?'#b59465':'#285f51');
+  if(hen){ctx.fillStyle='#624a36';ctx.fillRect(12,-30,15,2);}
+  poly([[24,-27],[37,-24],[25,-21]],hen?'#b77945':'#caa747');
+  ellipse(22,-30,1.4,1.4,'#241d16');
+  if(!afloat){ctx.fillStyle='#aa733d';ctx.fillRect(-10,-4,4,6);ctx.fillRect(7,-4,4,6);}
  }
- window.__v145DuckLastFrame={afloat,flying,waterline:d.y,size,feetVisible:!afloat&&!flying};
+ ctx.restore();
+}
+function drawDuck(d){
+ const adultFlight=!!d.flight||d.air>0;
+ const afloat=!adultFlight&&lakeLevel(d.x,d.y)<1;
+ const hen=d.kind==='female',flip=Math.cos(d.heading)<0;
+ if(adultFlight){
+  const q=d.flight?d.flightProgress??0:null,elapsed=d.flight?time-d.flight.at:time+d.phase*83;
+  if(drawMallardFlying(d.x,d.y,d.size,d.heading,d.air,q,elapsed,hen))return;
+  drawWaterfowlFallback(d.kind,d.x,d.y-d.air*54,d.size*.75,flip,true);
+  return;
+ }
+ const ready=hen?mallardHenReady:mallardLandReady;
+ if(ready){
+  const frame=Math.floor(time/185+d.phase*2)%8;
+  const row=afloat?(d.activity==='dabble'?4:2):(Math.hypot(d.vx||0,d.vy||0)>.16?1:0);
+  drawPondAtlas(hen?mallardHenAtlas:mallardLandAtlas,row,frame,hen?112:224,hen?88:176,d.x,d.y,64*d.size,51*d.size,flip);
+ }else{
+  drawWaterfowlFallback(d.kind,d.x,d.y,d.size*.8,flip,afloat);
+  if(afloat)drawDuckWater132(d.x,d.y,time*.006+d.phase,d.size*.64);
+ }
 }
 
 function drawDuckNest(f){
@@ -9940,19 +9867,10 @@ function drawDuckling(ch){
  }
 
  const scale=.30+growth*.22;
- const flying=!!(ch.flying||ch.departAlt);
- const afloat=!flying&&lakeLevel(ch.x,ch.y)<1;
- const dir=(ch.vx||0)<0?'left':'right';
- const phase=time*.009+ch.phase;
- if(afloat){
-  drawWaterfowl145('duckling',ch.x,ch.y-1,scale,dir,'swim',phase);
-  drawDuckWater132(ch.x,ch.y,phase,.31+growth*.17);
- }else if(flying){
-  drawWaterfowl145('duckling',ch.x,ch.y-(ch.departAlt||0),scale,dir,'fly',phase);
- }else{
-  drawWaterfowl145('duckling',ch.x,ch.y,scale,dir,'walk',phase);
- }
- window.__v145DucklingLastFrame={afloat,flying,waterline:ch.y,scale,feetVisible:!afloat&&!flying};
+ const flip=(ch.face||(ch.vx<0?-1:1))<0,heading=flip?Math.PI:0;
+ if(atlasFlying&&drawMallardFlying(ch.x,ch.y,.47+growth*.18,heading,(ch.departAlt||0)/38,null,time+ch.phase*125,true))return;
+ drawWaterfowlFallback('duckling',ch.x,ch.y-(ch.departAlt||0),scale,flip,atlasAfloat||atlasFlying);
+ if(atlasAfloat)drawDuckWater132(ch.x,ch.y,time*.009+ch.phase,.31+growth*.17);
 }
 
 const frogs=[];for(let i=0;i<22;i++){const a=i*2.39996,edge=i<15;const x=edge?pond.x+Math.cos(a)*pond.rx*(.82+seeded(9900+i)*.32):2100+Math.cos(a)*240;const y=edge?pond.y+Math.sin(a)*pond.ry*(.82+seeded(9950+i)*.32):2420+Math.sin(a)*150;frogs.push({id:i,x,y,homeX:x,homeY:y,phase:i*1.7,hopAt:i*420,hopUntil:0,fromX:x,fromY:y,toX:x,toY:y,sex:i%2===0?'male':'female',colour:i%2===0?'#63a64b':'#a18a54'})}
@@ -10983,7 +10901,7 @@ const lakeWildlifeArt=lakeWildlifeAPI.paintFactory((w,h)=>{
  const c=document.createElement('canvas');c.width=w;c.height=h;return c;
 });
 function lakeWildlifeWet(x,y){return lakeLevel(x,y)<.96&&!onLakeIsland(x,y);}
-let lakeOtterBank;
+let lakeOtterBank,lakeOtterNavigation;
 function lakeOtterDry(x,y){return lakeLevel(x,y)>=1;}
 function lakeOtterBankPassable(x,y){return lakeOtterDry(x,y)&&!onJetty(x,y)&&!wildlifeLandBlocked(x,y);}
 function lakeOtterTransit(x,y){
@@ -11000,6 +10918,37 @@ function findLakeOtterBank(){
  }
  return null;
 }
+function findLakeOtterNavigation(){
+ const safe=p=>lakeWildlifeWet(p.x,p.y)&&
+  Math.hypot((p.x-lakeIsland.x)/(lakeIsland.rx+34),(p.y-lakeIsland.y)/(lakeIsland.ry+28))>1;
+ const link=(a,b)=>{
+  const n=Math.ceil(dist(a,b)/26);
+  for(let i=0;i<=n;i++){const u=i/Math.max(1,n);if(!safe({x:a.x+(b.x-a.x)*u,y:a.y+(b.y-a.y)*u}))return false;}
+  return true;
+ };
+ // Direct water links wherever possible. Use the middle basin and the wider
+ // bend on the other side of the island for longer excursions.
+ const middle={x:lakeDepthPoint.x,y:lakeDepthPoint.y};
+ const inner=lakeEdgePoint(.41,.47),around={x:-245,y:1220};
+ const proposed=[
+  [inner,middle],
+  [inner,middle,{x:-450,y:1460}],
+  [inner,middle,around,{x:-220,y:770}]
+ ];
+ const routes=[];
+ for(const preset of proposed){
+  const route=[lakeOtterHome,...preset];
+  if(route.every((p,i)=>safe(p)&&(!i||link(route[i-1],p)))){
+   const points=[route[0]];
+   for(let i=1;i<route.length;i++){
+    const a=route[i-1],b=route[i],n=Math.max(1,Math.ceil(dist(a,b)/245));
+    for(let j=1;j<=n;j++)points.push({x:a.x+(b.x-a.x)*j/n,y:a.y+(b.y-a.y)*j/n});
+   }
+   routes.push(points);
+  }
+ }
+ return {routes,route:routes[0]||[]};
+}
 function drawGreatLakeWildlife(zoom){
  const visible=(p,pad)=>Math.abs(p.x-cam.x)<W/(2*zoom)+pad&&Math.abs(p.y-cam.y)<H/(2*zoom)+pad;
  if(visible(beaverLodge,155)){
@@ -11007,9 +10956,11 @@ function drawGreatLakeWildlife(zoom){
    lakeWildlifeArt.swimming(ctx,a,'beaver',time);
   lakeWildlifeArt.signs(ctx,beaverLodge,beaverSigns);
  }
- if(visible(lakeOtterHome,330)){
+ const otter=lakeOtter.snapshot();
+ if(visible(lakeOtterHome,330)||visible(otter,135)||otter.mode==='roam'){
   if(lakeOtterBank===undefined)lakeOtterBank=findLakeOtterBank();
-  const a=lakeOtter.advance(time,draw.lakeFishSchools,lakeWildlifeWet,lakeOtterBank);
+  if(lakeOtterNavigation===undefined)lakeOtterNavigation=findLakeOtterNavigation();
+  const a=lakeOtter.advance(time,draw.lakeFishSchools,lakeWildlifeWet,lakeOtterBank,lakeOtterNavigation);
   if(a.catches>lakeOtterLogged){
    state.fishLifecycle.otterFish+=a.catches-lakeOtterLogged;
    lakeOtterLogged=a.catches;

@@ -88,9 +88,49 @@
  }
  function createOtter(home){
   const o={...home,heading:0,mode:'surface',next:0,until:0,target:null,catches:0,gait:'swim',waterDepth:.16};
-  function advance(now,schools,wet,shore){
+  const roamStart=12000,roamRest=13500,roamSpeed=.105;
+  let nextRoam,roam=null,nextRoute=0;
+  function startRoam(now,navigation,wet){
+   if(now<nextRoam||distance(o,home)>80)return false;
+   const routes=Array.isArray(navigation?.routes)?navigation.routes.slice(0,4):
+    Array.isArray(navigation?.route)?[navigation.route]:[];
+   for(let attempt=0;attempt<routes.length;attempt++){
+    const routeId=(nextRoute+attempt)%routes.length,waypoints=routes[routeId];
+    if(!Array.isArray(waypoints))continue;
+    const route=[{x:o.x,y:o.y}];
+    for(const q of waypoints.slice(0,14)){
+     if(!q||!Number.isFinite(q.x)||!Number.isFinite(q.y)||distance(home,q)>3000||!wet(q.x,q.y))break;
+     if(distance(q,route[route.length-1])>10)route.push({x:q.x,y:q.y});
+    }
+    if(route.length<2||!route.some(q=>distance(q,home)>240))continue;
+    // Retrace actual water points on the way back, not a diagonal through an island.
+    roam={route,routeId,index:1,returning:false,started:now,retryAt:now};
+    nextRoute=(routeId+1)%routes.length;
+    o.mode='roam';return true;
+   }
+   nextRoam=now+roamRest;return false;
+  }
+  function tickRoam(now,dt,wet){
+   const r=roam;
+   if(now<r.retryAt)return;
+   const goal=r.route[r.index];
+   if(distance(o,goal)<.5){
+    if(r.returning&&r.index===0){roam=null;o.mode='surface';nextRoam=now+roamRest;o.next=Math.max(o.next,now+1800);}
+    else if(r.returning)r.index--;
+    else if(r.index===r.route.length-1){r.returning=true;r.index--;}
+    else r.index++;
+    return;
+   }
+   // A new blockage cuts an outward trip short. A return never cuts across dry land.
+   if(dt>0&&!advanceToward(goal,dt*roamSpeed,wet,dt)){
+    if(!r.returning){r.returning=true;r.index--;}
+    else r.retryAt=now+650;
+   }
+  }
+  function advance(now,schools,wet,shore,navigation){
+
    if(!Number.isFinite(now))return o;
-   const dt=clamp(now-(o.last??now),0,85);o.last=now;
+   const dt=clamp(now-(o.last??now),0,85);o.last=now;nextRoam??=now+roamStart;
    if(o.mode==='eat'&&now>=o.until){
     o.mode='surface';o.next=now+24000;
     if(shore&&distance(o,shore.route[0])<420){
@@ -125,7 +165,8 @@
      }
     }else advanceToward(fish,dt*.112,wet);
    }
-   if(o.mode==='surface'){
+   if(o.mode==='roam')tickRoam(now,dt,wet);
+   if(o.mode==='surface'&&!startRoam(now,navigation,wet)){
     const goal={x:home.x+Math.cos(now*.00077)*34,y:home.y+Math.sin(now*.00077)*19};
     advanceToward(goal,dt*.052,wet);
     if(now>=o.next){
@@ -143,24 +184,29 @@
     }
    }
    o.gait=shore?.dry(o.x,o.y)?'walk':'swim';
-   const depth=o.mode==='dive'?1:o.mode==='eat'?0:.16;
+   const submergedRoam=roam&&distance(home,o)>240&&(now-roam.started)%7200>5000&&(now-roam.started)%7200<6180;
+   const depth=o.mode==='dive'?1:o.mode==='eat'?0:submergedRoam?.91:.16;
    // Only presentation is eased: a visual breath or splash never delays a catch.
    const step=dt/(depth>o.waterDepth?270:210);
    o.waterDepth+=clamp(depth-o.waterDepth,-step,step);
    return o;
   }
-  function advanceToward(goal,step,wet){
+  function advanceToward(goal,step,wet,turnTime=0){
    const d=distance(o,goal);
    if(d<.001||step<=0)return false;
    const t=Math.min(step/d,1),x=mix(o.x,goal.x,t),y=mix(o.y,goal.y,t);
    if(!wet(x,y)){if(o.mode==='dive'){o.mode='surface';o.target=null;o.next=o.last+4500;}return false;}
-   o.heading=Math.atan2(goal.y-o.y,goal.x-o.x);
+   const heading=Math.atan2(goal.y-o.y,goal.x-o.x);
+   if(turnTime){
+    const turn=Math.atan2(Math.sin(heading-o.heading),Math.cos(heading-o.heading));
+    o.heading+=turn*Math.min(.75,turnTime*.012);
+   }else o.heading=heading;
    o.x=x;o.y=y;return true;
   }
   function idle(){o.last=undefined;if(o.mode==='dive'){o.mode='surface';o.target=null;}}
   const cooldown=now=>clamp(Math.max(0,o.next-now,o.mode==='eat'?o.until+24000-now:0,o.mode==='dive'?3500:0),0,30000);
   function resumeCooldown(ms,now){if(Number.isFinite(ms))o.next=now+clamp(ms,0,30000);}
-  return {advance,idle,cooldown,resumeCooldown,snapshot:()=>({x:o.x,y:o.y,heading:o.heading,mode:o.mode,gait:o.gait,catches:o.catches,waterDepth:o.waterDepth})};
+  return {advance,idle,cooldown,resumeCooldown,snapshot:()=>({x:o.x,y:o.y,heading:o.heading,mode:o.mode,gait:o.gait,catches:o.catches,waterDepth:o.waterDepth,route:roam?.routeId??null,returning:roam?.returning??false})};
  }
  const palette={
   outline:'#332b24',dark:'#493629',mid:'#63472f',warm:'#805b3d',gold:'#a27b51',
