@@ -10968,6 +10968,23 @@ const lakeWildlifeArt=lakeWildlifeAPI.paintFactory((w,h)=>{
  const c=document.createElement('canvas');c.width=w;c.height=h;return c;
 });
 function lakeWildlifeWet(x,y){return lakeLevel(x,y)<.96&&!onLakeIsland(x,y);}
+let lakeOtterBank;
+function lakeOtterDry(x,y){return lakeLevel(x,y)>=1;}
+function lakeOtterBankPassable(x,y){return lakeOtterDry(x,y)&&!onJetty(x,y)&&!wildlifeLandBlocked(x,y);}
+function lakeOtterTransit(x,y){
+ return !onLakeIsland(x,y)&&!onJetty(x,y)&&(!lakeOtterDry(x,y)||lakeOtterBankPassable(x,y));
+}
+function findLakeOtterBank(){
+ // A short, terrain-tested beach path away from structures and the jetty.
+ for(const angle of [.62,.74,.49,.91,1.06,.38,.27]){
+  const wet=lakeEdgePoint(angle,.93),bank=lakeEdgePoint(angle,1.065),walk=lakeEdgePoint(angle+.13,1.12);
+  if(!lakeOtterBankPassable(bank.x,bank.y)||!lakeOtterBankPassable(walk.x,walk.y))continue;
+  const segments=[[wet,bank,lakeOtterTransit],[bank,walk,lakeOtterBankPassable]];
+  if(segments.every(([p,q,ok])=>[.0,.2,.4,.6,.8,1].every(f=>ok(p.x+(q.x-p.x)*f,p.y+(q.y-p.y)*f))))
+   return {route:[wet,bank,walk,bank,wet],dry:lakeOtterDry,allowed:lakeOtterTransit};
+ }
+ return null;
+}
 function drawGreatLakeWildlife(zoom){
  const visible=(p,pad)=>Math.abs(p.x-cam.x)<W/(2*zoom)+pad&&Math.abs(p.y-cam.y)<H/(2*zoom)+pad;
  if(visible(beaverLodge,155)){
@@ -10976,7 +10993,8 @@ function drawGreatLakeWildlife(zoom){
   lakeWildlifeArt.signs(ctx,beaverLodge,beaverSigns);
  }
  if(visible(lakeOtterHome,330)){
-  const a=lakeOtter.advance(time,draw.lakeFishSchools,lakeWildlifeWet);
+  if(lakeOtterBank===undefined)lakeOtterBank=findLakeOtterBank();
+  const a=lakeOtter.advance(time,draw.lakeFishSchools,lakeWildlifeWet,lakeOtterBank);
   if(visible(a,90))lakeWildlifeArt.swimming(ctx,a,'otter',time);
  }else lakeOtter.idle();
 }

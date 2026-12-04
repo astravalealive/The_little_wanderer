@@ -95,6 +95,31 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
   assert.equal(directional.width,312);assert.equal(directional.height,376);
   assert.ok(directional.cells.every(f=>f.n>1000&&f.border===0));
   assert.equal(new Set(directional.cells.map(f=>f.hash)).size,12,'all six direction/gait pairs have two different poses');
+  const otterSheet='data:image/png;base64,'+fs.readFileSync(path.join(__dirname,'../../assets/great-lake-otter-directions.png')).toString('base64');
+  const otterAtlas=await page.evaluate(async source=>{
+   const a=new Image();a.src=source;await a.decode();
+   const c=document.createElement('canvas');c.width=a.naturalWidth;c.height=a.naturalHeight;
+   const g=c.getContext('2d');g.drawImage(a,0,0);
+   const cells=[];
+   for(let row=0;row<4;row++)for(let col=0;col<3;col++){
+    const d=g.getImageData(col*112,row*92,112,92).data;
+    let n=0,border=0,h=0;
+    for(let y=0;y<92;y++)for(let x=0;x<112;x++){
+     const i=(y*112+x)*4;if(!d[i+3])continue;
+     n++;if(x<4||x>=108||y<4||y>=88)border++;
+     h=(Math.imul(h,31)+d[i]+x*11+y*17)|0;
+    }
+    cells.push({n,border,h});
+   }
+   return {w:c.width,h:c.height,cells};
+  },otterSheet);
+  assert.equal(otterAtlas.w,336);assert.equal(otterAtlas.h,368);
+  for(const [i,f] of otterAtlas.cells.entries()){
+   assert.equal(f.border,0);
+   if(i===1||i===4)assert.equal(f.n,0,'side swim/catch uses the previous approved atlas');
+   else assert.ok(f.n>1000,JSON.stringify(f));
+  }
+  assert.equal(new Set(otterAtlas.cells.filter(f=>f.n).map(f=>f.h)).size,10);
   if(process.env.LAKE_SPRITE_SHEET)await page.screenshot({path:process.env.LAKE_SPRITE_SHEET});
   console.log('PASS wildlife sprites: seven distinct cached frames, clear margins and different silhouettes.');
  }finally{await browser.close();}

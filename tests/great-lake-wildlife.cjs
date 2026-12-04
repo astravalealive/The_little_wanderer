@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {beavers,riverPoint,createOtter,beaverFrame,beaverFacing}=require('../great-lake-wildlife.js');
+const {beavers,riverPoint,createOtter,beaverFrame,beaverFacing,otterFrame}=require('../great-lake-wildlife.js');
 const river=Array.from({length:9},(_,i)=>({x:0,y:i*44,w:30}));
 assert.equal(beavers(river,4,40,0).length,0);
 assert.equal(beavers(river,4,130,0).length,0);
@@ -65,3 +65,26 @@ assert.ok(fs.readFileSync(local('great-lake-wildlife.js'),'utf8').includes('grea
 
 const directionalDigest=crypto.createHash('sha256').update(fs.readFileSync(local('assets/great-lake-beaver-directions.png'))).digest('hex');
 assert.ok(fs.readFileSync(local('great-lake-wildlife.js'),'utf8').includes('great-lake-beaver-directions.png?v='+directionalDigest.slice(0,12)));
+
+const otterDigest=crypto.createHash('sha256').update(fs.readFileSync(local('assets/great-lake-otter-directions.png'))).digest('hex');
+assert.ok(fs.readFileSync(local('great-lake-wildlife.js'),'utf8').includes('great-lake-otter-directions.png?v='+otterDigest.slice(0,12)));
+for(const [heading,key,col,flip] of [[0,'right',1,false],[Math.PI/2,'down',0,false],[Math.PI,'left',1,true],[-Math.PI/2,'up',2,false]]){
+ const pet={heading,gait:'swim',mode:'eat'};
+ assert.deepEqual([otterFrame(pet,0).direction,otterFrame(pet,0).column,otterFrame(pet,0).flip],[key,col,flip]);
+ assert.equal(otterFrame(pet,0).pose,2);
+ assert.equal(otterFrame({heading,gait:'walk',mode:'shore'},300).pose,1);
+}
+const movingOtter=createOtter({x:0,y:0}),bankSchools=makeSchools();
+const dry=(x,y)=>x>=190,aliveWet=(x,y)=>x<183&&Math.abs(y)<90;
+const route={route:[{x:174,y:0},{x:208,y:0},{x:211,y:44},{x:208,y:0},{x:174,y:0}],
+ dry,allowed:(x,y)=>x<=250&&Math.abs(y)<90};
+let onShore=0,returned=false;
+for(let t=0;t<17000;t+=40){
+ movingOtter.advance(t,bankSchools,aliveWet,route);
+ const a=movingOtter.snapshot();
+ assert.equal(a.gait,dry(a.x,a.y)?'walk':'swim');
+ if(a.gait==='walk')onShore++;
+ if(onShore&&a.mode==='surface'&&a.gait==='swim')returned=true;
+}
+assert.ok(onShore>15&&returned,'swim ashore, walk and re-enter water without resetting fish counts');
+assert.equal(movingOtter.snapshot().catches,1);

@@ -52,12 +52,38 @@
     stroke:i*183,kit:i===2,twig:i===0&&p.side>.77};
   });
  }
+ function otterFrame(a,now){
+  const face=beaverFacing(a.heading),walking=a.gait==='walk',holding=a.mode==='eat';
+  const side=face==='left'||face==='right',phase=Math.floor(now/(walking?220:285))%2;
+  return {walking,holding,side,flip:face==='left',column:side?1:face==='up'?2:0,
+   pose:holding?2:phase,direction:face};
+ }
  function createOtter(home){
-  const o={...home,heading:0,mode:'surface',next:0,until:0,target:null,catches:0};
-  function advance(now,schools,wet){
+  const o={...home,heading:0,mode:'surface',next:0,until:0,target:null,catches:0,gait:'swim'};
+  function advance(now,schools,wet,shore){
    if(!Number.isFinite(now))return o;
    const dt=clamp(now-(o.last??now),0,85);o.last=now;
-   if(o.mode==='eat'&&now>=o.until){o.mode='surface';o.next=now+24000;}
+   if(o.mode==='eat'&&now>=o.until){
+    o.mode='surface';o.next=now+24000;
+    if(shore&&distance(o,shore.route[0])<420){
+     o.mode='shore';o.shoreIndex=0;o.shoreWait=0;o.shoreDeadline=now+25000;
+    }
+   }
+   if(o.mode==='shore'){
+    const route=shore?.route,goal=route?.[o.shoreIndex];
+    if(!goal){o.mode='surface';o.next=Math.max(o.next,now+3500);}
+    else if(distance(o,goal)<2){
+     if(o.shoreIndex===2&&!o.shoreWait)o.shoreWait=now+1200;
+     if(!o.shoreWait||now>=o.shoreWait){o.shoreIndex++;o.shoreWait=0;}
+    }else{
+     const dry=shore.dry(o.x,o.y),moved=advanceToward(goal,dt*(dry?.048:.074),shore.allowed);
+     if((dt>0&&!moved)||now>o.shoreDeadline){
+      // A new obstacle need not send an otter over a wall to get to water.
+      if(!dry){o.mode='surface';o.next=Math.max(o.next,now+4000);}
+      else if(o.shoreIndex<3){o.shoreIndex=3;o.shoreWait=0;o.shoreDeadline=now+9500;}
+     }
+    }
+   }
    if(o.mode==='dive'){
     const {school,fish}=o.target;
     const valid=schools.includes(school)&&school.fish.length>4&&school.fish.includes(fish)&&wet(fish.x,fish.y)&&distance(home,fish)<455;
@@ -88,18 +114,19 @@
      if(best){o.mode='dive';o.until=now+6500;o.target=best;}
     }
    }
+   o.gait=shore?.dry(o.x,o.y)?'walk':'swim';
    return o;
   }
   function advanceToward(goal,step,wet){
    const d=distance(o,goal);
-   if(d<.001||step<=0)return;
+   if(d<.001||step<=0)return false;
    const t=Math.min(step/d,1),x=mix(o.x,goal.x,t),y=mix(o.y,goal.y,t);
-   if(!wet(x,y)){if(o.mode==='dive'){o.mode='surface';o.target=null;o.next=o.last+4500;}return;}
+   if(!wet(x,y)){if(o.mode==='dive'){o.mode='surface';o.target=null;o.next=o.last+4500;}return false;}
    o.heading=Math.atan2(goal.y-o.y,goal.x-o.x);
-   o.x=x;o.y=y;
+   o.x=x;o.y=y;return true;
   }
   function idle(){o.last=undefined;if(o.mode==='dive'){o.mode='surface';o.target=null;}}
-  return {advance,idle,snapshot:()=>({x:o.x,y:o.y,heading:o.heading,mode:o.mode,catches:o.catches})};
+  return {advance,idle,snapshot:()=>({x:o.x,y:o.y,heading:o.heading,mode:o.mode,gait:o.gait,catches:o.catches})};
  }
  const palette={
   outline:'#332b24',dark:'#493629',mid:'#63472f',warm:'#805b3d',gold:'#a27b51',
@@ -185,12 +212,14 @@
   poly(g,[[10,17],[21,15],[29,16],[31,20],[12,22]],'#558685');
  }
  const atlasWidth=360,atlasHeight=116,frameWidth=120,frameHeight=58;
+ const otterAtlasPath='./assets/great-lake-otter-directions.png?v=dded234e3977';
  const beaverAtlasPath='./assets/great-lake-beaver-directions.png?v=c7af86f7c49c';
  const atlasPath='./assets/great-lake-swimmers.png?v=170eb19b3ddb';
- function paintFactory(makeCanvas,providedAtlas=null,providedBeaverAtlas=null){
-  let lodge,atlas=providedAtlas,beaverAtlas=providedBeaverAtlas;
+ function paintFactory(makeCanvas,providedAtlas=null,providedBeaverAtlas=null,providedOtterAtlas=null){
+  let lodge,atlas=providedAtlas,beaverAtlas=providedBeaverAtlas,otterAtlas=providedOtterAtlas;
   if(!atlas&&typeof Image==='function'){atlas=new Image();atlas.src=atlasPath;}
   if(!beaverAtlas&&typeof Image==='function'){beaverAtlas=new Image();beaverAtlas.src=beaverAtlasPath;}
+  if(!otterAtlas&&typeof Image==='function'){otterAtlas=new Image();otterAtlas.src=otterAtlasPath;}
   const atlasReady=()=>atlas?.complete&&atlas.naturalWidth===atlasWidth&&atlas.naturalHeight===atlasHeight;
 
   const beaver=[],otter=[];
@@ -228,38 +257,56 @@
    if(a.twig&&column===1){stick(ctx,36,5,-.40,20,2,'#9b8660');ellipse(ctx,51,-2,4,2,'#68905a');}
    ctx.restore();return true;
   }
+  function drawOtter(ctx,a,now){
+   const f=otterFrame(a,now),sub=a.mode==='dive';
+   const vertical=otterAtlas?.complete&&otterAtlas.naturalWidth===336&&otterAtlas.naturalHeight===368;
+   const detail=atlasReady(),fromSide=f.side&&!f.walking&&detail;
+   const frame=[0,1,2,1][Math.floor(now/155)%4];
+   ctx.save();ctx.translate(a.x,a.y);ctx.scale(.86,.86);
+   if(f.walking)ellipse(ctx,0,11,25,7,'#29322150');
+   else{
+    // Only the wake rotates. The nose and paws stay upright in every frame.
+    ctx.save();ctx.rotate(a.heading);ctx.lineWidth=.95;ctx.strokeStyle=sub?'#8db6b6aa':'#bed9bfad';
+    for(let j=0;j<2;j++){
+     const d=(now*.009+j*9)%18;
+     ctx.beginPath();ctx.moveTo(-47-d,-5-d*.32);
+     ctx.quadraticCurveTo(-34-d,0,-47-d,5+d*.32);ctx.stroke();
+    }
+    ctx.restore();
+   }
+   if(f.flip)ctx.scale(-1,1);
+   ctx.globalAlpha=sub?.28:1;ctx.imageSmoothingEnabled=false;
+   if(fromSide)ctx.drawImage(atlas,f.pose*frameWidth,frameHeight,frameWidth,frameHeight,-frameWidth/2,-frameHeight/2+(sub?2:-1),frameWidth,frameHeight);
+   else if(vertical){
+    // Columns down/right/up. First rows are swim/catch; last rows are footfalls.
+    const row=f.walking?2+f.pose:f.holding?1:0;
+    const bob=f.walking||f.holding?0:Math.floor(now/220)%2;
+    ctx.drawImage(otterAtlas,f.column*112,row*92,112,92,-56,-46+(sub?2:bob-1),112,92);
+   }else if(detail)ctx.drawImage(atlas,f.pose*frameWidth,frameHeight,frameWidth,frameHeight,-frameWidth/2,-frameHeight/2,frameWidth,frameHeight);
+   else{
+    const art=otter[f.holding?3:frame]??=sprite(makeCanvas,108,34,g=>otterArt(g,f.holding?0:(frame-1)*3,f.holding));
+    blit(ctx,art,0,sub?2:-1);if(f.holding)heldFish(ctx,now);
+   }
+   ctx.restore();
+  }
   function swimming(ctx,a,type,now){
+   if(type==='otter'){drawOtter(ctx,a,now);return;}
+
    if(type==='beaver'&&beaverDirectional(ctx,a,now))return;
 
-   const isBeaver=type==='beaver',sub=a.mode==='dive',eat=a.mode==='eat';
-   const detailed=atlasReady(),scale=(a.kit&&!detailed ? .65 : 1)*(isBeaver ? .89 : .86);
-   const frame=[0,1,2,1][(Math.floor(now/(isBeaver?210:155))+(a.kit?2:0))%4];
-   const bend=frame-1;
-   const art=detailed?null:isBeaver
-    ?(beaver[frame]??=sprite(makeCanvas,100,36,g=>beaverArt(g,bend*2)))
-    :(otter[eat?3:frame]??=sprite(makeCanvas,108,34,g=>otterArt(g,eat?0:bend*3,eat)));
-   ctx.save();ctx.translate(a.x,a.y);if(!isBeaver)ctx.rotate(a.heading);ctx.scale(isBeaver&&Math.cos(a.heading)<0?-scale:scale,scale);
-   ctx.lineWidth=isBeaver?1.2:.95;ctx.strokeStyle=sub?'#8db6b6aa':'#bed9bfad';
-   const tail=isBeaver?42:47;
-   for(let j=0;j<2&&(!isBeaver||a.gait!=='walk');j++){
-    const d=(now*(isBeaver?.006:.009)+j*9)%18;
-    ctx.beginPath();ctx.moveTo(-tail-d,-5-d*.32);
-    ctx.quadraticCurveTo(-tail*.72-d,0,-tail-d,5+d*.32);ctx.stroke();
-   }
-   ctx.globalAlpha=sub ? .28 : 1;
-   if(detailed){
-    const pose=(isBeaver?a.kit:eat)?2:Math.floor(now/(isBeaver?330:275))%2;
-    const surface=sub?2:a.kit?Math.round(Math.sin(now*.007)):-1;
+   // Loading fallback for the beaver atlas is still upright.
+   const detail=atlasReady(),scale=(a.kit&&!detail ? .65 : 1)*.89;
+   const frame=[0,1,2,1][(Math.floor(now/210)+(a.kit?2:0))%4];
+   ctx.save();ctx.translate(a.x,a.y);ctx.scale(Math.cos(a.heading)<0?-scale:scale,scale);
+   if(detail){
     ctx.imageSmoothingEnabled=false;
-    ctx.drawImage(atlas,pose*frameWidth,(isBeaver?0:1)*frameHeight,frameWidth,frameHeight,
-     -frameWidth/2,-frameHeight/2+surface,frameWidth,frameHeight);
-   }else blit(ctx,art,0,sub?2:-1);
-   ctx.globalAlpha=1;
+    const pose=a.kit?2:Math.floor(now/330)%2;
+    ctx.drawImage(atlas,pose*frameWidth,0,frameWidth,frameHeight,-frameWidth/2,-frameHeight/2,frameWidth,frameHeight);
+   }else blit(ctx,beaver[frame]??=sprite(makeCanvas,100,36,g=>beaverArt(g,(frame-1)*2)),0,-1);
    if(a.twig){stick(ctx,29,4,-.53,23,2,'#9b8660');ellipse(ctx,46,-6,6,3,'#68905a');}
-   if(eat&&!detailed)heldFish(ctx,now);
    ctx.restore();
   }
   return {signs,swimming};
  }
- return {riverPoint,beavers,beaverFacing,beaverFrame,createOtter,paintFactory};
+ return {riverPoint,beavers,beaverFacing,beaverFrame,otterFrame,createOtter,paintFactory};
 });

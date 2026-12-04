@@ -59,3 +59,14 @@ animal's gait, so swimming water wakes do not accompany dry walking.
 The lodge, player collision, lake routes, existing fish and otter
 behaviour, ducks, and saves are unchanged. The browser test verifies
 the actual atlas, both gaits and the lack of any sprite rotation.
+
+## Otter direction and dry-bank gait
+
+The fishing otter now has drawn forward and rear swim/carry views, plus
+the existing side swim and catch art (mirrored left). No otter sprite is
+rotated; only the water wake can rotate. Separate two-step walking
+poses cover all four directions. After eating, the otter takes a short
+unobstructed bank route and returns to water before hunting again.
+The pose switches on the real water boundary rather than animation time.
+No change to the catch count rules, lake geometry, rafts, ducks, beavers,
+frog behaviour or save format.

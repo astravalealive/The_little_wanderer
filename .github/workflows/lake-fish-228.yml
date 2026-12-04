@@ -10,6 +10,7 @@ on:
       - great-lake-wildlife.js
       - assets/great-lake-swimmers.png
       - assets/great-lake-beaver-directions.png
+      - assets/great-lake-otter-directions.png
       - tests/live/great-lake-wildlife.cjs
       - tests/live/great-lake-ducks.cjs
       - tests/live/lake-wildlife-sprites.cjs
@@ -24,6 +25,7 @@ on:
       - great-lake-wildlife.js
       - assets/great-lake-swimmers.png
       - assets/great-lake-beaver-directions.png
+      - assets/great-lake-otter-directions.png
       - tests/live/great-lake-wildlife.cjs
       - tests/live/great-lake-ducks.cjs
       - tests/live/lake-wildlife-sprites.cjs

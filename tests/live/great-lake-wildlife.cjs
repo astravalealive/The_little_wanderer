@@ -18,8 +18,8 @@ assert.equal(url.pathname+url.search,'/haigen.html');
    const response=await r.fetch(),body=await response.text(),mark=' window.__v127Bridge={';
    assert.ok(body.includes(mark));
    await r.fulfill({response,body:body.replace(mark,`
-    const paints={beaver:0,otter:0,lodge:0,eating:0,diving:0,adultArt:0,kitArt:0,otterArt:0,catchArt:0,walkArt:0,swimArt:0,cartwheel:0,wrongGait:0};
-    let paintingBeaver=null;
+    const paints={beaver:0,otter:0,lodge:0,eating:0,diving:0,adultArt:0,kitArt:0,otterArt:0,catchArt:0,walkArt:0,swimArt:0,cartwheel:0,wrongGait:0,otterCartwheel:0,otterWalk:0,otterWrongGait:0};
+    let paintingBeaver=null,paintingOtter=null;
     const originalImageDraw=ctx.drawImage.bind(ctx);
     ctx.drawImage=(img,...rest)=>{
      if(img instanceof HTMLImageElement&&img.src.includes('great-lake-swimmers.png')&&rest.length===8){
@@ -33,15 +33,25 @@ assert.equal(url.pathname+url.search,'/haigen.html');
       if(!paintingBeaver||((rest[1]>=188)!==(mountainRiverDistance(paintingBeaver.x,paintingBeaver.y)>=0)))paints.wrongGait++;
       paints[paintingBeaver?.kit?'kitArt':'adultArt']++;
      }
+     if(paintingOtter&&img instanceof HTMLImageElement&&rest.length===8){
+      const detailedOtter=img.src.includes('great-lake-otter-directions.png');
+      if(detailedOtter||img.src.includes('great-lake-swimmers.png')){
+       const t=ctx.getTransform(),walking=detailedOtter&&rest[1]>=184;
+       if(Math.abs(t.b)+Math.abs(t.c)>1e-5||t.d<=0)paints.otterCartwheel++;
+       if(walking)paints.otterWalk++;
+       if(detailedOtter&&rest[1]===92)paints.catchArt++;
+       if(walking!==lakeOtterDry(paintingOtter.x,paintingOtter.y))paints.otterWrongGait++;
+      }
+     }
      return originalImageDraw(img,...rest);
     };
     const animalPaint=lakeWildlifeArt.swimming, signPaint=lakeWildlifeArt.signs;
-    lakeWildlifeArt.swimming=(c,a,k,t)=>{paints[k]++;if(a.mode==='eat')paints.eating++;if(a.mode==='dive')paints.diving++;paintingBeaver=k==='beaver'?a:null;animalPaint(c,a,k,t);paintingBeaver=null;};
+    lakeWildlifeArt.swimming=(c,a,k,t)=>{paints[k]++;if(a.mode==='eat')paints.eating++;if(a.mode==='dive')paints.diving++;paintingBeaver=k==='beaver'?a:null;paintingOtter=k==='otter'?a:null;animalPaint(c,a,k,t);paintingBeaver=paintingOtter=null;};
     lakeWildlifeArt.signs=(...args)=>{paints.lodge++;signPaint(...args);};
     const catchLog=[],otterTick=lakeOtter.advance;
-    lakeOtter.advance=(tick,schools,wet)=>{
+    lakeOtter.advance=(tick,schools,wet,shore)=>{
      const old=lakeOtter.snapshot().catches,before=schools.reduce((n,s)=>n+s.fish.length,0);
-     const actor=otterTick(tick,schools,wet);
+     const actor=otterTick(tick,schools,wet,shore);
      if(actor.catches>old)catchLog.push({before,after:schools.reduce((n,s)=>n+s.fish.length,0)});
      return actor;
     };
@@ -55,7 +65,7 @@ assert.equal(url.pathname+url.search,'/haigen.html');
       return {paints:{...paints},group,river:group.map(a=>mountainRiverDistance(a.x,a.y)),
        signs:beaverSigns.map(p=>({river:mountainRiverDistance(p.x,p.y),lake:lakeLevel(p.x,p.y)})),
        lodge:{...beaverLodge,river:mountainRiverDistance(beaverLodge.x,beaverLodge.y),raft:Math.min(dist(beaverLodge,r.a),dist(beaverLodge,r.b))},
-       count,catchLog,otter,wet:lakeWildlifeWet(otter.x,otter.y),day:state.daytime,clock:time};
+       count,catchLog,otter,bank:!!lakeOtterBank,wet:lakeWildlifeWet(otter.x,otter.y),day:state.daytime,clock:time};
      }
     };
    `+mark)});
@@ -87,6 +97,13 @@ assert.equal(url.pathname+url.search,'/haigen.html');
   assert.equal(after.catchLog[0].before-after.catchLog[0].after,1,'one actual fish removed');
   assert.ok(after.catchLog[0].after>=52&&after.wet,JSON.stringify(after));
   if(process.env.WILDLIFE_QA_IMAGE)await page.screenshot({path:process.env.WILDLIFE_QA_IMAGE+'-otter.png'});
+  assert.ok(after.bank,'a real unobstructed bank route exists');
+  await page.waitForFunction(()=>faunaQA.status().paints.otterWalk>3,null,{timeout:55000});
+  const shore=await snap();
+  assert.equal(shore.paints.otterCartwheel,0,'otter body stays upright in dives, swim, catch and walking');
+  assert.equal(shore.paints.otterWrongGait,0,'otter feet only walk on dry shore');
+  assert.equal(shore.otter.catches,1);
+  if(process.env.WILDLIFE_QA_IMAGE)await page.screenshot({path:process.env.WILDLIFE_QA_IMAGE+'-otter-walk.png'});
   assert.deepEqual(errors,[]);
   console.log('Great Lake wildlife: real riverbank signs and dusk family, actual live shoal capture and surfaced otter, preserved moorings.');
  }finally{await browser.close();}
