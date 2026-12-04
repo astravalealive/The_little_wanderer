@@ -1720,8 +1720,7 @@ function coopEggStage132(){
 function drawChickenNest(){
  if(!state.coopTier)return;
  drawNest132(chickenNest.x,chickenNest.y,state.nestEggs+(state.incubateUntil?2:0),coopEggStage132(),1);
- if(state.nestEggs){ctx.fillStyle='#fff8dc';ctx.textAlign='center';
-  ctx.font='bold 12px system-ui';ctx.fillText(state.nestEggs+' eggs · X Collect',chickenNest.x,chickenNest.y-42)}
+ if(state.nestEggs)offerWorldAction(chickenNest,42,'Collect '+state.nestEggs+(state.nestEggs===1?' egg':' eggs'),105);
  for(let i=0;i<state.chicks.length;i++){
   const age=Math.max(0,Date.now()-state.chicks[i]);
   if(i===state.chicks.length-1&&state.coopHatchedAt&&Date.now()-state.coopHatchedAt<2100)continue;
@@ -2722,11 +2721,17 @@ function drawBeast(b){
 }
 let keys={},joy={x:0,y:0},last=performance.now(),cam={x:state.x,y:state.y},look={x:0,y:0},time=0,toastTimer=0,particles=[];const near=(o,r=95)=>dist(state,o)<r;function uiPanelOpen(){return !!document.querySelector('.mobile-menu[open]')||$('overlay').classList.contains('open')||!!document.querySelector('#v127Settings.open')}
 function silenceWorldToast(){const toast=$('toast');toast.classList.remove('show');clearTimeout(toastTimer)}
+function worldToastDuration(message){
+ const copy=String(message).replace(/\p{Extended_Pictographic}\uFE0F?/gu,'').trim();
+ const words=copy?copy.split(/\s+/).length:0;
+ // Allow time to find the notice, then about 185 words per minute.
+ return clamp(1250+Math.max(words*325,copy.length*34),3000,11000);
+}
 function notify(s){
  const toast=$('toast');toast.textContent=s;clearTimeout(toastTimer);
  if(uiPanelOpen()){toast.classList.remove('show');return}
  toast.classList.add('show');
- toastTimer=setTimeout(()=>toast.classList.remove('show'),3000);
+ toastTimer=setTimeout(()=>toast.classList.remove('show'),worldToastDuration(s));
 }function memory(s){if(!state.memories.includes(s)){state.memories.unshift(s);state.memories=state.memories.slice(0,80);notify('📖 '+s)}}const toolSlots=[{id:'hands',icon:'✋',name:'Hands'},{id:'hammer',icon:'🔨',name:'Hammer'},{id:'axe',icon:'🪓',name:'Axe'},{id:'torch',icon:'🔦',name:'Torch'},{id:'shovel',icon:'🥄',name:'Shovel'},{id:'pickaxe',icon:'⛏️',name:'Pickaxe'},{id:'rod',icon:'🎣',name:'Rod'},{id:'net',icon:'🦋',name:'Net'}];function availableTools(){return toolSlots.filter(t=>t.id==='hands'||(t.id==='hammer'?workshopPlan().hammer:t.id==='rod'?state.fishingRod:state.tools[t.id]>0))}function equipTool(id){if(!availableTools().some(t=>t.id===id))return;state.equipped=id;renderHotbar();save()}function cycleTool(direction){const list=availableTools();const i=list.findIndex(t=>t.id===state.equipped);equipTool(list[(i+direction+list.length)%list.length].id)}function renderHotbar(){const bar=$('hotbar');if(!bar)return;bar.innerHTML=toolSlots.map((t,i)=>{const owned=t.id==='hands'||(t.id==='hammer'?workshopPlan().hammer:t.id==='rod'?state.fishingRod:state.tools[t.id]>0);return `<button class="slot ${state.equipped===t.id?'selected':''}" data-equip="${t.id}" ${owned?'':'disabled'} aria-label="Equip ${t.name}"><span class="rpg-index">${i+1}</span>${window.__v127ToolIcon?window.__v127ToolIcon(t.id):t.icon}<small>${t.name}</small></button>`}).join('');bar.querySelectorAll('[data-equip]').forEach(b=>{b.addEventListener('pointerdown',e=>{e.preventDefault();equipTool(b.dataset.equip)});b.addEventListener('click',()=>equipTool(b.dataset.equip))})}let shoulderLeft=false,shoulderRight=false;function checkShoulders(){const p=getGameplayPad();const left=!!(p&&p.buttons&&p.buttons[4]&&p.buttons[4].pressed),right=!!(p&&p.buttons&&p.buttons[5]&&p.buttons[5].pressed);if(left&&!shoulderLeft)cycleTool(-1);if(right&&!shoulderRight)cycleTool(1);shoulderLeft=left;shoulderRight=right}
 function beginSkiffCrossing(){
  if(skiffDeparture||!state.skiffBerth||!Number.isFinite(state.x)||!Number.isFinite(state.y))return false;
@@ -7659,6 +7664,7 @@ function drawVikingFarm(){
  const tier=Math.max(1,Math.min(5,Number(state.gardenTier)||1));
  const img=vikingFarmImages[tier-1]; if(!img.complete||!img.naturalWidth)return;
  const {w,h}=farmDimensions();
+ if(!state.gardenTier)offerWorldAction(p,h/2+8,'Kitchen Garden · Build',210);
  ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(img,p.x-w/2,p.y-h/2,w,h);
  if(state.gardenTier&&vikingCropAtlas.complete&&vikingCropAtlas.naturalWidth)gardenCrops.forEach((crop,row)=>{
  for(let k=0;k<gardenCapacity();k++){
@@ -7752,11 +7758,7 @@ function drawHomesteadPlotGround(p){
    ctx.setLineDash([12,9]);ctx.strokeRect(x-69,y-46,138,90);ctx.setLineDash([]);
   }
  }
- // Unbuilt plot names are ground labels too, so they can't cover Haigen's body.
- if(!tier){
-  ctx.textAlign='center';ctx.font='bold 13px system-ui';ctx.fillStyle='#ffe9ab';
-  ctx.fillText(state.lifeProject?.kind===p.kind?'Work site: '+p.name:p.name+' · Build',x,y-61);
- }
+ if(!tier)offerWorldAction(p,61,state.lifeProject?.kind===p.kind?'Work site: '+p.name:p.name+' · Build',170);
  ctx.restore();
 }
 // Layered, muted timber-and-stone building site, not a cartoon instant-build effect.
@@ -10740,6 +10742,38 @@ function sceneryInView(x,y,halfW,halfH){
 // Only authored points of interest get an approach name; foliage and resources do not.
 const worldNameFade={id:null,opacity:0};
 let worldNameHud=[],worldNameHudAt=-1000,worldNameHudSize='';
+let worldActionPrompt=null,worldNameBox=null;
+function offerWorldAction(point,lift,text,radius){
+ if(controlledSibling==='inca')return;
+ const distance=dist(state,point);
+ if(distance<radius&&(!worldActionPrompt||distance<worldActionPrompt.distance))
+  worldActionPrompt={point,lift,text,distance};
+}
+function worldHudRect(node,frame){
+ const b=node.getBoundingClientRect();
+ return b.width&&b.height?{left:b.left-frame.left-5,right:b.right-frame.left+5,top:b.top-frame.top-4,bottom:b.bottom-frame.top+4}:null;
+}
+function drawWorldActionPrompt(now){
+ const api=window.HaigenLandmarkNames,action=worldActionPrompt;
+ if(!api||!action||menuOpen()||worldEditorActive||emberRoom||frostholdRoom||homeInside||workshopInside||visitorRoom||mountainInside||trollStumpInside||collapseRemaining)return;
+ const {point,lift,text}=action,z=worldZoom();
+ const x=W/2+(point.x-cam.x)*z,y=H/2+(point.y-cam.y)*z;
+ if(x<0||x>W||y<0||y>H)return;
+ const actorX=W/2+(state.x-cam.x)*z,actorY=H/2+(state.y-cam.y)*z;
+ const obstacles=[...getWorldNameHud(now),{left:actorX-22*z,right:actorX+22*z,top:actorY-76*z,bottom:actorY+5}];
+ if(worldNameBox)obstacles.push(worldNameBox);
+ ctx.save();ctx.setTransform(gameCanvas.width/W,0,0,gameCanvas.height/H,0,0);
+ ctx.font='700 15px system-ui';ctx.textAlign='center';ctx.lineJoin='round';
+ const liftY=y-lift*z,width=ctx.measureText(text).width;
+ const spot=api.place({x,y:liftY},W,H,width,obstacles)||
+  api.place({x,y:Math.min(y,liftY+52)},W,H,width,obstacles)||
+  api.place({x,y:Math.min(H-22,y+56)},W,H,width,obstacles);
+ if(spot){
+  ctx.lineWidth=4;ctx.strokeStyle='#202920';ctx.fillStyle='#fff0ca';
+  ctx.strokeText(text,spot.x,spot.y,spot.maxWidth);ctx.fillText(text,spot.x,spot.y,spot.maxWidth);
+ }
+ ctx.restore();
+}
 function worldNameCandidates(){
  const cottageArt=homeExteriorGeometry(),workshop=workshopPlan();
  const ship=landingSite(),crossings=easternBridges;
@@ -10760,17 +10794,18 @@ function worldNameCandidates(){
  return marks;
 }
 function getWorldNameHud(now){
- const size=W+'x'+H;
+ const toast=$('toast');
+ const size=W+'x'+H+(toast.classList.contains('show')?'|'+toast.textContent:'');
  if(worldNameHudSize===size&&now-worldNameHudAt<220)return worldNameHud;
  const frame=gameCanvas.getBoundingClientRect(),props=[
   '.v127-head','.v127-vitals','.v127-mini','.v127-period','.v127-quest','.v127-utilities','.v127-gear',
-  '.v127-hotbar','.v127-ravens','#incaBadge','#toast','#joy','#interactBtn','#useBtn'
+  '.hotbar','.v127-ravens','#incaBadge','#joy','#interactBtn','#useBtn','#frogPassengerHud','#toast.show'
  ];
  worldNameHud=[];
  for(const node of document.querySelectorAll(props.join(','))){
-  const b=node.getBoundingClientRect();if(!b.width||!b.height)continue;
-  const css=getComputedStyle(node);if(css.visibility==='hidden'||Number(css.opacity)<.05)continue;
-  worldNameHud.push({left:b.left-frame.left-5,right:b.right-frame.left+5,top:b.top-frame.top-4,bottom:b.bottom-frame.top+4});
+  const box=worldHudRect(node,frame);if(!box)continue;
+  const css=getComputedStyle(node);if(css.visibility==='hidden'||(node!==toast&&Number(css.opacity)<.05))continue;
+  worldNameHud.push(box);
  }
  worldNameHudSize=size;worldNameHudAt=now;return worldNameHud;
 }
@@ -10794,6 +10829,8 @@ function drawWorldLandmarkName(dt,now){
  ctx.font='bold '+(W<500?16:19)+'px Georgia';ctx.textAlign='center';ctx.lineJoin='round';
  const spot=api.place(chosen.anchor,W,H,ctx.measureText(chosen.label).width,obstacles);
  if(spot){
+  const half=(spot.maxWidth+7)/2;
+  worldNameBox={left:spot.x-half,right:spot.x+half,top:spot.y-20,bottom:spot.y+6};
   ctx.globalAlpha=worldNameFade.opacity;ctx.lineWidth=4;ctx.strokeStyle='#282019';ctx.fillStyle='#ffe4b3';
   ctx.strokeText(chosen.label,spot.x,spot.y,spot.maxWidth);ctx.fillText(chosen.label,spot.x,spot.y,spot.maxWidth);
  }
@@ -14449,26 +14486,16 @@ function drawRaft(){
   if(Math.abs(p.x-cam.x)>W/worldZoom()/2+90||Math.abs(p.y-cam.y)>H/worldZoom()/2+90)return;
   ctx.save();ctx.translate(p.x,p.y);ellipse(0,5,26,11,'#4d382b');ctx.strokeStyle='#e4c88a';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(0,5,35,18,0,0,Math.PI*2);ctx.stroke();
   for(let i=-2;i<=2;i++){ctx.strokeStyle=i%2?'#a8875c':'#d0ae78';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(-20,i*5);ctx.lineTo(20,i*5);ctx.stroke()}
-  ctx.fillStyle='#f5d7a2';ctx.font='bold 13px system-ui';ctx.textAlign='center';ctx.fillText('BUILD RAFT · 8 WOOD',0,-29);ctx.font='11px system-ui';ctx.fillText('Collect (X) to build',0,-44);ctx.restore();return;
+  ctx.restore();
+  offerWorldAction(p,46,'Collect to build raft · 8 wood',135);
+  return;
  }
  const p=state.raftAfloat?state:raftMooring(r,false);
  if(Math.abs(p.x-cam.x)>W/worldZoom()/2+80||Math.abs(p.y-cam.y)>H/worldZoom()/2+80)return;
  // Contextual, non-interactive hints only; no change to boarding or docking rules.
- const nearRaft=Math.hypot(state.x-p.x,state.y-p.y)<125;
- if(!state.raftAfloat&&nearRaft){
-  ctx.save();ctx.font='bold 12px system-ui';ctx.textAlign='center';
-  ctx.fillStyle='#f3e5bd';ctx.strokeStyle='#28352b';ctx.lineWidth=3;
-  const hint='WALK ONTO RAFT';ctx.strokeText(hint,p.x,p.y-48);ctx.fillText(hint,p.x,p.y-48);
-  ctx.restore();
- }else if(state.raftAfloat){
-  const nearShore=Math.min(Math.hypot(state.x-r.a.x,state.y-r.a.y),Math.hypot(state.x-r.b.x,state.y-r.b.y))<125;
-  if(nearShore){
-   ctx.save();ctx.font='bold 12px system-ui';ctx.textAlign='center';
-   ctx.fillStyle='#f3e5bd';ctx.strokeStyle='#28352b';ctx.lineWidth=3;
-   const hint='PADDLE INTO SHORE TO STEP OFF';
-   ctx.strokeText(hint,p.x,p.y-55);ctx.fillText(hint,p.x,p.y-55);ctx.restore();
-  }
- }
+ if(!state.raftAfloat)offerWorldAction(p,48,'Walk onto the raft',125);
+ else if(Math.min(dist(state,r.a),dist(state,r.b))<125)
+  offerWorldAction(p,55,'Paddle ashore to step off',1);
  ctx.save();ctx.translate(p.x,p.y+10);const afloat=!!state.raftAfloat,rowing=afloat&&raft.moving;
  // Rotate the complete hull and paddle for north, south, east and west movement.
  if(afloat){
@@ -16995,6 +17022,7 @@ function frame(now){
   if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;update(dt);if(siblingTalk&&siblingTalkSceneBlocked())sharedEncounter(0,incaActor,incaMind());if(workshopInside&&chosenCampCompanion.phase==='following')chosenCampCompanion.dismiss(companionFrame(),companionMovement());if(!alfheimVisit&&!workshopInside){tickInca(dt);tickAmy(dt);tickIronside(dt);tickCampRodents(dt);tickWildRabbits(dt);tickBlue(dt);}if(measure)diag.updateMs+=performance.now()-t}
   if(!Number.isFinite(cam.x)||!Number.isFinite(cam.y)){cam.x=Number(state.x)||1250;cam.y=Number(state.y)||1310;}
   let t=measure?performance.now():0;
+  worldActionPrompt=null;worldNameBox=null;
   if(alfheimVisit){drawAlfheim();updateIncaHud();}else if(emberRoom){drawEmberInterior();updateIncaHud();}else{draw();drawMoonlight();updateIncaHud();
   if(visitorRoom==='ship')drawShipRoom();
   else if(visitorRoom==='saltwick')drawSaltwickInterior();
@@ -17002,7 +17030,7 @@ function frame(now){
   else if(visitorRoom==='stump'||visitorRoom==='vault')drawTrollStumpInterior(true);
   else if(!state.autonomy&&!cameraDetached&&!autonomousHomeVisit){drawHomeInteriorScene();drawTrollStumpInterior()}
   if(mountainInside)drawMountain();if(workshopInside)drawWorkshop();else drawCollisionAudit();}
-  if(!alfheimVisit)drawWorldLandmarkName(dt,now);
+  if(!alfheimVisit){drawWorldLandmarkName(dt,now);drawWorldActionPrompt(now);}
   if(measure)diag.renderMs+=performance.now()-t;
   window.__haigenWorldReady=true;
   const error=$('worldError');if(error&&error.style.display!=='none'){error.style.display='none';lastWorldError='';}
