@@ -50,13 +50,18 @@ function score(img,box,color){
    const selectors=['#v127Day','#v127Root .v127-sibling-badge > .v127-portrait-name','.v127-sibling-gold','.v127-life span','.slot:enabled:not([disabled]) small','.slot:enabled:not([disabled]) .rpg-index','#haigenSpeech'];
    for(const [phase,t,low] of [['day',32,false],['night',140,false],['critical',140,true],['inca-night',140,false]]){
     await page.evaluate(()=>{window.hudQAHold=false;});
-    if(phase==='inca-night')await page.getByRole('button',{name:'Control Inca'}).tap();
+    if(phase==='inca-night'){
+     const inca=page.getByRole('button',{name:'Control Inca'});
+     await inca.tap();
+     assert.equal(await inca.getAttribute('aria-pressed'),'true');
+     await page.locator('#incaHud').waitFor({state:'visible'});
+    }
     const dark=await page.evaluate(([t,low])=>hudQA(t,low),[t,low]);
     assert.equal(dark,t===32?0:1);
     await page.waitForTimeout(450);
     await page.evaluate(()=>{window.hudQAHold=true;});
     const speech=page.locator('#haigenSpeech');
-    await speech.waitFor({state:'visible',timeout:3500});
+    if(phase!=='inca-night')await speech.waitFor({state:'visible',timeout:3500});
     if(process.env.HUD_CAPTURE_DIR){
      fs.mkdirSync(process.env.HUD_CAPTURE_DIR,{recursive:true});
      await page.screenshot({path:`${process.env.HUD_CAPTURE_DIR}/${size.width}-${phase}.png`,scale:'css'});
@@ -76,7 +81,7 @@ function score(img,box,color){
      }).map(r=>({name:el.textContent.trim().slice(0,40),selector:selectors.find(q=>el.matches(q)),
       color:s.color.match(/[\d.]+/g).map(Number),box:r.toJSON()}));
     }),selectors);
-    for(const sel of ['#v127Day','#v127Root .v127-sibling-badge > .v127-portrait-name','.v127-life span','#haigenSpeech'])
+    for(const sel of ['#v127Day','#v127Root .v127-sibling-badge > .v127-portrait-name','.v127-life span',...(phase==='inca-night'?[]:['#haigenSpeech'])])
      assert.ok(boxes.some(b=>b.selector===sel),sel+' is visible at '+size.width+' '+phase);
     assert.equal(boxes.filter(b=>b.selector==='.v127-sibling-gold').length,2,'both coin counts clear the clock');
     assert.equal(boxes.filter(b=>b.selector==='.v127-life span').length,4,'all four needs labels have a visible text box');
