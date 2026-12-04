@@ -1,0 +1,7 @@
+# Great Lake duck behaviour
+
+Adult ducks no longer track continuously moving points inside the original small pond. Unpaired adults and non-brooding drakes rotate among the expanded lake's basins, use paired wet and dry waypoints to go ashore, and fly to distant parts of the lake or away from a close disturbance. They pause to dabble or preen. Land checks discourage walking onto the jetty, into solid scenery, or down the river, and the osprey island stays out of bounds for landing. Flight is a visual wildlife action and adds no player collision.
+
+Mothers with young follow the shoreline on foot or through shallows. Chicks follow her actual wake, bunch closer when startled, peck or crouch while stopped, and use shallow or dry paths rather than following a straight line through deep water. Rain favours a bank stop or shelter. Existing broods resume near their saved young on reload; older saved chicks that were in deep water are moved to a safe shore without resetting eggs, age or generation. The breeding and adult departure lifecycle is preserved.
+
+The canonical browser test `tests/live/great-lake-ducks.cjs` exercises actual lake geometry and simulates the existing tick loop. It checks adult walking, swimming, flight and coverage in four parts of the mapped lake; water/land use and separation of an eight-chick brood; no unsafe positions or osprey island landings in sampled updates; and a persisted family reload with one legacy deep-water chick. Native iPhone/iPad Safari was not tested.

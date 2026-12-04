@@ -9407,27 +9407,132 @@ const woodlandCritters=[];
 const birds=[];for(let flock=0;flock<14;flock++){const cx=400+seeded(23000+flock*2)*3350,cy=400+seeded(23001+flock*2)*3350,count=flock%3===0?1:2+flock%4;for(let j=0;j<count;j++){const x=cx+(j-2)*25,y=cy+(j%2)*19;birds.push({x,y,homeX:cx,homeY:cy,flock,phase:flock*1.6+j*2.3,air:0,flightUntil:0,landAt:0,vx:0,vy:0,heading:flock*.9,peckAt:j*700})}}
 // Pond residents: independent of saved game state; always return to their lake.
 // Pond ecosystem. The entire lifecycle is stored in the existing save.
-const ducks=Array.from({length:7},(_,i)=>{const a=i*2.399,r=.27+(i%4)*.1;return {
- x:pond.x+Math.cos(a)*pond.rx*r,y:pond.y+Math.sin(a)*pond.ry*r,
- phase:i*1.73,heading:a,air:0,flightUntil:0,flightCooldown:5000+i*1500,
- wing:0,kind:i===0||i===2||i===4?'female':'mallard',size:i===6?.85:1
-}});
-// V294: mini-island is reserved for the osprey family. Ducks nest on mainland shores.
-const duckNestSites=[2.55,-2.38,1.98,-1.75].map(a=>lakeEdgePoint(a,.94));
+const ducks=Array.from({length:7},(_,i)=>{
+ const a=i*2.399,p=lakeEdgePoint(a,.53+.11*(i%4));
+ return {...p,phase:i*1.73,heading:a,air:0,flight:null,flightCooldown:3300+i*1350,
+  wing:0,kind:i===0||i===2||i===4?'female':'mallard',size:i===6?.85:1};
+});
+// The lake has real coves and a long western basin. Use its traced shoreline
+// rather than circling the original small pond. No player collision is added.
+const duckNestSites=[2.55,-2.38,1.98,-1.75].map(a=>lakeEdgePoint(a,.97));
 function chooseDuckNestSite(family,generation){return duckNestSites[(family+generation*2)%duckNestSites.length]}
-function duckLakeDestination(seed,phase,level=.67){
- const a=phase+seed*.53,r=lakeRadius(a)*level;
- const x=pond.x+Math.cos(a)*pond.rx*r,y=pond.y+Math.sin(a)*pond.ry*r;
- return onLakeIsland(x,y)?{x:lakeIsland.x+lakeIsland.rx+38,y:lakeIsland.y}:{x,y};
+const duckShallow=.80,duckDeep=.40;
+const duckBroodWake146=[[],[]],duckBroodRoutes=new WeakMap();
+const duckAngle=(x,y)=>Math.atan2((y-pond.y)/pond.ry,(x-pond.x)/pond.rx);
+function duckOffIsland(x,y){
+ return Math.hypot((x-lakeIsland.x)/(lakeIsland.rx+48),(y-lakeIsland.y)/(lakeIsland.ry+44))>1;
+}
+function duckNearRiver(x,y){
+ const b=mountainRiverBounds;
+ return x>=b.left&&x<=b.right&&y>=b.top&&y<=b.bottom&&mountainRiverDistance(x,y)<11;
+}
+function duckSafe(x,y,brood=false){
+ if(!Number.isFinite(x)||!Number.isFinite(y)||!duckOffIsland(x,y)||onJetty(x,y))return false;
+ const level=lakeLevel(x,y);
+ if(level<(brood?duckShallow:duckDeep)||level>1.14)return false;
+ if(level>=1&&(duckNearRiver(x,y)||wildlifeLandBlocked(x,y)))return false;
+ return true;
+}
+function duckBasinPoint(a,level){
+ for(const offset of [0,.14,-.14,.3,-.3,.58,-.58,1.1,-1.1]){
+  const p=lakeEdgePoint(a+offset,level);
+  if(duckSafe(p.x,p.y))return p;
+ }
+ return lakeEdgePoint(.75,.72);
+}
+function duckBroodPointSafe(x,y,near){
+ if(duckSafe(x,y,true))return {x,y};
+ const angle=duckAngle(Number.isFinite(x)?x:near.x,Number.isFinite(y)?y:near.y);
+ let best=null;
+ for(const offset of [0,.035,-.035,.09,-.09,.18,-.18,.30,-.30,.57,-.57,1.05,-1.05]){
+  const p=lakeEdgePoint(angle+offset,.91);
+  if(duckSafe(p.x,p.y,true)){best=p;break}
+ }
+ if(best)return best;
+ return duckSafe(near.x,near.y,true)?near:lakeEdgePoint(.8,.92);
+}
+function duckBank(angle){
+ for(const offset of [0,.08,-.08,.18,-.18,.32,-.32,.48,-.48]){
+  const a=angle+offset,edge=lakeEdgePoint(a,1),r=Math.hypot(edge.x-pond.x,edge.y-pond.y);
+  const x=edge.x+(edge.x-pond.x)*47/r,y=edge.y+(edge.y-pond.y)*47/r;
+  const w=lakeEdgePoint(a,.97);
+  if(lakeLevel(x,y)>=1.012&&duckSafe(x,y,true)&&duckSafe(w.x,w.y,true)
+    &&duckSafe((x+w.x)/2,(y+w.y)/2,true))return {x,y,approach:w};
+ }
+ return null;
+}
+function duckStep(d,x,y,step,speed,brood=false){
+ const dx=x-d.x,dy=y-d.y,len=Math.hypot(dx,dy);
+ if(len<.65||step<=0){d.vx=0;d.vy=0;return 0}
+ const a=Math.atan2(dy,dx),amount=Math.min(len,speed*step);
+ // Try small sidesteps rather than stall when a spit, jetty or reed edge
+ // cuts a straight line. A duckling never shortcuts through deep water.
+ for(const turn of [0,.44,-.44,.87,-.87,1.31,-1.31]){
+  const heading=a+turn,vx=Math.cos(heading)*amount,vy=Math.sin(heading)*amount;
+  const vx2=d.x+vx,vy2=d.y+vy;
+  if(!duckSafe(vx2,vy2,brood))continue;
+  d.x=vx2;d.y=vy2;d.heading=heading;d.vx=vx;d.vy=vy;
+  return amount/step;
+ }
+ d.vx=0;d.vy=0;return 0;
+}
+function duckStartFlight(d,goal){
+ d.flight={fromX:d.x,fromY:d.y,x:goal.x,y:goal.y,at:time,duration:Math.max(900,Math.hypot(goal.x-d.x,goal.y-d.y)/.23)};
+ d.flightCooldown=time+23000;
+}
+function duckFlight(d,dt){
+ const f=d.flight;if(!f)return false;
+ const q=Math.max(0,Math.min(1,(time-f.at)/f.duration));
+ d.x=f.fromX+(f.x-f.fromX)*q;d.y=f.fromY+(f.y-f.fromY)*q;
+ d.heading=Math.atan2(f.y-f.fromY,f.x-f.fromX);d.air=Math.min(1,q*8,(1-q)*7);
+ d.wing+=dt*.022;d.activity='fly';d.foraging=false;
+ if(q>=1){d.flight=null;d.air=0}
+ return true;
+}
+function duckRoam(d,i,step,dt){
+ if(duckFlight(d,dt))return;
+ const distance=Math.hypot(d.x-state.x,d.y-state.y);
+ if(distance<(state.raftAfloat?145:76)&&time>d.flightCooldown){
+  const a=duckAngle(d.x,d.y);
+  const away=[a+.45,a-.45,a+.86,a-.86].map(b=>duckBasinPoint(b,.66))
+   .sort((p,q)=>Math.hypot(q.x-state.x,q.y-state.y)-Math.hypot(p.x-state.x,p.y-state.y))[0];
+  duckStartFlight(d,away);d.roam=null;return;
+ }
+ let r=d.roam;
+ if(!r||time>r.until){
+  const leg=(d.legs=(d.legs||0)+1),sector=(i*.9+leg*1.81);
+  const land=leg%4===2?duckBank(sector):null;
+  const goal=land?.approach||duckBasinPoint(sector,leg%4===0?.48:.72+.07*(i%3));
+  r=d.roam={goal,land,until:time+16000+(i%3)*2100};
+  const gap=Math.hypot(goal.x-d.x,goal.y-d.y);
+  if(gap>310&&time>d.flightCooldown){duckStartFlight(d,goal);return}
+ }
+ const dTo=Math.hypot(r.goal.x-d.x,r.goal.y-d.y);
+ if(r.land&&dTo<12){r.goal=r.land;r.land=null;r.until=time+8500}
+ if(dTo<9&&!r.land){
+  d.activity=lakeLevel(d.x,d.y)<1?'dabble':'preen';
+  d.foraging=true;d.vx=0;d.vy=0;return;
+ }
+ const wet=lakeLevel(d.x,d.y)<1;
+ d.activity=wet?'swim':'walk';d.foraging=false;
+ const moving=duckStep(d,r.goal.x,r.goal.y,step,wet?30:23);
+ if(moving<1&&dTo>40&&time>d.flightCooldown)duckStartFlight(d,r.goal);
 }
 function newPondFamily(i){return {stage:'gather',elapsed:0,generation:1,eggs:0,clutch:8+i*2,
  nestX:chooseDuckNestSite(i,1).x,nestY:chooseDuckNestSite(i,1).y,twigs:0,reeds:0,
  chicks:[],hatchCount:0,parentsLeaving:false};}
 if(!Array.isArray(state.pondFamilies)||state.pondFamilies.length!==2)state.pondFamilies=[newPondFamily(0),newPondFamily(1)];
 for(let i=0;i<2;i++){
- const f=state.pondFamilies[i],fallback=newPondFamily(i);
+ const fallback=newPondFamily(i);
+ let f=state.pondFamilies[i];
+ if(!f||typeof f!=='object'||Array.isArray(f))f=state.pondFamilies[i]=fallback;
  for(const k of Object.keys(fallback))if(f[k]===undefined)f[k]=fallback[k];
- if(!Array.isArray(f.chicks))f.chicks=[];
+ if(!Number.isFinite(f.nestX)||!Number.isFinite(f.nestY)){f.nestX=fallback.nestX;f.nestY=fallback.nestY}
+ if(!Number.isFinite(f.elapsed)||f.elapsed<0)f.elapsed=0;
+ if(!Number.isFinite(f.broodTightness))f.broodTightness=0;
+ f.chicks=Array.isArray(f.chicks)?f.chicks.filter(ch=>ch&&Number.isFinite(ch.x)&&Number.isFinite(ch.y)):[];
+ // Preserve valid families, clutches and ages if an individual saved field is missing.
+ for(const [j,ch] of f.chicks.entries())if(!Number.isFinite(ch.phase))ch.phase=j*1.43;
  // Migrate existing saves: evict any old duck nests from the osprey island.
  if(onLakeIsland(f.nestX,f.nestY)){
   const site=duckNestSites[i%duckNestSites.length];
@@ -9437,20 +9542,6 @@ for(let i=0;i<2;i++){
   }
  }
 }
-function pondPoint(x,y,limit=.73){
- const lx=(x-pond.x)/pond.rx,ly=(y-pond.y)/pond.ry,a=Math.atan2(ly,lx);
- const level=lakeLevel(x,y);
- if(level<=limit)return {x,y};
- const radius=lakeRadius(a)*limit;
- return {x:pond.x+Math.cos(a)*pond.rx*radius,y:pond.y+Math.sin(a)*pond.ry*radius};
-}
-function moveDuckToward(d,x,y,step,speed){
- const dx=x-d.x,dy=y-d.y,len=Math.max(1,Math.hypot(dx,dy));
- d.heading=Math.atan2(dy,dx);
- d.x+=dx/len*Math.min(len,speed*step);d.y+=dy/len*Math.min(len,speed*step);
-}
-// V146: A temporary wake per family follows real turns in the pond.
-const duckBroodWake146=[[],[]];
 function duckBroodPoint146(wake,distance,x,y,heading){
  let remaining=distance;
  for(let i=wake.length-1;i>0;i--){
@@ -9467,117 +9558,164 @@ function duckBroodPoint146(wake,distance,x,y,heading){
  return {x:oldest.x-Math.cos(heading)*remaining,
   y:oldest.y-Math.sin(heading)*remaining,heading};
 }
+function duckNestMove(d,target,step,dt,speed){
+ if(duckFlight(d,dt))return;
+ const wet=lakeLevel(d.x,d.y)<1;
+ d.activity=wet?'swim':'walk';
+ const distance=Math.hypot(target.x-d.x,target.y-d.y);
+ if(distance>300&&time>d.flightCooldown&&duckSafe(target.x,target.y)){duckStartFlight(d,target);return}
+ const motion=duckStep(d,target.x,target.y,step,speed);
+ if(motion<1&&distance>20&&time>d.flightCooldown&&duckSafe(target.x,target.y))duckStartFlight(d,target);
+}
+function duckBroodRoute(f,mum,i,reset,wasReload){
+ let r=duckBroodRoutes.get(f);
+ if(!r||reset){
+  // Adults are runtime actors. Resume a saved brood at its real shoreline
+  // position, not at the adult's unrelated new-game spawn.
+  const first=wasReload?f.chicks.find(ch=>Number.isFinite(ch.x)&&Number.isFinite(ch.y)):null;
+  const base=first||{x:f.nestX,y:f.nestY};
+  const safe=duckBroodPointSafe(base.x,base.y,mum);
+  if(wasReload){mum.x=safe.x;mum.y=safe.y;mum.flight=null;mum.air=0;}
+  r={angle:duckAngle(base.x,base.y),target:safe,until:0,leg:0,mode:'follow',phase:i};
+  duckBroodRoutes.set(f,r);duckBroodWake146[i].length=0;
+ }
+ return r;
+}
+function duckBroodGoal(f,mum,r,alert,rain){
+ const close=Math.hypot(r.target.x-mum.x,r.target.y-mum.y)<12;
+ if(alert){
+  r.mode='huddle';r.until=time+1650;
+  const a=duckAngle(mum.x,mum.y),here=lakeEdgePoint(a,.938);
+  return duckBroodPointSafe(here.x,here.y,mum);
+ }
+ if(r.mode==='huddle'){r.mode='follow';r.until=0;}
+ if(r.mode==='rest'&&time<r.until)return r.target;
+ if(r.mode==='bank'&&close){r.mode='rest';r.until=time+5500;return r.target;}
+ if(r.mode==='approach'&&close){r.mode='bank';r.target=r.bank;r.until=time+8500;return r.target;}
+ if(time<r.until&&(!close||r.mode==='shelter'))return r.target;
+ r.leg++;
+ if(rain>.55||r.leg%8===5){
+  const bank=duckBank(duckAngle(mum.x,mum.y));
+  if(bank&&Math.hypot(bank.x-mum.x,bank.y-mum.y)<230){
+   r.bank=bank;r.target=bank.approach;r.mode='approach';r.until=time+9200;return r.target;
+  }
+  r.mode='shelter';r.until=time+5200;
+  const shore=lakeEdgePoint(duckAngle(mum.x,mum.y),.948);
+  return r.target=duckBroodPointSafe(shore.x,shore.y,mum);
+ }
+ // Trace close shoreline segments, including cape turns around the large
+ // basin, instead of dragging the line of chicks across the middle.
+ const direction=r.phase%2?-1:1;
+ r.angle=duckAngle(mum.x,mum.y)+direction*(.084+(r.leg%3)*.014);
+ const p=lakeEdgePoint(r.angle,.91+.034*Math.sin(r.leg));
+ r.target=duckBroodPointSafe(p.x,p.y,mum);
+ r.mode=r.leg%8===2?'rest':'follow';r.until=time+(r.mode==='rest'?4500:10500);
+ if(r.mode==='rest')r.target={x:mum.x,y:mum.y};
+ return r.target;
+}
 function updateDucks(dt){
  const step=Math.min(dt,50)/1000;
  for(let familyIndex=0;familyIndex<2;familyIndex++){
   const f=state.pondFamilies[familyIndex],mum=ducks[familyIndex*2],dad=ducks[familyIndex*2+1];
+  const freshNest=f.stage==='gather'&&f.elapsed===0&&f.twigs===0&&f.reeds===0;
+  if(freshNest){
+   const bank=duckBank(duckAngle(f.nestX,f.nestY));
+   if(bank){f.nestX=bank.x;f.nestY=bank.y;}
+  }
   f.elapsed+=dt;
-  const nest=f;
-  // Nest is on sheltered shore. Ducks collect nearby reeds, leaves and twigs.
+  const nest={x:f.nestX,y:f.nestY};
+  mum.foraging=false;dad.foraging=false;
   if(f.stage==='gather'){
    if(f.elapsed>6500){f.elapsed-=6500;f.twigs=Math.min(7,f.twigs+1);f.reeds=Math.min(7,f.reeds+1)}
-   const a=time*.001+familyIndex*2.5;
-   const target=pondPoint(f.nestX+Math.sin(a)*75,f.nestY+Math.cos(a)*48,.94);
-   moveDuckToward(mum,target.x,target.y,step,29);
-   moveDuckToward(dad,mum.x+20,mum.y+12,step,23);
+   const a=time*.00072+familyIndex*2.5;
+   const target=duckBroodPointSafe(f.nestX+Math.sin(a)*62,f.nestY+Math.cos(a)*35,nest);
+   duckNestMove(mum,target,step,dt,29);
+   duckRoam(dad,familyIndex*2+1,step,dt);
    mum.carry=f.twigs<7?'twig':'reed';
    if(f.twigs>=7&&f.reeds>=7){f.stage='lay';f.elapsed=0;mum.carry=null}
-  }else if(f.stage==='lay'){
-   moveDuckToward(mum,f.nestX,f.nestY,step,33);
-   moveDuckToward(dad,pond.x+(familyIndex?-.4:.4)*pond.rx,pond.y,step,21);
+  }else if(f.stage==='lay'||f.stage==='incubate'){
+   duckNestMove(mum,nest,step,dt,33);
+   duckRoam(dad,familyIndex*2+1,step,dt);
    mum.carry=null;
-   const count=Math.min(f.clutch,Math.floor(f.elapsed/8500));
-   f.eggs=Math.max(f.eggs,count);
-   if(f.eggs>=f.clutch){f.stage='incubate';f.elapsed=0}
-  }else if(f.stage==='incubate'){
-   moveDuckToward(mum,f.nestX,f.nestY,step,35);
-   const a=time*.0004+familyIndex;
-   moveDuckToward(dad,pond.x+Math.cos(a)*pond.rx*.35,pond.y+Math.sin(a)*pond.ry*.35,step,17);
-   if(f.elapsed>135000){f.stage='hatch';f.elapsed=0}
+   if(f.stage==='lay'){
+    const count=Math.min(f.clutch,Math.floor(f.elapsed/8500));
+    f.eggs=Math.max(f.eggs,count);
+    if(f.eggs>=f.clutch){f.stage='incubate';f.elapsed=0}
+   }else if(f.elapsed>135000){f.stage='hatch';f.elapsed=0}
   }else if(f.stage==='hatch'){
-   moveDuckToward(mum,f.nestX,f.nestY,step,26);
+   duckNestMove(mum,nest,step,dt,26);
+   duckRoam(dad,familyIndex*2+1,step,dt);
    const count=Math.min(f.clutch,Math.floor(f.elapsed/2300));
    while(f.hatchCount<count){
-    const j=f.hatchCount++,p=pondPoint(f.nestX+(j%4-2)*10,f.nestY+26+Math.floor(j/4)*9,.69);
+    const j=f.hatchCount++,p=duckBroodPointSafe(f.nestX+(j%4-2)*13,f.nestY+22+Math.floor(j/4)*12,nest);
     f.chicks.push({x:p.x,y:p.y,age:0,phase:j*1.43,sex:j%2?'female':'male'});
    }
    f.eggs=Math.max(0,f.clutch-f.hatchCount);
-   if(f.hatchCount>=f.clutch){f.stage='rear';f.elapsed=0}
+   if(f.hatchCount>=f.clutch){f.stage='rear';f.elapsed=0;duckBroodRoute(f,mum,familyIndex,true,false)}
   }else if(f.stage==='rear'){
-   // V146: ducklings follow the mother's actual wake in a relaxed single file.
-   // They regroup naturally when she stops, rather than permanently swarming her.
-   const rain=state.weather?.rain||0;
-   const alert=Math.hypot(mum.x-state.x,mum.y-state.y)<140;
-   const a=time*(rain>.55?.000055:.00012)+familyIndex*2.8;
-   const centre=rain>.55
-    ?pondPoint(f.nestX+(pond.x-f.nestX)*.18,f.nestY+(pond.y-f.nestY)*.18,.89)
-    :duckLakeDestination(familyIndex,a,.63+.16*Math.sin(time*.000041+familyIndex));
-   const oldX=mum.x,oldY=mum.y;
-   // Short pauses break up the artificial perpetual procession.
-   const pausePhase=(time*.001+familyIndex*14.7)%34;
-   const takingBreak=pausePhase>26.5&&pausePhase<31;
-   if(!takingBreak)moveDuckToward(mum,centre.x,centre.y,step,rain>.55?15:alert?26:22);
-   const mumSpeed=Math.hypot(mum.x-oldX,mum.y-oldY)/Math.max(.001,step);
-   mum.swimSpeed=mumSpeed;
-   const slowed=mumSpeed<9;
+   const r=duckBroodRoute(f,mum,familyIndex,false,true);
+   const rain=state.weather?.rain||0,alert=Math.hypot(mum.x-state.x,mum.y-state.y)<(state.raftAfloat?170:125);
+   if(!duckSafe(mum.x,mum.y,true)){
+    const p=duckBroodPointSafe(mum.x,mum.y,nest);
+    mum.x=p.x;mum.y=p.y;duckBroodWake146[familyIndex].length=0;
+   }
+   mum.flight=null;mum.air=0;
+   const centre=duckBroodGoal(f,mum,r,alert,rain);
+   const mumSpeed=duckStep(mum,centre.x,centre.y,step,rain>.55?14:alert?22:20,true);
+   const slowed=mumSpeed<8,wet=lakeLevel(mum.x,mum.y)<1;
+   mum.swimSpeed=mumSpeed;mum.activity=slowed?(wet?'dabble':'preen'):(wet?'swim':'walk');
+   mum.foraging=slowed&&!alert;
    f.broodMode=alert?'huddle':slowed?'rest':rain>.55?'shelter':'follow';
    const tightnessTarget=(slowed||alert)?1:0;
    f.broodTightness=Math.max(0,Math.min(1,(f.broodTightness||0)+(tightnessTarget-(f.broodTightness||0))*Math.min(1,dt/2100)));
-   const wake=duckBroodWake146[familyIndex];
-   const last=wake[wake.length-1];
-   if(!last||Math.hypot(last.x-mum.x,last.y-mum.y)>3){
-    wake.push({x:mum.x,y:mum.y});
-    if(wake.length>155)wake.shift();
+   const wake=duckBroodWake146[familyIndex],last=wake[wake.length-1];
+   if(!last||Math.hypot(last.x-mum.x,last.y-mum.y)>3){wake.push({x:mum.x,y:mum.y});if(wake.length>155)wake.shift();}
+   const flank=duckBroodPointSafe(mum.x-Math.cos(mum.heading)*55-Math.sin(mum.heading)*32,
+    mum.y-Math.sin(mum.heading)*55+Math.cos(mum.heading)*32,mum);
+   // A drake already out on the lake can land at the family once, then escorts.
+   if(!duckFlight(dad,dt)){
+    if(Math.hypot(flank.x-dad.x,flank.y-dad.y)>250&&time>dad.flightCooldown)duckStartFlight(dad,flank);
+    else{duckStep(dad,flank.x,flank.y,step,rain>.55?19:24);dad.activity=lakeLevel(dad.x,dad.y)<1?'swim':'walk'}
    }
-   moveDuckToward(dad,mum.x+Math.cos(a+2)*56,mum.y+Math.sin(a+2)*46,step,rain>.55?12:17);
    for(let j=0;j<f.chicks.length;j++){
     const ch=f.chicks[j];
     ch.age=Math.min(1,(ch.age||0)+dt/390000);
-    const trailDistance=26+j*(21+ch.age*10)+Math.sin(ch.phase*1.7)*3;
+    if(!duckSafe(ch.x,ch.y,true)){
+     const recover=duckBroodPointSafe(ch.x,ch.y,mum);
+     ch.x=recover.x;ch.y=recover.y;ch.vx=0;ch.vy=0;
+    }
+    const trailDistance=22+j*(17+ch.age*7)+Math.sin(ch.phase*1.7)*3;
     const path=duckBroodPoint146(wake,trailDistance,mum.x,mum.y,mum.heading);
-    // Each duckling has its own meander and occasional slight detour.
-    const drift=Math.sin(time*.0009+ch.phase*2.2)*9
-     +Math.sin(time*.00036+ch.phase*3.1)*5;
-    const detour=Math.sin(time*.00057+ch.phase*1.9)>.94?10*((j%2)?-1:1):0;
-    const looseSide=drift+detour;
-    const looseX=path.x-Math.sin(path.heading)*looseSide;
-    const looseY=path.y+Math.cos(path.heading)*looseSide;
-    const groupRow=Math.floor(j/3),groupCol=j%3-1;
-    const groupBehind=25+groupRow*(17+ch.age*4);
-    const groupSide=groupCol*(22+ch.age*9)+Math.sin(time*.001+ch.phase)*4;
+    const drift=Math.sin(time*.0009+ch.phase*2.2)*5+Math.sin(time*.00036+ch.phase*3.1)*3;
+    const looseX=path.x-Math.sin(path.heading)*drift,looseY=path.y+Math.cos(path.heading)*drift;
+    const groupRow=Math.floor(j/3),groupCol=j%3-1,groupBehind=21+groupRow*(15+ch.age*4);
+    const groupSide=groupCol*(17+ch.age*7)+Math.sin(time*.001+ch.phase)*3;
     const tightX=mum.x-Math.cos(mum.heading)*groupBehind-Math.sin(mum.heading)*groupSide;
     const tightY=mum.y-Math.sin(mum.heading)*groupBehind+Math.cos(mum.heading)*groupSide;
     const mix=f.broodTightness;
-    const target=pondPoint(looseX*(1-mix)+tightX*mix,looseY*(1-mix)+tightY*mix,.92);
+    const target=duckBroodPointSafe(looseX*(1-mix)+tightX*mix,looseY*(1-mix)+tightY*mix,mum);
     let dx=target.x-ch.x,dy=target.y-ch.y;
-    // Even at rest siblings should not overlap into a single yellow blob.
     for(let k=0;k<f.chicks.length;k++){
      if(k===j)continue;
      const other=f.chicks[k],ox=ch.x-other.x,oy=ch.y-other.y;
-     const distance=Math.hypot(ox,oy),space=19+ch.age*13;
-     if(distance>.1&&distance<space){
-      dx+=ox/distance*(space-distance)*.85;
-      dy+=oy/distance*(space-distance)*.85;
-     }
+     const distance=Math.hypot(ox,oy),space=16+ch.age*10;
+     if(distance>.1&&distance<space){dx+=ox/distance*(space-distance)*.65;dy+=oy/distance*(space-distance)*.65;}
     }
-    const distance=Math.hypot(dx,dy);
-    const speed=alert?49:slowed?27:Math.max(33,mumSpeed+12)+Math.min(24,distance*.12);
-    const travel=Math.min(distance,step*speed);
-    const vx=distance>.01?dx/distance*travel:0,vy=distance>.01?dy/distance*travel:0;
-    ch.x+=vx;ch.y+=vy;ch.vx=vx;ch.vy=vy;
+    const distance=Math.hypot(dx,dy),speed=alert?44:slowed?23:Math.max(29,mumSpeed+9)+Math.min(17,distance*.095);
+    duckStep(ch,ch.x+dx,ch.y+dy,step,speed,true);
+    if(Math.abs(ch.vx)>.04)ch.face=ch.vx<0?-1:1;
     ch.foraging=!alert&&slowed&&Math.sin(time*.004+ch.phase)>.58;
+    ch.resting=!alert&&slowed&&r.mode==='rest'&&Math.sin(time*.001+ch.phase)<.45;
     ch.alarmed=alert;
    }
    if(f.elapsed>410000){f.stage='depart';f.elapsed=0;f.parentsLeaving=true}
   }else if(f.stage==='depart'){
-   // Both parents visibly fly off; one grown daughter takes their pond home,
-   // and an unrelated incoming drake forms the next pair.
    for(const d of [mum,dad]){
-    d.air=Math.min(1,d.air+step*1.7);d.wing+=dt*.022;
+    d.flight=null;d.air=Math.min(1,d.air+step*1.7);d.wing+=dt*.022;
     d.heading=familyIndex?Math.PI*1.16:-.4;
     d.x+=Math.cos(d.heading)*step*195;d.y+=Math.sin(d.heading)*step*195;
    }
-   // Grown siblings scatter to other wetlands; one daughter remains to inherit the nest.
+   // Grown siblings depart, with the original inheriting daughter retained.
    const heir=f.chicks.find(ch=>ch.sex==='female')||f.chicks[0];
    for(let j=0;j<f.chicks.length;j++){
     const ch=f.chicks[j];if(ch===heir)continue;
@@ -9586,39 +9724,18 @@ function updateDucks(dt){
     ch.y+=Math.sin(familyIndex?Math.PI*1.25:-.3)*step*(110+j*3);
    }
    if(f.elapsed>5600){
-    const successor=f.chicks.find(ch=>ch.sex==='female')||f.chicks[0];
-    if(successor){mum.x=successor.x;mum.y=successor.y}
-    else{mum.x=pond.x;mum.y=pond.y}
-    dad.x=pond.x+(familyIndex?-.25:.25)*pond.rx;dad.y=pond.y-35;
-    mum.air=0;dad.air=0;mum.kind='female';dad.kind='mallard';
     const nextGen=(f.generation||1)+1,site=newPondFamily(familyIndex);
     const newNest=chooseDuckNestSite(familyIndex,nextGen);
+    const p=heir?duckBroodPointSafe(heir.x,heir.y,newNest):newNest;
+    const incoming=duckBasinPoint(familyIndex?2.8:-.2,.73);
+    Object.assign(mum,{x:p.x,y:p.y,air:0,kind:'female',flightCooldown:time+16000});
+    Object.assign(dad,{x:incoming.x,y:incoming.y,air:0,kind:'mallard',flightCooldown:time+16000,roam:null});
     Object.assign(f,site,{generation:nextGen,nestX:newNest.x,nestY:newNest.y,clutch:8+((nextGen+familyIndex)%3)});
-    mum.flightCooldown=time+16000;dad.flightCooldown=time+16000;
+    duckBroodWake146[familyIndex].length=0;duckBroodRoutes.delete(f);
    }
   }
  }
- // Unpaired visiting ducks continue to explore and graze independently.
- for(let i=4;i<ducks.length;i++){
-  const d=ducks[i],a=time*.00017+d.phase;
-  const point=duckLakeDestination(i,a,.67+.18*Math.sin(time*.000043+i));
-  moveDuckToward(d,point.x,point.y,step,18);
- }
- for(let i=0;i<ducks.length;i++){
-  const d=ducks[i],f=state.pondFamilies[Math.floor(i/2)];
-  if(i<4&&f.stage==='depart')continue;
-  const distance=Math.hypot(d.x-state.x,d.y-state.y);
-  const isNesting=i<4&&i%2===0&&['lay','incubate','hatch'].includes(f.stage);
-  if(!isNesting&&distance<100&&time>d.flightCooldown&&d.air<.05){
-   d.flightUntil=time+1700;d.flightCooldown=time+19000;
-  }
-  if(time<d.flightUntil){
-   d.air=Math.min(1,d.air+step*2.1);d.wing+=dt*.02;
-   const point=pondPoint(d.x+Math.cos(d.heading)*step*82,d.y+Math.sin(d.heading)*step*82,.76);
-   d.x=point.x;d.y=point.y;
-  }else{d.air=Math.max(0,d.air-step*1.6);d.wing+=dt*.002}
-  d.foraging=time%11000<2700||(state.weather?.rain||0)>.45&&Math.sin(time*.004+d.phase)>.2;
- }
+ for(let i=4;i<ducks.length;i++)duckRoam(ducks[i],i,step,dt);
 }
 // V132: correct buoyancy, hidden walking feet and faint under-water paddle.
 function drawDuckWater132(x,y,phase,size=1){
@@ -9762,7 +9879,7 @@ function drawDuck(d){
   }
   if(!flying&&mallardLandReady){
    const frame=Math.floor(time/185+d.phase*2)%8;
-   const row=afloat?2:1;
+   const row=afloat?(d.activity==='dabble'?4:2):(Math.hypot(d.vx||0,d.vy||0)>.16?1:0);
    drawPondAtlas(mallardLandAtlas,row,frame,224,176,d.x,d.y,64*d.size,51*d.size,flip);
    return;
   }
@@ -9773,7 +9890,8 @@ function drawDuck(d){
  const phase=time*.006+d.phase;
  if(afloat){
   // Torso sits at the surface. Source-cropped legs cannot flash through.
-  drawWaterfowl145(d.kind==='female'?'duckFemale':'duck',d.x,d.y-1,size,dir,'swim',phase);
+  const dip=d.activity==='dabble'?Math.max(0,Math.sin(time*.003+d.phase))*3:0;
+  drawWaterfowl145(d.kind==='female'?'duckFemale':'duck',d.x,d.y-1+dip,size,dir,'swim',phase);
   drawDuckWater132(d.x,d.y,time*.006+d.phase,d.size*.78);
  }else if(flying){
   const altitude=d.air*(52+Math.sin(time*.003+d.phase)*5);
@@ -9798,10 +9916,12 @@ function drawDuckling(ch){
  const atlasFlying=!!(ch.flying||ch.departAlt);
  const atlasAfloat=!atlasFlying&&lakeLevel(ch.x,ch.y)<1;
  if(ducklingReady&&!atlasFlying){
-  const frame=Math.floor(time/175+ch.phase*3)%8;
-  const row=atlasAfloat?2:((ch.vx||0)**2+(ch.vy||0)**2>.03?1:0);
+  let frame=Math.floor(time/(ch.alarmed?118:175)+ch.phase*3)%8;
+  const moving=(ch.vx||0)**2+(ch.vy||0)**2>.03;
+  const row=atlasAfloat?2:moving?1:ch.foraging||ch.resting?3:0;
+  if(row===3)frame=ch.resting?6+frame%2:frame%4;
   const size=35+growth*13;
-  drawPondAtlas(ducklingAtlas,row,frame,224,224,ch.x,ch.y,size,size,(ch.vx||0)<0);
+  drawPondAtlas(ducklingAtlas,row,frame,224,224,ch.x,ch.y,size,size,(ch.face||(ch.vx<0?-1:1))<0);
   return;
  }
 
