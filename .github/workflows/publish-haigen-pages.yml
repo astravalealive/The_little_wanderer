@@ -4,6 +4,7 @@ on:
     branches: [main]
   workflow_dispatch:
 permissions:
+  actions: read
   contents: read
   pages: write
   id-token: write
@@ -13,6 +14,8 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    env:
+      PAGES_ARTIFACT_NAME: ${{ format('github-pages-{0}', github.run_attempt) }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -40,8 +43,25 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: .
+          name: ${{ env.PAGES_ARTIFACT_NAME }}
+      - name: Wait for this attempt's Pages artifact to be visible
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for attempt in {1..12}; do
+            count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=$PAGES_ARTIFACT_NAME" \
+              --jq "[.artifacts[] | select(.name == \"$PAGES_ARTIFACT_NAME\" and .expired == false)] | length" || true)
+            if [[ "$count" == 1 ]]; then exit 0; fi
+            sleep 5
+          done
+          echo "::error::Pages artifact did not become visible exactly once: $PAGES_ARTIFACT_NAME"
+          exit 1
       - id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ env.PAGES_ARTIFACT_NAME }}
       - name: Check published game and version identity
         shell: bash
         env:
@@ -50,18 +70,21 @@ jobs:
           set -euo pipefail
           python3 - <<'PY'
           import json,os,time,urllib.request
+          from pathlib import Path
           base=os.environ['SITE'].rstrip('/')+'/'
-          expected=json.load(open('haigen-version.json'))['build']
+          manifest=Path('haigen-version.json').read_bytes()
+          canonical=Path('haigen.html').read_bytes()
+          expected=json.loads(manifest)
           for attempt in range(12):
             try:
               req=urllib.request.Request(base+'haigen-version.json?verify='+str(time.time()),headers={'Cache-Control':'no-cache'})
               with urllib.request.urlopen(req,timeout=15) as response:
-                live=json.load(response)['build']
+                live=response.read()
               with urllib.request.urlopen(base+'haigen.html?verify='+str(time.time()),timeout=15) as response:
-                html=response.read().decode('utf-8')
-              assert live==expected, f'Live build {live} != source {expected}'
-              assert 'Haigen' in html and 'haigen-engine-v'+str(expected)+'.js' in html
-              print('Live game and manifest verified:',live)
+                html=response.read()
+              assert live==manifest, 'Published manifest does not match this checkout'
+              assert html==canonical, 'Published game entry does not match this checkout'
+              print('Live game and manifest verified:',expected['build'],expected['revision'])
               break
             except Exception as e:
               if attempt==11: raise
