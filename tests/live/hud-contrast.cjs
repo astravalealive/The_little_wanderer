@@ -43,6 +43,12 @@ const gearClear=page=>page.evaluate(()=>{
     const body=source.replace(gate,"if(!window.hudQAHold&&!$('overlay').classList.contains('open')){const t=measure?");
     assert.ok(body.includes(mark));
     await r.fulfill({response,body:body.replace(mark,`
+     window.hudQASettle=()=>{
+      window.hudQAHold=true;
+      silenceWorldToast(); // Measure the thought; notices have their own overlap regression.
+      think('I can see the clearing from here.',9000,true);
+      updateHaigenSpeech();
+     };
      window.hudQA=(phase,low)=>{
       Object.assign(state,{daytime:phase,health:low?14:100,hunger:low?16:97,energy:low?14:98,mana:low?2:10,
        autonomy:true,resting:false,directedVenture:null});cameraDetached=false;
@@ -68,7 +74,7 @@ const gearClear=page=>page.evaluate(()=>{
     const dark=await page.evaluate(([t,low])=>hudQA(t,low),[t,low]);
     assert.equal(dark,t===32?0:1);
     await page.waitForTimeout(450);
-    await page.evaluate(()=>{window.hudQAHold=true;});
+    await page.evaluate(()=>hudQASettle());
     const speech=page.locator('#haigenSpeech');
     if(phase!=='inca-night')await speech.waitFor({state:'visible',timeout:3500});
     if(process.env.HUD_CAPTURE_DIR){
