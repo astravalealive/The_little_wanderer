@@ -79,3 +79,21 @@ and only a muted underwater silhouette and a few bubbles remain. Surfacing
 with a fish lifts the head and leaves the tail in the water. Lily pads render
 in front of the swimmer. The same upright footfalls are used on dry bank.
 This changes presentation only, not how many fish are removed or when.
+
+## Lake stock and local accounts
+
+The Great Lake nursery hatches clutches in safe eastern shallows. Fry mature
+into real shoal members and count only at recruitment, up to 128 individual
+fish and 24 shoals. Smaller stocks can produce clutches sooner; active
+clutches cap at six and predators leave at least 52 free-swimming fish. Both
+the otter and ospreys take one real fish per successful catch. Saves carry
+shoal membership, nursery ages and the remaining clutch timer. Older saves
+without stock data initialise the default shoals once; deliberately empty
+stock stays empty. Individual swimming paths are not saved.
+
+The Discovery Journal’s Great Lake wildlife count shows live shoal stock,
+nursery clutches and new recruitment/predator totals. Handline fishing still
+uses the existing general fishing system and is not counted in this ledger.
+The Ore Stores tally shows the existing tracked Ember player trade totals,
+gold and hinge stock alongside provisions. Saltwick and other merchants
+are not presented as closed-economy accounts.

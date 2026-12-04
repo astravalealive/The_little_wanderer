@@ -2760,6 +2760,10 @@ function save(){
  saveAlfheimVisit();
  if(typeof emberSaveRoster==='function')emberSaveRoster();
  normalizeFoodInventory();
+ if(draw.lakeFishSchools&&state.fishLifecycle){
+  state.fishLifecycle.stock=lakeWildlifeAPI.saveFishSchools(draw.lakeFishSchools);
+  state.fishLifecycle.otterCooldown=lakeOtter.cooldown(time);
+ }
  if(stumpPositionReady)saveTrollPosition();
  state.lastSavedAt=Date.now();
  // A crossing can be interrupted by iPad Safari at any frame. Save both travellers at the departure shore.
@@ -3542,7 +3546,8 @@ function mindObserveWorld(dt){
  const fish=state.fishLifecycle,osprey=state.ospreyFamily;
  const nearLake=Math.hypot(state.x-pond.x,state.y-pond.y)<Math.max(pond.rx,pond.ry)*1.35;
  if(!nearLake)return;
- const fishCount=draw.lakeFishSchools?.reduce((n,s)=>n+(s.fish?.length||0),0)||0;
+ if(!draw.lakeFishSchools)return;
+ const fishCount=lakeWildlifeAPI.totalFish(draw.lakeFishSchools);
  if(awareness.lastFish<0){awareness.lastFish=fishCount;return}
  const old=awareness.lastFish;
  const change=fishCount-old;
@@ -3554,7 +3559,7 @@ function mindObserveWorld(dt){
   if(osprey.stage==='eggs')thought='The ospreys have eggs on their island. I hope the lake has enough fish for their young.';
   else if(osprey.stage==='chicks')thought='There are chicks in the osprey nest now. The parents have a lot of hunting to do.';
   else if(osprey.stage==='fledglings')thought='The young ospreys are learning to fly. Soon they will find territories of their own.';
- }else if(change<=-2)thought='There seem to be fewer fish in the lake. I wonder how much the ospreys have caught.';
+ }else if(change<=-2)thought='There seem to be fewer fish in the lake. I wonder what’s been hunting here.';
  else if(change>=3)thought='The fish are multiplying. The lake feels more alive each time I visit.';
  if(thought){
   awareness.lastNoteAt=time;awareness.observations++;
@@ -10964,6 +10969,7 @@ const beaverSigns=[[-.36,1.30],[.06,1.47],[.63,1.24]].map(([d,side])=>
  lakeWildlifeAPI.riverPoint(mountainRiverPoints,beaverBend+d,side));
 const lakeOtterHome=lakeEdgePoint(.62,.68);
 const lakeOtter=lakeWildlifeAPI.createOtter(lakeOtterHome);
+let lakeOtterLogged=0;
 const lakeWildlifeArt=lakeWildlifeAPI.paintFactory((w,h)=>{
  const c=document.createElement('canvas');c.width=w;c.height=h;return c;
 });
@@ -10995,6 +11001,10 @@ function drawGreatLakeWildlife(zoom){
  if(visible(lakeOtterHome,330)){
   if(lakeOtterBank===undefined)lakeOtterBank=findLakeOtterBank();
   const a=lakeOtter.advance(time,draw.lakeFishSchools,lakeWildlifeWet,lakeOtterBank);
+  if(a.catches>lakeOtterLogged){
+   state.fishLifecycle.otterFish+=a.catches-lakeOtterLogged;
+   lakeOtterLogged=a.catches;
+  }
   if(visible(a,90))lakeWildlifeArt.swimming(ctx,a,'otter',time);
  }else lakeOtter.idle();
 }
@@ -11028,7 +11038,7 @@ ctx.strokeStyle=mixColour('#398eaa','#37577c',nightMix);ctx.lineWidth=150;ctx.st
 ctx.restore();
 // V290: persistent schooling fish. Positions and headings are advanced incrementally;
 // no trigonometric location resets, teleports, or edge-based pop-in/pop-out.
-// Job 228: Nordic 16-bit lake fish species. Runtime schools only — fishLifecycle save schema unchanged.
+// Nordic 16-bit fish art. School membership persists; individual swim positions remain runtime-only.
 const lakeFishSpeciesCatalog={
  perch:{id:'perch',body:'#9a8538',belly:'#e4d28a',stripe:'#4a3c1c',eye:'#101820',outline:'#2a2416',len:22,ht:10,space:18,speed:46,depth:[.35,.78]},
  char:{id:'char',body:'#2f6a66',belly:'#b6ebe0',stripe:'#1a3836',eye:'#0c1418',outline:'#142426',len:24,ht:10,space:24,speed:42,depth:[.18,.55]},
@@ -11056,50 +11066,64 @@ function makeLakeFishSchool(s,x,y,heading,count,sizeBase){
    species
   }))};
 }
+// Fish breeding is part of the actual population, not a cosmetic fry effect.
+if(!state.fishLifecycle||typeof state.fishLifecycle!=='object'||Array.isArray(state.fishLifecycle))state.fishLifecycle={};
+const fishLife=state.fishLifecycle;
 if(!draw.lakeFishSchools){
- draw.lakeFishSchools=Array.from({length:14},(_,s)=>{
-  const a=s*2.399963+.25, r=.17+.072*(s%9);
+ const stock=lakeWildlifeAPI.cleanFishSchools(fishLife.stock);
+ draw.lakeFishSchools=stock===null?Array.from({length:14},(_,s)=>{
+  const a=s*2.399963+.25,r=.17+.072*(s%9);
   const x=pond.x+Math.cos(a)*pond.rx*lakeRadius(a)*r;
   const y=pond.y+Math.sin(a)*pond.ry*lakeRadius(a)*r;
-  const heading=a+Math.PI/2;
-  return makeLakeFishSchool(s,x,y,heading,6+s%5,.7);
- });
- draw.lakeFishLastTime=time;
+  return makeLakeFishSchool(s,x,y,a+Math.PI/2,6+s%5,.7);
+ }):stock.map(({sizes,...school})=>({...school,turn:0,fish:sizes.map((size,j)=>{
+  const a=j*2.4,d=j*lakeFishSpeciesCatalog[school.species].space*.35;
+  return {x:school.x+Math.cos(a)*d,y:school.y+Math.sin(a)*d,heading:school.heading,phase:school.wander+j*1.4,size,species:school.species};
+ })}));
+ draw.lakeFishLastTime=draw.lakeNurseryClock=time;
+ lakeOtter.resumeCooldown(fishLife.otterCooldown,time);
+ if(!Array.isArray(fishLife.clutches))fishLife.clutches=[];
+ fishLife.clutches=fishLife.clutches.filter(c=>c&&Number.isSafeInteger(c.id)&&c.id>=1&&Number.isFinite(c.x)&&Number.isFinite(c.y)&&Number.isFinite(c.age)&&c.age>=0&&c.age<650000&&safeLakeShallows(c.x,c.y)&&!onLakeIsland(c.x,c.y)).slice(0,12);
+ for(const key of ['spawned','hatchedFish','otterFish','ospreyFish'])if(!Number.isSafeInteger(fishLife[key])||fishLife[key]<0)fishLife[key]=0;
+ fishLife.spawned=Math.max(fishLife.spawned,...fishLife.clutches.map(c=>c.id));
+ if(!Number.isFinite(fishLife.spawnIn)){
+  const oldDelay=fishLife.nextSpawn-fishLife.lastTime;
+  fishLife.spawnIn=Number.isFinite(oldDelay)?clamp(oldDelay,0,240000):75000;
+ }else fishLife.spawnIn=clamp(fishLife.spawnIn,0,240000);
+ delete fishLife.nextSpawn;delete fishLife.lastTime;
 }
-// V292: freshwater fish life cycle. Game-time incubation is deliberately accelerated.
-// Clutches and generations are held in state so ordinary save/load retains them.
-if(!state.fishLifecycle||typeof state.fishLifecycle!=='object')state.fishLifecycle={clutches:[],nextSpawn:time+75000,spawned:0};
-const fishLife=state.fishLifecycle;
-if(!Array.isArray(fishLife.clutches))fishLife.clutches=[];
-if(!Number.isFinite(fishLife.nextSpawn))fishLife.nextSpawn=time+75000;
-if(!Number.isFinite(fishLife.spawned))fishLife.spawned=0;
-if(!Number.isFinite(fishLife.lastTime))fishLife.lastTime=time;
-const fishLifeDt=Math.max(0,Math.min(200,time-fishLife.lastTime));
-fishLife.lastTime=time;
-fishLife.clutches=fishLife.clutches.filter(c=>c&&Number.isFinite(c.x)&&Number.isFinite(c.y)&&Number.isFinite(c.age)&&c.age<650000);
+const fishLifeDt=Math.max(0,Math.min(200,time-draw.lakeNurseryClock));
+draw.lakeNurseryClock=time;fishLife.spawnIn-=fishLifeDt;
+const fishLimits=lakeWildlifeAPI.fishLimits;
 for(const clutch of fishLife.clutches){
  clutch.age+=fishLifeDt;
- if(clutch.age>510000&&!clutch.recruited){
-  clutch.recruited=true;
-  // Juveniles mature into a small, independent roaming shoal.
-  if(draw.lakeFishSchools.length<24){
-   const s=draw.lakeFishSchools.length,a=clutch.id*2.39996;
-   const heading=a+.5,x=clutch.x,y=clutch.y;
-   draw.lakeFishSchools.push(makeLakeFishSchool(s,x,y,heading,3+clutch.id%3,.55));
+ if(clutch.age>=510000&&!clutch.recruited){
+  const room=fishLimits.individuals-lakeWildlifeAPI.totalFish(draw.lakeFishSchools);
+  if(room<=0)continue;
+  const recruit=makeLakeFishSchool(clutch.id,clutch.x,clutch.y,clutch.id*2.39996+.5,3+clutch.id%3,.55);
+  recruit.fish.length=Math.min(recruit.fish.length,room);
+  if(draw.lakeFishSchools.length<fishLimits.schools)draw.lakeFishSchools.push(recruit);
+  else{
+   const same=draw.lakeFishSchools.filter(s=>s.species===recruit.species).sort((a,b)=>a.fish.length-b.fish.length)[0];
+   if(!same)continue;
+   same.fish.push(...recruit.fish);
   }
+  fishLife.hatchedFish+=recruit.fish.length;clutch.recruited=true;
  }
 }
-if(time>=fishLife.nextSpawn){
- fishLife.nextSpawn=time+150000+seeded(fishLife.spawned+87)*90000;
- if(draw.lakeFishSchools.length<24&&fishLife.clutches.filter(c=>c.age<510000).length<6){
-  const id=++fishLife.spawned;
-  // Spawn on the eastern shallow shelf among aquatic plants, not in open water.
-  let site=null;
+if(fishLife.clutches.some(c=>c.age>=650000))fishLife.clutches=fishLife.clutches.filter(c=>c.age<650000);
+if(fishLife.spawnIn<=0){
+ const stock=lakeWildlifeAPI.totalFish(draw.lakeFishSchools),low=stock<75;
+ fishLife.spawnIn=(low?95000:150000)+seeded(fishLife.spawned+87)*(low?40000:90000);
+ if(stock>=2&&stock<fishLimits.individuals&&fishLife.clutches.filter(c=>!c.recruited).length<fishLimits.brood){
+  const id=fishLife.spawned+1;
+  // Spawn among the east reed beds, in water both fry and adults can use.
   for(let k=0;k<eastReedSamples.length;k++){
    const p=eastReedSamples[(id*41+k*7)%eastReedSamples.length];
-   if(p&&safeLakeShallows(p.x,p.y)&&!onLakeIsland(p.x,p.y)){site=p;break}
+   if(p&&safeLakeShallows(p.x,p.y)&&lakeLevel(p.x,p.y)<.97&&!onLakeIsland(p.x,p.y)){
+    fishLife.spawned=id;fishLife.clutches.push({id,x:p.x,y:p.y,age:0,recruited:false});break;
+   }
   }
-  if(site)fishLife.clutches.push({id,x:site.x,y:site.y,age:0,recruited:false});
  }
 }
 // Water surface, lily pads and the island must cover the submerged layer.
@@ -11149,14 +11173,11 @@ function drawOspreyFamily(){
  if(!Number.isFinite(family.huntTarget))family.huntTarget=0;
  if(phase>=family.nextHunt){
   family.nextHunt=phase+38+seeded(Math.floor(phase)+family.catches)*26;
-  if(schools.length>0){
-   let idx=0;
-   for(let k=1;k<schools.length;k++)if(schools[k].fish.length>schools[idx].fish.length)idx=k;
-   const prey=schools[idx];
-   family.huntTarget=idx;
-   // One captured fish per successful hunt; fish population genuinely decreases.
-   if(prey.fish.length>3){prey.fish.pop();family.food++;family.catches++}
-   else if(schools.length>6){schools.splice(idx,1);family.food++;family.catches++}
+  // A hunt always removes one fish, never the rest of its shoal.
+  const caught=lakeWildlifeAPI.takeOspreyFish(schools);
+  if(caught){
+   family.huntTarget=caught.index;
+   family.food++;family.catches++;fishLife.ospreyFish++;
   }
  }
  // Chicks only thrive if the parents bring back enough real fish.
@@ -12542,9 +12563,14 @@ function showEmberTrade(message=''){
 }
 function showEmberForgeTally(donated=false){
  const work=emberForgeWork(),iron=Math.max(0,Number(state.minerals?.iron)||0),can=!emberRoom?.guest&&iron>=1&&work.ore<emberForge.ORE_LIMIT;
+ const account=state.emberTrade||emberTrade.clean(null);
+ const accounts='<details id="emberTradeLedger"><summary>Ember trade ledger</summary><p>Dwarf purse: <b>'+
+  account.gold+'</b> gold · Hinge sets ready: <b>'+account.hinges+'</b>'+(account.reserved?' · One on the bench':'')+
+  '</p><p>Player trades recorded: '+account.sold+' hinge sets sold and '+account.rationsBought+
+  ' prepared meals bought. Other settlements are not included.</p></details>';
  open('<h2>Ore Stores · Forge tally</h2><p>Iron available: <b>'+work.ore+'</b> · Finished bars: <b>'+work.bars+'</b></p>'+
   '<p>'+emberForge.describe(work)+'</p>'+(emberInteriorAPI.commons?'<p>Mess Hall provisions: <b>'+emberCrew.provisions+'</b>'+(!emberCrew.provisions?' · No meals left; food has to come from outside the mountain.':'')+'</p>':'')+
-  (emberRoom?.guest?'':(donated?'<p>Dave added one iron to the ore bins.</p>':
+  accounts+(emberRoom?.guest?'':(donated?'<p>Dave added one iron to the ore bins.</p>':
    '<p>Haigen carries '+iron+' iron.</p><button class="btn" id="emberDonate" '+(can?'':'disabled')+'>Offer 1 iron to the forge</button>')+
    ' <button class="btn" id="emberOpenTrade">Trade at the forge</button>'));
  if($('emberOpenTrade'))$('emberOpenTrade').onclick=()=>showEmberTrade();
@@ -15397,7 +15423,14 @@ function boatwrightJournal(){
   '<p><b>Tier II · Saltwick Rowing Skiff:</b> '+(skiff?'✓ Built · '+(state.skiffAtSea?'underway · row toward Saltwick or Riverwatch Lighthouse to land':state.skiffBerth==='island'?'moored at Riverwatch Lighthouse · return to Saltwick boathouse to recall it':'moored at Saltwick · use Collect to board at the southeast slipway marked SKIFF on your map'):wood>=8&&lashing?'Materials ready · build at Saltwick boathouse': 'Wood '+Math.min(8,wood)+'/8'+(wood<8?' · gather '+(8-wood)+' more carried wood':'')+' · swamp reed lashing '+(lashing?'ready':'needed · use Collect beside reeds in the Forgotten Swamps')+' · build at Saltwick boathouse')+'</p>'+
   '<p><b>Tier III · Ocean Longship:</b> Locked · future distant-island materials (not yet craftable)</p>';
 }
-function journal(){open(`<h2>📖 The Discovery Journal</h2>${chapterJournalBlurb()}<p>Every woodland adventure becomes part of your story.</p><p><b>🐇 Dylan friendship:</b> ${state.friends.heri}/100<br><b>🦊 Skölli friendship:</b> ${state.friends.skolli}/100</p><h3>Region: ${expandedRegion(state.x,state.y)?.name||'Haigen’s Woodlands'}</h3><p>Explore the new roads to discover six surrounding landscapes.</p>${boatwrightJournal()}<h3>Haigen's thoughts and plans</h3><p>${autoThought()}</p><p><b>Mode:</b> ${state.autonomy?'Haigen is adventuring independently':'You are in control'}</p>${trollHabitats.some(t=>state.discoveries.includes(t.name))?'<h3>Troll sightings</h3><p>'+trollHabitats.filter(t=>state.discoveries.includes(t.name)).map(t=>t.name).join(' · ')+'</p>':''}<h3>Botanical discoveries</h3><p>${state.discoveries.filter(n=>flowerKinds.some(f=>f.name===n)).map(n=>{const f=flowerKinds.find(x=>x.name===n);return f.icon+' '+n+' ('+(state.herbs[n]||0)+') · '+f.use}).join('<br>')||'Explore the woods and collect flowers with X!'}</p><h3>My diary</h3><p>Haigen writes automatically as he discovers and wonders. Open 🐦‍⬛ Raven Post for his letters.</p><p>Mood: ${mood()} · Fun: ${Math.ceil(state.fun)}/100 · Activity: ${Math.ceil(state.activity)}/100</p><textarea id="diaryText" maxlength="800" rows="3" style="width:100%;box-sizing:border-box" placeholder="Today I felt..."></textarea><button class="btn" id="diarySave">📖 Add diary entry</button>${state.diaryEntries.slice(-100).reverse().map(e=>`<p>📝 ${safeText(e.text)}</p>`).join('')}<h3>Memories</h3>${state.memories.map(m=>`<p style="border-bottom:1px solid #ffffff33;padding-bottom:9px">${safeText(m)}</p>`).join('')}`);$('diarySave').onclick=()=>{const v=$('diaryText').value.trim();if(!v)return;state.diaryEntries.push({text:v.slice(0,800),at:Date.now(),mood:mood()});save();journal()}}const recipes=[{kind:'vegetableMeal',name:'🥕 Garden vegetable stew',wood:0,stone:0,vegetables:3,desc:'Cook your vegetable harvest into a filling meal'},{kind:'meatMeal',name:'🍖 Campfire roast',wood:0,stone:0,rawMeat:1,desc:'Cook collected meat into a hearty meal'},{kind:'antidote',name:'🧪 Woodland antidote',wood:0,stone:0,medicinalMushrooms:1,herbs:1,desc:'Combine one blue medicinal mushroom and a flower to cure poison'},{kind:'eggMeal',name:'🍳 Fried eggs',wood:0,stone:0,eggs:2,desc:'Turn two eggs into one hearty meal'},{kind:'fishMeal',name:'🐟 Grilled fish',wood:0,stone:0,fish:1,desc:'Cook a fresh fish caught from the jetty'},{kind:'salve',name:'🌿 Woodland salve',wood:0,stone:0,herbs:2,mushrooms:1,desc:'A healing remedy made from wildflowers and mushrooms'},{kind:'tea',name:'🍵 Forest tea',wood:0,stone:0,herbs:1,berries:2,desc:'A restorative woodland brew'},{kind:'mushroomMeal',name:'🍄 Mushroom stew',wood:0,stone:0,mushrooms:3,desc:'A nourishing meal from gathered fungi'},{kind:'shovel',name:'🥄 Digging shovel',wood:4,stone:0,twigs:2,desc:'Dig soft earth for clay, flint and buried finds'},{kind:'pickaxe',name:'⛏️ Rough flint pickaxe',wood:5,stone:0,twigs:3,desc:'Break large boulders into small stone pieces you can collect'},{kind:'axe',name:'🪓 Stone axe',wood:2,stone:2,desc:'Collect twice as much wood'},{kind:'torch',name:'🔦 Torch',wood:2,stone:1,desc:'A useful tool for future dark adventures'},{kind:'net',name:'🦋 Catch-and-release net',wood:2,stone:0,twigs:3,leaves:2,desc:'Catch butterflies and carry a frog back to its pond before releasing it'},{kind:'meal',name:'🍲 Berry meal',wood:0,stone:0,berries:3,desc:'Prepare food from gathered berries'},{kind:'campfire',name:'🔥 Stone-ring campfire',wood:2,stone:2,twigs:2,desc:'Build a fire circle in the First Clearing'},{kind:'shelter',name:'🏕️ Leaf-and-log lean-to',wood:6,stone:0,twigs:2,leaves:3,desc:'Your first home: a woodland shelter of timber, twigs and leaves'}];recipes.push(...campStages.slice(1));function availableRecipes(){return recipes.map((r,i)=>({r,i})).filter(({r})=>!campStages.some(t=>t.kind===r.kind)||campStages[state.campTier]?.kind===r.kind)}
+function lakeCensusJournal(){
+ const life=state.fishLifecycle,schools=draw.lakeFishSchools;
+ if(!life||!schools)return '';
+ return '<details id="greatLakeCensus"><summary>Great Lake wildlife count</summary><p><b>'+lakeWildlifeAPI.totalFish(schools)+
+  ' free-swimming fish</b> · '+life.clutches.filter(c=>!c.recruited).length+' nursery clutches</p><p>Since records began: '+
+  life.hatchedFish+' fish matured · '+life.otterFish+' caught by the otter · '+life.ospreyFish+' caught by the ospreys.</p></details>';
+}
+function journal(){open(`<h2>📖 The Discovery Journal</h2>${chapterJournalBlurb()}<p>Every woodland adventure becomes part of your story.</p><p><b>🐇 Dylan friendship:</b> ${state.friends.heri}/100<br><b>🦊 Skölli friendship:</b> ${state.friends.skolli}/100</p><h3>Region: ${expandedRegion(state.x,state.y)?.name||'Haigen’s Woodlands'}</h3><p>Explore the new roads to discover six surrounding landscapes.</p>${boatwrightJournal()}${lakeCensusJournal()}<h3>Haigen's thoughts and plans</h3><p>${autoThought()}</p><p><b>Mode:</b> ${state.autonomy?'Haigen is adventuring independently':'You are in control'}</p>${trollHabitats.some(t=>state.discoveries.includes(t.name))?'<h3>Troll sightings</h3><p>'+trollHabitats.filter(t=>state.discoveries.includes(t.name)).map(t=>t.name).join(' · ')+'</p>':''}<h3>Botanical discoveries</h3><p>${state.discoveries.filter(n=>flowerKinds.some(f=>f.name===n)).map(n=>{const f=flowerKinds.find(x=>x.name===n);return f.icon+' '+n+' ('+(state.herbs[n]||0)+') · '+f.use}).join('<br>')||'Explore the woods and collect flowers with X!'}</p><h3>My diary</h3><p>Haigen writes automatically as he discovers and wonders. Open 🐦‍⬛ Raven Post for his letters.</p><p>Mood: ${mood()} · Fun: ${Math.ceil(state.fun)}/100 · Activity: ${Math.ceil(state.activity)}/100</p><textarea id="diaryText" maxlength="800" rows="3" style="width:100%;box-sizing:border-box" placeholder="Today I felt..."></textarea><button class="btn" id="diarySave">📖 Add diary entry</button>${state.diaryEntries.slice(-100).reverse().map(e=>`<p>📝 ${safeText(e.text)}</p>`).join('')}<h3>Memories</h3>${state.memories.map(m=>`<p style="border-bottom:1px solid #ffffff33;padding-bottom:9px">${safeText(m)}</p>`).join('')}`);$('diarySave').onclick=()=>{const v=$('diaryText').value.trim();if(!v)return;state.diaryEntries.push({text:v.slice(0,800),at:Date.now(),mood:mood()});save();journal()}}const recipes=[{kind:'vegetableMeal',name:'🥕 Garden vegetable stew',wood:0,stone:0,vegetables:3,desc:'Cook your vegetable harvest into a filling meal'},{kind:'meatMeal',name:'🍖 Campfire roast',wood:0,stone:0,rawMeat:1,desc:'Cook collected meat into a hearty meal'},{kind:'antidote',name:'🧪 Woodland antidote',wood:0,stone:0,medicinalMushrooms:1,herbs:1,desc:'Combine one blue medicinal mushroom and a flower to cure poison'},{kind:'eggMeal',name:'🍳 Fried eggs',wood:0,stone:0,eggs:2,desc:'Turn two eggs into one hearty meal'},{kind:'fishMeal',name:'🐟 Grilled fish',wood:0,stone:0,fish:1,desc:'Cook a fresh fish caught from the jetty'},{kind:'salve',name:'🌿 Woodland salve',wood:0,stone:0,herbs:2,mushrooms:1,desc:'A healing remedy made from wildflowers and mushrooms'},{kind:'tea',name:'🍵 Forest tea',wood:0,stone:0,herbs:1,berries:2,desc:'A restorative woodland brew'},{kind:'mushroomMeal',name:'🍄 Mushroom stew',wood:0,stone:0,mushrooms:3,desc:'A nourishing meal from gathered fungi'},{kind:'shovel',name:'🥄 Digging shovel',wood:4,stone:0,twigs:2,desc:'Dig soft earth for clay, flint and buried finds'},{kind:'pickaxe',name:'⛏️ Rough flint pickaxe',wood:5,stone:0,twigs:3,desc:'Break large boulders into small stone pieces you can collect'},{kind:'axe',name:'🪓 Stone axe',wood:2,stone:2,desc:'Collect twice as much wood'},{kind:'torch',name:'🔦 Torch',wood:2,stone:1,desc:'A useful tool for future dark adventures'},{kind:'net',name:'🦋 Catch-and-release net',wood:2,stone:0,twigs:3,leaves:2,desc:'Catch butterflies and carry a frog back to its pond before releasing it'},{kind:'meal',name:'🍲 Berry meal',wood:0,stone:0,berries:3,desc:'Prepare food from gathered berries'},{kind:'campfire',name:'🔥 Stone-ring campfire',wood:2,stone:2,twigs:2,desc:'Build a fire circle in the First Clearing'},{kind:'shelter',name:'🏕️ Leaf-and-log lean-to',wood:6,stone:0,twigs:2,leaves:3,desc:'Your first home: a woodland shelter of timber, twigs and leaves'}];recipes.push(...campStages.slice(1));function availableRecipes(){return recipes.map((r,i)=>({r,i})).filter(({r})=>!campStages.some(t=>t.kind===r.kind)||campStages[state.campTier]?.kind===r.kind)}
 function recipeCard({r,i},attr){return `<div class="item"><div><b>${r.name}</b><div class="small">${r.desc}<br>🪵 ${r.wood} · 🪨 ${r.stone} · 🌿 ${r.twigs||0} · 🍃 ${r.leaves||0}${r.berries?' · 🍓 '+r.berries:''}${r.mushrooms?' · 🍄 '+r.mushrooms:''}${r.herbs?' · 🌼 '+r.herbs:''}${r.eggs?' · 🥚 '+r.eggs:''}${r.fish?' · 🐟 '+r.fish:''}${r.rawMeat?' · 🥩 '+r.rawMeat:''}${r.vegetables?' · 🥕 '+r.vegetables:''}${r.medicinalMushrooms?' · 🩵 '+r.medicinalMushrooms:''}</div></div><button class="btn" data-${attr}="${i}">Build</button></div>`}
 function campBuild(){const choices=availableRecipes().filter(({r})=>campStages.some(t=>t.kind===r.kind)||r.kind==='campfire');open(`<h2>🏕️ Upgrade First Clearing</h2><p><b>Earned home: Level ${state.campTier} of 5</b> · Viewing Level ${housePreviewTier||state.campTier}</p><div class="item"><div><b>🏡 House artwork preview</b><div class="small">Switch between all five designs without losing upgrades or materials.</div></div><button class="btn" id="housePrev">◀</button><button class="btn" id="houseNext">▶</button><button class="btn" id="houseEarned">Earned</button></div><p>${state.campTier>=5?'All home upgrades completed.':'Each upgrade advances to the next level once, provided you have the materials.'}</p><p class="small">You have 🪵 ${state.wood} carried · 📦 ${state.woodStored} stored · 🪨 ${state.stone} stone · 🌿 ${state.twigs} twigs · 🍃 ${state.leaves} leaves</p>${choices.map(v=>recipeCard(v,'camp-recipe')).join('')}<p class="small">Press B to return to the woodland.</p>`);document.querySelectorAll('[data-camp-recipe]').forEach(b=>b.onclick=()=>build(+b.dataset.campRecipe));$('housePrev').onclick=()=>{housePreviewTier=Math.max(1,(housePreviewTier||state.campTier)-1);campBuild()};$('houseNext').onclick=()=>{housePreviewTier=Math.min(5,(housePreviewTier||state.campTier)+1);campBuild()};$('houseEarned').onclick=()=>{housePreviewTier=0;campBuild()}}
 const craftCategories=[

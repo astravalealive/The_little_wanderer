@@ -94,3 +94,20 @@ for(let t=0;t<17000;t+=40){
 }
 assert.ok(onShore>15&&returned,'swim ashore, walk and re-enter water without resetting fish counts');
 assert.equal(movingOtter.snapshot().catches,1);
+
+
+// A sparse shoal is not erased. A deliberately empty saved lake is not reset.
+const {saveFishSchools,cleanFishSchools,totalFish,takeOspreyFish,fishLimits}=require('../great-lake-wildlife.js');
+const small=Array.from({length:7},(_,i)=>({x:i,y:17,heading:0,wander:i,species:'char',fish:[{size:.8},{size:.92}]}));
+assert.equal(totalFish(small),14);
+assert.equal(takeOspreyFish(small),null,'brood stock is protected');
+assert.ok(takeOspreyFish(small,0));
+assert.equal(totalFish(small),13,'one osprey takes one fish, not the remainder of a small shoal');
+assert.equal(small.length,7);
+const saved=saveFishSchools(small);
+assert.deepEqual(cleanFishSchools(saved),saved);
+assert.deepEqual(cleanFishSchools([]),[]);
+assert.equal(cleanFishSchools(undefined),null);
+const over={...saved[0],sizes:Array(250).fill(1)};
+assert.equal(cleanFishSchools([over])[0].sizes.length,fishLimits.individuals);
+assert.deepEqual(cleanFishSchools([{...over,species:'invalid'}]),[]);

@@ -58,6 +58,34 @@
   return {walking,holding,side,flip:face==='left',column:side?1:face==='up'?2:0,
    pose:holding?2:phase,direction:face};
  }
+ const fishLimits=Object.freeze({individuals:128,schools:24,brood:6});
+ const fishSpecies=new Set(['perch','char','minnow','pikelet']);
+ const totalFish=schools=>schools.reduce((n,s)=>n+s.fish.length,0);
+ function saveFishSchools(schools){
+  return schools.filter(s=>s.fish.length).map(s=>({
+   x:s.x,y:s.y,heading:s.heading,wander:s.wander,species:s.species,sizes:s.fish.map(f=>f.size)
+  }));
+ }
+ function cleanFishSchools(raw){
+  if(!Array.isArray(raw))return null; // Legacy saves have no census, not an empty lake.
+  const out=[];let remaining=fishLimits.individuals;
+  for(const s of raw.slice(0,fishLimits.schools)){
+   if(!remaining||!s||!fishSpecies.has(s.species)||!Array.isArray(s.sizes)||
+      ![s.x,s.y,s.heading,s.wander].every(v=>Number.isFinite(v)&&Math.abs(v)<30000))continue;
+   const sizes=s.sizes.slice(0,remaining).filter(v=>Number.isFinite(v)&&v>=.35&&v<=1.9);
+   if(sizes.length){out.push({x:s.x,y:s.y,heading:s.heading,wander:s.wander,species:s.species,sizes});remaining-=sizes.length;}
+  }
+  return out;
+ }
+ function takeOspreyFish(schools,floor=52){
+  if(totalFish(schools)<=floor)return null;
+  let i=-1;
+  for(let j=0;j<schools.length;j++)if(i<0||schools[j].fish.length>schools[i].fish.length)i=j;
+  if(i<0)return null;
+  const fish=schools[i].fish.pop();
+  if(!schools[i].fish.length)schools.splice(i,1);
+  return fish?{fish,index:Math.min(i,schools.length-1)}:null;
+ }
  function createOtter(home){
   const o={...home,heading:0,mode:'surface',next:0,until:0,target:null,catches:0,gait:'swim',waterDepth:.16};
   function advance(now,schools,wet,shore){
@@ -90,7 +118,7 @@
     if(!valid||now>=o.until){o.mode='surface';o.target=null;o.next=now+4000;}
     else if(distance(o,fish)<=23){
      o.target=null;
-     if(schools.reduce((sum,s)=>sum+s.fish.length,0)<=52){o.mode='surface';o.next=now+4000;}
+     if(totalFish(schools)<=52){o.mode='surface';o.next=now+4000;}
      else{
       school.fish.splice(school.fish.indexOf(fish),1);
       o.mode='eat';o.catches++;o.until=now+4300;
@@ -102,7 +130,7 @@
     advanceToward(goal,dt*.052,wet);
     if(now>=o.next){
      o.next=now+2400;
-     const total=schools.reduce((sum,s)=>sum+s.fish.length,0);
+     const total=totalFish(schools);
      let best=null,bestDistance=310;
      if(total>52)for(const school of schools){
       if(school.fish.length<=4)continue;
@@ -130,7 +158,9 @@
    o.x=x;o.y=y;return true;
   }
   function idle(){o.last=undefined;if(o.mode==='dive'){o.mode='surface';o.target=null;}}
-  return {advance,idle,snapshot:()=>({x:o.x,y:o.y,heading:o.heading,mode:o.mode,gait:o.gait,catches:o.catches,waterDepth:o.waterDepth})};
+  const cooldown=now=>clamp(Math.max(0,o.next-now,o.mode==='eat'?o.until+24000-now:0,o.mode==='dive'?3500:0),0,30000);
+  function resumeCooldown(ms,now){if(Number.isFinite(ms))o.next=now+clamp(ms,0,30000);}
+  return {advance,idle,cooldown,resumeCooldown,snapshot:()=>({x:o.x,y:o.y,heading:o.heading,mode:o.mode,gait:o.gait,catches:o.catches,waterDepth:o.waterDepth})};
  }
  const palette={
   outline:'#332b24',dark:'#493629',mid:'#63472f',warm:'#805b3d',gold:'#a27b51',
@@ -365,5 +395,5 @@
   }
   return {signs,swimming};
  }
- return {riverPoint,beavers,beaverFacing,beaverFrame,otterFrame,createOtter,paintFactory};
+ return {riverPoint,beavers,beaverFacing,beaverFrame,otterFrame,createOtter,paintFactory,fishLimits,totalFish,saveFishSchools,cleanFishSchools,takeOspreyFish};
 });

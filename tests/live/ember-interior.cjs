@@ -178,6 +178,9 @@ const out=process.env.EMBER_QA_OUT||'/tmp/ember-qa';fs.mkdirSync(out,{recursive:
   await page.evaluate(()=>emberQA.stageFixture());
   await page.locator('#interactBtn').tap();
   await page.waitForSelector('#emberDonate');
+  await page.locator('#emberTradeLedger summary').tap();
+  assert.match(await page.locator('#emberTradeLedger').innerText(),/Dwarf purse: \d+ gold/);
+  assert.match(await page.locator('#emberTradeLedger').innerText(),/hinge sets sold and \d+ prepared meals bought/);
   await page.locator('#emberDonate').tap();
   assert.match(await page.locator('#modalBody').textContent(),/Dave added one iron/);
   assert.equal(await page.locator('#emberDonate').count(),0,'same tally has no second charge button');
