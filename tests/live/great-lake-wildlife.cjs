@@ -8,7 +8,7 @@ assert.equal(url.pathname+url.search,'/haigen.html');
  const browser=await chromium.launch({headless:true,args:['--no-sandbox'],
   ...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});
  try{
-  const page=await browser.newPage({viewport:{width:1024,height:768},hasTouch:true,isMobile:true});
+  const page=await browser.newPage({viewport:process.env.WILDLIFE_QA_PHONE?{width:390,height:844}:{width:1024,height:768},hasTouch:true,isMobile:true});
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{if(m.type()==='error'&&m.text().includes('Haigen world rendering error'))errors.push(m.text());});
@@ -56,6 +56,15 @@ assert.equal(url.pathname+url.search,'/haigen.html');
      return actor;
     };
     window.faunaQA={
+     nursery(){
+      const life=state.fishLifecycle;if(!life||!draw.lakeFishSchools)return null;
+      return {free:lakeWildlifeAPI.totalFish(draw.lakeFishSchools),clutches:life.clutches.map(c=>({...c})),
+       spawned:life.spawned,hatched:life.hatchedFish,otter:life.otterFish,osprey:life.ospreyFish,spawnIn:life.spawnIn};
+     },
+     readyClutch(){state.fishLifecycle.spawnIn=0;},
+     readyHatch(id){state.fishLifecycle.clutches.find(c=>c.id===id).age=509995;},
+     readyOsprey(){state.ospreyFamily.nextHunt=state.ospreyFamily.age;},
+     save(){save();return JSON.parse(localStorage.getItem('wandererV127PreviewSave')).fishLifecycle;},
      view(which,day){const p=which==='lodge'?beaverLodge:lakeOtterHome;state.daytime=day;state.autonomy=false;
       cameraDetached=true;cameraZoom=1.3;cam.x=p.x;cam.y=p.y;look.x=0;look.y=0;},
      status(){
@@ -139,7 +148,33 @@ assert.equal(url.pathname+url.search,'/haigen.html');
   assert.equal(shore.paints.otterWrongGait,0,'otter feet only walk on dry shore');
   assert.equal(shore.otter.catches,1);
   if(process.env.WILDLIFE_QA_IMAGE)await page.screenshot({path:process.env.WILDLIFE_QA_IMAGE+'-otter-walk.png'});
+  const nursery=()=>page.evaluate(()=>faunaQA.nursery());
+  const start=await nursery();
+  assert.equal(start.otter,1,'one otter take is recorded');
+  await page.evaluate(()=>faunaQA.readyClutch());
+  await page.waitForFunction(id=>faunaQA.nursery().spawned>id,start.spawned);
+  const eggs=await nursery(),id=eggs.spawned;
+  assert.equal(eggs.free,start.free,'eggs do not count as free swimmers');
+  await page.evaluate(id=>faunaQA.readyHatch(id),id);
+  await page.waitForFunction(id=>faunaQA.nursery().clutches.some(c=>c.id===id&&c.recruited),id);
+  const mature=await nursery();
+  assert.ok(mature.hatched>eggs.hatched);
+  assert.equal(mature.free-eggs.free,mature.hatched-eggs.hatched);
+  await page.evaluate(()=>faunaQA.readyOsprey());
+  await page.waitForFunction(n=>faunaQA.nursery().osprey===n+1,mature.osprey);
+  const killed=await nursery();
+  assert.equal(mature.free-killed.free,1,'real osprey debit');
+  const serialized=await page.evaluate(()=>faunaQA.save());
+  assert.equal(serialized.stock.reduce((n,s)=>n+s.sizes.length,0),killed.free);
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.faunaQA?.nursery?.(),null,{timeout:45000});
+  const restored=await nursery();
+  assert.deepEqual([restored.free,restored.hatched,restored.osprey,restored.otter],[killed.free,killed.hatched,killed.osprey,killed.otter]);
+  assert.ok(restored.spawnIn<=serialized.spawnIn&&restored.spawnIn>serialized.spawnIn-3000,'nursery countdown resumes on reload');
+  await page.locator('.v127-utility[data-action=journalBtn]').tap();
+  await page.locator('#greatLakeCensus summary').tap();
+  assert.match(await page.locator('#greatLakeCensus').innerText(),new RegExp(restored.free+' free-swimming fish'));
   assert.deepEqual(errors,[]);
-  console.log('Great Lake wildlife: real riverbank signs and dusk family, actual shoal capture, clear waterline and no exposed fur at full depth, preserved moorings.');
+  console.log('Great Lake wildlife: real riverbank signs and dusk family, actual shoal capture, clear waterline and no exposed fur at full depth, actual spawning and stock reload, preserved moorings.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
