@@ -35,7 +35,10 @@ window.HaigenSharedEncounter=function(dt,a,m,{state,dist,nightStrength,playerMot
  live.sharedEncounterCheck+=dt;if(live.sharedEncounterCheck<1000)return false;live.sharedEncounterCheck=0;
  if(!state.autonomy||state.resting||blocked||urgent||nightStrength()>.60||dist(a,state)>115||unsafe())return false;
  const bond=state.sharedSiblingBond??={trust:50,encounters:0,lastAt:-1,memories:[]};
- if(bond.lastAt>=0&&state.daytime-bond.lastAt<12)return false;
+ // Save and restore the in-world timestamp; an invalid or future stamp
+ // from a mismatched save clock must not silence the siblings.
+ const cooling=(last,length)=>Number.isFinite(last)&&last>=0&&last<=state.daytime&&state.daytime-last<length;
+ if(cooling(bond.lastAt,12))return false;
  let hers,his,kind,report,lines,discovery;
  const recentReports=bond.choreReports=Array.isArray(bond.choreReports)?bond.choreReports.filter(Number.isSafeInteger).slice(-80):[];
  const seen=new Set();
@@ -53,7 +56,7 @@ window.HaigenSharedEncounter=function(dt,a,m,{state,dist,nightStrength,playerMot
   typeof v?.key==='string'&&/^berries:-?\d+:-?\d+$/.test(v.key)&&
   Number.isFinite(v.x)&&Number.isFinite(v.y)&&Number.isFinite(v.day)&&v.day<=state.daytime&&!shown.includes(v.key));
  const needKey=needs.map(v=>[v.job,v.line,v.owner||null].join(':')).join('|');
- const discussNeeds=needs.length&&(bond.lastNeedsKey!==needKey||state.daytime-(bond.lastNeedsAt??-100)>=36);
+ const discussNeeds=needs.length&&(bond.lastNeedsKey!==needKey||!cooling(bond.lastNeedsAt,36));
  if(m.needs.hunger<55&&state.berries>1){state.berries--;m.inventory.berries++;kind='sharing';hers='Haigen gave me some berries. I needed those.';his='I shared some berries with Inca.';}
  else if(state.hunger<55&&m.inventory.berries>1){m.inventory.berries--;state.berries++;kind='sharing';hers='I gave Haigen some of my berries.';his='Inca shared her berries with me.';}
  else if(ready&&journal.length){
