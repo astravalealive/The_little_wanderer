@@ -119,3 +119,27 @@ the osprey island. It can dip below the surface in the deeper stretches
 without taking a fish, resumes its visit if it passes out of the camera's
 view, and returns to the bank between trips. This does not change the
 fish ledger, predator floor, or frog and duckling habitat.
+
+## Multi-day fish balance replay
+
+`node tests/great-lake-balance.cjs` accelerates the canonical nursery and
+osprey clocks, actual otter strikes, rod removals and shoal save rules in a
+compact wet-habitat fixture. One game day is 20 minutes of active game time.
+The replay includes a saved-stock rehydrate after day two and verifies the
+census identity at every step: initial fish plus recruitment, minus exactly
+the fish landed or eaten.
+
+- With two successful fishing visits per day and both predators active,
+  the replayed shoal finished days one to five at **63, 64, 64, 62 and 60**
+  fish, never dropping below 59.
+- Starting at the 24-fish rod reserve with no further fishing, the shoal
+  reached 60 by day two and finished day five at 67 with predators active.
+- Any available bite reeled in every six seconds is an intentional stress
+  case: stock stopped dropping at 24, the rod stayed closed between
+  recruits, and the predators had very few catches until pressure eased.
+- A quiet run reached but did not exceed 128. A deliberately empty save
+  stayed empty; saves at the rod reserve retain breeding stock.
+
+No rates or gameplay were changed. This covers accounting and the timing
+of regeneration in a simplified habitat, not full-map fish movement,
+predator visibility, habitat changes, or multi-day device playtesting.

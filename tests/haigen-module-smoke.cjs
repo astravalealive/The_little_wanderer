@@ -1067,3 +1067,5 @@ require("./lake-depths.cjs");
 
 require("./great-lake-wildlife.cjs");
 require("./sibling-sleep.cjs");
+
+require("./great-lake-balance.cjs");
