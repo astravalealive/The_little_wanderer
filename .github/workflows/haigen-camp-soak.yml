@@ -1,0 +1,28 @@
+name: Haigen camp full-day soak 096 and 097
+on:
+  push:
+    paths:
+      - tests/live/camp-full-day-soak.cjs
+      - .github/workflows/haigen-camp-soak.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  camp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 39
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright-core@1.56.1 jszip@3.10.1
+      - name: Keep the canonical game active for at least 20 minutes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8766 --bind 127.0.0.1 >/tmp/haigen-camp-soak.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid"' EXIT
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8766/haigen.html -o /dev/null
+          node tests/live/camp-full-day-soak.cjs
