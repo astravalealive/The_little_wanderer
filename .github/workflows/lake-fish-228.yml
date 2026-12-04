@@ -9,6 +9,7 @@ on:
       - tests/live/lake-fish-228.cjs
       - great-lake-wildlife.js
       - tests/live/great-lake-wildlife.cjs
+      - tests/live/lake-wildlife-sprites.cjs
       - .github/workflows/lake-fish-228.yml
   pull_request:
     paths:
@@ -19,6 +20,7 @@ on:
       - tests/live/lake-fish-228.cjs
       - great-lake-wildlife.js
       - tests/live/great-lake-wildlife.cjs
+      - tests/live/lake-wildlife-sprites.cjs
       - .github/workflows/lake-fish-228.yml
   workflow_dispatch:
 permissions:
@@ -34,6 +36,7 @@ jobs:
           node-version: '22'
       - run: npm install --no-save playwright-core@1.56.1 jszip@3.10.1
       - run: node tests/live/lake-fish-228.cjs
+      - run: node tests/live/lake-wildlife-sprites.cjs
       - name: Beaver lodge and live otter fishing
         shell: bash
         run: |

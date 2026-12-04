@@ -21,3 +21,15 @@ before release. Native iPad and iPhone Safari are not claimed.
 
 A dam that affects water levels or routes, and the reindeer and seal
 habitats, are later slices rather than part of this release.
+
+## Sprite polish
+
+The swimmers now have separate silhouettes and three cached tail poses
+each. Beaver adults have broad shoulders and a flat dark paddle tail;
+the kit is clearly smaller. The otter is slim with a tapered tail and a
+pale throat, with a lifted head pose for the caught fish. The bank props
+and all animal movement, feeding, and save rules are unchanged.
+
+The canvas frame check verifies distinct art, clean transparent margins
+and a consistent frame anchor. A canonical landscape playtest also
+captures the family and fishing otter in the actual river and lake.

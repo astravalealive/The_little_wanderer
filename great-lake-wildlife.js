@@ -86,23 +86,62 @@
   const c=makeCanvas(w,h),g=c.getContext('2d');g.translate(Math.floor(w/2),Math.floor(h/2));
   paint(g);return c;
  }
- function animal(g,type){
-  const p=palette,b=type==='beaver';
-  if(b){
-   poly(g,[[-11,-3],[-25,-8],[-31,-5],[-32,1],[-27,5],[-12,5]],p.outline);
-   poly(g,[[-13,-2],[-26,-6],[-30,-3],[-29,2],[-26,3],[-11,3]],'#6c6352');
-   for(let j=0;j<4;j++){g.fillStyle='#4d493d';g.fillRect(-26+j*3,-3+j%2,1,5);}
-  }else{
-   poly(g,[[-11,-4],[-21,-4],[-29,-2],[-35,3],[-28,4],[-19,1],[-10,3]],p.dark);
+ function beaverArt(g,bend){
+  const c={edge:'#2f2923',dark:'#493729',belly:'#624a36',fur:'#79533a',shoulder:'#936e49',light:'#af8960'};
+  // The paddle is wide, blunt and nearly bare, not another furred leg.
+  poly(g,[[-13,0],[-21,-2+bend],[-32,-9+bend],[-40,-8+bend],[-44,-3+bend],[-42,4+bend],[-35,8+bend],[-27,7+bend],[-19,3+bend],[-12,5]],c.edge);
+  poly(g,[[-17,1],[-26,-4+bend],[-35,-7+bend],[-40,-5+bend],[-42,0+bend],[-36,5+bend],[-28,5+bend],[-20,3+bend]],'#5c554b');
+  for(let i=0;i<5;i++){
+   g.fillStyle=i%2?'#777063':'#47423a';
+   g.fillRect(-39+i*3,-4+bend+(i%2),1,7);
+   g.fillRect(-39+i*3,-2+bend+(i%2),2,1);
   }
-  poly(g,[[-20,-2],[-15,-8],[-7,-10],[8,-10],[15,-7],[21,-7],[25,-3],[25,4],[18,7],[8,7],[-4,9],[-14,7],[-19,4]],p.outline);
-  poly(g,[[-18,-2],[-14,-6],[-6,-8],[8,-8],[16,-5],[19,-1],[15,4],[5,6],[-8,6],[-16,4]],b?p.mid:'#604833');
-  poly(g,[[-14,-4],[-7,-7],[5,-7],[12,-5],[7,-3],[-3,-4],[-11,-1]],b?p.warm:'#8c6a47');
-  poly(g,[[13,-8],[18,-8],[22,-6],[24,-3],[24,3],[19,5],[12,4],[10,0]],b?p.warm:'#8d704f');
-  poly(g,[[16,1],[21,0],[24,1],[23,4],[17,5]],p.pale);
-  g.fillStyle=p.dark;g.fillRect(12,-9,4,3);g.fillStyle=p.eye;g.fillRect(20,-4,2,2);g.fillRect(24,-1,2,2);
-  if(b){g.fillStyle='#edd1a0';g.fillRect(23,2,2,2);}
-  for(let i=0;i<20;i++){const x=-14+Math.floor(seed(i+7)*27),y=-5+Math.floor(seed(i+207)*10);if(x<11){g.fillStyle=i%2?p.gold:p.dark;g.fillRect(x,y,1,1);}}
+  // Broad hunched shoulders, a low rump and small webbed hind feet.
+  poly(g,[[-23,-3],[-19,-10],[-11,-15],[1,-16],[13,-13],[21,-8],[25,1],[21,9],[10,12],[-8,13],[-18,9],[-25,3]],c.edge);
+  poly(g,[[-22,-3],[-17,-8],[-7,-12],[4,-13],[16,-9],[22,-3],[19,5],[10,9],[-9,10],[-18,6]],c.belly);
+  poly(g,[[-20,-4],[-14,-10],[-6,-13],[3,-14],[12,-11],[17,-6],[12,-2],[3,0],[-8,1],[-16,4]],c.fur);
+  poly(g,[[-14,-9],[-8,-12],[0,-13],[8,-11],[10,-8],[1,-7],[-7,-7],[-13,-4]],c.shoulder);
+  poly(g,[[-19,6],[-25,9],[-26,12],[-21,13],[-15,10]],c.dark);
+  poly(g,[[-18,8],[-22,10],[-23,12],[-19,11],[-16,9]],'#827261');
+  poly(g,[[13,-9],[17,-13],[22,-12],[25,-8],[29,-6],[34,-2],[34,4],[29,8],[19,9],[14,5],[12,-1]],c.edge);
+  poly(g,[[15,-6],[22,-10],[27,-7],[30,-4],[32,0],[30,5],[22,7],[15,3]],c.shoulder);
+  poly(g,[[20,3],[26,1],[31,1],[32,4],[27,7],[21,6]],'#b98f65');
+  g.fillStyle='#4a372a';g.fillRect(17,-12,4,4);g.fillStyle=c.light;g.fillRect(18,-11,2,2);
+  g.fillStyle=c.edge;g.fillRect(26,-5,2,2);g.fillRect(31,-2,3,2);
+  g.fillStyle='#e4c190';g.fillRect(26,-5,1,1);
+  g.fillStyle='#d6ab62';g.fillRect(31,3,2,3);
+  speckle(g,-15,-8,29,13,c.shoulder,c.dark,12);
+ }
+ function otterArt(g,bend,lift){
+  const c={edge:'#292923',dark:'#403b30',fur:'#635645',light:'#8d775b',throat:'#d7c4a2'};
+  // Tapered muscular tail with a wave that continues into the narrow back.
+  poly(g,[[-12,-5],[-25,-5],[-36,-2+bend],[-46,3+bend],[-47,5+bend],[-41,6+bend],[-32,4+bend],[-23,4],[-12,6]],c.edge);
+  poly(g,[[-14,-3],[-24,-3],[-35,0+bend],[-43,3+bend],[-42,4+bend],[-32,2+bend],[-23,2],[-14,4]],c.dark);
+  poly(g,[[-28,1],[-24,-5],[-16,-9],[-6,-9],[7,-8],[18,-4],[23,0],[20,6],[10,9],[-4,10],[-16,8],[-24,6]],c.edge);
+  poly(g,[[-25,0],[-20,-4],[-14,-7],[-4,-7],[8,-6],[17,-3],[20,1],[15,6],[7,7],[-5,8],[-16,6],[-23,4]],c.fur);
+  poly(g,[[-21,-3],[-14,-6],[-3,-6],[7,-4],[12,-2],[4,-1],[-7,-3],[-16,-1]],c.light);
+  poly(g,[[-21,5],[-25,8],[-24,10],[-19,10],[-14,7]],c.dark);
+  g.save();g.translate(0,lift?-3:0);
+  poly(g,[[10,-1],[15,-7],[21,-9],[26,-8],[30,-6],[35,-2],[37,2],[34,5],[28,7],[18,7],[9,5]],c.edge);
+  poly(g,[[12,0],[17,-5],[22,-7],[27,-6],[32,-4],[34,-1],[32,4],[26,6],[17,5],[13,3]],c.light);
+  poly(g,[[13,2],[20,2],[26,0],[32,0],[34,2],[31,5],[25,6],[17,5]],c.throat);
+  g.fillStyle='#4e4132';g.fillRect(20,-8,4,3);g.fillStyle='#b29b77';g.fillRect(21,-7,2,1);
+  g.fillStyle=c.edge;g.fillRect(28,-4,2,2);g.fillRect(34,-1,3,2);
+  g.fillStyle='#f0dbad';g.fillRect(28,-4,1,1);g.fillRect(30,2,3,1);g.fillRect(29,4,3,1);
+  g.restore();speckle(g,-22,-4,33,10,c.light,c.dark,10);
+ }
+ function speckle(g,x,y,w,h,light,dark,count){
+  for(let i=0;i<count;i++){
+   const xx=Math.floor(x+seed(i+128)*w),yy=Math.floor(y+seed(i+256)*h);
+   g.fillStyle=i%3===0?light:dark;g.fillRect(xx,yy,1,i%5===0?2:1);
+  }
+ }
+ function heldFish(g,now){
+  const dy=Math.round(Math.sin(now*.013)*2);
+  poly(g,[[31,0],[36,-3],[44,-2+dy],[50,-6+dy],[49,2+dy],[51,6+dy],[44,3+dy],[37,5],[32,3]],'#30423d');
+  poly(g,[[33,0],[38,-2],[44,0+dy],[46,2+dy],[39,4],[34,3]],'#95b8a9');
+  poly(g,[[38,2],[43,1+dy],[44,2+dy],[40,4],[35,3]],'#d9d9ad');
+  g.fillStyle='#323b34';g.fillRect(34,0,1,1);
  }
  function lodgeArt(g){
   const p=palette;
@@ -117,7 +156,8 @@
   poly(g,[[10,17],[21,15],[29,16],[31,20],[12,22]],'#558685');
  }
  function paintFactory(makeCanvas){
-  let lodge,beaver,otter;
+  let lodge;
+  const beaver=[],otter=[];
   const blit=(ctx,art,x,y,scale=1)=>{ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(art,x-art.width*scale/2,y-art.height*scale/2,art.width*scale,art.height*scale);ctx.restore();};
   function signs(ctx,site,stumps){
    lodge??=sprite(makeCanvas,110,64,lodgeArt);
@@ -130,22 +170,25 @@
    blit(ctx,lodge,site.x,site.y,1.14);
   }
   function swimming(ctx,a,type,now){
-   const p=palette,sub=a.mode==='dive',eat=a.mode==='eat',s=a.kit ? .72 : 1;
-   const len=type==='beaver'?34:31;
-   const art=type==='beaver'?(beaver??=sprite(makeCanvas,72,26,g=>animal(g,'beaver'))):(otter??=sprite(makeCanvas,76,26,g=>animal(g,'otter')));
-   ctx.save();ctx.translate(a.x,a.y);ctx.rotate(a.heading);ctx.scale(s,s);
-   ctx.lineWidth=1.2;ctx.strokeStyle=sub?'#8db6b6aa':'#bed9bfbd';
-   for(let j=0;j<2;j++){const d=(now*.009+j*10)%20;ctx.beginPath();ctx.moveTo(-len-d,-7-d*.33);ctx.quadraticCurveTo(-len*.6-d,0,-len-d,7+d*.33);ctx.stroke();}
-   ctx.globalAlpha=sub ? .26 : 1;
-   blit(ctx,art,0,sub?2:-1,1);
-   ctx.globalAlpha=1;
-   if(a.twig){stick(ctx,20,3,-.6,17,2,'#9b8660');ellipse(ctx,32,-6,6,3,'#68905a');}
-   if(eat){
-    const dy=Math.sin(now*.018)*2;
-    poly(ctx,[[22,2],[27,-3+dy],[36,0+dy],[42,-3+dy],[40,5+dy],[35,4+dy],[26,6+dy]],'#3d5759');
-    poly(ctx,[[25,1],[32,-1+dy],[37,2+dy],[32,5+dy],[26,4]],'#b0cbb8');
-    ellipse(ctx,28,1,1,1,p.eye);
+   const isBeaver=type==='beaver',sub=a.mode==='dive',eat=a.mode==='eat';
+   const scale=(a.kit ? .65 : 1)*(isBeaver ? .89 : .86);
+   const frame=[0,1,2,1][(Math.floor(now/(isBeaver?210:155))+(a.kit?2:0))%4];
+   const bend=frame-1,art=isBeaver
+    ?(beaver[frame]??=sprite(makeCanvas,100,36,g=>beaverArt(g,bend*2)))
+    :(otter[eat?3:frame]??=sprite(makeCanvas,108,34,g=>otterArt(g,eat?0:bend*3,eat)));
+   ctx.save();ctx.translate(a.x,a.y);ctx.rotate(a.heading);ctx.scale(scale,scale);
+   ctx.lineWidth=isBeaver?1.2:.95;ctx.strokeStyle=sub?'#8db6b6aa':'#bed9bfad';
+   const tail=isBeaver?42:47;
+   for(let j=0;j<2;j++){
+    const d=(now*(isBeaver?.006:.009)+j*9)%18;
+    ctx.beginPath();ctx.moveTo(-tail-d,-5-d*.32);
+    ctx.quadraticCurveTo(-tail*.72-d,0,-tail-d,5+d*.32);ctx.stroke();
    }
+   ctx.globalAlpha=sub ? .28 : 1;
+   blit(ctx,art,0,sub?2:-1);
+   ctx.globalAlpha=1;
+   if(a.twig){stick(ctx,29,4,-.53,23,2,'#9b8660');ellipse(ctx,46,-6,6,3,'#68905a');}
+   if(eat)heldFish(ctx,now);
    ctx.restore();
   }
   return {signs,swimming};
