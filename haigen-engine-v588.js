@@ -4082,6 +4082,14 @@ function preferredCampChoreOwner(job){
  const owner=state.campChoreNext?.[job];
  return owner==='inca'||owner==='haigen'?owner:campChoreTurn.get(job);
 }
+// The moved timber store sits outside the old home-radius check. Keep its
+// approach connected to camp without assigning chores to a distant traveller.
+function haigenCampWorkNearby(job){
+ if(dist(state,cottage)<=510)return true;
+ if(job==='store')return dist(state,woodPlot)<=650;
+ if(job==='eggs')return dist(state,chickenNest)<=350;
+ return false;
+}
 function campChoreEligible(job,owner,now){
  if((owner!=='inca'&&owner!=='haigen')||!campChoreTurn.has(job))return false;
  if((campChoreRetry.get(owner+':'+job)||0)>now)return false;
@@ -4094,7 +4102,7 @@ function campChoreEligible(job,owner,now){
   if(job==='fire'){const f=campsiteFire();return !!f&&!f.lit&&state.food<3&&dist(a,f)<650&&time>=(a.fireRetry||0);}
   return job==='eggs'?dist(a,chickenNest)<650&&time>=(a.eggRetry||0):dist(a,woodPlot)<650&&time>=(a.storeRetry||0);
  }
- if(!state.autonomy||state.playerInstruction||state.resting||homeInside||visitorRoom||controlledSibling==='inca'||state.energy<=40||state.hunger<=40||dist(state,cottage)>510||campDanger(state.x,state.y))return false;
+ if(!state.autonomy||state.playerInstruction||state.resting||homeInside||visitorRoom||controlledSibling==='inca'||state.energy<=40||state.hunger<=40||!haigenCampWorkNearby(job)||campDanger(state.x,state.y))return false;
  if(job==='fire')return state.structures.some(f=>f.kind==='campfire'&&dist(f,cottage)<510&&!f.lit&&(fireLoaded(f)?nightStrength()>.35||state.food<2:(state.wood||0)+(state.woodStorageTier?state.woodStored:0)>=3));
  return true;
 }
@@ -4162,7 +4170,6 @@ function cookCampMeal(inca=false){
  state[key]-=count;state.food++;return label;
 }
 function autoCampChores(dt){
- if(dist(state,cottage)>510)return false;
  if(state.woodStorageTier&&state.wood>=9&&Math.floor(woodStoreLimit()-state.woodStored)>=1&&claimCampChore('store','haigen')){
   autoPlan('store the spare firewood','store');
   if(dist(state,woodPlot)>112){autoTravel(woodPlot,dt,112);return true}
@@ -4176,6 +4183,7 @@ function autoCampChores(dt){
   if(dist(state,chickenNest)>78){autoTravel(chickenNest,dt,78);return true}
   const n=Math.min(Math.floor(state.nestEggs),Math.floor(10-state.eggs));releaseCampChore('eggs','haigen');if(n>0){state.nestEggs-=n;state.eggs+=n;finishCampChore('eggs','haigen',n);state.autoSteps++;save();notify('🥚 Haigen collected '+n+' eggs.');}return true;
  }
+ if(!haigenCampWorkNearby('home'))return false;
  if(state.gardenTier&&farmWork(state,dt))return true;
  if(state.food<2&&campMealRecipe()){
   autoPlan('cook meals at camp','cook');
@@ -4807,11 +4815,11 @@ function independentChoiceTick(dt){
   const inCamp=dist(state,cottage)<510;
   const phase=(state.daytime%180+180)%180;
   const morning=phase<45,evening=phase>=81&&phase<135;
-  const chores=inCamp&&(
-   state.woodStorageTier&&state.wood>=9&&state.woodStored<woodStoreLimit()||
-   state.coopTier&&state.nestEggs>=2||
-   state.gardenTier&&gardenRipe()||
-   state.food<2&&(state.rawMeat||state.vegetables>=3||state.eggs>=2||state.fish||state.mushrooms>=3||state.berries>=6));
+  const chores=(
+   state.woodStorageTier&&state.wood>=9&&state.woodStored<woodStoreLimit()&&haigenCampWorkNearby('store')||
+   state.coopTier&&state.nestEggs>=2&&haigenCampWorkNearby('eggs')||
+   inCamp&&(state.gardenTier&&gardenRipe()||
+   state.food<2&&(state.rawMeat||state.vegetables>=3||state.eggs>=2||state.fish||state.mushrooms>=3||state.berries>=6)));
   const unbuilt=!state.coopTier||!state.woodStorageTier;
   const weights=[
    ['build',unbuilt?1.5+haigenMind.patience/75:0],

@@ -92,6 +92,25 @@ assert.equal(cs.preferredCampChoreOwner('store'),'inca');
 cs.finishCampChore('fire','haigen','loaded');
 cs.finishCampChore('fire','inca','lit');
 assert.equal(cs.state.campChoreJournal.filter(v=>v.job==='fire').map(v=>v.detail).join(','),'loaded,lit');
+// An authored outbuilding can sit outside the old home radius. Its useful
+// approach overlaps camp, but it cannot assign chores to an arbitrary traveller.
+cs.dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+cs.woodPlot={x:922,y:0};cs.chickenNest={x:-565,y:0};
+Object.assign(cs.state,{woodStored:60,eggs:0,y:0});
+for(const x of [430,509,511,600,810,922]){
+ cs.state.x=x;
+ assert.ok(cs.campChoreEligible('store','haigen',now),'connected timber route at '+x);
+}
+assert.equal(cs.haigenCampWorkNearby('home'),false);
+assert.equal(cs.haigenCampWorkNearby('fire'),false);
+cs.state.x=-565;
+assert.equal(cs.campChoreEligible('eggs','haigen',now),true);
+cs.state.x=1700;
+assert.equal(cs.campChoreEligible('store','haigen',now),false);
+threat=true;cs.state.x=922;
+assert.equal(cs.campChoreEligible('store','haigen',now),false);
+threat=false;
+
 
 const woodSrc=source.slice(source.indexOf('function looseWoodReady(o)'),source.indexOf('function collectLooseWood(o)'));
 const log={kind:'log',seed:10};

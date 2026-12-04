@@ -1,7 +1,9 @@
 name: Haigen camp full-day soak 096 and 097
 on:
   push:
+    branches: ['dot/camp-full-day-soak']
     paths:
+      - haigen-engine-v*.js
       - tests/live/camp-full-day-soak.cjs
       - .github/workflows/haigen-camp-soak.yml
   workflow_dispatch:
