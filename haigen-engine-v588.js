@@ -1013,6 +1013,13 @@ function lakeRadius(a){
  return radius+east*fade*irregular/pond.rx;
 }
 const lakeIsland={x:-540,y:1010,rx:104,ry:64};
+const lakeDepthAPI=window.HaigenLakeDepths;
+const lakeDepthPoint=lakeDepthAPI.centre(pond);
+const lakeDepths=lakeDepthAPI.create({
+ state,point:lakeDepthPoint,afloat:()=>state.raftAfloat===true,
+ active:()=>controlledSibling==='haigen'&&!state.autonomy&&!homeInside&&!visitorRoom&&!worldEditorActive,
+ notify,memory,save
+});
 function onLakeIsland(x,y){return Math.hypot((x-lakeIsland.x)/lakeIsland.rx,(y-lakeIsland.y)/lakeIsland.ry)<1}
 // The mapped lake is many times larger than the original pond opening.
 const lakeSceneryBounds={
@@ -10909,6 +10916,10 @@ drawLakeFish();
 if(lakeWaterVisible){drawFishNursery();drawLakeSurfaceLight();ctx.restore();}
 drawLilyBeds(zoom);drawLakeHabitat();drawFrogNursery();drawPondMist(nightMix);
 drawOspreyFamily();
+if(Math.abs(lakeDepthPoint.x-cam.x)<W/(2*zoom)+480&&Math.abs(lakeDepthPoint.y-cam.y)<H/(2*zoom)+480){
+ const nearRaft=state.raftAfloat&&dist(state,lakeDepthPoint)<lakeDepthAPI.levels.approach+65;
+ lakeDepthAPI.paint(ctx,lakeDepthPoint,lakeDepths.snapshot(),time,nearRaft);
+}
 function drawOspreyFamily(){
  // V293: one territorial osprey pair; real prey removal, nesting and fledging.
  // Game-time breeding is accelerated; young disperse to avoid runaway predators.
@@ -12818,7 +12829,7 @@ if(playerInput&&!state.autonomy&&controlledSibling==='haigen'&&dy<-.08){
  const gate=emberInteriorAPI.crossing(prevPlayerX,prevPlayerY,state.x,state.y);
  if(gate&&emberEnter(gate))return;
 }
-recoverAutonomousHaigen(dt,prevPlayerX,prevPlayerY);trackMotion(playerMotion,prevPlayerX,prevPlayerY,state.x,state.y,dt);if(window.__gloamAddon)window.__gloamAddon.update(dt);if(window.__thrummaw)window.__thrummaw.update(dt);if(window.__krakkle)window.__krakkle.update(dt);if(window.__swampBosses)window.__swampBosses.update(dt);
+lakeDepths.advance(dt);recoverAutonomousHaigen(dt,prevPlayerX,prevPlayerY);trackMotion(playerMotion,prevPlayerX,prevPlayerY,state.x,state.y,dt);if(window.__gloamAddon)window.__gloamAddon.update(dt);if(window.__thrummaw)window.__thrummaw.update(dt);if(window.__krakkle)window.__krakkle.update(dt);if(window.__swampBosses)window.__swampBosses.update(dt);
 // With a joystick/gamepad, face the requested direction, not the axis
 // selected by wall-slide collision. AI walking still follows real motion.
 if(!state.autonomy&&!state.resting&&playerMotion.moving&&mag>.13){
@@ -14599,7 +14610,7 @@ function interact(){if(alfheimVisit){alfheimInspect();return;}if(emberInteract()
   if(!campsiteFire()&&dist(state,firstFire)<=112){notify('Open Build to make a campfire in this fire pit.');return}
  }
  if(!homeInside&&!visitorRoom&&!worldEditorActive&&!state.skiffAtSea&&window.__gloamAddon?.disturbBloom?.())return;
- if(!homeInside&&!visitorRoom&&!worldEditorActive&&(raftInteract()||skiffInteract()||skiffWorkshop()||gatherSkiffLashing()))return;if(!homeInside&&dist(state,artCart)<80){artGallery();return}if(speakToWanderer()||speakToNico()||speakToSeedElf())return;if(Math.hypot(state.x-ruins.x,state.y-ruins.y)<175){runeResearchPanel();return}if(collectMeat())return;const stone=state.stoneDrops.filter(o=>dist(state,o)<99).sort((a,b)=>dist(state,a)-dist(state,b))[0];if(stone){collectStonePiece(stone);return}const debris=remainingCampDebris().filter(d=>dist(d,state)<93).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(debris){collectCampDebris(debris);return}if(interactHomestead())return;const foraging=[
+ if(lakeDepths.interact())return;if(!homeInside&&!visitorRoom&&!worldEditorActive&&(raftInteract()||skiffInteract()||skiffWorkshop()||gatherSkiffLashing()))return;if(!homeInside&&dist(state,artCart)<80){artGallery();return}if(speakToWanderer()||speakToNico()||speakToSeedElf())return;if(Math.hypot(state.x-ruins.x,state.y-ruins.y)<175){runeResearchPanel();return}if(collectMeat())return;const stone=state.stoneDrops.filter(o=>dist(state,o)<99).sort((a,b)=>dist(state,a)-dist(state,b))[0];if(stone){collectStonePiece(stone);return}const debris=remainingCampDebris().filter(d=>dist(d,state)<93).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(debris){collectCampDebris(debris);return}if(interactHomestead())return;const foraging=[
  ...objects.concat(worldEditorData.placed).filter(o=>!worldEditorHidden.has(o.id)&&(o.type==='mushroom'||o.type==='bush')&&canPlaceScenery(o)&&!campsiteProtected(o)&&!state.removed.includes(o.id)&&dist(o,state)<94).map(o=>({o,d:dist(o,state),kind:o.type})),
  ...woodlandDetails.filter(o=>o.kind==='fungi'&&woodlandFungiReady(o)&&!campsiteProtected(o)&&dist(o,state)<94).map(o=>({o,d:dist(o,state),kind:'fungi'}))
  ].sort((a,b)=>a.d-b.d)[0];
@@ -15150,7 +15161,7 @@ function backpack(){
   ].concat(Object.entries(state.herbs||{}).map(([name,count])=>['🌸 '+name,count]))},
   {title:'🧰 Equipment',items:[
    ['🪓 Axes',state.tools?.axe],['🔦 Torches',state.tools?.torch],
-   ['🥄 Shovels',state.tools?.shovel],['⛏️ Pickaxes',state.tools?.pickaxe],['🦋 Nets',state.tools?.net],['🎣 Fishing rods',state.fishingRod?1:0],['🏹 Bows · level',state.tools?.bow],['⚙️ Crossbows · level',state.tools?.crossbow],['🏹 Arrows',state.arrows],...vikingForgeStock.filter(g=>state.vikingKit?.[g.id]).map(g=>['⚔️ '+g.name+(state.vikingEquipped?.[g.id]?' (equipped)':''),1])
+   ['🥄 Shovels',state.tools?.shovel],['⛏️ Pickaxes',state.tools?.pickaxe],['🦋 Nets',state.tools?.net],['🎣 Fishing rods',state.fishingRod?1:0],['🏹 Bows · level',state.tools?.bow],['⚙️ Crossbows · level',state.tools?.crossbow],['🏹 Arrows',state.arrows],...(lakeDepths.snapshot().claimed?[['Bronze sounding line',1]]:[]),...vikingForgeStock.filter(g=>state.vikingKit?.[g.id]).map(g=>['⚔️ '+g.name+(state.vikingEquipped?.[g.id]?' (equipped)':''),1])
   ]}
  ];
  const contents=groups.map(group=>{
@@ -15164,6 +15175,12 @@ function backpack(){
   const button=document.createElement('button');button.className='btn';button.textContent='Cast mothlight · 1 mana ('+(state.mana||0)+' available)';
   button.disabled=!(state.mana>=1)||state.mothlightMs>0;
   button.onclick=()=>{if(!(state.mana>=1)||state.mothlightMs>0)return;state.mana--;state.mothlightMs=60000;close();notify('Your mothlight charm shines for one minute.')};
+  $('modalBody').append(button);
+ }
+ if(lakeDepths.snapshot().claimed){
+  const button=document.createElement('button');button.className='btn';button.textContent='Sound the lake depth';
+  button.disabled=!state.raftAfloat;
+  button.onclick=()=>{close();lakeDepths.sounding(lakeLevel(state.x+610,state.y+160));};
   $('modalBody').append(button);
  }
  const wardrobeButton=document.createElement('button');wardrobeButton.className='btn';wardrobeButton.textContent='👕 Wardrobe · clothing level '+(state.clothingLevel||1);wardrobeButton.onclick=haigenWardrobe;$('modalBody').append(wardrobeButton);
