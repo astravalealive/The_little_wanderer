@@ -97,3 +97,11 @@ uses the existing general fishing system and is not counted in this ledger.
 The Ore Stores tally shows the existing tracked Ember player trade totals,
 gold and hinge stock alongside provisions. Saltwick and other merchants
 are not presented as closed-economy accounts.
+
+## North-bank oak
+
+The leaning oak beside the raft materials keeps its original identity,
+oak art and harvest history. It has an authored foothold on dry land so
+the procedural scenery pass cannot nudge it back into the shallows.
+The canonical shoreline test samples the actual sprite's opaque roots
+against the waterline and checks that the footpath remains clear.

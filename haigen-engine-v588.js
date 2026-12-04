@@ -2756,7 +2756,17 @@ function finishSkiffCrossing(berth,landing){
 }
 const alfheimAPI=window.HaigenAlfheim;
 let alfheimVisit=null,alfheimScene=null,alfheimRootWait=0,alfheimRestoreReady=false;
-function save(){
+function save(){return writeGameSave(false);}
+function writeGameSave(verify){
+ if(window.__haigenSaveWriteBlocked)return false;
+ try{
+  const key='wandererV127PreviewSave',payload=JSON.stringify(gameSaveSnapshot());
+  localStorage.setItem(key,payload);
+  if(verify&&localStorage.getItem(key)!==payload){window.__haigenLastSaveError='Readback failed';return false;}
+  window.__haigenLastSaveError=null;return true;
+ }catch(e){window.__haigenLastSaveError=String(e&&e.message||e);return false;}
+}
+function gameSaveSnapshot(){
  saveAlfheimVisit();
  if(typeof emberSaveRoster==='function')emberSaveRoster();
  normalizeFoodInventory();
@@ -2773,8 +2783,7 @@ function save(){
   snapshot={...state,...skiffDeparture};
   delete snapshot.skiffAtSea;
  }
- if(window.__haigenSaveWriteBlocked)return;
- try{localStorage.setItem('wandererV127PreviewSave',JSON.stringify(snapshot));window.__haigenLastSaveError=null}catch(e){window.__haigenLastSaveError=String(e&&e.message||e)}
+ return snapshot;
 }
 setInterval(save,5000);addEventListener('pagehide',save);
 // Haigen's autonomous routines are local, bounded and require no server.
@@ -12201,9 +12210,13 @@ function tidySceneryPlacement(){
  const trunks=all.filter(o=>trees.has(o.type));
  function dry(p){const margin=trees.has(p.type)?45*(p.size||1):18;return !inPond(p.x,p.y,margin)&&mountainRiverDistance(p.x,p.y)>margin&&islandDepth(p.x,p.y)>margin;}
  function move(o,valid){if(dry(o)&&valid(o))return;const x=o.x,y=o.y;for(let k=0;k<480;k++){const a=k*2.399+seeded(o.id)*6.28,r=25+Math.floor(k/12)*35;const p={...o,x:x+Math.cos(a)*r,y:y+Math.sin(a)*r};if(dry(p)&&canPlaceScenery(p)&&valid(p)){o.x=p.x;o.y=p.y;return;}}if(!dry(o)){const list=objects.includes(o)?objects:worldEditorData.placed;const i=list.indexOf(o);if(i>=0)list.splice(i,1);}}
- for(const o of trunks)move(o,p=>!onTrail(p.x,p.y,42*(p.size||1))&&!trunks.some(t=>t!==o&&Math.hypot(t.x-p.x,t.y-p.y)<70));
+ for(const o of trunks)if(o!==northBankOak)move(o,p=>!onTrail(p.x,p.y,42*(p.size||1))&&!trunks.some(t=>t!==o&&Math.hypot(t.x-p.x,t.y-p.y)<70));
  for(const o of all.filter(o=>plants.has(o.type)||['rock','stump','log','twig'].includes(o.type)))move(o,p=>!onTrail(p.x,p.y,12)&&!trunks.some(t=>Math.abs(t.x-p.x)<48*(t.size||1)&&p.y>t.y-125*(t.size||1)&&p.y<t.y+12));
 }
+// Keep the north-bank oak's stable resource ID, but settle the whole
+// painted root spread onto dry land, clear of the raft path.
+const northBankOak=objects.find(o=>o.id===136&&o.type==='tree');
+if(northBankOak)Object.assign(northBankOak,{x:865,y:1015,size:1.95});
 let sceneryTidied=false;
 function rebuildWorldEditorSolids(){
  saltwickVergeHidden.clear();
@@ -17446,12 +17459,31 @@ window.__haigenAssetReport=()=>{const x=window.__haigenArtAudit();x.missing=Obje
    }
   }catch(e){/* Offline play remains available. */}
  }
+ function offerSaveBackup(){
+  if($('updateSaveBackup'))return;
+  const button=document.createElement('button');
+  button.type='button';button.id='updateSaveBackup';button.className='btn';button.textContent='Download save backup';
+  $('laterUpdateBtn').after(button);
+  button.onclick=()=>{
+   try{
+    const backup={format:'haigen-save-backup',version:1,progress:gameSaveSnapshot(),saved:{}};
+    for(const key of ['wandererV127PreviewSave','wandererV127CorruptBackup']){
+     try{const raw=localStorage.getItem(key);if(raw)backup.saved[key]=raw;}catch(_){}
+    }
+    const url=URL.createObjectURL(new Blob([JSON.stringify(backup)],{type:'application/json'}));
+    const link=document.createElement('a');link.href=url;link.download='haigens-world-backup.json';
+    document.body.appendChild(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
+    notify('Save backup prepared. Check Downloads before closing this tab.');
+   }catch(_){notify('A backup could not be downloaded. Keep this tab open.');}
+  };
+ }
  $('applyUpdateBtn').addEventListener('click',()=>{
   if(updateStarting)return;
   if(state.raftAfloat||state.skiffAtSea){notify('Reach the shore before updating so your crossing can be saved.');return}
-  save();
-  if(window.__haigenSaveWriteBlocked||window.__haigenLastSaveError){
-   notify('Could not save your adventure. The game has not refreshed.');return;
+  if(!writeGameSave(true)){
+   offerSaveBackup();
+   notify('Could not verify the save. Keep this tab open and download a backup.');return;
   }
   updateStarting=true;
   const u=new URL(location.href);
