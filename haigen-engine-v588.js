@@ -1348,6 +1348,8 @@ const coopPlot={kind:'coop',x:1010,y:1272,name:'Chicken Coop'},
  jettyPlot={kind:'jetty',x:1050,y:1490,name:'Fishing Jetty'},
  gardenPlot={kind:'garden',x:1550,y:1900,name:'Kitchen Garden'};
 const homesteadPlots=[coopPlot,woodPlot,jettyPlot];
+// The farm has its own renderer and terrain rules, but shares the build controls.
+const buildInteractionPlots=[...homesteadPlots,gardenPlot];
 function flowerHasHabitat(o){
  if(o.type!=='flower')return true;
  if(expandedRegion(o.x,o.y)?.id==='coast'||islandDepth(o.x,o.y)<185)return false;
@@ -7903,7 +7905,7 @@ function homesteadMenu(kind){
    items.push(['Build kitchen garden · 6 wood, 2 stone, 3 twigs',()=>{
     if(!homesteadCost(6,2,3))return;
     state.gardenTier=1;state.gardenReadyAt=Date.now()+gardenGrowthMs();for(const crop of gardenCrops)state.gardenCropReady[crop]=Date.now()+gardenCropGrowth(crop);
-    notify('🥕 Kitchen garden built. The first vegetables are growing.');
+    notify('🥕 Kitchen garden built. Plant seeds to start growing vegetables.');
     save();homesteadMenu(kind)
    }]);
   }else{
@@ -7944,7 +7946,7 @@ function interactHomestead(){
   const n=state.nestEggs;state.eggs+=n;state.nestEggs=0;notify('🥚 Collected '+n+' eggs!');save();return true;
  }
  if(state.gardenTier&&Math.abs(state.x-gardenPlot.x)<225&&Math.abs(state.y-gardenPlot.y)<155){gardenHarvestMenu();return true}
- const p=homesteadPlots.filter(p=>dist(state,p.kind==='coop'&&state.coopTier?coopEntrance():p)<(p.kind==='garden'?235:108)).sort((a,b)=>dist(state,a)-dist(state,b))[0];
+ const p=buildInteractionPlots.filter(p=>dist(state,p.kind==='coop'&&state.coopTier?coopEntrance():p)<(p.kind==='garden'?235:108)).sort((a,b)=>dist(state,a)-dist(state,b))[0];
  if(p){homesteadMenu(p.kind);return true}return false;
 }
 
@@ -15530,8 +15532,8 @@ function stopCameraPointer(e){
 }
 gameCanvas.addEventListener('pointerup',stopCameraPointer);
 // V224: shared building hit testing uses the same draw dimensions as the facade.
-// Temporary camp editing controls. Remove this flag for the production game.
-const CAMP_LEVEL_EDITOR=true;
+// Developer testing is opt-in; regular building taps always use earned progression.
+const CAMP_LEVEL_EDITOR=new URLSearchParams(location.search).get('campEditor')==='1';
 function campLevelEditor(kind){
  const defs={home:['Longhouse','campTier',5],coop:['Chicken coop','coopTier',3],woodstore:['Wood storage','woodStorageTier',3],garden:['Kitchen garden','gardenTier',5]};
  const [name,key,max]=defs[kind],level=Number(state[key])||0;
@@ -15556,7 +15558,11 @@ function tappedBuildable(wx,wy){
   if(state.autonomy)setAutonomy(false);
   campBuild();return true;
  }
- const p=homesteadPlots.find(p=>p.kind==='coop'?coopTapped(wx,wy):Math.hypot(wx-p.x,wy-p.y)<(p.kind==='garden'?125:95));
+ const p=buildInteractionPlots.find(p=>{
+  if(p.kind==='coop')return coopTapped(wx,wy);
+  if(p.kind==='garden'){const {w,h}=farmDimensions();return Math.abs(wx-p.x)<w/2&&Math.abs(wy-p.y)<h/2;}
+  return Math.hypot(wx-p.x,wy-p.y)<95;
+ });
  if(p){if(state.autonomy)setAutonomy(false);homesteadMenu(p.kind);return true}
  const built=state.structures.find(o=>Math.hypot(wx-o.x,wy-o.y)<65&&['shelter','hut','lodge','manor','castle'].includes(o.kind));
  if(built){if(state.autonomy)setAutonomy(false);if(campStages.some(t=>t.kind===built.kind))campBuild();else craft('building');return true}

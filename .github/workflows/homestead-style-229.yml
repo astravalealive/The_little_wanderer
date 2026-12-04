@@ -7,6 +7,7 @@ on:
       - tests/live/canonical-entry.cjs
       - haigen-version.json
       - tests/live/homestead-style-229.cjs
+      - tests/live/first-camp-builds.cjs
       - .github/workflows/homestead-style-229.yml
   pull_request:
     paths:
@@ -15,6 +16,7 @@ on:
       - tests/live/canonical-entry.cjs
       - haigen-version.json
       - tests/live/homestead-style-229.cjs
+      - tests/live/first-camp-builds.cjs
       - .github/workflows/homestead-style-229.yml
   workflow_dispatch:
 permissions:
@@ -30,3 +32,11 @@ jobs:
           node-version: '22'
       - run: npm install --no-save playwright-core@1.56.1
       - run: node tests/live/homestead-style-229.cjs
+      - name: Fresh-save camp progression
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8766 --bind 127.0.0.1 >/tmp/haigen-camp-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8766/haigen.html -o /dev/null
+          node tests/live/first-camp-builds.cjs
