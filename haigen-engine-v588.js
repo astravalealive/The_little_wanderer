@@ -139,11 +139,22 @@ const trollSpriteSize=136;
 const ospreyArt=new Image();
 ospreyArt.src='./assets/great-lake-ospreys.webp';
 const ospreyFlightHistory=[];
-function drawOspreySprite(frame,x,y,angle,size){
+function drawOspreySprite(frame,x,y,angle,size,wingScale=1){
  if(!ospreyArt.complete||!ospreyArt.naturalWidth)return false;
- ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.imageSmoothingEnabled=false;
+ ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.scale(wingScale,1);ctx.imageSmoothingEnabled=false;
  ctx.drawImage(ospreyArt,(frame%3)*192,Math.floor(frame/3)*192,192,192,-size/2,-size/2,size,size);
  ctx.restore();return true;
+}
+// A small, feathered imprint sells altitude without drawing a duplicate bird.
+function drawOspreyWaterShadow(x,y,heading,altitude,span){
+ if(lakeLevel(x,y)>=.97||onLakeIsland(x,y))return;
+ ctx.save();ctx.translate(x+altitude*.24,y+altitude*.15);ctx.rotate(heading);
+ const rx=span*(.28-altitude*.0018),ry=5+altitude*.08;
+ ctx.fillStyle='rgba(17,38,37,.08)';
+ ctx.beginPath();ctx.ellipse(0,0,rx,ry,0,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='rgba(17,38,37,'+(.11-altitude*.002)+')';
+ ctx.beginPath();ctx.ellipse(0,0,rx*.64,ry*.65,0,0,Math.PI*2);ctx.fill();
+ ctx.restore();
 }
 const {trollFacing,drawTrollSprite}=window.HaigenTrollSprites(ctx,(...a)=>ellipse(...a));
 function drawTroll(t,i){
@@ -7548,27 +7559,89 @@ function worldDrawGarden(p,tier){
  }
  ctx.restore();
 }
+let jettyDeckCache=null;
+function jettyDeck(){
+ const {x,y}=jettyPlot;
+ if(jettyDeckCache?.x===x&&jettyDeckCache.y===y)return jettyDeckCache;
+ const angle=Math.atan2(pond.y-y,pond.x-x);
+ const ux=Math.cos(angle),uy=Math.sin(angle);
+ let length=82;
+ for(let distance=48;distance<=384;distance+=8){
+  const px=x+ux*distance,py=y+uy*distance;
+  if(lakeLevel(px,py)<.80&&!onLakeIsland(px,py)){length=distance+22;break;}
+ }
+ return jettyDeckCache={x,y,ux,uy,length,angle};
+}
 function onJetty(x,y){
  if(!state.jettyBuilt)return false;
- const dx=(x-jettyPlot.x)/68,dy=(y-(jettyPlot.y+11))/36;
- // Match the small oval ground landing, not the retired 136px wooden pier.
- return dx*dx+dy*dy<=1;
+ const d=jettyDeck(),dx=x-d.x,dy=y-d.y;
+ const along=dx*d.ux+dy*d.uy,across=-dx*d.uy+dy*d.ux;
+ return along>=-28&&along<=d.length&&Math.abs(across)<=15;
 }
 function walkingLakeLevel(x,y){return onJetty(x,y)||onLakeIsland(x,y)?1.1:lakeLevel(x,y)}
-// A modest lakeside fishing landing. Save the large timber jetty design for the coastal harbour.
+// Cache the static pixel timber; only the water and rowing paddle are animated.
+const lakeWoodArt=new Map();
+function lakeWoodSprite(kind){
+ if(lakeWoodArt.has(kind))return lakeWoodArt.get(kind);
+ const deck=kind==='jetty',c=document.createElement('canvas');
+ c.width=deck?112:84;c.height=deck?48:70;
+ const g=c.getContext('2d');g.translate(c.width/2,c.height/2);
+ const px=(color,x,y,w,h)=>{g.fillStyle=color;g.fillRect(x,y,w,h)};
+ const long=deck?92:56,across=deck?30:60,n=deck?14:8;
+ const wood=['#886545','#997651','#a08059','#816745','#947450'];
+ function shape(color,points){g.fillStyle=color;g.beginPath();g.moveTo(...points[0]);for(const q of points.slice(1))g.lineTo(...q);g.closePath();g.fill();}
+ if(deck){
+  // Supporting timbers below the open deck, with darker water-stained feet.
+  for(const x of [-37,34]){
+   px('#332d25',x-4,-21,8,13);px('#684d35',x-3,-21,5,10);
+   px('#332d25',x-4,10,8,12);px('#684d35',x-3,11,5,9);px('#554e35',x+2,16,2,5);
+  }
+  px('#42382b',-47,-13,96,31);px('#644832',-45,12,93,6);
+  px('#68543a',-46,16,94,2);
+  for(let i=0;i<n;i++){
+   const x=-46+i*6.6|0,y=-14+(i%3===0?-1:0),h=28+(i%4===0?1:0);
+   px(wood[i%wood.length],x,y,6,h);px('#baa078',x,y,6,1);
+   px('#574b35',x+2,y+4+i%3,1,6);px('#b49168',x+4,y+13,1,9);
+   px('#342e26',x+2,y+3,2,2);px('#3d3329',x+2,y+22,2,2);
+  }
+  // Low bollards and a line coiled beside, never across, the walkway.
+  for(const x of [-36,35]){
+   px('#453629',x-3,9,6,7);px('#806042',x-2,8,4,6);px('#c3a078',x-2,8,4,1);
+  }
+  shape('#bc9b6c',[[28,7],[30,6],[33,6],[34,8],[33,10],[29,10],[28,9],[29,8],[32,8],[32,9],[33,9],[33,7]]);
+ }else{
+  // Eight separate felled trunks with uneven ends, bark, and split end grain.
+  for(let i=0;i<n;i++){
+   const x=-across/2+i*8-1,top=-long/2+(i%3)*2,bottom=long/2+(i%4)*2-3;
+   shape('#3a3026',[[x+2,top-1],[x+7,top-1],[x+9,top+3],[x+9,bottom],[x+7,bottom+3],[x+2,bottom+2],[x,bottom-2],[x,top+3]]);
+   px(wood[i%wood.length],x+1,top+3,7,bottom-top-3);
+   px('#a3855e',x+2,top+3,2,bottom-top-5);px('#624c36',x+5,top+7,1,12+i%3);
+   px('#6c553d',x+6,bottom-16,1,8);px('#554433',x+3,top+12+i*3%17,2,3);
+   px('#b59668',x+2,bottom,5,2);px('#775a3d',x+4,bottom,2,1);
+  }
+  // Raised transverse ties with rope over each individual trunk.
+  for(const y of [-18,15]){
+   px('#3d3024',-33,y,66,7);px('#6d5237',-33,y,66,4);px('#8e6c48',-32,y,64,1);
+   for(let i=0;i<n;i++){
+    const x=-30+i*8;
+    px('#4d3d2a',x+1,y-3,5,10);px('#b1966a',x+1,y-3,2,9);
+    px('#d1b489',x+3,y-1,1,6);px('#927a54',x+2,y+3,3,2);
+   }
+  }
+ }
+ lakeWoodArt.set(kind,c);return c;
+}
+// The deck follows one continuous footprint from dry land to the open lake.
 function worldDrawDock(p){
- const x=p.x,y=p.y;ctx.save();
- ellipse(x,y+14,71,38,'#8b76524a');
- ellipse(x,y+7,57,27,'#b6a07580');
- for(const [dx,dy,r] of [[-47,12,8],[38,24,6],[-26,-12,5],[48,-8,5]]){
-  ellipse(x+dx,y+dy,r,r*.65,'#8f8b7a');
-  ellipse(x+dx-1,y+dy-2,r*.65,r*.3,'#c2b9a1');
+ const d=jettyDeck(),art=lakeWoodSprite('jetty');
+ ctx.save();ctx.translate(d.x,d.y);ctx.rotate(d.angle+Math.PI);
+ ctx.imageSmoothingEnabled=false;
+ const count=Math.ceil((d.length+28)/92),segment=(d.length+28)/count;
+ for(let i=0;i<count;i++){
+  const centre=28-(i+.5)*segment;
+  ellipse(centre+4,8,segment*.52,19,'#25392f62');
+  ctx.drawImage(art,8,0,96,48,centre-segment/2,-24,segment+1,48);
  }
- for(const dx of [-36,30]){
-  ctx.strokeStyle='#5a4630';ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(x+dx,y-15);ctx.lineTo(x+dx+2,y+12);ctx.stroke();
-  ctx.strokeStyle='#c2a17a';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x+dx-2,y-12);ctx.lineTo(x+dx+5,y-12);ctx.stroke();
- }
- ctx.strokeStyle='#c5a57a';ctx.lineWidth=3;ctx.beginPath();ctx.arc(x-34,y-10,12,0,Math.PI*1.7);ctx.stroke();
  ctx.restore();
 }
 
@@ -7604,7 +7677,8 @@ function drawHomesteadPlotGround(p){
  if(tier&&p.kind==='jetty'){
   worldDrawDock(p);
   if(state.castAt){
-   const bx=x-36+Math.sin(time*.002)*8,by=y+43+Math.sin(time*.003)*5;
+   const d=jettyDeck(),bx=d.x+d.ux*(d.length+16)+Math.sin(time*.002)*5,
+    by=d.y+d.uy*(d.length+16)+Math.sin(time*.003)*3;
    ellipse(bx,by,5,5,'#f2e7c9');
   }
   return;
@@ -10744,7 +10818,7 @@ const mouth=mountainRiverPoints.slice(-8);
 ctx.beginPath();mouth.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));
 ctx.strokeStyle=mixColour('#398eaa','#37577c',nightMix);ctx.lineWidth=150;ctx.stroke();
 ctx.restore();
-drawLilyBeds(zoom);drawLakeHabitat();drawFrogNursery();drawPondMist(nightMix);// V290: persistent schooling fish. Positions and headings are advanced incrementally;
+// V290: persistent schooling fish. Positions and headings are advanced incrementally;
 // no trigonometric location resets, teleports, or edge-based pop-in/pop-out.
 // Job 228: Nordic 16-bit lake fish species. Runtime schools only — fishLifecycle save schema unchanged.
 const lakeFishSpeciesCatalog={
@@ -10820,8 +10894,20 @@ if(time>=fishLife.nextSpawn){
   if(site)fishLife.clutches.push({id,x:site.x,y:site.y,age:0,recruited:false});
  }
 }
+// Water surface, lily pads and the island must cover the submerged layer.
+const lakeWaterVisible=cam.x+W/(2*zoom)>lilyMinX&&cam.x-W/(2*zoom)<lilyMaxX&&
+ cam.y+H/(2*zoom)>lilyMinY&&cam.y-H/(2*zoom)<lilyMaxY;
+if(lakeWaterVisible){
+ if(!draw.fishWaterClip){
+  const path=new Path2D();
+  lilyContour.forEach((p,i)=>i?path.lineTo(p.x,p.y):path.moveTo(p.x,p.y));
+  path.closePath();draw.fishWaterClip=path;
+ }
+ ctx.save();ctx.clip(draw.fishWaterClip);
+}
 drawLakeFish();
-drawFishNursery();
+if(lakeWaterVisible){drawFishNursery();drawLakeSurfaceLight();ctx.restore();}
+drawLilyBeds(zoom);drawLakeHabitat();drawFrogNursery();drawPondMist(nightMix);
 drawOspreyFamily();
 function drawOspreyFamily(){
  // V293: one territorial osprey pair; real prey removal, nesting and fledging.
@@ -10901,17 +10987,29 @@ function drawOspreyFamily(){
   const patrolY=nestY+Math.sin(t*.41+bird*2.5)*(170+bird*65);
   const x=patrolX*(1-mix)+(target?target.x:patrolX)*mix;
   const y=patrolY*(1-mix)+(target?target.y:patrolY)*mix;
-  const airY=y-26*(1-mix);
+  // Glide high and allow the talons-first dive art to skim the surface.
+  // These are visual offsets only; the hunt path and fish ledger are unchanged.
+  const altitude=(34+Math.sin(t*.27)*4)*(1-mix);
+  const airY=y-altitude;
   const previous=ospreyFlightHistory[bird];
   let heading=previous?.heading??Math.atan2(-Math.sin(t*.33+bird*2.5)*.33*(280+bird*95),-Math.cos(t*.41+bird*2.5)*.41*(170+bird*65));
-  if(previous&&Math.hypot(x-previous.x,airY-previous.y)>.001)
-   heading=Math.atan2(x-previous.x,previous.y-airY);
-  ospreyFlightHistory[bird]={x,y:airY,heading};
-  const beat=(phase*.88+bird*.43)%2.4;
-  const pose=mix>.67?3:beat<1?[0,1,0,2][Math.floor(beat*4)]:0;
-  if(drawOspreySprite(pose,x,airY,heading,132))continue;
+  let bank=previous?.bank??0;
+  if(previous&&Math.hypot(x-previous.x,y-previous.y)>.001){
+   const want=Math.atan2(x-previous.x,previous.y-y),turn=want-heading;
+   const delta=Math.atan2(Math.sin(turn),Math.cos(turn));
+   const blend=1-Math.exp(-dt*10);
+   heading+=delta*blend;
+   bank+=(Math.min(1,Math.abs(delta)*1.6)-bank)*blend;
+  }
+  ospreyFlightHistory[bird]={x,y,heading,bank};
+  const beat=(phase*(1.12+bird*.07)+bird*.66)%2.6;
+  const pose=mix>.67?3:beat<.66?[2,0,1,0][Math.min(3,Math.floor(beat/.165))]:0;
+  // Foreshorten the wings on a bank without changing the wingspan at rest.
+  const wings=1-bank*.16;
+  drawOspreyWaterShadow(x,y,heading,altitude,pose===3?55:112*wings);
+  if(drawOspreySprite(pose,x,airY,heading,132,wings))continue;
   const wing=Math.sin(time*.009+bird*1.3)*10;
-  ctx.save();ctx.translate(x,y-26*(1-mix));ctx.rotate(Math.sin(t*.4)*.25);
+  ctx.save();ctx.translate(x,airY);ctx.rotate(heading);ctx.scale(wings,1);
   // Wide articulated wings, pale head, dark eye stripe and hooked beak.
   poly([[-4,0],[-33,-14-wing],[-58,-10-wing*.6],[-34,3]],'#5b4a3c');
   poly([[4,0],[33,-14-wing],[58,-10-wing*.6],[34,3]],'#5b4a3c');
@@ -10935,14 +11033,48 @@ function drawOspreyFamily(){
   }
  }
 }
+// A coloured glaze is baked into each transparent sheet once, not per fish.
+function lakeFishWaterAtlas(art){
+ const cache=draw.fishWaterAtlases||(draw.fishWaterAtlases=new WeakMap());
+ if(cache.has(art))return cache.get(art);
+ const canvas=document.createElement('canvas');
+ canvas.width=art.naturalWidth;canvas.height=art.naturalHeight;
+ const g=canvas.getContext('2d');
+ if(!g)return art;
+ g.drawImage(art,0,0);
+ g.globalCompositeOperation='source-atop';g.fillStyle='rgba(27,101,120,.44)';g.fillRect(0,0,canvas.width,canvas.height);
+ cache.set(art,canvas);return canvas;
+}
+function lakeFishClarity(x,y){
+ const west=Math.hypot((x-(pond.x-610))/520,(y-(pond.y-160))/270);
+ return .30+.35*Math.min(1,west);
+}
+function drawLakeSurfaceLight(){
+ if(!draw.fishSurfaceLight){
+  draw.fishSurfaceLight=Array.from({length:35},(_,i)=>{
+   const angle=i*2.39996,level=.22+seeded(8300+i)*.63;
+   return {...lakeEdgePoint(angle,level),size:10+seeded(8400+i)*25};
+  });
+ }
+ ctx.lineWidth=1.6;ctx.lineCap='round';
+ ctx.strokeStyle='#a1ddd6';
+ for(const [i,p] of draw.fishSurfaceLight.entries()){
+  if(onLakeIsland(p.x,p.y)||Math.abs(p.x-cam.x)>W/(2*zoom)+40||Math.abs(p.y-cam.y)>H/(2*zoom)+15)continue;
+  const motion=time*.00045+i*2.34,x=p.x+Math.sin(motion)*13,y=p.y+Math.cos(motion)*3;
+  ctx.globalAlpha=.07+.095*(.5+.5*Math.sin(motion));
+  ctx.beginPath();ctx.moveTo(x-p.size,y+1);ctx.quadraticCurveTo(x,y-3,x+p.size,y);ctx.stroke();
+ }
+ ctx.globalAlpha=1;
+}
 function drawNordicFishSprite(fish,speciesId,alpha){
+ const clarity=lakeFishClarity(fish.x,fish.y)*(alpha??1);
  const atlases=draw.fishAtlases||(draw.fishAtlases=Object.fromEntries(Object.entries({perch:'perch_swim_atlas.png',pikelet:'pike_swim_atlas.png',char:'silver_fish_swim_atlas.png',minnow:'silver_fish_swim_atlas.png'}).map(([k,v])=>{const im=new Image();im.src=v;return [k,im];})));
  const art=atlases[speciesId];if(art&&art.complete&&art.naturalWidth){
  const cw=art.naturalWidth/4,scaleY=art.naturalHeight/1024,frame=Math.floor(time/(fish.speed<8?260:130)+(fish.phase||0))%8;
  const col=frame%4,row=frame<4?0:1,sy=(row?700:420)*scaleY,sh=(row?324:280)*scaleY;
  const length=(lakeFishSpeciesCatalog[speciesId]?.len||22)*(fish.size||1)*2.05;
- ctx.save();ctx.translate(fish.x,fish.y);ctx.rotate((fish.heading||0)+Math.PI/2);ctx.globalAlpha=alpha??.72;ctx.imageSmoothingEnabled=false;
- ctx.drawImage(art,col*cw,sy,cw,sh,-length*cw/sh/2,-length/2,length*cw/sh,length);ctx.restore();return;
+ ctx.save();ctx.translate(fish.x,fish.y);ctx.rotate((fish.heading||0)+Math.PI/2);ctx.globalAlpha=clarity;ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='medium';
+ ctx.drawImage(lakeFishWaterAtlas(art),col*cw,sy,cw,sh,-length*cw/sh/2,-length/2,length*cw/sh,length);ctx.restore();return;
  }
 
  const spec=lakeFishSpeciesCatalog[speciesId]||lakeFishSpeciesCatalog.perch;
@@ -10951,12 +11083,10 @@ function drawNordicFishSprite(fish,speciesId,alpha){
  ctx.translate(fish.x,fish.y);
  ctx.rotate(fish.heading||0);
  ctx.imageSmoothingEnabled=false;
- ctx.globalAlpha=alpha==null?.94:alpha;
+ ctx.globalAlpha=clarity*.84;
  const sc=(fish.size||1)*2.05;
  ctx.scale(sc,sc);
  const out=spec.outline||'#1d2420';
- // Depth shadow
- ctx.fillStyle='#16384a55';ctx.fillRect(-6,4,14,4);
  // Pixel fish facing +X: tapered head, full mid, forked tail with beat.
  const rows=[
   [ -10, -1, 3, 2],[ -9, -2, 5, 4],[ -7, -3, 8, 6],[ -4, -3, 10, 6],[ 2, -2, 7, 4],[ 6, -1, 4, 2]
@@ -11037,7 +11167,7 @@ function drawLakeFish(){
  const speed=flee?75:f.cruise;f.speed=(f.speed??speed)+(speed-(f.speed??speed))*Math.min(1,dt*2);
  const nx=f.x+Math.cos(f.heading)*f.speed*dt,ny=f.y+Math.sin(f.heading)*f.speed*dt;
  if(safe(nx,ny)){f.x=nx;f.y=ny;}else{f.goalAngle=f.heading+Math.PI*.65;}
- if(Math.abs(f.x-cam.x)<W/zoom/2+60&&Math.abs(f.y-cam.y)<H/zoom/2+60)drawNordicFishSprite(f,f.species,.72);
+ if(lakeWaterVisible&&Math.abs(f.x-cam.x)<W/zoom/2+60&&Math.abs(f.y-cam.y)<H/zoom/2+60)drawNordicFishSprite(f,f.species);
  }
 }
 // Sparse rising bubbles, anchored to the actual pond rather than the whole world.
@@ -14352,9 +14482,11 @@ function drawRaft(){
     ctx.beginPath();ctx.moveTo(-spread,trail);ctx.quadraticCurveTo(0,trail+8,spread,trail);ctx.stroke();
    }
   }
-  for(let side of [-1,1]){const xx=side*35;ctx.strokeStyle='rgba(192,225,220,'+(rowing?.45:.22)+')';ctx.lineWidth=1.5;ctx.beginPath();ctx.ellipse(xx,9,rowing?12+Math.abs(pulse)*7:11,5,0,0,Math.PI*2);ctx.stroke();if(rowing){ctx.beginPath();ctx.arc(xx+side*8,5-pulse*3,2.2,0,Math.PI*2);ctx.stroke()}}}ellipse(0,9,38,12,'#24495788');const raftPlank=(x,y,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(x,y,w,h)};
- for(let i=-4;i<=4;i++){const y=i*5.4,tip=32-Math.abs(i)*1.3;poly([[-tip+4,y-3],[-tip,y],[tip,y],[tip-4,y+4],[-tip+4,y+4]],i%2?'#967047':'#ae8658');ctx.strokeStyle='#4e392b';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(-tip+5,y+1);ctx.lineTo(tip-5,y+1);ctx.stroke();for(const x of [-19,19]){raftPlank(x-2,y-3,4,7,'#6e5336');raftPlank(x-1,y-3,1,7,'#d8b781')}}
- for(const x of [-21,21]){raftPlank(x-3,-26,6,52,'#55402d');raftPlank(x-1,-26,2,52,'#b99a68')}
+  for(let side of [-1,1]){const xx=side*35;ctx.strokeStyle='rgba(192,225,220,'+(rowing?.45:.22)+')';ctx.lineWidth=1.5;ctx.beginPath();ctx.ellipse(xx,9,rowing?12+Math.abs(pulse)*7:11,5,0,0,Math.PI*2);ctx.stroke();if(rowing){ctx.beginPath();ctx.arc(xx+side*8,5-pulse*3,2.2,0,Math.PI*2);ctx.stroke()}} }
+ ellipse(0,9,35,15,'#24495777');
+ const wood=lakeWoodSprite('raft');ctx.save();ctx.imageSmoothingEnabled=false;
+ ctx.drawImage(wood,-wood.width/2,-wood.height/2);ctx.restore();
+ const raftPlank=(x,y,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(x,y,w,h)};
  // Directional paddle sprite: mirrored left/right with alternating blade and arm poses.
  ctx.save();ctx.scale(afloat?1:(raft.facing<0?-1:1),1);ctx.translate(afloat?19:0,afloat?-6:0);
  const phase=rowing?Math.sin(raft.stroke*2.1):0;
