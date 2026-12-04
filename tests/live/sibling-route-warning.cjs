@@ -72,7 +72,7 @@ assert.equal(url.hostname,'127.0.0.1');
      },
      manual(f){
       this.quiet();state.daytime=185;Object.assign(state,f.origin);
-      for(let i=0;i<36&&dist(state,f.centre)>20;i++){
+      for(let i=0;i<72&&dist(state,f.centre)>20;i++){
        const h=dist(state,f.centre);
        joy.x=(f.centre.x-state.x)/h;joy.y=(f.centre.y-state.y)/h;
        update(32);
