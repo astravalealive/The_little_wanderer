@@ -5332,7 +5332,17 @@ function setAutonomy(enabled,keepInstruction=false){
 }
 // Roads connect the camp to actual destinations, rather than ending in the woods.
 // One continuous woodland trail with smaller branches. Junctions share exact endpoints.
-const roadRoutes=[[{"x":70,"y":980},{"x":440,"y":1040},{"x":760,"y":1140},{"x":1050,"y":1100},{"x":1350,"y":1080},{"x":1600,"y":1110},{"x":1900,"y":1120},{"x":2160,"y":1150},{"x":2450,"y":1150},{"x":2650,"y":1060},{"x":2750,"y":900},{"x":2910,"y":650},{"x":3230,"y":730},{"x":3510,"y":970},{"x":3810,"y":1160},{"x":4130,"y":1300}],[{"x":2160,"y":1150},{"x":2168,"y":1080}],[{"x":1900,"y":1120},{"x":1930,"y":1200},{"x":2200,"y":1300},{"x":2470,"y":1280},{"x":2730,"y":1490},{"x":2890,"y":1780},{"x":3200,"y":2020},{"x":3500,"y":2220},{"x":3780,"y":2510},{"x":4130,"y":2740}],[{"x":1600,"y":1110},{"x":1570,"y":1330},{"x":1500,"y":1500},{"x":1500,"y":1600},{"x":1660,"y":1740}],[{"x":2200,"y":1300},{"x":2140,"y":1630},{"x":2030,"y":1950},{"x":2100,"y":2420},{"x":2320,"y":2760},{"x":2560,"y":3060},{"x":2930,"y":3280},{"x":3300,"y":3500},{"x":3670,"y":3790},{"x":4130,"y":4030}],[{"x":1050,"y":1100},{"x":750,"y":820},{"x":450,"y":500},{"x":160,"y":180}],[{"x":1350,"y":1080},{"x":1190,"y":1220},{"x":1080,"y":1400},{"x":1050,"y":1450}],[{"x":1500,"y":1600},{"x":1390,"y":1680},{"x":1280,"y":1840}],[{"x":1390,"y":1680},{"x":1250,"y":1580},{"x":1130,"y":1510},{"x":1050,"y":1450}],[{"x":2100,"y":2420},{"x":1760,"y":2860},{"x":1420,"y":3270},{"x":1050,"y":3630},{"x":680,"y":4130}],[{"x":3500,"y":2220},{"x":3520,"y":2710},{"x":3300,"y":3500}]];
+const roadRoutes=[[{"x":70,"y":980},{"x":440,"y":1040},{"x":760,"y":1140},{"x":1050,"y":1100},{"x":1350,"y":1080},{"x":1600,"y":1110},{"x":1900,"y":1120},{"x":2160,"y":1150},{"x":2450,"y":1150},{"x":2650,"y":1060},{"x":2750,"y":900},{"x":2910,"y":650},{"x":3230,"y":730},{"x":3510,"y":970},{"x":3810,"y":1160}],[{"x":2160,"y":1150},{"x":2168,"y":1080}],[{"x":1900,"y":1120},{"x":1930,"y":1200},{"x":2200,"y":1300},{"x":2470,"y":1280},{"x":2730,"y":1490},{"x":2890,"y":1780},{"x":3200,"y":2020},{"x":3500,"y":2220},{"x":3780,"y":2510},{"x":3900,"y":2606}],[{"x":1600,"y":1110},{"x":1570,"y":1330},{"x":1500,"y":1500},{"x":1500,"y":1600},{"x":1660,"y":1740}],[{"x":2200,"y":1300},{"x":2140,"y":1630},{"x":2030,"y":1950},{"x":2100,"y":2420},{"x":2320,"y":2760},{"x":2560,"y":3060},{"x":2930,"y":3280},{"x":3300,"y":3500},{"x":3670,"y":3790},{"x":4130,"y":4030}],[{"x":1050,"y":1100},{"x":750,"y":820},{"x":450,"y":500},{"x":160,"y":180}],[{"x":1350,"y":1080},{"x":1190,"y":1220},{"x":1080,"y":1400},{"x":1050,"y":1450}],[{"x":1500,"y":1600},{"x":1390,"y":1680},{"x":1280,"y":1840}],[{"x":1390,"y":1680},{"x":1250,"y":1580},{"x":1130,"y":1510},{"x":1050,"y":1450}],[{"x":2100,"y":2420},{"x":1760,"y":2860},{"x":1420,"y":3270},{"x":1050,"y":3630},{"x":680,"y":4130}],[{"x":3500,"y":2220},{"x":3520,"y":2710},{"x":3300,"y":3500}]];
+// Both woodland approaches lead to the same existing, walkable deck.
+const ashenBridgeY=easternBridges[0].y,ashenBridgeX=easternRiverX(ashenBridgeY);
+const ashenBridgeRoutes=[
+ [[3810,1160],[4040,1330],[4230,1545],[4320,1810],[4320,2050],[4250,2300],[4160,2520],[4140,2610],[4200,ashenBridgeY],[ashenBridgeX-136,ashenBridgeY]],
+ [[3900,2606],[4010,2654],[4120,2670],[4200,ashenBridgeY]],
+ [[ashenBridgeX-136,ashenBridgeY],[ashenBridgeX,ashenBridgeY],[ashenBridgeX+136,ashenBridgeY]],
+ [[ashenBridgeX+136,ashenBridgeY],[4665,2668],[4870,2530],[5050,2290],[5315,2010],[5610,1690]]
+].map(route=>route.map(([x,y])=>({x,y})));
+const ashenTrailCuts=[[3832,1040,1778,752],[3932,2460,325,413]];
+const ashenTrailSegments=new Map(),ashenTrailTiles=new Map();
 // The existing painted trail joins the inland green lane at (680,4130).
 // Only generated clutter yields to this route; authored buildings and saves do not move.
 const saltwickTrail=Object.freeze([[680,4130],[646,4360],[718,4630],[850,4900],[1020,5180],[1140,5450],[1390,5670],[1440,5940],[1390,6200],[1480,6440],[1640,6670],[1785,6900],[1840,7160],[1897,7365],[1912,7480],[1904,7524],[2090,7533],[2320,7504],[2510,7540],[2609,7688],[2626,7832],[2770,7884],[2880,7930],[3060,8085],[3215,8240],[3340,8305],[3430,8390]].map(([x,y])=>Object.freeze({x,y})));
@@ -5363,6 +5373,52 @@ function saltwickDistance(x,y,segments){
   if(d<closest){closest=d;segment=s;}
  }
  return {distance:Math.sqrt(closest),segment};
+}
+for(const route of ashenBridgeRoutes)for(let i=1;i<route.length;i++){
+ const a=route[i-1],b=route[i],dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
+ saltwickBuckets([Math.min(a.x,b.x)-110,Math.min(a.y,b.y)-110,Math.max(a.x,b.x)+110,Math.max(a.y,b.y)+110],key=>{
+  if(!ashenTrailSegments.has(key))ashenTrailSegments.set(key,[]);
+  ashenTrailSegments.get(key).push({a,b,dx,dy,len});
+ });
+}
+function ashenTrailDistance(x,y){
+ const segs=ashenTrailSegments.get(Math.floor(x/saltwickTileSize)+','+Math.floor(y/saltwickTileSize));
+ return segs?saltwickDistance(x,y,segs).distance:Infinity;
+}
+function ashenTrailPixel(x,y,segments){
+ const d=saltwickDistance(x,y,segments).distance;
+ if(d>36)return null;
+ const width=21+3*Math.sin(x*.053+y*.089)+2*Math.cos(x*.098-y*.037);
+ const fade=1-coastSmooth(width-5,width+10,d);
+ // The original bridge art owns the entire deck; the track meets its ends.
+ if(fade<.018||(Math.abs(x-ashenBridgeX)<112&&Math.abs(y-ashenBridgeY)<48)||
+    easternRiverDepth(x,y)<-2||emberLavaAt(x,y)||islandDepth(x,y)<15)return null;
+ const wear=(seeded(x*.73+y*1.31)-.5)*23+Math.sin(y*.169+x*.132)*5;
+ const ash=coastSmooth(4550,5350,x);
+ return [156-18*ash+wear,124-13*ash+wear,86-6*ash+wear,Math.round(222*fade)];
+}
+function drawAshenBridgeTrail(){
+ const z=worldZoom(),k=saltwickTileSize,hw=W/(2*z),hh=H/(2*z);
+ if(cam.x+hw<3760||cam.x-hw>5670||cam.y+hh<1100||cam.y-hh>2740)return;
+ ctx.save();ctx.imageSmoothingEnabled=true;
+ for(let iy=Math.floor((cam.y-hh)/k);iy<=Math.floor((cam.y+hh)/k);iy++)
+ for(let ix=Math.floor((cam.x-hw)/k);ix<=Math.floor((cam.x+hw)/k);ix++){
+  const key=ix+','+iy,segments=ashenTrailSegments.get(key);
+  if(!segments)continue;
+  let tile=ashenTrailTiles.get(key);
+  if(!tile){
+   const q=saltwickTilePixels,step=k/q;
+   tile=document.createElement('canvas');tile.width=tile.height=q;
+   const g=tile.getContext('2d'),p=g.createImageData(q,q);
+   for(let py=0;py<q;py++)for(let px=0;px<q;px++){
+    const rgba=ashenTrailPixel(ix*k+(px+.5)*step,iy*k+(py+.5)*step,segments);
+    if(rgba)p.data.set(rgba,(py*q+px)*4);
+   }
+   g.putImageData(p,0,0);ashenTrailTiles.set(key,tile);
+  }
+  ctx.drawImage(tile,ix*k,iy*k,k,k);
+ }
+ ctx.restore();
 }
 function saltwickGeneratedVerge(o){
  if(!(o.id>=0&&o.id<23900||o.id>=710000&&o.id<711400||o.type==='mushroom'&&o.id>=2000000)||!['tree','fir','rock','palm','bareTree','bush','cactus','mushroom'].includes(o.type))return false;
@@ -5593,12 +5649,13 @@ for(let i=objects.length-1;i>=0;i--){
 // Draw road surfaces by material layer, not complete roads one by one.
 // This prevents the border of one road drawing a line across another at a junction.
 roadRoutes.push(
- [{x:4130,y:1300},{x:4850,y:1300},{x:5650,y:1700},{x:6500,y:1700},{x:7300,y:2000}],
+ [{x:5610,y:1690},{x:5650,y:1700},{x:6500,y:1700},{x:7300,y:2000}],
  [{x:6500,y:1700},{x:6750,y:3100},{x:6850,y:4300},{x:6900,y:5900},{x:7000,y:7200}],
  [{x:4130,y:4030},{x:4800,y:4200},{x:5300,y:5600},{x:5000,y:6900},{x:3600,y:6900},{x:2200,y:6900},{x:1600,y:6000},{x:1500,y:4200}],
- [{x:4800,y:4200},{x:5300,y:3500},{x:5650,y:1700}]
+ [{x:4800,y:4200},{x:5300,y:3500},{x:5650,y:1700},{x:5610,y:1690}],
+ ...ashenBridgeRoutes
 );
-const roadWidths=[62,42,47,36,44,39,34,30,34,41,33,36,32,35,30];
+const roadWidths=[62,42,47,36,44,39,34,30,34,41,33,36,32,35,30,47,45,45,46];
 function roadWidthAt(x,y){let best=Infinity,w=0;for(let r=0;r<roadRoutes.length;r++){const route=roadRoutes[r];for(let i=1;i<route.length;i++){const a=route[i-1],b=route[i],dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy,t=Math.max(0,Math.min(1,((x-a.x)*dx+(y-a.y)*dy)/len)),d=Math.hypot(x-a.x-t*dx,y-a.y-t*dy);if(d<best){best=d;w=roadWidths[r]}}}return {distance:best,width:w}}
 // Render all road branches as one continuous painted network.
 // The back-to-front destination-over layers eliminate internal borders at forks.
@@ -5648,8 +5705,13 @@ function drawWoodlandPathEdges(){
  ctx.restore();
 }
 function path(){
- if(!paintedTrailsReady)return;
- ctx.save();ctx.imageSmoothingEnabled=false;ctx.beginPath();ctx.rect(0,0,7800,7800);if(groveTrailTile)ctx.rect(1835,475,800,760);ctx.clip('evenodd');ctx.drawImage(paintedTrails,0,0,7800,7800);ctx.restore();
+ if(paintedTrailsReady){
+  ctx.save();ctx.imageSmoothingEnabled=false;ctx.beginPath();ctx.rect(0,0,7800,7800);
+  if(groveTrailTile)ctx.rect(1835,475,800,760);
+  for(const cut of ashenTrailCuts)ctx.rect(...cut);
+  ctx.clip('evenodd');ctx.drawImage(paintedTrails,0,0,7800,7800);ctx.restore();
+ }
+ drawAshenBridgeTrail();
 }
 
 function ellipse(x,y,rx,ry,color){ctx.fillStyle=color;ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fill()}function poly(points,fill,stroke){ctx.beginPath();ctx.moveTo(points[0][0],points[0][1]);for(let i=1;i<points.length;i++)ctx.lineTo(...points[i]);ctx.closePath();ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=3;ctx.stroke()}}// Visibility assist: tall foliage fades softly only while its canopy obscures Haigen.
@@ -12226,12 +12288,27 @@ function tidySceneryPlacement(){
  const trees=new Set(['tree','fir','palm','bareTree']),plants=new Set(['flower','bush','mushroom','herb','grass','fern']);
  const all=objects.concat(worldEditorData.placed).filter(o=>!worldEditorHidden.has(o.id));
  const c=document.createElement('canvas');c.width=c.height=2600;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(paintedTrails,0,0);const pixels=g.getImageData(0,0,2600,2600).data;
- function onTrail(x,y,r){for(let a=0;a<9;a++){const angle=a*2.399,rr=a===0?0:r;const px=Math.round((x+Math.cos(angle)*rr)/3),py=Math.round((y+Math.sin(angle)*rr)/3);if(px>=0&&py>=0&&px<2600&&py<2600&&pixels[(py*2600+px)*4+3]>85)return true;}return false;}
+ function onTrail(x,y,r){
+  for(let a=0;a<9;a++){
+   const angle=a*2.399,rr=a===0?0:r,wx=x+Math.cos(angle)*rr,wy=y+Math.sin(angle)*rr;
+   const px=Math.round(wx/3),py=Math.round(wy/3);
+   if(ashenTrailCuts.some(([cx,cy,w,h])=>wx>=cx&&wx<cx+w&&wy>=cy&&wy<cy+h))continue;
+   if(px>=0&&py>=0&&px<2600&&py<2600&&pixels[(py*2600+px)*4+3]>85)return true;
+  }
+  return false;
+ }
+ // The legacy raster pass can move a rock out of an old trail and into a new one.
+ // Keep the new lanes clear without repurposing editor-placed or moved objects.
+ function clearAshenLane(p){
+  if(worldEditorData.moves[p.id]||!worldEditorBuiltinById.has(p.id)||p.id===runeGuardianId)return true;
+  const d=ashenTrailDistance(p.x,p.y);
+  return d>=110||d>=((solidTypes.has(p.type)?solidRadius(p)+12:9)+24);
+ }
  const trunks=all.filter(o=>trees.has(o.type));
  function dry(p){const margin=trees.has(p.type)?45*(p.size||1):18;return !inPond(p.x,p.y,margin)&&mountainRiverDistance(p.x,p.y)>margin&&islandDepth(p.x,p.y)>margin;}
  function move(o,valid){if(dry(o)&&valid(o))return;const x=o.x,y=o.y;for(let k=0;k<480;k++){const a=k*2.399+seeded(o.id)*6.28,r=25+Math.floor(k/12)*35;const p={...o,x:x+Math.cos(a)*r,y:y+Math.sin(a)*r};if(dry(p)&&canPlaceScenery(p)&&valid(p)){o.x=p.x;o.y=p.y;return;}}if(!dry(o)){const list=objects.includes(o)?objects:worldEditorData.placed;const i=list.indexOf(o);if(i>=0)list.splice(i,1);}}
- for(const o of trunks)if(o!==northBankOak)move(o,p=>!onTrail(p.x,p.y,42*(p.size||1))&&!trunks.some(t=>t!==o&&Math.hypot(t.x-p.x,t.y-p.y)<70));
- for(const o of all.filter(o=>plants.has(o.type)||['rock','stump','log','twig'].includes(o.type)))move(o,p=>!onTrail(p.x,p.y,12)&&!trunks.some(t=>Math.abs(t.x-p.x)<48*(t.size||1)&&p.y>t.y-125*(t.size||1)&&p.y<t.y+12));
+ for(const o of trunks)if(o!==northBankOak)move(o,p=>clearAshenLane(p)&&!onTrail(p.x,p.y,42*(p.size||1))&&!trunks.some(t=>t!==o&&Math.hypot(t.x-p.x,t.y-p.y)<70));
+ for(const o of all.filter(o=>plants.has(o.type)||['rock','stump','log','twig'].includes(o.type)))move(o,p=>clearAshenLane(p)&&!onTrail(p.x,p.y,12)&&!trunks.some(t=>Math.abs(t.x-p.x)<48*(t.size||1)&&p.y>t.y-125*(t.size||1)&&p.y<t.y+12));
 }
 // Keep the north-bank oak's stable resource ID, but settle the whole
 // painted root spread onto dry land, clear of the raft path.

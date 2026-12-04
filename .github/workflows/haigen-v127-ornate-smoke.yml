@@ -11,6 +11,7 @@ on:
       - tests/live/v127-ornate-smoke-contract.cjs
       - tests/live/readable-prompt.cjs
       - tests/live/hud-contrast.cjs
+      - tests/live/ashen-bridge-route.cjs
       - .github/workflows/haigen-v127-ornate-smoke.yml
   pull_request:
     paths:
@@ -23,6 +24,7 @@ on:
       - tests/live/v127-ornate-smoke-contract.cjs
       - tests/live/readable-prompt.cjs
       - tests/live/hud-contrast.cjs
+      - tests/live/ashen-bridge-route.cjs
       - .github/workflows/haigen-v127-ornate-smoke.yml
   workflow_dispatch:
 permissions:
@@ -148,6 +150,7 @@ jobs:
           curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8766/haigen.html -o /dev/null
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/readable-prompt.cjs
           GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/hud-contrast.cjs
+          node tests/live/ashen-bridge-route.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
