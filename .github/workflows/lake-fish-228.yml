@@ -7,6 +7,8 @@ on:
       - tests/live/canonical-entry.cjs
       - haigen-version.json
       - tests/live/lake-fish-228.cjs
+      - great-lake-wildlife.js
+      - tests/live/great-lake-wildlife.cjs
       - .github/workflows/lake-fish-228.yml
   pull_request:
     paths:
@@ -15,6 +17,8 @@ on:
       - tests/live/canonical-entry.cjs
       - haigen-version.json
       - tests/live/lake-fish-228.cjs
+      - great-lake-wildlife.js
+      - tests/live/great-lake-wildlife.cjs
       - .github/workflows/lake-fish-228.yml
   workflow_dispatch:
 permissions:
@@ -28,5 +32,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install --no-save playwright-core@1.56.1
+      - run: npm install --no-save playwright-core@1.56.1 jszip@3.10.1
       - run: node tests/live/lake-fish-228.cjs
+      - name: Beaver lodge and live otter fishing
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8766 --bind 127.0.0.1 >/tmp/haigen-lake-wildlife.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8766/haigen.html -o /dev/null
+          JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/great-lake-wildlife.cjs

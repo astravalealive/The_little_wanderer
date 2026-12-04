@@ -10836,6 +10836,30 @@ function drawWorldLandmarkName(dt,now){
  }
  ctx.restore();
 }
+// A family on the last quiet river bend; these props never add collision.
+const lakeWildlifeAPI=window.HaigenLakeWildlife;
+const beaverBend=41;
+const beaverLodge=lakeWildlifeAPI.riverPoint(mountainRiverPoints,beaverBend,.95);
+const beaverSigns=[[-.36,1.30],[.06,1.47],[.63,1.24]].map(([d,side])=>
+ lakeWildlifeAPI.riverPoint(mountainRiverPoints,beaverBend+d,side));
+const lakeOtterHome=lakeEdgePoint(.62,.68);
+const lakeOtter=lakeWildlifeAPI.createOtter(lakeOtterHome);
+const lakeWildlifeArt=lakeWildlifeAPI.paintFactory((w,h)=>{
+ const c=document.createElement('canvas');c.width=w;c.height=h;return c;
+});
+function lakeWildlifeWet(x,y){return lakeLevel(x,y)<.96&&!onLakeIsland(x,y);}
+function drawGreatLakeWildlife(zoom){
+ const visible=(p,pad)=>Math.abs(p.x-cam.x)<W/(2*zoom)+pad&&Math.abs(p.y-cam.y)<H/(2*zoom)+pad;
+ if(visible(beaverLodge,155)){
+  for(const a of lakeWildlifeAPI.beavers(mountainRiverPoints,beaverBend,state.daytime,time))
+   lakeWildlifeArt.swimming(ctx,a,'beaver',time);
+  lakeWildlifeArt.signs(ctx,beaverLodge,beaverSigns);
+ }
+ if(visible(lakeOtterHome,330)){
+  const a=lakeOtter.advance(time,draw.lakeFishSchools,lakeWildlifeWet);
+  if(visible(a,90))lakeWildlifeArt.swimming(ctx,a,'otter',time);
+ }else lakeOtter.idle();
+}
 function draw(){if(frostholdRoom){drawFrostholdRoom();return}ensureWorldLocator();const energyHud=$('energyMeter');if(energyHud)energyHud.textContent='💤 Energy '+Math.ceil(state.energy)+'/100'+(state.resting?' · Resting':'');const questHud=$('campQuestHud');if(questHud)questHud.textContent=state.campClearingDone?'🏕️ Campsite secure ✓':'🏕️ Clear campsite '+state.campClearingPicked.length+'/'+campDebris.length+' · X Collect brush';const homeHud=$('homesteadHud');if(homeHud)homeHud.textContent='🪵 '+state.wood+'/'+woodCarryLimit+' · 📦 '+state.woodStored+'/'+woodStoreLimit()+' · 🪨 '+state.stone+' · 🥚 '+state.eggs+' · 🐟 '+state.fish+' · 🥩 '+state.rawMeat+' · 🥕 '+state.vegetables+' · 🩵 '+state.medicinalMushrooms+' · 🧪 '+state.antidotes;const restButton=$('restBtn');if(restButton)restButton.textContent=state.resting?'🌤️ Wake up':'💤 Rest';const dayHud=$('day');if(dayHud)dayHud.title=state.weather?.mode==='rain'?'Rain falling over Haigen’s world':'Clear weather';const hungerHud=$('hungerMeter');if(hungerHud){hungerHud.textContent='🍲 Hunger '+Math.ceil(state.hunger)+'/100';hungerHud.style.color=state.hunger<=20?'#ff9990':state.hunger<=45?'#ffd47b':'#f3d18b'}const hp=$('lifeMeter'),fill=$('lifeFill');if(hp&&fill){hp.firstChild.textContent='❤️ Health '+Math.ceil(state.health)+'/100'+(state.poisonMs>0?' · 🟢 POISONED':'')+(collapseRemaining>0?' · 💤 RESCUE':'');hp.setAttribute('aria-valuenow',String(Math.ceil(state.health)));fill.style.width=state.health+'%';fill.style.background=state.health>60?'#73c977':state.health>30?'#e9bd59':'#e35c55'}ctx.clearRect(0,0,W,H);const zoom=worldZoom();ctx.save();ctx.translate(W/2,H/2);ctx.scale(zoom,zoom);ctx.translate(-cam.x,-cam.y);
  if(cameraZoom<.18){drawWideCamera(zoom);ctx.restore();$('haigenSpeech').style.visibility='hidden';return}
  const nightMix=0;ctx.fillStyle=mixColour('#7f9f64','#283c65',nightMix);ctx.fillRect(cam.x-W/(2*zoom)-120,cam.y-H/(2*zoom)-120,W/zoom+240,H/zoom+240);drawExpandedTerrain(nightMix);drawFenDetail(nightMix);overhaulBiomeFloor(nightMix);drawEmberGround();ctx.save();/* V154: do not clip actors and shoreline to obsolete original-island outline; expanded coast lies beyond it. *//* Woodland floor now baked into continuous terrain; retire cell overlays. */if(!woodlandFloorTile)drawHomesteadStyleLock(nightMix);if(!draw.groundPatchLayout){draw.groundPatchLayout=Array.from({length:410},(_,i)=>({x:WORLD_MIN+seeded(i+950)*WORLD_SPAN,y:WORLD_MIN+seeded(i+1200)*WORLD_SPAN,rx:30+seeded(i+800)*90,ry:18+seeded(i+700)*65,shade:i%2}))}for(const p of draw.groundPatchLayout){if(Math.abs(p.x-cam.x)>1100||Math.abs(p.y-cam.y)>850||expandedRegion(p.x,p.y)||!expandedRegion(p.x,p.y))continue;ellipse(p.x,p.y,p.rx,p.ry,mixColour(p.shade?'#8bb06c':'#648c58',p.shade?'#2f4658':'#39547c',nightMix)+'66')}for(const l of landmarks){if(Math.abs(l.x-cam.x)>1300||Math.abs(l.y-cam.y)>1000||(woodlandFloorTile&&rbWoodland(l.x,l.y)))continue;ctx.save();ctx.translate(l.x,l.y);ctx.scale(l.kind==='highlands'?620:510,l.kind==='highlands'?400:360);
@@ -10953,7 +10977,7 @@ if(lakeWaterVisible){
 }
 drawLakeFish();
 if(lakeWaterVisible){drawFishNursery();drawLakeSurfaceLight();ctx.restore();}
-drawLilyBeds(zoom);drawLakeHabitat();drawFrogNursery();drawPondMist(nightMix);
+drawLilyBeds(zoom);drawLakeHabitat();drawFrogNursery();drawGreatLakeWildlife(zoom);drawPondMist(nightMix);
 drawOspreyFamily();
 if(Math.abs(lakeDepthPoint.x-cam.x)<W/(2*zoom)+480&&Math.abs(lakeDepthPoint.y-cam.y)<H/(2*zoom)+480){
  const nearRaft=state.raftAfloat&&dist(state,lakeDepthPoint)<lakeDepthAPI.levels.approach+65;

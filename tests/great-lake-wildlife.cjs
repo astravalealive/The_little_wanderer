@@ -1,0 +1,43 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {beavers,riverPoint,createOtter}=require('../great-lake-wildlife.js');
+const river=Array.from({length:9},(_,i)=>({x:0,y:i*44,w:30}));
+assert.equal(beavers(river,4,40,0).length,0);
+assert.equal(beavers(river,4,130,0).length,0);
+for(let i=0;i<225;i++){
+ const group=beavers(river,4,82,i*85);
+ assert.equal(group.length,3);
+ assert.equal(group.filter(a=>a.kit).length,1);
+ assert.ok(group.every(a=>Math.abs(a.x)<30&&Number.isFinite(a.heading)));
+ assert.deepEqual(group,beavers(river,4,262,i*85));
+}
+assert.ok(riverPoint(river,4,1.3).x>30);
+assert.ok(beavers(river,4,167,10).length);
+const makeSchools=()=>Array.from({length:12},(_,j)=>({fish:Array.from({length:6},(_,i)=>({x:130+j*10,y:12+i}))}));
+const baseline=makeSchools(),o=createOtter({x:0,y:0}),wet=(x,y)=>Math.abs(x)<500&&Math.abs(y)<300;
+for(let t=0;t<=3000;t+=40)o.advance(t,baseline,wet);
+assert.equal(o.snapshot().catches,1);
+assert.equal(o.snapshot().mode,'eat');
+assert.equal(baseline.flatMap(s=>s.fish).length,71,'remove precisely one actual fish');
+for(let t=3040;t<22000;t+=40)o.advance(t,baseline,wet);
+assert.equal(o.snapshot().catches,1,'no rapid depletion');
+const tiny=makeSchools().slice(0,8),another=createOtter({x:0,y:0});
+for(let t=0;t<5000;t+=50)another.advance(t,tiny,wet);
+assert.equal(another.snapshot().catches,0,'leave small populations alone');
+const land=makeSchools(),blocked=createOtter({x:0,y:0});
+for(let t=0;t<5000;t+=50)blocked.advance(t,land,(x)=>x<50);
+assert.equal(blocked.snapshot().catches,0,'do not pursue a dry-land target');
+const lost=makeSchools(),interrupted=createOtter({x:0,y:0});
+interrupted.advance(0,lost,wet);
+assert.equal(interrupted.snapshot().mode,'dive');
+lost.splice(0,1);
+interrupted.advance(50,lost,wet);
+assert.equal(interrupted.snapshot().mode,'surface','osprey or reload may remove target');
+assert.equal(interrupted.snapshot().catches,0);
+// Other predators may lower population while a dive is underway.
+const shrunk=makeSchools(),waiting=createOtter({x:0,y:0});
+waiting.advance(0,shrunk,wet);shrunk.splice(8);
+for(let t=50;t<3500;t+=50)waiting.advance(t,shrunk,wet);
+assert.equal(waiting.snapshot().catches,0);
+assert.equal(shrunk.flatMap(s=>s.fish).length,48);
+console.log('Great Lake wildlife: family schedule, river corridor, real prey, cooldown, low stock, wet path and stale target passed.');

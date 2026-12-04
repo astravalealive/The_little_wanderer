@@ -1,0 +1,76 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
+const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.html');
+assert.equal(url.hostname,'127.0.0.1');
+assert.equal(url.pathname+url.search,'/haigen.html');
+(async()=>{
+ const browser=await chromium.launch({headless:true,args:['--no-sandbox'],
+  ...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});
+ try{
+  const page=await browser.newPage({viewport:{width:1024,height:768},hasTouch:true,isMobile:true});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('console',m=>{if(m.type()==='error'&&m.text().includes('Haigen world rendering error'))errors.push(m.text());});
+  if(process.env.JSZIP_FILE)await page.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',
+   r=>r.fulfill({path:process.env.JSZIP_FILE,contentType:'application/javascript'}));
+  await page.route(/\/haigen-engine-v[0-9]+\.js\?/,async r=>{
+   const response=await r.fetch(),body=await response.text(),mark=' window.__v127Bridge={';
+   assert.ok(body.includes(mark));
+   await r.fulfill({response,body:body.replace(mark,`
+    const paints={beaver:0,otter:0,lodge:0,eating:0,diving:0};
+    const animalPaint=lakeWildlifeArt.swimming, signPaint=lakeWildlifeArt.signs;
+    lakeWildlifeArt.swimming=(c,a,k,t)=>{paints[k]++;if(a.mode==='eat')paints.eating++;if(a.mode==='dive')paints.diving++;animalPaint(c,a,k,t);};
+    lakeWildlifeArt.signs=(...args)=>{paints.lodge++;signPaint(...args);};
+    const catchLog=[],otterTick=lakeOtter.advance;
+    lakeOtter.advance=(tick,schools,wet)=>{
+     const old=lakeOtter.snapshot().catches,before=schools.reduce((n,s)=>n+s.fish.length,0);
+     const actor=otterTick(tick,schools,wet);
+     if(actor.catches>old)catchLog.push({before,after:schools.reduce((n,s)=>n+s.fish.length,0)});
+     return actor;
+    };
+    window.faunaQA={
+     view(which,day){const p=which==='lodge'?beaverLodge:lakeOtterHome;state.daytime=day;state.autonomy=false;
+      cameraDetached=true;cameraZoom=1.3;cam.x=p.x;cam.y=p.y;look.x=0;look.y=0;},
+     status(){
+      const group=lakeWildlifeAPI.beavers(mountainRiverPoints,beaverBend,state.daytime,time);
+      const r=raftEnds();const count=draw.lakeFishSchools.reduce((n,s)=>n+s.fish.length,0);
+      const otter=lakeOtter.snapshot();
+      return {paints:{...paints},group,river:group.map(a=>mountainRiverDistance(a.x,a.y)),
+       signs:beaverSigns.map(p=>({river:mountainRiverDistance(p.x,p.y),lake:lakeLevel(p.x,p.y)})),
+       lodge:{...beaverLodge,river:mountainRiverDistance(beaverLodge.x,beaverLodge.y),raft:Math.min(dist(beaverLodge,r.a),dist(beaverLodge,r.b))},
+       count,catchLog,otter,wet:lakeWildlifeWet(otter.x,otter.y),day:state.daytime,clock:time};
+     }
+    };
+   `+mark)});
+  });
+  await page.goto(url.href,{waitUntil:'domcontentloaded',timeout:45000});
+  await page.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.faunaQA,null,{timeout:45000});
+  const snap=()=>page.evaluate(()=>faunaQA.status());
+  await page.evaluate(()=>faunaQA.view('lodge',40));
+  await page.waitForFunction(()=>faunaQA.status().paints.lodge>=2);
+  const day=await snap();
+  assert.equal(day.group.length,0);
+  assert.equal(day.paints.beaver,0);
+  assert.ok(day.signs.every(s=>s.river>0&&s.lake>=1),JSON.stringify(day));
+  assert.ok(day.lodge.raft>390&&Math.abs(day.lodge.river)<38,JSON.stringify(day.lodge));
+  await page.evaluate(()=>faunaQA.view('lodge',78));
+  await page.waitForFunction(()=>faunaQA.status().paints.beaver>=9);
+  const dusk=await snap();
+  assert.equal(dusk.group.length,3);
+  assert.ok(dusk.river.every(n=>n<0),JSON.stringify(dusk.river));
+  if(process.env.WILDLIFE_QA_IMAGE)await page.screenshot({path:process.env.WILDLIFE_QA_IMAGE+'-lodge.png'});
+  await page.evaluate(()=>faunaQA.view('otter',38));
+  await page.waitForFunction(()=>faunaQA.status().paints.otter>0);
+  await page.waitForFunction(()=>faunaQA.status().paints.eating>1,null,{timeout:60000});
+  const after=await snap();
+  assert.ok(after.paints.diving>0,'the otter must visibly dive');
+  assert.equal(after.otter.catches,1);
+  assert.equal(after.catchLog.length,1);
+  assert.equal(after.catchLog[0].before-after.catchLog[0].after,1,'one actual fish removed');
+  assert.ok(after.catchLog[0].after>=52&&after.wet,JSON.stringify(after));
+  if(process.env.WILDLIFE_QA_IMAGE)await page.screenshot({path:process.env.WILDLIFE_QA_IMAGE+'-otter.png'});
+  assert.deepEqual(errors,[]);
+  console.log('Great Lake wildlife: real riverbank signs and dusk family, actual live shoal capture and surfaced otter, preserved moorings.');
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});
