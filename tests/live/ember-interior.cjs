@@ -10,6 +10,12 @@ assert.equal(scene.screenGate(6400,2450,86,108),null,'tapping a trail is not an 
 for(const g of Object.values(scene.gates)){
  assert.ok(scene.walkable(g.start.x,g.start.y));assert.ok(scene.walkable(g.inside.x,g.inside.y));
  assert.equal(scene.target(g.inside.x,g.inside.y).id,g.id);
+ const step=scene.artPoint(g.threshold[0],g.threshold[1]+11);
+ const above=scene.artPoint(g.threshold[0],g.threshold[1]-4);
+ assert.equal(scene.atApron(step.x,step.y,g),true);
+ assert.equal(scene.atApron(above.x,above.y,g),false);
+ assert.equal(scene.canTapExit(g.start.x,g.start.y,g),true);
+ assert.equal(scene.canTapExit(638,492,g),false);
 }
 const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.html');
 assert.equal(url.hostname,'127.0.0.1');
@@ -17,7 +23,7 @@ const out=process.env.EMBER_QA_OUT||'/tmp/ember-qa';fs.mkdirSync(out,{recursive:
 (async()=>{
  const b=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});
  try{
-  const page=await b.newPage({viewport:{width:1024,height:768},isMobile:true,hasTouch:true,deviceScaleFactor:1}),errors=[],bad=[];
+  const page=await b.newPage({viewport:{width:1024,height:768},isMobile:true,hasTouch:true,deviceScaleFactor:3}),errors=[],bad=[];
   page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&/Haigen world rendering error/.test(m.text()))errors.push(m.text());});
   let revisedExteriorLoaded=false;
   page.on('response',r=>{if(r.status()>=400)bad.push(r.url());if(r.status()===200&&r.url().includes('/ember_mountain_review.webp'))revisedExteriorLoaded=true;});
@@ -129,6 +135,34 @@ const out=process.env.EMBER_QA_OUT||'/tmp/ember-qa';fs.mkdirSync(out,{recursive:
   assert.equal(await page.evaluate(()=>emberQA.snapshot().room.guest),true);
   await page.locator('#emberVisitExit').tap();
   assert.equal(await page.evaluate(()=>emberQA.snapshot().room),null);
+  // Tap each tap target on the physical apron and inside at phone DPI.
+  // Choosing a doorway from the map above must still be only a remote visit.
+  for(const [id,viewport,area] of [
+   ['great',{width:390,height:844},'Gatehall'],
+   ['service',{width:844,height:390},'Ore Stores']
+  ]){
+   await page.setViewportSize(viewport);
+   await page.evaluate(id=>emberQA.outside(id),id);
+   await page.waitForTimeout(450);
+   await page.touchscreen.tap(...await page.evaluate(id=>emberQA.gateScreen(id),id));
+   const entered=await page.evaluate(()=>emberQA.snapshot());
+   assert.equal(entered.area,area,id+' tap at the apron enters');
+   assert.equal(entered.room.guest,false,id+' tap at the apron moves the player');
+   assert.equal(entered.visit.gate,id);
+   assert.equal(await page.locator('#emberVisitExit').isVisible(),false);
+   await page.reload({waitUntil:'domcontentloaded'});await ready();
+   const resumed=await page.evaluate(()=>emberQA.snapshot());
+   assert.deepEqual(resumed.visit,entered.visit,id+' tap entry survives reload');
+   const inside=await page.evaluate(id=>emberQA.gateScreen(id,true),id);
+   assert.equal(await page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.id,inside),'game',
+    id+' visual doorway must not sit under a touch button');
+   await page.touchscreen.tap(...inside);
+   const left=await page.evaluate(()=>emberQA.snapshot());
+   assert.equal(left.room,null,id+' exit works from walking distance without Collect');
+   assert.equal(left.visit,null);
+   assert.ok(Math.hypot(left.world[0]-approaches[id].foot.x,left.world[1]-approaches[id].foot.y)<10);
+  }
+  await page.setViewportSize({width:1024,height:768});
   await page.evaluate(()=>emberQA.center(6800,2400));await page.waitForTimeout(400);
   await page.screenshot({path:path.join(out,'mountain-ascent.png'),timeout:45000});
   const arch=await page.evaluate(()=>emberQA.arch());
@@ -225,6 +259,6 @@ const out=process.env.EMBER_QA_OUT||'/tmp/ember-qa';fs.mkdirSync(out,{recursive:
   const outGreat=await page.evaluate(()=>emberQA.snapshot());
   assert.equal(outGreat.room,null);assert.ok(Math.hypot(outGreat.world[0]-approaches.great.foot.x,outGreat.world[1]-approaches.great.foot.y)<10);
   assert.equal(outGreat.visit,null);assert.deepEqual(errors,[]);assert.deepEqual(bad,[]);
-  console.log('PASS: reviewed exterior, stone arch traversal, physical keyboard/touch entry and exit, both approaches clear, portrait/landscape guest taps, drag rejection, no teleport, five chambers, forge stock and saves, and both normal exits.');
+  console.log('PASS: reviewed exterior, stone arch traversal, physical keyboard/touch entry and exit, both approaches clear, portrait/landscape real and guest taps, drag rejection, no teleport, five chambers, forge stock and saves, and both normal exits.');
  }finally{await b.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

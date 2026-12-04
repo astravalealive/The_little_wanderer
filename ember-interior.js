@@ -145,6 +145,19 @@
   }
   return null;
  }
+ function atApron(x,y,g){
+  const [u,v,w]=g.threshold,p=artPoint(u,v),unit=2400/760;
+  // Stay below the walk-through line, on the cleared approach, not on the roof.
+  return y>=p.y&&y-p.y<=24*unit&&Math.abs(x-p.x)<=w*unit&&trailAt(x,y);
+ }
+ function canTapExit(x,y,g){
+  const dx=g.inside.x-x,dy=g.inside.y-y,d=Math.hypot(dx,dy);
+  if(d>96)return false;
+  // A tap must not take a standing player through an intervening wall.
+  const n=Math.max(1,Math.ceil(d/8));
+  for(let i=1;i<=n;i++)if(!walkable(x+dx*i/n,y+dy*i/n))return false;
+  return true;
+ }
  function steppedOut(x0,y0,x1,y1){
   if(y0<779&&y1>=779&&Math.abs(x1-638)<38)return gates.great;
   if(x0<1199&&x1>=1199&&Math.abs(y1-555)<32)return gates.service;
@@ -354,5 +367,5 @@
    }
   }
  }
- return {WIDTH,HEIGHT,gates,floor,props,lamps,residents,commons,area,walkable,move,target,artPoint,approachDistance,nearGate,paintFloor,screenGate,trailAt,exteriorSolid,artPixel,foreground,paintOreTrail,crossing,steppedOut,view,inspectLabel};
+ return {WIDTH,HEIGHT,gates,floor,props,lamps,residents,commons,area,walkable,move,target,artPoint,approachDistance,nearGate,paintFloor,screenGate,trailAt,exteriorSolid,artPixel,foreground,paintOreTrail,crossing,atApron,canTapExit,steppedOut,view,inspectLabel};
 });

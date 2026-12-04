@@ -12740,7 +12740,29 @@ function updateEmberInterior(dt){
  r.dir=Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'down':'up';
  if(r.moving){r.anim+=dt;r.x=next.x;r.y=next.y;if(state.emberVisit&&!r.guest)Object.assign(state.emberVisit,{x:r.x,y:r.y});}
 }
-function emberView(){return emberInteriorAPI.view(W,H,emberRoom.x,emberRoom.y);}
+let emberHudSample=null;
+function emberRightActionEdge(){
+ const now=performance.now();
+ if(!emberHudSample||emberHudSample.w!==W||emberHudSample.h!==H||now-emberHudSample.at>260){
+  const frame=gameCanvas.getBoundingClientRect();
+  const edges=[$('interactBtn'),$('useBtn')].map(node=>worldHudRect(node,frame))
+   .filter(box=>box&&box.left>W/2&&box.right<=W+8&&box.right>box.left);
+  emberHudSample={at:now,w:W,h:H,edge:edges.length?Math.min(...edges.map(box=>box.left)):W};
+ }
+ return emberHudSample.edge;
+}
+function emberView(){
+ const room=emberRoom,view=emberInteriorAPI.view(W,H,room.x,room.y);
+ const door=emberInteriorAPI.gates.service.inside;
+ const reach=Math.max(0,Math.min(1,(170-Math.hypot(room.x-door.x,room.y-door.y))/62));
+ if(reach>0){
+  // Keep the visible Ore Gate clear of the real right-side action buttons.
+  // The same view points drive both drawing and canvas tap hit-testing.
+  const edge=emberRightActionEdge()-28;
+  view.x-=reach*Math.max(0,view.x+door.x*view.z-edge);
+ }
+ return view;
+}
 function drawEmberInterior(){
  const room=emberRoom,scene=emberInteriorAPI,v=emberView();
  if(!emberFloorCanvas){
@@ -12803,7 +12825,9 @@ function emberTap(e){
  let used=false;
  if(emberRoom){
   const view=emberView(),x=(sx-view.x)/view.z,y=(sy-view.y)/view.z;
-  const door=emberRoom.guest&&Object.values(emberInteriorAPI.gates).find(g=>Math.hypot(x-g.inside.x,y-g.inside.y)<57);
+  const door=Object.values(emberInteriorAPI.gates).find(g=>
+   Math.hypot(x-g.inside.x,y-g.inside.y)<Math.max(57,22*W/rect.width/view.z)&&
+   (emberRoom.guest||emberInteriorAPI.canTapExit(emberRoom.x,emberRoom.y,g)));
   if(door)used=emberLeave(door);
   else{
    const t=emberInteriorAPI.target(emberRoom.x,emberRoom.y);
@@ -12812,7 +12836,10 @@ function emberTap(e){
  }else{
   const z=worldZoom(),x=cam.x+(sx-W/2)/z,y=cam.y+(sy-H/2)/z;
   const gate=emberMountainArt.naturalWidth&&z>.3&&emberInteriorAPI.screenGate(x,y,Math.max(86,23*W/rect.width/z),Math.max(108,23*H/rect.height/z));
-  if(gate)used=emberEnter(gate,true);
+  if(gate){
+   const walking=controlledSibling==='haigen'&&emberInteriorAPI.atApron(state.x,state.y,gate);
+   used=emberEnter(gate,!walking);
+  }
  }
  if(used){
   homesteadTap.delete(e.pointerId);stumpTapCapture.delete(e.pointerId);
