@@ -18,17 +18,25 @@ assert.equal(url.pathname+url.search,'/haigen.html');
    const response=await r.fetch(),body=await response.text(),mark=' window.__v127Bridge={';
    assert.ok(body.includes(mark));
    await r.fulfill({response,body:body.replace(mark,`
-    const paints={beaver:0,otter:0,lodge:0,eating:0,diving:0,adultArt:0,kitArt:0,otterArt:0,catchArt:0};
+    const paints={beaver:0,otter:0,lodge:0,eating:0,diving:0,adultArt:0,kitArt:0,otterArt:0,catchArt:0,walkArt:0,swimArt:0,cartwheel:0,wrongGait:0};
+    let paintingBeaver=null;
     const originalImageDraw=ctx.drawImage.bind(ctx);
     ctx.drawImage=(img,...rest)=>{
      if(img instanceof HTMLImageElement&&img.src.includes('great-lake-swimmers.png')&&rest.length===8){
       if(rest[1]===0)paints[rest[0]===240?'kitArt':'adultArt']++;
       else if(rest[1]===58)paints[rest[0]===240?'catchArt':'otterArt']++;
      }
+     if(img instanceof HTMLImageElement&&img.src.includes('great-lake-beaver-directions.png')&&rest.length===8){
+      paints[rest[1]>=188?'walkArt':'swimArt']++;
+      const t=ctx.getTransform();
+      if(Math.abs(t.b)+Math.abs(t.c)>1e-5||t.d<=0)paints.cartwheel++;
+      if(!paintingBeaver||((rest[1]>=188)!==(mountainRiverDistance(paintingBeaver.x,paintingBeaver.y)>=0)))paints.wrongGait++;
+      paints[paintingBeaver?.kit?'kitArt':'adultArt']++;
+     }
      return originalImageDraw(img,...rest);
     };
     const animalPaint=lakeWildlifeArt.swimming, signPaint=lakeWildlifeArt.signs;
-    lakeWildlifeArt.swimming=(c,a,k,t)=>{paints[k]++;if(a.mode==='eat')paints.eating++;if(a.mode==='dive')paints.diving++;animalPaint(c,a,k,t);};
+    lakeWildlifeArt.swimming=(c,a,k,t)=>{paints[k]++;if(a.mode==='eat')paints.eating++;if(a.mode==='dive')paints.diving++;paintingBeaver=k==='beaver'?a:null;animalPaint(c,a,k,t);paintingBeaver=null;};
     lakeWildlifeArt.signs=(...args)=>{paints.lodge++;signPaint(...args);};
     const catchLog=[],otterTick=lakeOtter.advance;
     lakeOtter.advance=(tick,schools,wet)=>{
@@ -41,7 +49,7 @@ assert.equal(url.pathname+url.search,'/haigen.html');
      view(which,day){const p=which==='lodge'?beaverLodge:lakeOtterHome;state.daytime=day;state.autonomy=false;
       cameraDetached=true;cameraZoom=1.3;cam.x=p.x;cam.y=p.y;look.x=0;look.y=0;},
      status(){
-      const group=lakeWildlifeAPI.beavers(mountainRiverPoints,beaverBend,state.daytime,time);
+      const group=lakeWildlifeAPI.beavers(mountainRiverPoints,beaverBend,state.daytime,time,mountainRiverDistance);
       const r=raftEnds();const count=draw.lakeFishSchools.reduce((n,s)=>n+s.fish.length,0);
       const otter=lakeOtter.snapshot();
       return {paints:{...paints},group,river:group.map(a=>mountainRiverDistance(a.x,a.y)),
@@ -63,10 +71,11 @@ assert.equal(url.pathname+url.search,'/haigen.html');
   assert.ok(day.signs.every(s=>s.river>0&&s.lake>=1),JSON.stringify(day));
   assert.ok(day.lodge.raft>390&&Math.abs(day.lodge.river)<38,JSON.stringify(day.lodge));
   await page.evaluate(()=>faunaQA.view('lodge',78));
-  await page.waitForFunction(()=>{const a=faunaQA.status().paints;return a.beaver>=9&&a.adultArt>0&&a.kitArt>0;});
+  await page.waitForFunction(()=>{const a=faunaQA.status().paints;return a.beaver>=9&&a.adultArt>0&&a.kitArt>0&&a.walkArt>0&&a.swimArt>0;});
   const dusk=await snap();
   assert.equal(dusk.group.length,3);
-  assert.ok(dusk.river.every(n=>n<0),JSON.stringify(dusk.river));
+  assert.equal(dusk.paints.cartwheel,0,'do not rotate or invert an animal sprite');
+  assert.equal(dusk.paints.wrongGait,0,'only walk on the real dry bank');
   if(process.env.WILDLIFE_QA_IMAGE)await page.screenshot({path:process.env.WILDLIFE_QA_IMAGE+'-lodge.png'});
   await page.evaluate(()=>faunaQA.view('otter',38));
   await page.waitForFunction(()=>faunaQA.status().paints.otter>0);

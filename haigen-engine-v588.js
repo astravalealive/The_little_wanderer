@@ -10971,7 +10971,7 @@ function lakeWildlifeWet(x,y){return lakeLevel(x,y)<.96&&!onLakeIsland(x,y);}
 function drawGreatLakeWildlife(zoom){
  const visible=(p,pad)=>Math.abs(p.x-cam.x)<W/(2*zoom)+pad&&Math.abs(p.y-cam.y)<H/(2*zoom)+pad;
  if(visible(beaverLodge,155)){
-  for(const a of lakeWildlifeAPI.beavers(mountainRiverPoints,beaverBend,state.daytime,time))
+  for(const a of lakeWildlifeAPI.beavers(mountainRiverPoints,beaverBend,state.daytime,time,mountainRiverDistance))
    lakeWildlifeArt.swimming(ctx,a,'beaver',time);
   lakeWildlifeArt.signs(ctx,beaverLodge,beaverSigns);
  }

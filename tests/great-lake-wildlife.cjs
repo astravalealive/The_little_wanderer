@@ -1,15 +1,31 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {beavers,riverPoint,createOtter}=require('../great-lake-wildlife.js');
+const {beavers,riverPoint,createOtter,beaverFrame,beaverFacing}=require('../great-lake-wildlife.js');
 const river=Array.from({length:9},(_,i)=>({x:0,y:i*44,w:30}));
 assert.equal(beavers(river,4,40,0).length,0);
 assert.equal(beavers(river,4,130,0).length,0);
-for(let i=0;i<225;i++){
+const gaits=new Set();let previous;
+for(let i=0;i<=280;i++){
  const group=beavers(river,4,82,i*85);
  assert.equal(group.length,3);
  assert.equal(group.filter(a=>a.kit).length,1);
- assert.ok(group.every(a=>Math.abs(a.x)<30&&Number.isFinite(a.heading)));
+ assert.ok(group.every(a=>a.x<48&&a.x>10&&Number.isFinite(a.heading)));
+ for(const [j,a] of group.entries()){
+  assert.equal(a.gait,a.x>=30?'walk':'swim');
+  gaits.add(a.gait);
+  if(previous)assert.ok(Math.hypot(a.x-previous[j].x,a.y-previous[j].y)<5,'continuous route, including phase wrap');
+ }
+ previous=group;
  assert.deepEqual(group,beavers(river,4,262,i*85));
+}
+assert.deepEqual([...gaits].sort(),['swim','walk']);
+for(const [heading,facing,column,flip] of [[0,'right',1,false],[Math.PI/2,'down',0,false],[Math.PI,'left',1,true],[-Math.PI/2,'up',2,false]]){
+ assert.equal(beaverFacing(heading),facing);
+ for(const gait of ['swim','walk']){
+  const a={heading,gait},first=beaverFrame(a,0),second=beaverFrame(a,400);
+  assert.equal(first.column,column);assert.equal(first.flip,flip);assert.equal(first.row,gait==='walk'?2:0);
+  assert.equal(second.row,gait==='walk'?3:1);
+ }
 }
 assert.ok(riverPoint(river,4,1.3).x>30);
 assert.ok(beavers(river,4,167,10).length);
@@ -46,3 +62,6 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const local=rel=>path.join(__dirname,'..',rel);
 const spriteDigest=crypto.createHash('sha256').update(fs.readFileSync(local('assets/great-lake-swimmers.png'))).digest('hex');
 assert.ok(fs.readFileSync(local('great-lake-wildlife.js'),'utf8').includes('great-lake-swimmers.png?v='+spriteDigest.slice(0,12)),'sprite cache stamp must match the asset');
+
+const directionalDigest=crypto.createHash('sha256').update(fs.readFileSync(local('assets/great-lake-beaver-directions.png'))).digest('hex');
+assert.ok(fs.readFileSync(local('great-lake-wildlife.js'),'utf8').includes('great-lake-beaver-directions.png?v='+directionalDigest.slice(0,12)));

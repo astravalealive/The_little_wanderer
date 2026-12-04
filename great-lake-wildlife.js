@@ -12,15 +12,44 @@
   const dx=b.x-a.x,dy=b.y-a.y,l=Math.hypot(dx,dy)||1,w=mix(a.w,b.w,v);
   return {x:mix(a.x,b.x,v)+dy/l*w*side,y:mix(a.y,b.y,v)-dx/l*w*side};
  }
- function beavers(river,index,daytime,ms){
+ // One continuous loop crosses the bank at two points away from the lodge.
+ // The river width/normal sets each route point; the game water predicate
+ // picks the gait. No terrain edits or solid collision are needed.
+ const familyLoop=[
+  [0,-.75,.44],[1900,-.29,.53],[4600,.62,.66],[6550,1.13,.85],
+  [8650,1.20,1.24],[11300,1.02,1.47],[14500,.11,1.43],
+  [16700,-.79,1.35],[18400,-1.10,1.13],[20300,-1.13,.72],
+  [23000,-.75,.44]
+ ];
+ function familyPosition(river,index,elapsed){
+  const clock=(elapsed%23000+23000)%23000;
+  let i=1;while(familyLoop[i][0]<clock)i++;
+  const [t0,d0,s0]=familyLoop[i-1],[t1,d1,s1]=familyLoop[i];
+  const f=(clock-t0)/(t1-t0);
+  const side=mix(s0,s1,f);
+  return {...riverPoint(river,index+mix(d0,d1,f),side),side};
+ }
+ function beaverFacing(heading){
+  const x=Math.cos(heading),y=Math.sin(heading);
+  if(Math.abs(x)>=Math.abs(y))return x<0?'left':'right';
+  return y<0?'up':'down';
+ }
+ function beaverFrame(a,ms){
+  const face=a.facing||beaverFacing(a.heading),walking=a.gait==='walk';
+  const phase=Math.floor(((a.stroke||0)+ms)/(walking?215:345))%2;
+  return {column:face==='up'?2:face==='down'?0:1,row:(walking?2:0)+phase,flip:face==='left',walking};
+ }
+ function beavers(river,index,daytime,ms,bankDistance){
   const phase=(daytime%180+180)%180;
   const active=phase>=69&&phase<113 || phase>=155&&phase<180;
   if(!active)return [];
   return [0,1,2].map(i=>{
-   const t=ms*.00065+i*2.06,wave=Math.sin(t),f=1-i*.17;
-   const p=riverPoint(river,index+wave*f,.49+Math.cos(t*1.3)*.25);
-   const q=riverPoint(river,index+Math.sin(t+.025)*f,.49+Math.cos((t+.025)*1.3)*.25);
-   return {...p,heading:Math.atan2(q.y-p.y,q.x-p.x),kit:i===2,twig:i===0&&Math.cos(t)>-.12};
+   const delay=i===0?0:i===1?-6550:-8250;
+   const p=familyPosition(river,index,ms+delay),q=familyPosition(river,index,ms+delay+30);
+   const heading=Math.atan2(q.y-p.y,q.x-p.x);
+   const dry=bankDistance?bankDistance(p.x,p.y)>=0:p.side>=1;
+   return {x:p.x,y:p.y,heading,facing:beaverFacing(heading),gait:dry?'walk':'swim',
+    stroke:i*183,kit:i===2,twig:i===0&&p.side>.77};
   });
  }
  function createOtter(home){
@@ -156,10 +185,12 @@
   poly(g,[[10,17],[21,15],[29,16],[31,20],[12,22]],'#558685');
  }
  const atlasWidth=360,atlasHeight=116,frameWidth=120,frameHeight=58;
+ const beaverAtlasPath='./assets/great-lake-beaver-directions.png?v=c7af86f7c49c';
  const atlasPath='./assets/great-lake-swimmers.png?v=170eb19b3ddb';
- function paintFactory(makeCanvas,providedAtlas=null){
-  let lodge,atlas=providedAtlas;
+ function paintFactory(makeCanvas,providedAtlas=null,providedBeaverAtlas=null){
+  let lodge,atlas=providedAtlas,beaverAtlas=providedBeaverAtlas;
   if(!atlas&&typeof Image==='function'){atlas=new Image();atlas.src=atlasPath;}
+  if(!beaverAtlas&&typeof Image==='function'){beaverAtlas=new Image();beaverAtlas.src=beaverAtlasPath;}
   const atlasReady=()=>atlas?.complete&&atlas.naturalWidth===atlasWidth&&atlas.naturalHeight===atlasHeight;
 
   const beaver=[],otter=[];
@@ -174,7 +205,32 @@
    }
    blit(ctx,lodge,site.x,site.y,1.14);
   }
+  function beaverDirectional(ctx,a,now){
+   const {column,row,flip,walking}=beaverFrame(a,now);
+   if(!(beaverAtlas?.complete&&beaverAtlas.naturalWidth===312&&beaverAtlas.naturalHeight===376))return false;
+   const scale=a.kit?.59:.9;
+   ctx.save();ctx.translate(a.x,a.y);ctx.scale(scale,scale);
+   if(walking)ellipse(ctx,0,12,25,9,'#29322152');
+   else{
+    // Two small trailing wakes are drawn separately. Only the water strokes
+    // rotate to follow movement; the animal is never rotated in the canvas.
+    ctx.save();ctx.rotate(a.heading);ctx.lineWidth=1;ctx.strokeStyle='#bed9bf91';
+    for(let i=0;i<2;i++){
+     const d=(now*.008+i*10)%21;
+     ctx.beginPath();ctx.moveTo(-37-d,-5-d*.29);
+     ctx.quadraticCurveTo(-27-d,0,-37-d,5+d*.29);ctx.stroke();
+    }
+    ctx.restore();
+   }
+   if(flip)ctx.scale(-1,1);
+   ctx.imageSmoothingEnabled=false;
+   ctx.drawImage(beaverAtlas,column*104,row*94,104,94,-52,-47,104,94);
+   if(a.twig&&column===1){stick(ctx,36,5,-.40,20,2,'#9b8660');ellipse(ctx,51,-2,4,2,'#68905a');}
+   ctx.restore();return true;
+  }
   function swimming(ctx,a,type,now){
+   if(type==='beaver'&&beaverDirectional(ctx,a,now))return;
+
    const isBeaver=type==='beaver',sub=a.mode==='dive',eat=a.mode==='eat';
    const detailed=atlasReady(),scale=(a.kit&&!detailed ? .65 : 1)*(isBeaver ? .89 : .86);
    const frame=[0,1,2,1][(Math.floor(now/(isBeaver?210:155))+(a.kit?2:0))%4];
@@ -182,10 +238,10 @@
    const art=detailed?null:isBeaver
     ?(beaver[frame]??=sprite(makeCanvas,100,36,g=>beaverArt(g,bend*2)))
     :(otter[eat?3:frame]??=sprite(makeCanvas,108,34,g=>otterArt(g,eat?0:bend*3,eat)));
-   ctx.save();ctx.translate(a.x,a.y);ctx.rotate(a.heading);ctx.scale(scale,scale);
+   ctx.save();ctx.translate(a.x,a.y);if(!isBeaver)ctx.rotate(a.heading);ctx.scale(isBeaver&&Math.cos(a.heading)<0?-scale:scale,scale);
    ctx.lineWidth=isBeaver?1.2:.95;ctx.strokeStyle=sub?'#8db6b6aa':'#bed9bfad';
    const tail=isBeaver?42:47;
-   for(let j=0;j<2;j++){
+   for(let j=0;j<2&&(!isBeaver||a.gait!=='walk');j++){
     const d=(now*(isBeaver?.006:.009)+j*9)%18;
     ctx.beginPath();ctx.moveTo(-tail-d,-5-d*.32);
     ctx.quadraticCurveTo(-tail*.72-d,0,-tail-d,5+d*.32);ctx.stroke();
@@ -205,5 +261,5 @@
   }
   return {signs,swimming};
  }
- return {riverPoint,beavers,createOtter,paintFactory};
+ return {riverPoint,beavers,beaverFacing,beaverFrame,createOtter,paintFactory};
 });

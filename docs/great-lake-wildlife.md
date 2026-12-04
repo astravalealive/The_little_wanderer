@@ -45,3 +45,17 @@ or in case the atlas cannot be decoded. Habitat, wakes, movement,
 underwater opacity, feeding, player controls, terrain and saves are
 unchanged. The browser test verifies that the game actually paints the
 shipped adult, kit and fish-carrying cells rather than only the fallback.
+
+## Directional beavers and shore gait
+
+A side-view animal is no longer rotated to follow its path. Drawn front,
+side and rear views (with the side mirrored) keep the beavers upright,
+using separate two-frame paddle and footfall cycles. The small kit
+uses the same directional art at a smaller scale.
+
+A continuous local loop carries the family along the river and onto
+the dry bank. The engine checks the actual river edge to select each
+animal's gait, so swimming water wakes do not accompany dry walking.
+The lodge, player collision, lake routes, existing fish and otter
+behaviour, ducks, and saves are unchanged. The browser test verifies
+the actual atlas, both gaits and the lack of any sprite rotation.

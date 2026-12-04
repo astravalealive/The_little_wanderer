@@ -74,6 +74,27 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
   assert.equal(checks.width,360);assert.equal(checks.height,116);
   for(const f of checks.regions)assert.ok(f.opaque>600&&f.l>=2&&f.h<118&&f.top>=2&&f.bottom<56,JSON.stringify(f));
   assert.ok(checks.regions[2].opaque<checks.regions[0].opaque*.75,'the kit must stay smaller');
+  const beaverSheet='data:image/png;base64,'+fs.readFileSync(path.join(__dirname,'../../assets/great-lake-beaver-directions.png')).toString('base64');
+  const directional=await page.evaluate(async source=>{
+   const a=new Image();a.src=source;await a.decode();
+   const canvas=document.createElement('canvas');canvas.width=a.naturalWidth;canvas.height=a.naturalHeight;
+   const g=canvas.getContext('2d');g.drawImage(a,0,0);
+   const cells=[];
+   for(let row=0;row<4;row++)for(let col=0;col<3;col++){
+    const data=g.getImageData(col*104,row*94,104,94).data;
+    let n=0,border=0,hash=0;
+    for(let y=0;y<94;y++)for(let x=0;x<104;x++){
+     const i=(y*104+x)*4;if(!data[i+3])continue;
+     n++;if(x<4||y<4||x>=100||y>=90)border++;
+     hash=(Math.imul(hash,31)+data[i]+x*11+y*17)|0;
+    }
+    cells.push({n,border,hash});
+   }
+   return {width:a.naturalWidth,height:a.naturalHeight,cells};
+  },beaverSheet);
+  assert.equal(directional.width,312);assert.equal(directional.height,376);
+  assert.ok(directional.cells.every(f=>f.n>1000&&f.border===0));
+  assert.equal(new Set(directional.cells.map(f=>f.hash)).size,12,'all six direction/gait pairs have two different poses');
   if(process.env.LAKE_SPRITE_SHEET)await page.screenshot({path:process.env.LAKE_SPRITE_SHEET});
   console.log('PASS wildlife sprites: seven distinct cached frames, clear margins and different silhouettes.');
  }finally{await browser.close();}
