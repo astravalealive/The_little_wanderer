@@ -18,7 +18,15 @@ assert.equal(url.pathname+url.search,'/haigen.html');
    const response=await r.fetch(),body=await response.text(),mark=' window.__v127Bridge={';
    assert.ok(body.includes(mark));
    await r.fulfill({response,body:body.replace(mark,`
-    const paints={beaver:0,otter:0,lodge:0,eating:0,diving:0};
+    const paints={beaver:0,otter:0,lodge:0,eating:0,diving:0,adultArt:0,kitArt:0,otterArt:0,catchArt:0};
+    const originalImageDraw=ctx.drawImage.bind(ctx);
+    ctx.drawImage=(img,...rest)=>{
+     if(img instanceof HTMLImageElement&&img.src.includes('great-lake-swimmers.png')&&rest.length===8){
+      if(rest[1]===0)paints[rest[0]===240?'kitArt':'adultArt']++;
+      else if(rest[1]===58)paints[rest[0]===240?'catchArt':'otterArt']++;
+     }
+     return originalImageDraw(img,...rest);
+    };
     const animalPaint=lakeWildlifeArt.swimming, signPaint=lakeWildlifeArt.signs;
     lakeWildlifeArt.swimming=(c,a,k,t)=>{paints[k]++;if(a.mode==='eat')paints.eating++;if(a.mode==='dive')paints.diving++;animalPaint(c,a,k,t);};
     lakeWildlifeArt.signs=(...args)=>{paints.lodge++;signPaint(...args);};
@@ -55,14 +63,14 @@ assert.equal(url.pathname+url.search,'/haigen.html');
   assert.ok(day.signs.every(s=>s.river>0&&s.lake>=1),JSON.stringify(day));
   assert.ok(day.lodge.raft>390&&Math.abs(day.lodge.river)<38,JSON.stringify(day.lodge));
   await page.evaluate(()=>faunaQA.view('lodge',78));
-  await page.waitForFunction(()=>faunaQA.status().paints.beaver>=9);
+  await page.waitForFunction(()=>{const a=faunaQA.status().paints;return a.beaver>=9&&a.adultArt>0&&a.kitArt>0;});
   const dusk=await snap();
   assert.equal(dusk.group.length,3);
   assert.ok(dusk.river.every(n=>n<0),JSON.stringify(dusk.river));
   if(process.env.WILDLIFE_QA_IMAGE)await page.screenshot({path:process.env.WILDLIFE_QA_IMAGE+'-lodge.png'});
   await page.evaluate(()=>faunaQA.view('otter',38));
   await page.waitForFunction(()=>faunaQA.status().paints.otter>0);
-  await page.waitForFunction(()=>faunaQA.status().paints.eating>1,null,{timeout:60000});
+  await page.waitForFunction(()=>{const a=faunaQA.status().paints;return a.eating>1&&a.catchArt>0;},null,{timeout:60000});
   const after=await snap();
   assert.ok(after.paints.diving>0,'the otter must visibly dive');
   assert.equal(after.otter.catches,1);

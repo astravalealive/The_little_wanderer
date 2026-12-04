@@ -41,3 +41,8 @@ for(let t=50;t<3500;t+=50)waiting.advance(t,shrunk,wet);
 assert.equal(waiting.snapshot().catches,0);
 assert.equal(shrunk.flatMap(s=>s.fish).length,48);
 console.log('Great Lake wildlife: family schedule, river corridor, real prey, cooldown, low stock, wet path and stale target passed.');
+
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const local=rel=>path.join(__dirname,'..',rel);
+const spriteDigest=crypto.createHash('sha256').update(fs.readFileSync(local('assets/great-lake-swimmers.png'))).digest('hex');
+assert.ok(fs.readFileSync(local('great-lake-wildlife.js'),'utf8').includes('great-lake-swimmers.png?v='+spriteDigest.slice(0,12)),'sprite cache stamp must match the asset');

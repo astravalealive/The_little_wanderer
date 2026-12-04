@@ -33,3 +33,15 @@ and all animal movement, feeding, and save rules are unchanged.
 The canvas frame check verifies distinct art, clean transparent margins
 and a consistent frame anchor. A canonical landscape playtest also
 captures the family and fishing otter in the actual river and lake.
+
+## Detailed pixel-art replacement
+
+The beavers and otter now use an original six-cell atlas with layered fur,
+per-species silhouettes, independently drawn extended strokes, a smaller
+kit and a dedicated otter carrying a fish. The six 120 × 58 cells share
+a centre anchor, use a normalized transparent edge and ship as one
+cache-stamped PNG. The previous art is a fallback during image loading
+or in case the atlas cannot be decoded. Habitat, wakes, movement,
+underwater opacity, feeding, player controls, terrain and saves are
+unchanged. The browser test verifies that the game actually paints the
+shipped adult, kit and fish-carrying cells rather than only the fallback.

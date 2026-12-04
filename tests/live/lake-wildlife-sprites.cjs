@@ -45,6 +45,35 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
   for(const f of result.frames)assert.ok(f.l>=2&&f.t>=2&&f.r<f.w-2&&f.b<f.h-2,JSON.stringify(f));
   const heights=w=>result.frames.filter(f=>f.w===w).map(f=>f.b-f.t+1);
   assert.ok(Math.min(...heights(100))>Math.max(...heights(108))+4,'beaver remains visibly deeper-bodied');
+  const source='data:image/png;base64,'+fs.readFileSync(path.join(__dirname,'../../assets/great-lake-swimmers.png')).toString('base64');
+  const checks=await page.evaluate(async source=>{
+   const atlas=new Image();atlas.src=source;await atlas.decode();
+   const c=document.querySelector('canvas'),ctx=c.getContext('2d');
+   ctx.fillStyle='#213f38';ctx.fillRect(0,0,c.width,c.height);
+   ctx.fillStyle='#c8d7bb';ctx.font='600 16px system-ui';
+   ctx.fillText('Eurasian beaver',25,38);ctx.fillText('European otter',25,173);
+   ctx.fillText('Swimming',56,134);ctx.fillText('Extended stroke',270,134);ctx.fillText('Young beaver',504,134);
+   ctx.fillText('Swimming',56,277);ctx.fillText('Extended stroke',270,277);ctx.fillText('With a fish',504,277);
+   const canvas=(w,h)=>{const o=document.createElement('canvas');o.width=w;o.height=h;return o;};
+   const pixels=canvas(360,116).getContext('2d');pixels.drawImage(atlas,0,0);
+   const regions=[];
+   for(let i=0;i<6;i++){
+    const x=i%3*120,y=Math.floor(i/3)*58,r=pixels.getImageData(x,y,120,58).data;
+    let l=120,h=-1,top=58,bottom=-1,opaque=0;
+    for(let row=0;row<58;row++)for(let col=0;col<120;col++){
+     if(r[(row*120+col)*4+3]===0)continue;
+     l=Math.min(l,col);h=Math.max(h,col);top=Math.min(top,row);bottom=Math.max(bottom,row);opaque++;
+    }
+    regions.push({l,h,top,bottom,opaque});
+    ctx.save();ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(atlas,x,y,120,58,25+i%3*220,38+Math.floor(i/3)*140,168,81.2);
+    ctx.restore();
+   }
+   return {regions,width:atlas.naturalWidth,height:atlas.naturalHeight};
+  },source);
+  assert.equal(checks.width,360);assert.equal(checks.height,116);
+  for(const f of checks.regions)assert.ok(f.opaque>600&&f.l>=2&&f.h<118&&f.top>=2&&f.bottom<56,JSON.stringify(f));
+  assert.ok(checks.regions[2].opaque<checks.regions[0].opaque*.75,'the kit must stay smaller');
   if(process.env.LAKE_SPRITE_SHEET)await page.screenshot({path:process.env.LAKE_SPRITE_SHEET});
   console.log('PASS wildlife sprites: seven distinct cached frames, clear margins and different silhouettes.');
  }finally{await browser.close();}

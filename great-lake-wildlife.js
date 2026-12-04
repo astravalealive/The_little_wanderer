@@ -155,8 +155,13 @@
   poly(g,[[10,15],[12,8],[18,5],[25,8],[29,15],[23,20],[14,19]],'#2a2722');
   poly(g,[[10,17],[21,15],[29,16],[31,20],[12,22]],'#558685');
  }
- function paintFactory(makeCanvas){
-  let lodge;
+ const atlasWidth=360,atlasHeight=116,frameWidth=120,frameHeight=58;
+ const atlasPath='./assets/great-lake-swimmers.png?v=170eb19b3ddb';
+ function paintFactory(makeCanvas,providedAtlas=null){
+  let lodge,atlas=providedAtlas;
+  if(!atlas&&typeof Image==='function'){atlas=new Image();atlas.src=atlasPath;}
+  const atlasReady=()=>atlas?.complete&&atlas.naturalWidth===atlasWidth&&atlas.naturalHeight===atlasHeight;
+
   const beaver=[],otter=[];
   const blit=(ctx,art,x,y,scale=1)=>{ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(art,x-art.width*scale/2,y-art.height*scale/2,art.width*scale,art.height*scale);ctx.restore();};
   function signs(ctx,site,stumps){
@@ -171,9 +176,10 @@
   }
   function swimming(ctx,a,type,now){
    const isBeaver=type==='beaver',sub=a.mode==='dive',eat=a.mode==='eat';
-   const scale=(a.kit ? .65 : 1)*(isBeaver ? .89 : .86);
+   const detailed=atlasReady(),scale=(a.kit&&!detailed ? .65 : 1)*(isBeaver ? .89 : .86);
    const frame=[0,1,2,1][(Math.floor(now/(isBeaver?210:155))+(a.kit?2:0))%4];
-   const bend=frame-1,art=isBeaver
+   const bend=frame-1;
+   const art=detailed?null:isBeaver
     ?(beaver[frame]??=sprite(makeCanvas,100,36,g=>beaverArt(g,bend*2)))
     :(otter[eat?3:frame]??=sprite(makeCanvas,108,34,g=>otterArt(g,eat?0:bend*3,eat)));
    ctx.save();ctx.translate(a.x,a.y);ctx.rotate(a.heading);ctx.scale(scale,scale);
@@ -185,10 +191,16 @@
     ctx.quadraticCurveTo(-tail*.72-d,0,-tail-d,5+d*.32);ctx.stroke();
    }
    ctx.globalAlpha=sub ? .28 : 1;
-   blit(ctx,art,0,sub?2:-1);
+   if(detailed){
+    const pose=(isBeaver?a.kit:eat)?2:Math.floor(now/(isBeaver?330:275))%2;
+    const surface=sub?2:a.kit?Math.round(Math.sin(now*.007)):-1;
+    ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(atlas,pose*frameWidth,(isBeaver?0:1)*frameHeight,frameWidth,frameHeight,
+     -frameWidth/2,-frameHeight/2+surface,frameWidth,frameHeight);
+   }else blit(ctx,art,0,sub?2:-1);
    ctx.globalAlpha=1;
    if(a.twig){stick(ctx,29,4,-.53,23,2,'#9b8660');ellipse(ctx,46,-6,6,3,'#68905a');}
-   if(eat)heldFish(ctx,now);
+   if(eat&&!detailed)heldFish(ctx,now);
    ctx.restore();
   }
   return {signs,swimming};

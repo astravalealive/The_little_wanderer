@@ -8,6 +8,7 @@ on:
       - haigen-version.json
       - tests/live/lake-fish-228.cjs
       - great-lake-wildlife.js
+      - assets/great-lake-swimmers.png
       - tests/live/great-lake-wildlife.cjs
       - tests/live/lake-wildlife-sprites.cjs
       - .github/workflows/lake-fish-228.yml
@@ -19,6 +20,7 @@ on:
       - haigen-version.json
       - tests/live/lake-fish-228.cjs
       - great-lake-wildlife.js
+      - assets/great-lake-swimmers.png
       - tests/live/great-lake-wildlife.cjs
       - tests/live/lake-wildlife-sprites.cjs
       - .github/workflows/lake-fish-228.yml
