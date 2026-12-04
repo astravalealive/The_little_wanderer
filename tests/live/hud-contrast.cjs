@@ -20,6 +20,14 @@ function score(img,box,color){
  // grazing the box, but still detects large portions of unreadable 9px text.
  return ratios.sort((a,b)=>a-b)[Math.floor(ratios.length*.05)];
 }
+const gearClear=page=>page.evaluate(()=>{
+ const gear=document.getElementById('v127Gear').getBoundingClientRect();
+ return ['interactBtn','useBtn'].every(id=>{
+  const button=document.getElementById(id),r=button.getBoundingClientRect();
+  return (r.left>=gear.right||r.right<=gear.left||r.top>=gear.bottom||r.bottom<=gear.top)&&
+   button.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+ });
+});
 (async()=>{
  const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});
  const failures=[];
@@ -47,6 +55,7 @@ function score(img,box,color){
    await page.goto(url.href,{waitUntil:'domcontentloaded',timeout:45000});
    await page.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.hudQA,null,{timeout:45000});
    await page.waitForFunction(()=>!document.getElementById('toast')?.classList.contains('show'),null,{timeout:14000});
+   assert.ok(await gearClear(page),'adventure gear does not cover either action button');
    const selectors=['#v127Day','#v127Root .v127-sibling-badge > .v127-portrait-name','.v127-sibling-gold','.v127-life span','.slot:enabled:not([disabled]) small','.slot:enabled:not([disabled]) .rpg-index','#haigenSpeech'];
    for(const [phase,t,low] of [['day',32,false],['night',140,false],['critical',140,true],['inca-night',140,false]]){
     await page.evaluate(()=>{window.hudQAHold=false;});
@@ -95,6 +104,11 @@ function score(img,box,color){
     }));
     console.log('Contrast',size.width,phase,JSON.stringify(byGroup));
     failures.push(...readings.filter(x=>x.ratio<minimum).map(x=>({layout:size.width,phase,...x,ratio:+x.ratio.toFixed(2)})));
+   }
+   if(size.width===1024){
+    await page.setViewportSize({width:844,height:390});
+    await page.waitForFunction(()=>innerWidth===844);
+    assert.ok(await gearClear(page),'landscape phone action buttons clear the gear');
    }
    assert.deepEqual(errors,[]);
    await page.close();

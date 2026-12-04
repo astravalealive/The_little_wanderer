@@ -511,3 +511,7 @@ body.v127-rpg #incaSpeech::after{background:#181e1aed}
   top:calc(env(safe-area-inset-top,0px) + 94px);
  }
 }
+/* The tablet and wide-phone gear must not cover the tool hit target. */
+@media (min-width:601px) and (max-width:1100px){
+ body.v127-rpg .v127-gear{right:calc(env(safe-area-inset-right,0px) + 148px)}
+}
