@@ -40,7 +40,7 @@ assert.equal(url.pathname+url.search,'/haigen.html');
      pack:()=>backpack(),
      capture(){draw();return cv.toDataURL('image/png').split(',')[1];},
      snapshot(){return {...lakeDepths.snapshot(),x:state.x,y:state.y,wood:state.wood,berth:state.raftBerth,afloat:state.raftAfloat,
-      depth:lakeLevel(lakeDepthPoint.x,lakeDepthPoint.y),land:onLakeIsland(lakeDepthPoint.x,lakeDepthPoint.y),
+      target:{...lakeDepthPoint},depth:lakeLevel(lakeDepthPoint.x,lakeDepthPoint.y),land:onLakeIsland(lakeDepthPoint.x,lakeDepthPoint.y),
       departure:raftMooring(raftEnds())};}
     };
    `+mark)});
@@ -57,6 +57,40 @@ assert.equal(url.pathname+url.search,'/haigen.html');
    await page.evaluate(()=>depthQA.view());
   }
   await page.goto(url.href,{waitUntil:'domcontentloaded'});await ready();
+  if(process.env.DEPTH_TOUCH){
+   // Only stage the already-built raft at the original dock. The rest uses normal input and wall time.
+   const cdp=await page.context().newCDPSession(page),joystick=page.locator('#joy');
+   async function steer(signX,signY,goal){
+    const j=await joystick.boundingBox();assert.ok(j);
+    const x=j.x+j.width/2,y=j.y+j.height/2,d=Math.hypot(signX,signY);
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:1}]});
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{
+     x:x+signX/d*j.width*.39,y:y+signY/d*j.height*.39,id:1
+    }]});
+    try{await goal();}finally{await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
+   }
+   const wait=(f,v,timeout=35000)=>page.waitForFunction(f,v,{timeout});
+   await page.evaluate(()=>depthQA.dock());await tap();
+   const shore=await snap();assert.equal(shore.afloat,true);
+   await steer(shore.target.x-shore.x,shore.target.y-shore.y,()=>wait(()=>{
+    const s=depthQA.snapshot();return s.afloat&&Math.hypot(s.x-s.target.x,s.y-s.target.y)<28;
+   },null));
+   assert.match(await page.locator('#toast').textContent(),/shadow circles below/);
+   await tap();
+   for(let round=0;round<3;round++){
+    await wait(r=>{const a=depthQA.snapshot();return a.phase==='windup'&&a.round===r;},round);
+    await steer(round%2===0?1:-1,0,()=>wait(()=>{
+     const a=depthQA.snapshot();return a.spot&&Math.hypot(a.x-a.spot.x,a.y-a.spot.y)>76;
+    },null,8000));
+    await wait(r=>{const a=depthQA.snapshot();return a.won||a.round>=r+1;},round);
+   }
+   await wait(()=>depthQA.snapshot().won,null);await tap();
+   assert.equal((await snap()).claimed,true);
+   if(process.env.DEPTH_CAPTURE)await page.screenshot({path:process.env.DEPTH_CAPTURE+'-touch-win.png'});
+   assert.deepEqual(errors,[]);
+   console.log('PASS: touch joystick from the actual dock to the hidden cue, three timed dodges at normal speed, and Collect at the wreck.');
+   return;
+  }
   await reach();
   let st=await snap();assert.equal(st.phase,'quiet');assert.equal(st.land,false);assert.ok(st.depth<.70);
   await tap();assert.equal((await snap()).phase,'windup');
