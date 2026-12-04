@@ -92,8 +92,12 @@ without stock data initialise the default shoals once; deliberately empty
 stock stays empty. Individual swimming paths are not saved.
 
 The Discovery Journal’s Great Lake wildlife count shows live shoal stock,
-nursery clutches and new recruitment/predator totals. Handline fishing still
-uses the existing general fishing system and is not counted in this ledger.
+nursery clutches and new recruitment, predator and rod totals. In the Great
+Lake, reeling in removes precisely the landed fish from actual shoals and
+leaves 24 fish as breeding stock. The cast and visible float belong to one
+water point, so walking to the river cannot reel in the lake bite. Rivers,
+fen and sea have separate catches. Autonomous fishing skips depleted stock
+instead of camping on an exhausted shore.
 The Ore Stores tally shows the existing tracked Ember player trade totals,
 gold and hinge stock alongside provisions. Saltwick and other merchants
 are not presented as closed-economy accounts.

@@ -1552,7 +1552,14 @@ function syncChickens(){
  }
 }
 syncChickens();
-function checkFishingBite(){if(state.castAt&&Date.now()>=state.biteAt&&!state.biteNotified){state.biteNotified=true;notify('🎣 The float is bobbing! Reel in with your fishing rod!')}}
+function checkFishingBite(){
+ if(!state.castAt)return;
+ const cast=state.rodCast;
+ if(!cast||![cast.originX,cast.originY].every(Number.isFinite)||Math.hypot(state.x-cast.originX,state.y-cast.originY)>56){clearFishingLine();return;}
+ if(Date.now()>=state.biteAt&&!state.biteNotified){
+  state.biteNotified=true;notify('🎣 The float is bobbing! Reel in with your fishing rod!');
+ }
+}
 function updateChickens(dt){
  if(!state.coopTier)return;
  const now=Date.now(),cycle=270000/Math.max(1,state.henCount);
@@ -4732,9 +4739,10 @@ function autoFreedomTick(dt){
  if(job.kind==='fish'){
   if(state.fish>=4)return finish('Fishing gave us enough food for supper.');
   autoPlan('find a shoreline for fishing','freedom-fishing');
-  if(!nearFishableWater(state.x,state.y)){
-   if(dist(state,jettyPlot)>140){autoTravel(jettyPlot,dt,120,.12);return true}
-   return finish('I need a safe stretch of shoreline to cast.');
+  const lakeOpen=lakeRodAvailable();
+  if(!nearFishableWater(state.x,state.y,lakeOpen)){
+   if(lakeOpen&&dist(state,jettyPlot)>140){autoTravel(jettyPlot,dt,120,.12);return true}
+   return finish(lakeOpen?'I need a safe stretch of shoreline to cast.':'I’ll leave the lake to recover and find food elsewhere.');
   }
   if(!state.castAt){haigenUseRod();autoPause=1300;return true}
   if(Date.now()>=state.biteAt){const before=state.fish;haigenUseRod();return finish(state.fish>before?'I landed a fish myself. Maybe I can cook it later.':'I did not catch a fish this time.')}
@@ -4955,8 +4963,10 @@ function interactFishRoast(f){
 let fishingShore=null,fishingSearchAt=0;
 function survivalFishing(dt){
  if(!state.fishingRod||state.food||state.fish||state.fishRoast||state.hunger>65||state.hunger<20||state.playerInstruction)return false;
- if(nearFishableWater(state.x,state.y)){fishingShore=null;autoPlan('catch fish for supper','survival-fishing');if(!state.castAt||Date.now()>=state.biteAt)haigenUseRod();return true}
- if(!fishingShore&&Date.now()>=fishingSearchAt){fishingSearchAt=Date.now()+15000;for(let radius=80;radius<=1600&&!fishingShore;radius+=80){for(let a=0;a<24;a++){const x=state.x+Math.cos(a*Math.PI/12)*radius,y=state.y+Math.sin(a*Math.PI/12)*radius;if(x<WORLD_MIN+60||y<WORLD_MIN+60||x>WORLD-60||y>WORLD-60||blockedBySolid(x,y)||!nearFishableWater(x,y))continue;fishingShore={x,y,id:'survival-shore',until:Date.now()+45000};break}}}
+ const lakeOpen=lakeRodAvailable();
+ if(nearFishableWater(state.x,state.y,lakeOpen)){fishingShore=null;autoPlan('catch fish for supper','survival-fishing');if(!state.castAt||Date.now()>=state.biteAt)haigenUseRod();return true}
+ if(fishingShore&&!lakeOpen&&fishingShore.water==='lake')fishingShore=null;
+ if(!fishingShore&&Date.now()>=fishingSearchAt){fishingSearchAt=Date.now()+15000;for(let radius=80;radius<=1600&&!fishingShore;radius+=80){for(let a=0;a<24;a++){const x=state.x+Math.cos(a*Math.PI/12)*radius,y=state.y+Math.sin(a*Math.PI/12)*radius;if(x<WORLD_MIN+60||y<WORLD_MIN+60||x>WORLD-60||y>WORLD-60||blockedBySolid(x,y))continue;const castSite=fishingSpot(x,y,lakeOpen);if(!castSite)continue;fishingShore={x,y,water:castSite.water,id:'survival-shore',until:Date.now()+45000};break}}}
  if(!fishingShore)return false;if(Date.now()>fishingShore.until){fishingShore=null;return false}autoPlan('walk to the shore to fish','survival-fishing');autoTravel(fishingShore,dt,12);return true;
 }
 function fishRoastDrive(dt){
@@ -7761,11 +7771,6 @@ function drawHomesteadPlotGround(p){
  if(p.kind==='garden'||((p.kind==='woodstore'||p.kind==='coop')&&tier))return;
  if(tier&&p.kind==='jetty'){
   worldDrawDock(p);
-  if(state.castAt){
-   const d=jettyDeck(),bx=d.x+d.ux*(d.length+16)+Math.sin(time*.002)*5,
-    by=d.y+d.uy*(d.length+16)+Math.sin(time*.003)*3;
-   ellipse(bx,by,5,5,'#f2e7c9');
-  }
   return;
  }
  ctx.save();
@@ -11100,7 +11105,7 @@ if(!draw.lakeFishSchools){
  lakeOtter.resumeCooldown(fishLife.otterCooldown,time);
  if(!Array.isArray(fishLife.clutches))fishLife.clutches=[];
  fishLife.clutches=fishLife.clutches.filter(c=>c&&Number.isSafeInteger(c.id)&&c.id>=1&&Number.isFinite(c.x)&&Number.isFinite(c.y)&&Number.isFinite(c.age)&&c.age>=0&&c.age<650000&&safeLakeShallows(c.x,c.y)&&!onLakeIsland(c.x,c.y)).slice(0,12);
- for(const key of ['spawned','hatchedFish','otterFish','ospreyFish'])if(!Number.isSafeInteger(fishLife[key])||fishLife[key]<0)fishLife[key]=0;
+ for(const key of ['spawned','hatchedFish','otterFish','ospreyFish','rodFish'])if(!Number.isSafeInteger(fishLife[key])||fishLife[key]<0)fishLife[key]=0;
  fishLife.spawned=Math.max(fishLife.spawned,...fishLife.clutches.map(c=>c.id));
  if(!Number.isFinite(fishLife.spawnIn)){
   const oldDelay=fishLife.nextSpawn-fishLife.lastTime;
@@ -11155,7 +11160,7 @@ if(lakeWaterVisible){
 }
 drawLakeFish();
 if(lakeWaterVisible){drawFishNursery();drawLakeSurfaceLight();ctx.restore();}
-drawGreatLakeWildlife(zoom);drawLilyBeds(zoom);drawLakeHabitat();drawFrogNursery();drawPondMist(nightMix);
+drawGreatLakeWildlife(zoom);drawLilyBeds(zoom);drawFishingFloat();drawLakeHabitat();drawFrogNursery();drawPondMist(nightMix);
 drawOspreyFamily();
 if(Math.abs(lakeDepthPoint.x-cam.x)<W/(2*zoom)+480&&Math.abs(lakeDepthPoint.y-cam.y)<H/(2*zoom)+480){
  const nearRaft=state.raftAfloat&&dist(state,lakeDepthPoint)<lakeDepthAPI.levels.approach+65;
@@ -15072,24 +15077,56 @@ function haigenUseNet(){
  notify('🦋 Sweep the net near a butterfly or frog, or return a carried frog to the water.');return false;
 }
 function fishableWaterAt(x,y){
- return inPond(x,y)||mountainRiverDistance(x,y)<0||easternRiverDepth(x,y)<0||fenWater(x,y)>.72||islandDepth(x,y)<0;
+ if(onLakeIsland(x,y))return null;
+ if(lakeLevel(x,y)<1)return 'lake';
+ if(mountainRiverDistance(x,y)<0)return 'mountain-river';
+ if(easternRiverDepth(x,y)<0)return 'eastern-river';
+ if(fenWater(x,y)>.72)return 'fen';
+ return islandDepth(x,y)<0?'sea':null;
 }
-function nearFishableWater(x,y){
- // A shoreline requires dry ground under Haigen and nearby water.
- // Keep the lake, mountain river, eastern river, fen and open sea distinct.
- if(fishableWaterAt(x,y))return false;
- for(let a=0;a<24;a++){
-  const theta=a*Math.PI/12,px=x+Math.cos(theta)*64,py=y+Math.sin(theta)*64;
-  if(fishableWaterAt(px,py))return true;
+const fishingOffsets=Array.from({length:24},(_,i)=>[64*Math.cos(i*Math.PI/12),64*Math.sin(i*Math.PI/12)]);
+function fishingSpot(x,y,lakeOpen=true){
+ // Pick one actual water point from the dry shore. Each water stays independent.
+ if(fishableWaterAt(x,y))return null;
+ for(const [dx,dy] of fishingOffsets){
+  const px=x+dx,py=y+dy,water=fishableWaterAt(px,py);
+  if(water&&(water!=='lake'||lakeOpen))return {x:px,y:py,water,originX:x,originY:y};
  }
- return false;
+ return null;
+}
+function lakeRodAvailable(){
+ return !!draw.lakeFishSchools&&lakeWildlifeAPI.totalFish(draw.lakeFishSchools)>lakeWildlifeAPI.fishLimits.rodReserve;
+}
+function nearFishableWater(x,y,lakeOpen=true){return !!fishingSpot(x,y,lakeOpen);}
+function clearFishingLine(){state.castAt=0;state.biteAt=0;state.biteNotified=false;delete state.rodCast;}
+function heldFishingLine(){
+ const cast=state.rodCast;
+ return state.castAt&&cast&&[cast.x,cast.y,cast.originX,cast.originY].every(Number.isFinite)&&
+  Math.hypot(state.x-cast.originX,state.y-cast.originY)<=56&&Math.hypot(cast.x-cast.originX,cast.y-cast.originY)<=65&&
+  fishableWaterAt(cast.x,cast.y)===cast.water?cast:null;
+}
+function drawFishingFloat(){
+ const cast=state.castAt&&state.rodCast;
+ if(!cast||!Number.isFinite(cast.x)||!Number.isFinite(cast.y)||
+    Math.abs(cast.x-cam.x)>1050||Math.abs(cast.y-cam.y)>850)return;
+ const bob=Math.sin(time*(state.biteNotified?.012:.003))*2;
+ ellipse(cast.x,cast.y+bob+2,7,3,'#d8ede57c');
+ ctx.fillStyle='#f2e7c9';ctx.fillRect(cast.x-2,cast.y+bob-5,4,6);
+ ctx.fillStyle='#a96c47';ctx.fillRect(cast.x-2,cast.y+bob-5,4,2);
 }
 function haigenUseRod(){
  if(!state.fishingRod){notify('🎣 Craft a fishing rod at the boat landing.');return false}
- if(!nearFishableWater(state.x,state.y)){
-  notify('🎣 Stand near accessible water to cast your line.');return false;
- }
- if(!state.castAt){
+ if(fishableWaterAt(state.x,state.y)){notify('🎣 Stand near accessible water to cast your line.');return false;}
+ const line=heldFishingLine();
+ if(!line){
+  if(state.castAt)clearFishingLine();
+  const lakeOpen=lakeRodAvailable(),spot=fishingSpot(state.x,state.y,lakeOpen);
+  if(!spot){
+   notify(!lakeOpen&&fishingSpot(state.x,state.y)?.water==='lake'?
+    '🎣 Give Great Lake fish time to breed, or try a river.':'🎣 Stand near accessible water to cast your line.');
+   return false;
+  }
+  state.rodCast=spot;
   state.castAt=Date.now();
   state.biteAt=state.castAt+5500+Math.floor(Math.random()*4000);
   state.biteNotified=false;
@@ -15100,8 +15137,12 @@ function haigenUseRod(){
   startHaigenAction('reel',650);
   notify('🎣 No bite just yet. Give it a moment.');return false;
  }
- const qty=Math.random()<.25?2:1;
- state.fish+=qty;state.castAt=0;state.biteAt=0;state.biteNotified=false;
+ const wanted=Math.random()<.25?2:1;
+ const qty=line.water==='lake'?lakeWildlifeAPI.takeRodFish(draw.lakeFishSchools||[],wanted,line):wanted;
+ clearFishingLine();
+ if(!qty){notify('🎣 The fish got away. Give the lake time to recover.');save();return false;}
+ if(line.water==='lake')state.fishLifecycle.rodFish+=qty;
+ state.fish+=qty;
  startHaigenAction('land',1400);
  notify('🐟 Haigen landed '+qty+' fish!');save();return true;
 }
@@ -15474,7 +15515,7 @@ function lakeCensusJournal(){
  if(!life||!schools)return '';
  return '<details id="greatLakeCensus"><summary>Great Lake wildlife count</summary><p><b>'+lakeWildlifeAPI.totalFish(schools)+
   ' free-swimming fish</b> · '+life.clutches.filter(c=>!c.recruited).length+' nursery clutches</p><p>Since records began: '+
-  life.hatchedFish+' fish matured · '+life.otterFish+' caught by the otter · '+life.ospreyFish+' caught by the ospreys.</p></details>';
+  life.hatchedFish+' fish matured · '+life.otterFish+' caught by the otter · '+life.ospreyFish+' caught by the ospreys · '+life.rodFish+' landed by Haigen.</p></details>';
 }
 function journal(){open(`<h2>📖 The Discovery Journal</h2>${chapterJournalBlurb()}<p>Every woodland adventure becomes part of your story.</p><p><b>🐇 Dylan friendship:</b> ${state.friends.heri}/100<br><b>🦊 Skölli friendship:</b> ${state.friends.skolli}/100</p><h3>Region: ${expandedRegion(state.x,state.y)?.name||'Haigen’s Woodlands'}</h3><p>Explore the new roads to discover six surrounding landscapes.</p>${boatwrightJournal()}${lakeCensusJournal()}<h3>Haigen's thoughts and plans</h3><p>${autoThought()}</p><p><b>Mode:</b> ${state.autonomy?'Haigen is adventuring independently':'You are in control'}</p>${trollHabitats.some(t=>state.discoveries.includes(t.name))?'<h3>Troll sightings</h3><p>'+trollHabitats.filter(t=>state.discoveries.includes(t.name)).map(t=>t.name).join(' · ')+'</p>':''}<h3>Botanical discoveries</h3><p>${state.discoveries.filter(n=>flowerKinds.some(f=>f.name===n)).map(n=>{const f=flowerKinds.find(x=>x.name===n);return f.icon+' '+n+' ('+(state.herbs[n]||0)+') · '+f.use}).join('<br>')||'Explore the woods and collect flowers with X!'}</p><h3>My diary</h3><p>Haigen writes automatically as he discovers and wonders. Open 🐦‍⬛ Raven Post for his letters.</p><p>Mood: ${mood()} · Fun: ${Math.ceil(state.fun)}/100 · Activity: ${Math.ceil(state.activity)}/100</p><textarea id="diaryText" maxlength="800" rows="3" style="width:100%;box-sizing:border-box" placeholder="Today I felt..."></textarea><button class="btn" id="diarySave">📖 Add diary entry</button>${state.diaryEntries.slice(-100).reverse().map(e=>`<p>📝 ${safeText(e.text)}</p>`).join('')}<h3>Memories</h3>${state.memories.map(m=>`<p style="border-bottom:1px solid #ffffff33;padding-bottom:9px">${safeText(m)}</p>`).join('')}`);$('diarySave').onclick=()=>{const v=$('diaryText').value.trim();if(!v)return;state.diaryEntries.push({text:v.slice(0,800),at:Date.now(),mood:mood()});save();journal()}}const recipes=[{kind:'vegetableMeal',name:'🥕 Garden vegetable stew',wood:0,stone:0,vegetables:3,desc:'Cook your vegetable harvest into a filling meal'},{kind:'meatMeal',name:'🍖 Campfire roast',wood:0,stone:0,rawMeat:1,desc:'Cook collected meat into a hearty meal'},{kind:'antidote',name:'🧪 Woodland antidote',wood:0,stone:0,medicinalMushrooms:1,herbs:1,desc:'Combine one blue medicinal mushroom and a flower to cure poison'},{kind:'eggMeal',name:'🍳 Fried eggs',wood:0,stone:0,eggs:2,desc:'Turn two eggs into one hearty meal'},{kind:'fishMeal',name:'🐟 Grilled fish',wood:0,stone:0,fish:1,desc:'Cook a fresh fish caught from the jetty'},{kind:'salve',name:'🌿 Woodland salve',wood:0,stone:0,herbs:2,mushrooms:1,desc:'A healing remedy made from wildflowers and mushrooms'},{kind:'tea',name:'🍵 Forest tea',wood:0,stone:0,herbs:1,berries:2,desc:'A restorative woodland brew'},{kind:'mushroomMeal',name:'🍄 Mushroom stew',wood:0,stone:0,mushrooms:3,desc:'A nourishing meal from gathered fungi'},{kind:'shovel',name:'🥄 Digging shovel',wood:4,stone:0,twigs:2,desc:'Dig soft earth for clay, flint and buried finds'},{kind:'pickaxe',name:'⛏️ Rough flint pickaxe',wood:5,stone:0,twigs:3,desc:'Break large boulders into small stone pieces you can collect'},{kind:'axe',name:'🪓 Stone axe',wood:2,stone:2,desc:'Collect twice as much wood'},{kind:'torch',name:'🔦 Torch',wood:2,stone:1,desc:'A useful tool for future dark adventures'},{kind:'net',name:'🦋 Catch-and-release net',wood:2,stone:0,twigs:3,leaves:2,desc:'Catch butterflies and carry a frog back to its pond before releasing it'},{kind:'meal',name:'🍲 Berry meal',wood:0,stone:0,berries:3,desc:'Prepare food from gathered berries'},{kind:'campfire',name:'🔥 Stone-ring campfire',wood:2,stone:2,twigs:2,desc:'Build a fire circle in the First Clearing'},{kind:'shelter',name:'🏕️ Leaf-and-log lean-to',wood:6,stone:0,twigs:2,leaves:3,desc:'Your first home: a woodland shelter of timber, twigs and leaves'}];recipes.push(...campStages.slice(1));function availableRecipes(){return recipes.map((r,i)=>({r,i})).filter(({r})=>!campStages.some(t=>t.kind===r.kind)||campStages[state.campTier]?.kind===r.kind)}
 function recipeCard({r,i},attr){return `<div class="item"><div><b>${r.name}</b><div class="small">${r.desc}<br>🪵 ${r.wood} · 🪨 ${r.stone} · 🌿 ${r.twigs||0} · 🍃 ${r.leaves||0}${r.berries?' · 🍓 '+r.berries:''}${r.mushrooms?' · 🍄 '+r.mushrooms:''}${r.herbs?' · 🌼 '+r.herbs:''}${r.eggs?' · 🥚 '+r.eggs:''}${r.fish?' · 🐟 '+r.fish:''}${r.rawMeat?' · 🥩 '+r.rawMeat:''}${r.vegetables?' · 🥕 '+r.vegetables:''}${r.medicinalMushrooms?' · 🩵 '+r.medicinalMushrooms:''}</div></div><button class="btn" data-${attr}="${i}">Build</button></div>`}

@@ -58,7 +58,7 @@
   return {walking,holding,side,flip:face==='left',column:side?1:face==='up'?2:0,
    pose:holding?2:phase,direction:face};
  }
- const fishLimits=Object.freeze({individuals:128,schools:24,brood:6});
+ const fishLimits=Object.freeze({individuals:128,schools:24,brood:6,rodReserve:24});
  const fishSpecies=new Set(['perch','char','minnow','pikelet']);
  const totalFish=schools=>schools.reduce((n,s)=>n+s.fish.length,0);
  function saveFishSchools(schools){
@@ -85,6 +85,22 @@
   const fish=schools[i].fish.pop();
   if(!schools[i].fish.length)schools.splice(i,1);
   return fish?{fish,index:Math.min(i,schools.length-1)}:null;
+ }
+ function takeRodFish(schools,wanted,at){
+  if(!at||!Number.isFinite(at.x)||!Number.isFinite(at.y)||!Number.isFinite(wanted))return 0;
+  const limit=Math.max(0,Math.min(2,Math.floor(wanted),totalFish(schools)-fishLimits.rodReserve));
+  let count=0;
+  for(;count<limit;count++){
+   let best=Infinity,from=-1,index=-1;
+   for(const [i,school] of schools.entries())for(const [j,fish] of school.fish.entries()){
+    const d=(fish.x-at.x)**2+(fish.y-at.y)**2;
+    if(d<best){best=d;from=i;index=j;}
+   }
+   if(from<0)break;
+   schools[from].fish.splice(index,1);
+   if(!schools[from].fish.length)schools.splice(from,1);
+  }
+  return count;
  }
  function createOtter(home){
   const o={...home,heading:0,mode:'surface',next:0,until:0,target:null,catches:0,gait:'swim',waterDepth:.16};
@@ -441,5 +457,5 @@
   }
   return {signs,swimming};
  }
- return {riverPoint,beavers,beaverFacing,beaverFrame,otterFrame,createOtter,paintFactory,fishLimits,totalFish,saveFishSchools,cleanFishSchools,takeOspreyFish};
+ return {riverPoint,beavers,beaverFacing,beaverFrame,otterFrame,createOtter,paintFactory,fishLimits,totalFish,saveFishSchools,cleanFishSchools,takeOspreyFish,takeRodFish};
 });

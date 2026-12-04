@@ -177,3 +177,13 @@ for(let t=0;t<83000;t+=70){
 }
 assert.deepEqual(visited.slice(0,3),[0,2,0]);
 assert.deepEqual([...turned],[0,2]);assert.ok(farByRoute.get(0)>100&&farByRoute.get(2)>100);
+
+
+const {takeRodFish}=require('../great-lake-wildlife.js');
+const line={x:0,y:0},near={x:2,y:4},far={x:200,y:10};
+const stock=[{fish:[far,near,...Array.from({length:23},(_,i)=>({x:30+i,y:8}))]}];
+assert.equal(takeRodFish(stock,2,line),1,'keep the last 24 fish as breeding stock');
+assert.ok(!stock[0].fish.includes(near)&&stock[0].fish.includes(far),'remove the actual nearest fish to the line');
+assert.equal(takeRodFish(stock,2,line),0);
+assert.equal(totalFish(stock),fishLimits.rodReserve);
+assert.equal(takeRodFish([{fish:[]}],2,line),0);
