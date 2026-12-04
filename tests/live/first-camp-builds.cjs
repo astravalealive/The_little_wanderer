@@ -61,6 +61,24 @@ const key='wandererV127PreviewSave';
   assert.equal(init.garden||0,0);
   assert.equal(init.coop||0,0);
   assert.equal(init.visibleHens,0);
+
+  const gear=page.getByRole('button',{name:'Adventure menu'});
+  await gear.tap();
+  await page.getByText('Extra settings',{exact:false}).tap();
+  await page.getByRole('button',{name:'Controls & Help'}).tap();
+  await heading("🌲 Welcome to Haigen's World").waitFor({timeout:3500});
+  const help=await page.locator('#modalBody').innerText();
+  for(const clue of ['Xbox X','press Space','Use tool','Xbox RT','fallen timber','Let Haigen play','Take control','Inca'])
+   assert.ok(help.includes(clue),'starter help missing: '+clue);
+  assert.doesNotMatch(help,/Version 0\.4|tap Interact|then chop trees/);
+  await close();
+  await gear.tap();
+  await page.locator('#v127Settings [data-action="storyBtn"]').tap();
+  const guide=await page.locator('#modalBody').innerText();
+  for(const clue of ['Kitchen Garden','woodland elves','Camp Food Store','no separate deposit'])
+   assert.ok(guide.includes(clue),'quest guide missing: '+clue);
+  assert.doesNotMatch(guide,/Three build patches/);
+  await close();
   await near('store');await collect.tap();
   await heading('Camp food store').waitFor({timeout:2200});
   assert.equal(await heading('Camp food store').count(),1);
@@ -79,6 +97,7 @@ const key='wandererV127PreviewSave';
   await page.getByRole('button',{name:/^Build kitchen garden/}).tap();
   assert.deepEqual((await read()).stock,[6,3,2]);
   assert.equal((await read()).garden,1);
+  assert.match(await page.locator('#modalBody').innerText(),/Trade for seeds to plant a bed/);
   assert.equal(await page.getByRole('button',{name:/^Build kitchen garden/}).count(),0);
   await close();
 
