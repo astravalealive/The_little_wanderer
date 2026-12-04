@@ -70,3 +70,12 @@ unobstructed bank route and returns to water before hunting again.
 The pose switches on the real water boundary rather than animation time.
 No change to the catch count rules, lake geometry, rafts, ducks, beavers,
 frog behaviour or save format.
+
+## Otter waterline
+
+A surfaced otter shows its muzzle and upper back; its tail and lower body
+remain blue-green below the surface. On a dive, these exposed areas ease out
+and only a muted underwater silhouette and a few bubbles remain. Surfacing
+with a fish lifts the head and leaves the tail in the water. Lily pads render
+in front of the swimmer. The same upright footfalls are used on dry bank.
+This changes presentation only, not how many fish are removed or when.

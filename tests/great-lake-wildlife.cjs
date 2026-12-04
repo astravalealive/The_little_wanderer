@@ -31,7 +31,13 @@ assert.ok(riverPoint(river,4,1.3).x>30);
 assert.ok(beavers(river,4,167,10).length);
 const makeSchools=()=>Array.from({length:12},(_,j)=>({fish:Array.from({length:6},(_,i)=>({x:130+j*10,y:12+i}))}));
 const baseline=makeSchools(),o=createOtter({x:0,y:0}),wet=(x,y)=>Math.abs(x)<500&&Math.abs(y)<300;
-for(let t=0;t<=3000;t+=40)o.advance(t,baseline,wet);
+let deepest=0;
+for(let t=0;t<=3000;t+=40){
+ const a=o.advance(t,baseline,wet);
+ if(a.mode==='dive')deepest=Math.max(deepest,a.waterDepth);
+}
+assert.equal(deepest,1,'a sustained dive is fully submerged');
+assert.equal(o.snapshot().waterDepth,0,'the otter surfaces for a catch');
 assert.equal(o.snapshot().catches,1);
 assert.equal(o.snapshot().mode,'eat');
 assert.equal(baseline.flatMap(s=>s.fish).length,71,'remove precisely one actual fish');

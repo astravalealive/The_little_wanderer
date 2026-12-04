@@ -11115,7 +11115,7 @@ if(lakeWaterVisible){
 }
 drawLakeFish();
 if(lakeWaterVisible){drawFishNursery();drawLakeSurfaceLight();ctx.restore();}
-drawLilyBeds(zoom);drawLakeHabitat();drawFrogNursery();drawGreatLakeWildlife(zoom);drawPondMist(nightMix);
+drawGreatLakeWildlife(zoom);drawLilyBeds(zoom);drawLakeHabitat();drawFrogNursery();drawPondMist(nightMix);
 drawOspreyFamily();
 if(Math.abs(lakeDepthPoint.x-cam.x)<W/(2*zoom)+480&&Math.abs(lakeDepthPoint.y-cam.y)<H/(2*zoom)+480){
  const nearRaft=state.raftAfloat&&dist(state,lakeDepthPoint)<lakeDepthAPI.levels.approach+65;

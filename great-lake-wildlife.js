@@ -59,7 +59,7 @@
    pose:holding?2:phase,direction:face};
  }
  function createOtter(home){
-  const o={...home,heading:0,mode:'surface',next:0,until:0,target:null,catches:0,gait:'swim'};
+  const o={...home,heading:0,mode:'surface',next:0,until:0,target:null,catches:0,gait:'swim',waterDepth:.16};
   function advance(now,schools,wet,shore){
    if(!Number.isFinite(now))return o;
    const dt=clamp(now-(o.last??now),0,85);o.last=now;
@@ -115,6 +115,10 @@
     }
    }
    o.gait=shore?.dry(o.x,o.y)?'walk':'swim';
+   const depth=o.mode==='dive'?1:o.mode==='eat'?0:.16;
+   // Only presentation is eased: a visual breath or splash never delays a catch.
+   const step=dt/(depth>o.waterDepth?270:210);
+   o.waterDepth+=clamp(depth-o.waterDepth,-step,step);
    return o;
   }
   function advanceToward(goal,step,wet){
@@ -126,7 +130,7 @@
    o.x=x;o.y=y;return true;
   }
   function idle(){o.last=undefined;if(o.mode==='dive'){o.mode='surface';o.target=null;}}
-  return {advance,idle,snapshot:()=>({x:o.x,y:o.y,heading:o.heading,mode:o.mode,gait:o.gait,catches:o.catches})};
+  return {advance,idle,snapshot:()=>({x:o.x,y:o.y,heading:o.heading,mode:o.mode,gait:o.gait,catches:o.catches,waterDepth:o.waterDepth})};
  }
  const palette={
   outline:'#332b24',dark:'#493629',mid:'#63472f',warm:'#805b3d',gold:'#a27b51',
@@ -257,35 +261,88 @@
    if(a.twig&&column===1){stick(ctx,36,5,-.40,20,2,'#9b8660');ellipse(ctx,51,-2,4,2,'#68905a');}
    ctx.restore();return true;
   }
+  const otterWetFrames=new Map();
+  function wetOtterFrame(img,sx,sy,w,h){
+   let frames=otterWetFrames.get(img);
+   if(!frames)otterWetFrames.set(img,frames=new Map());
+   const key=sy*512+sx;
+   if(!frames.has(key)){
+    const c=makeCanvas(w,h),g=c.getContext('2d');
+    g.drawImage(img,sx,sy,w,h,0,0,w,h);
+    g.globalCompositeOperation='source-atop';
+    g.fillStyle='#326874bc';g.fillRect(0,0,w,h);
+    frames.set(key,c);
+   }
+   return frames.get(key);
+  }
+  function otterRipple(ctx,x,y,rx,ry,fade,now){
+   ctx.save();ctx.translate(x,y);
+   ctx.lineWidth=.9;ctx.strokeStyle='rgba(210,233,204,'+fade+')';
+   for(let j=0;j<2;j++){
+    const d=(now*.008+j*8)%16;
+    ctx.beginPath();ctx.ellipse(0,0,rx+d,ry+d*.25,0,.14+j*.26,1.34+j*.3);ctx.stroke();
+    ctx.beginPath();ctx.ellipse(0,0,rx+d,ry+d*.25,0,Math.PI+.25,Math.PI+1.22);ctx.stroke();
+   }
+   ctx.restore();
+  }
   function drawOtter(ctx,a,now){
-   const f=otterFrame(a,now),sub=a.mode==='dive';
+   const f=otterFrame(a,now);
    const vertical=otterAtlas?.complete&&otterAtlas.naturalWidth===336&&otterAtlas.naturalHeight===368;
-   const detail=atlasReady(),fromSide=f.side&&!f.walking&&detail;
+   const detail=atlasReady();
    const frame=[0,1,2,1][Math.floor(now/155)%4];
+   let img,sx=0,sy=0,w,h,fallback=false;
+   if(f.side&&!f.walking&&detail){
+    img=atlas;sx=f.pose*frameWidth;sy=frameHeight;w=frameWidth;h=frameHeight;
+   }else if(vertical){
+    // Columns down/right/up. First rows are swim/catch; last rows are footfalls.
+    img=otterAtlas;w=112;h=92;sx=f.column*w;sy=(f.walking?2+f.pose:f.holding?1:0)*h;
+   }else if(detail){
+    img=atlas;sx=f.pose*frameWidth;sy=frameHeight;w=frameWidth;h=frameHeight;
+   }else{
+    img=otter[f.holding?3:frame]??=sprite(makeCanvas,108,34,g=>otterArt(g,f.holding?0:(frame-1)*3,f.holding));
+    w=img.width;h=img.height;fallback=true;
+   }
+   const sidePose=f.side||img!==otterAtlas;
    ctx.save();ctx.translate(a.x,a.y);ctx.scale(.86,.86);
+   ctx.imageSmoothingEnabled=false;
    if(f.walking)ellipse(ctx,0,11,25,7,'#29322150');
-   else{
-    // Only the wake rotates. The nose and paws stay upright in every frame.
-    ctx.save();ctx.rotate(a.heading);ctx.lineWidth=.95;ctx.strokeStyle=sub?'#8db6b6aa':'#bed9bfad';
-    for(let j=0;j<2;j++){
-     const d=(now*.009+j*9)%18;
-     ctx.beginPath();ctx.moveTo(-47-d,-5-d*.32);
-     ctx.quadraticCurveTo(-34-d,0,-47-d,5+d*.32);ctx.stroke();
+   if(f.flip)ctx.scale(-1,1);
+   const body=lift=>ctx.drawImage(img,sx,sy,w,h,-w/2,-h/2+lift,w,h);
+   if(f.walking){body(0);ctx.restore();return;}
+   const depth=clamp(a.waterDepth??(a.mode==='dive'?1:f.holding?0:.16),0,1);
+   const air=clamp((.81-depth)/.65,0,1),lift=(f.holding?-3:2)+Math.round(6*depth+Math.sin(now*.008));
+   const front=f.direction==='down',bowY=(sidePose?0:front?21:-21)+lift;
+   // Draw the entire silhouette through the water first. Its tone matches the
+   // lake, with less contrast at depth. Keep this cached, not a per-frame filter.
+   ctx.save();
+   ctx.globalAlpha*=mix(.53,.22,depth);
+   ctx.drawImage(wetOtterFrame(img,sx,sy,w,h),-w/2,-h/2+lift);
+   ctx.restore();
+   if(air>0){
+    // A directional waterline leaves only the back and muzzle above the surface.
+    // In the fish pose the snout lifts a little more, but the tail remains wet.
+    ctx.save();ctx.globalAlpha*=air;ctx.beginPath();
+    if(sidePose){
+     ctx.moveTo(-37,lift-5);ctx.lineTo(-24,lift-16);ctx.lineTo(56,lift-25);
+     ctx.lineTo(56,lift+(f.holding?10:1));ctx.quadraticCurveTo(19,lift+4,-12,lift-1);
+     ctx.quadraticCurveTo(-29,lift-1,-37,lift-5);ctx.closePath();
+    }else if(front){
+     ctx.ellipse(0,lift+21,19,f.holding?28:20,0,0,Math.PI*2);
+    }else{
+     ctx.ellipse(0,lift-21,19,f.holding?28:23,0,0,Math.PI*2);
+    }
+    ctx.clip();body(lift);if(fallback&&f.holding)heldFish(ctx,now);ctx.restore();
+    otterRipple(ctx,sidePose?13:0,bowY,sidePose?32:14,sidePose?5:7,.27*air,now);
+   }
+   if(depth>.32){
+    // Bubbles mark a submerged swim without giving it a surface wake.
+    ctx.save();ctx.globalAlpha*=clamp((depth-.32)*.7,.03,.43);
+    for(let i=0;i<3;i++){
+     const p=(now*.002+i*.32)%1;
+     ctx.strokeStyle='#b3d8cf';ctx.lineWidth=.85;ctx.beginPath();
+     ctx.ellipse((sidePose?-16:0)+Math.sin(i*2.5+p)*7,bowY-15*p,1.3+1.5*p,.9+p*.7,0,0,Math.PI*2);ctx.stroke();
     }
     ctx.restore();
-   }
-   if(f.flip)ctx.scale(-1,1);
-   ctx.globalAlpha=sub?.28:1;ctx.imageSmoothingEnabled=false;
-   if(fromSide)ctx.drawImage(atlas,f.pose*frameWidth,frameHeight,frameWidth,frameHeight,-frameWidth/2,-frameHeight/2+(sub?2:-1),frameWidth,frameHeight);
-   else if(vertical){
-    // Columns down/right/up. First rows are swim/catch; last rows are footfalls.
-    const row=f.walking?2+f.pose:f.holding?1:0;
-    const bob=f.walking||f.holding?0:Math.floor(now/220)%2;
-    ctx.drawImage(otterAtlas,f.column*112,row*92,112,92,-56,-46+(sub?2:bob-1),112,92);
-   }else if(detail)ctx.drawImage(atlas,f.pose*frameWidth,frameHeight,frameWidth,frameHeight,-frameWidth/2,-frameHeight/2,frameWidth,frameHeight);
-   else{
-    const art=otter[f.holding?3:frame]??=sprite(makeCanvas,108,34,g=>otterArt(g,f.holding?0:(frame-1)*3,f.holding));
-    blit(ctx,art,0,sub?2:-1);if(f.holding)heldFish(ctx,now);
    }
    ctx.restore();
   }

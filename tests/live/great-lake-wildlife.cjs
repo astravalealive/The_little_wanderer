@@ -72,6 +72,41 @@ assert.equal(url.pathname+url.search,'/haigen.html');
   });
   await page.goto(url.href,{waitUntil:'domcontentloaded',timeout:45000});
   await page.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.faunaQA,null,{timeout:45000});
+  // Pixel check against the shipped art: warm fur above the waterline, cooler
+  // tail below it, then no exposed warm fur in a full dive. Check every facing.
+  const water=await page.evaluate(async()=>{
+   const load=async src=>{const img=new Image();img.src=src;await img.decode();return img;};
+   const atlas=await load('./assets/great-lake-swimmers.png');
+   const directions=await load('./assets/great-lake-otter-directions.png');
+   const make=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h});
+   const draw=window.HaigenLakeWildlife.paintFactory(make,atlas,null,directions);
+   const headings=[0,Math.PI/2,Math.PI,-Math.PI/2];
+   const image=make(600,330),result=[];
+   const sheet=image.getContext('2d');
+   for(const [column,heading] of headings.entries()){
+    const samples=[];
+    for(const [row,[mode,waterDepth,gait]] of [['surface',.16,'swim'],['dive',1,'swim'],['shore',0,'walk']].entries()){
+     const c=make(150,110),g=c.getContext('2d');g.fillStyle=gait==='walk'?'#655d3b':'#69b6bd';g.fillRect(0,0,c.width,c.height);
+     draw.swimming(g,{x:75,y:55,heading,mode,waterDepth,gait},'otter',1234);
+     sheet.drawImage(c,column*150,row*110);
+     const pixels=g.getImageData(0,0,c.width,c.height).data;let warm=0,subtle=0;
+     for(let i=0;i<pixels.length;i+=4){
+      const [r,green,blue]=[pixels[i],pixels[i+1],pixels[i+2]];
+      if(r>green+9&&green>blue+8)warm++;
+      if(green<174&&blue>green&&blue>r+35)subtle++;
+     }
+     samples.push({warm,subtle});
+    }
+    result.push(samples);
+   }
+   return {result,png:image.toDataURL('image/png').split(',')[1]};
+  });
+  for(const [surface,dive,land] of water.result){
+   assert.ok(surface.warm>25&&surface.subtle>20,JSON.stringify(surface));
+   assert.ok(dive.warm===0&&dive.subtle>35,JSON.stringify(dive));
+   assert.ok(land.warm>0,JSON.stringify(land));
+  }
+  if(process.env.WILDLIFE_QA_IMAGE)require('node:fs').writeFileSync(process.env.WILDLIFE_QA_IMAGE+'-immersion.png',Buffer.from(water.png,'base64'));
   const snap=()=>page.evaluate(()=>faunaQA.status());
   await page.evaluate(()=>faunaQA.view('lodge',40));
   await page.waitForFunction(()=>faunaQA.status().paints.lodge>=2);
@@ -105,6 +140,6 @@ assert.equal(url.pathname+url.search,'/haigen.html');
   assert.equal(shore.otter.catches,1);
   if(process.env.WILDLIFE_QA_IMAGE)await page.screenshot({path:process.env.WILDLIFE_QA_IMAGE+'-otter-walk.png'});
   assert.deepEqual(errors,[]);
-  console.log('Great Lake wildlife: real riverbank signs and dusk family, actual live shoal capture and surfaced otter, preserved moorings.');
+  console.log('Great Lake wildlife: real riverbank signs and dusk family, actual shoal capture, clear waterline and no exposed fur at full depth, preserved moorings.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
