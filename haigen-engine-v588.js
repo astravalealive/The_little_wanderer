@@ -3160,7 +3160,7 @@ function runeResearchPanel(){
 }
 let incaStudy=null,incaStudyNext=0,knowledgeTalkNext=0;
 function incaStudyTick(dt,a,m,n){
- if(!partyEligible(a,m)||siblingExpedition||n.hunger<65||n.energy<65){incaStudy=null;return false;}
+ if(!partyEligible(a,m,!!incaStudy||state.divineGoals?.inca?.action==='study')||siblingExpedition||n.hunger<65||n.energy<65){incaStudy=null;return false;}
  if(state.divineGoals?.inca?.action==='study'){incaStudyNext=0;delete state.divineGoals.inca;save();}
  if(!incaStudy){if(time<incaStudyNext||!nextLore('inca'))return false;incaStudyNext=time+180000;incaStudy={until:time+90000,goal:{x:ruins.x,y:ruins.y+113}};m.thought='I wonder what the ancestors can teach me.';}
  if(time>incaStudy.until){incaStudy=null;return false;}
@@ -3741,7 +3741,10 @@ function finishInstruction(message){
 function instructionTick(dt){
  const goal=state.playerInstruction;
  if(!goal)return false;
- if(goal.type==='explore'){state.playerInstruction=null;save();return false}
+ if(goal.type==='explore'){
+  if(nightStrength()>=.60){haigenNightVentureUntil=time+75000;state.autoFreeJob=null;}
+  state.playerInstruction=null;save();return false;
+ }
  if(goal.type==='story'){
   const stage=state.story.stage;
   if(stage>=6){finishInstruction('The Silent Pond is restored!');return true}
@@ -4080,7 +4083,7 @@ function campChoreEligible(job,owner,now){
  if(campDanger(cottage.x,cottage.y))return false;
  if(owner==='inca'){
   const a=incaActor,n=state.incaMind?.needs;
-  if(!a.ready||a.room||incaVisit||controlledSibling==='inca'||chosenCampCompanion.phase!=='idle'||!n||n.energy<=40||n.hunger<=65||a.foodPause>0||time<(a.choreRestUntil||0)||nightStrength()>.60||campDanger(a.x,a.y))return false;
+  if(!a.ready||a.room||incaVisit||controlledSibling==='inca'||chosenCampCompanion.phase!=='idle'||!n||n.energy<=40||n.hunger<=65||a.foodPause>0||time<(a.choreRestUntil||0)||(nightStrength()>.60&&job!=='fire')||campDanger(a.x,a.y))return false;
   if(job==='fire'){const f=campsiteFire();return !!f&&!f.lit&&state.food<3&&dist(a,f)<650&&time>=(a.fireRetry||0);}
   return job==='eggs'?dist(a,chickenNest)<650&&time>=(a.eggRetry||0):dist(a,woodPlot)<650&&time>=(a.storeRetry||0);
  }
@@ -5066,6 +5069,33 @@ function livingPreparation(dt){
  }
  return false;
 }
+const sleepCycle=window.HaigenSleepCycle;
+let haigenNightVentureUntil=0,haigenNightCampUntil=0,incaNightForageUntil=0;
+let nightProjectWindow=0,nightProjectStamp=-1;
+function haigenNightCommitment(){
+ return !!(state.playerInstruction||siblingExpedition||time<haigenNightVentureUntil||
+  time<haigenNightCampUntil||state.divineGoals?.haigen?.action);
+}
+function incaNightCommitment(a){
+ return !!(a.activity?.directed||time<incaNightForageUntil||incaStudy||
+  state.divineGoals?.inca?.action||siblingExpedition||chosenCampCompanion.phase!=='idle');
+}
+function automaticNightCampWork(dt,dark){
+ if(dist(state,cottage)>510||campDanger(state.x,state.y)||homeInside||state.energy<32||state.resting)return false;
+ // Critical food/fire, or finish a construction stage already in hand.
+ const nearFire=campsiteFire(),meal=state.food<2&&campMealRecipe();
+ if(state.fishRoast&&fishRoastDrive(dt))return true;
+ if(nearFire&&!nearFire.lit&&(meal||state.hunger<42)&&autoFireChore(dt))return true;
+ if(state.hunger<38&&hungerDrive(dt))return true;
+ if(meal&&nearFire?.lit&&dist(state,nearFire)<=110){
+  const cooked=cookCampMeal();if(cooked){startHaigenAction('cook',1100);autoPause=1000;autoPlan('cook supper before bed','night-supper');save();return true;}
+ }
+ const phase=state.daytime%180,stamp=Math.floor(state.daytime/180);
+ if(phase<114&&state.lifeProject?.work>0&&nightProjectStamp!==stamp){
+  nightProjectStamp=stamp;nightProjectWindow=time+10000;
+ }
+ return time<nightProjectWindow&&state.lifeProject?.work>0&&lifeProjectTick(dt);
+}
 function autonomousTick(dt){
  if(autoPause>0){autoPause=Math.max(0,autoPause-dt);return;}
  if(time<autoRouteRetryAt)return;
@@ -5073,7 +5103,12 @@ function autonomousTick(dt){
  runeCuriosityTick(dt);
  if(autoDefendSelf())return;
  autoEquipForWork();
- rememberDarkRoute(dt);if(nightStrength()>.45&&!homeInside&&!state.resting&&localTorchClarity(state.x,state.y)<.25&&state.health>65&&state.hunger>35&&state.energy>40){if(autoBuildTrailProject(dt))return;state.equipped='torch';}
+ const dark=nightStrength(),capacity=sleepCycle.canContinue(state.energy,state.health,state.hunger);
+ const safeBed=homeInside||!campDanger(state.x,state.y);
+ rememberDarkRoute(dt);
+ if(dark>.45&&!homeInside&&!state.resting&&localTorchClarity(state.x,state.y)<.25&&state.health>65&&state.hunger>35&&state.energy>40){
+  if(dark<.60&&autoBuildTrailProject(dt))return;state.equipped='torch';
+ }
  state.fun=Math.min(100,state.fun+dt*.00018);state.activity=Math.min(100,state.activity+dt*.0003);
  autoBubbleTimer-=dt;
  // Immediate needs supersede chores, without blindly returning to camp.
@@ -5081,13 +5116,33 @@ function autonomousTick(dt){
  if(state.health<72&&state.potions>0){autoPlan('treat my wounds','salve');if(healSelf())livingMemory('I treated my wounds with a woodland salve.');return}
  if(state.resting){
   if(!homeInside&&campDanger(state.x,state.y)){state.resting=false;travelCamp=null;autoPlan('danger near camp: move away','escape');return}
-  if(state.energy>=90&&state.health>=77&&state.poisonMs<=0){state.resting=false;travelCamp=null;autoPause=350;autoPlan('wake up and explore again','wake');think('I feel better. Time to carry on!',3800,true)}
-  else autoPlan('rest until recovered','resting');
+  const directed=haigenNightCommitment();
+  const sleepMore=sleepCycle.holdAtNight(dark,{directed,safe:safeBed});
+  const recovered=state.energy>=86&&state.health>=77&&state.poisonMs<=0;
+  if((recovered&&!sleepMore)||(capacity&&directed)||(state.hunger<22&&state.food>0)){
+   state.resting=false;travelCamp=null;autoPause=350;
+   autoPlan(directed?'wake for the plans we made':'wake up refreshed','wake');
+  }else autoPlan(sleepMore?'sleep until dawn':'rest until recovered','resting');
   return;
  }
+ if(dark>=.60&&capacity){
+  if(state.playerInstruction&&instructionTick(dt))return;
+  if(siblingExpedition&&haigenPartyTick(dt))return;
+  if(state.divineGoals?.haigen?.action){
+   haigenNightCampUntil=time+45000;independentChoiceTick(dt);return;
+  }
+  if(time<haigenNightCampUntil&&independentChoiceTick(dt))return;
+  if(time<haigenNightVentureUntil){
+   if(!autoWaypoint)autoWaypoint=autoExplore();
+   if(autoWaypoint){autoPlan('explore while the woods are quiet','night-venture');if(autoTravel(autoWaypoint,dt,95,.12))autoWaypoint=null;return;}
+  }
+  if(automaticNightCampWork(dt,dark))return;
+ }
+ // Settling is not a new quest. Leave room for explicit outings and needs.
+ const darkBedtime=sleepCycle.windDown(dark,{directed:capacity&&haigenNightCommitment(),safe:safeBed});
 
  // Once well-rested, walk back out via the front porch, not the roof artwork.
- if(homeInside&&state.campTier>0&&state.energy>=77&&state.health>=60){
+ if(!darkBedtime&&homeInside&&state.campTier>0&&state.energy>=77&&state.health>=60){
   const t=state.campTier,w=[0,430,475,560,630,910][t]||330;
   const hx=cottage.x+35,hy=cottage.y-10;
   const doorX=hx+([0,.41,.39,.51,.43,.43][t]-.5)*w;
@@ -5098,16 +5153,16 @@ function autonomousTick(dt){
   return;
  }
  // Prefer home before exhaustion, but fall back to the original safe-rest routine if the route fails.
- if(!homeInside&&state.campTier>0&&state.health>=58&&state.hunger>35&&state.energy>12&&state.energy<48&&dist(state,cottage)>=460&&dist(state,cottage)<1800&&time>=livingHomeRetry){
+ if(!homeInside&&state.campTier>0&&state.health>=58&&state.hunger>35&&state.energy>12&&(darkBedtime||state.energy<40)&&dist(state,cottage)>=460&&dist(state,cottage)<1800&&time>=livingHomeRetry){
   livingHomeAge+=dt;
   if(livingHomeAge<35000){autoPlan('head home before I get exhausted','living-bed');autoTravel({x:cottage.x,y:cottage.y+85,id:'living-bed-home'},dt,350);return}
   livingHomeAge=0;livingHomeRetry=time+90000;autoResetNav();
  }
- if(dist(state,cottage)<460||state.energy>=48)livingHomeAge=0;
+ if(dist(state,cottage)<460||(!darkBedtime&&state.energy>=40))livingHomeAge=0;
  if(!homeInside&&state.energy<34&&state.health>=58&&state.hunger>35&&!campDanger(state.x,state.y)&&dist(state,cottage)>460){const f=campsiteFire();if(f?.lit&&dist(state,f)<500&&state.energy>15){const p={x:f.x,y:f.y+105};if(autoStand(p.x,p.y)&&dist(state,p)>30&&!(blockedAutoGoals.get('place:'+Math.round(p.x/56)+':'+Math.round(p.y/56))>time)){autoPlan('find warmth for a nap','nap-fire');autoTravel(p,dt,30);return;}}state.resting=true;autoResetNav();autoDestination=null;mindEvent('rest');autoPlan('take a nap somewhere safe','nap');return;}
- if(state.health<58||state.energy<34||(state.energy<48&&state.campTier>0&&(homeInside||dist(state,cottage)<460))){
+ if(darkBedtime||state.health<58||state.energy<32){
   // V344: a tired Haigen goes to his bed when near home; he never sleeps in the coop.
-  if(state.campTier>0&&!homeInside&&dist(state,cottage)>=460){
+  if(!darkBedtime&&state.campTier>0&&!homeInside&&dist(state,cottage)>=460){
    autoPlan('return to my own bed','go-home');autoTravel({x:cottage.x+35,y:cottage.y+85},dt,80);return;
   }
   if(state.campTier>0&&(dist(state,cottage)<460||homeInside)){
@@ -5251,6 +5306,7 @@ function setAutonomy(enabled,keepInstruction=false){
   if(enabled&&emberRoom){notify('Leave the mountain before handing back control.');return;}
   if(enabled&&(state.skiffAtSea||state.raftAfloat)){notify('Moor the boat before autonomous exploration.');return}
   if(enabled&&!keepInstruction)state.playerInstruction=null;
+  if(!enabled||!keepInstruction){haigenNightVentureUntil=0;haigenNightCampUntil=0;}
   state.autonomy=enabled;haigenMind.controlSwitches++;independentAgenda.remaining=0;autoDestination=null;autoWaypoint=null;autoResetNav();autoJobId='';autoPause=enabled?700:0;if(enabled){nextThoughtAt=0;think('I am Haigen, exploring Haigen\'s World. Alfather made this game, and I can learn its paths, but I cannot change its rules.',4700,true);if(!haigenMind.awakeningIntroduced){haigenMind.awakeningIntroduced=true;mindWrite('I know I am a character in Haigen\'s World. Alfather created this game. I can explore, remember and choose what to do, but I cannot change the game itself.','memory')}}else {autoBubbleTimer=0;idleTime=0;}
   $('modeBtn').textContent=enabled?'🎮 Take control':'🤖 Let Haigen play';$('autoTouchBtn').textContent=enabled?'🎮 Take control':'🤖 Let Haigen play';
   notify(enabled?'🌲 Haigen is exploring on his own.':'🎮 You are in control!');
@@ -12902,10 +12958,9 @@ function update(dt){
  if(dy>0&&trollRoomPlayer.y>=.94)leaveTrollRoom();
 }else if(dy<0&&trollRoomPlayer.y<=.23){
  changeTrollChamber(true);
-}else if(dy>0&&trollRoomPlayer.y>=.94)leaveTrollRoom();}time+=dt;return}if(trollDoorCooldown===0&&trollStumpDoorNear()&&!state.autonomy){enterTrollRoom();return}tickArtMarket(dt);updateNico(dt);updateWanderer(dt);updateSurvival(dt);updateWastelandGhosts(dt);if(ghostStunMs>0){time+=dt;return}if(collapseRemaining>0){time+=dt;return}state.energy=Math.max(0,Math.min(100,state.energy+(state.resting?dt*.012:-dt*.00042)));if(state.resting){state.health=Math.min(100,state.health+dt*.0015);if(state.energy>=90&&state.autonomy&&state.health>=77&&state.poisonMs<=0){state.resting=false;think('I dreamed Dylan was in charge. Terrifying.',4400,true)} }state.fun=Math.max(0,state.fun-dt*.000035);state.activity=Math.max(0,state.activity-dt*.00005);state.hungerClock+=dt;if(state.hungerClock>=1000){const ticks=Math.floor(state.hungerClock/1000);state.hungerClock-=ticks*1000;const oldHunger=state.hunger;state.hunger=Math.max(0,state.hunger-ticks*.069);if(oldHunger>45&&state.hunger<=45)notify('🍎 Haigen is getting hungry. Gather food or cook a meal!');if(oldHunger>20&&state.hunger<=20)notify('🥣 Haigen needs something to eat soon.');if(state.hunger===0)state.health=Math.max(10,state.health-ticks*.012)}updateWeather(dt);mindTick(dt);storyTick();updateTrolls(dt);updateRegionalWildlife(dt);updateWoodlandCritters(dt);updateChickens(dt);checkFishingBite();updateBeasts(dt);// Old saves could retain an outdoor sleep pose directly on the house roof.
+}else if(dy>0&&trollRoomPlayer.y>=.94)leaveTrollRoom();}time+=dt;return}if(trollDoorCooldown===0&&trollStumpDoorNear()&&!state.autonomy){enterTrollRoom();return}tickArtMarket(dt);updateNico(dt);updateWanderer(dt);updateSurvival(dt);updateWastelandGhosts(dt);if(ghostStunMs>0){time+=dt;return}if(collapseRemaining>0){time+=dt;return}state.energy=sleepCycle.applyEnergy(state.energy,dt,nightStrength(),{sleeping:state.resting,active:!!playerMotion.moving});if(state.resting)state.health=Math.min(100,state.health+dt*.0015);state.fun=Math.max(0,state.fun-dt*.000035);state.activity=Math.max(0,state.activity-dt*.00005);state.hungerClock+=dt;if(state.hungerClock>=1000){const ticks=Math.floor(state.hungerClock/1000);state.hungerClock-=ticks*1000;const oldHunger=state.hunger;state.hunger=Math.max(0,state.hunger-ticks*.069);if(oldHunger>45&&state.hunger<=45)notify('🍎 Haigen is getting hungry. Gather food or cook a meal!');if(oldHunger>20&&state.hunger<=20)notify('🥣 Haigen needs something to eat soon.');if(state.hunger===0)state.health=Math.max(10,state.health-ticks*.012)}updateWeather(dt);mindTick(dt);storyTick();updateTrolls(dt);updateRegionalWildlife(dt);updateWoodlandCritters(dt);updateChickens(dt);checkFishingBite();updateBeasts(dt);// Old saves could retain an outdoor sleep pose directly on the house roof.
  // Wake Haigen there so he can approach the proper door and rest in bed.
- if(state.autonomy&&state.resting&&!homeInside&&state.campTier>1&&
-    Math.hypot(state.x-(cottage.x+35),state.y-(cottage.y-10))<310){
+ if(state.autonomy&&state.resting&&!homeInside&&state.campTier>1&&homeExteriorBlocked(state.x,state.y,true)){
   state.resting=false;travelCamp=null;
  }
  const prevPlayerX=state.x,prevPlayerY=state.y;time+=dt;stepHaigenKnock(dt);state.daytime+=dt*.00015;const pad=controllerMove();checkShoulders();checkActions();const pads=navigator.getGamepads?Array.from(navigator.getGamepads()||[]):[];const connected=pads.filter(p=>p&&p.connected);const debug=$('padDebug');if(debug){const active=connected[0];debug.textContent=active?'🎮 Connected · stick '+pad.x.toFixed(2)+', '+pad.y.toFixed(2)+' · AI '+(state.autonomy?'ON':'OFF'):'🎮 No controller detected · AI '+(state.autonomy?'ON':'OFF')}const playerInput=controlledSibling!=='inca'&&(Math.hypot(pad.x,pad.y)>0.38||Math.hypot(joy.x,joy.y)>0.12||!!(keys.d||keys.a||keys.w||keys.s||keys.ArrowRight||keys.ArrowLeft||keys.ArrowUp||keys.ArrowDown));if(playerInput){idleTime=0}else if(!state.skiffAtSea&&!state.raftAfloat&&!state.autonomy&&!state.resting){idleTime+=dt;if(idleTime>15000){idleTime=0;setAutonomy(true);notify('🌲 Haigen has resumed his own adventures.')}}if(state.resting&&playerInput){state.resting=false;notify('🌤️ Haigen wakes up!')}if(state.autonomy&&playerInput){setAutonomy(false);idleTime=0;}if(state.autonomy&&!(haigenKnock&&haigenKnock.remaining>0)){autonomousTick(dt)}let dx=joy.x+pad.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0),dy=joy.y+pad.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);if(controlledSibling==='inca'){dx=0;dy=0;}let mag=Math.hypot(dx,dy);if(state.raftAfloat){raftMove(dt,dx,dy)}else if(raftWalkBoard(dx,dy)){}else if(state.skiffAtSea){skiffMove(dt,dx,dy)}else if(!state.autonomy&&!state.resting&&!(haigenKnock&&haigenKnock.remaining>0)&&mag>.05){state.activity=Math.min(100,state.activity+dt*.002);state.fun=Math.min(100,state.fun+dt*.0005);dx/=Math.max(1,mag);dy/=Math.max(1,mag);const swim=walkingLakeLevel(state.x,state.y)<.82,sea=islandDepth(state.x,state.y)<0;state.x=clamp(state.x+dx*dt*(swim?.115:sea?.135:.19),WORLD_MIN+50,WORLD-50);state.y=clamp(state.y+dy*dt*(swim?.115:sea?.135:.19),WORLD_MIN+50,WORLD-50);state.steps+=dt*.19}if(!homeInside&&!state.skiffAtSea&&!state.raftAfloat){const safePos=resolveSolidMovement(prevPlayerX,prevPlayerY,state.x,state.y);state.x=safePos.x;state.y=safePos.y;}
@@ -16278,9 +16333,9 @@ function tickChosenCompanion(dt){
  return chosenCampCompanion.phase!=='idle'&&chosenCampCompanion.tick(companionFrame(),companionMovement(dt));
 }
 
-function partyEligible(a,m){
+function partyEligible(a,m,continuing=false){
  const n=m.needs;
- return state.autonomy&&controlledSibling==='haigen'&&a.ready&&!a.room&&!incaVisit&&!homeInside&&!visitorRoom&&!mountainInside&&!trollStumpInside&&!frostholdRoom&&!state.skiffAtSea&&!state.resting&&!state.playerInstruction&&!paintingNow&&!a.napping&&nightStrength()<.45&&n.hunger>50&&n.energy>45&&n.health>65&&state.hunger>55&&state.energy>50&&state.health>70&&!campDanger(a.x,a.y)&&!campDanger(state.x,state.y);
+ return state.autonomy&&controlledSibling==='haigen'&&a.ready&&!a.room&&!incaVisit&&!homeInside&&!visitorRoom&&!mountainInside&&!trollStumpInside&&!frostholdRoom&&!state.skiffAtSea&&!state.resting&&!state.playerInstruction&&!paintingNow&&!a.napping&&(continuing||nightStrength()<.45)&&n.hunger>50&&n.energy>45&&n.health>65&&state.hunger>55&&state.energy>50&&state.health>70&&!campDanger(a.x,a.y)&&!campDanger(state.x,state.y);
 }
 function endSiblingParty(m,success){
  const p=siblingExpedition;if(!p)return;
@@ -16294,7 +16349,7 @@ function endSiblingParty(m,success){
 function siblingExpeditionTick(dt,a,m,n){
  if(siblingExpedition){
   const p=siblingExpedition;
-  if(!partyEligible(a,m)||time>p.until||dist(a,state)>550){endSiblingParty(m,false);return false;}
+  if(!partyEligible(a,m,true)||time>p.until||dist(a,state)>550){endSiblingParty(m,false);return false;}
   const remaining=dist(a,p.incaGoal)+dist(state,p.goal);if(p.bestRemaining===undefined||remaining<p.bestRemaining-12){p.bestRemaining=remaining;p.progressAt=time;}else if(!p.arrived&&time-p.progressAt>18000){endSiblingParty(m,false);return false;}
   if(campDanger(p.goal.x,p.goal.y)||campDanger(p.incaGoal.x,p.incaGoal.y)){endSiblingParty(m,false);return false;}
   if(dist(a,state)>170&&dist(a,p.incaGoal)<dist(state,p.goal)){a.moving=false;}else if(dist(a,p.incaGoal)>32)incaWalkTo(p.incaGoal,dt,30);else a.moving=false;
@@ -16341,16 +16396,19 @@ function incaThink(dt,a){
  const m=incaMind(),n=m.needs;
  if(!incaMindRestored){incaMindRestored=true;const p=m.position;if(p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&incaLand(p.x,p.y))Object.assign(a,{x:p.x,y:p.y,ready:true,room:p.room||null});}
  n.hunger=Math.max(0,n.hunger-dt*.00004025);
- n.energy=Math.max(0,Math.min(100,n.energy+(a.room?dt*.00022:-dt*.000025)));
+ n.energy=sleepCycle.applyEnergy(n.energy,dt,nightStrength(),{inca:true,sleeping:!!a.room||!!a.napping||!!a.nightRest,active:!!a.moving});
  n.health=Math.max(0,Math.min(100,n.health+(n.hunger<5?-dt*.000015:a.room?dt*.00002:0)));
  incaMindSaveClock+=dt;if(incaMindSaveClock>=15000){incaMindSaveClock=0;if(a.ready)m.position={x:a.x,y:a.y,room:a.room||null};save();}
  shareAncestralKnowledge();
- if(state.divineGoals?.inca?.action==='forage'){delete state.divineGoals.inca;m.thought='I have the blessing to seek berries.';a.nextBerrySearch=0;save();}
+ if(state.divineGoals?.inca?.action==='forage'&&!a.room){delete state.divineGoals.inca;incaNightForageUntil=time+45000;m.thought='I have the blessing to seek berries.';a.nextBerrySearch=0;save();}
  if(tickChosenCompanion(dt))return true;
+ if(a.room&&nightStrength()>=.60&&incaNightCommitment(a)&&sleepCycle.canContinue(n.energy,n.health,n.hunger)){
+  a.room=null;a.wait=0;a.target=null;
+ }
  if(siblingTalk&&sharedEncounter(dt,a,m))return true;
  if(siblingExpeditionTick(dt,a,m,n))return true;
  if(incaStudyTick(dt,a,m,n))return true;
- if(time>=(a.choreRestUntil||0)&&a.ready&&!a.room&&n.energy>40&&n.hunger>65&&!(a.foodPause>0)&&nightStrength()<=.60&&!campDanger(a.x,a.y)&&time>=(a.fireRetry||0)){
+ if(time>=(a.choreRestUntil||0)&&a.ready&&!a.room&&n.energy>40&&n.hunger>65&&!(a.foodPause>0)&&!campDanger(a.x,a.y)&&time>=(a.fireRetry||0)){
  const fire=campsiteFire();
  if(fire&&!fire.lit&&dist(a,fire)<650&&state.food<3){
  const available=(Number.isFinite(state.wood)?Math.max(0,state.wood):0)+(state.woodStorageTier&&dist(fire,cottage)<510&&Number.isFinite(state.woodStored)?Math.max(0,state.woodStored):0);
@@ -16372,7 +16430,7 @@ function incaThink(dt,a){
  if(dist(a,woodPlot)>112){a.storeTravel=(a.storeTravel||0)+dt;if(a.storeTravel<15000){m.thought='I should put our spare timber away.';incaWalkTo(woodPlot,dt,105);return true;}a.storeTravel=0;a.storeRetry=time+30000;releaseCampChore('store','inca');}
  else{releaseCampChore('store','inca');const count=Math.min(Math.floor(state.wood)-3,Math.floor(woodStoreLimit()-state.woodStored));if(count>0){state.wood-=count;state.woodStored+=count;finishCampChore('store','inca',count);a.storeTravel=0;a.choreRestUntil=time+20000;a.foodPause=1200;a.moving=false;gatheringPose(true,1000);incaRemember(m,'Stored '+count+' timber for camp.','camp');save();return true;}a.storeTravel=0;a.storeRetry=time+30000;}
  }else a.storeTravel=0;
- return window.HaigenIncaSurvival(dt,a,m,n,{siblingTalk,sharedEncounter,campDanger,campsiteFire,dist,incaLand,incaWalkTo,incaRemember,save,berryReady,state,objects,gatheringPose,gardenPlot,farmWork,siblingLeisureTick,incaChooseActivity,nightStrength,campMealRecipe,cookCampMeal});
+ return window.HaigenIncaSurvival(dt,a,m,n,{siblingTalk,sharedEncounter,campDanger,campsiteFire,dist,incaLand,incaWalkTo,incaRemember,save,berryReady,state,objects,gatheringPose,gardenPlot,farmWork,siblingLeisureTick,incaChooseActivity,nightStrength,campMealRecipe,cookCampMeal,nightForage:time<incaNightForageUntil,finishNightForage:()=>{incaNightForageUntil=0},sleepCycle});
 }
 
 /* A real play scene reached through an optional side root in the Great Stump. */
@@ -16590,6 +16648,10 @@ function drawIncaVisit(left,top,w,h){
 
 function tickInca(dt){
  const a=incaActor;
+ const dark=nightStrength();
+ if(a.nightRest&&(!sleepCycle.holdAtNight(dark,{directed:incaNightCommitment(a),safe:!campDanger(a.x,a.y)})||controlledSibling==='inca')){
+  a.nightRest=false;a.napping=false;a.wait=0;
+ }
  if(controlledSibling==='inca'&&a.ready){tickChosenCompanion(dt);const p=controllerMove();let dx=joy.x+p.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0),dy=joy.y+p.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);const mag=Math.hypot(dx,dy);a.moving=false;
  if(incaVisit){if(visitorRoom)tickIncaVisit(dx,dy,dt);return;}
  if(mag>.08){
@@ -16598,7 +16660,7 @@ function tickInca(dt){
   moveIncaOutside(dx*scale,dy*scale,dt);
   if(dy<-.1&&beginIncaVisit())return;
  }
- const m=incaMind();m.position={x:a.x,y:a.y,room:a.room||null};m.needs.hunger=Math.max(0,m.needs.hunger-dt*.00004025);m.needs.energy=Math.max(0,m.needs.energy-dt*.000025);return;}
+ const m=incaMind();m.position={x:a.x,y:a.y,room:a.room||null};m.needs.hunger=Math.max(0,m.needs.hunger-dt*.00004025);m.needs.energy=sleepCycle.applyEnergy(m.needs.energy,dt,nightStrength(),{inca:true,active:mag>.08});return;}
  if(incaThink(dt,a))return;
  const ship=landingSite(),shared=!!ship?.restored;
  const door=shared?{x:cottage.x+35,y:cottage.y+70}:ship&&shipEntrance(ship);
@@ -16609,16 +16671,22 @@ function tickInca(dt){
  if(a.room)return;
  if(!a.ready&&door&&incaLand(door.x,door.y)){Object.assign(a,{...door,ready:true})}
  if(!a.ready){for(let radius=100;radius<=500&&!a.ready;radius+=50)for(let i=0;i<16&&!a.ready;i++){const x=cottage.x+Math.cos(i*Math.PI/8)*radius,y=cottage.y+Math.sin(i*Math.PI/8)*radius;if(incaLand(x,y)){Object.assign(a,{x,y,homeX:x,homeY:y,ready:true});}}if(!a.ready)return;}
- if(door){
-  a.homeX=door.x;a.homeY=door.y;
-  if(nightStrength()>.60){
-   a.target=null;
+ if(sleepCycle.windDown(dark,{directed:incaNightCommitment(a)&&sleepCycle.canContinue(incaMind().needs.energy,incaMind().needs.health,incaMind().needs.hunger),safe:!campDanger(a.x,a.y)})){
+  a.target=null;
+  a.bedTravel=(a.bedTravel||0)+dt;
+  if(door&&a.bedTravel<24000&&!a.nightRest){
+   a.napping=false;
+   a.homeX=door.x;a.homeY=door.y;
    if(incaWalkTo(door,dt,40)){
-    if(!shared){const f=shipHearth(ship);if(!f.lit&&tendFire(f,a)&&!f.lit)return}
-    a.room=shared?'home':'ship';
+    if(!shared){const f=shipHearth(ship);if(f&&!f.lit&&tendFire(f,a)&&!f.lit)return;}
+    a.room=shared?'home':'ship';a.moving=false;a.bedTravel=0;
    }
    return;
   }
+  if(incaLand(a.x,a.y)){a.nightRest=true;a.napping=true;a.moving=false;return;}
+ }else{a.bedTravel=0;}
+ if(door){
+  a.homeX=door.x;a.homeY=door.y;
   const f=campsiteFire();
   if(nightStrength()<.25&&f&&!f.lit&&(fireLoaded(f)||state.woodStorageTier&&state.woodStored>=3)){
    a.target=null;if(incaWalkTo(f,dt,95))tendFire(f,a);return;
