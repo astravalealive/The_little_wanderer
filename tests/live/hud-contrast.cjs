@@ -1,0 +1,99 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
+const {PNG}=require(process.env.PNGJS_MODULE||'pngjs');
+const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8765/haigen.html');
+assert.equal(url.hostname,'127.0.0.1');
+const lum=(r,g,b)=>[r,g,b].map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2)
+ .reduce((n,v,i)=>n+v*[.2126,.7152,.0722][i],0);
+const minimum=4.5;
+function score(img,box,color){
+ const ratios=[];
+ const ink=lum(...color);
+ for(let y=Math.max(0,Math.ceil(box.top)+2);y<Math.min(img.height,Math.floor(box.bottom)-2);y++)
+  for(let x=Math.max(0,Math.ceil(box.left)+1);x<Math.min(img.width,Math.floor(box.right)-1);x++){
+   const i=(y*img.width+x)*4,back=lum(img.data[i],img.data[i+1],img.data[i+2]);
+   ratios.push((Math.max(ink,back)+.05)/(Math.min(ink,back)+.05));
+  }
+ assert.ok(ratios.length>0,'text region has visible pixels');
+ // The 5th-percentile background pixel is robust to a couple of point details
+ // grazing the box, but still detects large portions of unreadable 9px text.
+ return ratios.sort((a,b)=>a-b)[Math.floor(ratios.length*.05)];
+}
+(async()=>{
+ const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});
+ const failures=[];
+ try {
+  for(const size of [{width:390,height:844},{width:1024,height:768}]){
+   const page=await browser.newPage({viewport:size,hasTouch:true,isMobile:true,deviceScaleFactor:2}),errors=[];
+   page.on('pageerror',e=>errors.push(e.message));
+   await page.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
+   await page.route(/\/haigen-engine-v588\.js\?/,async r=>{
+    const response=await r.fetch(),source=await response.text(),mark=' window.__v127Bridge={';
+    const gate="if(!$('overlay').classList.contains('open')){const t=measure?";
+    assert.ok(source.includes(gate));
+    const body=source.replace(gate,"if(!window.hudQAHold&&!$('overlay').classList.contains('open')){const t=measure?");
+    assert.ok(body.includes(mark));
+    await r.fulfill({response,body:body.replace(mark,`
+     window.hudQA=(phase,low)=>{
+      Object.assign(state,{daytime:phase,health:low?14:100,hunger:low?16:97,energy:low?14:98,mana:low?2:10,
+       autonomy:true,resting:false,directedVenture:null});cameraDetached=false;
+      Object.assign(incaMind().needs,{health:low?14:100,hunger:low?16:97,energy:low?14:98,mana:low?2:100});
+      think('I can see the clearing from here.',9000,true);updateHaigenSpeech();
+      return nightStrength();
+     };
+    `+mark)});
+   });
+   await page.goto(url.href,{waitUntil:'domcontentloaded',timeout:45000});
+   await page.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.hudQA,null,{timeout:45000});
+   await page.waitForFunction(()=>!document.getElementById('toast')?.classList.contains('show'),null,{timeout:14000});
+   const selectors=['#v127Day','#v127Root .v127-sibling-badge > .v127-portrait-name','.v127-sibling-gold','.v127-life span','.slot:enabled:not([disabled]) small','.slot:enabled:not([disabled]) .rpg-index','#haigenSpeech'];
+   for(const [phase,t,low] of [['day',32,false],['night',140,false],['critical',140,true],['inca-night',140,false]]){
+    await page.evaluate(()=>{window.hudQAHold=false;});
+    if(phase==='inca-night')await page.getByRole('button',{name:'Control Inca'}).tap();
+    const dark=await page.evaluate(([t,low])=>hudQA(t,low),[t,low]);
+    assert.equal(dark,t===32?0:1);
+    await page.waitForTimeout(450);
+    await page.evaluate(()=>{window.hudQAHold=true;});
+    const speech=page.locator('#haigenSpeech');
+    await speech.waitFor({state:'visible',timeout:3500});
+    if(process.env.HUD_CAPTURE_DIR){
+     fs.mkdirSync(process.env.HUD_CAPTURE_DIR,{recursive:true});
+     await page.screenshot({path:`${process.env.HUD_CAPTURE_DIR}/${size.width}-${phase}.png`,scale:'css'});
+    }
+    const boxes=await page.evaluate(selectors=>[...document.querySelectorAll(selectors.join(','))].flatMap(el=>{
+     const s=getComputedStyle(el);
+     if(s.visibility!=='visible'||s.display==='none'||!el.textContent.trim())return [];
+     const range=document.createRange();range.selectNodeContents(el);
+     if(el.matches('.v127-sibling-gold')&&el.firstChild?.nodeType===Node.TEXT_NODE){
+      const digits=el.textContent.search(/\d/);
+      if(digits>=0)range.setStart(el.firstChild,digits);
+     }
+     return [...range.getClientRects()].filter(r=>{
+      const hit=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2);
+      return (hit===el||el.contains(hit)||s.pointerEvents==='none')&&r.width>=4&&r.height>=6&&
+       r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight;
+     }).map(r=>({name:el.textContent.trim().slice(0,40),selector:selectors.find(q=>el.matches(q)),
+      color:s.color.match(/[\d.]+/g).map(Number),box:r.toJSON()}));
+    }),selectors);
+    for(const sel of ['#v127Day','#v127Root .v127-sibling-badge > .v127-portrait-name','.v127-life span','#haigenSpeech'])
+     assert.ok(boxes.some(b=>b.selector===sel),sel+' is visible at '+size.width+' '+phase);
+    assert.equal(boxes.filter(b=>b.selector==='.v127-sibling-gold').length,2,'both coin counts clear the clock');
+    assert.equal(boxes.filter(b=>b.selector==='.v127-life span').length,4,'all four needs labels have a visible text box');
+    const style=await page.addStyleTag({content:selectors.join(',')+'{-webkit-text-fill-color:transparent!important;text-shadow:none!important}'});
+    const img=PNG.sync.read(await page.screenshot({scale:'css'}));
+    await style.evaluate(el=>el.remove());
+    const readings=boxes.map(({box,color,name,selector})=>({name,selector,ratio:score(img,box,color)}));
+    const byGroup=Object.fromEntries(selectors.flatMap(s=>{
+     const rows=readings.filter(x=>x.selector===s);
+     return rows.length?[[s,Math.min(...rows.map(r=>r.ratio)).toFixed(2)]]:[];
+    }));
+    console.log('Contrast',size.width,phase,JSON.stringify(byGroup));
+    failures.push(...readings.filter(x=>x.ratio<minimum).map(x=>({layout:size.width,phase,...x,ratio:+x.ratio.toFixed(2)})));
+   }
+   assert.deepEqual(errors,[]);
+   await page.close();
+  }
+  assert.deepEqual(failures,[],'small text must stay legible on composited backgrounds');
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

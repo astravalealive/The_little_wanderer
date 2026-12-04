@@ -10,6 +10,7 @@ on:
       - v127-ornate-ui.js
       - tests/live/v127-ornate-smoke-contract.cjs
       - tests/live/readable-prompt.cjs
+      - tests/live/hud-contrast.cjs
       - .github/workflows/haigen-v127-ornate-smoke.yml
   pull_request:
     paths:
@@ -21,6 +22,7 @@ on:
       - v127-ornate-ui.js
       - tests/live/v127-ornate-smoke-contract.cjs
       - tests/live/readable-prompt.cjs
+      - tests/live/hud-contrast.cjs
       - .github/workflows/haigen-v127-ornate-smoke.yml
   workflow_dispatch:
 permissions:
@@ -35,7 +37,7 @@ jobs:
         with:
           node-version: '22'
       - name: Browser dependency
-        run: npm install --no-save playwright-core@1.56.1 jszip@3.10.1
+        run: npm install --no-save playwright-core@1.56.1 jszip@3.10.1 pngjs@7.0.0
       - name: Canonical page + redirect stub contracts
         run: node tests/live/v127-ornate-smoke-contract.cjs
       - name: Play-test ornate HUD on canonical haigen.html
@@ -145,8 +147,11 @@ jobs:
           trap 'kill "$server"' EXIT
           curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8766/haigen.html -o /dev/null
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/readable-prompt.cjs
+          GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html HUD_CAPTURE_DIR=/tmp/v127-hud-contrast node tests/live/hud-contrast.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: haigen-v127-gameplay-screens
-          path: /tmp/v127-game-*.png
+          path: |
+            /tmp/v127-game-*.png
+            /tmp/v127-hud-contrast/*.png

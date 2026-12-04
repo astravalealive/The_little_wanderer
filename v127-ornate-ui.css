@@ -484,3 +484,30 @@ body.v127-rpg #toast{
 @media(max-height:550px) and (orientation:landscape){
  body.v127-rpg #toast{top:clamp(92px,32vh,158px);max-width:min(280px,40vw)}
 }
+
+/* Keep small HUD type legible over pale trails and water, without tinting the world. */
+body.v127-rpg .v127-period,
+body.v127-rpg .v127-quest{background:#222820ed}
+body.v127-rpg .bottom .action{background:#30261ced}
+body.v127-rpg .slot{background:#22251de8}
+body.v127-rpg .slot.selected{background:#513a24f0}
+body.v127-rpg #v127Root .v127-sibling-badge > .v127-portrait-name,
+body.v127-rpg #v127Root .v127-sibling-gold{
+ color:#ffe9bd;background:#25251dee;border-radius:4px;
+}
+body.v127-rpg #v127Root .v127-sibling-gold{width:max-content;min-width:23px;margin:1px auto 0;padding:0 2px}
+#v127Root .v127-sibling-hud > .v127-vitals .v127-life > span{
+ inset:0 auto;left:50%;transform:translateX(-50%);padding:0 5px;
+ color:#fff5de;background:#161b19e8;line-height:1;
+ border-radius:2px;text-shadow:none;
+}
+body.v127-rpg #haigenSpeech,
+body.v127-rpg #incaSpeech,
+body.v127-rpg #haigenSpeech::after,
+body.v127-rpg #incaSpeech::after{background:#181e1aed}
+/* The coin captions sit between the names and the clock on touch layouts. */
+@media(max-width:1100px){
+ body.v127-rpg #v127Root:has(.v127-sibling-hud) .v127-period{
+  top:calc(env(safe-area-inset-top,0px) + 94px);
+ }
+}
