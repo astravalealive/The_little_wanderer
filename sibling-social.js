@@ -1,5 +1,5 @@
 /* Shared sibling encounters and conversations. */
-window.HaigenSharedEncounter=function(dt,a,m,{state,dist,nightStrength,playerMotion,think,paintingNow,homeInside,visitorRoom,mountainInside,frostholdRoom,trollStumpInside,incaRemember,mindWrite,save,sharedCampNeeds,campDanger,sceneBlocked,clearSiblingSpeech},live){
+window.HaigenSharedEncounter=function(dt,a,m,{state,dist,nightStrength,playerMotion,think,paintingNow,homeInside,visitorRoom,mountainInside,frostholdRoom,trollStumpInside,incaRemember,mindWrite,save,sharedCampNeeds,campDanger,sceneBlocked,clearSiblingSpeech,pendingIncaWarning,learnIncaWarning},live){
  const blocked=sceneBlocked||paintingNow||homeInside||visitorRoom||mountainInside||frostholdRoom||trollStumpInside||state.skiffAtSea||state.raftAfloat||state.playerInstruction||a.room;
  const unsafe=()=>campDanger?.(a.x,a.y)||campDanger?.(state.x,state.y);
  const urgent=a.napping||m.needs.energy<32||m.needs.hunger<35||m.needs.health<35||state.health<35||state.energy<25||state.hunger<35;
@@ -12,6 +12,7 @@ window.HaigenSharedEncounter=function(dt,a,m,{state,dist,nightStrength,playerMot
   talk.left-=dt;a.moving=false;a.dir=state.x<a.x?'left':'right';playerMotion.dir=a.x<state.x?'left':'right';live.autoPause=Math.max(live.autoPause,300);
   if(talk.left<=0){
    const line=talk.lines.shift();if(!line){live.siblingTalk=null;return false;}
+   if(line[5]!==undefined&&learnIncaWarning?.(line[5])===false){live.siblingTalk=null;return false;}
    (talk.spoken??={})[line[0]]=line;
    if(line[0]==='inca'){m.thought=line[1];live.incaSpeechUntil=performance.now()+4000;}else think(line[1],4000,true);
    if(line[2]!==undefined||line[3]!==undefined||line[4]!==undefined){
@@ -38,6 +39,15 @@ window.HaigenSharedEncounter=function(dt,a,m,{state,dist,nightStrength,playerMot
  // Save and restore the in-world timestamp; an invalid or future stamp
  // from a mismatched save clock must not silence the siblings.
  const cooling=(last,length)=>Number.isFinite(last)&&last>=0&&last<=state.daytime&&state.daytime-last<length;
+ // A real trail warning takes priority over chatter, but is not transferred unless spoken.
+ const warning=pendingIncaWarning?.(a);
+ if(warning&&m.needs.hunger>=48&&state.hunger>=48){
+  live.siblingTalk={left:0,lines:[
+   ['haigen','How were the trails today?'],
+   ['inca',warning.line,undefined,undefined,undefined,warning.id],
+   ['haigen','Thanks, Inca. I’ll leave some room when I go that way.']]};
+  a.moving=false;return true;
+ }
  if(cooling(bond.lastAt,12))return false;
  let hers,his,kind,report,lines,discovery;
  const recentReports=bond.choreReports=Array.isArray(bond.choreReports)?bond.choreReports.filter(Number.isSafeInteger).slice(-80):[];

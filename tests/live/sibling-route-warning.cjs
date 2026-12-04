@@ -1,0 +1,123 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
+const base=require('../fixtures/sibling-camp-save.json');
+const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.html');
+assert.equal(url.hostname,'127.0.0.1');
+(async()=>{
+ const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});
+ try{
+  const page=await browser.newPage({viewport:{width:1024,height:768},isMobile:true,hasTouch:true}),errors=[];
+  page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
+  const key='wandererV127PreviewSave';
+  await page.addInitScript(({origin,key,base})=>{
+   if(location.origin!==origin||sessionStorage.getItem('routeSeeded'))return;
+   sessionStorage.setItem('routeSeeded','1');localStorage.setItem(key,JSON.stringify({...base,daytime:62}));
+  },{origin:url.origin,key,base});
+  await page.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'text/javascript'}));
+  await page.route('**/haigen-engine-v588.js?*',async r=>{
+   const response=await r.fetch(),body=await response.text(),mark=' window.__v127Bridge={';
+   assert.ok(body.includes(mark));
+   await r.fulfill({response,body:body.replace(mark,`
+    window.warningQA={
+     quiet(){
+      state.autonomy=false;state.resting=false;controlledSibling='haigen';
+      state.energy=94;state.hunger=93;state.health=95;state.playerInstruction=null;
+      Object.assign(incaActor,{ready:true,napping:false,room:null,moving:false,activity:null,target:null});
+      Object.assign(incaMind().needs,{hunger:90,energy:90,health:95});
+     },
+     note(){return {hers:fieldBook('inca').filter(v=>v.kind===siblingRouteMemory.kind),his:fieldBook('haigen').filter(v=>v.kind===siblingRouteMemory.kind)};},
+     within(a,b){return Math.hypot(a.x-b.x,a.y-b.y);},
+     clearance(path,origin,centre){
+      let best=Infinity,prior=origin;
+      for(const p of path){
+       const n=Math.max(1,Math.ceil(dist(p,prior)/8));for(let i=0;i<=n;i++)best=Math.min(best,this.within(centre,{x:prior.x+(p.x-prior.x)*i/n,y:prior.y+(p.y-prior.y)*i/n}));
+       prior=p;
+      }
+      return best;
+     },
+     fixture(){
+      this.quiet();state.daytime=62;
+      const starts=[[2352,1960],[2464,1848],[2576,2240],[2688,2016],[2968,2016],[2352,1288],[3136,1792],[3136,2128],[3584,2240],[3920,2128],[4200,2408]];
+      for(const [x,y] of starts)for(const [dx,dy] of [[560,0],[0,560],[560,112],[112,560]]){
+       const origin={x,y},target={x:x+dx,y:y+dy},centre={x:x+dx*.5,y:y+dy*.5};
+       if(![origin,target,centre].every(p=>autoStand(p.x,p.y))||dist(centre,cottage)<540)continue;
+       state.x=x;state.y=y;awakeningRoutes.clear();
+       const path=awakeningRoute(target,45);
+       if(!path.length||dist(path.at(-1),target)>46||this.clearance(path,origin,centre)>64)continue;
+       const wolf=[...beasts,...regionalWildlife].find(a=>(a.kind||a.type)==='wolf'&&animalAlive(a));
+       if(!wolf)throw Error('Existing wolf actor unavailable');
+       Object.assign(wolf,centre);
+       Object.assign(incaActor,{x:centre.x-20,y:centre.y,ready:true});
+       controlledSibling='inca';incaTrailChecked=-Infinity;tickInca(32);controlledSibling='haigen';
+       const {hers,his}=this.note();if(hers.length!==1||his.length)throw Error(JSON.stringify({hers,his}));
+       return {origin,target,centre,path,baseline:this.clearance(path,origin,centre)};
+      }
+      throw Error('No meaningful baseline route');
+     },
+     meet(day,interrupt){
+      this.quiet();state.daytime=day;siblingTalk=null;sharedEncounterCheck=0;
+      const spot=[{x:cottage.x,y:cottage.y+220},{x:cottage.x+225,y:cottage.y+130},{x:cottage.x-240,y:cottage.y}].find(p=>autoStand(p.x,p.y)&&!campDanger(p.x,p.y));
+      if(!spot)throw Error('No safe conversation point');
+      Object.assign(state,spot);Object.assign(incaActor,{x:spot.x+26,y:spot.y});
+      state.autonomy=true;
+      sharedEncounter(1050,incaActor,incaMind());
+      sharedEncounter(32,incaActor,incaMind());
+      const before=this.note(),opener=autoBubble;
+      if(interrupt)state.autonomy=false;
+      sharedEncounter(4250,incaActor,incaMind());
+      const after=this.note(),spoken=incaMind().thought;
+      state.autonomy=false;save();
+      return {before,after,opener,spoken};
+     },
+     manual(f){
+      this.quiet();state.daytime=185;Object.assign(state,f.origin);
+      for(let i=0;i<36&&dist(state,f.centre)>20;i++){
+       const h=dist(state,f.centre);
+       joy.x=(f.centre.x-state.x)/h;joy.y=(f.centre.y-state.y)/h;
+       update(32);
+      }
+      joy.x=joy.y=0;
+      return {distance:dist(state,f.centre),day:state.daytime,autonomy:state.autonomy};
+     },
+     travel(f,day){
+      this.quiet();state.daytime=day;
+      autoResetNav();autoRouteRetryAt=0;loopAvoid.clear();blockedAutoGoals.clear();awakeningRoutes.clear();
+      Object.assign(state,f.origin);
+      const path=awakeningRoute(f.target,45);
+      const clearance=this.clearance(path,f.origin,f.centre);
+      let min=Infinity,arrived=false;
+      for(let i=0;i<900;i++){
+       if(autoTravel(f.target,32,45,.14)){arrived=true;break;}
+       min=Math.min(min,dist(state,f.centre));
+      }
+      return {path,clearance,min,arrived,answer:siblingMemoryAnswer('haigen','Do you remember a warning about wolves?')};
+     }
+    };
+   `+mark)});
+  });
+  const ready=()=>page.waitForFunction(()=>window.__haigenWorldReady&&window.__haigenTrailsReady&&window.warningQA,null,{timeout:65000});
+  const reload=async()=>{await page.reload({waitUntil:'domcontentloaded'});await ready();};
+  await page.goto(url.href,{waitUntil:'domcontentloaded'});await ready();
+  const f=await page.evaluate(()=>warningQA.fixture());
+  console.log('Firsthand observation',f);
+  await reload();
+  const alone=await page.evaluate(()=>warningQA.note());
+  assert.equal(alone.hers[0].source,'experience');assert.equal(alone.his.length,0);
+  const interrupted=await page.evaluate(()=>warningQA.meet(68,true));
+  assert.match(interrupted.opener,/trails/);assert.equal(interrupted.after.his.length,0);
+  const told=await page.evaluate(()=>warningQA.meet(72,false));
+  assert.equal(told.before.his.length,0);assert.equal(told.after.his[0].source,'inca');assert.match(told.spoken,/I saw a wolf/);
+  await reload();
+  const detour=await page.evaluate(f=>warningQA.travel(f,185),f);
+  console.log('Next day actual travel',detour);
+  assert.ok(detour.arrived&&detour.min>f.baseline+38,JSON.stringify({f,detour}));
+  assert.match(detour.answer,/Inca saw a wolf/);
+  const manual=await page.evaluate(f=>warningQA.manual(f),f);
+  assert.ok(!manual.autonomy&&manual.distance<55,JSON.stringify(manual));
+  const stale=await page.evaluate(f=>warningQA.travel(f,295),f);
+  assert.ok(stale.arrived&&stale.min<detour.min-30,JSON.stringify({detour,stale}));
+  assert.deepEqual(errors,[]);
+  console.log('PASS: real wolf observation, private book, interrupted talk, attributed camp warning, reload, next-day movement detour and stale warning recovery.');
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

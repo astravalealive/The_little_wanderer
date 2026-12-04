@@ -3174,11 +3174,49 @@ function incaStudyTick(dt,a,m,n){
  if(!incaWalkTo(incaStudy.goal,dt,50))return true;
  studyStone('inca');incaStudy=null;return true;
 }
-function fieldBook(who){const b=state.fieldKnowledge??={haigen:[],inca:[]};return b[who]??=[];}
+const siblingRouteMemory=window.HaigenSiblingRouteMemory;
+function fieldBook(who){
+ if(!state.fieldKnowledge||typeof state.fieldKnowledge!=='object'||Array.isArray(state.fieldKnowledge))state.fieldKnowledge={};
+ const b=state.fieldKnowledge;
+ if(!Array.isArray(b[who]))b[who]=[];
+ return b[who];
+}
+let incaTrailChecked=-Infinity;
+function incaNoticeTrailHazard(a){
+ if(time<incaTrailChecked+900||!a.ready||a.room||a.napping||!companionOutside())return;
+ incaTrailChecked=time;
+ let seen=null,nearest=210;
+ for(const group of [beasts,regionalWildlife])for(const animal of group){
+  const kind=animal.kind||animal.type;
+  if((kind!=='wolf'&&kind!=='boar')||(animal.kind==='boar'&&state.story?.stage===4))continue;
+  const d=dist(animal,a);
+  if(d>=nearest||!animalAlive(animal))continue;
+  seen=animal;nearest=d;
+ }
+ if(!seen)return;
+ const {x,y}=seen;
+ const crossing=easternBridges.find(b=>Math.hypot(x-easternRiverX(b.y),y-b.y)<390);
+ const place=crossing?.name||((walkingLakeLevel(x,y)<1.24)?'the Great Lake shore':
+  dist(seen,ruins)<360?'the Knowledge Stone':expandedRegion(x,y)?.name||'the woodland trail');
+ const e=siblingRouteMemory.observe(fieldBook('inca'),{x,y,place,animal:seen.kind||seen.type},state.daytime);
+ if(e){incaRemember(incaMind(),siblingRouteMemory.tell(e),'trail-warning');save();}
+}
+function pendingIncaWarning(a){
+ if(dist(a,cottage)>460||dist(state,cottage)>460)return null;
+ const note=siblingRouteMemory.pending(fieldBook('inca'),fieldBook('haigen'),state.daytime);
+ return note?{id:note.key,line:siblingRouteMemory.tell(note)}:null;
+}
+function learnIncaWarning(id){
+ const note=siblingRouteMemory.teach(fieldBook('inca'),fieldBook('haigen'),id,state.daytime);
+ if(!note)return false;
+ mindWrite(siblingRouteMemory.recall([note],state.daytime),'knowledge');
+ awakeningRoutes.clear();awakeningPath=[];autoRouteRetryAt=0;
+ save();return true;
+}
 function recordFieldLesson(who,kind,p,detail){
  if(!Number.isFinite(p.x)||!Number.isFinite(p.y))return null;
  const book=fieldBook(who),key=kind+':'+Math.round(p.x/120)+':'+Math.round(p.y/120);
- if(book.some(e=>e.key===key))return null;
+ if(book.some(e=>e?.key===key))return null;
  const entry={key,kind,x:p.x,y:p.y,detail,source:'experience',at:Date.now()};
  book.push(entry);if(book.length>100)book.shift();return entry;
 }
@@ -3194,7 +3232,7 @@ function recordSharedBerryDiscovery(resource){
 }
 function shareFieldLessons(){
  for(const [from,to] of [['haigen','inca'],['inca','haigen']]){
-  const book=fieldBook(to),e=fieldBook(from).slice().reverse().find(e=>!book.some(v=>v.key===e.key));
+  const book=fieldBook(to),e=fieldBook(from).slice().reverse().find(e=>e&&e.kind!==siblingRouteMemory.kind&&!book.some(v=>v?.key===e.key));
   if(e){book.push({...e,source:from});if(book.length>100)book.shift();const line=from+' told me about '+(e.kind==='danger'?'danger to avoid':'a place to gather supplies')+'.';if(to==='inca')incaRemember(incaMind(),line,'knowledge');else mindWrite(line,'knowledge');save();}
  }
 }
@@ -3227,6 +3265,12 @@ function siblingFamilyKnown(actor){
 }
 function siblingMemoryAnswer(actor,message,previousQuestion=''){
  const known={...siblingFamilyKnown(actor),previousQuestion};
+ const q=String(message||'').toLowerCase();
+ if(/^(?:did|do|have|what|where|tell me|is|was)\b/.test(q)&&/\b(?:danger|dangerous|unsafe|wolf|wolves|boar|boars|warning)\b/.test(q)&&!/\b(?:dad|father|amy|niko|crash)\b/.test(q)){
+  const species=/\b(?:wolf|wolves)\b/.test(q)?'wolf':/\bboars?\b/.test(q)?'boar':null;
+  const note=siblingRouteMemory.recall(fieldBook(actor),state.daytime,species);
+  if(note)return note;
+ }
  return haigenFamily.answer(actor,message,known)||haigenFamily.recall(actor,message,known);
 }
 function siblingLivedMemories(actor){
@@ -3853,7 +3897,8 @@ let awakeningPath=[],awakeningPathKey='',awakeningRetry=0;
 function awakeningRoute(target,reach,actor=state){
  const cell=56,origin={x:Math.round(actor.x/cell),y:Math.round(actor.y/cell)};
  const stand=actor===incaActor?incaLand:autoStand;
- const cacheKey=(actor.residentRouteKey?actor.residentRouteKey+':':actor===incaActor?'inca:':'haigen:')+origin.x+','+origin.y+'>'+Math.round(target.x/cell)+','+Math.round(target.y/cell)+':'+reach;
+ const knownHazards=actor===state?siblingRouteMemory.route(fieldBook('haigen'),state.daytime,actor,target,reach):null;
+ const cacheKey=(actor.residentRouteKey?actor.residentRouteKey+':':actor===incaActor?'inca:':'haigen:')+origin.x+','+origin.y+'>'+Math.round(target.x/cell)+','+Math.round(target.y/cell)+':'+reach+(knownHazards?.signature||'');
  const cached=awakeningRoutes.get(cacheKey);
  if(cached&&time-cached.at<3000&&cached.path.length&&Math.hypot(cached.path[0].x-actor.x,cached.path[0].y-actor.y)<70)return cached.path.slice();
  const open=[],best=new Map(),closed=new Set();
@@ -3885,7 +3930,9 @@ function awakeningRoute(target,reach,actor=state){
  let found=null,finish=null,iterations=0;
  const initialDistance=Math.hypot(target.x-actor.x,target.y-actor.y);
  while(open.length&&iterations++<380){
-  const cur=popOpen(),k=id(cur.x,cur.y);
+  const cur=popOpen();
+  if(cur.finish){finish=cur.finish;found=cur.parent;break;}
+  const k=id(cur.x,cur.y);
   if(closed.has(k))continue;
   closed.add(k);
   const px=cur.parent?cur.x*cell:actor.x,py=cur.parent?cur.y*cell:actor.y;
@@ -3900,7 +3947,12 @@ function awakeningRoute(target,reach,actor=state){
   if(distance<=reach+cell){
    const fraction=(distance-Math.max(0,reach-1))/distance;
    const x=px+(target.x-px)*fraction,y=py+(target.y-py)*fraction;
-   if(clearSegment(px,py,x,y)){finish={x,y};found=cur;break}
+   if(clearSegment(px,py,x,y)){
+    if(!knownHazards?.signature){finish={x,y};found=cur;break;}
+    // The final short leg competes on the same soft danger cost as grid edges.
+    const g=cur.g+Math.hypot(x-px,y-py)/cell*(1+knownHazards.weight(px,py,x,y));
+    pushOpen({finish:{x,y},parent:cur,g,h:0});
+   }
   }
   for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]]){
    const x=cur.x+dx,y=cur.y+dy,nk=id(x,y);
@@ -3909,7 +3961,7 @@ function awakeningRoute(target,reach,actor=state){
    if(dx&&dy&&(!stand((cur.x+dx)*cell,cur.y*cell)||!stand(cur.x*cell,(cur.y+dy)*cell)))continue;
    const mem=actor.residentRouteKey?null:actor===incaActor?incaMind().routeMemory:haigenMind.routeMemory;
    const familiarity=Math.min(.22,(mem?.[nk]?.success||0)*.035);
-   const g=cur.g+Math.hypot(dx,dy)*(1-familiarity)+(!actor.residentRouteKey&&((actor===incaActor?incaRouteAvoid:loopAvoid).get(nk)||0)>time?12:0);
+   const g=cur.g+Math.hypot(dx,dy)*(1-familiarity+(knownHazards?.weight(px,py,x*cell,y*cell)||0))+(!actor.residentRouteKey&&((actor===incaActor?incaRouteAvoid:loopAvoid).get(nk)||0)>time?12:0);
    if(g>=(best.get(nk)??Infinity))continue;
    if(!clearSegment(px,py,x*cell,y*cell))continue;
    best.set(nk,g);
@@ -16415,7 +16467,7 @@ function clearSiblingSpeech(line,m){
  if(line[0]==='inca'&&m.thought===line[1]){m.thought='';incaSpeechUntil=0;}
  if(line[0]==='haigen'&&autoBubble===line[1])autoBubbleTimer=0;
 }
-function sharedEncounter(dt,a,m){return window.HaigenSharedEncounter(dt,a,m,{state,dist,nightStrength,playerMotion,think,paintingNow,homeInside,visitorRoom,mountainInside,frostholdRoom,trollStumpInside,incaRemember,mindWrite,save,sharedCampNeeds,campDanger,sceneBlocked:siblingTalkSceneBlocked(),clearSiblingSpeech},{get siblingTalk(){return siblingTalk},set siblingTalk(v){siblingTalk=v},get autoPause(){return autoPause},set autoPause(v){autoPause=v},get incaSpeechUntil(){return incaSpeechUntil},set incaSpeechUntil(v){incaSpeechUntil=v},get sharedEncounterCheck(){return sharedEncounterCheck},set sharedEncounterCheck(v){sharedEncounterCheck=v}});}
+function sharedEncounter(dt,a,m){return window.HaigenSharedEncounter(dt,a,m,{state,dist,nightStrength,playerMotion,think,paintingNow,homeInside,visitorRoom,mountainInside,frostholdRoom,trollStumpInside,incaRemember,mindWrite,save,sharedCampNeeds,campDanger,pendingIncaWarning,learnIncaWarning,sceneBlocked:siblingTalkSceneBlocked(),clearSiblingSpeech},{get siblingTalk(){return siblingTalk},set siblingTalk(v){siblingTalk=v},get autoPause(){return autoPause},set autoPause(v){autoPause=v},get incaSpeechUntil(){return incaSpeechUntil},set incaSpeechUntil(v){incaSpeechUntil=v},get sharedEncounterCheck(){return sharedEncounterCheck},set sharedEncounterCheck(v){sharedEncounterCheck=v}});}
 let siblingExpedition=null,nextSiblingInvite=0;
 const chosenCampCompanion=window.HaigenCampCompanion();
 let companionSafetyAt=-Infinity;
@@ -16801,6 +16853,7 @@ function drawIncaVisit(left,top,w,h){
 
 function tickInca(dt){
  const a=incaActor;
+ incaNoticeTrailHazard(a);
  const dark=nightStrength();
  if(a.nightRest&&(!sleepCycle.holdAtNight(dark,{directed:incaNightCommitment(a),safe:!campDanger(a.x,a.y)})||controlledSibling==='inca')){
   a.nightRest=false;a.napping=false;a.wait=0;

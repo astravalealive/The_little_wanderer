@@ -200,6 +200,7 @@ for(tier=2;tier<=5;tier++){
 }
 tier=1;assert.equal(hc.homeDoorHit(1035,1000),false);
 console.log('Longhouse checks passed: shared door geometry, wall collision and facade depth anchor.');
+require("./sibling-route-memory.cjs");
 require('./script-cache-contract.cjs');
 
 const tracker=new ctx.HaigenNavigationWatchdog.BlockedStepTracker();
