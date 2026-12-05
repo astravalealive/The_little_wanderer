@@ -9,6 +9,7 @@ on:
       - 'ember-vault-backdrop.webp'
       - 'tests/live/ember-vault-review.cjs'
       - 'ember-commons-review.js'
+      - 'ember-rooms-fittings.webp'
       - 'haigen-engine-v588.js'
       - 'ember-interior.js'
       - 'ember-forge.js'

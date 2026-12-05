@@ -3,11 +3,18 @@
  if(!window.__isolatedForgeReview)return;
  const scene=window.HaigenEmberInterior;
  if(!scene?.commons||!scene.paintFlow)throw Error('Commons review requires the current isolated forge.');
+ const fittings=window.__emberSharedRoomFittings;
+ const cells={table:[0,0,422,156],pantry:[424,0,252,156],stone:[0,158,202,173],
+  beds:[204,324,444,564].map(x=>[x,158,116,192])};
+ function fit(g,src,x,y,w,h){
+  if(!fittings?.complete||fittings.naturalWidth!==704)return false;
+  g.save();g.imageSmoothingEnabled=false;g.drawImage(fittings,...src,x,y,w,h);g.restore();return true;
+ }
  const pantry=[756,811,150,73,'Mess Hall'],quiet=[716,912,174,244,'Bunkroom'];
  scene.floor.push(pantry,quiet);
  const fixtures=[
   {x:806,y:865,w:63,h:22,type:'reviewPantry',label:'Saltwick pantry',inspect:[802,839],
-   line:'Saltwick sacks, dried fish and oats. Food comes in through the Ore Gate. Empty sacks mean the crew must wait for the next delivery.'},
+   line:'Ration sacks and lidded jars. Offer prepared meals to the crew at the Ore tally; the pantry keeps what they buy.'},
   {x:777,y:1096,w:55,h:28,type:'reviewMending',label:'Mending bench',inspect:[777,1066],
    line:'A spool of linen, a folded blanket and a split glove. The stitchwork is finer here than it is on the forge aprons.'}
  ];
@@ -29,7 +36,7 @@
   const minX=me?756:716,minY=me?712:912,maxY=me?943:1156;
   g.save();g.clip(mask);
   rect(g,minX,minY,1252-minX,maxY-minY,'#342931');
-  const colours=me?['#645249','#574747','#69564b','#5c4a47','#6b574d']:['#443e48','#49424c','#554951','#4a444d','#514550'];
+  const colours=me?['#65554a','#5b4841','#6d594a','#5d4c45','#6a5445']:['#414752','#494651','#534b54','#414852','#494b56'];
   for(let r=0,y=minY;y<maxY;r++,y+=19)for(let l=0,x=minX-r%2*27;x<1252;l++){
    const n=100+r*139+l*29,w=40+Math.floor(rnd(n)*19),h=16;
    shape(g,[[x+1,y+3],[x+5,y],[x+w-7,y+1],[x+w-2,y+4],[x+w-3,y+h-2],[x+w-9,y+h],[x+3,y+h]],colours[(r*3+l*7)%5]);
@@ -38,9 +45,12 @@
    x+=w;
   }
   if(me){
-   light(g,915,829,144,'#e9935048','#f6b95300');
+   light(g,915,829,152,'#f0a75e65','#f6b95300');
    light(g,1090,790,170,'#e8b66c32','#eab05b00');
-   runner(g,949,774,276,68,['#5f3a33','#a06d4c','#c28d60']);
+   runner(g,949,775,276,69,['#713b3a','#b67e55','#d2a56d']);
+   for(let x=979;x<1225;x+=15){
+    rect(g,x,861,4,3,'#b29469');rect(g,x+1,861,2,1,'#d3b886');
+   }
    for(const [x,y] of scene.commons.meal){
     oval(g,x,y+3,16,7,'#22181d93');rect(g,x-14,y-8,28,17,'#503931');
     rect(g,x-13,y-9,26,13,'#986e51');
@@ -49,7 +59,8 @@
   }else{
    light(g,788,1019,108,'#f4b46639','#ef9c4300');
    light(g,1176,1050,164,'#f7bc732b','#ef9c4300');
-   runner(g,919,976,294,19,['#3e5152','#688079','#9fae93']);
+   runner(g,910,977,314,19,['#405663','#759186','#adc0a4']);
+   for(let x=936;x<1220;x+=28){rect(g,x,1001,7,2,'#9c9385');rect(g,x+2,1001,3,1,'#c6b8a2');}
    runner(g,737,1025,105,48,['#554250','#886873','#b39586']);
   }
   g.restore();
@@ -80,6 +91,7 @@
  function drawTable(g,o){
   const x=o.x-o.w/2,y=o.y-o.h/2,w=o.w,h=o.h;
   oval(g,o.x,o.y+15,w*.52,h*.50,'#1d172175');
+  if(fit(g,cells.table,x,y-15,w,75))return;
   rect(g,x+10,y+25,w-20,h-13,'#4f352e');
   for(const u of [x+9,x+w-18]){rect(g,u,y+33,9,15,'#3b2830');rect(g,u+1,y+31,2,15,'#ab7651');}
   shape(g,[[x,y+5],[x+8,y],[x+w-8,y],[x+w,y+7],[x+w-3,y+h-9],[x+w-13,y+h-6],[x+10,y+h-5],[x,y+h-11]],'#8e6145');
@@ -109,6 +121,8 @@
  }
  function drawBunk(g,o){
   const x=o.x-o.w/2,y=o.y-o.h/2,w=o.w,h=o.h;
+  oval(g,o.x,y+h-4,w*.50,9,'#22212b85');
+  if(fit(g,cells.beds[o.tone],x,y,w,h))return;
   const palette=[['#734d63','#ad7687'],['#416161','#80a79a'],['#5f5576','#a394b1'],['#74543d','#b58b64']][o.tone];
   shape(g,[[x-2,y+8],[x+w+4,y+8],[x+w+3,y+h+6],[x-2,y+h+4]],'#26202b9e');
   rect(g,x,y,w,h-3,'#47312c');rect(g,x+3,y+3,w-6,h-9,'#815b47');rect(g,x+6,y+13,w-12,h-19,'#af8e72');
@@ -119,6 +133,10 @@
  }
  function cabinet(g,o){
   const x=o.x-o.w/2,y=o.y-o.h/2,w=o.w,h=o.h;
+  if(o.type==='reviewPantry'){
+   oval(g,o.x,y+h-1,w*.52,9,'#261b2390');
+   if(fit(g,cells.pantry,x,y-17,w,38))return;
+  }
   rect(g,x-2,y+4,w+4,h,'#241d26af');rect(g,x,y,w,h,'#79523e');rect(g,x+2,y+2,w-4,h-5,'#513a34');rect(g,x,y+1,w,3,'#a17253');
   for(let i=0;i<Math.floor(w/12);i++){
    const u=x+7+i*12;
@@ -169,6 +187,74 @@
   g.restore();
   return true;
  };
+ function workshop(g){
+  const [x,y,w,h]=scene.floor.find(p=>p[4]==='Stonecutters’ Hall');
+  const tray=new Path2D();tray.rect(x,y,w,h);
+  g.save();g.clip(tray);
+  rect(g,x,y,w,h,'#292b39');
+  for(let row=0,v=y-5;v<y+h;v+=23,row++){
+   for(let n=0,u=x-row%2*22;u<x+w;n++){
+    const k=20+row*807+n*83,span=35+Math.trunc(rnd(k)*28);
+    shape(g,[[u+2,v+5],[u+8,v],[u+span-8,v+1],[u+span-2,v+5],[u+span-3,v+17],[u+span-10,v+20],[u+5,v+20],[u+2,v+16]],
+     ['#464653','#535062','#504c5a','#56545e','#474852'][k%5]);
+    stroke(g,[[u+5,v+5],[u+9,v+2],[u+span-10,v+2]],1.2,'#c4b6ad6e');
+    for(let j=0;j<8;j++)rect(g,u+8+Math.trunc(rnd(k+j*11)*(span-16)),v+6+Math.trunc(rnd(k+j*19)*9),1+j%3,1,j%3?'#21253274':'#aca3985d');
+    u+=span;
+   }
+  }
+  light(g,158,547,115,'#e4a37166','#cf834000');
+  light(g,356,641,126,'#b1b4d055','#778a9f00');
+  for(let i=0;i<80;i++){
+   const u=122+rnd(i*11+79)*109,v=543+rnd(i*17+7)*40;
+   rect(g,u|0,v|0,i%5===0?5:2,i%8===0?2:1,i%4?'#8d839677':'#cab5a18b');
+  }
+  // Bright tactile work zone, quiet middle aisle. All artwork fits real collision props.
+  for(const o of scene.props.filter(o=>scene.area(o.x,o.y)==='Stonecutters’ Hall')){
+   const a=o.x-o.w/2,b=o.y-o.h/2;
+   oval(g,o.x,b+o.h-1,o.w*.56,8,'#1c1c26b8');
+   if(o.label==='Half-carved keystone'&&fit(g,cells.stone,a,b-29,o.w,69))continue;
+   if(o.type==='bench'){
+    rect(g,a+5,b+20,o.w-10,o.h-15,'#3d3036');
+    shape(g,[[a,b+5],[a+7,b],[a+o.w-4,b],[a+o.w,b+18],[a+o.w-4,b+25],[a+2,b+25]],'#8d674c');
+    rect(g,a+4,b+20,o.w-8,3,'#bd9871');
+    for(let j=0;j<4;j++){
+     const u=a+9+j*12;stroke(g,[[u,b+12],[u+7,b+4]],2,'#b8a58f');rect(g,u+5,b+4,6,3,'#666270');
+    }
+    for(const u of [a+6,a+o.w-12]){rect(g,u,b+23,6,o.h-22,'#492f32');rect(g,u+1,b+24,2,o.h-24,'#94674e');}
+   }else{
+    for(let j=0;j<4;j++){
+     const u=a+7+j*(o.w-14)/4,v=b+(j%2)*10;
+     shape(g,[[u-4,v+8],[u+1,v+2],[u+13,v+1],[u+18,v+6],[u+15,v+18],[u-2,v+19]],j%2?'#655d68':'#5e5664');
+     stroke(g,[[u,v+8],[u+3,v+4],[u+12,v+3],[u+16,v+6]],1.4,'#b1a1a0');
+    }
+   }
+  }
+  for(const [u,v] of [[133,557],[371,550],[346,711],[141,722]]){
+   light(g,u,v-6,69,'#f3aa5853','#ed922000');
+   rect(g,u-4,v-16,8,16,'#3a2d34');rect(g,u-7,v-19,14,4,'#8e6652');
+   rect(g,u-3,v-24,6,9,'#c47d3f');rect(g,u-1,v-22,3,5,'#ffe398');
+  }
+  g.restore();
+ }
+ const oldFlow=scene.paintFlow;
+ scene.paintFlow=function(g,clock){
+  oldFlow(g,clock);
+  g.save();
+  const pulse=.6+.21*Math.sin(clock*.014)+.13*Math.sin(clock*.037);
+  g.globalAlpha=Math.max(.18,pulse);
+  shape(g,[[909,838],[909,833],[912,828],[914,829],[918,823],[920,832],[920,837]],'#f3ac54');
+  rect(g,913,832,3,4,'#ffeab0');
+  if(fittings?.naturalWidth===704){
+   // A few short steady curls above the pot, not a noisy full-screen particle effect.
+   for(let i=0;i<6;i++){
+    const t=(clock*.00045+i*.16)%1;
+    const x=1088+Math.sin(t*8+i)*4,y=799-t*17;
+    g.globalAlpha=Math.sin(Math.PI*t)*.23;
+    stroke(g,[[x,y+2],[x+1,y],[x-2,y-2]],1.35,'#ffe0ae');
+   }
+  }
+  g.restore();
+ };
  const baseView=scene.view;
  scene.view=function(width,height,x,y){
   const v=baseView(width,height,x,y);
@@ -178,6 +264,7 @@
  const base=scene.paintFloor;
  scene.paintFloor=function(g){
   base(g);
+  workshop(g);
   ground(g,'Mess Hall');ground(g,'Bunkroom');
   for(const o of scene.props){
    if(o.type==='messTable')drawTable(g,o);

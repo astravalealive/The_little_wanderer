@@ -4,7 +4,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
 const canonical=require('../../ember-interior');
 const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.html');
 assert.equal(url.hostname,'127.0.0.1');
-const target=new URL('/forge-review.html?forge=3&room=commons',url);
+const target=new URL('/forge-review.html?forge=rooms&room=commons',url);
 const output=process.env.COMMONS_QA_OUT;
 if(output)fs.mkdirSync(output,{recursive:true});
 
@@ -31,7 +31,13 @@ if(output)fs.mkdirSync(output,{recursive:true});
      read(){return {pos:emberRoom&&[emberRoom.x,emberRoom.y],area:emberRoom&&emberInteriorAPI.area(emberRoom.x,emberRoom.y),
       approach:emberRoom&&emberInteriorAPI.target(emberRoom.x,emberRoom.y),stock:emberCrew.provisions,
       crew:emberForge.insideCrew(emberCrew,state.emberForgeWork,emberInteriorAPI.commons).map(({id,activity,x,y})=>({id,activity,x,y})),
-      floor:emberInteriorAPI.floor};},
+      floor:emberInteriorAPI.floor,fittings:window.__emberSharedRoomFittings?.naturalWidth??null};},
+     hearth(clock){
+      const c=document.createElement('canvas');c.width=50;c.height=50;
+      const g=c.getContext('2d');g.translate(-896,-805);
+      emberInteriorAPI.paintFlow(g,clock);
+      return c.toDataURL();
+     },
      walk(points){
       try{for(const [x,y] of points){
        for(let i=0;i<550&&Math.hypot(x-emberRoom.x,y-emberRoom.y)>2;i++){
@@ -72,6 +78,9 @@ if(output)fs.mkdirSync(output,{recursive:true});
    const read=()=>page.evaluate(()=>commonsArtQA.read());
    const start=await read();
    assert.equal(start.area,'Mess Hall');
+   assert.equal(start.fittings,704);
+   const fire=await page.evaluate(()=>[commonsArtQA.hearth(120),commonsArtQA.hearth(290)]);
+   assert.notEqual(...fire);
    assert.equal(start.approach,null,'no approach label over the supper opening');
    assert.deepEqual(start.crew.map(x=>[x.id,x.activity]),[[0,'eating'],[1,'eating'],[2,'eating'],[3,'eating']]);
    try{
@@ -90,7 +99,7 @@ if(output)fs.mkdirSync(output,{recursive:true});
    await walk([[856,875],[852,836],[802,839]]);
    assert.equal((await read()).approach.label,'Saltwick pantry');
    await page.keyboard.press('Space');
-   assert.match(await page.locator('#toast').textContent(),/Saltwick sacks/);
+   assert.match(await page.locator('#toast').textContent(),/Ration sacks/);
    // Movement uses the same indoor movement/fence code as normal play, in fixed joystick steps.
    await walk([[852,836],[856,875],[1220,875],[1212,930],[1205,995],[752,995],[752,1050],[777,1066]]);
    assert.equal((await read()).area,'Bunkroom');
@@ -100,6 +109,15 @@ if(output)fs.mkdirSync(output,{recursive:true});
    if(output)await page.screenshot({path:path.join(output,'bunkroom-'+label+'.png')});
    assert.equal((await read()).stock,start.stock,'inspection cannot debit the pantry');
    await walk([[1205,995],[1212,930],[1220,875],[1220,755],[790,755],[638,755]]);
+   assert.equal((await read()).area,'Gatehall');
+   await walk([[638,706],[638,612],[470,612],[399,612],[307,598],[210,583],[171,568]]);
+   const cut=await read();
+   assert.equal(cut.area,'Stonecutters’ Hall');
+   assert.equal(cut.approach?.label,'Half-carved keystone');
+   await page.keyboard.press('Space');
+   assert.match(await page.locator('#toast').textContent(),/A seam in the stone/);
+   if(output)await page.screenshot({path:path.join(output,'stonecutters-'+label+'.png')});
+   await walk([[210,583],[307,598],[399,612],[470,612],[638,612]]);
    assert.equal((await read()).area,'Gatehall');
    assert.deepEqual(errors,[]);
    console.log(label,old.length,'old centres retained; all resident routes clear; supper, pocket inspection and return passed');
