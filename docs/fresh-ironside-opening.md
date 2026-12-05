@@ -1,0 +1,7 @@
+# Day 1: Amy and the first physical clue
+
+This regression complements the matched-save wolf-warning replay. It opens the ordinary game in two separate, empty browser profiles and takes manual control through the Adventure menu. It does not import a save, place an actor, move wildlife, write knowledge, advance the clock, or call a story transition.
+
+Haigen follows the real ground with the touch joystick. A test observer reads position and asks the existing path planner for waypoints, so the walk proves physical access, not how easily a first-time player will spot the strap or work out the route. In one profile Haigen follows the path to the strap before meeting Amy. In the other he hears her actual forest-restoration promise through Collect before visiting the strap. The journal starts without the note and shows it once after the physical encounter. Neither event requires a learned warning. Both facts persist across reload without changing inventory, the main story stage, or what Haigen knows about Dad's whereabouts. The retired Silent Pond state remains untouched.
+
+Run `node tests/live/fresh-ironside-opening.cjs` against the unflagged local `haigen.html` with the same browser and CDN-library setup as the HUD workflow. This is tablet-sized Chromium with real touch input. It is not native Safari, proof of an unprompted discovery, or a complete playthrough of Amy's restoration quest or the wider opening chapter.
