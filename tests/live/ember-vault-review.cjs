@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
 const base=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.html');
-const out=process.env.FORGE_QA_OUT;
+const out=process.env.FORGE_QA_OUT,painted=process.env.EMBER_CHAMBERS_QA==='1';
 assert.equal(base.hostname,'127.0.0.1');
 (async()=>{
  const browser=await chromium.launch({headless:true,args:['--no-sandbox'],
@@ -44,7 +44,7 @@ assert.equal(base.hostname,'127.0.0.1');
      };
      `+mark)});
    });
-   const play=new URL('/forge-review.html?forge=vault',base);
+   const play=new URL('/forge-review.html?forge='+(painted?'chambers':'vault'),base);
    await p.goto(play.href,{waitUntil:'domcontentloaded'});
    await p.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.magmaQA?.state().room[0],null,{timeout:65000});
    assert.equal(await p.evaluate(()=>magmaQA.state().width),1940);
@@ -65,6 +65,10 @@ assert.equal(base.hostname,'127.0.0.1');
    await walk([[1810,350],[1790,552],[1660,552],[1526,552]],'Magma Vault');
    if(out)await p.screenshot({path:path.join(out,'vault-overlook-'+profile+'.png')});
    await walk([[1660,552],[1790,552],[1790,345],[1260,345],[1002,345],[650,375]],'Great Forge');
+   if(painted){
+    assert.equal(await p.evaluate(()=>window.__emberChamberArchitecture?.naturalWidth),680);
+    await walk([[638,455],[638,755],[790,755],[954,755],[954,870],[1014,870]],'Mess Hall');
+   }
    assert.deepEqual(errors,[]);
    console.log(profile,'loaded 1040px cavern; crossed new 745-unit crossing, both overlooks and returned; lava stays blocked');
    await context.close();

@@ -4,6 +4,7 @@
  const scene=window.HaigenEmberInterior;
  if(!scene?.commons||!scene.paintFlow)throw Error('Commons review requires the current isolated forge.');
  const fittings=window.__emberSharedRoomFittings;
+ const architecture=window.__emberChamberArchitecture;
  const cells={table:[0,0,422,156],pantry:[424,0,252,156],stone:[0,158,202,173],
   beds:[204,324,444,564].map(x=>[x,158,116,192])};
  function fit(g,src,x,y,w,h){
@@ -29,15 +30,73 @@
   rect(g,x,y,w,2,'#211e28');rect(g,x+2,y+2,w-4,9,'#4c4247');
   rect(g,x+3,y+3,w-6,2,'#716065');rect(g,x+3,y+9,w-5,1,'#a08066');
  }
+ const chambers={
+  'Mess Hall':{src:0,split:105,x:756,y:712,w:496,h:231,edge:60,west:886,east:1252},
+  Bunkroom:{src:340,split:105,x:716,y:912,w:536,h:244,edge:76,west:716,east:1175},
+  'Stonecutters’ Hall':{src:680,split:105,x:92,y:473,w:313,h:276,edge:82,west:92,east:405},
+  Gatehall:{src:1020,split:105,y:437,edge:78,west:452,east:824},
+  'Ore Stores':{src:1360,split:105,y:401,edge:84,west:886,east:1239}
+ };
+ function paintArchitecture(g,room){
+  if(!architecture)return false;
+  const {src,split,x,y,w,h,edge,west,east}=chambers[room];
+  const groundMask=new Path2D(),wallMask=new Path2D();
+  for(const [u,v,a,b,id] of scene.floor)if(id===room)groundMask.rect(u,v,a,b);
+  // Scan the north facade against the full room plan, including adjacent chambers.
+  // This lets solid cliffs rise wherever there is space without painting across any route.
+  for(let v=y-edge;v<y;v++){
+   let spans=[[west,east]];
+   for(const [fx,fy,fw,fh] of scene.floor){
+    if(v<fy-1||v>=fy+fh+1)continue;
+    spans=spans.flatMap(([l,r])=>fx>=r||fx+fw<=l?[[l,r]]:
+     [[l,Math.min(r,fx)],[Math.max(l,fx+fw),r]].filter(([a,b])=>a<b));
+   }
+   for(const [l,r] of spans)wallMask.rect(l,v,r-l,1);
+  }
+  g.save();g.imageSmoothingEnabled=false;g.clip(wallMask);
+  g.drawImage(architecture,0,src,680,split,west,y-edge,east-west,edge);
+  const shadow=g.createLinearGradient(0,y-edge,0,y-edge+19);
+  shadow.addColorStop(0,'#1a151b');shadow.addColorStop(1,'#1a151b00');
+  rect(g,west,y-edge,east-west,19,shadow);
+  g.restore();
+  if(!w)return true; // Gatehall and Ore floors paint under furniture in the Forge renderer.
+  g.save();g.imageSmoothingEnabled=false;g.clip(groundMask);
+  g.drawImage(architecture,0,src+split,680,340-split,x,y,w,h);
+  g.restore();
+  return true;
+ }
+ // Active-room cutaways allow the upper cliff to read at full height. The
+ // opposite room is behind it only while viewed from here. Never covers the Vault.
+ let look=null;
+ const soften=n=>Math.max(0,Math.min(1,n));
+ function paintCutaway(g){
+  if(!architecture||!look)return;
+  const {x,y,name}=look;
+  const me=name==='Mess Hall',bunk=name==='Bunkroom';
+  if(!me&&!bunk)return;
+  const alpha=me?soften((x-912)/64)*soften((y-711)/33):
+   soften((1160-x)/51)*soften((y-923)/44);
+  if(alpha<=0)return;
+  const [left,top,w,h]=me?[902,611,337,101]:[716,809,456,103];
+  const {src,split}=chambers[name];
+  g.save();g.globalAlpha=alpha;g.imageSmoothingEnabled=false;
+  g.drawImage(architecture,0,src,680,split,left,top,w,h);
+  // Blend into the cutaway rock at the upper lip rather than stopping on a hard seam.
+  const shade=g.createLinearGradient(0,top,0,top+22);
+  shade.addColorStop(0,'#1d1823ef');shade.addColorStop(1,'#1d182300');
+  rect(g,left,top,w,22,shade);
+  g.restore();
+ }
  function ground(g,room){
   const me=room==='Mess Hall';
   const regions=scene.floor.filter(r=>r[4]===room),mask=new Path2D();
   for(const [x,y,w,h] of regions)mask.rect(x,y,w,h);
   const minX=me?756:716,minY=me?712:912,maxY=me?943:1156;
   g.save();g.clip(mask);
-  rect(g,minX,minY,1252-minX,maxY-minY,'#342931');
+  const painted=!!architecture;
+  if(!painted)rect(g,minX,minY,1252-minX,maxY-minY,'#342931');
   const colours=me?['#65554a','#5b4841','#6d594a','#5d4c45','#6a5445']:['#414752','#494651','#534b54','#414852','#494b56'];
-  for(let r=0,y=minY;y<maxY;r++,y+=19)for(let l=0,x=minX-r%2*27;x<1252;l++){
+  if(!painted)for(let r=0,y=minY;y<maxY;r++,y+=19)for(let l=0,x=minX-r%2*27;x<1252;l++){
    const n=100+r*139+l*29,w=40+Math.floor(rnd(n)*19),h=16;
    shape(g,[[x+1,y+3],[x+5,y],[x+w-7,y+1],[x+w-2,y+4],[x+w-3,y+h-2],[x+w-9,y+h],[x+3,y+h]],colours[(r*3+l*7)%5]);
    stroke(g,[[x+4,y+3],[x+7,y+1],[x+w-8,y+2]],1,'#c0a38744');
@@ -191,8 +250,9 @@
   const [x,y,w,h]=scene.floor.find(p=>p[4]==='Stonecutters’ Hall');
   const tray=new Path2D();tray.rect(x,y,w,h);
   g.save();g.clip(tray);
-  rect(g,x,y,w,h,'#292b39');
-  for(let row=0,v=y-5;v<y+h;v+=23,row++){
+  const painted=!!architecture;
+  if(!painted)rect(g,x,y,w,h,'#292b39');
+  if(!painted)for(let row=0,v=y-5;v<y+h;v+=23,row++){
    for(let n=0,u=x-row%2*22;u<x+w;n++){
     const k=20+row*807+n*83,span=35+Math.trunc(rnd(k)*28);
     shape(g,[[u+2,v+5],[u+8,v],[u+span-8,v+1],[u+span-2,v+5],[u+span-3,v+17],[u+span-10,v+20],[u+5,v+20],[u+2,v+16]],
@@ -239,6 +299,7 @@
  const oldFlow=scene.paintFlow;
  scene.paintFlow=function(g,clock){
   oldFlow(g,clock);
+  paintCutaway(g);
   g.save();
   const pulse=.6+.21*Math.sin(clock*.014)+.13*Math.sin(clock*.037);
   g.globalAlpha=Math.max(.18,pulse);
@@ -257,13 +318,15 @@
  };
  const baseView=scene.view;
  scene.view=function(width,height,x,y){
-  const v=baseView(width,height,x,y);
-  if(scene.area(x,y)==='Bunkroom')v.y-=Math.min(74,Math.max(0,(y-931)*1.22));
+  const v=baseView(width,height,x,y),name=scene.area(x,y);
+  look={name,x,y};
+  if(name==='Bunkroom')v.y-=Math.min(74,Math.max(0,(y-931)*1.22));
   return v;
  };
  const base=scene.paintFloor;
  scene.paintFloor=function(g){
   base(g);
+  for(const name of Object.keys(chambers))paintArchitecture(g,name);
   workshop(g);
   ground(g,'Mess Hall');ground(g,'Bunkroom');
   for(const o of scene.props){

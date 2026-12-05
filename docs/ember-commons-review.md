@@ -11,3 +11,10 @@ The supper revision draws a new seated silhouette only while each of the four re
 ## Readable interiors pass
 
 Open `forge-review.html?forge=rooms&room=commons` to start at supper. The dining hall uses amber light, a patterned red runner and a broad oak table with carved legs, real-looking crockery, bread and a pot. The pantry has a readable open front and now describes the existing meal trade rather than stating that Saltwick deliveries work. The four beds have visibly different blankets and pale pillow anchors. Follow the passage round the table to the bunkroom; go west back through the Gatehall for the Stonecutters’ Hall, with cool slate, dusty shavings, tools and a fitted keystone workbench. Game collision, lamps, inspect zones, stock and resident routines retain their established positions and rules. Coals and a little steam animate locally; all other new art is cached with the floor. Physical Safari remains open.
+
+
+## Painted architecture and retained bridge
+
+Open `forge-review.html?forge=chambers&room=commons` directly at supper. Remove `&room=commons` to start at the Magma Vault bridge in the same preview. From the bridge, go back left into the Great Forge, down into Gatehall, then right to the Mess Hall. Past the east end of the table a passage goes down to the bunks. Stonecutters’ Hall is west of Gatehall.
+
+The original pixel-art atlas provides structure and paving, not a replacement for the map. Floors follow walkable polygons in the existing plan, with distinct masonry for Mess Hall, Bunkroom, Stonecutters, Gatehall and Ore Stores; walls above the living quarters use room-dependent cutaways and never paint over the Magma Vault. Its own bridge, two overlooks, animated background, and blocked lava are unchanged. Actors, doors, existing furnishing footprints, work and meal rules, and physical save isolation are unchanged. Only the new preview mode loads the architecture asset, with a bounded load and fallback to the existing drawing if unavailable.

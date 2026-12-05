@@ -4,7 +4,8 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
 const canonical=require('../../ember-interior');
 const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.html');
 assert.equal(url.hostname,'127.0.0.1');
-const target=new URL('/forge-review.html?forge=rooms&room=commons',url);
+const painted=process.env.EMBER_CHAMBERS_QA==='1';
+const target=new URL('/forge-review.html?forge='+(painted?'chambers':'rooms')+'&room=commons',url);
 const output=process.env.COMMONS_QA_OUT;
 if(output)fs.mkdirSync(output,{recursive:true});
 
@@ -31,7 +32,8 @@ if(output)fs.mkdirSync(output,{recursive:true});
      read(){return {pos:emberRoom&&[emberRoom.x,emberRoom.y],area:emberRoom&&emberInteriorAPI.area(emberRoom.x,emberRoom.y),
       approach:emberRoom&&emberInteriorAPI.target(emberRoom.x,emberRoom.y),stock:emberCrew.provisions,
       crew:emberForge.insideCrew(emberCrew,state.emberForgeWork,emberInteriorAPI.commons).map(({id,activity,x,y})=>({id,activity,x,y})),
-      floor:emberInteriorAPI.floor,fittings:window.__emberSharedRoomFittings?.naturalWidth??null};},
+      architecture:window.__emberChamberArchitecture?.naturalWidth??null,
+      vaultWidth:emberInteriorAPI.WIDTH,floor:emberInteriorAPI.floor,fittings:window.__emberSharedRoomFittings?.naturalWidth??null};},
      hearth(clock){
       const c=document.createElement('canvas');c.width=50;c.height=50;
       const g=c.getContext('2d');g.translate(-896,-805);
@@ -79,6 +81,8 @@ if(output)fs.mkdirSync(output,{recursive:true});
    const start=await read();
    assert.equal(start.area,'Mess Hall');
    assert.equal(start.fittings,704);
+   assert.equal(start.architecture,painted?680:null);
+   assert.equal(start.vaultWidth,painted?1940:1280);
    const fire=await page.evaluate(()=>[commonsArtQA.hearth(120),commonsArtQA.hearth(290)]);
    assert.notEqual(...fire);
    assert.equal(start.approach,null,'no approach label over the supper opening');

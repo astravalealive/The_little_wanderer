@@ -211,8 +211,13 @@
   g.save();g.clip(mask);g.clip(offForge,'evenodd');g.clip(holes,'evenodd');
   const palette=ore?['#3f4950','#424952','#4b4c53','#484b53','#3b434c','#4b5054']:
    ['#484047','#52464a','#52484b','#48404a','#55484a','#4a444b'];
-  rect(g,350,399,890,486,ore?'#272c36':'#302832');
-  for(let row=0,y=396;y<884;row++,y+=23+(row%4===0?5:0)){
+  const painted=window.__emberChamberArchitecture;
+  if(painted){
+   const [x,y,w,h]=ore?[794,401,444,296]:[382,395,529,484];
+   g.imageSmoothingEnabled=false;
+   g.drawImage(painted,0,(ore?1360:1020)+105,680,235,x,y,w,h);
+  }else rect(g,350,399,890,486,ore?'#272c36':'#302832');
+  if(!painted)for(let row=0,y=396;y<884;row++,y+=23+(row%4===0?5:0)){
    for(let i=0,x=350-row%2*30;x<1240;i++){
     const n=77+row*887+i*61,w=42+Math.trunc(rand(n+1)*37),h=20+Math.trunc(rand(n+3)*3);
     poly(g,[[x+1,y+6],[x+6,y+2],[x+w-7,y+1],[x+w-2,y+4],[x+w-3,y+h-4],[x+w-9,y+h],[x+5,y+h],[x+1,y+h-5]],palette[(row+-i+1200)%palette.length]);
