@@ -49,6 +49,15 @@ const blocker='{"marker":"native save must stay untouched","campTier":3}';
    const animated=await page.evaluate(()=>[reviewQA.frame(),reviewQA.snapshot().clock]);
    await page.waitForFunction(t=>reviewQA.snapshot().clock>t+480,animated[1],{timeout:8000});
    assert.notEqual(await page.evaluate(()=>reviewQA.frame()),animated[0]);
+   // The edited current and spillhead must not paint on safe, walkable floor.
+   const flow=PNG.sync.read(Buffer.from(animated[0].split(',')[1],'base64'));
+   let lavaPixels=0;
+   for(let y=0;y<flow.height;y++)for(let x=0;x<flow.width;x++){
+    const alpha=flow.data[(y*flow.width+x)*4+3];if(!alpha)continue;
+    assert.ok(x+441>=467&&x+441<815&&y+130>=146&&y+130<234,'animated art left the lava footprint');
+    lavaPixels++;
+   }
+   assert.ok(lavaPixels>12000,'the flow paints substantial visible lava');
    const save=await page.evaluate(()=>JSON.parse(localStorage.getItem('wandererV127PreviewSave')));
    assert.equal(save.emberVisit.gate,'great');
    assert.equal(save.marker,undefined);
