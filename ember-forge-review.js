@@ -1,0 +1,182 @@
+(function(){
+ 'use strict';
+ if(!window.__isolatedForgeReview)return;
+ const scene=window.HaigenEmberInterior;
+ const hall=scene.floor.find(r=>r[4]==='Great Forge'&&r[2]>200);
+ if(!hall||hall[0]!==366||hall[1]!==68||hall[2]!==544||hall[3]!==351)throw Error('Forge review floor plan needs reconciling.');
+ // Only the temporary review widens the walls. Anchors, gates and old walkable floor stay where they were.
+ const left=244,top=68,right=1032,bottom=419;
+ hall[0]=left;hall[2]=right-left;
+ const base=scene.paintFloor, trough=scene.props.find(p=>p.type==='lava');
+ const lava={left:trough.x-trough.w/2,top:trough.y-trough.h/2,width:trough.w,height:trough.h};
+ const supports=[{x:278,y:263,w:36,h:44},{x:998,y:263,w:36,h:44}];
+ for(const p of supports)scene.props.push({...p,type:'forgeReviewPier'});
+ const oldView=scene.view;
+ scene.view=function(width,height,x,y){
+  const v=oldView(width,height,x,y);
+  if(scene.area(x,y)==='Great Forge')v.y+=Math.max(0,1-Math.abs(345-y)/110)*55;
+  return v;
+ };
+ const rand=n=>{n=Math.sin(n*78.239+19.41)*42589.427;return n-Math.floor(n);};
+ function rect(g,x,y,w,h,color){g.fillStyle=color;g.fillRect(x,y,w,h);}
+ function poly(g,points,color){g.beginPath();points.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fillStyle=color;g.fill();}
+ function line(g,points,width,color){g.beginPath();points.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.strokeStyle=color;g.lineWidth=width;g.stroke();}
+ function glow(g,x,y,r,colour,edge){const f=g.createRadialGradient(x,y,3,x,y,r);f.addColorStop(0,colour);f.addColorStop(1,edge);rect(g,x-r,y-r,r*2,r*2,f);}
+ const isFurniture=(x,y)=>scene.props.some(p=>p.type!=='forgeReviewPier'&&Math.abs(p.x-x)<p.w*.64+12&&Math.abs(p.y-y)<p.h*.67+12);
+ function slabs(g){
+  // Uneven, individually cut pavers. Flat crowns and offset edge light keep the floor legible.
+  const palette=['#4e4748','#514849','#584b49','#494347','#554e50','#48464b','#5c5050','#514950'];
+  rect(g,left,top,right-left,bottom-top,'#312a2c');
+  for(let row=0,y=top;y<bottom;row++,y+=23){
+   for(let x=left-(row%2)*31,i=0;x<right;i++){
+    const n=1000+row*927+i*19,w=39+Math.floor(rand(n)*29),h=20;
+    const a=1+rand(n+1)*4,b=1+rand(n+2)*4;
+    poly(g,[[x+2,y+a],[x+w-8,y+1],[x+w-3,y+4],[x+w-2,y+h-b],[x+w-8,y+h],[x+3,y+h],[x+1,y+h-4]],palette[(n+Math.floor(rand(n+5)*7))%8]);
+    line(g,[[x+3,y+a],[x+w-10,y+1],[x+w-4,y+4]],1.25,'#9b7e6b47');
+    line(g,[[x+3,y+h-1],[x+w-8,y+h-1],[x+w-3,y+h-b]],2,'#251f29a0');
+    for(let k=0;k<8;k++){
+     const u=x+8+rand(n+k*71)*(w-18),v=y+4+rand(n+k*89)*(h-8);
+     rect(g,Math.floor(u),Math.floor(v),1+Math.floor(rand(n+k*11)*5),1,k%3?'#171a212a':'#c7a49337');
+    }
+    if(rand(n+13)>.64)line(g,[[x+w*.43,y+2],[x+w*.50,y+7],[x+w*.46,y+11],[x+w*.56,y+16]],1,'#30292e');
+    x+=w;
+   }
+  }
+  // Black scale and coal concentrate around working stations, not on the central path.
+  for(let i=0;i<330;i++){
+   const x=388+rand(i*11+801)*505,y=239+rand(i*11+805)*93;
+   if(x>573&&x<702&&y>300)continue;
+   rect(g,Math.floor(x),Math.floor(y),i%9===0?3:1,i%9===0?2:1,i%8===0?'#aa83684b':'#1f1c2390');
+  }
+ }
+ function capstone(g,x,y,w,h,seed){
+  poly(g,[[x,y+5],[x+6,y],[x+w-8,y+1],[x+w,y+6],[x+w-3,y+h-2],[x+4,y+h],[x,y+h-6]],['#3a363c','#494045','#453e44','#514648'][seed%4]);
+  line(g,[[x+4,y+6],[x+7,y+3],[x+w-9,y+4],[x+w-3,y+7]],1.5,'#79665e');
+  line(g,[[x+4,y+h-2],[x+w-5,y+h-3]],2,'#211e28');
+  for(let i=0;i<8;i++){const u=x+7+rand(seed+i*9)*(w-14),v=y+7+rand(seed+i*21)*Math.max(1,h-12);
+   rect(g,u,v,1+i%3,1,i%3?'#24222a99':'#88726b65');}
+ }
+ function wall(g){
+  // Tall fitted blocks around a dark service niche. Nothing is painted across a real doorway.
+  for(const [a,b] of [[left,536],[739,right]]){
+   const w=b-a;rect(g,a-2,12,w+4,56,'#242127');
+   for(let row=0;row<3;row++)for(let x=a-(row%2)*21,i=0;x<b;i++){
+    const clipped=Math.max(x,a);let n=Math.min(b,x+44)-clipped;
+    if(n>12)capstone(g,clipped,16+row*16,n-1,15,(i+row*3)%4);
+    x+=44;
+   }
+   rect(g,a,63,w,5,'#19171f');rect(g,a,68,w,6,'#28232bbe');
+  }
+  for(const [a,side] of [[left,-1],[right,1]]){
+   const x=side<0?a-25:a;
+   rect(g,x,top,25,bottom-top,'#28252b');
+   for(let y=top;y<bottom;y+=28)capstone(g,x,y,24,26,Math.floor(y/28)%4);
+   rect(g,side<0?a:a-4,top,4,bottom-top,'#211c29ae');
+  }
+  for(const [a,b] of [[left,550],[726,right]]){
+   for(let x=a;x<b-12;x+=43)capstone(g,x,bottom,Math.min(42,b-x),14,Math.floor(x/43)%4);
+  }
+ }
+ function corridor(g){
+  // The central route meets the existing north passage without a false threshold.
+  for(const x of [552,723])for(let y=366;y<415;y+=12){
+   rect(g,x,y,3,5,'#a390724c');rect(g,x+1,y+1,1,3,'#c8a9746c');
+  }
+  for(const p of supports){
+   const x=p.x,y=p.y;
+   poly(g,[[x-24,y-4],[x+20,y-4],[x+30,y+25],[x-19,y+28]],'#201d278a');
+   capstone(g,x-17,y-47,34,70,2);capstone(g,x-19,y-54,38,15,3);
+   rect(g,x-14,y-37,3,53,'#716059');rect(g,x+9,y-37,3,47,'#251e29');
+   for(let n=0;n<4;n++)poly(g,[[x-3,y-30+n*9],[x+3,y-27+n*9],[x,y-23+n*9],[x-5,y-27+n*9]],'#a87e5e');
+  }
+ }
+ function stoneLamp(g,x,y){
+  capstone(g,x-10,y-3,20,15,1);
+  glow(g,x,y-9,52,'#f2a24a45','#d9772900');
+  rect(g,x-6,y-13,12,8,'#432d2a');
+  poly(g,[[x-4,y-6],[x-3,y-13],[x+1,y-20],[x+4,y-13],[x+5,y-6]],'#bf6529');
+  rect(g,x-1,y-12,3,6,'#ffe399');
+ }
+ function basin(g){
+  const {left:x,top:y,width:w,height:h}=lava;
+  glow(g,x+w*.52,y+h*.55,226,'#de692148','#e05b1b00');
+  // Both channel rims, riveted iron bridges and glare are anchored inside the existing hazard.
+  for(let i=0;i<2;i++){
+   const edge=y+(i?h:0),sy=i?edge:edge-22;
+   rect(g,x-8,sy,w+16,22,'#29242c');
+   for(let u=x-8,k=0;u<x+w+8;u+=28,k++)capstone(g,u,sy,Math.min(28,x+w+8-u),20,k%4);
+   rect(g,x,edge+(i?0:-2),w,2,'#a8734b');
+  }
+  rect(g,x,y,w,h,'#682d26');
+  rect(g,x+3,y+8,w-6,h-16,'#a83d24');
+  poly(g,[[x+2,y+27],[x+62,y+18],[x+106,y+25],[x+172,y+20],[x+229,y+32],[x+293,y+20],[x+w-2,y+26],[x+w-2,y+60],[x+296,y+66],[x+241,y+56],[x+177,y+65],[x+112,y+60],[x+64,y+68],[x+2,y+59]],'#d65a28');
+ }
+ function paintFurniture(g){
+  for(const o of scene.props){
+   const {x,y,w,h,type}=o;
+   if(type==='lava'||type==='forgeReviewPier'||!o.inspect||y>=bottom||y<top)continue;
+   poly(g,[[x-w*.55,y-1],[x+w*.49,y-1],[x+w*.58,y+h*.45],[x-w*.49,y+h*.55]],'#17171d70');
+   if(type==='anvil'){
+    capstone(g,x-27,y-4,54,27,1);
+    poly(g,[[x-34,y-14],[x-54,y-23],[x-45,y-28],[x+30,y-30],[x+53,y-24],[x+51,y-17],[x+20,y-11],[x+13,y+2],[x-13,y+4],[x-23,y-9]],'#2d303a');
+    poly(g,[[x-54,y-23],[x-45,y-28],[x+30,y-30],[x+53,y-24],[x+28,y-20],[x-23,y-19]],'#85818a');
+    line(g,[[x-43,y-28],[x+30,y-30],[x+48,y-25]],1.5,'#d8b398');
+    line(g,[[x-23,y-19],[x+28,y-20],[x+48,y-24]],1.5,'#9f8f91');
+    rect(g,x+13,y-26,6,3,'#282b34');rect(g,x-17,y-11,12,1,'#a28378');
+   }else if(type==='bench'){
+    const x0=x-w/2,y0=y-h/2;
+    rect(g,x0+3,y0+17,w-6,h-13,'#49322a');
+    for(const k of [x0+7,x0+w-14]){rect(g,k,y0+18,7,h-11,'#382729');rect(g,k,y0+18,2,h-13,'#79553f');}
+    poly(g,[[x0,y0+5],[x0+6,y0],[x0+w-3,y0],[x0+w,y0+17],[x0+w-3,y0+22],[x0+1,y0+20]],'#76503e');
+    line(g,[[x0+2,y0+18],[x0+w-3,y0+20]],2,'#a67f57');
+    for(let j=0;j<5;j++){const u=x0+8+j*13;line(g,[[u,y0+2],[u+3,y0+17]],1,'#4c3531');}
+    line(g,[[x-15,y-12],[x+1,y-7]],2.5,'#ae7b53');
+    line(g,[[x-19,y-9],[x-14,y-15]],5,'#929098');
+    line(g,[[x+12,y-3],[x+23,y-13],[x+28,y-8]],2,'#a4a3a3');
+    line(g,[[x+11,y-6],[x+23,y-13]],1.6,'#595963');
+   }else if(type==='trough'){
+    const x0=x-w/2,y0=y-h/2;
+    capstone(g,x0,y0,w,h,2);
+    poly(g,[[x0+8,y0+8],[x0+w-9,y0+8],[x0+w-6,y0+12],[x0+w-13,y0+h-11],[x0+10,y0+h-12],[x0+6,y0+13]],'#293b45');
+    poly(g,[[x0+8,y0+15],[x0+w-8,y0+15],[x0+w-12,y0+h-12],[x0+10,y0+h-12]],'#496467');
+    line(g,[[x0+11,y0+17],[x0+22,y0+16],[x0+32,y0+17]],1.4,'#83a39a');
+    line(g,[[x0+32,y0+24],[x0+44,y0+23],[x0+52,y0+24]],1.2,'#729590');
+    rect(g,x0+6,y0+h-7,w-12,2,'#906b56');
+   }
+  }
+ }
+ scene.paintFloor=function(g){
+  // Cache the original backing once per visit and only replace ashlar in this room.
+  base(g);
+  g.save();g.beginPath();g.rect(left,top,right-left,bottom-top);g.clip();
+  slabs(g);for(const [x,y] of [[339,128],[934,128],[348,340],[929,340]])stoneLamp(g,x,y);
+  basin(g);corridor(g);paintFurniture(g);
+  for(const x of [374,904])for(let i=0;i<28;i++){
+   const u=x+rand(x+i*13)*33-17,v=376+rand(x+i*17)*22;
+   if(!isFurniture(u,v))rect(g,u,v,1+i%3,1,i%3?'#28242d9c':'#a1886a7f');
+  }
+  g.restore();wall(g);
+ };
+ scene.paintFlow=function(g,clock){
+  const {left:x,top:y,width:w,height:h}=lava;
+  g.save();g.beginPath();g.rect(x+2,y+1,w-4,h-2);g.clip();
+  const t=clock*.029;
+  // Broad, directional banks of current with brighter broken ridges over the centre.
+  for(let i=0;i<9;i++){
+   const d=(i%3)*7,mid=y+20+i*6;
+   const points=[];
+   for(let s=0;s<=w;s+=16)points.push([x+s,mid+Math.sin((s-t)*.039+i*.6)*(3+d*.19)]);
+   line(g,points,6+i%3,['#b64a26','#df642a','#ee7c35','#c34d26'][i%4]);
+  }
+  for(let i=0;i<47;i++){
+   const u=x+((rand(i*17)*w+t*(.67+rand(i*9)*.82))%w),v=y+12+rand(i*7+41)*(h-23)+Math.sin((u-x-t)*.038+i)*4;
+   const n=2+rand(i*23+71)*22;
+   line(g,[[u-n,v-1],[u-5,v],[u+2,v+1]],1+(i%4===0?1:0),i%7===0?'#ffda88':i%2?'#ffac57':'#8d3428');
+  }
+  for(const u of [x+26,x+144,x+258,x+w-25]){
+   rect(g,u-7,y,14,h,'#312a31');rect(g,u-5,y,3,h,'#75635c');
+   for(let v=y+8;v<y+h;v+=17){rect(g,u-3,v,2,2,'#bc9370');rect(g,u+2,v+1,1,1,'#1e1a22');}
+  }
+  g.restore();
+ };
+})();

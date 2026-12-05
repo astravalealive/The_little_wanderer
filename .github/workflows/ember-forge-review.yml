@@ -1,0 +1,37 @@
+name: Ember forge review
+on:
+  push:
+    paths:
+      - 'forge-review.html'
+      - 'ember-forge-review.js'
+      - 'haigen-engine-v588.js'
+      - 'ember-interior.js'
+      - 'ember-forge.js'
+      - 'ember-trade.js'
+      - 'tests/live/forge-review.cjs'
+      - '.github/workflows/ember-forge-review.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  forge-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright-core@1.56.1 jszip@3.10.1 pngjs@7.0.0
+      - name: Walk and inspect the review and check the normal game's gates and trade
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8766 --bind 127.0.0.1 >/tmp/forge-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8766/forge-review.html -o /dev/null
+          export JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")"
+          FORGE_QA_OUT=/tmp/forge-review node tests/live/forge-review.cjs
+          node tests/live/ember-interior.cjs
+          node tests/live/ember-trade.cjs

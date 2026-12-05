@@ -12962,6 +12962,7 @@ function drawEmberInterior(){
  }
  ctx.save();ctx.fillStyle='#1a151b';ctx.fillRect(0,0,W,H);ctx.translate(v.x,v.y);ctx.scale(v.z,v.z);
  ctx.imageSmoothingEnabled=false;ctx.drawImage(emberFloorCanvas,0,0);
+ if(scene.paintFlow)scene.paintFlow(ctx,emberClock);
  for(let i=0;i<19;i++){
   const t=(emberClock*.0008+i*.381)%1,x=473+seeded(i*71)*333+8*Math.sin(t*5+i),y=184-t*(28+seeded(i)*24);
   ctx.fillStyle=i%3?'#ff9c51':'#fff0b2';ctx.globalAlpha=(1-t)*.82;ctx.fillRect(x,y,i%2?2:3,2);
