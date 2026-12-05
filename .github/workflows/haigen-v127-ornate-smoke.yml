@@ -12,6 +12,7 @@ on:
       - tests/live/readable-prompt.cjs
       - tests/live/hud-contrast.cjs
       - tests/live/ashen-bridge-route.cjs
+      - tests/live/dry-lands-route.cjs
       - tests/live/sibling-route-warning.cjs
       - tests/live/fresh-ironside-opening.cjs
       - tests/live/offscreen-wildlife.cjs
@@ -28,6 +29,7 @@ on:
       - tests/live/readable-prompt.cjs
       - tests/live/hud-contrast.cjs
       - tests/live/ashen-bridge-route.cjs
+      - tests/live/dry-lands-route.cjs
       - tests/live/sibling-route-warning.cjs
       - tests/live/fresh-ironside-opening.cjs
       - tests/live/offscreen-wildlife.cjs
@@ -157,6 +159,7 @@ jobs:
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/readable-prompt.cjs
           GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/hud-contrast.cjs
           node tests/live/ashen-bridge-route.cjs
+          JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/dry-lands-route.cjs
           node tests/live/sibling-route-warning.cjs
           node tests/live/fresh-ironside-opening.cjs
           node tests/live/offscreen-wildlife.cjs

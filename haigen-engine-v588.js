@@ -5445,8 +5445,13 @@ const riverwatchRoutes=[
  [[riverwatchX-136,riverwatchY],[riverwatchX,riverwatchY],[riverwatchX+136,riverwatchY]],
  [[riverwatchX+136,riverwatchY],[4800,5520],[4932,5487],[5075,5503],[5204,5535],[5294,riverwatchY]]
 ].map(route=>route.map(([x,y])=>({x,y})));
+// Join both usable desert paths before the old coastal line enters the sea.
+const dryLandsLoop=[[6828,3900],[6710,3900],[6580,3850],[6405,3760],[6225,3810],
+ [6070,3910],[5860,3940],[5790,4020],[5685,4010],[5620,3930],[5485,3780],[5345,3730],[5200,3720]]
+ .map(([x,y])=>({x,y}));
+const drownedTrailCut=[6740,3908,320,3332];
 const ashenTrailCuts=[[3832,1040,1778,752],[3932,2460,325,413],[4003,3880,757,448],
- [4380,5530,1030,1540]];
+ [4380,5530,1030,1540],drownedTrailCut];
 const ashenTrailSegments=new Map(),ashenTrailTiles=new Map();
 // The existing painted trail joins the inland green lane at (680,4130).
 // Only generated clutter yields to this route; authored buildings and saves do not move.
@@ -5470,28 +5475,29 @@ for(let i=1;i<saltwickTrail.length;i++){
 saltwickBuckets([saltwickYard.x-105,saltwickYard.y-65,saltwickYard.x+105,saltwickYard.y+65],key=>{
  if(!saltwickSegments.has(key))saltwickSegments.set(key,[]);
 });
-function saltwickDistance(x,y,segments){
+function saltwickDistance(x,y,segments,includeDryLands=true){
  let closest=Infinity,segment=null;
  for(const s of segments){
+  if(!includeDryLands&&s.dryLands)continue;
   const dx=x-s.a.x,dy=y-s.a.y,len2=s.len*s.len,t=Math.max(0,Math.min(1,(dx*s.dx+dy*s.dy)/len2));
   const d=(dx-t*s.dx)**2+(dy-t*s.dy)**2;
   if(d<closest){closest=d;segment=s;}
  }
  return {distance:Math.sqrt(closest),segment};
 }
-for(const route of [...ashenBridgeRoutes,...stonewardRoutes,...riverwatchRoutes])for(let i=1;i<route.length;i++){
+for(const route of [...ashenBridgeRoutes,...stonewardRoutes,...riverwatchRoutes,dryLandsLoop])for(let i=1;i<route.length;i++){
  const a=route[i-1],b=route[i],dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
  saltwickBuckets([Math.min(a.x,b.x)-110,Math.min(a.y,b.y)-110,Math.max(a.x,b.x)+110,Math.max(a.y,b.y)+110],key=>{
   if(!ashenTrailSegments.has(key))ashenTrailSegments.set(key,[]);
-  ashenTrailSegments.get(key).push({a,b,dx,dy,len});
+  ashenTrailSegments.get(key).push({a,b,dx,dy,len,dryLands:route===dryLandsLoop});
  });
 }
 function ashenTrailDistance(x,y){
  const segs=ashenTrailSegments.get(Math.floor(x/saltwickTileSize)+','+Math.floor(y/saltwickTileSize));
- return segs?saltwickDistance(x,y,segs).distance:Infinity;
+ return segs?saltwickDistance(x,y,segs,false).distance:Infinity;
 }
 function ashenTrailPixel(x,y,segments){
- const d=saltwickDistance(x,y,segments).distance;
+ const {distance:d,segment}=saltwickDistance(x,y,segments);
  if(d>36)return null;
  const width=21+3*Math.sin(x*.053+y*.089)+2*Math.cos(x*.098-y*.037);
  const fade=1-coastSmooth(width-5,width+10,d);
@@ -5501,12 +5507,13 @@ function ashenTrailPixel(x,y,segments){
     (Math.abs(x-riverwatchX)<112&&Math.abs(y-riverwatchY)<48)||
     easternRiverDepth(x,y)<-2||emberLavaAt(x,y)||islandDepth(x,y)<15)return null;
  const wear=(seeded(x*.73+y*1.31)-.5)*23+Math.sin(y*.169+x*.132)*5;
+ if(segment?.dryLands)return [173+wear,137+wear,94+wear,Math.round(222*fade)];
  const ash=coastSmooth(4550,5350,x);
  return [156-18*ash+wear,124-13*ash+wear,86-6*ash+wear,Math.round(222*fade)];
 }
 function drawAshenBridgeTrail(){
  const z=worldZoom(),k=saltwickTileSize,hw=W/(2*z),hh=H/(2*z);
- if(cam.x+hw<3760||cam.x-hw>5670||cam.y+hh<1100||cam.y-hh>7080)return;
+ if(cam.x+hw<3760||cam.x-hw>6880||cam.y+hh<1100||cam.y-hh>7080)return;
  ctx.save();ctx.imageSmoothingEnabled=true;
  for(let iy=Math.floor((cam.y-hh)/k);iy<=Math.floor((cam.y+hh)/k);iy++)
  for(let ix=Math.floor((cam.x-hw)/k);ix<=Math.floor((cam.x+hw)/k);ix++){
@@ -5757,13 +5764,13 @@ for(let i=objects.length-1;i>=0;i--){
 // This prevents the border of one road drawing a line across another at a junction.
 roadRoutes.push(
  [{x:5610,y:1690},{x:5650,y:1700},{x:6500,y:1700},{x:7300,y:2000}],
- [{x:6500,y:1700},{x:6750,y:3100},{x:6850,y:4300},{x:6900,y:5900},{x:7000,y:7200}],
+ [{x:6500,y:1700},{x:6750,y:3100},dryLandsLoop[0]],
  [{x:4800,y:4200},{x:5294,y:riverwatchY}],
  [{x:1500,y:4200},{x:1600,y:6000},{x:2200,y:6900},{x:3600,y:6900},{x:3820,y:6920},{x:4080,y:6950},riverwatchRoutes[0][0]],
  [{x:4800,y:4200},{x:5300,y:3500},{x:5650,y:1700},{x:5610,y:1690}],
- ...ashenBridgeRoutes,...stonewardRoutes,...riverwatchRoutes
+ ...ashenBridgeRoutes,...stonewardRoutes,...riverwatchRoutes,dryLandsLoop
 );
-const roadWidths=[62,42,47,36,44,39,34,30,34,41,33,36,32,35,35,30,47,45,45,46,45,45,45,43,43,43];
+const roadWidths=[62,42,47,36,44,39,34,30,34,41,33,36,32,35,35,30,47,45,45,46,45,45,45,43,43,43,42];
 function roadWidthAt(x,y){let best=Infinity,w=0;for(let r=0;r<roadRoutes.length;r++){const route=roadRoutes[r];for(let i=1;i<route.length;i++){const a=route[i-1],b=route[i],dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy,t=Math.max(0,Math.min(1,((x-a.x)*dx+(y-a.y)*dy)/len)),d=Math.hypot(x-a.x-t*dx,y-a.y-t*dy);if(d<best){best=d;w=roadWidths[r]}}}return {distance:best,width:w}}
 // Render all road branches as one continuous painted network.
 // The back-to-front destination-over layers eliminate internal borders at forks.
