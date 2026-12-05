@@ -32,6 +32,7 @@ jobs:
           trap 'kill "$server"' EXIT
           curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8766/forge-review.html -o /dev/null
           export JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")"
+          export GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html
           FORGE_QA_OUT=/tmp/forge-review node tests/live/forge-review.cjs
           node tests/live/ember-interior.cjs
           node tests/live/ember-trade.cjs
