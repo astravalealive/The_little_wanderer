@@ -2784,6 +2784,7 @@ function writeGameSave(verify){
 function gameSaveSnapshot(){
  saveAlfheimVisit();
  if(typeof emberSaveRoster==='function')emberSaveRoster();
+ if(typeof saveSaltwickVillage==='function')saveSaltwickVillage();
  normalizeFoodInventory();
  if(typeof draw==='function'&&draw.lakeFishSchools&&state.fishLifecycle){
   state.fishLifecycle.stock=lakeWildlifeAPI.saveFishSchools(draw.lakeFishSchools);
@@ -5456,6 +5457,72 @@ const ashenTrailSegments=new Map(),ashenTrailTiles=new Map();
 // The existing painted trail joins the inland green lane at (680,4130).
 // Only generated clutter yields to this route; authored buildings and saves do not move.
 const saltwickTrail=Object.freeze([[680,4130],[646,4360],[718,4630],[850,4900],[1020,5180],[1140,5450],[1390,5670],[1440,5940],[1390,6200],[1480,6440],[1640,6670],[1785,6900],[1840,7160],[1897,7365],[1912,7480],[1904,7524],[2090,7533],[2320,7504],[2510,7540],[2609,7688],[2626,7832],[2770,7884],[2880,7930],[3060,8085],[3215,8240],[3340,8305],[3430,8390]].map(([x,y])=>Object.freeze({x,y})));
+const saltwickLife=window.HaigenSaltwickLife,saltwickArt=window.HaigenSaltwickArt;
+const saltwickResidents=saltwickLife?.create(state.saltwickLife,state.daytime);
+var saveSaltwickVillage=()=>{
+ if(!saltwickResidents)return;
+ saltwickLife.advance(saltwickResidents,state.daytime);
+ state.saltwickLife=saltwickLife.snapshot(saltwickResidents);
+};
+const saltwickFold={x:1190,y:7515,w:180,h:234};
+const saltwickHomes={asa:280000,runa:280002,torsten:280004,liv:280011};
+const saltwickHouseNames={asa:'Fisher’s cottage',runa:'Sea Lantern loft',torsten:'Seaside cottage',liv:'Stockkeeper’s house'};
+const saltwickPlaceNames={asa:'Fish-drying racks',runa:'Bakehouse',torsten:'Boat shed',liv:'Livestock fold'};
+const saltwickHerdPath=(x,y,gate,grassX,grassY)=>[[x,y],[gate,7720],[gate,7766],[grassX,grassY]];
+const saltwickLayout={
+ people:{
+  asa:[[1550,7389],[1550,7412],[1585,7421]],
+  runa:[[2025,7389],[2025,7440],[1775,7440],[1775,7369]],
+  torsten:[[1555,7689],[1555,7723],[1465,7723],[1465,7910],[1610,7910]],
+  liv:[[1370,7504],[1410,7504],[1410,7600],[1410,7760],[1350,7766]]
+ },
+ animals:{
+  cattle:[saltwickHerdPath(1233,7617,1275,1200,7820),saltwickHerdPath(1270,7666,1286,1310,7855)],
+  sheep:[saltwickHerdPath(1244,7691,1278,1245,7781),saltwickHerdPath(1290,7626,1272,1285,7811),saltwickHerdPath(1314,7673,1284,1352,7806)],
+  goats:[saltwickHerdPath(1330,7609,1274,1380,7840),saltwickHerdPath(1328,7708,1285,1169,7773)]
+ }
+};
+function saltwickFenceBlocked(x,y){
+ const {x:l,y:t,w,h}=saltwickFold,r=l+w,b=t+h;
+ if(x<l-5||x>r+5||y<t-5||y>b+5)return false;
+ if(Math.abs(x-l)<=5||Math.abs(x-r)<=5||Math.abs(y-t)<=5)return true;
+ return Math.abs(y-b)<=5&&Math.abs(x-(l+w/2))>=15;
+}
+let saltwickViewTime=-1,saltwickViewCache=null;
+function saltwickView(){
+ if(!saltwickResidents)return null;
+ if(saltwickViewTime!==state.daytime){
+  saltwickLife.advance(saltwickResidents,state.daytime);
+  saltwickViewCache=saltwickLife.view(saltwickResidents,state.daytime,saltwickLayout);
+  saltwickViewTime=state.daytime;
+ }
+ return saltwickViewCache;
+}
+function drawSaltwickVillage(list){
+ if(!saltwickArt||!saltwickResidents||Math.abs(cam.x-1650)>W/(2*worldZoom())+600||
+    Math.abs(cam.y-7620)>H/(2*worldZoom())+250)return;
+ saltwickArt.ground(ctx);
+ saltwickArt.yard(ctx,saltwickFold);
+ const local=saltwickView(),visible=a=>Math.abs(a.x-cam.x)<W/(2*worldZoom())+120&&Math.abs(a.y-cam.y)<H/(2*worldZoom())+140;
+ for(const a of local.people)if(!a.inside&&visible(a))list.push({y:a.y,draw:()=>saltwickArt.person(ctx,a,time)});
+ for(const a of local.animals)if(visible(a))list.push({y:a.y,draw:()=>saltwickArt.animal(ctx,a,time)});
+}
+function inspectSaltwickVillage(actor){
+ if(!actor||Math.abs(actor.x-1650)>660||Math.abs(actor.y-7620)>340)return false;
+ const local=saltwickView();if(!local)return false;
+ const near=local.people.find(a=>!a.inside&&Math.hypot(a.x-actor.x,a.y-actor.y)<52);
+ if(!near&&Math.hypot(actor.x-1805,actor.y-7692)>62)return false;
+ const s=local.stock;
+ const line=a=>a.activity==='Grinding grain and baking'&&!s.grain?'Out of grain':
+  a.activity==='Fitting a boat timber'&&!s.timber?'Out of timber':a.activity;
+ const rows=local.people.map(a=>'<p><b>'+a.name+' · '+a.job+'</b> · '+line(a)+'<br><small>Home: '+
+  saltwickHouseNames[a.id]+' · Work: '+saltwickPlaceNames[a.id]+'</small></p>').join('');
+ open('<h2>'+(near?near.name+' · '+near.job:'Saltwick village tally')+'</h2>'+rows+
+  '<p><b>Village stock</b> · Fish '+s.fish+' · Grain '+s.grain+' · Bread '+s.bread+
+  ' · Timber '+s.timber+' · Boat fittings '+s.fittings+' · Hay '+s.hay+' · Milk '+s.milk+'</p>'+
+  '<p><b>Livestock</b> · '+saltwickLife.HERDS.map(h=>h.count+' '+h.label.toLowerCase()).join(' · ')+'</p>');
+ return true;
+}
 const saltwickTileSize=256,saltwickTilePixels=96;
 const saltwickSegments=new Map(),saltwickSurfaces=new Map();
 const saltwickYard={x:1925,y:7513,rx:96,ry:54};
@@ -5739,6 +5806,7 @@ for(const t of objects.filter(o=>o.type==='tree'&&(!expandedRegion(o.x,o.y)||exp
   const x=townX+dx,y=townY+dy;
   objects.push({id:280000+i,x,y,type:'hamlet-'+kind,size:1});
  });
+ objects.push({id:280010,x:1095,y:7650,type:'hamlet-barn',size:1},{id:280011,x:1370,y:7480,type:'hamlet-cottage',size:1});
  // A restrained line of planted palms and flowering coastal greenery.
  for(let i=0;i<22;i++){
   const a=i*2.399963,rad=620+seeded(38700+i)*430;
@@ -6510,6 +6578,7 @@ function worldSprite(kind,x,y,w,h,variant=0){
 }
 // V195: layered, textured pixel-style town assets. Reuses existing world-object IDs.
 function drawHamletScenery(o){
+ if(window.HaigenSaltwickArt?.building(ctx,o))return;
  const kind=o.type.slice(7),v=Math.abs(o.id||0)%5;
  const wall=['#cab392','#d2b99a','#c3a68a','#e0c2a3','#bca68c'][v];
  const timber=['#624630','#513b32','#5e4737','#775039','#594237'][v];
@@ -11084,6 +11153,11 @@ function worldNameCandidates(){
   ['troll-cave','Troll Cave',trollStumpHome.x,trollStumpHome.y+12,165,trollStumpHome.y-110,true],
   ['great-stump','Great Stump',abandonedTrollStump.x,abandonedTrollStump.y+18,188,abandonedTrollStump.y-112,true],
   ['saltwick-slip','Saltwick Slipway',3430,8385,210,8340,true],
+  ['saltwick-fish','Fish-drying racks',1550,7400,72,7248,true],
+  ['saltwick-bake','Bakehouse',1775,7372,72,7190,true],
+  ['saltwick-market','Saltwick Market',1805,7692,85,7520,true],
+  ['saltwick-boats','Saltwick Boat Shed',1610,7910,86,7728,true],
+  ['saltwick-fold','Livestock Fold',1280,7760,72,7650,true],
   ['riverwatch','Riverwatch Lighthouse',6100,6600,245,6444,true],
   ...crossings.map((b,i)=>['crossing-'+i,b.name,easternRiverX(b.y),b.y,185,b.y-52,true]),
  ];
@@ -11626,7 +11700,7 @@ const visible=sceneryInView(cam.x,cam.y,W/zoom/2+150,H/zoom/2+150).filter(o=>Mat
 drawIronsideTrailClue(zoom,drawables);
 drawables.push(...woodlandDeer.filter(a=>Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>worldFaunaDraw('stag',a.x,a.y,a.face<0?'left':'right',a.walking,a.gait*150,2.1,time<a.scaredUntil?'flee':time<a.alertUntil?'alert':a.walking?'walk':'forage')})));
 drawables.push(...regionalWildlife.filter(a=>animalAlive(a)&&Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>drawWildAnimal(a)})));
-drawables.push(...beasts.filter(animalAlive).map(b=>({y:b.y,draw:()=>drawBeast(b)})));for(const t of caveTrolls){if(t.room==='woods'&&Math.abs(t.x-cam.x)<1050&&Math.abs(t.y-cam.y)<800)drawables.push({y:t.y,draw:()=>drawTrollSprite(t.sprite,t.x,t.y,trollSpriteSize,t.dir,t.walking,t.clock)});}const tradingElf=nearbySeedElf();for(const e of elfResidents)if(e.room==='woods'&&Math.abs(e.x-cam.x)<W/(2*zoom)+180&&Math.abs(e.y-cam.y)<H/(2*zoom)+180)drawables.push({y:e.y,draw:()=>drawOutdoorElf(e,e===tradingElf)});artDrawables(drawables);workshopDrawables(drawables);if(nico.ready)drawables.push({y:nico.y,draw:drawNico});if(wanderer.ready)drawables.push({y:wanderer.y,draw:drawWanderer});drawables.push({y:abandonedTrollStump.y+24,draw:drawAbandonedTrollStump},{y:trollStumpHome.y+24,draw:drawTrollStump});if(state.skiffBerth&&!state.skiffAtSea)drawSkiff();if(incaActor.ready&&!incaActor.room&&Math.abs(incaActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(incaActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:incaActor.y,draw:drawInca});if(amyActor.ready&&Math.abs(amyActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(amyActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:amyActor.y,draw:drawAmy});if(ironsideActor.ready&&Math.abs(ironsideActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(ironsideActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:ironsideActor.y,draw:drawIronside});sacredGroveQueue(drawables);queueEmberDwarves(drawables);queueEmberArch(drawables);
+drawables.push(...beasts.filter(animalAlive).map(b=>({y:b.y,draw:()=>drawBeast(b)})));for(const t of caveTrolls){if(t.room==='woods'&&Math.abs(t.x-cam.x)<1050&&Math.abs(t.y-cam.y)<800)drawables.push({y:t.y,draw:()=>drawTrollSprite(t.sprite,t.x,t.y,trollSpriteSize,t.dir,t.walking,t.clock)});}const tradingElf=nearbySeedElf();for(const e of elfResidents)if(e.room==='woods'&&Math.abs(e.x-cam.x)<W/(2*zoom)+180&&Math.abs(e.y-cam.y)<H/(2*zoom)+180)drawables.push({y:e.y,draw:()=>drawOutdoorElf(e,e===tradingElf)});drawSaltwickVillage(drawables);artDrawables(drawables);workshopDrawables(drawables);if(nico.ready)drawables.push({y:nico.y,draw:drawNico});if(wanderer.ready)drawables.push({y:wanderer.y,draw:drawWanderer});drawables.push({y:abandonedTrollStump.y+24,draw:drawAbandonedTrollStump},{y:trollStumpHome.y+24,draw:drawTrollStump});if(state.skiffBerth&&!state.skiffAtSea)drawSkiff();if(incaActor.ready&&!incaActor.room&&Math.abs(incaActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(incaActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:incaActor.y,draw:drawInca});if(amyActor.ready&&Math.abs(amyActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(amyActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:amyActor.y,draw:drawAmy});if(ironsideActor.ready&&Math.abs(ironsideActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(ironsideActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:ironsideActor.y,draw:drawIronside});sacredGroveQueue(drawables);queueEmberDwarves(drawables);queueEmberArch(drawables);
 drawFrosthold();drawEmberMountain();drawEmberCrossing(drawables);
  const inView=(x,y,pad)=>Math.abs(x-cam.x)<=W/(2*zoom)+pad&&Math.abs(y-cam.y)<=H/(2*zoom)+pad;
  if(foodStore.ready){
@@ -13219,7 +13293,7 @@ function greatStumpBlocked(x,y){
  return caveContains(left,u,v)||caveContains(right,u,v);
 }
 function blockedBySolid(x,y){if(Math.hypot((x-2288)/32,(y-1216)/18)<1)return true;if(foodStoreBlocked(x,y))return true;if(emberMountainBlocked(x,y)||(emberLavaAt(x,y)&&!emberCrossingDeck(x,y)))return true;if(workshopExteriorBlocked(x,y))return true;if(sacredGroveBlocked(x,y))return true;if(greatStumpBlocked(x,y))return true;if(landingBlocked(x,y))return true;if(frostholdBlocked(x,y))return true;if(window.__gloamAddon?.arena(x,y))return false;
- if(easternRiverWalkBlocked(x,y))return true;
+ if(saltwickFenceBlocked(x,y)||easternRiverWalkBlocked(x,y))return true;
  if(worldEditorBuildingBlocks(x,y))return true;
  if(islandDepth(x,y)<-105)return true; // V157: generous walkable shallows, deep sea still gated by flippers
  if(walkingLakeLevel(x,y)<.475&&!onLakeIsland(x,y))return true; // Match darkest pond fill at .48, with small tolerance for pixel-snapped shoreline
@@ -15172,7 +15246,7 @@ function useCampfire(fire){
   state.berries-=2;state.food++;save();notify('🍲 Cooked a berry meal!');
  }else notify('The campfire is burning.');
 }
-function interact(){if(alfheimVisit){alfheimInspect();return;}if(emberInteract())return;if(controlledSibling==='inca'){if(!incaVisit){if(!beginIncaVisit())talkFamilyAmy();}else if(incaVisit.kind==='frosthold')frostholdInteract();return;}const wp=workshopPlan();if(!workshopInside&&!homeInside&&wp.hammer&&!wp.built&&Math.hypot(state.x-wp.x,state.y-wp.y)<65){open('<h2>Workshop restoration</h2><p>Stage '+(wp.repairStage||0)+' of 3 complete.</p><p>Equip the hammer and use it here. Clear debris, then repair the frame (20 wood, 10 stone) and finish (10 wood, 5 stone).</p>');return;}if(!workshopInside&&!homeInside&&!workshopPlan().departed&&dist(state,einar)<65){talkEinar();return;}if(workshopInside){workshopLeave();return;}if(workshopEnter())return;const hearth=shipHearth(landingSite());
+function interact(){if(alfheimVisit){alfheimInspect();return;}if(emberInteract())return;if(controlledSibling==='inca'){if(!incaVisit){if(!beginIncaVisit()&&!inspectSaltwickVillage(incaActor))talkFamilyAmy();}else if(incaVisit.kind==='frosthold')frostholdInteract();return;}const wp=workshopPlan();if(!workshopInside&&!homeInside&&wp.hammer&&!wp.built&&Math.hypot(state.x-wp.x,state.y-wp.y)<65){open('<h2>Workshop restoration</h2><p>Stage '+(wp.repairStage||0)+' of 3 complete.</p><p>Equip the hammer and use it here. Clear debris, then repair the frame (20 wood, 10 stone) and finish (10 wood, 5 stone).</p>');return;}if(!workshopInside&&!homeInside&&!workshopPlan().departed&&dist(state,einar)<65){talkEinar();return;}if(workshopInside){workshopLeave();return;}if(workshopEnter())return;const hearth=shipHearth(landingSite());
  if(hearth&&!homeInside&&!mountainInside&&!trollStumpInside&&dist(state,hearth)<=112){useShipFire(hearth);return}
  if(frostholdInteract())return;if(mountainInside){leaveMountain();return}if(trollStumpInside){if(!chairAction())leaveTrollRoom();return}if(trollDoorCooldown===0&&trollStumpDoorNear()){enterTrollRoom();return}if(collapseRemaining>0)return;if(talkFamilyAmy())return;
  if(!homeInside&&!visitorRoom&&!worldEditorActive&&!state.skiffAtSea){
@@ -15182,7 +15256,7 @@ function interact(){if(alfheimVisit){alfheimInspect();return;}if(emberInteract()
   if(!campsiteFire()&&dist(state,firstFire)<=112){notify('Open Build to make a campfire in this fire pit.');return}
  }
  if(!homeInside&&!visitorRoom&&!worldEditorActive&&!state.skiffAtSea&&window.__gloamAddon?.disturbBloom?.())return;
- if(lakeDepths.interact())return;if(!homeInside&&!visitorRoom&&!worldEditorActive&&(raftInteract()||skiffInteract()||skiffWorkshop()||gatherSkiffLashing()))return;if(!homeInside&&dist(state,artCart)<80){artGallery();return}if(speakToWanderer()||speakToNico()||speakToSeedElf())return;if(Math.hypot(state.x-ruins.x,state.y-ruins.y)<175){runeResearchPanel();return}if(collectMeat())return;const stone=state.stoneDrops.filter(o=>dist(state,o)<99).sort((a,b)=>dist(state,a)-dist(state,b))[0];if(stone){collectStonePiece(stone);return}const debris=remainingCampDebris().filter(d=>dist(d,state)<93).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(debris){collectCampDebris(debris);return}if(interactHomestead())return;const foraging=[
+ if(lakeDepths.interact())return;if(!homeInside&&!visitorRoom&&!worldEditorActive&&(raftInteract()||skiffInteract()||skiffWorkshop()||gatherSkiffLashing()))return;if(!homeInside&&!visitorRoom&&inspectSaltwickVillage(state))return;if(!homeInside&&dist(state,artCart)<80){artGallery();return}if(speakToWanderer()||speakToNico()||speakToSeedElf())return;if(Math.hypot(state.x-ruins.x,state.y-ruins.y)<175){runeResearchPanel();return}if(collectMeat())return;const stone=state.stoneDrops.filter(o=>dist(state,o)<99).sort((a,b)=>dist(state,a)-dist(state,b))[0];if(stone){collectStonePiece(stone);return}const debris=remainingCampDebris().filter(d=>dist(d,state)<93).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(debris){collectCampDebris(debris);return}if(interactHomestead())return;const foraging=[
  ...objects.concat(worldEditorData.placed).filter(o=>!worldEditorHidden.has(o.id)&&(o.type==='mushroom'||o.type==='bush')&&canPlaceScenery(o)&&!campsiteProtected(o)&&!state.removed.includes(o.id)&&dist(o,state)<94).map(o=>({o,d:dist(o,state),kind:o.type})),
  ...woodlandDetails.filter(o=>o.kind==='fungi'&&woodlandFungiReady(o)&&!campsiteProtected(o)&&dist(o,state)<94).map(o=>({o,d:dist(o,state),kind:'fungi'}))
  ].sort((a,b)=>a.d-b.d)[0];
@@ -16301,7 +16375,7 @@ function reportWorldError(error){
 function drawSaltwickInterior(){
  const o=visitorBuilding;if(!o)return;
  const kind=o.type.slice(7),w=ctx.canvas.width,h=ctx.canvas.height;
- const title={fisher:'Fisher’s Cottage',bakery:'Saltwick Bakery',inn:'The Sea Lantern Inn',netmaker:'Netmaker’s Workshop',cottage:'Seaside Cottage',market:'Saltwick Market',chandlery:'The Chandlery',harbourmaster:'Harbour Office',well:'Village Well',boathouse:'Boathouse'}[kind]||'Saltwick';
+ const title=(o.id===280010?'Livestock Byre':o.id===280011?'Stockkeeper’s House':null)||{fisher:'Fisher’s Cottage',bakery:'Saltwick Bakery',inn:'The Sea Lantern Inn',netmaker:'Netmaker’s Workshop',cottage:'Seaside Cottage',market:'Saltwick Market',chandlery:'The Chandlery',harbourmaster:'Harbour Office',well:'Village Well',boathouse:'Boathouse'}[kind]||'Saltwick';
  ctx.save();ctx.setTransform(1,0,0,1,0,0);
  ctx.fillStyle='#18272a';ctx.fillRect(0,0,w,h);
  const s=Math.min(w*.88,h*.80),x=(w-s)/2,y=(h-s)/2;
@@ -16327,6 +16401,11 @@ function drawSaltwickInterior(){
  rect(.43,.88,.14,.12,'#493427');rect(.45,.89,.10,.11,'#c2a17a');
  ctx.fillStyle='#f1d8a7';ctx.textAlign='center';ctx.font='bold '+Math.max(15,Math.round(s*.035))+'px Georgia';ctx.fillText(title,w/2,Math.max(26,y-13));
  ctx.font=Math.max(12,Math.round(s*.023))+'px Georgia';ctx.fillText(kind==='boathouse'?'Stand outside the boathouse and use Collect to build a skiff.':'Tap the doorway to leave · Haigen continues exploring',w/2,Math.min(h-8,y+s+24));
+ const atHome=saltwickView()?.people.find(a=>a.inside&&saltwickHomes[a.id]===o.id);
+ if(atHome&&saltwickArt){
+  ctx.save();ctx.translate(x+s*.30,y+s*.78);ctx.scale(s/540,s/540);
+  saltwickArt.person(ctx,{...atHome,inside:false,x:0,y:0},time);ctx.restore();
+ }
  drawIncaVisit(x,y,s,s);setVisitorDoorBounds(x+s*.5,y+s*.94,s*.19,s*.13);
  ctx.restore();
 }

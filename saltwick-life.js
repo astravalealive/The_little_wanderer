@@ -1,0 +1,148 @@
+(function(root,factory){
+ const api=factory();
+ if(typeof module==='object'&&module.exports)module.exports=api;
+ else root.HaigenSaltwickLife=api;
+})(typeof window==='undefined'?globalThis:window,()=>{
+ 'use strict';
+ const DAY=180,LIMIT=1000000000, WALK=8, MAX_STEPS=DAY;
+ const PEOPLE=Object.freeze([
+  Object.freeze({id:'asa',name:'Åsa',job:'Fisher',home:'fisher-home',work:'fisher',start:23,end:109,activity:'Tending the catch',variant:0}),
+  Object.freeze({id:'runa',name:'Runa',job:'Baker',home:'baker-home',work:'bakery',start:29,end:112,activity:'Grinding grain and baking',variant:1}),
+  Object.freeze({id:'torsten',name:'Torsten',job:'Boatwright',home:'wright-home',work:'boatyard',start:35,end:119,activity:'Fitting a boat timber',variant:2}),
+  Object.freeze({id:'liv',name:'Liv',job:'Stockkeeper',home:'keeper-home',work:'pasture',start:38,end:123,activity:'Tending the herds',variant:3})
+ ]);
+ const HERDS=Object.freeze([
+  Object.freeze({kind:'cattle',label:'Cattle',count:2,start:36,end:121}),
+  Object.freeze({kind:'sheep',label:'Sheep',count:3,start:39,end:127}),
+  Object.freeze({kind:'goats',label:'Goats',count:2,start:43,end:132})
+ ]);
+ const START=Object.freeze({fish:2,shoal:10,grain:12,bread:2,timber:12,fittings:0,grass:18,hay:4,milk:0});
+ const CAP=Object.freeze({fish:18,shoal:18,grain:24,bread:16,timber:24,fittings:12,grass:24,hay:16,milk:12});
+ const EVENTS=Object.freeze([
+  [10,'renew',5,9],
+  [50,'fish',2],[68,'fish',2],[87,'fish',2],
+  [56,'bread',1],[77,'bread',1],[96,'bread',1],
+  [61,'fittings',1],[91,'fittings',1],
+  [60,'graze',2],[61,'graze',3],[62,'graze',2],
+  [96,'hay',2],[101,'milk',2],
+  [144,'feed',3],[145,'feed',3],[146,'feed',2],[147,'feed',2],
+  [149,'supper',0],[151,'supper',1],[153,'supper',2],[155,'supper',3]
+ ].map(e=>Object.freeze(e)));
+ const DAILY=Object.freeze(['catch','bread','fittings','grazed','hayCut','milk','fodder','breadEaten','fishEaten','missedSupper']);
+ const finite=(v,f=0)=>Number.isFinite(v)?v:f;
+ const int=(v,lo,hi)=>(v=Math.floor(finite(v,lo)),Math.max(lo,Math.min(hi,v)));
+ const atTime=t=>Math.max(0,Math.min(LIMIT,finite(t,0)));
+ const phase=t=>atTime(t)%DAY;
+ function create(saved,time=0){
+  const q=saved?.version===1?saved:null;
+  const cursor=int(q?.cursor??time,0,LIMIT);
+  const stock={};
+  const totals={};
+  for(const k of Object.keys(START))stock[k]=int(q?.stock?.[k]??START[k],0,CAP[k]);
+  for(const k of DAILY)totals[k]=int(q?.totals?.[k]??0,0,LIMIT);
+  return {version:1,cursor,stock,totals,grazedToday:int(q?.grazedToday??0,0,7),day:int(q?.day??Math.floor(cursor/DAY),0,LIMIT)};
+ }
+ function snapshot(state){
+  return {version:1,cursor:state.cursor,day:state.day,grazedToday:state.grazedToday,stock:{...state.stock},totals:{...state.totals}};
+ }
+ function transfer(stock,from,to,n){
+  const amount=Math.min(n,stock[from],CAP[to]-stock[to]);
+  stock[from]-=amount;stock[to]+=amount;return amount;
+ }
+ function run(state,kind,n,m){
+  const s=state.stock,t=state.totals;
+  switch(kind){
+   case 'renew':s.shoal=Math.min(CAP.shoal,s.shoal+n);s.grass=Math.min(CAP.grass,s.grass+m);break;
+   case 'fish':t.catch+=transfer(s,'shoal','fish',n);break;
+   case 'bread':t.bread+=transfer(s,'grain','bread',n);break;
+   case 'fittings':t.fittings+=transfer(s,'timber','fittings',n);break;
+   case 'graze':{
+    const bite=Math.min(n,s.grass);s.grass-=bite;t.grazed+=bite;state.grazedToday+=bite;break;
+   }
+   case 'hay':t.hayCut+=transfer(s,'grass','hay',n);break;
+   case 'milk':{
+    const milk=Math.min(n,Math.floor(state.grazedToday/2),CAP.milk-s.milk);
+    s.milk+=milk;t.milk+=milk;break;
+   }
+   case 'feed':{
+    // Hay is backup when the meadow cannot feed the herd; no fake item disappears.
+    const shortfall=Math.max(0,7-state.grazedToday);
+    const eaten=Math.min(n,shortfall,s.hay);s.hay-=eaten;t.fodder+=eaten;state.grazedToday+=eaten;break;
+   }
+   case 'supper':
+    if(s.bread>0){s.bread--;t.breadEaten++;}
+    else if(s.fish>0){s.fish--;t.fishEaten++;}
+    else t.missedSupper++;
+    break;
+  }
+ }
+ function advance(state,time){
+  const next=Math.floor(atTime(time));
+  if(next<=state.cursor)return state;
+  const from=Math.max(state.cursor,next-MAX_STEPS);
+  for(let t=from+1;t<=next;t++){
+   const d=Math.floor(t/DAY),p=t%DAY;
+   if(d!==state.day){state.day=d;state.grazedToday=0;}
+   for(const [when,kind,n,m] of EVENTS)if(when===p)run(state,kind,n,m);
+  }
+  state.cursor=next;
+  return state;
+ }
+ const point=p=>Array.isArray(p)&&p.length>=2&&p.slice(0,2).every(x=>Number.isFinite(x)&&Math.abs(x)<=100000);
+ const route=r=>Array.isArray(r)&&r.length>=2&&r.length<=24&&r.every(point);
+ const compiled=new WeakMap();
+ function compile(r){
+  if(!Array.isArray(r))return null;
+  if(compiled.has(r))return compiled.get(r);
+  if(!route(r)){compiled.set(r,null);return null;}
+  const segments=[];let total=0;
+  for(let i=1;i<r.length;i++){
+   const a=r[i-1],b=r[i],dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy);
+   if(!len)continue;
+   segments.push({a,dx,dy,len});total+=len;
+  }
+  const result={segments,total,first:r[0],last:r[r.length-1]};
+  compiled.set(r,result);return result;
+ }
+ function along(r,t,reverse=false){
+  const {segments,total,first}=r;
+  if(!segments.length)return stationary(first);
+  let distance=Math.max(0,Math.min(1,reverse?1-t:t))*total;
+  for(let i=0;i<segments.length;i++){
+   const {a,dx,dy,len}=segments[i];
+   if(distance<=len||i===segments.length-1){
+    const k=distance/len,dir=Math.abs(dx)>=Math.abs(dy)?((reverse?-dx:dx)>0?'right':'left'):((reverse?-dy:dy)>0?'down':'up');
+    return {x:a[0]+dx*k,y:a[1]+dy*k,dir,moving:true};
+   }
+   distance-=len;
+  }
+ }
+ function stationary(p){return {x:p[0],y:p[1],dir:'down',moving:false};}
+ function onRoute(r,p,start,end,activity,idle){
+  if(p<start||p>=end+WALK)return {...stationary(r.first),activity:idle,inside:true};
+  if(p<start+WALK)return {...along(r,(p-start)/WALK),activity:'On the way out',inside:false};
+  if(p>=end)return {...along(r,(p-end)/WALK,true),activity:'On the way back',inside:false};
+  return {...stationary(r.last),activity,inside:false};
+ }
+ function view(state,time,layout={}){
+  const p=phase(time),people=[],animals=[];
+  for(const person of PEOPLE){
+   const r=compile(layout?.people?.[person.id]);if(!r)continue;
+   people.push({...person,...onRoute(r,p,person.start,person.end,person.activity,'Resting at home')});
+  }
+  for(const herd of HERDS){
+   const routes=layout?.animals?.[herd.kind];
+   if(!Array.isArray(routes))continue;
+   for(let i=0;i<Math.min(herd.count,routes.length);i++){
+    const r=compile(routes[i]);if(!r)continue;
+    const draw=onRoute(r,p,herd.start+i*.55,herd.end+i*.4,'Grazing','Resting in the pen');
+    const {inside,...position}=draw;
+    // Short, bounded head-down shifts around each authored grazing anchor.
+    if(!inside&&!draw.moving){position.x+=Math.sin(p*.62+i*1.71)*4;position.y+=Math.cos(p*.41+i*.8)*2;}
+    animals.push({id:herd.kind+'-'+i,name:herd.label,kind:herd.kind,variant:i,pen:inside,...position});
+   }
+  }
+  return {people,animals,stock:{...state.stock}};
+ }
+ return Object.freeze({DAY,PEOPLE,HERDS,CAP,create,advance,snapshot,view});
+});

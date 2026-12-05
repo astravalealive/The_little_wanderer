@@ -1,0 +1,11 @@
+# Saltwick’s first living village
+
+Saltwick Harbour keeps its original building IDs and doors. Fishing racks, a bakehouse, a clinker-boat shed, a loft, an inland stockkeeper’s house, market, well and byre now have recognisably different uses and silhouettes. The inland hamlet has used the shared architecture for some buildings, but only the harbour has a working roster in this pass.
+
+Åsa tends the catch, Runa bakes, Torsten makes boat fittings and Liv tends two cattle, three sheep and two goats. Each resident has a named home and work point and walks an authored clear route during the game day. At night occupants are in their assigned homes, not duplicated outdoors. The fenced fold has a real southern opening; livestock file out to graze and return before dark. Approach signs and the read-only market tally expose what is happening, including shortages. Tap a building as before to visit an interior.
+
+The village has its own finite stores. Fishing transfers from its local shoal, baking consumes grain, boat fittings consume timber, and grazing and hay draw from the meadow. The villagers eat from the actual food stock. Grain and timber are finite until wider supply chains are built. This does not claim trade with the player, automatic import, livestock breeding, a connected regional economy or a fully populated second village. The versioned village snapshot is additive; unmodified saves start from a bounded stock and do not replay an entire old calendar.
+
+Design references: the National Museum of Denmark’s [Viking homes](https://en.natmus.dk/historical-knowledge/denmark/prehistoric-period-until-1050-ad/the-viking-age/the-people/viking-homes/) and [Viking Age meat and fish](https://en.natmus.dk/historical-knowledge/denmark/prehistoric-period-until-1050-ad/the-viking-age/food/meat-and-fish/), and Aarhus University’s [Viking Age economy](https://cas.au.dk/en/danish-history/modules/translate-to-english-lektion-1-vikingetiden-790-1050/3-economy). The new assets are original, not traced from museum reconstructions.
+
+Tests stage the game clock in a disposable profile to inspect a representative afternoon and night, sample every authored route, inspect the real market tally, verify the old slipway remains clear and check saved stocks. Physical iPad Safari and longer unassisted playtesting remain open.
