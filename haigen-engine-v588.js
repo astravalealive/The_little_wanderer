@@ -425,6 +425,11 @@ function emberBiomeWeight(x,y){return 1-coastSmooth(.76,1.04,Math.hypot((x-6600)
 function emberLavaWidth(y){return 28+14*Math.sin(y*.009);}
 function emberLavaX(y,side){return 6800+side*(690+120*Math.sin(y*.004)+.19*(y-2400));}
 function emberLavaAt(x,y){return y>2200&&y<3450&&emberBiomeWeight(x,y)>.55&&[-1,1].some(side=>Math.abs(x-emberLavaX(y,side))<emberLavaWidth(y));}
+const emberLavaCrossing=Object.freeze({left:6090,right:6220,y:2486,half:29});
+function emberCrossingDeck(x,y){
+ const b=emberLavaCrossing;
+ return x>=b.left&&x<=b.right&&Math.abs(y-b.y)<=b.half;
+}
 function islandTerrainRGB(x,y){
  // Job 233: ~12% calmer base woodland green (LTTP-readable field, not vivid soup).
  let red=138,green=168,blue=108,snow=0,waste=0,desert=0;
@@ -11612,7 +11617,7 @@ drawIronsideTrailClue(zoom,drawables);
 drawables.push(...woodlandDeer.filter(a=>Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>worldFaunaDraw('stag',a.x,a.y,a.face<0?'left':'right',a.walking,a.gait*150,2.1,time<a.scaredUntil?'flee':time<a.alertUntil?'alert':a.walking?'walk':'forage')})));
 drawables.push(...regionalWildlife.filter(a=>animalAlive(a)&&Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>drawWildAnimal(a)})));
 drawables.push(...beasts.filter(animalAlive).map(b=>({y:b.y,draw:()=>drawBeast(b)})));for(const t of caveTrolls){if(t.room==='woods'&&Math.abs(t.x-cam.x)<1050&&Math.abs(t.y-cam.y)<800)drawables.push({y:t.y,draw:()=>drawTrollSprite(t.sprite,t.x,t.y,trollSpriteSize,t.dir,t.walking,t.clock)});}const tradingElf=nearbySeedElf();for(const e of elfResidents)if(e.room==='woods'&&Math.abs(e.x-cam.x)<W/(2*zoom)+180&&Math.abs(e.y-cam.y)<H/(2*zoom)+180)drawables.push({y:e.y,draw:()=>drawOutdoorElf(e,e===tradingElf)});artDrawables(drawables);workshopDrawables(drawables);if(nico.ready)drawables.push({y:nico.y,draw:drawNico});if(wanderer.ready)drawables.push({y:wanderer.y,draw:drawWanderer});drawables.push({y:abandonedTrollStump.y+24,draw:drawAbandonedTrollStump},{y:trollStumpHome.y+24,draw:drawTrollStump});if(state.skiffBerth&&!state.skiffAtSea)drawSkiff();if(incaActor.ready&&!incaActor.room&&Math.abs(incaActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(incaActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:incaActor.y,draw:drawInca});if(amyActor.ready&&Math.abs(amyActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(amyActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:amyActor.y,draw:drawAmy});if(ironsideActor.ready&&Math.abs(ironsideActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(ironsideActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:ironsideActor.y,draw:drawIronside});sacredGroveQueue(drawables);queueEmberDwarves(drawables);queueEmberArch(drawables);
-drawFrosthold();drawEmberMountain();
+drawFrosthold();drawEmberMountain();drawEmberCrossing(drawables);
  const inView=(x,y,pad)=>Math.abs(x-cam.x)<=W/(2*zoom)+pad&&Math.abs(y-cam.y)<=H/(2*zoom)+pad;
  if(foodStore.ready){
   if(inView(foodStore.x,foodStore.y,240))drawables.push({y:foodStore.y,draw:drawFoodStore});
@@ -12495,6 +12500,104 @@ function frostholdFoundationChecks(){
  return {gateOpen:!frostholdBlocked(x,b-24),westWall:frostholdBlocked(x-w/2+24,y),eastWall:frostholdBlocked(x+w/2-24,y),keepSolid:frostholdBlocked(x,t+200),courtOpen:!frostholdBlocked(x,y),doorReturnClear:frostholdDoors.every(d=>!frostholdBlocked(d.returnX,d.returnY)),land: islandDepth(x,y)>0};
 }
 
+// Ground, deck and the two solid parapets share the crossing's world-space bounds.
+// The only terrain override is the walking surface inside the rails.
+const emberRoad=[[5525,2480],[5620,2480],[5750,2470],[5872,2468],[5990,2480],[6075,2486],
+ [6250,2486],[6410,2490],[6530,2470],[6645,2441]];
+function emberRoadDistance(x,y){
+ if(y<2401||y>2525||x<5480||x>6690)return Infinity;
+ let nearest=Infinity;
+ for(let i=1;i<emberRoad.length;i++){
+  const [a,b]=emberRoad[i-1],[u,v]=emberRoad[i],dx=u-a,dy=v-b;
+  const t=Math.max(0,Math.min(1,((x-a)*dx+(y-b)*dy)/(dx*dx+dy*dy)));
+  nearest=Math.min(nearest,(x-a-dx*t)**2+(y-b-dy*t)**2);
+ }
+ return Math.sqrt(nearest);
+}
+function nearEmberCrossing(){
+ const z=worldZoom(),dx=W/(2*z)+65,dy=H/(2*z)+65;
+ return cam.x+dx>5480&&cam.x-dx<6700&&Math.abs(cam.y-2480)<dy+110;
+}
+let emberCrossingArt=null;
+function buildEmberCrossingArt(){
+ const L=5480,T=2380,S=1240,H=194, b=emberLavaCrossing;
+ const make=()=>{const c=document.createElement('canvas');c.width=S;c.height=H;return c;};
+ const lower=make(),upper=make(),ground=lower.getContext('2d'),fore=upper.getContext('2d');
+ const palette=['#4d4445','#645754','#75635b','#524b50','#8a7366','#5d5456'];
+ const box=(g,x,y,w,h,color)=>{g.fillStyle=color;g.fillRect(x,y,w,h);};
+ const shape=(g,pts,color)=>{g.beginPath();pts.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fillStyle=color;g.fill();};
+ const path=(g,pts,width,color)=>{g.beginPath();pts.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.lineWidth=width;g.strokeStyle=color;g.stroke();};
+ ground.translate(-L,-T);fore.translate(-L,-T);
+ ground.lineJoin='round';ground.lineCap='round';
+ // Ground under the crossing is a retained bank-to-bank road, joining the painted lane at its old end.
+ for(let x=5500;x<6680;x+=2)for(let y=2408;y<2529;y+=2){
+  const d=emberRoadDistance(x,y);
+  const edge=27+2.6*Math.sin(x*.104+y*.034)+1.5*Math.sin(x*.261-y*.161);
+  if(d>edge||emberLavaAt(x,y))continue;
+  const alpha=(1-coastSmooth(edge-10,edge,d))*.87;
+  const grit=(seeded(x*2.73+y*.57)-.5)*28+Math.sin(x*.171+y*.382)*4;
+  const west=1-coastSmooth(5630,6000,x),wear=4*Math.cos(d*.17);
+  const v=Math.round(grit+wear);
+  box(ground,x,y,2,2,'rgba('+Math.round(120+west*16+v)+','+Math.round(100+west*11+v)+','+(80+v)+','+alpha+')');
+ }
+ for(let i=0;i<490;i++){
+  const x=5524+seeded(i*7+15)*1117,y=2442+seeded(i*17+41)*76,d=emberRoadDistance(x,y);
+  if(d>26||emberLavaAt(x,y))continue;
+  const w=2+(i%7),h=1+(i%3);
+  box(ground,x|0,y|0,w,h,i%3?'#53444372':'#ae947075');
+  if(i%11===0)box(ground,x|0,(y|0)+1,w,1,'#28232b70');
+ }
+ // Stone apron wings are slightly wider than the centre deck, clear of the actual walking lane.
+ const {left:l,right:r,y,half}=b,t=y-half,f=y+half;
+ const deck=[[l-11,t-6],[l+9,t-2],[r-8,t-2],[r+11,t-7],[r+11,f+5],[r-8,f+1],[l+8,f+1],[l-11,f+7]];
+ shape(ground,deck.map(([x,y])=>[x+6,y+9]),'#23191d9f');
+ shape(ground,[[l-9,f],[r+8,f],[r+4,f+15],[r-9,f+19],[l+9,f+19],[l-5,f+15]],'#302631');
+ for(let x=l-5;x<r;x+=15){
+  box(ground,x,f+4,12,10,palette[(x-l+5)%6]);
+  if((x-l+5)%2===0)box(ground,x+2,f+13,8,2,'#aa6946');
+ }
+ shape(ground,deck,'#392f35');
+ for(let row=0;row<5;row++)for(let x=l-5-(row%2)*8,n=0;x<r+4;n++){
+  const a=Math.max(x,l-8),w=Math.min(16+Math.floor(seeded(n+row*47)*8),r+7-a);
+  if(w<4)break;
+  const v=t+2+row*11;
+  shape(ground,[[a,v+2],[a+3,v],[a+w-3,v],[a+w,v+3],[a+w-2,v+9],[a+2,v+9]],palette[(row*7+n*5)%6]);
+  box(ground,a+4,v+1,Math.max(1,w-8),1,'#b8a184a0');
+  box(ground,a+5,v+5,Math.max(1,w-14),1,'#31262d79');
+  x+=w+1;
+ }
+ // Twin copper chevrons and the centre clasp distinguish the dwarf masonry from the timber river bridges.
+ for(const x of [l+19,r-19]){
+  path(ground,[[x-5,y-7],[x+4,y],[x-5,y+7]],3,'#342e33');
+  path(ground,[[x-5,y-8],[x+3,y],[x-5,y+6]],1,'#bd925f');
+ }
+ const mid=(l+r)/2;
+ shape(ground,[[mid-9,y],[mid,y-8],[mid+9,y],[mid,y+8]],'#403139');
+ path(ground,[[mid-7,y],[mid,y-6],[mid+7,y],[mid,y+6],[mid-7,y]],1,'#ae8155');
+ box(ground,mid-2,y-2,4,4,'#bd9968');
+ function rail(g,v,front){
+  // The front wall draws by depth so boots stay behind its face.
+  box(g,l-3,v-5,r-l+6,15,front?'#302730':'#332c31');
+  for(let x=l-3,n=0;x<r+3;x+=15,n++){
+   const w=Math.min(r+3-x,14);
+   box(g,x,v-7,w,8,palette[(n*5+2)%6]);box(g,x+1,v-7,Math.max(1,w-2),2,'#ad9681');
+   box(g,x+1,v+2,Math.max(1,w-2),4,front?'#5c4643':'#514348');
+   if(n%2===0)box(g,x+3,v+2,3,2,'#bd8055');
+  }
+  for(const x of [l,r]){
+   shape(g,[[x-7,v-2],[x-7,v-15],[x-3,v-20],[x+3,v-20],[x+7,v-15],[x+7,v-2]],'#392d34');
+   box(g,x-5,v-15,10,10,'#77625a');box(g,x-5,v-15,10,2,'#a98970');box(g,x-2,v-10,4,3,'#e8984d');
+  }
+ }
+ rail(ground,t-4,false);rail(fore,f+3,true);
+ return {lower,upper,L,T};
+}
+function drawEmberCrossing(drawables){
+ if(!nearEmberCrossing())return;
+ const {lower,upper,L,T}=emberCrossingArt??=buildEmberCrossingArt();
+ ctx.drawImage(lower,L,T);
+ drawables.push({y:emberLavaCrossing.y+emberLavaCrossing.half+4,draw:()=>ctx.drawImage(upper,L,T)});
+}
 let lavaRenderRuns=null;
 function visibleLavaRuns(){
  if(lavaRenderRuns)return lavaRenderRuns;
@@ -12514,7 +12617,7 @@ function drawEmberGround(){
  const z=worldZoom(),ex=W/(2*z)+100,ey=H/(2*z)+100;if(Math.abs(cam.x-6600)>2400+ex||Math.abs(cam.y-2350)>1800+ey)return;
  ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
  for(let gy=Math.floor((cam.y-ey)/85);gy<=Math.ceil((cam.y+ey)/85);gy++)for(let gx=Math.floor((cam.x-ex)/85);gx<=Math.ceil((cam.x+ex)/85);gx++){
- const n=gx*173+gy*389,x=gx*85+seeded(n)*70,y=gy*85+seeded(n+1)*70;if(emberBiomeWeight(x,y)<.65||islandDepth(x,y)<90||emberLavaAt(x,y)||seeded(n+2)<.4)continue;
+ const n=gx*173+gy*389,x=gx*85+seeded(n)*70,y=gy*85+seeded(n+1)*70;if(emberBiomeWeight(x,y)<.65||islandDepth(x,y)<90||emberLavaAt(x,y)||emberRoadDistance(x,y)<42||seeded(n+2)<.4)continue;
  const a=12+seeded(n+3)*30,b=a*.48,h=a*(.55+seeded(n+4)*1.15);
  const facet=(pts,color)=>{ctx.fillStyle=color;ctx.beginPath();pts.forEach(([u,v],i)=>i?ctx.lineTo(x+u,y+v):ctx.moveTo(x+u,y+v));ctx.closePath();ctx.fill()};
  ctx.fillStyle='#19171a88';ctx.beginPath();ctx.ellipse(x+5,y+3,a*1.15,b,0,0,Math.PI*2);ctx.fill();
@@ -13105,7 +13208,7 @@ function greatStumpBlocked(x,y){
  const right=[[.51,.36],[.76,.36],[.82,.48],[.90,.60],[.96,.69],[.99,.77],[.93,.77],[.89,.75],[.88,.84],[.84,.82],[.82,.85],[.76,.83],[.72,.88],[.68,.86],[.69,.93],[.63,.91],[.59,.85],[.55,.88],[.50,.88],[.53,.80],[.55,.75],[.56,.69],[.51,.64]];
  return caveContains(left,u,v)||caveContains(right,u,v);
 }
-function blockedBySolid(x,y){if(Math.hypot((x-2288)/32,(y-1216)/18)<1)return true;if(foodStoreBlocked(x,y))return true;if(emberMountainBlocked(x,y)||emberLavaAt(x,y))return true;if(workshopExteriorBlocked(x,y))return true;if(sacredGroveBlocked(x,y))return true;if(greatStumpBlocked(x,y))return true;if(landingBlocked(x,y))return true;if(frostholdBlocked(x,y))return true;if(window.__gloamAddon?.arena(x,y))return false;
+function blockedBySolid(x,y){if(Math.hypot((x-2288)/32,(y-1216)/18)<1)return true;if(foodStoreBlocked(x,y))return true;if(emberMountainBlocked(x,y)||(emberLavaAt(x,y)&&!emberCrossingDeck(x,y)))return true;if(workshopExteriorBlocked(x,y))return true;if(sacredGroveBlocked(x,y))return true;if(greatStumpBlocked(x,y))return true;if(landingBlocked(x,y))return true;if(frostholdBlocked(x,y))return true;if(window.__gloamAddon?.arena(x,y))return false;
  if(easternRiverWalkBlocked(x,y))return true;
  if(worldEditorBuildingBlocks(x,y))return true;
  if(islandDepth(x,y)<-105)return true; // V157: generous walkable shallows, deep sea still gated by flippers
