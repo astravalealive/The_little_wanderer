@@ -18,6 +18,7 @@ const blocker='{"marker":"native save must stay untouched","campTier":3}';
    await native.goto(new URL('/haigen-version.json',url).href);
    await native.evaluate(v=>localStorage.setItem('wandererV127PreviewSave',v),blocker);
    const page=await context.newPage(),errors=[];
+   await page.bringToFront();
    page.on('pageerror',e=>errors.push(e.message));
    await page.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({
     path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
@@ -28,9 +29,24 @@ const blocker='{"marker":"native save must stay untouched","campTier":3}';
     window.reviewQA={
       snapshot(){return {room:emberRoom?{x:emberRoom.x,y:emberRoom.y,gate:emberRoom.gate}:null,view:emberRoom&&emberView(),clock:emberClock,
        crew:emberCrew.people.map(a=>a.id),phase:state.emberForgeWork?.phase,
-       hall:emberInteriorAPI.floor.find(a=>a[4]==='Great Forge'&&a[2]>200)};},
+       hall:emberInteriorAPI.floor.find(a=>a[4]==='Great Forge'&&a[2]>200),
+       area:emberRoom&&emberInteriorAPI.area(emberRoom.x,emberRoom.y),
+       smelter:window.__emberSmelterReviewImage?.naturalWidth};},
       tests(){const test=emberInteriorAPI.walkable;
        return {west:test(300,365),east:test(975,365),leftWall:!test(205,371),lava:!test(625,188),gate:test(638,410),ore:test(1130,555)};},
+      walk(points){
+       try{
+        for(const [x,y] of points){
+         for(let i=0;i<550;i++){
+          const dx=x-emberRoom.x,dy=y-emberRoom.y,d=Math.hypot(dx,dy);
+          if(d<=2)break;
+          joy.x=dx/d;joy.y=dy/d;updateEmberInterior(Math.min(32,d*4.54));
+         }
+         if(Math.hypot(x-emberRoom.x,y-emberRoom.y)>3)return {blocked:[x,y],at:[emberRoom.x,emberRoom.y]};
+        }
+        return emberInteriorAPI.area(emberRoom.x,emberRoom.y);
+       }finally{joy.x=joy.y=0;}
+      },
       frame(){
        const co=document.createElement('canvas');co.width=400;co.height=116;const g=co.getContext('2d');
        g.translate(-441,-130);emberInteriorAPI.paintFlow(g,emberClock);return co.toDataURL();
@@ -45,6 +61,7 @@ const blocker='{"marker":"native save must stay untouched","campTier":3}';
    assert.equal(init.room.gate,'great');
    assert.deepEqual(init.crew,[0,1,2,3]);
    assert.equal(init.hall[2],788);
+   assert.equal(init.smelter,670,'showpiece must load before the cached floor is drawn');
    assert.ok(Object.values(await page.evaluate(()=>reviewQA.tests())).every(Boolean));
    const animated=await page.evaluate(()=>[reviewQA.frame(),reviewQA.snapshot().clock]);
    await page.waitForFunction(t=>reviewQA.snapshot().clock>t+480,animated[1],{timeout:8000});
@@ -81,6 +98,12 @@ const blocker='{"marker":"native save must stay untouched","campTier":3}';
     }finally{await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
     assert.ok((await info()).room.x>=253,'touch stays inside new wall');
    }
+   const toGate=await page.evaluate(()=>reviewQA.walk([[638,384],[638,470],[638,627]]));
+   assert.equal(toGate,'Gatehall',JSON.stringify(toGate));
+   if(process.env.FORGE_QA_OUT)await page.screenshot({path:path.join(process.env.FORGE_QA_OUT,'gatehall-'+label+'.png')});
+   const toOre=await page.evaluate(()=>reviewQA.walk([[638,560],[827,555],[925,555],[1120,550]]));
+   assert.equal(toOre,'Ore Stores',JSON.stringify(toOre));
+   if(process.env.FORGE_QA_OUT)await page.screenshot({path:path.join(process.env.FORGE_QA_OUT,'ore-'+label+'.png')});
    assert.equal(await native.evaluate(()=>localStorage.getItem('wandererV127PreviewSave')),blocker);
    await page.reload({waitUntil:'domcontentloaded'});
    await page.waitForFunction(()=>window.__haigenWorldReady&&window.reviewQA?.snapshot().room,null,{timeout:65000});

@@ -7,6 +7,7 @@
  // Only the temporary review widens the walls. Anchors, gates and old walkable floor stay where they were.
  const left=244,top=68,right=1032,bottom=419;
  hall[0]=left;hall[2]=right-left;
+ const smelter=window.__emberSmelterReviewImage;
  const base=scene.paintFloor, trough=scene.props.find(p=>p.type==='lava');
  const lava={left:trough.x-trough.w/2,top:trough.y-trough.h/2,width:trough.w,height:trough.h};
  const supports=[{x:278,y:263,w:36,h:44},{x:998,y:263,w:36,h:44}];
@@ -14,7 +15,7 @@
  const oldView=scene.view;
  scene.view=function(width,height,x,y){
   const v=oldView(width,height,x,y);
-  if(scene.area(x,y)==='Great Forge')v.y+=Math.max(0,1-Math.abs(345-y)/110)*(height>width?109:55);
+  if(scene.area(x,y)==='Great Forge')v.y+=Math.max(0,1-Math.abs(345-y)/110)*(height>width?138:92);
   return v;
  };
  const rand=n=>{n=Math.sin(n*78.239+19.41)*42589.427;return n-Math.floor(n);};
@@ -185,6 +186,76 @@
    }
   }
  }
+ // The old mason's mark repeats in the rooms, without adding a signpost or fake door.
+ function masonMark(g,x,y,k,edge,fill){
+  const P=a=>a.map(([u,v])=>[x+u*k,y+v*k]);
+  poly(g,P([[-39,0],[0,-18],[39,0],[0,18]]),fill);
+  line(g,P([[-39,0],[0,-18],[39,0],[0,18],[-39,0]]),1.7,edge);
+  line(g,P([[-29,0],[0,-13],[29,0],[0,13],[-29,0]]),1,edge);
+  line(g,P([[-19,4],[-7,-4],[-1,1],[9,-8],[23,4]]),2,edge);
+  line(g,P([[-7,5],[-1,2],[7,6],[15,4]]),1.3,edge);
+ }
+ function sideRoom(g,name){
+  const ore=name==='Ore Stores',rects=scene.floor.filter(r=>r[4]===name);
+  const mask=new Path2D(),holes=new Path2D(),offForge=new Path2D();
+  for(const [x,y,w,h] of rects)mask.rect(x,y,w,h);
+  // Preserve the detailed prop, lamp and gate layers in the existing painter.
+  holes.rect(1,1,scene.WIDTH-2,scene.HEIGHT-2);
+  for(const p of scene.props.filter(o=>scene.area(o.x,o.y)===name))
+   holes.rect(p.x-p.w*.56-2,p.y-p.h*.66-4,p.w*1.16+8,p.h*1.35+8);
+  for(const [x,y] of scene.lamps.filter(([x,y])=>scene.area(x,y)===name))
+   holes.rect(x-12,y-35,24,48);
+  if(ore)holes.rect(1180,500,54,110);else holes.rect(580,753,117,55);
+  offForge.rect(1,1,scene.WIDTH-2,scene.HEIGHT-2);
+  offForge.rect(left,top,right-left,bottom-top+12);
+  g.save();g.clip(mask);g.clip(offForge,'evenodd');g.clip(holes,'evenodd');
+  const palette=ore?['#3f4950','#424952','#4b4c53','#484b53','#3b434c','#4b5054']:
+   ['#484047','#52464a','#52484b','#48404a','#55484a','#4a444b'];
+  rect(g,350,399,890,486,ore?'#272c36':'#302832');
+  for(let row=0,y=396;y<884;row++,y+=23+(row%4===0?5:0)){
+   for(let i=0,x=350-row%2*30;x<1240;i++){
+    const n=77+row*887+i*61,w=42+Math.trunc(rand(n+1)*37),h=20+Math.trunc(rand(n+3)*3);
+    poly(g,[[x+1,y+6],[x+6,y+2],[x+w-7,y+1],[x+w-2,y+4],[x+w-3,y+h-4],[x+w-9,y+h],[x+5,y+h],[x+1,y+h-5]],palette[(row+-i+1200)%palette.length]);
+    line(g,[[x+4,y+6],[x+8,y+3],[x+w-9,y+3]],1.2,ore?'#adb5ad63':'#d2a37d5c');
+    line(g,[[x+5,y+h-1],[x+w-9,y+h-1],[x+w-4,y+h-5]],2,'#1c1a2380');
+    for(let d=0;d<12;d++){
+     const u=x+9+Math.trunc(rand(n+d*11)*(w-18)),v=y+6+Math.trunc(rand(n+d*13+7)*(h-11));
+     rect(g,u,v,d%6===0?5:2,1,d%3===0?'#d0af9139':'#0f172141');
+    }
+    if(rand(n)>.64)line(g,[[x+w*.4,y+2],[x+w*.46,y+8],[x+w*.41,y+13],[x+w*.48,y+h-2]],1,'#25232d');
+    x+=w;
+   }
+  }
+  if(ore){
+   glow(g,1126,511,159,'#9eb9c458','#7898be00');
+   glow(g,993,613,129,'#b27f344b','#ae652500');
+   // Low, partly embedded metal cart wear leads to the real service opening.
+   for(const y of [541,571]){
+    line(g,[[905,y],[969,y+2],[1055,y],[1177,y]],2,'#1f242b');
+    line(g,[[907,y-1],[969,y+1],[1055,y-1],[1177,y-1]],1,'#8f827062');
+    for(let x=927;x<1170;x+=27)rect(g,x,y-1,2,3,'#9b8771');
+   }
+   masonMark(g,1112,558,.50,'#9c8e76','#2f394452');
+  }else{
+   glow(g,638,648,232,'#ad74423b','#be713600');
+   for(const [x,y] of [[490,474],[782,474],[484,742],[790,742],[580,445],[696,445]])
+    glow(g,x,y-14,99,'#f3ae5f51','#dc813600');
+   masonMark(g,638,627,2.04,'#c49a64','#3b2c39b5');
+   for(const x of [576,698])for(let y=678;y<750;y+=18){
+    rect(g,x,y,5,3,'#a88257');rect(g,x,y,2,1,'#dcc193');
+   }
+  }
+  g.restore();
+ }
+ function fireMonument(g){
+  if(!smelter)return;
+  const w=322,h=w*smelter.naturalHeight/smelter.naturalWidth,y=lava.top+1-h,x=lava.left+lava.width*.5-w/2;
+  g.save();g.imageSmoothingEnabled=false;
+  glow(g,x+w/2,lava.top-6,148,'#e5763444','#ed612e00');
+  g.fillStyle='#22192188';g.fillRect(x+3,lava.top-10,w-6,13);
+  g.drawImage(smelter,x,Math.round(y),w,Math.round(h));
+  g.restore();
+ }
  scene.paintFloor=function(g){
   // Cache the original backing once per visit and only replace ashlar in this room.
   base(g);
@@ -199,6 +270,7 @@
    if(!isFurniture(u,v))rect(g,u,v,1+i%3,1,i%3?'#28242d9c':'#a1886a7f');
   }
   g.restore();wall(g);
+  sideRoom(g,'Gatehall');sideRoom(g,'Ore Stores');fireMonument(g);
  };
  scene.paintFlow=function(g,clock){
   const {left:x,top:y,width:w,height:h}=lava;
@@ -232,6 +304,17 @@
    rect(g,u-7,y,14,h,'#312a31');rect(g,u-5,y,3,h,'#75635c');
    for(let v=y+8;v<y+h;v+=17){rect(g,u-3,v,2,2,'#bc9370');rect(g,u+2,v+1,1,1,'#1e1a22');}
   }
+  if(smelter){
+   // Connect the furnace outlet to the live channel. These ribbons fade into
+   // the stream and stay strictly within the old hazard mask.
+   const u=x+w*.5;
+   poly(g,[[u-6,y+1],[u+7,y+1],[u+13,y+18],[u+27,y+25],[u+13,y+30],[u-15,y+29],[u-24,y+24],[u-13,y+18]],'#ef833e');
+   for(let i=0;i<7;i++){
+    const v=y+2+(clock*.013+i*3.7)%24;
+    const d=(v-y)*.77+3;
+    line(g,[[u-d,v],[u,v+2],[u+d*.91,v+1]],i%2?1:1.7,i%3?'#ffd178':'#fa9c4e');
+   }
+  }else{
   // A stone-faced spillhead, nested entirely in the real lava footprint.
   // Its staggered cap and riveted lip cast a readable silhouette across the heat.
   poly(g,[[x+2,y+6],[x+28,y+6],[x+46,y+14],[x+44,y+29],[x+32,y+36],[x+3,y+33]],'#432f32');
@@ -243,6 +326,7 @@
   for(let i=0;i<4;i++){
    const u=x+25+((clock*.039+i*5)%23),v=y+35+i*3;
    line(g,[[u-7,v+1],[u,v],[u+3,v]],1.3,i%2?'#ff9d4f':'#fdd080');
+  }
   }
   g.restore();
  };

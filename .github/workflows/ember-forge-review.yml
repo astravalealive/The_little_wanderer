@@ -4,6 +4,7 @@ on:
     paths:
       - 'forge-review.html'
       - 'ember-forge-review.js'
+      - 'ember-smelter-review.webp'
       - 'ember-commons-review.js'
       - 'haigen-engine-v588.js'
       - 'ember-interior.js'
