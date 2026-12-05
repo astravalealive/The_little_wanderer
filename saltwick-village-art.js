@@ -1,11 +1,18 @@
 (function(root){
  'use strict';
- const make=src=>{const image=new Image();image.src=src;return image;};
+ const make=src=>({src,image:null});
  const architecture=make('./assets/saltwick-buildings.webp?v=sha-0ac06390d125');
  const residents=make('./assets/saltwick-residents.webp?v=sha-06a0fbb32625');
  const services=make('./assets/saltwick-services.webp?v=sha-a30b64fa3062');
  const livestock=make('./assets/saltwick-stock.webp?v=sha-4bd074b640ae');
- const ready=(a,w,h)=>a.complete&&a.naturalWidth===w&&a.naturalHeight===h;
+ function ready(ref,w,h){
+  if(!ref.image){
+   if(typeof Image!=='function')return false;
+   ref.image=new Image();ref.image.src=ref.src;
+  }
+  const a=ref.image;
+  return a.complete&&a.naturalWidth===w&&a.naturalHeight===h;
+ }
  const peopleOrder=['asa','runa','torsten','liv'];
  const animalOrder=['cattle','sheep','goats'];
  const kits={boathouse:0,fisher:1,bakery:2,inn:3,barn:4,cottage:5,house:5,
@@ -27,8 +34,8 @@
   if(!custom&&(i===undefined||!ready(architecture,672,448)))return false;
   const w=Math.round(sizes[k]*s*(k==='house'?[.92,1.04,1,.96][o.id%4]:1));
   oval(g,o.x+5,o.y+5,w*.49,13*s,'#2c302856');
-  if(custom)blit(g,services,2,224,224,c%2,Math.floor(c/2),o.x,o.y+6,w,w,k==='chandlery');
-  else blit(g,architecture,3,224,224,i%3,Math.floor(i/3),o.x,o.y+6,w,w,k==='house'&&o.id%2===1);
+  if(custom)blit(g,services.image,2,224,224,c%2,Math.floor(c/2),o.x,o.y+6,w,w,k==='chandlery');
+  else blit(g,architecture.image,3,224,224,i%3,Math.floor(i/3),o.x,o.y+6,w,w,k==='house'&&o.id%2===1);
   return true;
  }
  function person(g,a,clock){
@@ -55,7 +62,7 @@
   const w=49,h=84;
   if(ready(residents,288,640)){
    const col=a.moving?1+((Math.floor(clock/140)+row)%2):0;
-   blit(g,residents,3,96,160,col,row,a.x,a.y+2,w,h,a.dir==='left');
+   blit(g,residents.image,3,96,160,col,row,a.x,a.y+2,w,h,a.dir==='left');
   }else{
    const robes=['#526c77','#926053','#526149','#a38b59'];
    const bob=a.moving?Math.round(Math.sin(clock*.025)*2):0;
@@ -69,7 +76,7 @@
   oval(g,a.x,a.y+1,dm[0]*.27,dm[1]*.12,'#30291f62');
   if(ready(livestock,432,288)){
    const k=a.moving?1+(Math.floor(clock/190)%2):0;
-   blit(g,livestock,3,144,96,k,row,a.x,a.y+2,dm[0],dm[1],a.dir==='left');
+   blit(g,livestock.image,3,144,96,k,row,a.x,a.y+2,dm[0],dm[1],a.dir==='left');
   }else{
    const [w,h]=dm,fg=['#74533b','#b9ac92','#787469'][row],d=a.dir==='left'?-1:1;
    oval(g,a.x,a.y-h*.39,w*.30,h*.25,fg);
@@ -80,7 +87,7 @@
  function paintYard(g,pen){
   if(!pen)return;
   const {x,y,w,h}=pen;
-  g.save();g.beginPath();g.roundRect(x,y,w,h,24);g.clip();
+  g.save();g.beginPath();if(typeof g.roundRect==='function')g.roundRect(x,y,w,h,24);else g.rect(x,y,w,h);g.clip();
   r(g,x,y,w,h,'#7a8155b8');
   for(let i=0;i<110;i++){
    const u=x+((i*89)%w),v=y+((i*47)%h);
