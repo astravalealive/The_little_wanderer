@@ -12972,9 +12972,13 @@ function drawEmberInterior(){
  drawForgeGoods(work);
  const people=emberForge.insideCrew(emberCrew,work,scene.commons);
  const entries=people.map(d=>({y:d.y,draw:()=>{
+  const reviewSupper=d.activity==='eating'&&scene.paintSupper&&
+   scene.paintSupper(ctx,d,dwarfCachedFrame(dwarfFrameSource({...d,dir:'front',moving:false})));
   if(d.activity==='sleeping'&&scene.commons?.sleep?.[d.id])drawSleepingEmberDwarf(d,scene.commons.sleep[d.id]);
-  else drawEmberDwarf(d);
-  if(d.activity==='eating')drawEmberMeal(d);
+  else if(!reviewSupper){
+   drawEmberDwarf(d);
+   if(d.activity==='eating')drawEmberMeal(d);
+  }
   drawCarriedForgeGoods(d);if(d.working)drawEmberHammer(d,work);
  }}));
  entries.push({y:room.y,draw:()=>{

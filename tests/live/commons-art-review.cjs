@@ -4,7 +4,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
 const canonical=require('../../ember-interior');
 const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.html');
 assert.equal(url.hostname,'127.0.0.1');
-const target=new URL('/forge-review.html?forge=2&room=commons',url);
+const target=new URL('/forge-review.html?forge=3&room=commons',url);
 const output=process.env.COMMONS_QA_OUT;
 if(output)fs.mkdirSync(output,{recursive:true});
 
@@ -21,6 +21,12 @@ if(output)fs.mkdirSync(output,{recursive:true});
     const response=await r.fetch(),js=await response.text(),mark=' window.__v127Bridge={';
     assert.ok(js.includes(mark));
     await r.fulfill({response,body:js.replace(mark,`
+    const supperDraws=new Map(),originalSupper=emberInteriorAPI.paintSupper;
+    if(originalSupper)emberInteriorAPI.paintSupper=(g,d,f)=>{
+     const result=originalSupper(g,d,f);
+     if(result)supperDraws.set(d.id,{x:d.x,y:d.y,activity:d.activity,width:f.w,height:f.h});
+     return result;
+    };
     window.commonsArtQA={
      read(){return {pos:emberRoom&&[emberRoom.x,emberRoom.y],area:emberRoom&&emberInteriorAPI.area(emberRoom.x,emberRoom.y),
       approach:emberRoom&&emberInteriorAPI.target(emberRoom.x,emberRoom.y),stock:emberCrew.provisions,
@@ -36,6 +42,7 @@ if(output)fs.mkdirSync(output,{recursive:true});
       }
       return true;}finally{joy.x=joy.y=0;}
      },
+     supperDraws(){return [...supperDraws].map(([id,p])=>({id,...p}));},
      collision(old){
       const walk=emberInteriorAPI.walkable;
       const lost=old.filter(([x,y])=>!walk(x,y));
@@ -60,6 +67,10 @@ if(output)fs.mkdirSync(output,{recursive:true});
    const start=await read();
    assert.equal(start.area,'Mess Hall');
    assert.deepEqual(start.crew.map(x=>[x.id,x.activity]),[[0,'eating'],[1,'eating'],[2,'eating'],[3,'eating']]);
+   await page.waitForFunction(()=>commonsArtQA.supperDraws().length===4);
+   const draws=await page.evaluate(()=>commonsArtQA.supperDraws());
+   assert.deepEqual(draws.map(({width,height,...p})=>p),start.crew);
+   assert.ok(draws.every(p=>p.width>0&&p.height>0));
    const old=[];for(let y=680;y<=1160;y+=5)for(let x=600;x<=1270;x+=5)if(canonical.walkable(x,y))old.push([x,y]);
    const check=await page.evaluate(p=>commonsArtQA.collision(p),old);
    assert.deepEqual(check,{lost:[],blocked:true,gained:true,misses:[]});

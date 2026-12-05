@@ -129,6 +129,46 @@
    }else {rect(g,u-3,y+8,1,h-12,'#a17c58');}
   }
  }
+ // Original bent legs and chair layer, using each resident's approved upright
+ // upper body at its normal scale. The pose is drawn only once the real meal starts.
+ const clothes=[
+  ['#494553','#6b625f','#846d58','#ba8a62'],
+  ['#3c4843','#64705d','#876b4d','#bf9671'],
+  ['#544350','#796072','#71535c','#c78d69'],
+  ['#4c3d39','#74584a','#685d48','#b6845d']
+ ];
+ const poseCuts=[.56,.55,.57,.55];
+ scene.paintSupper=function(g,d,f){
+  if(!f||!clothes[d.id])return false;
+  const x=Math.round(d.x),y=Math.round(d.y),[shade,trousers,sleeve,skin]=clothes[d.id];
+  const cut=Math.round(f.h*poseCuts[d.id]),ratio=105/f.h,w=Math.round(f.w*ratio),h=Math.round(cut*ratio);
+  // Separate small spoon movements, never one synchronous loop.
+  const phase=((d.anim||0)+781*d.id)%3800;
+  const lift=phase>2060&&phase<2780?Math.round(12*Math.sin((phase-2060)/720*Math.PI)):0;
+  g.save();g.translate(x,y);g.imageSmoothingEnabled=false;
+  // Chair back is behind the shoulders; seat and feet share the chair's floor shadow.
+  rect(g,-17,-41,34,37,'#3e2c2a');rect(g,-15,-38,30,5,'#98724f');
+  rect(g,-17,-37,3,34,'#74533c');rect(g,14,-37,3,34,'#694935');
+  shape(g,[[-18,-9],[16,-9],[20,1],[16,4],[-17,4],[-20,0]],'#9e754e');
+  rect(g,-16,3,4,10,'#52382c');rect(g,12,3,4,10,'#543b31');
+  rect(g,-15,4,1,7,'#a07b55');rect(g,13,4,1,7,'#a07b55');
+  shape(g,[[-16,-13],[16,-13],[19,-4],[15,6],[9,8],[7,2],[-7,2],[-9,8],[-16,6],[-19,-4]],shade);
+  shape(g,[[-14,-12],[-3,-12],[-4,-1],[-9,5],[-15,5],[-16,-3]],trousers);
+  shape(g,[[3,-12],[14,-12],[16,-3],[15,5],[9,5],[4,-1]],trousers);
+  for(const u of [-15,8]){
+   rect(g,u,4,7,7,'#33292a');rect(g,u-1,10,10,4,'#393034');rect(g,u,10,7,1,'#776252');
+  }
+  g.drawImage(f.c,f.l,f.t,f.w,cut,-Math.round(w/2),-h-7,w,h);
+  // Stepped forearms hide the old standing crop edge; the bowl rests on the lap.
+  shape(g,[[-19,-20],[-14,-20],[-8,-12],[-9,-8],[-16,-10]],sleeve);
+  rect(g,-12,-11,6,4,skin);
+  shape(g,[[18,-21],[21,-16],[16,-9-lift],[11,-9-lift],[11,-13-lift]],sleeve);
+  rect(g,10,-13-lift,6,4,skin);
+  oval(g,0,-8,10,4,'#382d2b');oval(g,0,-10,10,3,'#8b694d');oval(g,0,-10,7,2,'#594233');
+  rect(g,-4,-11,4,1,'#bc9665');rect(g,9,-16-lift,2,4,'#cab388');rect(g,8,-17-lift,4,2,'#dbbd8a');
+  g.restore();
+  return true;
+ };
  const baseView=scene.view;
  scene.view=function(width,height,x,y){
   const v=baseView(width,height,x,y);
