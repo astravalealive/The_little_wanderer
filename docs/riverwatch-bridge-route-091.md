@@ -1,0 +1,7 @@
+# Riverwatch Bridge approaches (job 091)
+
+Patch 27 painted an uninterrupted lower ford around (4493,7008), although manual movement from the west stopped at x=4422.1. The painted road looped down the eastern bank to this false crossing instead of using Riverwatch Bridge. Scouting found a continuous dry west-bank corridor to the real crossing.
+
+The updated trail turns uphill from the remaining west-bank road near (4377,6996), crosses the unchanged Riverwatch Bridge at y=5530, then joins the existing east road just south of Riverwatch. The obsolete eastern hairpin and misleading ford are masked from the painted raster and removed from route geometry. The dry-ground path uses the existing tile renderer and scenery clearance, not a new walkable water surface or new bridge. Existing buildings, frogs and the save schema were not edited.
+
+In isolated, tablet-sized Chromium, manual movement reached all 17 waypoints in each direction, including the join with the original western trail. Both dry approaches were sampled every seven world units; no collisions, wet ground or missing procedural paint were detected. The visible path layer was also checked at both old-to-new joins and along each new approach. The old ford retained its collision and lost all trail opacity at the sample (207 to 0). The Old Timber and Stoneward crossings still pass. This is a targeted lower-river check, not a whole-map audit or native Safari playtest.

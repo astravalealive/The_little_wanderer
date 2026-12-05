@@ -5430,7 +5430,15 @@ const stonewardRoutes=[
  [[stonewardX-136,stonewardY],[stonewardX,stonewardY],[stonewardX+136,stonewardY]],
  [[stonewardX+136,stonewardY],[4595,4510],[4680,4420],[4740,4290],[4800,4200]]
 ].map(route=>route.map(([x,y])=>({x,y})));
-const ashenTrailCuts=[[3832,1040,1778,752],[3932,2460,325,413],[4003,3880,757,448]];
+// The southern road used to loop to a painted ford well below the real bridge.
+const riverwatchY=easternBridges[2].y,riverwatchX=easternRiverX(riverwatchY);
+const riverwatchRoutes=[
+ [[4377,6996],[4378,6810],[4368,6600],[4354,6420],[4371,6230],[4386,6020],[4370,5810],[4384,5650],[4400,riverwatchY],[riverwatchX-136,riverwatchY]],
+ [[riverwatchX-136,riverwatchY],[riverwatchX,riverwatchY],[riverwatchX+136,riverwatchY]],
+ [[riverwatchX+136,riverwatchY],[4800,5520],[4932,5487],[5075,5503],[5204,5535],[5294,riverwatchY]]
+].map(route=>route.map(([x,y])=>({x,y})));
+const ashenTrailCuts=[[3832,1040,1778,752],[3932,2460,325,413],[4003,3880,757,448],
+ [4380,5530,1030,1540]];
 const ashenTrailSegments=new Map(),ashenTrailTiles=new Map();
 // The existing painted trail joins the inland green lane at (680,4130).
 // Only generated clutter yields to this route; authored buildings and saves do not move.
@@ -5463,7 +5471,7 @@ function saltwickDistance(x,y,segments){
  }
  return {distance:Math.sqrt(closest),segment};
 }
-for(const route of [...ashenBridgeRoutes,...stonewardRoutes])for(let i=1;i<route.length;i++){
+for(const route of [...ashenBridgeRoutes,...stonewardRoutes,...riverwatchRoutes])for(let i=1;i<route.length;i++){
  const a=route[i-1],b=route[i],dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
  saltwickBuckets([Math.min(a.x,b.x)-110,Math.min(a.y,b.y)-110,Math.max(a.x,b.x)+110,Math.max(a.y,b.y)+110],key=>{
   if(!ashenTrailSegments.has(key))ashenTrailSegments.set(key,[]);
@@ -5482,6 +5490,7 @@ function ashenTrailPixel(x,y,segments){
  // The original bridge art owns the entire deck; the track meets its ends.
  if(fade<.018||(Math.abs(x-ashenBridgeX)<112&&Math.abs(y-ashenBridgeY)<48)||
     (Math.abs(x-stonewardX)<112&&Math.abs(y-stonewardY)<48)||
+    (Math.abs(x-riverwatchX)<112&&Math.abs(y-riverwatchY)<48)||
     easternRiverDepth(x,y)<-2||emberLavaAt(x,y)||islandDepth(x,y)<15)return null;
  const wear=(seeded(x*.73+y*1.31)-.5)*23+Math.sin(y*.169+x*.132)*5;
  const ash=coastSmooth(4550,5350,x);
@@ -5489,7 +5498,7 @@ function ashenTrailPixel(x,y,segments){
 }
 function drawAshenBridgeTrail(){
  const z=worldZoom(),k=saltwickTileSize,hw=W/(2*z),hh=H/(2*z);
- if(cam.x+hw<3760||cam.x-hw>5670||cam.y+hh<1100||cam.y-hh>4590)return;
+ if(cam.x+hw<3760||cam.x-hw>5670||cam.y+hh<1100||cam.y-hh>7080)return;
  ctx.save();ctx.imageSmoothingEnabled=true;
  for(let iy=Math.floor((cam.y-hh)/k);iy<=Math.floor((cam.y+hh)/k);iy++)
  for(let ix=Math.floor((cam.x-hw)/k);ix<=Math.floor((cam.x+hw)/k);ix++){
@@ -5741,11 +5750,12 @@ for(let i=objects.length-1;i>=0;i--){
 roadRoutes.push(
  [{x:5610,y:1690},{x:5650,y:1700},{x:6500,y:1700},{x:7300,y:2000}],
  [{x:6500,y:1700},{x:6750,y:3100},{x:6850,y:4300},{x:6900,y:5900},{x:7000,y:7200}],
- [{x:4800,y:4200},{x:5300,y:5600},{x:5000,y:6900},{x:3600,y:6900},{x:2200,y:6900},{x:1600,y:6000},{x:1500,y:4200}],
+ [{x:4800,y:4200},{x:5294,y:riverwatchY}],
+ [{x:1500,y:4200},{x:1600,y:6000},{x:2200,y:6900},{x:3600,y:6900},{x:3820,y:6920},{x:4080,y:6950},riverwatchRoutes[0][0]],
  [{x:4800,y:4200},{x:5300,y:3500},{x:5650,y:1700},{x:5610,y:1690}],
- ...ashenBridgeRoutes,...stonewardRoutes
+ ...ashenBridgeRoutes,...stonewardRoutes,...riverwatchRoutes
 );
-const roadWidths=[62,42,47,36,44,39,34,30,34,41,33,36,32,35,30,47,45,45,46,45,45,45];
+const roadWidths=[62,42,47,36,44,39,34,30,34,41,33,36,32,35,35,30,47,45,45,46,45,45,45,43,43,43];
 function roadWidthAt(x,y){let best=Infinity,w=0;for(let r=0;r<roadRoutes.length;r++){const route=roadRoutes[r];for(let i=1;i<route.length;i++){const a=route[i-1],b=route[i],dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy,t=Math.max(0,Math.min(1,((x-a.x)*dx+(y-a.y)*dy)/len)),d=Math.hypot(x-a.x-t*dx,y-a.y-t*dy);if(d<best){best=d;w=roadWidths[r]}}}return {distance:best,width:w}}
 // Render all road branches as one continuous painted network.
 // The back-to-front destination-over layers eliminate internal borders at forks.
