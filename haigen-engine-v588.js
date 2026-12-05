@@ -1286,7 +1286,10 @@ function resumeAtRaftShore(){
  return point?.berth==='shore'&&Number.isFinite(point.x)&&Number.isFinite(point.y)&&
   Math.hypot(state.x-point.x,state.y-point.y)<=80&&lakeLevel(state.x,state.y)>1.02;
 }
-if(!resumeAtSkiffShore()&&!resumeAtRaftShore()){
+if(window.__isolatedForgeReview===true&&window.__emberApproachReview===true){
+ // This authored entry is available only after the review has isolated both saves.
+ state.x=6085;state.y=2486;state.autonomy=false;
+}else if(!resumeAtSkiffShore()&&!resumeAtRaftShore()){
  state.x=cottage.x+30;state.y=cottage.y+155;state.autonomy=true;
 }
 const campProtectionRadius=650;
