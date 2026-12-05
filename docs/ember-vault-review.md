@@ -1,0 +1,7 @@
+# Magma Vault playable review
+
+Open `forge-review.html?forge=vault`. You start at the threshold east of the established furnace. Walk east across the torchlit span. The camera eases back as the chasm opens; the real player never loses control. At the far landing you can go north to the Crown Overlook, or south and then west to look back out over the lava. You can return to the original Forge, the Great Gate, the Ore Gate and the living quarters.
+
+The existing 788-unit Great Forge is undisturbed. A 745-unit walkable stone deck leads into a new 908-unit-wide chasm view, with a connecting gallery and two real overlooks. Only these authored decks have collision support. The distant falls and lava pool are scenery under the route, not walkable terrain. Copper warning studs and short stone lip segments follow real drop-offs. The viewport reveals distance gradually without a cutscene, loss of input or new hotbar controls. The Stonecutters’ Hall and Pilgrims’ Rest get narrower-scale materials around their existing furniture.
+
+The original compact backdrop loads only for this review query and can fall back to painted bands and lava falls. Static art is cached; moving falls highlights and drifting sparks are bounded to the vault. The canonical build, both existing inventories, story, NPC routes and normal player saves are unaffected. The current smelter and commons links still start as before. Physical Safari remains to be tested.
