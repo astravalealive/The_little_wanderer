@@ -5415,7 +5415,7 @@ function setAutonomy(enabled,keepInstruction=false){
 }
 // Roads connect the camp to actual destinations, rather than ending in the woods.
 // One continuous woodland trail with smaller branches. Junctions share exact endpoints.
-const roadRoutes=[[{"x":70,"y":980},{"x":440,"y":1040},{"x":760,"y":1140},{"x":1050,"y":1100},{"x":1350,"y":1080},{"x":1600,"y":1110},{"x":1900,"y":1120},{"x":2160,"y":1150},{"x":2450,"y":1150},{"x":2650,"y":1060},{"x":2750,"y":900},{"x":2910,"y":650},{"x":3230,"y":730},{"x":3510,"y":970},{"x":3810,"y":1160}],[{"x":2160,"y":1150},{"x":2168,"y":1080}],[{"x":1900,"y":1120},{"x":1930,"y":1200},{"x":2200,"y":1300},{"x":2470,"y":1280},{"x":2730,"y":1490},{"x":2890,"y":1780},{"x":3200,"y":2020},{"x":3500,"y":2220},{"x":3780,"y":2510},{"x":3900,"y":2606}],[{"x":1600,"y":1110},{"x":1570,"y":1330},{"x":1500,"y":1500},{"x":1500,"y":1600},{"x":1660,"y":1740}],[{"x":2200,"y":1300},{"x":2140,"y":1630},{"x":2030,"y":1950},{"x":2100,"y":2420},{"x":2320,"y":2760},{"x":2560,"y":3060},{"x":2930,"y":3280},{"x":3300,"y":3500},{"x":3670,"y":3790},{"x":4130,"y":4030}],[{"x":1050,"y":1100},{"x":750,"y":820},{"x":450,"y":500},{"x":160,"y":180}],[{"x":1350,"y":1080},{"x":1190,"y":1220},{"x":1080,"y":1400},{"x":1050,"y":1450}],[{"x":1500,"y":1600},{"x":1390,"y":1680},{"x":1280,"y":1840}],[{"x":1390,"y":1680},{"x":1250,"y":1580},{"x":1130,"y":1510},{"x":1050,"y":1450}],[{"x":2100,"y":2420},{"x":1760,"y":2860},{"x":1420,"y":3270},{"x":1050,"y":3630},{"x":680,"y":4130}],[{"x":3500,"y":2220},{"x":3520,"y":2710},{"x":3300,"y":3500}]];
+const roadRoutes=[[{"x":70,"y":980},{"x":440,"y":1040},{"x":760,"y":1140},{"x":1050,"y":1100},{"x":1350,"y":1080},{"x":1600,"y":1110},{"x":1900,"y":1120},{"x":2160,"y":1150},{"x":2450,"y":1150},{"x":2650,"y":1060},{"x":2750,"y":900},{"x":2910,"y":650},{"x":3230,"y":730},{"x":3510,"y":970},{"x":3810,"y":1160}],[{"x":2160,"y":1150},{"x":2168,"y":1080}],[{"x":1900,"y":1120},{"x":1930,"y":1200},{"x":2200,"y":1300},{"x":2470,"y":1280},{"x":2730,"y":1490},{"x":2890,"y":1780},{"x":3200,"y":2020},{"x":3500,"y":2220},{"x":3780,"y":2510},{"x":3900,"y":2606}],[{"x":1600,"y":1110},{"x":1570,"y":1330},{"x":1500,"y":1500},{"x":1500,"y":1600},{"x":1660,"y":1740}],[{"x":2200,"y":1300},{"x":2140,"y":1630},{"x":2030,"y":1950},{"x":2100,"y":2420},{"x":2320,"y":2760},{"x":2560,"y":3060},{"x":2930,"y":3280},{"x":3300,"y":3500},{"x":3670,"y":3790},{"x":3970,"y":3950}],[{"x":1050,"y":1100},{"x":750,"y":820},{"x":450,"y":500},{"x":160,"y":180}],[{"x":1350,"y":1080},{"x":1190,"y":1220},{"x":1080,"y":1400},{"x":1050,"y":1450}],[{"x":1500,"y":1600},{"x":1390,"y":1680},{"x":1280,"y":1840}],[{"x":1390,"y":1680},{"x":1250,"y":1580},{"x":1130,"y":1510},{"x":1050,"y":1450}],[{"x":2100,"y":2420},{"x":1760,"y":2860},{"x":1420,"y":3270},{"x":1050,"y":3630},{"x":680,"y":4130}],[{"x":3500,"y":2220},{"x":3520,"y":2710},{"x":3300,"y":3500}]];
 // Both woodland approaches lead to the same existing, walkable deck.
 const ashenBridgeY=easternBridges[0].y,ashenBridgeX=easternRiverX(ashenBridgeY);
 const ashenBridgeRoutes=[
@@ -5424,7 +5424,13 @@ const ashenBridgeRoutes=[
  [[ashenBridgeX-136,ashenBridgeY],[ashenBridgeX,ashenBridgeY],[ashenBridgeX+136,ashenBridgeY]],
  [[ashenBridgeX+136,ashenBridgeY],[4665,2668],[4870,2530],[5050,2290],[5315,2010],[5610,1690]]
 ].map(route=>route.map(([x,y])=>({x,y})));
-const ashenTrailCuts=[[3832,1040,1778,752],[3932,2460,325,413]];
+const stonewardY=easternBridges[1].y,stonewardX=easternRiverX(stonewardY);
+const stonewardRoutes=[
+ [[3970,3950],[4050,4065],[4080,4210],[4105,4360],[4160,4470],[4200,stonewardY],[stonewardX-136,stonewardY]],
+ [[stonewardX-136,stonewardY],[stonewardX,stonewardY],[stonewardX+136,stonewardY]],
+ [[stonewardX+136,stonewardY],[4595,4510],[4680,4420],[4740,4290],[4800,4200]]
+].map(route=>route.map(([x,y])=>({x,y})));
+const ashenTrailCuts=[[3832,1040,1778,752],[3932,2460,325,413],[4003,3880,757,448]];
 const ashenTrailSegments=new Map(),ashenTrailTiles=new Map();
 // The existing painted trail joins the inland green lane at (680,4130).
 // Only generated clutter yields to this route; authored buildings and saves do not move.
@@ -5457,7 +5463,7 @@ function saltwickDistance(x,y,segments){
  }
  return {distance:Math.sqrt(closest),segment};
 }
-for(const route of ashenBridgeRoutes)for(let i=1;i<route.length;i++){
+for(const route of [...ashenBridgeRoutes,...stonewardRoutes])for(let i=1;i<route.length;i++){
  const a=route[i-1],b=route[i],dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);
  saltwickBuckets([Math.min(a.x,b.x)-110,Math.min(a.y,b.y)-110,Math.max(a.x,b.x)+110,Math.max(a.y,b.y)+110],key=>{
   if(!ashenTrailSegments.has(key))ashenTrailSegments.set(key,[]);
@@ -5475,6 +5481,7 @@ function ashenTrailPixel(x,y,segments){
  const fade=1-coastSmooth(width-5,width+10,d);
  // The original bridge art owns the entire deck; the track meets its ends.
  if(fade<.018||(Math.abs(x-ashenBridgeX)<112&&Math.abs(y-ashenBridgeY)<48)||
+    (Math.abs(x-stonewardX)<112&&Math.abs(y-stonewardY)<48)||
     easternRiverDepth(x,y)<-2||emberLavaAt(x,y)||islandDepth(x,y)<15)return null;
  const wear=(seeded(x*.73+y*1.31)-.5)*23+Math.sin(y*.169+x*.132)*5;
  const ash=coastSmooth(4550,5350,x);
@@ -5482,7 +5489,7 @@ function ashenTrailPixel(x,y,segments){
 }
 function drawAshenBridgeTrail(){
  const z=worldZoom(),k=saltwickTileSize,hw=W/(2*z),hh=H/(2*z);
- if(cam.x+hw<3760||cam.x-hw>5670||cam.y+hh<1100||cam.y-hh>2740)return;
+ if(cam.x+hw<3760||cam.x-hw>5670||cam.y+hh<1100||cam.y-hh>4590)return;
  ctx.save();ctx.imageSmoothingEnabled=true;
  for(let iy=Math.floor((cam.y-hh)/k);iy<=Math.floor((cam.y+hh)/k);iy++)
  for(let ix=Math.floor((cam.x-hw)/k);ix<=Math.floor((cam.x+hw)/k);ix++){
@@ -5734,11 +5741,11 @@ for(let i=objects.length-1;i>=0;i--){
 roadRoutes.push(
  [{x:5610,y:1690},{x:5650,y:1700},{x:6500,y:1700},{x:7300,y:2000}],
  [{x:6500,y:1700},{x:6750,y:3100},{x:6850,y:4300},{x:6900,y:5900},{x:7000,y:7200}],
- [{x:4130,y:4030},{x:4800,y:4200},{x:5300,y:5600},{x:5000,y:6900},{x:3600,y:6900},{x:2200,y:6900},{x:1600,y:6000},{x:1500,y:4200}],
+ [{x:4800,y:4200},{x:5300,y:5600},{x:5000,y:6900},{x:3600,y:6900},{x:2200,y:6900},{x:1600,y:6000},{x:1500,y:4200}],
  [{x:4800,y:4200},{x:5300,y:3500},{x:5650,y:1700},{x:5610,y:1690}],
- ...ashenBridgeRoutes
+ ...ashenBridgeRoutes,...stonewardRoutes
 );
-const roadWidths=[62,42,47,36,44,39,34,30,34,41,33,36,32,35,30,47,45,45,46];
+const roadWidths=[62,42,47,36,44,39,34,30,34,41,33,36,32,35,30,47,45,45,46,45,45,45];
 function roadWidthAt(x,y){let best=Infinity,w=0;for(let r=0;r<roadRoutes.length;r++){const route=roadRoutes[r];for(let i=1;i<route.length;i++){const a=route[i-1],b=route[i],dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy,t=Math.max(0,Math.min(1,((x-a.x)*dx+(y-a.y)*dy)/len)),d=Math.hypot(x-a.x-t*dx,y-a.y-t*dy);if(d<best){best=d;w=roadWidths[r]}}}return {distance:best,width:w}}
 // Render all road branches as one continuous painted network.
 // The back-to-front destination-over layers eliminate internal borders at forks.
