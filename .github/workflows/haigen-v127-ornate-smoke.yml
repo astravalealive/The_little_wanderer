@@ -14,6 +14,7 @@ on:
       - tests/live/ashen-bridge-route.cjs
       - tests/live/sibling-route-warning.cjs
       - tests/live/fresh-ironside-opening.cjs
+      - tests/live/offscreen-wildlife.cjs
       - .github/workflows/haigen-v127-ornate-smoke.yml
   pull_request:
     paths:
@@ -29,6 +30,7 @@ on:
       - tests/live/ashen-bridge-route.cjs
       - tests/live/sibling-route-warning.cjs
       - tests/live/fresh-ironside-opening.cjs
+      - tests/live/offscreen-wildlife.cjs
       - .github/workflows/haigen-v127-ornate-smoke.yml
   workflow_dispatch:
 permissions:
@@ -157,6 +159,7 @@ jobs:
           node tests/live/ashen-bridge-route.cjs
           node tests/live/sibling-route-warning.cjs
           node tests/live/fresh-ironside-opening.cjs
+          node tests/live/offscreen-wildlife.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
