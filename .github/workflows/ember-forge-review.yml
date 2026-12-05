@@ -4,11 +4,13 @@ on:
     paths:
       - 'forge-review.html'
       - 'ember-forge-review.js'
+      - 'ember-commons-review.js'
       - 'haigen-engine-v588.js'
       - 'ember-interior.js'
       - 'ember-forge.js'
       - 'ember-trade.js'
       - 'tests/live/forge-review.cjs'
+      - 'tests/live/commons-art-review.cjs'
       - '.github/workflows/ember-forge-review.yml'
   workflow_dispatch:
 permissions:
@@ -34,5 +36,6 @@ jobs:
           export JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")"
           export GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html
           FORGE_QA_OUT=/tmp/forge-review node tests/live/forge-review.cjs
+          COMMONS_QA_OUT=/tmp/forge-review node tests/live/commons-art-review.cjs
           node tests/live/ember-interior.cjs
           node tests/live/ember-trade.cjs
