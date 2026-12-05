@@ -201,7 +201,7 @@
   for(const [x,y,w,h] of rects)mask.rect(x,y,w,h);
   // Preserve the detailed prop, lamp and gate layers in the existing painter.
   holes.rect(1,1,scene.WIDTH-2,scene.HEIGHT-2);
-  for(const p of scene.props.filter(o=>scene.area(o.x,o.y)===name))
+  for(const p of scene.props.filter(o=>scene.area(o.x,o.y)===name&&!ore))
    holes.rect(p.x-p.w*.56-2,p.y-p.h*.66-4,p.w*1.16+8,p.h*1.35+8);
   for(const [x,y] of scene.lamps.filter(([x,y])=>scene.area(x,y)===name))
    holes.rect(x-12,y-35,24,48);
@@ -247,6 +247,51 @@
   }
   g.restore();
  }
+ function oreFittings(g){
+  for(const o of scene.props.filter(p=>scene.area(p.x,p.y)==='Ore Stores')){
+   const {x,y,w,h}=o,x0=x-w*.5,y0=y-h*.5,under=y0+h+3;
+   poly(g,[[x0-4,under-9],[x0+w+4,under-9],[x0+w+11,under+5],[x0-3,under+7]],'#14182088');
+   // Thick uprights and strongly shaded timber read as furniture even at phone scale.
+   rect(g,x0+1,y0+8,w-2,h-4,'#332a2e');
+   rect(g,x0+4,y0+12,w-8,h-17,'#4e3d39');
+   if(o.type==='rack'){
+    for(const off of [13,26]){
+     for(let slot=0;slot<5;slot++){
+      const u=x0+7+slot*(w-15)/5,v=y0+off,seed=slot*71+off;
+      for(let j=0;j<1+(seed%3);j++){
+       const z=v-j*3,c=slot%2?'#939096':'#696d78';
+       poly(g,[[u,z],[u+3,z-4],[u+13,z-4],[u+16,z],[u+13,z+2],[u+1,z+2]],c);
+       line(g,[[u+4,z-3],[u+12,z-3],[u+15,z]],1,'#c9b9a6');
+      }
+     }
+     rect(g,x0+3,y0+off+2,w-6,4,'#745241');
+     rect(g,x0+4,y0+off+2,w-8,1,'#b48b63');
+    }
+   }else{
+    const tally=o.label==='Ore tally';
+    if(tally){
+     poly(g,[[x0+8,y0+8],[x0+38,y0+7],[x0+44,y0+15],[x0+13,y0+18]],'#9e805f');
+     for(let j=0;j<4;j++)line(g,[[x0+14+j,y0+10+j*1.5],[x0+31+j,y0+10+j*1.5]],1,'#614637');
+     rect(g,x0+49,y0+14,10,6,'#a97845');rect(g,x0+51,y0+13,5,2,'#d0a76b');
+    }else{
+     for(let j=0;j<16;j++){
+      const u=x0+7+rand(j*11)*Math.max(5,w-19),v=y0+11+rand(j*13)*9,k=2+rand(j*31)*6;
+      poly(g,[[u-k,v+3],[u-k*.6,v-3],[u+2,v-6],[u+k,v-1],[u+k-.4,v+3]],j%2?'#70696b':'#575968');
+      line(g,[[u-k*.5,v-2],[u+2,v-5],[u+k-1,v-2]],1,j%4?'#99877c':'#c19168');
+     }
+    }
+    for(let j=0;j<4;j++){
+     const v=y0+19+j*4;
+     rect(g,x0+4,v,w-8,3,j%2?'#785040':'#5b4035');
+     rect(g,x0+7,v,w-15,1,'#a5734b63');
+    }
+   }
+   for(const u of [x0+2,x0+w-8]){
+    rect(g,u,y0+5,6,h,'#433237');rect(g,u+1,y0+6,2,h-2,'#986e53');
+    for(const off of [10,h-4])rect(g,u+2,y0+off,2,2,'#c2a181');
+   }
+  }
+ }
  function fireMonument(g){
   if(!smelter)return;
   const w=322,h=w*smelter.naturalHeight/smelter.naturalWidth,y=lava.top+1-h,x=lava.left+lava.width*.5-w/2;
@@ -270,7 +315,7 @@
    if(!isFurniture(u,v))rect(g,u,v,1+i%3,1,i%3?'#28242d9c':'#a1886a7f');
   }
   g.restore();wall(g);
-  sideRoom(g,'Gatehall');sideRoom(g,'Ore Stores');fireMonument(g);
+  sideRoom(g,'Gatehall');sideRoom(g,'Ore Stores');oreFittings(g);fireMonument(g);
  };
  scene.paintFlow=function(g,clock){
   const {left:x,top:y,width:w,height:h}=lava;
