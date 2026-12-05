@@ -42,7 +42,12 @@ if(output)fs.mkdirSync(output,{recursive:true});
       }
       return true;}finally{joy.x=joy.y=0;}
      },
-     supperDraws(){return [...supperDraws].map(([id,p])=>({id,...p}));},
+     supperDraws(){return [...supperDraws].sort(([a],[b])=>a-b).map(([id,p])=>({id,...p}));},
+     frameStatus(){return {visibility:document.visibilityState,suspended:pageSuspended,clock:emberClock,
+      crew:emberCrew.people.map(({id,mode,elapsed})=>({id,mode,elapsed})),
+      frames:emberCrew.people.map(d=>{const img=dwarfFrameSource({...d,dir:'front',moving:false}).image;
+       return {loaded:img?.complete,width:img?.naturalWidth};}),
+      drawn:[...supperDraws.keys()]};},
      collision(old){
       const walk=emberInteriorAPI.walkable;
       const lost=old.filter(([x,y])=>!walk(x,y));
@@ -61,6 +66,7 @@ if(output)fs.mkdirSync(output,{recursive:true});
      }
     };`+mark)});
    });
+   await page.bringToFront();
    await page.goto(target.href,{waitUntil:'domcontentloaded'});
    await page.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.commonsArtQA?.read().pos,null,{timeout:65000});
    const read=()=>page.evaluate(()=>commonsArtQA.read());
@@ -68,7 +74,11 @@ if(output)fs.mkdirSync(output,{recursive:true});
    assert.equal(start.area,'Mess Hall');
    assert.equal(start.approach,null,'no approach label over the supper opening');
    assert.deepEqual(start.crew.map(x=>[x.id,x.activity]),[[0,'eating'],[1,'eating'],[2,'eating'],[3,'eating']]);
-   await page.waitForFunction(()=>commonsArtQA.supperDraws().length===4);
+   try{
+    await page.waitForFunction(()=>commonsArtQA.supperDraws().length===4,null,{timeout:9000});
+   }catch(e){
+    throw Error('Supper did not draw all four residents: '+JSON.stringify(await page.evaluate(()=>commonsArtQA.frameStatus())),{cause:e});
+   }
    const draws=await page.evaluate(()=>commonsArtQA.supperDraws());
    assert.deepEqual(draws.map(({width,height,...p})=>p),start.crew);
    assert.ok(draws.every(p=>p.width>0&&p.height>0));
