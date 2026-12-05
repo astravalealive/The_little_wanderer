@@ -66,6 +66,7 @@ if(output)fs.mkdirSync(output,{recursive:true});
    const read=()=>page.evaluate(()=>commonsArtQA.read());
    const start=await read();
    assert.equal(start.area,'Mess Hall');
+   assert.equal(start.approach,null,'no approach label over the supper opening');
    assert.deepEqual(start.crew.map(x=>[x.id,x.activity]),[[0,'eating'],[1,'eating'],[2,'eating'],[3,'eating']]);
    await page.waitForFunction(()=>commonsArtQA.supperDraws().length===4);
    const draws=await page.evaluate(()=>commonsArtQA.supperDraws());

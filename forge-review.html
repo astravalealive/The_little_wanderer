@@ -14,7 +14,7 @@ window.addEventListener('DOMContentLoaded',async()=>{
  try{
   const supper=new URLSearchParams(location.search).get('room')==='commons';
   const seed=JSON.stringify({autonomy:false,daytime:supper?101:54,energy:100,hunger:100,health:100,
-   emberVisit:supper?{gate:'great',x:1000,y:871}:{gate:'great',x:638,y:371},
+   emberVisit:supper?{gate:'great',x:1014,y:871}:{gate:'great',x:638,y:371},
    emberCrew:{version:1,provisions:8,people:[0,1,2,3].map(id=>({id,mode:supper?'meal':'work',elapsed:supper?0:9800}))},
    emberForgeWork:{version:1,ore:2,bars:0,completed:0,phase:supper?'idle':'hammer',elapsed:0}});
   const local=fake([['wandererV127PreviewSave',seed]]),session=fake();
