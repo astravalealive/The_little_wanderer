@@ -7,13 +7,14 @@ assert.equal(url.hostname,'127.0.0.1');
 (async()=>{
  const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});
  try{
-  const page=await browser.newPage({viewport:{width:1024,height:768},isMobile:true,hasTouch:true}),errors=[];
+  const errors=[],key='wandererV127PreviewSave';
+  async function setup(seed){
+  const page=await browser.newPage({viewport:{width:1024,height:768},isMobile:true,hasTouch:true});
   page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
-  const key='wandererV127PreviewSave';
-  await page.addInitScript(({origin,key,base})=>{
+  await page.addInitScript(({origin,key,seed})=>{
    if(location.origin!==origin||sessionStorage.getItem('routeSeeded'))return;
-   sessionStorage.setItem('routeSeeded','1');localStorage.setItem(key,JSON.stringify({...base,daytime:62}));
-  },{origin:url.origin,key,base});
+   sessionStorage.setItem('routeSeeded','1');localStorage.setItem(key,JSON.stringify(seed));
+  },{origin:url.origin,key,seed});
   await page.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'text/javascript'}));
   await page.route('**/haigen-engine-v588.js?*',async r=>{
    const response=await r.fetch(),body=await response.text(),mark=' window.__v127Bridge={';
@@ -109,9 +110,12 @@ assert.equal(url.hostname,'127.0.0.1');
     };
    `+mark)});
   });
-  const ready=()=>page.waitForFunction(()=>window.__haigenWorldReady&&window.__haigenTrailsReady&&window.warningQA,null,{timeout:65000});
-  const reload=async()=>{await page.reload({waitUntil:'domcontentloaded'});await ready();};
-  await page.goto(url.href,{waitUntil:'domcontentloaded'});await ready();
+  return page;
+  }
+  const page=await setup({...base,daytime:62});
+  const ready=p=>p.waitForFunction(()=>window.__haigenWorldReady&&window.__haigenTrailsReady&&window.warningQA,null,{timeout:65000});
+  const reload=async()=>{await page.reload({waitUntil:'domcontentloaded'});await ready(page);};
+  await page.goto(url.href,{waitUntil:'domcontentloaded'});await ready(page);
   const f=await page.evaluate(()=>warningQA.fixture());
   const beforeClue=await page.evaluate(()=>warningQA.clueStatus());
   assert.equal(beforeClue.haigen,false);assert.equal(beforeClue.inca,false);
@@ -128,14 +132,36 @@ assert.equal(url.hostname,'127.0.0.1');
   assert.match(interrupted.opener,/trails/);assert.equal(interrupted.after.his.length,0);
   const told=await page.evaluate(()=>warningQA.meet(72,false));
   assert.equal(told.before.his.length,0);assert.equal(told.after.his[0].source,'inca');assert.match(told.spoken,/I saw a wolf/);
+  // Same saved world, time, actor and outing. Isolate the structured warning
+  // in a separate browser storage context; don't compare two different days.
+  const withWarning=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
+  const withoutWarning=structuredClone(withWarning);
+  const entries=withoutWarning.fieldKnowledge.haigen;
+  withoutWarning.fieldKnowledge.haigen=entries.filter(e=>e.kind!=='route-danger');
+  assert.equal(entries.length-withoutWarning.fieldKnowledge.haigen.length,1);
+  assert.equal(withWarning.ironsideTrailClue?.haigen===true,false);
+  const directPage=await setup(withoutWarning);
+  await directPage.goto(url.href,{waitUntil:'domcontentloaded'});await ready(directPage);
+  const direct=await directPage.evaluate(f=>warningQA.travel(f,185),f);
+  const directClue=await directPage.evaluate(()=>warningQA.clueStatus());
+  assert.ok(direct.arrived&&direct.min<=f.baseline+12,JSON.stringify(direct));
+  assert.equal(directClue.haigen,false);
+  assert.equal(directClue.inca,false);
+  assert.match(directClue.fate,/I don’t know where he is/);
+  await directPage.evaluate(()=>warningQA.journal());
+  assert.equal(await directPage.getByText('The torn pack strap',{exact:true}).count(),0);
+  await directPage.close();
+
   await reload();
   const detour=await page.evaluate(f=>warningQA.travel(f,185),f);
   console.log('Next day actual travel',detour);
-  assert.ok(detour.arrived&&detour.min>f.baseline+38,JSON.stringify({f,detour}));
+  assert.ok(detour.arrived&&detour.min>direct.min+38,JSON.stringify({f,direct,detour}));
+  console.log('Matched saved routes: without warning',direct.min,'with warning',detour.min);
   assert.match(detour.answer,/Inca saw a wolf/);
   const afterClue=await page.evaluate(()=>warningQA.clueStatus());
   assert.equal(afterClue.haigen,true);assert.equal(afterClue.inca,false);
-  assert.equal(afterClue.stage,beforeClue.stage);assert.deepEqual(afterClue.stock,beforeClue.stock);
+  assert.equal(afterClue.stage,beforeClue.stage);assert.equal(afterClue.stage,directClue.stage);
+  assert.deepEqual(afterClue.stock,beforeClue.stock);assert.deepEqual(afterClue.stock,directClue.stock);
   assert.match(afterClue.answer,/Two copper stitches/);
   assert.match(afterClue.fate,/I don’t know where he is/);
   await reload();
