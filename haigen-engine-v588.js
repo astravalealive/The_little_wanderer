@@ -12584,7 +12584,7 @@ function dwarfCropRect(source){
  return {x,y,w:r-x,h:b-y};
 }
 function dwarfCachedFrame(source){
- const img=source.image;if(!img?.naturalWidth)return null;
+ const img=source.image;if(!img?.complete||!img.naturalWidth)return null;
  const {x,y,w,h}=dwarfCropRect(source),key=[x,y,w,h].join(':');
  let cache=dwarfFrames.get(img);if(!cache){cache=new Map();dwarfFrames.set(img,cache);}
  if(cache.has(key))return cache.get(key);
