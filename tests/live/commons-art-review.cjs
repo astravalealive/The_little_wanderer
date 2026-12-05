@@ -101,7 +101,7 @@ if(output)fs.mkdirSync(output,{recursive:true});
    if(output)await page.screenshot({path:path.join(output,'supper-'+label+'.png')});
    async function walk(p){const result=await page.evaluate(p=>commonsArtQA.walk(p),p);assert.equal(result,true,JSON.stringify(result));}
    await walk([[856,875],[852,836],[802,839]]);
-   assert.equal((await read()).approach.label,'Saltwick pantry');
+   assert.equal((await read()).approach.label,'Mess Hall pantry');
    await page.keyboard.press('Space');
    assert.match(await page.locator('#toast').textContent(),/Ration sacks/);
    // Movement uses the same indoor movement/fence code as normal play, in fixed joystick steps.

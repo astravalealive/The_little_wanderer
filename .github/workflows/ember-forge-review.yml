@@ -18,6 +18,7 @@ on:
       - 'ember-trade.js'
       - 'tests/live/forge-review.cjs'
       - 'tests/live/commons-art-review.cjs'
+      - 'tests/live/ember-pantry-review.cjs'
       - '.github/workflows/ember-forge-review.yml'
   workflow_dispatch:
 permissions:
@@ -49,5 +50,6 @@ jobs:
           EMBER_CHAMBERS_QA=1 FORGE_QA_OUT=/tmp/forge-painted node tests/live/ember-vault-review.cjs
           node tests/live/ember-exterior-crossing.cjs
           EMBER_CHAMBERS_QA=1 node tests/live/ember-exterior-crossing.cjs
+          node tests/live/ember-pantry-review.cjs
           node tests/live/ember-interior.cjs
           node tests/live/ember-trade.cjs

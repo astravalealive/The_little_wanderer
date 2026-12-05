@@ -3,6 +3,24 @@
  if(!window.__isolatedForgeReview)return;
  const scene=window.HaigenEmberInterior;
  if(!scene?.commons||!scene.paintFlow)throw Error('Commons review requires the current isolated forge.');
+ // The review is loaded before the engine constructs its single roster.
+ // Retain only a read closure, then restore the original constructor immediately.
+ const forge=window.HaigenEmberForge,cleanCrew=forge.cleanCrew;
+ let readProvisions=()=>null,lastCount,pantryLine;
+ forge.cleanCrew=function(...args){
+  const crew=cleanCrew.apply(this,args);
+  readProvisions=()=>crew.provisions;
+  forge.cleanCrew=cleanCrew;
+  return crew;
+ };
+ function pantryContents(){
+  const n=readProvisions();
+  if(n===lastCount)return pantryLine;
+  lastCount=n;
+  const count=n===null?'Stock not available.':n===0?'No prepared meals left.':
+   n===1?'1 prepared meal in stock.':n+' prepared meals in stock.';
+  return pantryLine='Ration sacks and lidded jars. '+count+' You can sell prepared meals to the crew at the Ore tally.';
+ }
  const fittings=window.__emberSharedRoomFittings;
  const architecture=window.__emberChamberArchitecture;
  const cells={table:[0,0,422,156],pantry:[424,0,252,156],stone:[0,158,202,173],
@@ -14,8 +32,8 @@
  const pantry=[756,811,150,73,'Mess Hall'],quiet=[716,912,174,244,'Bunkroom'];
  scene.floor.push(pantry,quiet);
  const fixtures=[
-  {x:806,y:865,w:63,h:22,type:'reviewPantry',label:'Saltwick pantry',inspect:[802,839],
-   line:'Ration sacks and lidded jars. Offer prepared meals to the crew at the Ore tally; the pantry keeps what they buy.'},
+  {x:806,y:865,w:63,h:22,type:'reviewPantry',label:'Mess Hall pantry',inspect:[802,839],
+   get line(){return pantryContents();}},
   {x:777,y:1096,w:55,h:28,type:'reviewMending',label:'Mending bench',inspect:[777,1066],
    line:'A spool of linen, a folded blanket and a split glove. The stitchwork is finer here than it is on the forge aprons.'}
  ];

@@ -20,3 +20,9 @@ Open `forge-review.html?forge=chambers&room=commons` directly at supper. Remove 
 The original pixel-art atlas provides structure and paving, not a replacement for the map. Floors follow walkable polygons in the existing plan, with distinct masonry for Mess Hall, Bunkroom, Stonecutters, Gatehall and Ore Stores; walls above the living quarters use room-dependent cutaways and never paint over the Magma Vault. Its own bridge, two overlooks, animated background, and blocked lava are unchanged. Actors, doors, existing furnishing footprints, work and meal rules, and physical save isolation are unchanged. Only the new preview mode loads the architecture asset, with a bounded load and fallback to the existing drawing if unavailable.
 
 To walk in from outside, start the same isolated preview at `forge-review.html?forge=chambers&room=approach`. Follow the stone road east over the exterior bridge and walk under the Great Gate. This is a different crossing from the Magma Vault bridge.
+
+## Live pantry stock in the preview
+
+Inspect the cabinet in the Mess Hall to see how many prepared meals the four dwarves have left. The count is read from the same roster the Ore tally uses. The cabinet is read-only: no rewards are collected and no food is spent by looking. Food can be sold at the Ore tally; there is no automatic delivery route from Saltwick.
+
+A disposable browser fixture runs the real UI and duty code: a hungry arrival finds nothing at zero stock; one hinge sale pays for two player meals; two distinct later arrivals change the count from two to one to zero. The ledger and purse balance, the miniature review-save payload rehydrates at zero, and the browser’s regular save is not touched. The review starts fresh on reload. No production behaviour, trade rules or normal game scripts are changed.
