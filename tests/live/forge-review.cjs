@@ -81,5 +81,20 @@ const blocker='{"marker":"native save must stay untouched","campTier":3}';
    console.log(label,init.hall,init.crew,'room visible, live lava, save isolation and reset passed');
    await context.close();
   }
+  const closed=await browser.newContext();
+  const native=await closed.newPage();await native.goto(new URL('/haigen-version.json',url).href);
+  await native.evaluate(v=>localStorage.setItem('wandererV127PreviewSave',v),blocker);
+  const denied=await closed.newPage(),requests=[];
+  denied.on('request',r=>requests.push(r.url()));
+  await denied.addInitScript(()=>{
+   Object.defineProperty(window,'localStorage',{value:window.localStorage,configurable:false});
+  });
+  await denied.goto(new URL('/forge-review.html',url).href,{waitUntil:'domcontentloaded'});
+  await denied.getByText('This browser could not open an isolated review.').waitFor();
+  assert.equal(await denied.evaluate(()=>window.__haigenWorldReady),undefined);
+  assert.ok(!requests.some(u=>/haigen-engine-v588.js\?/.test(u)),'do not even load the game before isolation succeeds');
+  assert.equal(await native.evaluate(()=>localStorage.getItem('wandererV127PreviewSave')),blocker);
+  await closed.close();
+  console.log('Unsupported storage isolation refuses to load the game; original save untouched.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
