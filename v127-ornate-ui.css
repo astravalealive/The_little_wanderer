@@ -14,9 +14,6 @@ body.v127-rpg .bottom .joystick{background:#161f1bb5;border:3px solid #b38a55;bo
 body.v127-rpg .bottom .stick{width:43px;height:43px;left:30px;top:30px;background:#b8a078;border-color:#e8cf93}
 body.v127-rpg .bottom .actions{gap:7px}
 body.v127-rpg .bottom .action{min-width:96px;min-height:44px;font:700 12px Georgia,serif;color:#ffedc7;background:linear-gradient(160deg,#62462c,#2a241e);border:2px solid #ae8350;box-shadow:inset 0 0 0 2px #2d211a,0 3px 10px #0007;border-radius:10px}
-body.v127-rpg #interactBtn,body.v127-rpg #useBtn{font-size:0!important}
-body.v127-rpg #interactBtn::after{content:"X  COLLECT";font:700 12px Georgia,serif}
-body.v127-rpg #useBtn::after{content:"RT  USE TOOL";font:700 12px Georgia,serif}
 body.v127-rpg .hotbar{
  z-index:21;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 9px);
  gap:4px;padding:7px 11px;max-width:min(calc(100vw - 280px),840px);
@@ -143,7 +140,6 @@ body.v127-rpg #v127Root .v127-quest-toggle{display:none}
  body.v127-rpg .slot .rpg-item-art{width:28px;height:29px}
  body.v127-rpg .slot .rpg-item-svg{width:27px;height:29px}
  body.v127-rpg .slot small{font-size:8px}
- body.v127-rpg #interactBtn::after,body.v127-rpg #useBtn::after{font-size:10px}
  body.v127-rpg .toast{top:155px;max-width:calc(100vw - 36px);font-size:12px}
 }
 @media(max-height:490px){
@@ -514,4 +510,37 @@ body.v127-rpg #incaSpeech::after{background:#181e1aed}
 /* The tablet and wide-phone gear must not cover the tool hit target. */
 @media (min-width:601px) and (max-width:1100px){
  body.v127-rpg .v127-gear{right:calc(env(safe-area-inset-right,0px) + 148px)}
+}
+
+/* The lower-right thumb dock: quiet when idle, bright only for a named action. */
+body.v127-rpg .bottom .action.action-rune{
+ box-sizing:border-box;display:grid;grid-template-columns:23px minmax(0,1fr) auto;align-items:center;
+ gap:6px;width:125px;min-width:0;min-height:48px;padding:4px 7px 4px 6px;
+ border:1px solid #ae8c62;border-radius:9px;background:linear-gradient(#373024f5,#24241dee);
+ box-shadow:inset 0 1px 0 #edce8e39,0 3px 8px #0c0b08ac;color:#fff0c8;text-align:left;
+ font:700 12px/1.05 Georgia,serif;touch-action:manipulation;
+}
+body.v127-rpg .action-rune .action-glyph{width:23px;height:24px;display:grid;place-items:center;border-radius:4px;background:#241e18c0}
+body.v127-rpg .action-rune .action-glyph svg{display:block;width:19px;height:19px;pointer-events:none}
+body.v127-rpg .action-rune .action-verb{overflow-wrap:normal}
+body.v127-rpg .action-rune .action-key{min-width:16px;padding:3px 2px;border:1px solid #9c8159;border-radius:4px;background:#211e18;color:#ffe2a6;text-align:center;font:700 9px/1 system-ui,sans-serif}
+body.v127-rpg .action-rune .action-key[hidden]{display:none}
+body.v127-rpg .bottom .action.action-rune.is-ready{border-color:#dfb569;background:linear-gradient(#563b22,#29251b);box-shadow:inset 0 1px 0 #ffe0a065,0 3px 8px #0c0b08a4}
+body.v127-rpg .bottom .action.action-rune:focus-visible{outline:2px solid #ffe4a1;outline-offset:3px}
+body.v127-rpg .bottom .action.action-rune:active{background:#725337;box-shadow:inset 0 2px 5px #281911}
+body.v127-rpg .bottom .action.action-rune[aria-disabled="true"]{color:#d1c6ad;border-color:#6e644f}
+@media(max-width:600px){
+ body.v127-rpg .bottom .action.action-rune{width:104px;padding-inline:6px;grid-template-columns:20px minmax(0,1fr) auto;gap:4px;font-size:11px}
+ body.v127-rpg .action-rune .action-glyph{width:20px}
+}
+@media(max-height:390px) and (orientation:landscape){
+ body.v127-rpg .bottom .action.action-rune{min-height:44px}
+}
+
+@media(max-width:600px) and (orientation:portrait){
+ body.v127-rpg #v127Root .v127-gear{bottom:calc(env(safe-area-inset-bottom,0px) + 193px)}
+ body.v127-rpg #v127Root .v127-settings{bottom:calc(env(safe-area-inset-bottom,0px) + 238px)}
+}
+@media(max-height:550px) and (orientation:landscape){
+ body.v127-rpg .bottom .actions{margin-bottom:16px}
 }

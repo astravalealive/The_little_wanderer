@@ -65,6 +65,7 @@ el.innerHTML=[
  '<button data-action="ravenPostBtn">🐦‍⬛ Raven Post</button>',
  '<button data-action="haigenLookoutBtn">🌲 Lookout</button>',
  '<button data-action="styleBtn">🎨 Appearance</button>',
+ '<button type="button" id="v127Sound">Sound: off</button>',
  '</div>',
  '<details class="v127-advanced"><summary>⚙️ Extra settings</summary>',
  '<button data-action="helpBtn">Controls & Help</button>',
@@ -116,6 +117,15 @@ el.querySelectorAll('[data-action]').forEach(button=>button.addEventListener('cl
  const existing=$(button.dataset.action);if(existing)existing.click();
  setMenuOpen(false);
 }));
+const soundSetting=$('v127Sound');
+function refreshSoundSetting(){
+ const source=$('soundBtn');
+ const mode=source?.getAttribute('aria-label')?.replace('Sound mode: ','')||'off';
+ const label='Sound: '+(mode==='environmental ambience'?'ambience':mode);
+ if(soundSetting.textContent!==label)soundSetting.textContent=label;
+ soundSetting.setAttribute('aria-pressed',String(mode!=='off'));
+}
+soundSetting.addEventListener('click',()=>{$('soundBtn')?.click();refreshSoundSetting()});
 function setMenuOpen(open){
  $('v127Settings').classList.toggle('open',open);
  $('v127Gear').setAttribute('aria-expanded',String(open));
@@ -143,6 +153,37 @@ if(toast&&typeof MutationObserver!=='undefined'){
   if(plain!==raw)toast.textContent=plain;
  };
  new MutationObserver(clean).observe(toast,{childList:true,subtree:true,characterData:true});
+}
+// Readable touch verbs and controller hints share the existing X/RT buttons.
+const campActionButtons=['interactBtn','useBtn'].map((id,i)=>{
+ const button=$(id);
+ if(!button)return null;
+ const icon=document.createElement('span'),label=document.createElement('span'),key=document.createElement('kbd');
+ icon.className='action-glyph';icon.setAttribute('aria-hidden','true');
+ label.className='action-verb';
+ key.className='action-key';key.setAttribute('aria-hidden','true');key.textContent=i?'RT':'X';
+ button.replaceChildren(icon,label,key);button.classList.add('action-rune');
+ return {button,icon,label,key,id,last:'',art:''};
+});
+function refreshCampActionButtons(){
+ const info=engine.actionButtons?.();
+ if(!info)return;
+ const controller=Array.from(navigator.getGamepads?.()||[]).some(p=>p?.connected);
+ const [interaction,tool]=campActionButtons;
+ function paintAction(a,label,art,marked,inactive){
+  if(!a)return;
+  a.key.hidden=!controller;
+  const stamp=label+'|'+marked+'|'+inactive;
+  if(stamp!==a.last){
+   a.last=stamp;a.label.textContent=label;
+   a.button.setAttribute('aria-label',label);
+   a.button.setAttribute('aria-disabled',String(inactive));
+   a.button.classList.toggle('is-ready',marked);
+  }
+  if(art!==a.art){a.art=art;a.icon.innerHTML=icons[art]||icons.hands;}
+ }
+ paintAction(interaction,info.verb,info.cue,info.verb!=='Interact',false);
+ paintAction(tool,info.toolDisabled?'Tools unavailable':info.secondary,info.tool,false,info.toolDisabled);
 }
 let radius=550,lastMini=0,lastDraw=0,lastStage=-1,lastHP=-1,lastDay='';
 $('v127ZoomIn').onclick=()=>{radius=Math.max(200,radius*.72);lastMini=0};
@@ -181,6 +222,8 @@ function tick(){
  const now=performance.now();
  if(now-lastDraw>180){lastDraw=now;
   try{
+   refreshCampActionButtons();
+   if($('v127Settings').classList.contains('open'))refreshSoundSetting();
    const state=engine.snapshot(),hp=Math.min(100,Math.max(0,Number(state.health)||0));
    for(const [name,key,light,dark,max] of vitals){
     const fill=$('vital'+name),raw=Math.max(0,Number(state[key])||0),pct=Math.min(100,raw/max*100);

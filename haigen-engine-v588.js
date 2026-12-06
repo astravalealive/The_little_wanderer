@@ -7567,19 +7567,87 @@ function structure(s){if(s.kind==='trailLantern'&&drawNordicTorch(s))return;if(s
  {kind:'manor',name:'🏡 Woodland manor',wood:115,stone:110,twigs:25,leaves:20,desc:'An expanded two-wing manor'},
  {kind:'castle',name:'🏰 Haigen’s stronghold',wood:180,stone:240,twigs:35,leaves:25,desc:'A monumental fortified home earned through adventures'}
 ];
+// A single cached, world-anchored ground layer connects the house's real sill to
+// the hearth and western painted lane. Nothing here is an object, wall or new route rule.
+let campApproachArt=null,campApproachHeight=0,campApproachTier=0;
+function drawCampApproach(){
+ if(!state.campClearingDone&&!housePreviewTier)return;
+ const x0=cottage.x-410,y0=cottage.y-185,w=570,h=470,z=worldZoom();
+ if(cam.x+W/(2*z)<x0||cam.x-W/(2*z)>x0+w||cam.y+H/(2*z)<y0||cam.y-H/(2*z)>y0+h)return;
+ const tier=displayedHouseTier(),home=homeExteriorGeometry(tier);
+ if(!home.sprite?.naturalWidth)return; // Wait for the real sill rather than draw a temporary one elsewhere.
+ if(campApproachTier!==tier||campApproachHeight!==home.h){
+  const plate=document.createElement('canvas');plate.width=w/2;plate.height=h/2;
+  const g=plate.getContext('2d');
+  if(!g)return;
+  const field=g.createImageData(plate.width,plate.height),pixels=field.data;
+  const {doorX,stepY}=home,fx=firstFire.x,fy=firstFire.y;
+  const routes=[{w:25,p:[[doorX,stepY+8],[doorX+2,stepY+39],[1528,1539],[1516,1561],
+   [1495,1577],[1466,1590],[1438,1605],[fx+23,fy+22]]}];
+  // The final stronghold extends farther west: don't paint a shortcut through its wall.
+  if(tier<5)routes.push({w:22,entry:true,p:[[1134,1350],[1175,1364],[1226,1419],[1256,1475],[1278,1539],[1321,1585],[fx+23,fy+22]]});
+  const parts=routes.flatMap(({w,p,entry})=>p.slice(1).map(([b,d],i)=>{
+   const [a,c]=p[i],dx=b-a,dy=d-c;
+   return {a,c,dx,dy,d2:dx*dx+dy*dy,w,left:Math.min(a,b)-w-15,right:Math.max(a,b)+w+15,top:Math.min(c,d)-w-15,bottom:Math.max(c,d)+w+15,entry:entry&&!i};
+  }));
+  const noise=(x,y)=>{
+   let n=Math.imul(x+177,374761393)^Math.imul(y+89,668265263);
+   n=Math.imul(n^(n>>>13),1274126177);return (n^(n>>>16))>>>0;
+  };
+  for(let py=0;py<plate.height;py++)for(let px=0;px<plate.width;px++){
+   const x=x0+px*2,y=y0+py*2;
+   let trail=0,crown=0;
+   const detail=noise(px,py),grain=((detail^(detail>>>14))&255)/255;
+   const fleck=Math.sin(x*.074+y*.116)*2.3+Math.sin(x*.149-y*.07)*1.9+(grain-.5)*3;
+   for(const {a,c,dx,dy,d2,w,left,right,top,bottom,entry} of parts){
+    if(x<left||x>right||y<top||y>bottom)continue;
+    const t=Math.max(0,Math.min(1,((x-a)*dx+(y-c)*dy)/d2));
+    const d=Math.hypot(x-a-t*dx,y-c-t*dy)+fleck;
+    const taper=entry?coastSmooth(0,.8,t):1;
+    trail=Math.max(trail,(1-coastSmooth(w*.38,w+10,d))*taper);
+    crown=Math.max(crown,(1-coastSmooth(0,w*.72,d))*taper);
+   }
+   // Soft, broken edge around the shared space. Avoid a uniform beige disc.
+   const clearing=Math.hypot((x-1458+(y-1608)*.17)/118,(y-1608)/52)+fleck*.012;
+   const verge=(1-coastSmooth(.18,1.18,clearing))*.39;
+   const worn=Math.max(trail,verge);
+   if(worn<.015||(x<1280&&lakeLevel(x,y)<=1.055))continue;
+   if(homeExteriorBlocked(x,y,true)&&y<stepY+5)continue;
+   const grit=Math.round((grain-.5)*23+Math.sin(x*.12+y*.09)*3);
+   const pebble=crown>.25&&grain>.96;
+   const i=(py*plate.width+px)*4;
+   pixels[i]=153+grit+(pebble?17:0);pixels[i+1]=123+grit+(pebble?13:0);pixels[i+2]=81+grit+(pebble?9:0);
+   pixels[i+3]=Math.round(194*worn*(.82+crown*.18));
+  }
+  g.putImageData(field,0,0);
+  // Low broken clusters, not lone stems around a perfect ring. Painted under actors.
+  for(const [i,[x,y]] of [[1308,1516],[1304,1570],[1352,1563],[1421,1650],[1537,1614],[1566,1678],[1454,1704]].entries()){
+   if(homeExteriorBlocked(x,y,true)||lakeLevel(x,y)<=1.07)continue;
+   const u=Math.round((x-x0)/2),v=Math.round((y-y0)/2);
+   g.fillStyle='#36462458';g.fillRect(u-4,v+1,11,2);
+   for(let j=0;j<8;j++){
+    const n=noise(i*17+j,j*3+1),dx=n%15-7,dy=(n>>>8)%4,slope=(n&1)?1:-1;
+    g.fillStyle=j%2?'#6f843eaa':'#53632eaa';g.fillRect(u+dx,v+dy-2,3,1);g.fillRect(u+dx+slope,v+dy-3,2,1);
+    if(j%3===1){g.fillStyle=i%3?'#aca46c':'#aa8f8b';g.fillRect(u+dx+slope,v+dy-4,1,1);}
+   }
+  }
+
+  campApproachArt=plate;campApproachTier=tier;campApproachHeight=home.h;
+ }
+ if(campApproachArt){
+  ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(campApproachArt,x0,y0,w,h);ctx.restore();
+ }
+}
+
 // Campsite details are decorative only: no save changes or invisible obstacles.
 function drawCampDecor(){
  const x=cottage.x,y=cottage.y;
  ctx.save();
- // Well-trodden, soft-edged campsite clearing and stepping stones.
- for(let i=0;i<15;i++){const a=i*2.399,rx=105+seeded(6100+i)*110,ry=55+seeded(6200+i)*83;
-  const px=x+Math.cos(a)*rx,py=y+Math.sin(a)*ry;
-  if(Math.hypot(px-firstFire.x,py-firstFire.y)<62||Math.hypot(px-chickenNest.x,py-chickenNest.y)<54)continue;
-  
- }
+ drawCampApproach();
  // The new physical shed plot displays all stored wood.
  // Hanging lantern on a timber post. Glows gently when night falls.
  const lx=x-160,ly=y-49;
+ ellipse(lx+2,ly+37,11,4,'#353e2e50');
  ctx.strokeStyle='#795c42';ctx.lineWidth=7;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(lx,ly+37);ctx.lineTo(lx,ly-51);ctx.lineTo(lx+25,ly-51);ctx.stroke();
  ctx.strokeStyle='#d2b37b';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(lx+25,ly-51);ctx.lineTo(lx+25,ly-37);ctx.stroke();
  const glow=nightStrength();if(glow>.01){ctx.save();ctx.globalAlpha=glow*.35;const gr=ctx.createRadialGradient(lx+25,ly-27,2,lx+25,ly-27,90);gr.addColorStop(0,'#ffe6a8');gr.addColorStop(1,'#ffe6a800');ctx.fillStyle=gr;ctx.fillRect(lx-65,ly-117,180,180);ctx.restore()}
@@ -7590,11 +7658,6 @@ function drawCampDecor(){
  ctx.fillStyle='#545043';ctx.fillRect(ax-10,ay-12,20,3);ctx.fillRect(ax-11,ay+8,22,3);
  ctx.fillStyle='#302c24';ctx.fillRect(ax-1,ay-9,2,17);
  if(glow>.12){ctx.fillStyle=mixColour('#82684a','#f0c477',glow);ctx.fillRect(ax+1,ay-2,2,6);}
- // Small wildflowers and tufted grass soften the clearing edge.
- for(let i=0;i<28;i++){const a=i*2.399,px=x+Math.cos(a)*(192+seeded(6600+i)*36),py=y+Math.sin(a)*(115+seeded(6700+i)*28);
-  ctx.strokeStyle='#4d8750';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(px,py+5);ctx.lineTo(px,py-7);ctx.stroke();
-  if(i%3===0)ellipse(px,py-8,3.5,3.5,i%2?'#f4d995':'#e8c4d3');
- }
  ctx.restore();
 }
 // The build pads are part of the ground, never an occluding foreground sprite.
@@ -9240,7 +9303,7 @@ function haigenToolSprite(kind){
  haigenToolAtlases.set(kind,c);return c;
 }
 
-function haigenDrawPixelTool(kind,dir,frame,action,scale,left,top){
+function haigenDrawPixelTool(kind,dir,frame,action,scale,left,top,fit=false){
  if(!kind)return;
  const key=action?.kind||'',progress=Math.min(1,Math.max(0,action?.progress||0));
  const isTool=['axe','shovel','pickaxe','torch','rod','net','hammer'].includes(kind);
@@ -9258,11 +9321,14 @@ function haigenDrawPixelTool(kind,dir,frame,action,scale,left,top){
  // The green cold-weather coat uses the downs/fen atlas, not only the snow atlas.
  const gloved=['snow','downs','fen','wasteland'].includes(outfit);
  const skin=gloved?'#45434a':'#e7b78e',skinShadow=gloved?'#292b32':'#ae7b60';
- const sleeve=outfit==='snow'?'#a4552d':outfit==='downs'||outfit==='fen'?'#506b59':outfit==='wasteland'?'#666369':'#35313c';
+ const sleeve=fit&&outfit==='woodland'?'#2d3c49':outfit==='snow'?'#a4552d':outfit==='downs'||outfit==='fen'?'#506b59':outfit==='wasteland'?'#666369':'#35313c';
  // Keep the winter coat's cream fur cuff between the orange sleeve and dark glove.
  const cuff=outfit==='snow'?'#e5d8c3':gloved?'#343b3a':'#56505b';
- const shoulder=dirName==='up'?[19,41]:dirName==='down'?[35,42]:[33,43];
- const hand=dirName==='up'?[21,49]:dirName==='down'?[38,48]:[36,48];
+ // Detailed approved clothing is not laid out like the narrow fallback atlas.
+ const shoulder=fit?(dirName==='up'?[18,37]:dirName==='down'?[31,35]:[25,34]):
+  dirName==='up'?[19,41]:dirName==='down'?[35,42]:[33,43];
+ const hand=fit?(dirName==='up'?[16,46]:dirName==='down'?[34,46]:[27,46]):
+  dirName==='up'?[21,49]:dirName==='down'?[38,48]:[36,48];
  // Wrist moves through a planted, four-phase animation. No floating fist.
  const wristShift=working?[[0,0],[-2,-9],[4,3],[0,1]][phase]:[0,0];
  const wristX=hand[0]+wristShift[0],wristY=hand[1]+wristShift[1];
@@ -9302,7 +9368,7 @@ function haigenDrawPixelTool(kind,dir,frame,action,scale,left,top){
  if(dirName==='up')angle+=.10;
  if(dirName==='down')angle-=.06;
  const gripX=wristX,gripY=wristY;
- const toolScale=kind==='rod'?.71:kind==='net'?.69:kind==='torch'?.68:.70;
+ const toolScale=fit?.58:kind==='rod'?.71:kind==='net'?.69:kind==='torch'?.68:.70;
  const bob=!working&&frame%2?-.6:0;
  ctx.save();
  ctx.translate(gripX,gripY+bob);
@@ -9311,8 +9377,17 @@ function haigenDrawPixelTool(kind,dir,frame,action,scale,left,top){
  ctx.drawImage(haigenToolSprite(kind),-20,-48,40,60);
  ctx.restore();
  // A few small pixels connect sleeve -> real grip. NO 12x10 cube hand.
- p(shoulder[0]-2,shoulder[1]-2,5,6,sleeve);
- p(Math.round((shoulder[0]+gripX)/2)-2,Math.round((shoulder[1]+gripY)/2)-2,5,5,sleeve);
+ if(fit){
+  const dx=gripX-shoulder[0],dy=gripY-shoulder[1],n=Math.max(1,Math.ceil(Math.hypot(dx,dy)));
+  for(let i=0;i<=n;i++){
+   const sx=shoulder[0]+dx*i/n,sy=shoulder[1]+dy*i/n;
+   p(sx-2,sy-2,4,4,i<n*.83?sleeve:cuff);
+   if(i>n*.23&&i<n*.68)p(sx-1,sy-2,2,1,'#7b7465');
+  }
+ }else{
+  p(shoulder[0]-2,shoulder[1]-2,5,6,sleeve);
+  p(Math.round((shoulder[0]+gripX)/2)-2,Math.round((shoulder[1]+gripY)/2)-2,5,5,sleeve);
+ }
  p(gripX-3,gripY-3,6,6,cuff);
  p(gripX-2,gripY-2,4,4,skin);
  p(gripX+1,gripY+1,1,1,skinShadow);
@@ -9354,6 +9429,42 @@ function drawGathering(x,y,dir,inca,h){
  }
  const f=gatheringFrames.get(key),dh=h*.72,dw=dh*f.w/f.h;ctx.save();ctx.imageSmoothingEnabled=false;drawSiblingContacts(x-dw/2,y-dh,dw,dh,siblingFrameFeet(f.c,f.l,f.t,f.w,f.h),'low');ctx.drawImage(f.c,f.l,f.t,f.w,f.h,x-dw/2,y-dh,dw,dh);ctx.restore();return true;
 }
+// Contact ranges authored against the deployed 160px axe/shovel cells.
+// Use boots, not the lowest opaque dot (axe chips, shovel edge and dust).
+const haigenHeavyActionBoots={
+ axe_chop:[
+  [[55,75,101,122],[45,66,98,119],[61,77,109,131],[54,67,105,127]],
+  [[59,79,92,114],[45,69,95,117],[72,92,112,132],[67,87,106,127]],
+  [[46,66,79,100],[23,44,70,93],[19,35,55,76],[30,51,75,98]],
+  [[50,69,84,102],[38,58,80,100],[12,31,56,77],[50,69,85,103]]
+ ],
+ shovel_dig_v2:[
+  [[46,63,102,120],[46,59,97,114],[41,61,95,110],[33,53,86,110]],
+  [[56,75,114,134],[64,77,118,137],[53,77,112,132],[29,54,95,115]],
+  [[32,54,83,104],[23,45,79,95],[23,43,80,103],[34,55,99,122]],
+  [[45,66,88,109],[36,55,79,99],[38,58,87,108],[36,56,86,107]]
+ ]
+};
+function haigenWorkingBootContacts(pixels,size,bands){
+ const boots=[];
+ for(let i=0;i<4;i+=2){
+  const from=Math.floor(bands[i]*size/160),to=Math.floor(bands[i+1]*size/160);
+  let sole=-1;
+  for(let y=size-1;y>=size*.72&&sole<0;y--){
+   let span=0;
+   for(let x=from;x<=to;x++){
+    const j=(y*size+x)*4;
+    span=pixels[j+3]>128&&pixels[j]-pixels[j+2]>15?span+1:0;
+    if(span>=Math.max(3,Math.floor(size*.0375))){sole=y;break;}
+   }
+  }
+  if(sole>=0)boots.push({x:(from+to+1)/(2*size),width:(to-from+1)/size,y:(sole+.5)/size,lift:0});
+ }
+ if(boots.length<2)return null;
+ const floor=Math.max(...boots.map(f=>f.y));
+ for(const f of boots)f.lift=Math.round((floor-f.y)*size);
+ return boots;
+}
 function drawHaigenLevelOne(x,y,actor,status,deepWater){
  if(deepWater)return false;
  const motion=actor||playerMotion,dir=motion.dir||'down',row=({down:0,left:1,right:2,up:3})[dir]??0;
@@ -9366,7 +9477,15 @@ function drawHaigenLevelOne(x,y,actor,status,deepWater){
  let name=({2:'haigen_level_02_sprite_sheet',3:'haigen_level_03_sprite_sheet',4:'haigen_level_05_sprite_sheet'})[clothingLevel]||'haigen_green_eyes';
  if(outfits[status.outfit])name='haigen_'+outfits[status.outfit]+'_gear_sprite_sheet';
  const baseName=name,baseFrame=frame;
+ // The baked chop and dig atlases are level-one woodland art only. An
+ // equipped actor in any other approved sheet keeps that sheet and uses
+ // the wrist-mounted tool treatment, including wind-up, strike and settle.
+ const supportedGrip=['axe','shovel'].includes(status.equip);
+ const nonWoodlandSheet=name!=='haigen_green_eyes';
+ const workAction=status.action?.kind;
+ const alternateGrip=nonWoodlandSheet&&supportedGrip&&!status.knock&&(!workAction||workAction===status.equip);
  if(status.knock){name='haigen_level_01_damage_final';frame=Math.min(3,1+Math.floor((performance.now()-status.knock.started)/85));}
+ else if(alternateGrip){if(workAction)frame=0;}
  else if(status.action){const action=actions[status.action.kind];if(action){name='haigen_level_01_'+action;frame=Math.max(0,Math.min(3,Math.floor((status.action.progress||0)*4)));}}
  else if(status.equip){if(tool)name='haigen_level_01_'+tool+'_walk_idle';}
  
@@ -9391,6 +9510,9 @@ function drawHaigenLevelOne(x,y,actor,status,deepWater){
    g.putImageData(p,0,0);
   }
   const pixels=g.getImageData(0,0,canvas.width,canvas.height).data;
+  const actionBoots=haigenHeavyActionBoots[name.replace('haigen_level_01_','')]?.[row]?.[frame];
+  canvas.haigenBootContacts=actionBoots?haigenWorkingBootContacts(pixels,canvas.width,actionBoots):null;
+  canvas.haigenBootFloor=canvas.haigenBootContacts?Math.max(...canvas.haigenBootContacts.map(f=>f.y)):0;
   let bottom=-1;outer:for(let yy=canvas.height-1;yy>=0;yy--)for(let xx=0;xx<canvas.width;xx++)if(pixels[(yy*canvas.width+xx)*4+3]>128){bottom=yy;break outer;}
   canvas.footOffset=bottom>=0?canvas.height-1-bottom:0;
   haigenApprovedSheets.set(key,canvas);
@@ -9398,10 +9520,17 @@ function drawHaigenLevelOne(x,y,actor,status,deepWater){
   if(count>96)for(const [oldKey,value] of haigenApprovedSheets){if(value instanceof HTMLCanvasElement&&oldKey!==key){haigenApprovedSheets.delete(oldKey);break;}}
  }
  const sprite=haigenApprovedSheets.get(key),w=120,h=120;
- const feet=siblingFrameFeet(sprite,0,0,sprite.width,sprite.height),left=siblingGroundedLeft(x,w,feet),top=y-h+7+(sprite.footOffset||0)*h/sprite.height;
+ const feet=sprite.haigenBootContacts||siblingFrameFeet(sprite,0,0,sprite.width,sprite.height);
+ const left=siblingGroundedLeft(x,w,feet),ground=y+7;
+ const top=sprite.haigenBootContacts?ground-sprite.haigenBootFloor*h:ground-h+(sprite.footOffset||0)*h/sprite.height;
  ctx.save();ctx.imageSmoothingEnabled=false;drawSiblingContacts(left,top,w,h,feet);
- ctx.drawImage(sprite,left,top,w,h);ctx.restore();
- window.__haigenSpriteProbe={dir,row,frame,mirrored:false,bakedLeft:false,source:name};
+ const toolScale=h/72,gripLeft=x-24*toolScale,gripTop=ground-h;
+ if(alternateGrip&&dir==='up')haigenDrawPixelTool(status.equip,dir,frame,status.action,toolScale,gripLeft,gripTop,true);
+ ctx.drawImage(sprite,left,top,w,h);
+ if(alternateGrip&&dir!=='up')haigenDrawPixelTool(status.equip,dir,frame,status.action,toolScale,gripLeft,gripTop,true);
+ ctx.restore();
+ window.__haigenSpriteProbe={dir,row,frame,mirrored:false,bakedLeft:false,source:name,groundedBoots:!!sprite.haigenBootContacts,
+  gripOverlay:alternateGrip?status.equip:null};
  return true;
 }
 function drawApprovedHaigen(x,y,actor,deepWater=false){
@@ -15330,6 +15459,30 @@ function useCampfire(fire){
   state.berries-=2;state.food++;save();notify('🍲 Cooked a berry meal!');
  }else notify('The campfire is burning.');
 }
+// Present the verbs the existing inputs perform; never run interactions to discover a label.
+const actionToolNames=Object.freeze({hands:'Use hands',hammer:'Use hammer',axe:'Chop',torch:'Raise torch',
+ shovel:'Dig',pickaxe:'Mine or dig',rod:'Cast line',net:'Sweep net',slingshot:'Use slingshot',bow:'Use bow',crossbow:'Use crossbow'});
+function actionButtonState(){
+ const tool=state.equipped||'hands';
+ const toolDisabled=controlledSibling==='inca'||!!(emberRoom||alfheimVisit||stockhouseVisit||state.skiffAtSea||collapseRemaining>0);
+ let secondary=actionToolNames[tool]||'Use tool',verb='Interact',cue='hands';
+ if(tool==='rod'&&state.castAt>0&&heldFishingLine())secondary=Date.now()>=state.biteAt?'Reel in':'Line cast';
+ if(tool==='net'&&state.carriedFrogId>=0)secondary='Release frog';
+ if(controlledSibling==='haigen'&&rbWoodland(state.x,state.y)&&!toolDisabled&&
+    !homeInside&&!visitorRoom&&!worldEditorActive&&!workshopInside&&!mountainInside&&!frostholdRoom&&!trollStumpInside){
+  const wp=workshopPlan(),hearth=shipHearth(landingSite());
+  const otherTarget=(dist(state,wp)<65&&wp.hammer&&!wp.built)||
+    (!wp.departed&&dist(state,einar)<65)||(hearth&&dist(state,hearth)<=112);
+  const nearAmy=amyActor.ready&&dist(state,amyActor)<=46&&!state.familyAmyMeet?.haigen;
+  if(!otherTarget&&!nearAmy){
+   const fire=campfireAt(state.x,state.y,112);
+   if(fire){cue='torch';verb=!fireLoaded(fire)?'Fuel fire':!fire.lit?'Light fire':
+    (state.fish||state.fishRoast||state.berries>=2)?'Cook at fire':'Check fire';}
+   else if(foodStore?.ready&&dist(state,foodStore)<=112){cue='pack';verb='Food store';}
+  }
+ }
+ return {verb,cue,tool,secondary,toolDisabled};
+}
 function interact(){if(stockhouseVisit)return;if(alfheimVisit){alfheimInspect();return;}if(emberInteract())return;if(controlledSibling==='inca'){if(!incaVisit){if(!beginIncaVisit()&&!inspectSaltwickVillage(incaActor)&&!inspectSaltwickHamlet(incaActor))talkFamilyAmy();}else if(incaVisit.kind==='frosthold')frostholdInteract();return;}const wp=workshopPlan();if(!workshopInside&&!homeInside&&wp.hammer&&!wp.built&&Math.hypot(state.x-wp.x,state.y-wp.y)<65){open('<h2>Workshop restoration</h2><p>Stage '+(wp.repairStage||0)+' of 3 complete.</p><p>Equip the hammer and use it here. Clear debris, then repair the frame (20 wood, 10 stone) and finish (10 wood, 5 stone).</p>');return;}if(!workshopInside&&!homeInside&&!workshopPlan().departed&&dist(state,einar)<65){talkEinar();return;}if(workshopInside){workshopLeave();return;}if(workshopEnter())return;const hearth=shipHearth(landingSite());
  if(hearth&&!homeInside&&!mountainInside&&!trollStumpInside&&dist(state,hearth)<=112){useShipFire(hearth);return}
  if(frostholdInteract())return;if(mountainInside){leaveMountain();return}if(trollStumpInside){if(!chairAction())leaveTrollRoom();return}if(trollDoorCooldown===0&&trollStumpDoorNear()){enterTrollRoom();return}if(collapseRemaining>0)return;if(talkFamilyAmy())return;
@@ -16024,7 +16177,7 @@ j.addEventListener('touchstart',preventSurfaceScroll,{passive:false});
 j.addEventListener('touchmove',preventSurfaceScroll,{passive:false});
 function typingInField(target){return !!target&&(!!target.isContentEditable||['INPUT','TEXTAREA','SELECT'].includes(String(target.tagName||'').toUpperCase()))}
 addEventListener('keydown',e=>{
- if(typingInField(e.target))return;
+ if(typingInField(e.target)||e.key===' '&&e.target?.matches?.('#interactBtn,#useBtn'))return;
  keys[e.key]=true;
  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();
  if(e.key===' '&&!e.repeat&&!$('overlay').classList.contains('open'))interact();
@@ -17852,7 +18005,7 @@ function frame(now){
   menuController();
   // A held world button must be released after a menu, even if B closes it this frame.
   if(menuWasOpen||menuOpen())checkActions(true);
-  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;update(dt);if(siblingTalk&&siblingTalkSceneBlocked())sharedEncounter(0,incaActor,incaMind());if(workshopInside&&chosenCampCompanion.phase==='following')chosenCampCompanion.dismiss(companionFrame(),companionMovement());if(!alfheimVisit&&!workshopInside){tickInca(dt);tickAmy(dt);tickIronside(dt);tickCampRodents(dt);tickWildRabbits(dt);tickBlue(dt);}tickIronsideTrailClue();if(measure)diag.updateMs+=performance.now()-t}
+  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;update(dt);if(siblingTalk&&siblingTalkSceneBlocked())sharedEncounter(0,incaActor,incaMind());if(workshopInside&&chosenCampCompanion.phase==='following')chosenCampCompanion.dismiss(companionFrame(),companionMovement());if(!alfheimVisit&&!workshopInside){tickInca(dt);tickAmy(dt);tickIronside(dt);tickCampRodents(dt);tickWildRabbits(dt);tickBlue(dt);}tickIronsideTrailClue();campSteps(dt);if(measure)diag.updateMs+=performance.now()-t}else campActionAudio?.reset();
   if(!Number.isFinite(cam.x)||!Number.isFinite(cam.y)){cam.x=Number(state.x)||1250;cam.y=Number(state.y)||1310;}
   let t=measure?performance.now():0;
   worldActionPrompt=null;worldNameBox=null;
@@ -18122,6 +18275,7 @@ setTimeout(checkForUpdates,5000);setInterval(checkForUpdates,60000);addEventList
 
 
 // V107 opt-in procedural audio: original music, region-specific ambience and small sound cues.
+const campActionAudio=window.HaigenCampActionAudio?.create();
 const soundProfiles={
  woodland:{root:50,seq:[0,null,3,7,10,null,7,3,12,null,7,5,3,null,0,5],voice:'sine',air:560,wind:.055},
  downs:{root:53,seq:[0,4,7,null,12,9,7,null,4,7,11,null,12,7,4,null],voice:'triangle',air:970,wind:.045},
@@ -18190,6 +18344,7 @@ function soundEffect(kind,source){
  const now=performance.now(),spacing=['bird','frog','animal','chicken','duck','owl','wolf'].includes(kind)?2300:kind==='rooster'?8500:kind==='hurt'?750:kind==='chop'||kind==='swing'||kind==='metal'?160:500;
  if(now-(soundLast[kind]||-999999)<spacing)return;
  soundLast[kind]=now;
+ if((kind==='chop'||kind==='dig'||kind==='gather')&&rbWoodland(state.x,state.y)&&campActionAudio?.play(soundCtx,soundMaster,kind))return;
  if(kind==='hurt')soundTone(196,.28,.13,'sawtooth',82);
  else if(kind==='gather')soundTone(523,.17,.05,'sine',659);
  else if(kind==='chop'){soundTone(160,.13,.10,'triangle',90);soundTone(85,.19,.037,'sine',55)}
@@ -18226,6 +18381,20 @@ function soundEffect(kind,source){
   const harsh=['wolf','boar','bison','stag','goat','fox','ashCreeper','scuttleback'].includes(type);
   soundTone(harsh?135:360,harsh?.41:.19,harsh?.055:.028,harsh?'sawtooth':'triangle',harsh?80:235);
  }
+}
+function campSteps(dt){
+ if(!campActionAudio)return;
+ const inc=controlledSibling==='inca',actor=inc?incaActor:state;
+ const enabled=!!soundMode&&soundCtx?.state==='running'&&!document.hidden&&!pageSuspended&&!visitorRoom&&
+  !homeInside&&!workshopInside&&!mountainInside&&!emberRoom&&!alfheimVisit&&!frostholdRoom&&!trollStumpInside&&
+  !worldEditorActive&&!state.raftAfloat&&!state.skiffAtSea&&collapseRemaining<=0&&
+  (inc?actor.ready&&!incaVisit&&!actor.room&&!actor.napping:!state.resting&&!haigenKnock?.remaining);
+ if(!campActionAudio.step(actor.x,actor.y,dt,enabled,inc?'inca':'haigen'))return;
+ const {x,y}=actor;
+ if(!rbWoodland(x,y)||islandDepth(x,y)<0){campActionAudio.reset();return;}
+ const wet=walkingLakeLevel(x,y);
+ if(wet<.82){campActionAudio.reset();return;} // swimming is not a walking step
+ campActionAudio.play(soundCtx,soundMaster,onJetty(x,y)?'plank':wet<1?'shallow':roadDistance(x,y)<52?'trail':'grass');
 }
 function nearbyWildlifeCall(){
  // Keep existing animal calls from overlapping the new woodland wildlife calls.
@@ -18274,6 +18443,7 @@ function soundPulse(){
 function setSoundMode(next){
  soundMode=next;soundLabel();
  if(soundMode===0){
+  campActionAudio?.reset();
   if(soundTimer!==null){clearInterval(soundTimer);soundTimer=null}
   if(soundCtx){soundMaster.gain.setTargetAtTime(0,soundCtx.currentTime,.08);
    // Suspend after the short fade; keeps muted audio off the CPU.
@@ -18292,7 +18462,7 @@ function setSoundMode(next){
 soundButton.addEventListener('click',()=>setSoundMode((soundMode+1)%3));
 document.addEventListener('visibilitychange',()=>{
  if(!soundCtx)return;
- if(document.hidden){soundCtx.suspend().catch(()=>{});return}
+ if(document.hidden){campActionAudio?.reset();soundCtx.suspend().catch(()=>{});return}
  if(soundMode)soundCtx.resume().then(()=>{if(soundMode)soundPulse()}).catch(()=>{});
 });
 soundLabel();
@@ -18353,6 +18523,7 @@ if(!alfheimAPI?.restore(state.alfheimVisit)&&!state.alfheimStumpReturn)offlinePr
    };
   },
   terrain:(x,y)=>islandTerrainRGB(x,y),
+  actionButtons:actionButtonState,
   portrait:()=>haigenMovementAtlas,
   toolCanvas:id=>haigenToolSprite(id),
   refreshTools:()=>renderHotbar()
