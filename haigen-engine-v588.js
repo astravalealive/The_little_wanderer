@@ -16490,7 +16490,7 @@ function reportWorldError(error){
 function drawSaltwickInterior(){
  const o=visitorBuilding;if(!o)return;
  const kind=o.type.slice(7),w=ctx.canvas.width,h=ctx.canvas.height;
- const title=(o.id===280010?'Livestock Byre':o.id===280011?'Stockkeeper’s House':o.id===280012?'Fisher’s Cottage':o.id===280004?'Boatwright’s Cottage':o.id===280013?'Baker’s Cottage':o.id===24000?'Sigrid’s Farmhouse':o.id===24006?'Saltwick Shared Barn':o.id===24003?'Hallvard’s Cottage':o.id===24005?'Tove’s Loom House':null)||{fisher:'Fisher’s Cottage',bakery:'Saltwick Bakery',inn:'The Sea Lantern Inn',netmaker:'Netmaker’s Workshop',cottage:'Seaside Cottage',market:'Saltwick Market',chandlery:'The Chandlery',harbourmaster:'Harbour Office',well:'Village Well',boathouse:'Boathouse'}[kind]||'Saltwick';
+ const title=(o.id===280010?'Livestock Byre':o.id===280011?'Ragnhild’s Cottage':o.id===280012?'Fisher’s Cottage':o.id===280004?'Boatwright’s Cottage':o.id===280013?'Baker’s Cottage':o.id===24000?'Sigrid’s Farmhouse':o.id===24006?'Saltwick Shared Barn':o.id===24003?'Hallvard’s Cottage':o.id===24005?'Tove’s Loom House':null)||{fisher:'Fisher’s Cottage',bakery:'Saltwick Bakery',inn:'The Sea Lantern Inn',netmaker:'Netmaker’s Workshop',cottage:'Seaside Cottage',market:'Saltwick Market',chandlery:'The Chandlery',harbourmaster:'Harbour Office',well:'Village Well',boathouse:'Boathouse'}[kind]||'Saltwick';
  ctx.save();ctx.setTransform(1,0,0,1,0,0);
  ctx.fillStyle='#18272a';ctx.fillRect(0,0,w,h);
  const s=Math.min(w*.88,h*.80),x=(w-s)/2,y=(h-s)/2;

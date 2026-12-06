@@ -75,3 +75,8 @@ const milking=v.create();v.advance(milking,100);
 assert.equal(v.view(milking,100,mockLayout).people[3].action,'milk');
 assert.equal(v.view(milking,100,mockLayout).animals.find(a=>a.id==='cattle-1').activity,'Standing at the milking pail');
 console.log('Village life: named homes, paths, shifts, seven animals, bounded grazing, real inventory debits, deterministic reload and clock clamp pass.');
+const keeper=v.view(milking,100,mockLayout).people.find(a=>a.id==='liv');
+assert.equal(keeper.name,'Ragnhild');
+const reloadedKeeper=v.create(v.snapshot(milking),100);
+assert.equal(reloadedKeeper.workDone.liv,milking.workDone.liv);
+assert.deepEqual(reloadedKeeper.meals.liv,milking.meals.liv);

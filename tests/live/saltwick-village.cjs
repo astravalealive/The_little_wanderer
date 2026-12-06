@@ -86,6 +86,7 @@ assert.equal(url.hostname,'127.0.0.1');
   const night=await read();assert.ok(night.people.every(x=>x.inside));assert.ok(night.animals.every(x=>x.pen));assert.ok(night.stock.bread<noon.stock.bread+1);
   await p.locator('#interactBtn').tap();assert.match(await p.locator('#modalBody').textContent(),/Saltwick village tally/);
   assert.match(await p.locator('#modalBody').textContent(),/2 cattle · 3 sheep · 2 goats/);
+  assert.match(await p.locator('#modalBody').textContent(),/Ragnhild · Stockkeeper/);
   await p.locator('#closeBtn').tap();const saved=await p.evaluate(()=>villageQA.store());
   assert.ok(saved.totals.breadEaten+saved.totals.fishEaten===4);
   await p.reload({waitUntil:'domcontentloaded'});await ready();

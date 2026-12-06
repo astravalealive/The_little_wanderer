@@ -9,7 +9,7 @@
   Object.freeze({id:'asa',name:'Åsa',job:'Fisher',home:'fisher-home',work:'fisher',start:23,end:109,activity:'Tending the catch',variant:0}),
   Object.freeze({id:'runa',name:'Runa',job:'Baker',home:'baker-home',work:'bakery',start:29,end:112,activity:'Grinding grain and baking',variant:1}),
   Object.freeze({id:'torsten',name:'Torsten',job:'Boatwright',home:'wright-home',work:'boatyard',start:35,end:119,activity:'Fitting a boat timber',variant:2}),
-  Object.freeze({id:'liv',name:'Liv',job:'Stockkeeper',home:'keeper-home',work:'pasture',start:38,end:123,activity:'Tending the herds',variant:3})
+  Object.freeze({id:'liv',name:'Ragnhild',job:'Stockkeeper',home:'keeper-home',work:'pasture',start:38,end:123,activity:'Tending the herds',variant:3})
  ]);
  const HERDS=Object.freeze([
   Object.freeze({kind:'cattle',label:'Cattle',count:2,start:36,end:121}),
