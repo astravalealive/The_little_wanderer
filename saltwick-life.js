@@ -59,6 +59,39 @@
   if(s.grain<=2)return 'lowGrain';
   return s.bread>0?'breadSupper':null;
  }
+ const FOLD=Object.freeze({depart:113,ask:116,part:118,repair:120,finish:121,back:125,reserve:1});
+ const FOLD_REPLIES=Object.freeze({
+  help:'I can spare a strap. Show me where.',
+  wait:'The boat needs my last strap. Can it wait?',
+  empty:'None left on the bench. I’ll make another.',
+  done:'I can spare a strap. Show me where.',
+  missed:'I can spare a strap. Show me where.'
+ });
+ const FOLD_ASK='The fold brace is loose. Got a spare strap?';
+ function foldState(saved,cursor){
+  const request=int(saved?.request??-1,-1,cursor);
+  const at=request%DAY===FOLD.depart?request:-1;
+  const spentAt=int(saved?.spentAt??-1,-1,cursor);
+  const outcome=at>=0&&cursor>=at+FOLD.ask-FOLD.depart&&Object.hasOwn(FOLD_REPLIES,saved?.outcome)?
+   saved.outcome:null;
+  const resolved=outcome==='done'||outcome==='missed';
+  return {wear:int(saved?.wear??1,0,4),request:at,outcome:resolved&&cursor<at+FOLD.repair-FOLD.depart?null:outcome,
+   spentAt:spentAt%DAY===FOLD.repair?spentAt:-1,count:int(saved?.count??0,0,LIMIT)};
+ }
+ function foldTick(q,t,p){
+  const task=q.fold;
+  if(p===62&&q.grazedToday>=3)task.wear=Math.min(4,task.wear+1);
+  if(p===FOLD.depart&&task.wear>=2){task.request=t;task.outcome=null;}
+  const active=task.request===t-p+FOLD.depart;
+  if(active&&p===FOLD.ask){
+   task.outcome=q.stock.fittings>FOLD.reserve?'help':q.stock.fittings?'wait':'empty';
+  }
+  if(active&&p===FOLD.repair&&task.outcome==='help'){
+   if(q.stock.fittings>FOLD.reserve){
+    q.stock.fittings--;task.wear=0;task.spentAt=t;task.count=Math.min(LIMIT,task.count+1);task.outcome='done';
+   }else task.outcome='missed';
+  }
+ }
  const DAILY=Object.freeze(['catch','bread','fittings','grazed','hayCut','milk','fodder','breadEaten','fishEaten','missedSupper']);
  const finite=(v,f=0)=>Number.isFinite(v)?v:f;
  const int=(v,lo,hi)=>(v=Math.floor(finite(v,lo)),Math.max(lo,Math.min(hi,v)));
@@ -80,10 +113,10 @@
   const talk=at>=0&&at%DAY===CHAT.meet&&Object.hasOwn(WORDS,q?.talk?.topic)?
    {at,topic:q.talk.topic}:null;
   const outing=int(q?.outing??-1,-1,cursor);
-  return {version:1,cursor,stock,totals,workDone,meals,talk,outing:outing%DAY===CHAT.leave?outing:-1,grazedToday:int(q?.grazedToday??0,0,7),day:int(q?.day??Math.floor(cursor/DAY),0,LIMIT)};
+  return {version:1,cursor,stock,totals,workDone,meals,talk,fold:foldState(q?.fold,cursor),outing:outing%DAY===CHAT.leave?outing:-1,grazedToday:int(q?.grazedToday??0,0,7),day:int(q?.day??Math.floor(cursor/DAY),0,LIMIT)};
  }
  function snapshot(state){
-  return {version:1,cursor:state.cursor,day:state.day,grazedToday:state.grazedToday,talk:state.talk?{...state.talk}:null,outing:state.outing,stock:{...state.stock},totals:{...state.totals},workDone:{...state.workDone},meals:Object.fromEntries(PEOPLE.map(p=>[p.id,{...state.meals[p.id]}]))};
+  return {version:1,cursor:state.cursor,day:state.day,grazedToday:state.grazedToday,talk:state.talk?{...state.talk}:null,fold:{...state.fold},outing:state.outing,stock:{...state.stock},totals:{...state.totals},workDone:{...state.workDone},meals:Object.fromEntries(PEOPLE.map(p=>[p.id,{...state.meals[p.id]}]))};
  }
  function transfer(stock,from,to,n){
   const amount=Math.min(n,stock[from],CAP[to]-stock[to]);
@@ -130,6 +163,7 @@
    const d=Math.floor(t/DAY),p=t%DAY;
    if(d!==state.day){state.day=d;state.grazedToday=0;}
    for(const [when,kind,n,m] of EVENTS)if(when===p)run(state,kind,n,kind==='renew'?m:p);
+   foldTick(state,t,p);
    if(p===CHAT.leave&&meetingTopic(state.stock))state.outing=t;
    if(p===CHAT.meet&&state.outing===d*DAY+CHAT.leave){
     const topic=meetingTopic(state.stock);
@@ -179,7 +213,13 @@
   const p=phase(time),people=[],animals=[];
   for(const person of PEOPLE){
    const r=compile(layout?.people?.[person.id]);if(!r)continue;
-   const pose=onRoute(r,p,person.start,person.end,person.activity,'Resting at home');
+   const day=Math.floor(atTime(time)/DAY);
+   const repairer=person.id==='torsten',keeper=person.id==='liv';
+   const foldLayout=layout?.fold?.[person.id];
+   const foldAsked=(keeper||repairer)&&foldLayout&&state.fold.request===day*DAY+FOLD.depart;
+   const foldAccepted=foldAsked&&['help','done','missed'].includes(state.fold.outcome);
+   const end=repairer&&foldAsked?(foldAccepted?FOLD.back:122):person.end;
+   const pose=onRoute(r,p,person.start,end,person.activity,'Resting at home');
    if(pose.inside){
     const supper=149+person.variant*2;
     const meal=state.meals[person.id];
@@ -209,7 +249,7 @@
      }else if(input&&state.stock[input]===0)pose.activity=NO_INPUT[input];
     }
    }
-   const participant=CHAT.ids.indexOf(person.id),day=Math.floor(atTime(time)/DAY);
+   const participant=CHAT.ids.indexOf(person.id);
    const socialPath=participant>=0&&p>=CHAT.leave&&p<CHAT.back&&state.outing===day*DAY+CHAT.leave?
     compile(layout?.social?.[person.id]):null;
    if(socialPath){
@@ -223,6 +263,38 @@
    if(participant>=0&&state.talk&&state.talk.at<=atTime(time)){
     const rival=participant===0?'Åsa':'Runa';
     pose.lastTalk={with:rival,at:state.talk.at,line:WORDS[state.talk.topic][1-participant]};
+   }
+   if(foldAsked&&p>=FOLD.depart&&p<end){
+    const toward=compile(foldLayout.meet),through=compile(foldLayout.repair),back=compile(foldLayout.back);
+    if(toward&&through&&back){
+     let pos,activity,action,speech;
+     if(p<FOLD.ask){
+      pos=along(toward,(p-FOLD.depart)/(FOLD.ask-FOLD.depart));
+      activity=keeper?'Looking for Torsten':'Meeting Ragnhild';
+     }else if(p<FOLD.part){
+      pos={...stationary(toward.last),dir:keeper?'right':'left'};activity='Talking about the fold';
+      if(keeper&&p<FOLD.ask+1)speech=FOLD_ASK;
+      if(repairer&&p>=FOLD.ask+1)speech=FOLD_REPLIES[state.fold.outcome];
+     }else if(!foldAccepted){
+      const until=122;
+      if(p<until){pos=along(toward,(p-FOLD.part)/(until-FOLD.part),true);activity='Returning to work';}
+     }else if(p<FOLD.repair){
+      pos=along(through,(p-FOLD.part)/(FOLD.repair-FOLD.part));activity='Walking to the loose brace';
+     }else if(p<FOLD.finish){
+      pos={...stationary(through.last),dir:keeper?'left':'right'};
+      if(state.fold.outcome==='done'){
+       activity=keeper?'Holding the brace steady':'Fitting the new strap';
+       action=repairer?'brace':'steady';
+      }else{activity='No spare strap left';if(repairer)speech='The spare has gone. I’ll come back.';}
+     }else{
+      pos=along(back,(p-FOLD.finish)/(end-FOLD.finish));activity='Returning from the fold';
+     }
+     if(pos)Object.assign(pose,pos,{inside:false,activity,action,speech});
+    }
+   }
+   if((keeper||repairer)&&state.fold.outcome&&state.fold.request+FOLD.ask-FOLD.depart<=atTime(time)){
+    const reply=state.fold.outcome==='missed'?'The spare has gone. I’ll come back.':FOLD_REPLIES[state.fold.outcome];
+    pose.lastTalk={with:keeper?'Torsten':'Ragnhild',at:state.fold.request+FOLD.ask-FOLD.depart,line:keeper?reply:FOLD_ASK};
    }
    people.push({...person,...pose});
   }
@@ -252,7 +324,7 @@
     animals.push({id:herd.kind+'-'+i,name:herd.label,kind:herd.kind,variant:i,pen:inside,...position});
    }
   }
-  return {people,animals,stock:{...state.stock}};
+  return {people,animals,stock:{...state.stock},fold:{...state.fold}};
  }
  // Inland households have their own ledger. They do not draw from harbour supplies.
  const hamletHomes=Object.freeze({

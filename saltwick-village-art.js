@@ -366,7 +366,15 @@
    oval(g,x,y,7,3,'#a0afb0');stroke(g,[[x-5,y+1],[x-10,y-2],[x-10,y+3],[x-5,y+1]],'#758d8d',2);
    r(g,x+3,y-1,1,1,'#3d4b49');r(g,x-2,y-2,4,1,'#c4cdbe');
   };
-  if(action==='stow'){
+  if(action==='brace'||action==='steady'){
+   const x=action==='brace'?24:26,y=action==='brace'?-31-10*up:-27;
+   arm(x,y,-70);
+   if(action==='brace'){
+    stroke(g,[[x+1,y+8],[x+9,y-7]],'#795338',4);
+    stroke(g,[[x+4,y-9],[x+15,y-4]],'#8b9a9a',5);
+    stroke(g,[[x+4,y-10],[x+13,y-6]],'#bac2b3',1);
+   }
+  }else if(action==='stow'){
    r(g,11,-58,22,14,'#5a4131');r(g,10,-59,24,3,'#bd9761');
    for(let j=0;j<3;j++)r(g,12,-55+j*4,20,1,'#927049');
    if(cargo==='fish')fish(24,-60);
@@ -524,6 +532,18 @@
    paintYard(c.getContext('2d'),{x:12,y:12,w,h});foldImage=c;foldKey=key;
   }
   g.drawImage(foldImage,x-12,y-12);
+ }
+ function foldBrace(g,x,y,loose){
+  stroke(g,[[x-28,y-1],[x+4,y+2]],'#3b30254d',5);
+  stroke(g,[[x-19,y-2],[x+1,y-(loose?8:26)]],'#473426',7);
+  stroke(g,[[x-19,y-3],[x,y-(loose?9:27)]],loose?'#907351':'#b09464',2);
+  if(loose){
+   stroke(g,[[x-2,y-17],[x+2,y-11],[x+7,y-10]],'#696557',4);
+  }else{
+   stroke(g,[[x-7,y-19],[x+3,y-18],[x+5,y-25]],'#56676b',5);
+   stroke(g,[[x-7,y-20],[x+2,y-19]],'#b9b9a2',1);
+   r(g,x-5,y-20,2,2,'#d1c8a7');r(g,x+2,y-21,2,2,'#d1c8a7');
+  }
  }
  function paintFootTracks(q,tracks){
    q.lineJoin=q.lineCap='round';
@@ -702,5 +722,5 @@
    q(u,v,.041,.013,i%2?'#79928b':'#bca27a');q(u,v+.007,.041,.004,'#655845');
   }
  }
- root.HaigenSaltwickArt={building,person,animal,yard,ground,hamletGround,civicRoomShell,barleyField,barleyBarn,eastFold,woolShelf,barnRoom,spinningApron,loomRoomDetails,loomhouse,sharedBarn,shepherdhouse,stockhouse,fisherhouse,wrighthouse,bakerhouse,farmerhouse,homeSpec,fishRack,bakehouseYard,boatyard,isStockhouse,homeDoorHit,homeWall,homeRoom,homeRoomClear};
+ root.HaigenSaltwickArt={building,person,animal,yard,foldBrace,ground,hamletGround,civicRoomShell,barleyField,barleyBarn,eastFold,woolShelf,barnRoom,spinningApron,loomRoomDetails,loomhouse,sharedBarn,shepherdhouse,stockhouse,fisherhouse,wrighthouse,bakerhouse,farmerhouse,homeSpec,fishRack,bakehouseYard,boatyard,isStockhouse,homeDoorHit,homeWall,homeRoom,homeRoomClear};
 })(window);

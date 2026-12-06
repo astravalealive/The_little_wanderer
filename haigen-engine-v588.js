@@ -5528,6 +5528,15 @@ const saltwickHomes={asa:saltwickArt?.fisherhouse?.id??280000,runa:saltwickArt?.
 const saltwickHouseNames={asa:'Fisher’s cottage',runa:saltwickArt?.bakerhouse?'Baker’s cottage':'Sea Lantern loft',torsten:'Boatwright’s cottage',liv:'Stockkeeper’s house'};
 const saltwickPlaceNames={asa:'Fish-drying racks',runa:'Bakehouse',torsten:'Boat shed',liv:'Livestock fold'};
 const saltwickHerdPath=(x,y,gate,grassX,grassY)=>[[x,y],[gate,7720],[gate,7766],[grassX,grassY]];
+// Both villagers have an independent route to the lane and a continuous route back to their own shift.
+const saltwickFoldMeet={
+ torsten:[[1610,7910],[1525,7945],[1485,7880],[1485,7795],[1454,7773]],
+ liv:[[1350,7766],[1410,7760],[1420,7773]]
+};
+const saltwickFoldWork={
+ torsten:[[1454,7773],[1410,7770],[1338,7763]],
+ liv:[[1420,7773],[1396,7767]]
+};
 const saltwickLayout={
  people:{
   asa:saltwickArt?.fisherhouse?[[1500,6972],[1500,7004],[1670,7045],[1670,7421],[1585,7421]]:[[1550,7389],[1550,7412],[1585,7421]],
@@ -5539,6 +5548,11 @@ const saltwickLayout={
  social:{
   asa:[[1585,7421],[1595,7448],[1658,7448]],
   runa:[[1775,7369],[1775,7429],[1742,7448],[1697,7448]]
+ },
+ fold:{
+  torsten:{meet:saltwickFoldMeet.torsten,repair:saltwickFoldWork.torsten,
+   back:[...saltwickFoldWork.torsten.slice(1).reverse(),...saltwickFoldMeet.torsten.slice().reverse()]},
+  liv:{meet:saltwickFoldMeet.liv,repair:saltwickFoldWork.liv,back:[[1396,7767],[1350,7766]]}
  },
  animals:{
   cattle:[saltwickHerdPath(1233,7617,1275,1200,7820),saltwickHerdPath(1270,7666,1286,1310,7855)],
@@ -5564,7 +5578,9 @@ function saltwickView(){
 }
 function drawSaltwickConversation(){
  const t=state.daytime%180;
- if(!saltwickResidents||t<104||t>=106||Math.abs(cam.x-1677)>520||Math.abs(cam.y-7448)>500||
+ const atBakehouse=t>=104&&t<106&&Math.abs(cam.x-1677)<=520&&Math.abs(cam.y-7448)<=500;
+ const atFold=t>=116&&t<121&&Math.abs(cam.x-1440)<=520&&Math.abs(cam.y-7773)<=500;
+ if(!saltwickResidents||(!atBakehouse&&!atFold)||
     emberRoom||frostholdRoom||homeInside||workshopInside||trollStumpInside||mountainInside||
     visitorRoom||incaVisit||worldEditorActive||menuOpen())return;
  const a=saltwickView()?.people.find(a=>a.speech);if(!a)return;
@@ -5594,6 +5610,7 @@ function drawSaltwickVillage(list){
  saltwickArt.ground(ctx,saltwickLayout.people);
  saltwickArt.yard(ctx,saltwickFold);
  const local=saltwickView(),visible=a=>Math.abs(a.x-cam.x)<W/(2*worldZoom())+120&&Math.abs(a.y-cam.y)<H/(2*worldZoom())+140;
+ if(visible({x:1370,y:7749}))list.push({y:7749,draw:()=>saltwickArt.foldBrace(ctx,1370,7749,local.fold.wear>=2)});
  if(visible({x:1550,y:7365}))list.push({y:7365.01,draw:()=>saltwickArt.fishRack?.(ctx,1550,7365,local.stock.fish)});
  if(visible({x:1610,y:7875})&&!worldEditorHidden.has(280009))list.push({y:7908,draw:()=>saltwickArt.boatyard?.(ctx,1610,7875,local.stock)});
  if(visible({x:1775,y:7394})&&!worldEditorHidden.has(280001))list.push({y:7394,draw:()=>saltwickArt.bakehouseYard?.(ctx,1775,7394,local.stock)});
@@ -5611,6 +5628,13 @@ function inspectSaltwickVillage(actor){
   const activity=atOven?baker.activity:baker?.inside?'Runa is at home.':'Runa is on the lane.';
   open('<h2>Saltwick Bakehouse</h2><p>'+activity+'</p><p>Village grain: '+s.grain+' · Bread: '+s.bread+'</p>'+
    (s.grain===0?'<p>The grain sacks are empty. No more bread can be made yet.</p>':'<p>Runa draws grain from village stores when she bakes.</p>'));
+  return true;
+ }
+ const atBrace=Math.hypot(actor.x-1370,actor.y-7757)<49;
+ if(atBrace&&!near){
+  open('<h2>Saltwick livestock fold</h2><p>'+(local.fold.wear>=2?'The corner brace is loose. Ragnhild needs a spare strap.':
+   local.fold.count?'A fitted iron strap holds the corner brace firm.':'The timber brace is holding.')+'</p>'+
+   '<p>Boat-shed fittings: '+s.fittings+' · Braces repaired: '+local.fold.count+'</p>');
   return true;
  }
  if(!near&&Math.hypot(actor.x-1805,actor.y-7692)>62)return false;
