@@ -214,5 +214,59 @@
   }
   return {people,animals,stock:{...state.stock}};
  }
- return Object.freeze({DAY,PEOPLE,HERDS,CAP,create,advance,snapshot,view});
+ // Inland households have their own ledger. They do not draw from harbour supplies.
+ const hamletHome=Object.freeze([[740,5673],[740,5690],[760,5750],[830,5830],[850,5920],[850,5999]]);
+ const hamletBarn=Object.freeze([[850,5999],[827,6025],[768,6075],[760,6169],[777,6180],[838,6180]]);
+ const hamletPath=Object.freeze([...hamletHome,...hamletBarn.slice(1)]);
+ const hamletField=Object.freeze({x:862,y:5963,w:86,h:110});
+ const hamletPlace=Object.freeze({x:838,y:6180});
+ const hamletCap=Object.freeze({seed:6,grain:32});
+ function hamletCreate(saved,time){
+  const q=saved?.version===1?saved:null;
+  const cursor=int(q?.cursor??time,0,LIMIT);
+  const sown=int(q?.sown??-1,-1,cursor);
+  return {version:1,cursor,seed:int(q?.seed??6,0,hamletCap.seed),grain:int(q?.grain??0,0,hamletCap.grain),
+   sown,cut:int(q?.cut??0,0,8),harvested:int(q?.harvested??0,0,LIMIT),stored:int(q?.stored??0,0,LIMIT)};
+ }
+ const hamletRipe=(q,t)=>q.sown>=0&&Math.floor(t/DAY)-Math.floor(q.sown/DAY)>=2;
+ const hamletSow=q=>q.sown<0&&q.seed>=3&&q.cut===0;
+ const hamletReap=(q,t)=>hamletRipe(q,t)&&q.cut===0&&q.grain+8<=hamletCap.grain;
+ function hamletAdvance(q,time){
+  const next=Math.floor(atTime(time));
+  if(next<=q.cursor)return q;
+  for(let t=Math.max(q.cursor,next-DAY)+1;t<=next;t++){
+   switch(t%DAY){
+    case 48:if(hamletSow(q)){q.seed-=3;q.sown=t;}break;
+    case 86:if(hamletReap(q,t)){q.sown=-1;q.cut=8;q.harvested=Math.min(LIMIT,q.harvested+8);}break;
+    case 105:{
+     const delivered=Math.min(q.cut,hamletCap.grain-q.grain);
+     q.cut-=delivered;q.grain+=delivered;q.stored=Math.min(LIMIT,q.stored+delivered);break;
+    }
+    case 112:if(q.seed<3&&q.grain>=3){q.grain-=3;q.seed+=3;}break;
+   }
+  }
+  q.cursor=next;
+  return q;
+ }
+ function hamletView(q,time){
+  const p=phase(time);
+  const field=q.sown<0?'fallow':hamletRipe(q,time)?'ripe':Math.floor(time/DAY)===Math.floor(q.sown/DAY)?'sown':'growing';
+  let pose={...stationary(hamletHome[0]),inside:true,homeAction:p<19||p>=153?'sleep':'hearth',activity:'At home'};
+  if(p>=25&&p<36)pose={...along(compile(hamletHome),(p-25)/11),activity:'Walking to the barley plot'};
+  else if(p>=36&&p<94){
+   let activity='Checking the field',action=null;
+   if(p<48&&hamletSow(q)){activity='Sowing barley by hand';action='sow';}
+   else if(p>=69&&p<86&&hamletReap(q,time)){activity='Cutting ripe barley';action='sickle';}
+   else if(field==='ripe'&&q.grain+8>hamletCap.grain)activity='Barn is too full for the next harvest';
+   else if(field==='fallow'&&q.seed<3&&!q.cut)activity='Not enough seed to sow';
+   else if(q.cut){activity='Bundling the cut barley';action='sheaf';}
+   pose={...stationary(hamletHome.at(-1)),activity,action};
+  }else if(p>=94&&p<105)pose={...along(compile(hamletBarn),(p-94)/11),activity:q.cut?'Carrying barley to the barn':'Checking the barn',action:q.cut?'sheaf':null};
+  else if(p>=105&&p<122)pose={...stationary(hamletBarn.at(-1)),activity:q.cut?'Barn is full':'Sorting barley at the barn'};
+  else if(p>=122&&p<142)pose={...along(compile(hamletPath),(p-122)/20,true),activity:'Walking home'};
+  return {field,stock:{seed:q.seed,grain:q.grain,cut:q.cut},person:{id:'sigrid',name:'Sigrid',job:'Barley grower',...pose}};
+ }
+ const hamlet=Object.freeze({create:hamletCreate,advance:hamletAdvance,snapshot:q=>({...q}),view:hamletView,
+  paths:Object.freeze([hamletHome,hamletBarn]),field:hamletField,barn:hamletPlace,cap:hamletCap});
+ return Object.freeze({DAY,PEOPLE,HERDS,CAP,create,advance,snapshot,view,hamlet});
 });

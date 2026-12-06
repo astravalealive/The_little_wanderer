@@ -1,0 +1,71 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
+const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.html');
+assert.equal(url.hostname,'127.0.0.1');
+(async()=>{
+ const b=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});
+ try{
+ for(const [name,width,height] of [['phone',390,844],['tablet',1024,768]]){
+  const p=await b.newPage({viewport:{width,height},hasTouch:true,isMobile:true});
+  const errors=[];p.on('pageerror',e=>{errors.push(e.message);console.error(e.stack);});p.on('console',m=>{if(m.type()==='error'&&m.text().includes('Haigen world rendering error'))errors.push(m.text());});
+  await p.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
+  await p.route('**/haigen-engine-v588.js?*',async r=>{
+   const source=fs.readFileSync(require('node:path').join(__dirname,'../../haigen-engine-v588.js'),'utf8'),mark=' window.__v127Bridge={';assert.ok(source.includes(mark));
+   await r.fulfill({contentType:'application/javascript',body:source.replace(mark,`
+    { let growerDraws=0,houseDraws=0;const person=saltwickArt.person,house=saltwickArt.building;
+    saltwickArt.person=(g,a,t)=>{if(a.id==='sigrid'&&!a.inside)growerDraws++;return person(g,a,t);};
+    saltwickArt.building=(g,o)=>{const ok=house(g,o);if(ok&&o.id===24000)houseDraws++;return ok;};
+    window.hamletQA={
+     stage(t,x,y){state.daytime=t;state.autonomy=false;state.resting=false;state.hunger=state.energy=state.health=100;controlledSibling='haigen';
+      state.x=cam.x=x;state.y=cam.y=y;cameraDetached=true;cameraLastPanAt=performance.now();},
+     read(){return {v:saltwickHamletView(),growerDraws,houseDraws,room:visitorBuilding?.id,x:state.x,y:state.y,haigen:stockhouseVisit,coast:saltwickResidents.stock.grain};},
+     screen(dx,dy){const o=saltwickArt.farmerhouse,b=gameCanvas.getBoundingClientRect(),z=worldZoom();
+      return {x:b.left+(W/2+(o.x+dx-cam.x)*z)*b.width/W,y:b.top+(H/2+(o.y+dy-cam.y)*z)*b.height/H};},
+     probe(){const bad=[];let n=0;
+      for(const route of inlandFarm.paths)for(let i=1;i<route.length;i++){
+       const [x,y]=route[i-1],[X,Y]=route[i],d=Math.ceil(Math.hypot(X-x,Y-y)/4);
+       for(let j=0;j<=d;j++){const u=x+(X-x)*j/d,v=y+(Y-y)*j/d;n++;if(blockedBySolid(u,v)||islandDepth(u,v)<55)bad.push([i,u,v]);}
+      }
+      const g=saltwickArt.farmerhouse;
+      return {bad,n,solid:blockedBySolid(g.x+70,g.y-15),sill:!blockedBySolid(g.x,g.y+8),adult:g.doorHeight>127};
+     },
+     store(){pageSuspended=true;save();return JSON.parse(localStorage.getItem('wandererV127PreviewSave')).saltwickHamlet;}
+    };
+   } `+mark)});
+  });
+  const ready=()=>p.waitForFunction(()=>window.__v127UIReady&&window.__haigenWorldReady&&window.hamletQA,null,{timeout:75000});
+  const stage=(...v)=>p.evaluate(v=>hamletQA.stage(...v),v);
+  const read=()=>p.evaluate(()=>hamletQA.read());
+  const snap=async label=>{if(process.env.HAMLET_QA_OUT){fs.mkdirSync(process.env.HAMLET_QA_OUT,{recursive:true});await p.screenshot({path:process.env.HAMLET_QA_OUT+'/'+name+'-'+label+'.png'});}};
+  await p.goto(url.href,{waitUntil:'domcontentloaded'});await ready();
+  const q=await p.evaluate(()=>hamletQA.probe());assert.deepEqual(q.bad,[]);assert.ok(q.solid&&q.sill&&q.adult);
+  await stage(45,830,6010);await p.waitForFunction(()=>hamletQA.read().growerDraws>0);
+  assert.equal((await read()).v.person.action,'sow');await snap('sowing');
+  await stage(49,830,6010);assert.equal((await read()).v.stock.seed,3);
+  await stage(265,830,6010);assert.equal((await read()).v.field,'growing');
+  await stage(443,830,6010);assert.equal((await read()).v.person.action,'sickle');await snap('harvest');
+  await stage(455,830,6010);assert.equal((await read()).v.stock.cut,8);assert.equal((await read()).v.stock.grain,0);
+  const before=await p.evaluate(()=>hamletQA.store());assert.equal(before.cut,8);
+  await p.reload({waitUntil:'domcontentloaded'});await ready();
+  assert.equal((await read()).v.stock.cut,8);
+  await stage(466,838,6180);assert.equal((await read()).v.stock.grain,8);assert.equal((await read()).v.stock.cut,0);
+  await p.locator('#interactBtn').tap();assert.match(await p.locator('#modalBody').textContent(),/Barn barley: 8/);
+  await p.locator('#closeBtn').tap();await snap('barn');
+  await stage(530,740,5725);
+  await p.waitForFunction(()=>hamletQA.read().houseDraws>0);
+  const art=await p.evaluate(()=>performance.getEntriesByType('resource').find(x=>x.name.includes('saltwick-farmhouse.webp'))?.responseStatus);
+  assert.ok(art===200||art===304,'farmhouse image loaded');await snap('farmhouse');
+  const door=await p.evaluate(()=>hamletQA.screen(0,-32));await p.touchscreen.tap(door.x,door.y);
+  await p.waitForFunction(()=>hamletQA.read().room===24000);
+  assert.equal((await read()).v.person.homeAction,'sleep');await snap('at-home');
+  await p.keyboard.down('ArrowDown');await p.waitForFunction(()=>!hamletQA.read().room);
+  await p.keyboard.up('ArrowDown');await p.waitForTimeout(720);
+  await p.keyboard.down('ArrowUp');await p.waitForFunction(()=>hamletQA.read().room===24000);
+  await p.keyboard.up('ArrowUp');
+  assert.deepEqual(errors,[]);
+  console.log(name+': '+q.n+' route probes, authentic touch and walk entry, working barley, in-transit reload and barn tally passed.');
+  await p.close();
+ }
+ }finally{await b.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});
