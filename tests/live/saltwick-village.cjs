@@ -29,13 +29,13 @@ assert.equal(url.hostname,'127.0.0.1');
      },
      read(){const r=saltwickView();return {people:r.people,animals:r.animals,stock:r.stock,
       buildings:[...artDraws.buildings],drawn:[...artDraws.people],stockDraws:[...artDraws.stock],yard:artDraws.yard,poses:artDraws.poses};},
-     homeScreen(dx,dy){
-      const o=saltwickStockhouse(),b=gameCanvas.getBoundingClientRect(),z=worldZoom();
+     homeScreen(dx,dy,id=280011){
+      const o=worldEditorBuiltinBuildings.find(o=>o.id===id),b=gameCanvas.getBoundingClientRect(),z=worldZoom();
       return {x:b.left+(W/2+(o.x+dx-cam.x)*z)*b.width/W,y:b.top+(H/2+(o.y+dy-cam.y)*z)*b.height/H};
      },
      homeState(){
       const o=saltwickStockhouse();return {room:visitorRoom,id:visitorBuilding?.id,hero:stockhouseVisit,
-       liv:saltwickView().people.find(a=>a.id==='liv'),geometry:saltwickArt.stockhouse,
+       liv:saltwickView().people.find(a=>a.id==='liv'),asa:saltwickView().people.find(a=>a.id==='asa'),geometry:saltwickArt.stockhouse,
        outdoor:{x:state.x,y:state.y},wall:blockedBySolid(o.x+117,o.y-17),approach:!blockedBySolid(o.x,o.y+13),
        breakroom:saltwickArt.homeRoomClear(.5,.70),hearth:!saltwickArt.homeRoomClear(.5,.49)};
      },
@@ -115,6 +115,23 @@ assert.equal(url.hostname,'127.0.0.1');
   await p.keyboard.up('ArrowUp');
   await p.keyboard.down('ArrowDown');
   await p.waitForFunction(()=>villageQA.homeState().room===null);
+  await p.keyboard.up('ArrowDown');
+  const fx=1550,fy=7155;
+  await p.evaluate(({fx,fy})=>villageQA.stage(173,fx,fy+63),{fx,fy});
+  await p.waitForFunction(()=>villageQA.read().buildings.includes(280012));
+  const fisherDoor=await p.evaluate(()=>villageQA.homeScreen(0,-32,280012));
+  if(process.env.SALTWICK_QA_OUT)await p.screenshot({path:path.join(process.env.SALTWICK_QA_OUT,profile+'-fisher-house.png')});
+  await p.touchscreen.tap(fisherDoor.x,fisherDoor.y);
+  await p.waitForFunction(()=>villageQA.homeState().id===280012);
+  assert.ok((await atHome()).asa.inside);
+  assert.equal((await atHome()).asa.homeAction,'sleep');
+  if(process.env.SALTWICK_QA_OUT)await p.screenshot({path:path.join(process.env.SALTWICK_QA_OUT,profile+'-fisher-room.png')});
+  await p.keyboard.down('ArrowDown');await p.waitForFunction(()=>villageQA.homeState().room===null);
+  await p.keyboard.up('ArrowDown');
+  await p.waitForTimeout(700);
+  await p.keyboard.down('ArrowUp');await p.waitForFunction(()=>villageQA.homeState().id===280012);
+  await p.keyboard.up('ArrowUp');
+  await p.keyboard.down('ArrowDown');await p.waitForFunction(()=>villageQA.homeState().room===null);
   await p.keyboard.up('ArrowDown');
   assert.deepEqual(errors,[]);
   console.log(profile,'4 homes and jobs, 7 livestock, clear pen and routes, tally and save/reload verified');
