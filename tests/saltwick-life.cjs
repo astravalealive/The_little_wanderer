@@ -30,7 +30,7 @@ for(const [time,delta] of [[50,2],[68,4],[87,6]]){
  assert.equal(p.totals.catch,delta);
 }
 v.advance(p,177);
-assert.deepEqual(p.stock,{fish:8,shoal:9,grain:9,bread:1,timber:10,fittings:2,grass:15,hay:6,milk:2});
+assert.deepEqual(p.stock,{fish:8,shoal:9,grain:9,bread:1,timber:10,fittings:1,grass:15,hay:6,milk:2});
 assert.deepEqual(p.totals,{catch:6,bread:3,fittings:2,grazed:7,hayCut:2,milk:2,fodder:0,breadEaten:4,fishEaten:0,missedSupper:0});
 const saved=JSON.parse(JSON.stringify(v.snapshot(p)));
 const resumed=v.create(saved);
@@ -119,3 +119,46 @@ assert.equal(exhaustedAfterMeeting.meals.runa.food,'bread','remembered supply is
 const corruptTalk=v.create({version:1,cursor:120,talk:{at:104,topic:'toString'},outing:999});
 assert.equal(corruptTalk.talk,null);assert.equal(corruptTalk.outing,-1);
 console.log('Village social: distinct walking routes and dialogue, remembered fact affects supper, valid stock only, no replay debit.');
+const foldLayout={...mockLayout,fold:{
+ torsten:{meet:[mockLayout.people.torsten.at(-1),[75,75]],repair:[[75,75],[48,88]],back:[[48,88],[75,75],mockLayout.people.torsten.at(-1)]},
+ liv:{meet:[mockLayout.people.liv.at(-1),[53,75]],repair:[[53,75],[77,88]],back:[[77,88],mockLayout.people.liv.at(-1)]}
+}};
+const actor=(q,t,id)=>(v.advance(q,t),v.view(q,t,foldLayout).people.find(a=>a.id===id));
+const normal=v.create();
+assert.equal(actor(normal,116.3,'liv').speech,'The fold brace is loose. Got a spare strap?');
+assert.match(actor(normal,117.4,'torsten').speech,/spare a strap/);
+const going=actor(normal,119,'torsten');
+assert.equal(going.activity,'Walking to the loose brace');assert.ok(going.moving);
+assert.equal(normal.stock.fittings,2,'nothing taken before the repair');
+const midJob=v.create(JSON.parse(JSON.stringify(v.snapshot(normal))));
+assert.equal(actor(midJob,120.4,'torsten').action,'brace');
+assert.equal(actor(midJob,120.4,'liv').action,'steady');
+assert.equal(midJob.stock.fittings,1,'exactly one fitting used, leaving the boat reserve');
+assert.deepEqual(midJob.fold,{wear:0,request:113,outcome:'done',spentAt:120,count:1});
+v.advance(midJob,120);assert.equal(midJob.stock.fittings,1);
+const nextDay=v.create(v.snapshot(midJob));
+v.advance(nextDay,360);
+assert.equal(nextDay.fold.count,1,'a sound brace is not repaired again the next day');
+const nearReturn=actor(midJob,124.99,'torsten');
+const homebound=actor(midJob,125.01,'torsten');
+assert.ok(Math.hypot(nearReturn.x-homebound.x,nearReturn.y-homebound.y)<2,'no teleport when the repair detour ends');
+const defer=v.create({version:1,cursor:111,stock:{fittings:1},fold:{wear:2}});
+assert.match(actor(defer,117.3,'torsten').speech,/boat needs my last strap/);
+v.advance(defer,123);assert.equal(defer.stock.fittings,1);assert.equal(defer.fold.wear,2);
+assert.equal(v.view(defer,117,foldLayout).people.find(a=>a.id==='liv').lastTalk.with,'Torsten');
+const postponed=v.create({version:1,cursor:124,stock:{fittings:1,timber:0},fold:defer.fold});
+const oldRequest=postponed.fold.request;
+v.advance(postponed,298);
+assert.equal(postponed.fold.request,oldRequest,'the same answer does not generate another meeting');
+assert.ok(!v.view(postponed,297,foldLayout).people.find(a=>a.id==='torsten').speech);
+postponed.stock.fittings=2;v.advance(postponed,480);
+assert.equal(postponed.fold.count,1,'a restocked bench reopens a deferred repair');
+const decline=v.create({version:1,cursor:111,stock:{fittings:0},fold:{wear:2}});
+assert.match(actor(decline,117.3,'torsten').speech,/None left/);
+v.advance(decline,123);assert.equal(decline.stock.fittings,0);assert.equal(decline.fold.count,0);
+const miss=v.create(v.snapshot(normal));miss.stock.fittings=1;
+assert.match(actor(miss,120.25,'torsten').speech,/spare has gone/);
+assert.equal(miss.stock.fittings,1);assert.equal(miss.fold.outcome,'missed');assert.equal(miss.fold.count,0);
+const weird=v.create({version:1,cursor:115,fold:{wear:99,request:113,outcome:'done',spentAt:500,count:-5}});
+assert.deepEqual(weird.fold,{wear:4,request:113,outcome:null,spentAt:-1,count:0});
+console.log('The fold: normal priority, reserved fitting, dry supply, interrupted repair, reload, repair ledger, and continuous return pass.');
