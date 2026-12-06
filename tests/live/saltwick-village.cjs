@@ -22,13 +22,19 @@ assert.equal(url.hostname,'127.0.0.1');
       return result;
      };
     }
+    let speechDraws=[];
+    const write=ctx.fillText;
+    ctx.fillText=function(line,...args){
+     if(typeof line==='string'&&(line.startsWith('Runa:')||line.startsWith('Åsa:')))speechDraws.push(line);
+     return write.call(this,line,...args);
+    };
     window.villageQA={
      stage(t,x,y){
-      state.daytime=t;state.autonomy=false;state.resting=false;state.hunger=state.energy=state.health=100;controlledSibling='haigen';
+      speechDraws=[];state.daytime=t;state.autonomy=false;state.resting=false;state.hunger=state.energy=state.health=100;controlledSibling='haigen';
       state.x=cam.x=x;state.y=cam.y=y;cameraDetached=true;cameraLastPanAt=performance.now();
      },
      read(){const r=saltwickView();return {people:r.people,animals:r.animals,stock:r.stock,
-      buildings:[...artDraws.buildings],drawn:[...artDraws.people],stockDraws:[...artDraws.stock],yard:artDraws.yard,poses:artDraws.poses};},
+      buildings:[...artDraws.buildings],drawn:[...artDraws.people],stockDraws:[...artDraws.stock],yard:artDraws.yard,poses:artDraws.poses,speechDraws:speechDraws.slice(-4)};},
      homeScreen(dx,dy,id=280011){
       const o=worldEditorBuiltinBuildings.find(o=>o.id===id),b=gameCanvas.getBoundingClientRect(),z=worldZoom();
       return {x:b.left+(W/2+(o.x+dx-cam.x)*z)*b.width/W,y:b.top+(H/2+(o.y+dy-cam.y)*z)*b.height/H};
@@ -57,7 +63,7 @@ assert.equal(url.hostname,'127.0.0.1');
      },
      emptyGrain(){const now=saltwickView().stock.bread;saltwickResidents.stock.grain=0;saltwickViewTime=-1;return now;},
      probe(){
-      const routes=Object.values(saltwickLayout.people).flatMap(x=>[x]).concat(...Object.values(saltwickLayout.animals));
+      const routes=Object.values(saltwickLayout.people).concat(Object.values(saltwickLayout.social)).concat(...Object.values(saltwickLayout.animals));
       const bad=[];
       for(const [index,route] of routes.entries())for(let i=1;i<route.length;i++){
        const [x,y]=route[i-1],[u,v]=route[i],n=Math.max(1,Math.ceil(Math.hypot(u-x,v-y)/5));
@@ -99,6 +105,16 @@ assert.equal(url.hostname,'127.0.0.1');
   await p.waitForFunction(()=>villageQA.read().poses.liv?.action==='milk');
   assert.equal((await read()).animals.find(a=>a.id==='cattle-1').activity,'Standing at the milking pail');
   if(process.env.SALTWICK_QA_OUT)await p.screenshot({path:path.join(process.env.SALTWICK_QA_OUT,profile+'-milking.png')});
+  await p.evaluate(()=>villageQA.stage(103,1677,7466));
+  assert.ok((await read()).people.find(x=>x.id==='runa').moving);
+  await p.evaluate(()=>villageQA.stage(104.3,1677,7466));
+  await p.waitForFunction(()=>villageQA.read().speechDraws.some(x=>x.startsWith('Runa:')));
+  await p.evaluate(()=>villageQA.stage(105.3,1677,7466));
+  await p.waitForFunction(()=>villageQA.read().speechDraws.some(x=>x.startsWith('Åsa:')));
+  await p.locator('#interactBtn').tap();
+  assert.match(await p.locator('#modalBody').textContent(),/Last heard from/);
+  await p.locator('#closeBtn').tap();
+  if(process.env.SALTWICK_QA_OUT)await p.screenshot({path:path.join(process.env.SALTWICK_QA_OUT,profile+'-conversation.png')});
   await p.evaluate(()=>villageQA.stage(173,1805,7692));
   const night=await read();assert.ok(night.people.every(x=>x.inside));assert.ok(night.animals.every(x=>x.pen));assert.ok(night.stock.bread<noon.stock.bread+1);
   await p.locator('#interactBtn').tap();assert.match(await p.locator('#modalBody').textContent(),/Saltwick village tally/);
@@ -107,7 +123,7 @@ assert.equal(url.hostname,'127.0.0.1');
   await p.locator('#closeBtn').tap();const saved=await p.evaluate(()=>villageQA.store());
   assert.ok(saved.totals.breadEaten+saved.totals.fishEaten===4);
   await p.reload({waitUntil:'domcontentloaded'});await ready();
-  const loaded=await p.evaluate(()=>villageQA.loaded());assert.deepEqual(loaded.stock,saved.stock);assert.deepEqual(loaded.totals,saved.totals);
+  const loaded=await p.evaluate(()=>villageQA.loaded());assert.deepEqual(loaded.stock,saved.stock);assert.deepEqual(loaded.totals,saved.totals);assert.deepEqual(loaded.talk,saved.talk);
   const house=await p.evaluate(()=>villageQA.homeState());
   assert.ok(house.wall&&house.approach&&house.breakroom&&house.hearth);
   assert.ok(house.geometry.doorHeight>=124&&house.geometry.w>house.geometry.h*1.75);

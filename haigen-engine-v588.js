@@ -5536,6 +5536,10 @@ const saltwickLayout={
   liv:saltwickArt?.stockhouse?[[1090,7389],[1090,7424],[1410,7477],[1410,7600],[1410,7760],[1350,7766]]:
    [[1370,7504],[1410,7504],[1410,7600],[1410,7760],[1350,7766]]
  },
+ social:{
+  asa:[[1585,7421],[1595,7448],[1658,7448]],
+  runa:[[1775,7369],[1775,7429],[1742,7448],[1697,7448]]
+ },
  animals:{
   cattle:[saltwickHerdPath(1233,7617,1275,1200,7820),saltwickHerdPath(1270,7666,1286,1310,7855)],
   sheep:[saltwickHerdPath(1244,7691,1278,1245,7781),saltwickHerdPath(1290,7626,1272,1285,7811),saltwickHerdPath(1314,7673,1284,1352,7806)],
@@ -5558,6 +5562,32 @@ function saltwickView(){
  }
  return saltwickViewCache;
 }
+function drawSaltwickConversation(){
+ const t=state.daytime%180;
+ if(!saltwickResidents||t<104||t>=106||Math.abs(cam.x-1677)>520||Math.abs(cam.y-7448)>500||
+    emberRoom||frostholdRoom||homeInside||workshopInside||trollStumpInside||mountainInside||
+    visitorRoom||incaVisit||worldEditorActive||menuOpen())return;
+ const a=saltwickView()?.people.find(a=>a.speech);if(!a)return;
+ const z=worldZoom(),anchor=W/2+(a.x-cam.x)*z,head=H/2+(a.y-136-cam.y)*z;
+ if(anchor<15||anchor>W-15||head<38||head>H-85)return;
+ ctx.save();ctx.setTransform(gameCanvas.width/W,0,0,gameCanvas.height/H,0,0);
+ const textSize=W<500?16:19,pad=10,step=textSize+4;
+ ctx.font='600 '+textSize+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+ const lines=[''];
+ for(const word of (a.name+': '+a.speech).split(' ')){
+  const i=lines.length-1,trial=lines[i]?lines[i]+' '+word:word;
+  if(lines[i]&&ctx.measureText(trial).width>Math.min(235,W*.61))lines.push(word);
+  else lines[i]=trial;
+ }
+ const width=Math.max(...lines.map(t=>ctx.measureText(t).width))+2*pad,height=lines.length*step+2*pad;
+ const x=clamp(anchor,width/2+8,W-width/2-8);
+ const y=clamp(head,height+9,H-80),tail=clamp(anchor,x-width/2+9,x+width/2-9);
+ ctx.fillStyle='#1b2428';ctx.strokeStyle='#c8b38b';ctx.lineWidth=1.5;
+ ctx.beginPath();ctx.roundRect(x-width/2,y-height,width,height,9);ctx.fill();ctx.stroke();
+ poly([[tail-6,y-1],[tail+6,y-1],[tail,y+7]],'#1b2428');
+ ctx.fillStyle='#fff3d8';lines.forEach((t,i)=>ctx.fillText(t,x,y-height+pad+step*(i+.5)));
+ ctx.restore();
+}
 function drawSaltwickVillage(list){
  if(!saltwickArt||!saltwickResidents||Math.abs(cam.x-1700)>W/(2*worldZoom())+850||
     Math.abs(cam.y-7505)>H/(2*worldZoom())+790)return;
@@ -5571,7 +5601,7 @@ function drawSaltwickVillage(list){
  for(const a of local.animals)if(visible(a))list.push({y:a.y,draw:()=>saltwickArt.animal(ctx,a,time)});
 }
 function inspectSaltwickVillage(actor){
- if(!actor||Math.abs(actor.x-1650)>660||Math.abs(actor.y-7620)>340)return false;
+ if(!actor||Math.abs(actor.x-1700)>820||Math.abs(actor.y-7540)>750)return false;
  const local=saltwickView();if(!local)return false;
  const near=local.people.find(a=>!a.inside&&Math.hypot(a.x-actor.x,a.y-actor.y)<52);
  const s=local.stock;
@@ -5588,7 +5618,9 @@ function inspectSaltwickVillage(actor){
   a.activity==='Fitting a boat timber'&&!s.timber?'Out of timber':a.activity;
  const rows=local.people.map(a=>'<p><b>'+a.name+' · '+a.job+'</b> · '+line(a)+'<br><small>Home: '+
   saltwickHouseNames[a.id]+' · Work: '+saltwickPlaceNames[a.id]+'</small></p>').join('');
- open('<h2>'+(near?near.name+' · '+near.job:'Saltwick village tally')+'</h2>'+rows+
+ const memory=near?.lastTalk;
+ const heard=memory?'<p><b>Last heard from '+memory.with+'</b> · “'+memory.line+'”</p>':'';
+ open('<h2>'+(near?near.name+' · '+near.job:'Saltwick village tally')+'</h2>'+heard+rows+
   '<p><b>Village stock</b> · Fish '+s.fish+' · Grain '+s.grain+' · Bread '+s.bread+
   ' · Timber '+s.timber+' · Boat fittings '+s.fittings+' · Hay '+s.hay+' · Milk '+s.milk+'</p>'+
   '<p><b>Livestock</b> · '+saltwickLife.HERDS.map(h=>h.count+' '+h.label.toLowerCase()).join(' · ')+'</p>');
@@ -18016,7 +18048,7 @@ function frame(now){
   else if(visitorRoom==='stump'||visitorRoom==='vault')drawTrollStumpInterior(true);
   else if(!state.autonomy&&!cameraDetached&&!autonomousHomeVisit){drawHomeInteriorScene();drawTrollStumpInterior()}
   if(mountainInside)drawMountain();if(workshopInside)drawWorkshop();else drawCollisionAudit();}
-  if(!alfheimVisit){drawWorldLandmarkName(dt,now);drawWorldActionPrompt(now);}
+  if(!alfheimVisit){drawWorldLandmarkName(dt,now);drawSaltwickConversation();drawWorldActionPrompt(now);}
   if(measure)diag.renderMs+=performance.now()-t;
   window.__haigenWorldReady=true;
   const error=$('worldError');if(error&&error.style.display!=='none'){error.style.display='none';lastWorldError='';}
