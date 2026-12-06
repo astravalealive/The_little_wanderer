@@ -5470,7 +5470,7 @@ const saltwickResidents=saltwickLife?.create(state.saltwickLife,state.daytime);
   return hamletViewCache;
  }
  function drawSaltwickHamlet(list){
-  if(!saltwickArt||!hamletFarm||Math.abs(cam.x-838)>W/(2*worldZoom())+235||
+  if(!saltwickArt||!hamletFarm||Math.abs(cam.x-900)>W/(2*worldZoom())+435||
      Math.abs(cam.y-5930)>H/(2*worldZoom())+340)return;
   const q=saltwickHamletView(),a=q.person,f=q.flock,fold=inlandFarm.fold;
   saltwickArt.eastFold?.(ctx,fold,f.grass,'rear');
@@ -5479,6 +5479,11 @@ const saltwickResidents=saltwickLife?.create(state.saltwickLife,state.daytime);
    {y:fold.bottom,draw:()=>saltwickArt.eastFold?.(ctx,fold,0,'front')});
   for(const sheep of f.sheep)list.push({y:sheep.y,draw:()=>saltwickArt.animal(ctx,sheep,time)});
   if(!f.shepherd.inside&&!worldEditorHidden.has(24003))list.push({y:f.shepherd.y,draw:()=>saltwickArt.person(ctx,f.shepherd,time)});
+  const w=q.loom,aLoom=w.weaver,l=inlandFarm.loom;
+  if(!worldEditorHidden.has(24005)){
+   list.push({y:l.y,draw:()=>saltwickArt.spinningApron?.(ctx,l,w)});
+   if(!aLoom.inside)list.push({y:aLoom.y,draw:()=>saltwickArt.person(ctx,aLoom,time)});
+  }
   if(!worldEditorHidden.has(24000)){
    saltwickArt.barleyField?.(ctx,inlandFarm.field,q.field);
    if(!a.inside)list.push({y:a.y,draw:()=>saltwickArt.person(ctx,a,time)});
@@ -5487,12 +5492,21 @@ const saltwickResidents=saltwickLife?.create(state.saltwickLife,state.daytime);
    {y:inlandFarm.wool.y,draw:()=>saltwickArt.woolShelf?.(ctx,inlandFarm.wool,f.wool)});
  }
  function inspectSaltwickHamlet(actor){
-  if(!actor||!hamletFarm||Math.abs(actor.x-785)>320||Math.abs(actor.y-6010)>300)return false;
+  if(!actor||!hamletFarm||Math.abs(actor.x-900)>425||Math.abs(actor.y-6010)>300)return false;
   const {x,y}=inlandFarm.barn,w=inlandFarm.wool,nearBarn=!worldEditorHidden.has(24006)&&
    (Math.hypot(actor.x-x,actor.y-y)<48||Math.hypot(actor.x-w.x,actor.y-w.y)<45);
   const q=saltwickHamletView(),a=q.person,s=q.flock.shepherd;
   const nearGrower=!a.inside&&!worldEditorHidden.has(24000)&&Math.hypot(a.x-actor.x,a.y-actor.y)<48;
   const nearShepherd=!s.inside&&!worldEditorHidden.has(24003)&&Math.hypot(s.x-actor.x,s.y-actor.y)<48;
+  const wv=q.loom,worker=wv.weaver,loom=inlandFarm.loom;
+  const atLoom=!worldEditorHidden.has(24005)&&(Math.hypot(actor.x-loom.x,actor.y-loom.y)<44||
+   (!worker.inside&&Math.hypot(actor.x-worker.x,actor.y-worker.y)<43));
+  if(atLoom&&!nearBarn){
+   open('<h2>Saltwick Hamlet · Tove’s loom</h2><p>'+worker.activity+'</p><p>Wool in transit: '+wv.parcel+
+    ' · Raw fibre: '+wv.fibre+' · Yarn: '+wv.yarn+' · Finished cloth: '+wv.cloth+'</p>'+
+    (wv.fibre+wv.yarn+wv.parcel===0?'<p>Tove needs wool from the shared barn to make more cloth.</p>':'<p>Tove spins fleece in the yard and weaves the yarn indoors.</p>'));
+   return true;
+  }
   if(!nearBarn&&!nearGrower&&!nearShepherd)return false;
   const field={fallow:'Fallow',sown:'Sown',growing:'Growing',ripe:'Ready to cut'}[q.field],f=q.flock;
   open('<h2>'+(nearBarn?'Saltwick Hamlet · Shared barn':nearShepherd?'Hallvard · Shepherd':'Sigrid · Barley grower')+'</h2><p>'+
@@ -13437,7 +13451,7 @@ function update(dt){
  }
  const prevPlayerX=state.x,prevPlayerY=state.y;time+=dt;stepHaigenKnock(dt);state.daytime+=dt*.00015;const pad=controllerMove();checkShoulders();checkActions();const pads=navigator.getGamepads?Array.from(navigator.getGamepads()||[]):[];const connected=pads.filter(p=>p&&p.connected);const debug=$('padDebug');if(debug){const active=connected[0];debug.textContent=active?'🎮 Connected · stick '+pad.x.toFixed(2)+', '+pad.y.toFixed(2)+' · AI '+(state.autonomy?'ON':'OFF'):'🎮 No controller detected · AI '+(state.autonomy?'ON':'OFF')}const playerInput=controlledSibling!=='inca'&&(Math.hypot(pad.x,pad.y)>0.38||Math.hypot(joy.x,joy.y)>0.12||!!(keys.d||keys.a||keys.w||keys.s||keys.ArrowRight||keys.ArrowLeft||keys.ArrowUp||keys.ArrowDown));if(playerInput){idleTime=0}else if(!state.skiffAtSea&&!state.raftAfloat&&!state.autonomy&&!state.resting){idleTime+=dt;if(idleTime>15000){idleTime=0;setAutonomy(true);notify('🌲 Haigen has resumed his own adventures.')}}if(state.resting&&playerInput){state.resting=false;notify('🌤️ Haigen wakes up!')}if(state.autonomy&&playerInput){setAutonomy(false);idleTime=0;}if(state.autonomy&&!(haigenKnock&&haigenKnock.remaining>0)){autonomousTick(dt)}let dx=joy.x+pad.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0),dy=joy.y+pad.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);if(controlledSibling==='inca'){dx=0;dy=0;}let mag=Math.hypot(dx,dy);if(state.raftAfloat){raftMove(dt,dx,dy)}else if(raftWalkBoard(dx,dy)){}else if(state.skiffAtSea){skiffMove(dt,dx,dy)}else if(!state.autonomy&&!state.resting&&!(haigenKnock&&haigenKnock.remaining>0)&&mag>.05){state.activity=Math.min(100,state.activity+dt*.002);state.fun=Math.min(100,state.fun+dt*.0005);dx/=Math.max(1,mag);dy/=Math.max(1,mag);const swim=walkingLakeLevel(state.x,state.y)<.82,sea=islandDepth(state.x,state.y)<0;state.x=clamp(state.x+dx*dt*(swim?.115:sea?.135:.19),WORLD_MIN+50,WORLD-50);state.y=clamp(state.y+dy*dt*(swim?.115:sea?.135:.19),WORLD_MIN+50,WORLD-50);state.steps+=dt*.19}if(!homeInside&&!state.skiffAtSea&&!state.raftAfloat){const safePos=resolveSolidMovement(prevPlayerX,prevPlayerY,state.x,state.y);state.x=safePos.x;state.y=safePos.y;}
  if(!visitorRoom&&!stockhouseExitWait&&dy<-.1&&!state.autonomy&&controlledSibling==='haigen'){
-  for(const g of [saltwickArt?.stockhouse,saltwickArt?.fisherhouse,saltwickArt?.wrighthouse,saltwickArt?.bakerhouse,saltwickArt?.farmerhouse,saltwickArt?.shepherdhouse,saltwickArt?.sharedBarn]){
+  for(const g of [saltwickArt?.stockhouse,saltwickArt?.fisherhouse,saltwickArt?.wrighthouse,saltwickArt?.bakerhouse,saltwickArt?.farmerhouse,saltwickArt?.shepherdhouse,saltwickArt?.sharedBarn,saltwickArt?.loomhouse]){
    if(g&&Math.abs(state.x-g.x)<g.doorHalf-6&&state.y<=g.y+13&&state.y>=g.y-1&&prevPlayerY>=g.y+2&&
      beginStockhouseVisit(worldEditorBuiltinBuildings.find(o=>o.id===g.id&&!worldEditorHidden.has(o.id))))return;
   }
@@ -16476,19 +16490,20 @@ function reportWorldError(error){
 function drawSaltwickInterior(){
  const o=visitorBuilding;if(!o)return;
  const kind=o.type.slice(7),w=ctx.canvas.width,h=ctx.canvas.height;
- const title=(o.id===280010?'Livestock Byre':o.id===280011?'Stockkeeper’s House':o.id===280012?'Fisher’s Cottage':o.id===280004?'Boatwright’s Cottage':o.id===280013?'Baker’s Cottage':o.id===24000?'Sigrid’s Farmhouse':o.id===24006?'Saltwick Shared Barn':o.id===24003?'Hallvard’s Cottage':null)||{fisher:'Fisher’s Cottage',bakery:'Saltwick Bakery',inn:'The Sea Lantern Inn',netmaker:'Netmaker’s Workshop',cottage:'Seaside Cottage',market:'Saltwick Market',chandlery:'The Chandlery',harbourmaster:'Harbour Office',well:'Village Well',boathouse:'Boathouse'}[kind]||'Saltwick';
+ const title=(o.id===280010?'Livestock Byre':o.id===280011?'Stockkeeper’s House':o.id===280012?'Fisher’s Cottage':o.id===280004?'Boatwright’s Cottage':o.id===280013?'Baker’s Cottage':o.id===24000?'Sigrid’s Farmhouse':o.id===24006?'Saltwick Shared Barn':o.id===24003?'Hallvard’s Cottage':o.id===24005?'Tove’s Loom House':null)||{fisher:'Fisher’s Cottage',bakery:'Saltwick Bakery',inn:'The Sea Lantern Inn',netmaker:'Netmaker’s Workshop',cottage:'Seaside Cottage',market:'Saltwick Market',chandlery:'The Chandlery',harbourmaster:'Harbour Office',well:'Village Well',boathouse:'Boathouse'}[kind]||'Saltwick';
  ctx.save();ctx.setTransform(1,0,0,1,0,0);
  ctx.fillStyle='#18272a';ctx.fillRect(0,0,w,h);
  const s=Math.min(w*.88,h*.80),x=(w-s)/2,y=(h-s)/2;
  if(saltwickArt?.homeSpec?.(o)){
-  const homeKind=o.id===280012?'fisher':o.id===280004?'wright':o.id===280013?'baker':o.id===24000?'farmer':o.id===24003?'shepherd':'stock';
+  const homeKind=o.id===280012?'fisher':o.id===280004?'wright':o.id===280013?'baker':o.id===24000?'farmer':o.id===24003?'shepherd':o.id===24005?'loom':'stock';
   const h=o.id>=24000&&o.id<=24007?saltwickHamletView():null;
-  const resident=o.id===24000?h?.person:o.id===24003?h?.flock?.shepherd:o.id===24006?null:saltwickView()?.people.find(a=>saltwickHomes[a.id]===o.id);
+  const resident=o.id===24000?h?.person:o.id===24003?h?.flock?.shepherd:o.id===24005?h?.loom?.weaver:o.id===24006?null:saltwickView()?.people.find(a=>saltwickHomes[a.id]===o.id);
    const liv=resident?.inside?resident:null;
   if(o.id===24006)saltwickArt.barnRoom(ctx,x,y,s,h?.stock.grain??0,h?.flock.wool??0);
   else saltwickArt.homeRoom(ctx,x,y,s,liv,time,homeKind);
+  if(o.id===24005&&h?.loom)saltwickArt.loomRoomDetails?.(ctx,x,y,s,h.loom,liv?.homeAction==='weaving',time);
   if(liv&&liv.homeAction!=='sleep'){
-   ctx.save();ctx.translate(x+s*(liv.homeAction==='supper'?.43:.32),y+s*(liv.homeAction==='supper'?.69:.60));
+   ctx.save();ctx.translate(x+s*(liv.homeAction==='supper'?.43:liv.homeAction==='weaving'?.217:.32),y+s*(liv.homeAction==='supper'?.69:liv.homeAction==='weaving'?.63:.60));
    ctx.scale(s/660,s/660);saltwickArt.person(ctx,{...liv,inside:false,x:0,y:0,dir:'right'},time);ctx.restore();
   }
   if(stockhouseVisit){
@@ -16500,6 +16515,10 @@ function drawSaltwickInterior(){
   ctx.fillStyle='#f1d8a7';ctx.textAlign='center';ctx.font='bold '+Math.max(15,Math.round(s*.035))+'px Georgia';
   ctx.fillText(title,w/2,Math.max(26,y-13));
   if(o.id===24006){ctx.font=Math.max(12,Math.round(s*.032))+'px Georgia';ctx.fillText('Barley: '+(h?.stock.grain??0)+'  ·  Wool: '+(h?.flock.wool??0),w/2,Math.min(ctx.canvas.height-18,y+s+22));}
+  if(o.id===24005){
+   ctx.font=Math.max(12,Math.round(s*.03))+'px Georgia';
+   ctx.fillText('Fibre: '+(h?.loom.fibre??0)+'  ·  Yarn: '+(h?.loom.yarn??0)+'  ·  Cloth: '+(h?.loom.cloth??0),w/2,Math.min(ctx.canvas.height-18,y+s+22));
+  }
   setVisitorDoorBounds(x+s*.5,y+s*.925,s*.17,s*.125);
   ctx.restore();return;
  }

@@ -8,6 +8,7 @@
  const farmerhouseArt=make('./assets/saltwick-farmhouse.webp?v=sha-b31389664b45');
  const sharedBarnArt=make('./assets/saltwick-shared-barn.webp?v=sha-b478e976d45a');
  const shepherdhouseArt=make('./assets/saltwick-shepherd-house.webp?v=sha-3379b1601589');
+ const loomhouseArt=make('./assets/saltwick-loom-house.webp?v=sha-dc95ab5adef0');
  const stockhouseArt=make('./assets/saltwick-stockhouse.webp?v=sha-efb6e817bc5f');
  const residents=make('./assets/saltwick-residents.webp?v=sha-06a0fbb32625');
  const services=make('./assets/saltwick-services.webp?v=sha-a30b64fa3062');
@@ -45,7 +46,8 @@
  const farmerhouse=Object.freeze({id:24000,x:740,y:5665,w:320,h:348,doorHalf:24,doorHeight:137,wallHalf:146,depth:64});
  const sharedBarn=Object.freeze({id:24006,x:860,y:6140,w:298,h:343,doorHalf:22,doorHeight:135,wallHalf:126,depth:60});
  const shepherdhouse=Object.freeze({id:24003,x:690,y:5935,w:282,h:326,doorHalf:23,doorHeight:137,wallHalf:117,depth:54});
- const homeSpec=o=>o?.id===sharedBarn.id?sharedBarn:o?.id===shepherdhouse.id?shepherdhouse:o?.id===farmerhouse.id?farmerhouse:o?.id===stockhouse.id?stockhouse:o?.id===fisherhouse.id?fisherhouse:o?.id===wrighthouse.id?wrighthouse:o?.id===bakerhouse.id?bakerhouse:null;
+ const loomhouse=Object.freeze({id:24005,x:1265,y:5950,w:292,h:326,doorHalf:22,doorHeight:136,wallHalf:119,depth:55});
+ const homeSpec=o=>o?.id===loomhouse.id?loomhouse:o?.id===sharedBarn.id?sharedBarn:o?.id===shepherdhouse.id?shepherdhouse:o?.id===farmerhouse.id?farmerhouse:o?.id===stockhouse.id?stockhouse:o?.id===fisherhouse.id?fisherhouse:o?.id===wrighthouse.id?wrighthouse:o?.id===bakerhouse.id?bakerhouse:null;
  const isStockhouse=o=>o?.id===stockhouse.id;
  const homeDoorHit=(o,x,y)=>{
   const g=homeSpec(o);return !!g&&Math.abs(x-o.x)<=g.doorHalf&&y>=o.y-g.doorHeight&&y<=o.y+14;
@@ -73,9 +75,9 @@
   g.restore();
  }
  function paintStockhouse(g,o){
-  const spec=homeSpec(o),f=spec===fisherhouse,t=spec===wrighthouse,b=spec===bakerhouse,m=spec===farmerhouse,k=spec===sharedBarn,j=spec===shepherdhouse,asset=k?sharedBarnArt:j?shepherdhouseArt:m?farmerhouseArt:f?fisherhouseArt:t?wrighthouseArt:b?bakerhouseArt:stockhouseArt;
-  if(!spec||!ready(asset,spec.w,m||k||j?256:288))return false;
-  const {w,h}=spec,doorShift=f?2:b?1:0;
+  const spec=homeSpec(o),f=spec===fisherhouse,t=spec===wrighthouse,b=spec===bakerhouse,m=spec===farmerhouse,k=spec===sharedBarn,j=spec===shepherdhouse,l=spec===loomhouse,asset=l?loomhouseArt:k?sharedBarnArt:j?shepherdhouseArt:m?farmerhouseArt:f?fisherhouseArt:t?wrighthouseArt:b?bakerhouseArt:stockhouseArt;
+  if(!spec||!ready(asset,spec.w,m||k||j||l?256:288))return false;
+  const {w,h}=spec,doorShift=f||l?2:b?1:0;
   homeApron(g,o);
   groundContact(g,o.x,o.y,w,.83);
   g.save();g.imageSmoothingEnabled=false;
@@ -91,7 +93,7 @@
    !(id===24006?barnFixtures:homeFixtures).some(([l,t,r,b])=>x>l-.012&&x<r+.012&&y>t-.009&&y<b+.009);
  }
  function homeRoom(g,x,y,s,person,clock,kind='stock'){
-  const isFisher=kind==='fisher',isWright=kind==='wright',isBaker=kind==='baker',isFarmer=kind==='farmer',isShepherd=kind==='shepherd';
+  const isFisher=kind==='fisher',isWright=kind==='wright',isBaker=kind==='baker',isFarmer=kind==='farmer',isShepherd=kind==='shepherd',isWeaver=kind==='loom';
   const q=(a,b,w,h,c)=>r(g,x+a*s,y+b*s,w*s,h*s,c);
   const e=(a,b,rx,ry,c)=>oval(g,x+a*s,y+b*s,rx*s,ry*s,c);
   q(0,0,1,1,isFisher?'#30332d':isWright?'#352725':'#362a22');
@@ -132,7 +134,7 @@
    // Same resident, in bed rather than drawing a duplicate actor outdoors.
    if(ready(residents,288,640)){
     g.save();g.imageSmoothingEnabled=false;
-    g.drawImage(residents.image,26,(isShepherd?2:isFisher?0:isBaker?1:isWright?2:3)*160+4,44,42,x+.763*s,y+.338*s,.055*s,.057*s);g.restore();
+    g.drawImage(residents.image,26,(isWeaver?1:isShepherd?2:isFisher?0:isBaker?1:isWright?2:3)*160+4,44,42,x+.763*s,y+.338*s,.055*s,.057*s);g.restore();
    }
    q(.739,.401,.112,.158,'#776f53');q(.739,.406,.107,.006,'#a39974');
   }
@@ -339,6 +341,15 @@
    }else{
     r(g,x+3,y+4,13,8,'#8b6443');r(g,x+3,y+3,13,2,'#be975f');
    }
+  }else if(action==='spindle'){
+   const u=12+up*12,v=-64+up*10;arm(u,v);
+   const k=-35+up*14;
+   stroke(g,[[u,v],[u+5,k]],'#c1b998',1.5);
+   stroke(g,[[u+5,k-6],[u+6,k+5]],'#9c7951',2);
+   oval(g,u+5,k+2,3.7,2,'#c9bca0');
+  }else if(action==='beater'){
+   const u=17+up*13,v=-58+up*8;arm(u,v);
+   stroke(g,[[u-3,v+2],[u+21,v-5]],'#a28b65',4);
   }else if(action==='shears'){
    const u=20+up*13,v=-41+up*7;arm(u,v);
    stroke(g,[[u,v],[u+7,v+8],[u+18,v+5-up*6]],'#a2a295',3);
@@ -366,7 +377,7 @@
   g.restore();
  }
  function person(g,a,clock){
-  const grower=a.id==='sigrid',shepherd=a.id==='hallvard',row=grower?3:shepherd?2:peopleOrder.indexOf(a.id);
+  const grower=a.id==='sigrid',shepherd=a.id==='hallvard',weaver=a.id==='tove',row=grower?3:shepherd?2:weaver?1:peopleOrder.indexOf(a.id);
   if(row<0||a.inside)return;
   const x=a.x,y=a.y,h=adultHeights[row],w=Math.round(h*.60);
   const action=a.action||(a.homeAction==='supper'?'supper':null);
@@ -384,12 +395,12 @@
    r(g,x-12,y-57+bob,24,52,coats[row]);r(g,x-10,y-85+bob,19,28,'#654a37');
    r(g,x-8,y-79+bob,15,15,'#d8a779');r(g,x-10,y-9,7,9,'#47342c');r(g,x+4,y-9,7,9,'#47342c');
   }
-  if(grower||shepherd){
+  if(grower||shepherd||weaver){
    // Mended cloth shoulder-wrap and seed pouch distinguish the inland grower from Liv.
    const d=a.dir==='left'?-1:1;
    g.save();g.translate(x,y);g.scale(d,1);
    stroke(g,[[-12,-89],[-8,-80],[5,-68],[10,-54]],'#4b4c3a',8);
-   stroke(g,[[-12,-90],[-7,-80],[6,-67],[11,-56]],shepherd?'#a598a5':'#a59b73',3);
+   stroke(g,[[-12,-90],[-7,-80],[6,-67],[11,-56]],weaver?'#8eaaa0':shepherd?'#a598a5':'#a59b73',3);
    r(g,-13,-58,8,12,'#674a31');r(g,-12,-58,7,3,'#9c7949');g.restore();
   }
   if(action){g.save();g.translate(x,y);work(g,row,action,t,a.cargo,a.dir==='left');g.restore();}
@@ -566,5 +577,39 @@
   q(.75,.716,.11,.09,'#785b42');q(.748,.714,.115,.022,'#aa8a59');
   for(let i=0;i<6;i++)q(.763+i*.014,.742,.004,.055,'#4c4238');
  }
- root.HaigenSaltwickArt={building,person,animal,yard,ground,barleyField,barleyBarn,eastFold,woolShelf,barnRoom,sharedBarn,shepherdhouse,stockhouse,fisherhouse,wrighthouse,bakerhouse,farmerhouse,homeSpec,fishRack,bakehouseYard,boatyard,isStockhouse,homeDoorHit,homeWall,homeRoom,homeRoomClear};
+ function spinningApron(g,spot,loom){
+  const {x,y}=spot;
+  groundContact(g,x+20,y+1,54);
+  r(g,x+6,y-7,34,7,'#4e3e2c');r(g,x+7,y-8,31,2,'#a68456');
+  for(let i=0;i<Math.min(3,loom.fibre);i++){
+   oval(g,x+12+i*9,y-12,6,4,i%2?'#a99680':'#c7b799');
+   oval(g,x+11+i*9,y-13,5,3,'#d7c7a7');
+  }
+  r(g,x+36,y-22,2,13,'#a9895a');oval(g,x+37,y-11,4,2,'#b8ad92');
+ }
+ // The warp hangs vertically and is tensioned by individual loom weights.
+ // A small woven strip changes with stored material, without inventing stock.
+ function loomRoomDetails(g,x,y,s,loom,working,clock){
+  const q=(a,b,w,h,c)=>r(g,x+a*s,y+b*s,w*s,h*s,c);
+  const e=(a,b,w,h,c)=>oval(g,x+a*s,y+b*s,w*s,h*s,c);
+  q(.088,.298,.198,.285,'#43302a');q(.100,.303,.174,.264,'#70583d');
+  for(let i=0;i<6;i++)q(.105+i*.027,.31,.006,.25,i%2?'#8d714e':'#594532');
+  for(let i=0;i<12;i++){
+   const u=.113+i*.013;
+   q(u,.324,.004,.198,i%2?'#d0b990':'#b2a07b');
+   e(u,.523,.007,.011,i%2?'#8f8673':'#6d6b62');q(u-.003,.518,.004,.004,'#a9a28e');
+  }
+  q(.082,.277,.219,.024,'#453225');q(.089,.278,.203,.008,'#b89463');
+  q(.083,.291,.015,.289,'#60412c');q(.281,.291,.015,.289,'#60412c');
+  q(.088,.305,.004,.268,'#9f7951');q(.283,.306,.004,.269,'#9f7951');
+  const edge=working?.414+Math.round(Math.sin(clock*.006))*.003:loom.cloth?.419:.367;
+  q(.112,.326,.148,edge-.326,'#a28963');
+  for(let i=0;i<7;i++)q(.114,.335+i*(edge-.338)/7,.143,.003,i%2?'#625e4b':'#c3a981');
+  q(.109,edge,.155,.022,'#6f5139');q(.110,edge,.154,.006,'#b58b5f');
+  for(let i=0;i<Math.min(5,loom.cloth);i++){
+   const u=.734+(i%2)*.045,v=.762-Math.floor(i/2)*.019;
+   q(u,v,.041,.013,i%2?'#79928b':'#bca27a');q(u,v+.007,.041,.004,'#655845');
+  }
+ }
+ root.HaigenSaltwickArt={building,person,animal,yard,ground,barleyField,barleyBarn,eastFold,woolShelf,barnRoom,spinningApron,loomRoomDetails,loomhouse,sharedBarn,shepherdhouse,stockhouse,fisherhouse,wrighthouse,bakerhouse,farmerhouse,homeSpec,fishRack,bakehouseYard,boatyard,isStockhouse,homeDoorHit,homeWall,homeRoom,homeRoomClear};
 })(window);

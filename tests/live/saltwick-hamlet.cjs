@@ -79,8 +79,31 @@ assert.equal(url.hostname,'127.0.0.1');
   }
   await stage(530,730,6129);await p.keyboard.down('ArrowLeft');
   await p.waitForFunction(()=>hamletQA.read().x<676);await p.keyboard.up('ArrowLeft');
-  await snap('east-gate');assert.deepEqual(errors,[]);
-  console.log(name+': '+q.n+' route probes, authentic touch and walk entry, working barley, in-transit reload and barn tally passed.');
+  await snap('east-gate');
+  await stage(598,1120,6116);
+  assert.equal((await read()).v.loom.parcel,2);assert.equal((await read()).v.loom.cloth,0);
+  assert.equal((await read()).v.flock.wool,0);
+  const bundle=await p.evaluate(()=>hamletQA.store());assert.equal(bundle.parcel,2);
+  await p.reload({waitUntil:'domcontentloaded'});await ready();
+  assert.equal((await read()).v.loom.parcel,2);assert.equal((await read()).v.loom.fibre,0);
+  await stage(616,1210,6069);
+  assert.equal((await read()).v.loom.weaver.action,'spindle');assert.equal((await read()).v.loom.fibre,2);
+  await snap('spinning');
+  await p.locator('#interactBtn').tap();assert.match(await p.locator('#modalBody').textContent(),/Raw fibre: 2.*Finished cloth: 0/s);await p.locator('#closeBtn').tap();
+  await stage(650,1265,6004);
+  assert.equal((await read()).v.loom.weaver.homeAction,'weaving');
+  await p.waitForFunction(()=>performance.getEntriesByType('resource').some(x=>x.name.includes('saltwick-loom-house.webp')&&[200,304].includes(x.responseStatus)));
+  const loomDoor=await p.evaluate(()=>hamletQA.screen(0,-29,24005));await p.touchscreen.tap(loomDoor.x,loomDoor.y);
+  await p.waitForFunction(()=>hamletQA.read().room===24005);await snap('working-loom');
+  await p.keyboard.down('ArrowDown');await p.waitForFunction(()=>!hamletQA.read().room);await p.keyboard.up('ArrowDown');
+  await p.waitForTimeout(720);
+  await p.keyboard.down('ArrowUp');await p.waitForFunction(()=>hamletQA.read().room===24005);await p.keyboard.up('ArrowUp');
+  await p.keyboard.down('ArrowDown');await p.waitForFunction(()=>!hamletQA.read().room);await p.keyboard.up('ArrowDown');
+  await stage(660,1210,6069);
+  assert.equal((await read()).v.loom.yarn,0);assert.equal((await read()).v.loom.cloth,1);
+  await p.locator('#interactBtn').tap();assert.match(await p.locator('#modalBody').textContent(),/Finished cloth: 1/);await p.locator('#closeBtn').tap();
+  assert.deepEqual(errors,[]);
+  console.log(name+': '+q.n+' route probes, authentic touch and walk entry, working barley, wool and cloth, in-transit reload and tallies passed.');
   await p.close();
  }
  }finally{await b.close();}
