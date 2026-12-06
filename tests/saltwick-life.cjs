@@ -162,3 +162,69 @@ assert.equal(miss.stock.fittings,1);assert.equal(miss.fold.outcome,'missed');ass
 const weird=v.create({version:1,cursor:115,fold:{wear:99,request:113,outcome:'done',spentAt:500,count:-5}});
 assert.deepEqual(weird.fold,{wear:4,request:113,outcome:null,spentAt:-1,count:0});
 console.log('The fold: normal priority, reserved fitting, dry supply, interrupted repair, reload, repair ledger, and continuous return pass.');
+const restLayout={...foldLayout,social:social.social,breaks:Object.fromEntries(v.PEOPLE.map((a,i)=>[a.id,[mockLayout.people[a.id].at(-1),[140+i*30,160],[150+i*30,170]]]))};
+const find=(q,t,id)=>(v.advance(q,t),v.view(q,t,restLayout).people.find(a=>a.id===id));
+const workday=v.create();
+for(const [t,id,action] of [[71,'liv','watch'],[97,'asa','tide'],[104,'torsten','rest'],[110,'runa','stretch']]){
+ const a=find(workday,t,id);
+ assert.equal(a.action,action);
+ assert.ok(!a.moving&&!a.inside);
+ assert.deepEqual([a.x,a.y],restLayout.breaks[id].at(-1));
+}
+assert.equal(workday.habits.torsten.until,108,'returns early to meet the keeper');
+assert.equal(find(workday,113.9,'torsten').activity,'Meeting Ragnhild');
+assert.ok(v.view(workday,176,restLayout).people.every(a=>a.inside&&a.homeAction==='sleep'));
+const badShift=v.create({version:1,cursor:11,stock:Object.fromEntries(Object.keys(v.CAP).map(k=>[k,0]))});
+for(const [time,id] of [[71,'liv'],[97,'asa'],[104,'torsten'],[110,'runa']]){
+ assert.equal(find(badShift,time,id).action,undefined,'quiet shifts are not mistaken for hard work');
+}
+const hungry=v.create({version:1,cursor:180+92,meals:{asa:{at:149,food:null}},habits:{asa:{work:3,missed:2}}});
+assert.notEqual(find(hungry,180+97,'asa').action,'tide');
+assert.ok(!find(hungry,180+104.2,'runa').speech,'urgent hunger skips routine catch-up');
+const served=v.snapshot(hungry),oneDay=served.totals.breadEaten+served.totals.fishEaten;
+const resumedHungry=v.create(JSON.parse(JSON.stringify(served)));
+assert.equal(find(resumedHungry,180+129.2,'asa').homeAction,'supper');
+assert.equal(resumedHungry.habits.asa.missed,0);
+v.advance(resumedHungry,180+149);
+assert.equal(resumedHungry.meals.asa.at,180+129);
+assert.equal(resumedHungry.totals.breadEaten+resumedHungry.totals.fishEaten,oneDay+1);
+const midBreak=v.create();const onWay=find(midBreak,93.5,'asa');
+assert.ok(onWay.moving);
+const reloadBreak=v.create(JSON.parse(JSON.stringify(v.snapshot(midBreak))));
+assert.deepEqual(find(reloadBreak,96.7,'asa'),find(midBreak,96.7,'asa'));
+const withAQuietFold=v.create({version:1,cursor:90,habits:{torsten:{work:1}},fold:{wear:0}});
+find(withAQuietFold,104,'torsten');
+assert.equal(withAQuietFold.habits.torsten.until,112);
+const noRepeatedSmallTalk=v.create();v.advance(noRepeatedSmallTalk,105);
+assert.equal(noRepeatedSmallTalk.talk.topic,'breadSupper');
+v.advance(noRepeatedSmallTalk,285);
+assert.equal(noRepeatedSmallTalk.talk.at,104);
+assert.ok(!find(noRepeatedSmallTalk,285,'asa').speech);
+const interruption=v.create({version:1,cursor:281,stock:{grain:0,fish:5,bread:0},habits:{runa:{missed:2}}});
+assert.ok(find(interruption,283,'runa').moving,'the real lead is still worth a visit');
+interruption.stock.fish=0;
+assert.ok(!find(interruption,284.5,'runa').speech,'a vanished food lead no longer overrides hunger');
+assert.ok(find(interruption,287.5,'runa').moving,'takes the return path instead of jumping back');
+const keptLead=v.create({version:1,cursor:281,stock:{grain:0,fish:7,bread:4},talk:{at:104,topic:'fishSupper'}});
+v.advance(keptLead,331);
+assert.equal(keptLead.talk.at,104,'stable shortage does not repeatedly reopen the invitation');
+assert.equal(keptLead.meals.runa.food,'fish','the remembered offer is still actionable without a fresh line');
+const noDoubleMeal=v.create();v.advance(noDoubleMeal,23);
+let lastFishTalk=-1;
+for(let d=0;d<100;d++){
+ for(let t=24;t<=177;t++){
+  v.advance(noDoubleMeal,d*v.DAY+t);
+  assert.ok(Object.values(noDoubleMeal.habits).every(h=>h.missed<=2&&h.work<=4));
+ }
+ if(noDoubleMeal.talk?.topic==='fishSupper'&&noDoubleMeal.talk.at!==lastFishTalk){
+  if(lastFishTalk>=0)assert.ok(noDoubleMeal.talk.at-lastFishTalk>=3*v.DAY,'an unchanged useful lead does not repeat daily');
+  lastFishTalk=noDoubleMeal.talk.at;
+ }
+ const mealCount=noDoubleMeal.totals.breadEaten+noDoubleMeal.totals.fishEaten+noDoubleMeal.totals.missedSupper;
+ assert.equal(mealCount,(d+1)*4);
+ const a=v.view(noDoubleMeal,d*v.DAY+177,restLayout).people;
+ assert.ok(a.every(p=>p.inside&&p.homeAction==='sleep'));
+ assert.equal(new Set(a.map(p=>p.id)).size,4);
+ assert.deepEqual(v.create(v.snapshot(noDoubleMeal)),noDoubleMeal);
+}
+console.log('Village routine: four personal pauses, variable work, priority and interrupted speech, meals without duplicate debits, mid-route reload and 100 days pass.');

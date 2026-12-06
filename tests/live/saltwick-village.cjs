@@ -63,7 +63,7 @@ assert.equal(url.hostname,'127.0.0.1');
      },
      emptyGrain(){const now=saltwickView().stock.bread;saltwickResidents.stock.grain=0;saltwickViewTime=-1;return now;},
      probe(){
-      const routes=Object.values(saltwickLayout.people).concat(Object.values(saltwickLayout.social),Object.values(saltwickLayout.fold).flatMap(Object.values)).concat(...Object.values(saltwickLayout.animals));
+      const routes=Object.values(saltwickLayout.people).concat(Object.values(saltwickLayout.breaks),Object.values(saltwickLayout.social),Object.values(saltwickLayout.fold).flatMap(Object.values)).concat(...Object.values(saltwickLayout.animals));
       const bad=[];
       for(const [index,route] of routes.entries())for(let i=1;i<route.length;i++){
        const [x,y]=route[i-1],[u,v]=route[i],n=Math.max(1,Math.ceil(Math.hypot(u-x,v-y)/5));
@@ -91,6 +91,14 @@ assert.equal(url.hostname,'127.0.0.1');
   if(process.env.SALTWICK_QA_OUT){fs.mkdirSync(process.env.SALTWICK_QA_OUT,{recursive:true});await p.screenshot({path:path.join(process.env.SALTWICK_QA_OUT,profile+'-fisher.png')});}
   await p.evaluate(()=>villageQA.stage(51,1601,7430));
   await p.waitForFunction(()=>villageQA.read().poses.asa?.action==='stow');
+  const personalPause=async(t,x,y,id,action)=>{
+   await p.evaluate(([t,x,y])=>villageQA.stage(t,x,y),[t,x,y]);
+   await p.waitForFunction(([id,action])=>villageQA.read().poses[id]?.action===action,[id,action]);
+   const a=(await p.evaluate(()=>villageQA.read())).people.find(a=>a.id===id);
+   assert.deepEqual([a.x,a.y,a.inside,a.moving],[x,y,false,false]);
+   if(process.env.SALTWICK_QA_OUT)await p.screenshot({path:path.join(process.env.SALTWICK_QA_OUT,profile+'-pause-'+id+'.png')});
+  };
+  await personalPause(71,1410,7803,'liv','watch');
   await p.evaluate(()=>villageQA.stage(81,1790,7550));
   await p.waitForFunction(()=>villageQA.read().buildings.some(id=>id>=280000),null,{timeout:10000});
   const read=()=>p.evaluate(()=>villageQA.read());
@@ -101,12 +109,14 @@ assert.equal(url.hostname,'127.0.0.1');
   await p.evaluate(()=>villageQA.stage(83,1310,7655));
   await p.waitForFunction(()=>villageQA.read().stockDraws.length>=7,null,{timeout:10000});
   if(process.env.SALTWICK_QA_OUT)await p.screenshot({path:path.join(process.env.SALTWICK_QA_OUT,profile+'-livestock.png')});
+  await personalPause(97,1636,7458,'asa','tide');
   await p.evaluate(()=>villageQA.stage(100,1365,7780));
   await p.waitForFunction(()=>villageQA.read().poses.liv?.action==='milk');
   assert.equal((await read()).animals.find(a=>a.id==='cattle-1').activity,'Standing at the milking pail');
   if(process.env.SALTWICK_QA_OUT)await p.screenshot({path:path.join(process.env.SALTWICK_QA_OUT,profile+'-milking.png')});
   await p.evaluate(()=>villageQA.stage(103,1677,7466));
   assert.ok((await read()).people.find(x=>x.id==='runa').moving);
+  await personalPause(104.1,1546,7940,'torsten','rest');
   await p.evaluate(()=>villageQA.stage(104.3,1677,7466));
   await p.waitForFunction(()=>villageQA.read().speechDraws.some(x=>x.startsWith('Runa:')));
   await p.evaluate(()=>villageQA.stage(105.3,1677,7466));
@@ -115,6 +125,7 @@ assert.equal(url.hostname,'127.0.0.1');
   assert.match(await p.locator('#modalBody').textContent(),/Last heard from/);
   await p.locator('#closeBtn').tap();
   if(process.env.SALTWICK_QA_OUT)await p.screenshot({path:path.join(process.env.SALTWICK_QA_OUT,profile+'-conversation.png')});
+  await personalPause(110,1810,7444,'runa','stretch');
   await p.evaluate(()=>villageQA.stage(116.2,1437,7785));
   await p.waitForFunction(()=>villageQA.read().speechDraws.some(x=>x.startsWith('Ragnhild:')));
   await p.evaluate(()=>villageQA.stage(117.2,1437,7785));
@@ -148,7 +159,7 @@ assert.equal(url.hostname,'127.0.0.1');
   await p.locator('#closeBtn').tap();const saved=await p.evaluate(()=>villageQA.store());
   assert.ok(saved.totals.breadEaten+saved.totals.fishEaten===4);
   await p.reload({waitUntil:'domcontentloaded'});await ready();
-  const loaded=await p.evaluate(()=>villageQA.loaded());assert.deepEqual(loaded.stock,saved.stock);assert.deepEqual(loaded.totals,saved.totals);assert.deepEqual(loaded.talk,saved.talk);assert.deepEqual(loaded.fold,saved.fold);
+  const loaded=await p.evaluate(()=>villageQA.loaded());assert.deepEqual(loaded.stock,saved.stock);assert.deepEqual(loaded.totals,saved.totals);assert.deepEqual(loaded.talk,saved.talk);assert.deepEqual(loaded.fold,saved.fold);assert.deepEqual(loaded.habits,saved.habits);
   const house=await p.evaluate(()=>villageQA.homeState());
   assert.ok(house.wall&&house.approach&&house.breakroom&&house.hearth);
   assert.ok(house.geometry.doorHeight>=124&&house.geometry.w>house.geometry.h*1.75);
@@ -243,7 +254,7 @@ assert.equal(url.hostname,'127.0.0.1');
   assert.equal((await read()).stock.bread,bread,'no free bread when grain is exhausted');
   await p.locator('#closeBtn').tap();
   assert.deepEqual(errors,[]);
-  console.log(profile,'4 homes and jobs, 7 livestock, routes, both conversations, fold repair and save/reload verified');
+  console.log(profile,'4 homes and jobs, 7 livestock, routes, four distinct breaks, both conversations, fold repair and save/reload verified');
   await p.close();
  }
  }finally{await b.close()}
