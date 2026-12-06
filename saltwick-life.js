@@ -216,17 +216,35 @@
  }
  // Inland households have their own ledger. They do not draw from harbour supplies.
  const hamletHome=Object.freeze([[740,5673],[740,5690],[760,5750],[830,5830],[850,5920],[850,5999]]);
- const hamletBarn=Object.freeze([[850,5999],[827,6025],[768,6075],[760,6169],[777,6180],[838,6180]]);
+ const hamletBarn=Object.freeze([[850,5999],[827,6025],[745,6055],[720,6085],[715,6155],[715,6180],[838,6180]]);
  const hamletPath=Object.freeze([...hamletHome,...hamletBarn.slice(1)]);
  const hamletField=Object.freeze({x:862,y:5963,w:86,h:110});
  const hamletPlace=Object.freeze({x:838,y:6180});
- const hamletCap=Object.freeze({seed:6,grain:32});
+ const hamletCap=Object.freeze({seed:6,grain:32,grass:18,wool:16,fleece:3});
+ const hamletFold=Object.freeze({left:488,right:696,top:6042,bottom:6202,gateY:6129,gateHalf:18});
+ const woolPlace=Object.freeze({x:787,y:6200});
+ const shepherdHome=Object.freeze([[690,5943],[690,5960],[690,6000],[710,6025],[710,6070],[710,6129],[690,6129],[658,6129]]);
+ const shepherdBarn=Object.freeze([[658,6129],[690,6129],[708,6129],[713,6180],[755,6200],[787,6200]]);
+ const shepherdPath=Object.freeze([...shepherdHome,...shepherdBarn.slice(1)]);
+ const sheepPaths=Object.freeze([
+  [[630,6138],[655,6129],[712,6129],[726,6136],[724,6163]],
+  [[603,6095],[655,6129],[712,6129],[726,6145],[727,6178]]
+ ]);
+ function hamletFenceBlocked(x,y){
+  const {left:l,right:r,top:t,bottom:b,gateY:g,gateHalf:h}=hamletFold;
+  if(x<l-4||x>r+4||y<t-4||y>b+4)return false;
+  return Math.abs(x-l)<=4||Math.abs(y-t)<=4||Math.abs(y-b)<=4||(Math.abs(x-r)<=4&&Math.abs(y-g)>=h);
+ }
+ function hamletShear(q){return !q.rawWool&&q.wool+2<=hamletCap.wool?q.fleece.findIndex(f=>f===hamletCap.fleece):-1;}
  function hamletCreate(saved,time){
   const q=saved?.version===1?saved:null;
   const cursor=int(q?.cursor??time,0,LIMIT);
   const sown=int(q?.sown??-1,-1,cursor);
   return {version:1,cursor,seed:int(q?.seed??6,0,hamletCap.seed),grain:int(q?.grain??0,0,hamletCap.grain),
-   sown,cut:int(q?.cut??0,0,8),harvested:int(q?.harvested??0,0,LIMIT),stored:int(q?.stored??0,0,LIMIT)};
+   sown,cut:int(q?.cut??0,0,8),harvested:int(q?.harvested??0,0,LIMIT),stored:int(q?.stored??0,0,LIMIT),
+   lastSheared:int(q?.lastSheared??-1,-1,cursor),shornIndex:int(q?.shornIndex??-1,-1,1),grass:int(q?.grass??10,0,hamletCap.grass),wool:int(q?.wool??0,0,hamletCap.wool),
+   rawWool:int(q?.rawWool??0,0,2),woolStored:int(q?.woolStored??0,0,LIMIT),grazed:int(q?.grazed??0,0,LIMIT),
+   fleece:[0,1].map(i=>int(q?.fleece?.[i]??0,0,hamletCap.fleece))};
  }
  const hamletRipe=(q,t)=>q.sown>=0&&Math.floor(t/DAY)-Math.floor(q.sown/DAY)>=2;
  const hamletSow=q=>q.sown<0&&q.seed>=3&&q.cut===0;
@@ -236,7 +254,18 @@
   if(next<=q.cursor)return q;
   for(let t=Math.max(q.cursor,next-DAY)+1;t<=next;t++){
    switch(t%DAY){
+    case 19:q.grass=Math.min(hamletCap.grass,q.grass+5);break;
     case 48:if(hamletSow(q)){q.seed-=3;q.sown=t;}break;
+    case 51:case 55:{
+     const i=t%DAY===51?0:1;
+     if(q.grass>=2){q.grass-=2;q.grazed=Math.min(LIMIT,q.grazed+2);q.fleece[i]=Math.min(hamletCap.fleece,q.fleece[i]+1);}break;
+    }
+    case 84:{
+     const i=hamletShear(q);if(i>=0){q.fleece[i]=0;q.rawWool=2;q.lastSheared=t;q.shornIndex=i;}break;
+    }
+    case 101:{
+     const amount=Math.min(q.rawWool,hamletCap.wool-q.wool);q.rawWool-=amount;q.wool+=amount;q.woolStored=Math.min(LIMIT,q.woolStored+amount);break;
+    }
     case 86:if(hamletReap(q,t)){q.sown=-1;q.cut=8;q.harvested=Math.min(LIMIT,q.harvested+8);}break;
     case 105:{
      const delivered=Math.min(q.cut,hamletCap.grain-q.grain);
@@ -264,9 +293,37 @@
   }else if(p>=94&&p<105)pose={...along(compile(hamletBarn),(p-94)/11),activity:q.cut?'Carrying barley to the barn':'Checking the barn',action:q.cut?'sheaf':null};
   else if(p>=105&&p<122)pose={...stationary(hamletBarn.at(-1)),activity:q.cut?'Barn is full':'Sorting barley at the barn'};
   else if(p>=122&&p<142)pose={...along(compile(hamletPath),(p-122)/20,true),activity:'Walking home'};
-  return {field,stock:{seed:q.seed,grain:q.grain,cut:q.cut},person:{id:'sigrid',name:'Sigrid',job:'Barley grower',...pose}};
+  return {field,stock:{seed:q.seed,grain:q.grain,cut:q.cut},flock:hamletFlockView(q,time),person:{id:'sigrid',name:'Sigrid',job:'Barley grower',...pose}};
  }
- const hamlet=Object.freeze({create:hamletCreate,advance:hamletAdvance,snapshot:q=>({...q}),view:hamletView,
-  paths:Object.freeze([hamletHome,hamletBarn]),field:hamletField,barn:hamletPlace,cap:hamletCap});
+ function hamletFlockView(q,time){
+  const p=phase(time),index=hamletShear(q);
+  const today=Math.floor(atTime(time)/DAY);
+  const shearing=p<84?index:q.lastSheared>=0&&Math.floor(q.lastSheared/DAY)===today?q.shornIndex:-1;
+  let shepherd={...stationary(shepherdHome[0]),inside:true,homeAction:p<22||p>=153?'sleep':'hearth',activity:'At home'};
+  if(p>=28&&p<39)shepherd={...along(compile(shepherdHome),(p-28)/11),activity:'Checking the sheepfold'};
+  else if(p>=39&&p<90){
+   const anchor=shepherdHome.at(-1);
+   const point=shearing>=0?[sheepPaths[shearing][0][0]+18,sheepPaths[shearing][0][1]+3]:anchor;
+   const shear=shearing>=0&&p>=76&&p<84,progress=p<76?Math.max(0,(p-71)/5):p>=85?(90-p)/5:1;
+   const site=[anchor[0]+(point[0]-anchor[0])*progress,anchor[1]+(point[1]-anchor[1])*progress];
+   const walking=shearing>=0&&((p>71&&p<76)||p>85);
+   shepherd={...stationary(site),moving:walking,dir:p<85?'left':'right',
+    activity:shear?'Shearing mature fleece':q.rawWool?'Tying the fleece for storage':'Watching the flock',
+    action:shear?'shears':q.rawWool?'wool':null};
+  }else if(p>=90&&p<101)shepherd={...along(compile(shepherdBarn),(p-90)/11),activity:q.rawWool?'Carrying fleece to the barn':'Checking the barn',action:q.rawWool?'wool':null};
+  else if(p>=101&&p<120)shepherd={...stationary(shepherdBarn.at(-1)),activity:q.rawWool?'The wool shelf is full':'Sorting the wool shelf'};
+  else if(p>=120&&p<140)shepherd={...along(compile(shepherdPath),(p-120)/20,true),activity:'Walking home'};
+  const sheep=sheepPaths.map((r,i)=>{
+   const route=compile(r),leave=35+i*2,turn=62+i*2;
+   let a=onRoute(route,p,leave,turn,'Grazing','Resting in the fold');
+   if(a.activity==='Grazing')a={...a,x:a.x+Math.sin(p*.6+i)*3,y:a.y+Math.cos(p*.4+i)*3,grazing:q.grass>=2,
+    activity:q.grass>=2?'Grazing':'Looking for grass'};
+   if(i===index&&p>=76&&p<84)a.activity='Standing for shearing';
+   return {id:'hamlet-sheep-'+i,kind:'sheep',fleece:q.fleece[i],...a};
+  });
+  return {shepherd:{id:'hallvard',name:'Hallvard',job:'Shepherd',...shepherd},sheep,grass:q.grass,wool:q.wool,rawWool:q.rawWool};
+ }
+ const hamlet=Object.freeze({create:hamletCreate,advance:hamletAdvance,snapshot:q=>({...q,fleece:[...q.fleece]}),view:hamletView,
+  paths:Object.freeze([hamletHome,hamletBarn,shepherdHome,shepherdBarn,...sheepPaths]),field:hamletField,barn:hamletPlace,wool:woolPlace,fold:hamletFold,fenceBlocked:hamletFenceBlocked,cap:hamletCap});
  return Object.freeze({DAY,PEOPLE,HERDS,CAP,create,advance,snapshot,view,hamlet});
 });

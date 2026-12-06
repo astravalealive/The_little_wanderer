@@ -20,7 +20,7 @@ assert.equal(url.hostname,'127.0.0.1');
      stage(t,x,y){state.daytime=t;state.autonomy=false;state.resting=false;state.hunger=state.energy=state.health=100;controlledSibling='haigen';
       state.x=cam.x=x;state.y=cam.y=y;cameraDetached=true;cameraLastPanAt=performance.now();},
      read(){return {v:saltwickHamletView(),growerDraws,houseDraws,room:visitorBuilding?.id,x:state.x,y:state.y,haigen:stockhouseVisit,coast:saltwickResidents.stock.grain};},
-     screen(dx,dy){const o=saltwickArt.farmerhouse,b=gameCanvas.getBoundingClientRect(),z=worldZoom();
+     screen(dx,dy,id=24000){const o=saltwickArt.homeSpec({id}),b=gameCanvas.getBoundingClientRect(),z=worldZoom();
       return {x:b.left+(W/2+(o.x+dx-cam.x)*z)*b.width/W,y:b.top+(H/2+(o.y+dy-cam.y)*z)*b.height/H};},
      probe(){const bad=[];let n=0;
       for(const route of inlandFarm.paths)for(let i=1;i<route.length;i++){
@@ -28,7 +28,7 @@ assert.equal(url.hostname,'127.0.0.1');
        for(let j=0;j<=d;j++){const u=x+(X-x)*j/d,v=y+(Y-y)*j/d;n++;if(blockedBySolid(u,v)||islandDepth(u,v)<55)bad.push([i,u,v]);}
       }
       const g=saltwickArt.farmerhouse;
-      return {bad,n,solid:blockedBySolid(g.x+70,g.y-15),sill:!blockedBySolid(g.x,g.y+8),adult:g.doorHeight>127};
+      return {bad,n,gate:!blockedBySolid(696,6129),rail:blockedBySolid(696,6104),solid:blockedBySolid(g.x+70,g.y-15),sill:!blockedBySolid(g.x,g.y+8),adult:g.doorHeight>127};
      },
      store(){pageSuspended=true;save();return JSON.parse(localStorage.getItem('wandererV127PreviewSave')).saltwickHamlet;}
     };
@@ -39,18 +39,19 @@ assert.equal(url.hostname,'127.0.0.1');
   const read=()=>p.evaluate(()=>hamletQA.read());
   const snap=async label=>{if(process.env.HAMLET_QA_OUT){fs.mkdirSync(process.env.HAMLET_QA_OUT,{recursive:true});await p.screenshot({path:process.env.HAMLET_QA_OUT+'/'+name+'-'+label+'.png'});}};
   await p.goto(url.href,{waitUntil:'domcontentloaded'});await ready();
-  const q=await p.evaluate(()=>hamletQA.probe());assert.deepEqual(q.bad,[]);assert.ok(q.solid&&q.sill&&q.adult);
+  const q=await p.evaluate(()=>hamletQA.probe());assert.deepEqual(q.bad,[]);assert.ok(q.solid&&q.sill&&q.adult&&q.gate&&q.rail);
   await stage(45,830,6010);await p.waitForFunction(()=>hamletQA.read().growerDraws>0);
   assert.equal((await read()).v.person.action,'sow');await snap('sowing');
   await stage(49,830,6010);assert.equal((await read()).v.stock.seed,3);
+  await stage(57,715,6153);assert.deepEqual((await read()).v.flock.sheep.map(a=>a.fleece),[1,1]);
   await stage(265,830,6010);assert.equal((await read()).v.field,'growing');
   await stage(443,830,6010);assert.equal((await read()).v.person.action,'sickle');await snap('harvest');
-  await stage(455,830,6010);assert.equal((await read()).v.stock.cut,8);assert.equal((await read()).v.stock.grain,0);
-  const before=await p.evaluate(()=>hamletQA.store());assert.equal(before.cut,8);
+  await stage(455,830,6010);assert.equal((await read()).v.stock.cut,8);assert.equal((await read()).v.stock.grain,0);assert.equal((await read()).v.flock.rawWool,2);
+  const before=await p.evaluate(()=>hamletQA.store());assert.equal(before.cut,8);assert.equal(before.rawWool,2);
   await p.reload({waitUntil:'domcontentloaded'});await ready();
   assert.equal((await read()).v.stock.cut,8);
-  await stage(466,838,6180);assert.equal((await read()).v.stock.grain,8);assert.equal((await read()).v.stock.cut,0);
-  await p.locator('#interactBtn').tap();assert.match(await p.locator('#modalBody').textContent(),/Barn barley: 8/);
+  await stage(466,838,6180);assert.equal((await read()).v.stock.grain,8);assert.equal((await read()).v.stock.cut,0);assert.equal((await read()).v.flock.wool,2);
+  await p.locator('#interactBtn').tap();assert.match(await p.locator('#modalBody').textContent(),/Barn barley: 8.*Barn wool: 2/s);
   await p.locator('#closeBtn').tap();await snap('barn');
   await stage(530,740,5725);
   await p.waitForFunction(()=>hamletQA.read().houseDraws>0);
@@ -63,7 +64,22 @@ assert.equal(url.hostname,'127.0.0.1');
   await p.keyboard.up('ArrowDown');await p.waitForTimeout(720);
   await p.keyboard.down('ArrowUp');await p.waitForFunction(()=>hamletQA.read().room===24000);
   await p.keyboard.up('ArrowUp');
-  assert.deepEqual(errors,[]);
+  await p.keyboard.down('ArrowDown');await p.waitForFunction(()=>!hamletQA.read().room);
+  await p.keyboard.up('ArrowDown');
+  for(const [id,x,y,asset] of [[24006,860,6140,'saltwick-shared-barn.webp'],[24003,690,5935,'saltwick-shepherd-house.webp']]){
+   await stage(530,x,y+54);
+   await p.waitForFunction(asset=>performance.getEntriesByType('resource').some(e=>e.name.includes(asset)&&(e.responseStatus===200||e.responseStatus===304)),asset);
+   const sill=await p.evaluate(id=>hamletQA.screen(0,-27,id),id);await p.touchscreen.tap(sill.x,sill.y);
+   await p.waitForFunction(id=>hamletQA.read().room===id,id);
+   if(id===24003)assert.equal((await read()).v.flock.shepherd.homeAction,'sleep');
+   await p.keyboard.down('ArrowUp');await p.waitForFunction(()=>hamletQA.read().haigen?.y<.73);
+   await p.keyboard.up('ArrowUp');await snap(id===24006?'shared-barn':'shepherd-cottage');
+   await p.keyboard.down('ArrowDown');await p.waitForFunction(()=>!hamletQA.read().room);
+   await p.keyboard.up('ArrowDown');
+  }
+  await stage(530,730,6129);await p.keyboard.down('ArrowLeft');
+  await p.waitForFunction(()=>hamletQA.read().x<676);await p.keyboard.up('ArrowLeft');
+  await snap('east-gate');assert.deepEqual(errors,[]);
   console.log(name+': '+q.n+' route probes, authentic touch and walk entry, working barley, in-transit reload and barn tally passed.');
   await p.close();
  }
