@@ -5585,6 +5585,10 @@ const saltwickLayout={
   asa:[[1585,7421],[1595,7448],[1658,7448]],
   runa:[[1775,7369],[1775,7429],[1742,7448],[1697,7448]]
  },
+ milkTalk:{
+  liv:[[1350,7766],[1726,7740]],
+  runa:[[1775,7369],[1735,7619],[1735,7679],[1774,7722]]
+ },
  fold:{
   torsten:{meet:saltwickFoldMeet.torsten,repair:saltwickFoldWork.torsten,
    back:[...saltwickFoldWork.torsten.slice(1).reverse(),...saltwickFoldMeet.torsten.slice().reverse()]},
@@ -5616,7 +5620,8 @@ function drawSaltwickConversation(){
  const t=state.daytime%180;
  const atBakehouse=t>=104&&t<106&&Math.abs(cam.x-1677)<=520&&Math.abs(cam.y-7448)<=500;
  const atFold=t>=116&&t<121&&Math.abs(cam.x-1440)<=520&&Math.abs(cam.y-7773)<=500;
- if(!saltwickResidents||(!atBakehouse&&!atFold)||
+ const atByre=t>=113&&t<115&&Math.abs(cam.x-1750)<=510&&Math.abs(cam.y-7730)<=490;
+ if(!saltwickResidents||(!atBakehouse&&!atFold&&!atByre)||
     emberRoom||frostholdRoom||homeInside||workshopInside||trollStumpInside||mountainInside||
     visitorRoom||incaVisit||worldEditorActive||menuOpen())return;
  const a=saltwickView()?.people.find(a=>a.speech);if(!a)return;
@@ -5653,6 +5658,12 @@ function drawSaltwickVillage(list){
  for(const a of local.people)if(!a.inside&&visible(a))list.push({y:a.y,draw:()=>saltwickArt.person(ctx,a,time)});
  for(const a of local.animals)if(visible(a))list.push({y:a.y,draw:()=>saltwickArt.animal(ctx,a,time)});
 }
+function saltwickHelpNote(a){
+ const h=a?.help;
+ if(!h?.why)return '';
+ return '<p><b>Supper advice from '+h.with+'</b> · '+h.why+'</p>'+
+  (h.notes.length?'<p><small>'+h.notes.map(n=>n.with+': '+n.outcome).join(' · ')+'</small></p>':'');
+}
 function inspectSaltwickVillage(actor){
  if(!actor||Math.abs(actor.x-1700)>820||Math.abs(actor.y-7540)>750)return false;
  const local=saltwickView();if(!local)return false;
@@ -5664,7 +5675,7 @@ function inspectSaltwickVillage(actor){
   const activity=atOven?baker.activity:baker?.inside?'Runa is at home.':'Runa is on the lane.';
   open('<h2>Saltwick Bakehouse</h2><p>'+activity+'</p><p>Village grain: '+s.grain+' · Bread: '+s.bread+'</p>'+
    (s.grain===0?'<p>The grain sacks are empty. No more bread can be made yet.</p>':'<p>Runa draws grain from village stores when she bakes.</p>')+
-   saltwickBarleyLedger(hamletFarm?.supply));
+   saltwickBarleyLedger(hamletFarm?.supply)+saltwickHelpNote(baker));
   return true;
  }
  const atBrace=Math.hypot(actor.x-1370,actor.y-7757)<49;
@@ -5681,7 +5692,7 @@ function inspectSaltwickVillage(actor){
   saltwickHouseNames[a.id]+' · Work: '+saltwickPlaceNames[a.id]+'</small></p>').join('');
  const memory=near?.lastTalk;
  const heard=memory?'<p><b>Last heard from '+memory.with+'</b> · “'+memory.line+'”</p>':'';
- open('<h2>'+(near?near.name+' · '+near.job:'Saltwick village tally')+'</h2>'+heard+rows+
+ open('<h2>'+(near?near.name+' · '+near.job:'Saltwick village tally')+'</h2>'+heard+saltwickHelpNote(near)+rows+
   '<p><b>Village stock</b> · Fish '+s.fish+' · Grain '+s.grain+' · Bread '+s.bread+
   ' · Timber '+s.timber+' · Boat fittings '+s.fittings+' · Hay '+s.hay+' · Milk '+s.milk+'</p>'+
   '<p><b>Livestock</b> · '+saltwickLife.HERDS.map(h=>h.count+' '+h.label.toLowerCase()).join(' · ')+'</p>');

@@ -453,7 +453,12 @@
    stroke(g,[[12,-47],[32,-50]],'#66543a',3);
   }else if(action==='supper'){
    arm(18,-65-Math.round(up*17));
-   if(cargo==='fish')fish(24,-66-up*17);else oval(g,24,-62-up*17,6,3,'#be9b65');
+   if(cargo==='fish')fish(24,-66-up*17);
+   else if(cargo==='milk'){
+    const y=-71-up*17;
+    r(g,18,y,11,9,'#5c4437');r(g,20,y+1,7,6,'#99734e');
+    oval(g,23,y+1,5,2,'#cfbc96');r(g,27,y+3,3,4,'#795740');
+   }else oval(g,24,-62-up*17,6,3,'#be9b65');
   }
   g.restore();
  }

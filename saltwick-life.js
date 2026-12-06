@@ -98,7 +98,7 @@
   if(p===62&&q.grazedToday>=3)task.wear=Math.min(4,task.wear+1);
   const answer=foldAnswer(q.stock);
   // Remember a refusal until the situation changes.
-  if(p===FOLD.depart&&foldNeedsVisit(q)){task.request=t;task.outcome=null;}
+  if(p===FOLD.depart&&!(q.aid.day===q.day&&q.aid.going)&&foldNeedsVisit(q)){task.request=t;task.outcome=null;}
   const active=task.request===t-p+FOLD.depart;
   if(active&&p===FOLD.ask){
    task.outcome=answer;
@@ -108,6 +108,63 @@
     q.stock.fittings--;task.wear=0;task.spentAt=t;task.count=Math.min(LIMIT,task.count+1);task.outcome='done';
    }else task.outcome='missed';
   }
+ }
+ const MILK_TALK=Object.freeze({leave:108,meet:113,part:115,back:120,reserve:1});
+ const CONTACTS=Object.freeze({asa:'Åsa',liv:'Ragnhild'});
+ const WHY=Object.freeze({
+  fish:'Åsa has fish on the rack.',reserve:'Ragnhild has milk to spare.',
+  varied:'Runa had fish last night and wanted something different.',
+  kept:'This neighbour kept their word before.',
+  missed:'The other neighbour’s promised food wasn’t there last time.'
+ });
+ const OUTCOMES=Object.freeze({kept:'Kept their word',missed:'Promised food was unavailable',reserve:'Had none to spare'});
+ function aidState(x,cursor){
+  const d=int(x?.day??-1,-1,Math.floor(cursor/DAY));
+  const valid=d>=0&&cursor>=d*DAY+CHAT.leave&&Object.hasOwn(CONTACTS,x?.who);
+  const who=valid?x.who:null,day=valid?d:-1;
+  const canGo=who==='liv'&&cursor>=d*DAY+MILK_TALK.leave;
+  const canAgree=who&&cursor>=d*DAY+(who==='liv'?MILK_TALK.meet:CHAT.meet);
+  const edges=Object.fromEntries(Object.keys(CONTACTS).map(id=>{
+   const e=x?.edges?.[id],at=int(e?.at??-1,-1,cursor);
+   return [id,at>=0&&Object.hasOwn(OUTCOMES,e?.outcome)?{at,score:int(e?.score??0,-3,3),outcome:e.outcome}:null];
+  }));
+  return {day,who,reason:valid&&Object.hasOwn(WHY,x?.reason)?x.reason:null,going:!!(canGo&&x?.going),
+   agreed:!!(canAgree&&x?.agreed),resolved:!!(canAgree&&x?.resolved),edges,
+   milkAt:int(x?.milkAt??-1,-1,cursor),milkMeals:int(x?.milkMeals??0,0,LIMIT)};
+ }
+ function edgeScore(e,t){
+  if(!e||e.at>t||t-e.at>=DAY*8)return 0;
+  return Math.sign(e.score)*Math.max(0,Math.abs(e.score)-Math.floor((t-e.at)/(DAY*3)));
+ }
+ function rememberAid(q,id,t,outcome){
+  const e=q.aid.edges[id];
+  if(e?.at>=t)return;
+  // A truthful reserve refusal does not lower anyone's reliability.
+  const base=edgeScore(e,t),score=base+(outcome==='kept'?1:outcome==='missed'?-2:0);
+  q.aid.edges[id]={at:t,score:Math.max(-3,Math.min(3,score)),outcome};
+ }
+ function canAskMilk(q){return q.stock.milk>MILK_TALK.reserve&&!foldNeedsVisit(q);}
+ function chooseAid(q,t){
+  const a=q.aid,s=q.stock;
+  if(s.grain!==0)return;
+  const fish=s.fish>0,milk=s.bread<=1&&canAskMilk(q);
+  if(!fish&&!milk)return;
+  const varied=q.meals.runa.food==='fish'&&s.milk>=4;
+  const fs=edgeScore(a.edges.asa,t),ms=edgeScore(a.edges.liv,t);
+  const useMilk=milk&&(!fish||(varied?4:0)+2*ms>1+2*fs);
+  Object.assign(a,{day:q.day,who:useMilk?'liv':'asa',going:false,agreed:false,resolved:false});
+  const own=useMilk?ms:fs,other=useMilk?fs:ms;
+  a.reason=fish&&milk&&own>other?(other<0?'missed':'kept'):
+   useMilk?(varied&&fish?'varied':'reserve'):'fish';
+ }
+ function milkRemembered(q,t){
+  return q.aid.milkAt>=0&&q.aid.milkAt<=t&&t-q.aid.milkAt<=DAY*2;
+ }
+ function aidView(q,time){
+  const a=q.aid;
+  if(!a.who||a.day<0||Math.floor(atTime(time)/DAY)-a.day>=8)return null;
+  return {with:CONTACTS[a.who],why:WHY[a.reason]||'',notes:Object.entries(a.edges).flatMap(([id,e])=>
+   e&&e.at<=time&&time-e.at<DAY*8?[{with:CONTACTS[id],outcome:OUTCOMES[e.outcome]}]:[])};
  }
  const DAILY=Object.freeze(['catch','bread','fittings','grazed','hayCut','milk','fodder','breadEaten','fishEaten','missedSupper']);
  const finite=(v,f=0)=>Number.isFinite(v)?v:f;
@@ -124,7 +181,7 @@
   const workDone=Object.fromEntries(PEOPLE.map(p=>[p.id,int(q?.workDone?.[p.id]??-1,-1,cursor)]));
   const meals=Object.fromEntries(PEOPLE.map(p=>{
    const previous=q?.meals?.[p.id];
-   return [p.id,{at:int(previous?.at??-1,-1,cursor),food:['bread','fish'].includes(previous?.food)?previous.food:null}];
+   return [p.id,{at:int(previous?.at??-1,-1,cursor),food:['bread','fish','milk'].includes(previous?.food)?previous.food:null}];
   }));
   const habits=Object.fromEntries(PEOPLE.map(({id})=>{
    const old=q?.habits?.[id],start=int(old?.started??-1,-1,cursor);
@@ -138,10 +195,10 @@
   const talk=at>=0&&at%DAY===CHAT.meet&&Object.hasOwn(WORDS,q?.talk?.topic)?
    {at,topic:q.talk.topic}:null;
   const outing=int(q?.outing??-1,-1,cursor);
-  return {version:1,cursor,stock,totals,workDone,meals,habits,talk,fold:foldState(q?.fold,cursor),outing:outing%DAY===CHAT.leave?outing:-1,grazedToday:int(q?.grazedToday??0,0,7),day:int(q?.day??Math.floor(cursor/DAY),0,LIMIT)};
+  return {version:1,cursor,stock,totals,workDone,meals,habits,aid:aidState(q?.aid,cursor),talk,fold:foldState(q?.fold,cursor),outing:outing%DAY===CHAT.leave?outing:-1,grazedToday:int(q?.grazedToday??0,0,7),day:int(q?.day??Math.floor(cursor/DAY),0,LIMIT)};
  }
  function snapshot(state){
-  return {version:1,cursor:state.cursor,day:state.day,grazedToday:state.grazedToday,talk:state.talk?{...state.talk}:null,fold:{...state.fold},outing:state.outing,stock:{...state.stock},totals:{...state.totals},workDone:{...state.workDone},habits:Object.fromEntries(PEOPLE.map(({id})=>[id,{...state.habits[id]}])),meals:Object.fromEntries(PEOPLE.map(p=>[p.id,{...state.meals[p.id]}]))};
+  return {version:1,cursor:state.cursor,day:state.day,grazedToday:state.grazedToday,talk:state.talk?{...state.talk}:null,fold:{...state.fold},outing:state.outing,stock:{...state.stock},totals:{...state.totals},workDone:{...state.workDone},aid:{...state.aid,edges:Object.fromEntries(Object.entries(state.aid.edges).map(([k,e])=>[k,e?{...e}:null]))},habits:Object.fromEntries(PEOPLE.map(({id})=>[id,{...state.habits[id]}])),meals:Object.fromEntries(PEOPLE.map(p=>[p.id,{...state.meals[p.id]}]))};
  }
  function transfer(stock,from,to,n){
   const amount=Math.min(n,stock[from],CAP[to]-stock[to]);
@@ -166,7 +223,7 @@
  }
  function dailyBreak(q,id,t,p){
   const rule=BREAKS[id],h=q.habits[id];
-  if(p!==rule.start||h.missed>=2)return;
+  if(p!==rule.start||h.missed>=2||(id==='runa'&&q.aid.day===q.day&&q.aid.going))return;
   if(h.work<rule.effort&&!h.missed)return;
   h.started=t;
   h.until=t-p+(id==='torsten'&&foldNeedsVisit(q)?108:rule.end);
@@ -201,10 +258,21 @@
     const remembersFish=id==='runa'&&state.talk?.topic==='fishSupper'&&s.grain===0&&
      state.day-Math.floor(state.talk.at/DAY)<=2;
     const prefersFish=(id==='asa'&&s.fish>=10)||(id==='liv'&&s.fish>=6&&s.bread<=1);
-    if((remembersFish||prefersFish)&&s.fish>0){s.fish--;t.fishEaten++;food='fish';}
+    const a=state.aid,now=state.day*DAY+m,chosen=id==='runa'&&a.day===state.day;
+    const wontWait=a.who==='liv'&&!(a.agreed||milkRemembered(state,now));
+    if(chosen&&s.grain===0&&a.who==='liv'&&!wontWait&&s.milk>MILK_TALK.reserve){
+     s.milk--;a.milkMeals=Math.min(LIMIT,a.milkMeals+1);food='milk';
+    }else if((remembersFish||prefersFish)&&s.fish>0){s.fish--;t.fishEaten++;food='fish';}
     else if(s.bread>0){s.bread--;t.breadEaten++;food='bread';}
     else if(s.fish>0){s.fish--;t.fishEaten++;food='fish';}
     else t.missedSupper++;
+    if(chosen&&a.agreed&&!a.resolved){
+     const offered=a.who==='liv'?'milk':'fish';
+     const available=a.who==='liv'?s.milk>MILK_TALK.reserve:s.fish>0;
+     if(food===offered)rememberAid(state,a.who,now,'kept');
+     else if(s.grain===0&&!available)rememberAid(state,a.who,now,'missed');
+     a.resolved=true;
+    }
     h.missed=food?0:Math.min(2,h.missed+1);
     state.meals[id]={at:state.day*DAY+m,food};break;
    }
@@ -222,14 +290,27 @@
    }
    for(const [when,kind,n,m] of EVENTS)if(when===p)run(state,kind,n,kind==='renew'?m:p);
    foldTick(state,t,p);
+   const a=state.aid;
+   if(p===CHAT.leave){
+    chooseAid(state,t);
+    if(!(a.day===d&&a.who==='liv')&&canTalk(state,meetingTopic(state.stock)))state.outing=t;
+   }
+   if(p===MILK_TALK.leave&&a.day===d&&a.who==='liv'&&!milkRemembered(state,t)&&state.stock.grain===0&&canAskMilk(state))a.going=true;
+   if(p===MILK_TALK.meet&&a.day===d&&a.going){
+    a.agreed=state.stock.milk>MILK_TALK.reserve;
+    if(a.agreed)a.milkAt=t;
+    else rememberAid(state,'liv',t,'reserve');
+   }
    for(const {id,variant} of PEOPLE){
     dailyBreak(state,id,t,p);
     if(p===EARLY[id])run(state,'supper',variant,p);
    }
-   if(p===CHAT.leave&&canTalk(state,meetingTopic(state.stock)))state.outing=t;
    if(p===CHAT.meet&&state.outing===d*DAY+CHAT.leave){
     const topic=meetingTopic(state.stock);
-    if(canTalk(state,topic))state.talk={at:t,topic};
+    if(canTalk(state,topic)){
+     state.talk={at:t,topic};
+     if(topic==='fishSupper'&&a.day===d&&a.who==='asa')a.agreed=true;
+    }
    }
   }
   state.cursor=next;
@@ -280,7 +361,8 @@
    const foldLayout=layout?.fold?.[person.id];
    const foldAsked=(keeper||repairer)&&foldLayout&&state.fold.request===day*DAY+FOLD.depart;
    const foldAccepted=foldAsked&&['help','done','missed'].includes(state.fold.outcome);
-   const end=repairer&&foldAsked?(foldAccepted?FOLD.back:122):person.end;
+   const a=state.aid,foodGuest=person.id==='runa',milkPartner=(foodGuest||keeper)&&a.day===day&&a.who==='liv'&&a.going;
+   const end=repairer&&foldAsked?(foldAccepted?FOLD.back:122):foodGuest&&milkPartner?MILK_TALK.back:person.end;
    const pose=onRoute(r,p,person.start,end,person.activity,'Resting at home');
    if(pose.inside){
     const supper=149+person.variant*2;
@@ -338,6 +420,17 @@
     const rival=participant===0?'Åsa':'Runa';
     pose.lastTalk={with:rival,at:state.talk.at,line:WORDS[state.talk.topic][1-participant]};
    }
+   const path=milkPartner&&p>=MILK_TALK.leave&&p<MILK_TALK.back?compile(layout?.milkTalk?.[person.id]):null;
+   if(path){
+    const m=MILK_TALK,meeting=p>=m.meet&&p<m.part,back=p>=m.part;
+    const position=meeting?{...stationary(path.last),dir:foodGuest?'left':'right'}:
+     along(path,back?(p-m.part)/(m.back-m.part):(p-m.leave)/(m.meet-m.leave),back);
+    Object.assign(pose,position,{inside:false,action:undefined,cargo:undefined,
+     activity:meeting?'Talking about supper':back?'Heading back from the market lane':'Going to meet '+(foodGuest?'Ragnhild':'Runa')});
+    if(meeting&&(foodGuest?p<m.meet+1:p>=m.meet+1))pose.speech=foodGuest?'Any milk to spare for supper?':
+     a.agreed?'There’s milk in the byre. Take a cup.':'I need to keep what’s left at the byre.';
+   }
+   if(foodGuest)pose.help=aidView(state,time);
    if(foldAsked&&p>=FOLD.depart&&p<end){
     const toward=compile(foldLayout.meet),through=compile(foldLayout.repair),back=compile(foldLayout.back);
     if(toward&&through&&back){

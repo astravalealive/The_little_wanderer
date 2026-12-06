@@ -61,9 +61,17 @@ assert.equal(url.hostname,'127.0.0.1');
        return {id:g.id,aspect:g.w/g.h,clearance,dry,door:g.doorHeight};
       });
      },
+     supperFixture(){
+      const start=5*180+101;
+      Object.assign(saltwickResidents,saltwickLife.create({
+       version:1,cursor:start,stock:{grain:0,bread:0,fish:4,milk:6},
+       meals:{runa:{at:4*180+151,food:'fish'}},fold:{wear:0}
+      }));
+      saltwickViewTime=-1;return start;
+     },
      emptyGrain(){const now=saltwickView().stock.bread;saltwickResidents.stock.grain=0;saltwickViewTime=-1;return now;},
      probe(){
-      const routes=Object.values(saltwickLayout.people).concat(Object.values(saltwickLayout.breaks),Object.values(saltwickLayout.social),Object.values(saltwickLayout.fold).flatMap(Object.values)).concat(...Object.values(saltwickLayout.animals));
+      const routes=Object.values(saltwickLayout.people).concat(Object.values(saltwickLayout.breaks),Object.values(saltwickLayout.social),Object.values(saltwickLayout.milkTalk),Object.values(saltwickLayout.fold).flatMap(Object.values)).concat(...Object.values(saltwickLayout.animals));
       const bad=[];
       for(const [index,route] of routes.entries())for(let i=1;i<route.length;i++){
        const [x,y]=route[i-1],[u,v]=route[i],n=Math.max(1,Math.ceil(Math.hypot(u-x,v-y)/5));
@@ -253,8 +261,33 @@ assert.equal(url.hostname,'127.0.0.1');
   assert.match(await p.locator('#modalBody').textContent(),/sacks are empty/);
   assert.equal((await read()).stock.bread,bread,'no free bread when grain is exhausted');
   await p.locator('#closeBtn').tap();
+  const start=await p.evaluate(()=>villageQA.supperFixture());
+  const atPhase=(phase,x,y)=>p.evaluate(([t,x,y])=>villageQA.stage(t,x,y),[start-101+phase,x,y]);
+  await atPhase(110.3,1745,7570);
+  const crossing=await read();
+  assert.match(crossing.people.find(a=>a.id==='runa').activity,/Ragnhild/);
+  assert.ok(crossing.people.find(a=>a.id==='runa').moving);
+  assert.equal(crossing.stock.milk,6);
+  const stored=await p.evaluate(()=>villageQA.store());
+  assert.equal(stored.aid.who,'liv');assert.equal(stored.aid.going,true);
+  await p.reload({waitUntil:'domcontentloaded'});await ready();
+  await atPhase(113.35,1836,7826);
+  await p.waitForFunction(()=>villageQA.read().speechDraws.some(l=>l.startsWith('Runa:')));
+  await atPhase(114.35,1836,7826);
+  await p.waitForFunction(()=>villageQA.read().speechDraws.some(l=>l.startsWith('Ragnhild:')));
+  const atMarket=(await read()).people.filter(a=>['runa','liv'].includes(a.id));
+  assert.ok(atMarket.every(a=>!a.inside&&!a.moving));
+  assert.ok(Math.hypot(atMarket[0].x-atMarket[1].x,atMarket[0].y-atMarket[1].y)>45);
+  if(process.env.SALTWICK_QA_OUT)await p.screenshot({path:path.join(process.env.SALTWICK_QA_OUT,profile+'-market-favour.png')});
+  await atPhase(151.3,1775,7418);
+  const kept=await p.evaluate(()=>villageQA.loaded());
+  assert.equal(kept.meals.runa.food,'milk');assert.equal(kept.stock.milk,5);
+  assert.equal(kept.aid.edges.liv.outcome,'kept');assert.equal(kept.aid.milkMeals,1);
+  await p.locator('#interactBtn').tap();
+  assert.match(await p.locator('#modalBody').textContent(),/Supper advice from Ragnhild.*kept their word/is);
+  await p.locator('#closeBtn').tap();
   assert.deepEqual(errors,[]);
-  console.log(profile,'4 homes and jobs, 7 livestock, routes, four distinct breaks, both conversations, fold repair and save/reload verified');
+  console.log(profile,'4 homes and jobs, 7 livestock, routes, four distinct breaks, both existing conversations, help from Ragnhild, fold repair and save/reload verified');
   await p.close();
  }
  }finally{await b.close()}

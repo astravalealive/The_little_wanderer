@@ -220,7 +220,7 @@ for(let d=0;d<100;d++){
   if(lastFishTalk>=0)assert.ok(noDoubleMeal.talk.at-lastFishTalk>=3*v.DAY,'an unchanged useful lead does not repeat daily');
   lastFishTalk=noDoubleMeal.talk.at;
  }
- const mealCount=noDoubleMeal.totals.breadEaten+noDoubleMeal.totals.fishEaten+noDoubleMeal.totals.missedSupper;
+ const mealCount=noDoubleMeal.totals.breadEaten+noDoubleMeal.totals.fishEaten+noDoubleMeal.totals.missedSupper+noDoubleMeal.aid.milkMeals;
  assert.equal(mealCount,(d+1)*4);
  const a=v.view(noDoubleMeal,d*v.DAY+177,restLayout).people;
  assert.ok(a.every(p=>p.inside&&p.homeAction==='sleep'));
@@ -228,3 +228,61 @@ for(let d=0;d<100;d++){
  assert.deepEqual(v.create(v.snapshot(noDoubleMeal)),noDoubleMeal);
 }
 console.log('Village routine: four personal pauses, variable work, priority and interrupted speech, meals without duplicate debits, mid-route reload and 100 days pass.');
+
+{
+const milkLayout={...restLayout,milkTalk:{
+ liv:[mockLayout.people.liv.at(-1),[150,230]],
+ runa:[mockLayout.people.runa.at(-1),[192,240]]
+}};
+const pick=(q,t,id)=>(v.advance(q,t),v.view(q,t,milkLayout).people.find(a=>a.id===id));
+const mk=(sb={},edges={},meal='fish',fold={wear:0},at=101)=>v.create({
+ version:1,cursor:at,stock:{grain:0,bread:0,fish:4,milk:6,...sb},fold,
+ meals:{runa:{at:at-130,food:meal}},aid:{edges}
+});
+const known={asa:{at:76,score:2,outcome:'kept'},liv:{at:74,score:2,outcome:'kept'}};
+const milk=mk({},known);
+const onRoute=pick(milk,110,'runa');
+assert.equal(milk.aid.who,'liv');assert.ok(onRoute.moving);assert.match(onRoute.activity,/Ragnhild/);
+assert.equal(milk.stock.milk,6,'asking does not spend milk in advance');
+const parcel=v.create(JSON.parse(JSON.stringify(v.snapshot(milk))));
+assert.equal(pick(parcel,113.3,'runa').speech,'Any milk to spare for supper?');
+assert.equal(pick(parcel,114.3,'liv').speech,'There’s milk in the byre. Take a cup.');
+assert.ok(pick(parcel,117,'runa').moving);
+const first=v.create(v.snapshot(parcel));
+v.advance(first,151);assert.equal(first.meals.runa.food,'milk');assert.equal(first.stock.milk,5);
+assert.equal(first.aid.edges.liv.outcome,'kept');assert.equal(first.aid.milkMeals,1);
+v.advance(first,151);assert.equal(first.stock.milk,5);
+assert.equal(v.view(first,151.2,milkLayout).people.find(p=>p.id==='runa').cargo,'milk');
+const sameStockAskDifferent=mk({},{asa:{at:76,score:3,outcome:'kept'},liv:{at:74,score:-2,outcome:'missed'}});
+assert.match(pick(sameStockAskDifferent,105.3,'asa').speech,/fish on my rack/);
+assert.equal(sameStockAskDifferent.aid.who,'asa');
+assert.equal(sameStockAskDifferent.aid.reason,'missed');
+const again=mk({},known);pick(again,114.9,'liv');
+again.stock.milk=1;v.advance(again,151);
+assert.equal(again.stock.milk,1);assert.notEqual(again.meals.runa.food,'milk');assert.equal(again.aid.edges.liv.outcome,'missed');
+const delayed=mk({},known);pick(delayed,110,'runa');delayed.stock.milk=1;pick(delayed,114,'liv');
+assert.equal(delayed.aid.edges.liv.outcome,'reserve');assert.equal(delayed.aid.edges.liv.score,2);
+assert.equal(delayed.aid.agreed,false);
+assert.ok(pick(delayed,118,'liv').moving);
+const afterFold=mk({fittings:2},known,'fish',{wear:2});
+assert.equal(pick(afterFold,116.3,'liv').speech,'The fold brace is loose. Got a spare strap?');
+assert.equal(afterFold.aid.who,'asa');
+assert.equal(afterFold.aid.going,false);
+const noFish=mk({fish:0},{});assert.ok(pick(noFish,110,'runa').moving);assert.equal(noFish.aid.who,'liv');
+const scarce=mk({fish:0,milk:1});assert.ok(!pick(scarce,110,'runa').speech);assert.equal(scarce.aid.who,null);
+const old=mk({},{asa:{at:76,score:3,outcome:'kept'},liv:{at:74,score:-3,outcome:'missed'}},'fish',{wear:0},9*180+101);
+pick(old,110+9*180,'runa');assert.equal(old.aid.who,'liv','stale history must not lock them out');
+const continuity=mk({},known);let last;
+for(let t=10700;t<12100;t++){
+ const a=pick(continuity,t/100,'runa');
+ if(last)assert.ok(Math.hypot(a.x-last.x,a.y-last.y)<3,'a change of plan cannot teleport Runa');
+ last=a;
+}
+const bounded=v.create();for(let d=0;d<100;d++){
+ v.advance(bounded,180*d+177);
+ assert.equal(bounded.totals.breadEaten+bounded.totals.fishEaten+bounded.totals.missedSupper+bounded.aid.milkMeals,(d+1)*4);
+ assert.ok(bounded.stock.milk>=0);
+ assert.deepEqual(v.create(v.snapshot(bounded)),bounded);
+}
+console.log('Aid memory: fulfilled help changes recipient on equal stocks; shortage, reserve, lost promise, repair priority, movement and save safety pass.');
+}
