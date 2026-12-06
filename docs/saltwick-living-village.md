@@ -30,3 +30,7 @@ References: [National Museum of Denmark, Viking homes](https://en.natmus.dk/hist
 ### Patch 38: The boatwright’s cottage and timber yard
 
 Torsten retains household ID 280004 on a separate dry plot near the unchanged skiff workshop (280009). An adult-sized entrance and original shingle and plank exterior meet the same ground sill; the same resident walks there along the marked lane and uses the hearth and bed after work. The work apron shows a small crib of actual timber and a shelf of actual finished fittings, capped for display. These are read-only views of Saltwick’s finite ledger, not resources given to the player. Existing skiff crafting and costs still apply.
+
+### Patch 39: Runa’s cottage and bakehouse
+
+Runa has a private ground-contact cottage (280013) north of the working bakehouse (280001). She uses the side lane without crossing Åsa’s rack or cutting off her path. Her old lodging at the public Sea Lantern Inn is still a separate building with its original ID and tap access, but Runa is no longer housed there. The outer bakery shelf and sacks show capped counts from actual village grain and bread; Collect by the bakehouse gives a read-only stock and work report. Running out of grain stops production as before; neither inspection nor the visuals change the economy.

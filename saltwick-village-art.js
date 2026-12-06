@@ -4,6 +4,7 @@
  const architecture=make('./assets/saltwick-buildings.webp?v=sha-0ac06390d125');
  const fisherhouseArt=make('./assets/saltwick-fisherhouse.webp?v=sha-ffcb427c9537');
  const wrighthouseArt=make('./assets/saltwick-boatwright-house.webp?v=sha-36ab5eee8f5d');
+ const bakerhouseArt=make('./assets/saltwick-baker-house.webp?v=sha-507dcbf493b1');
  const stockhouseArt=make('./assets/saltwick-stockhouse.webp?v=sha-efb6e817bc5f');
  const residents=make('./assets/saltwick-residents.webp?v=sha-06a0fbb32625');
  const services=make('./assets/saltwick-services.webp?v=sha-a30b64fa3062');
@@ -37,7 +38,8 @@
  const stockhouse=Object.freeze({id:280011,x:1165,y:7420,w:470,h:385,doorHalf:33,doorHeight:140,wallHalf:193,depth:86});
  const fisherhouse=Object.freeze({id:280012,x:1550,y:7155,w:418,h:352,doorHalf:30,doorHeight:133,wallHalf:181,depth:76});
  const wrighthouse=Object.freeze({id:280004,x:1740,y:7820,w:400,h:347,doorHalf:34,doorHeight:169,wallHalf:159,depth:75});
- const homeSpec=o=>o?.id===stockhouse.id?stockhouse:o?.id===fisherhouse.id?fisherhouse:o?.id===wrighthouse.id?wrighthouse:null;
+ const bakerhouse=Object.freeze({id:280013,x:1912,y:7160,w:386,h:339,doorHalf:33,doorHeight:153,wallHalf:157,depth:74});
+ const homeSpec=o=>o?.id===stockhouse.id?stockhouse:o?.id===fisherhouse.id?fisherhouse:o?.id===wrighthouse.id?wrighthouse:o?.id===bakerhouse.id?bakerhouse:null;
  const isStockhouse=o=>o?.id===stockhouse.id;
  const homeDoorHit=(o,x,y)=>{
   const g=homeSpec(o);return !!g&&Math.abs(x-o.x)<=g.doorHalf&&y>=o.y-g.doorHeight&&y<=o.y+14;
@@ -65,9 +67,9 @@
   g.restore();
  }
  function paintStockhouse(g,o){
-  const spec=homeSpec(o),f=spec===fisherhouse,t=spec===wrighthouse,asset=f?fisherhouseArt:t?wrighthouseArt:stockhouseArt;
-  if(!spec||!ready(asset,f?418:t?400:470,288))return false;
-  const {w,h}=spec,doorShift=f?2:0;
+  const spec=homeSpec(o),f=spec===fisherhouse,t=spec===wrighthouse,b=spec===bakerhouse,asset=f?fisherhouseArt:t?wrighthouseArt:b?bakerhouseArt:stockhouseArt;
+  if(!spec||!ready(asset,spec.w,288))return false;
+  const {w,h}=spec,doorShift=f?2:b?1:0;
   homeApron(g,o);
   groundContact(g,o.x,o.y,w,.83);
   g.save();g.imageSmoothingEnabled=false;
@@ -82,7 +84,7 @@
    !homeFixtures.some(([l,t,r,b])=>x>l-.012&&x<r+.012&&y>t-.009&&y<b+.009);
  }
  function homeRoom(g,x,y,s,person,clock,kind='stock'){
-  const isFisher=kind==='fisher',isWright=kind==='wright';
+  const isFisher=kind==='fisher',isWright=kind==='wright',isBaker=kind==='baker';
   const q=(a,b,w,h,c)=>r(g,x+a*s,y+b*s,w*s,h*s,c);
   const e=(a,b,rx,ry,c)=>oval(g,x+a*s,y+b*s,rx*s,ry*s,c);
   q(0,0,1,1,isFisher?'#30332d':isWright?'#352725':'#362a22');
@@ -116,14 +118,14 @@
   };
   // Wall benches, a sleeping platform with blanket, storage chest, household work table.
   board(.121,.322,.13,.318);board(.72,.334,.151,.29);
-  q(.73,.374,.13,.239,isFisher?'#4c6970':isWright?'#77594a':'#5e6753');q(.735,.535,.116,.006,'#a2a08b');
+  q(.73,.374,.13,.239,isFisher?'#4c6970':isWright?'#77594a':isBaker?'#8b5d61':'#5e6753');q(.735,.535,.116,.006,'#a2a08b');
   for(let n=0;n<10;n++)q(.735+n*.012,.587,.003,.018,'#b0a68a');
   q(.739,.349,.10,.04,'#bcb197');
   if(person?.homeAction==='sleep'){
    // Same resident, in bed rather than drawing a duplicate actor outdoors.
    if(ready(residents,288,640)){
     g.save();g.imageSmoothingEnabled=false;
-    g.drawImage(residents.image,26,(isFisher?0:isWright?2:3)*160+4,44,42,x+.763*s,y+.338*s,.055*s,.057*s);g.restore();
+    g.drawImage(residents.image,26,(isFisher?0:isBaker?1:isWright?2:3)*160+4,44,42,x+.763*s,y+.338*s,.055*s,.057*s);g.restore();
    }
    q(.739,.401,.112,.158,'#776f53');q(.739,.406,.107,.006,'#a39974');
   }
@@ -141,6 +143,12 @@
   board(.145,.247,.165,.089);board(.701,.227,.147,.093);
   for(let n=0;n<3;n++)pot(.729+n*.041,.281,.012,.020,['#8c7052','#b68a60','#9b805e'][n]);
   // Central open hearth with low ash and timber smoke vent implied by exterior.
+  if(isBaker){
+   // A household hand quern and mixing bowl; commercial grain remains at the bakehouse.
+   e(.219,.73,.039,.025,'#72695a');e(.219,.728,.032,.018,'#aea08b');
+   e(.219,.728,.009,.006,'#4d4139');q(.236,.711,.008,.024,'#805d40');
+   e(.28,.747,.020,.012,'#523a28');e(.28,.745,.015,.008,'#c0a778');
+  }
   if(isWright){
    // His bench holds hand tools; the heavy timbers and production stock stay in the yard.
    q(.173,.696,.094,.019,'#765b3a');q(.181,.700,.067,.005,'#b18a53');
@@ -185,6 +193,26 @@
   }
   g.restore();
  }
+ function bakehouseYard(g,x,y,stock){
+  g.save();g.translate(x,y);
+  groundContact(g,29,4,118,.81);
+  // A cooling shelf and tied linen sacks give the apron a persistent purpose.
+  for(const off of [28,74]){
+   r(g,off,-22,5,24,'#56412e');r(g,off+1,-19,2,19,'#987950');
+  }
+  r(g,23,-26,59,7,'#6a4c34');r(g,24,-27,57,3,'#b08a58');
+  for(let i=0;i<Math.min(4,Math.max(0,Math.trunc(stock.bread)));i++){
+   const px=31+i*13;
+   oval(g,px,-28,6,4,'#73452f');oval(g,px-1,-30,5,3,'#c28b4e');r(g,px-1,-32,2,3,'#dfad69');
+  }
+  for(let i=0;i<Math.min(3,Math.max(0,Math.ceil(stock.grain/4)));i++){
+   const px=-38+i*12,py=-3-(i%2)*3;
+   oval(g,px,py+1,8,3,'#3e32276f');oval(g,px,py-8,7,9,'#92744e');
+   oval(g,px-2,py-9,5,7,'#ba9966');r(g,px-3,py-19,6,3,'#7e6245');
+   r(g,px-2,py-16,4,1,'#d1b47d');
+  }
+  g.restore();
+ }
  function boatyard(g,x,y,stock){
   g.save();g.translate(x,y);
   groundContact(g,-55,30,82,.89);
@@ -206,7 +234,7 @@
   if(homeSpec(o)&&paintStockhouse(g,o))return true;
   if(o.id===280000){fishRack(g,o.x,o.y);return true;}
   const k=o.type.slice(7),i=kits[k],s=o.size||1;
-  if((o.id<280000||o.id>280012)&&!(o.id>=24000&&o.id<=24007))return false;
+  if((o.id<280000||o.id>280013)&&!(o.id>=24000&&o.id<=24007))return false;
   const c=civic[k],custom=c!==undefined&&ready(services,448,448);
   if(!custom&&(i===undefined||!ready(architecture,672,448)))return false;
   const coast=o.id>=280000,feature=k==='well'||k==='market';
@@ -380,6 +408,7 @@
    q.save();q.translate(0,7770);q.scale(1,.53);q.translate(0,-7770);
    r(q,1078,7578,384,384,patch);q.restore();
    const tracks=[
+    [[1912,7161],[1912,7207],[1890,7250],[1890,7429],[1775,7429],[1775,7371]],
     [[1740,7821],[1740,7853],[1740,7910],[1610,7910]],
     [[1550,7160],[1550,7199],[1670,7225],[1670,7421],[1585,7421]],
     [[1550,7392],[1550,7450],[1680,7474],[1780,7460],[1910,7480],[2025,7415]],
@@ -405,5 +434,5 @@
   }
   g.drawImage(groundImage,1030,7120,groundImage.width/.56,groundImage.height/.56);
  }
- root.HaigenSaltwickArt={building,person,animal,yard,ground,stockhouse,fisherhouse,wrighthouse,homeSpec,fishRack,boatyard,isStockhouse,homeDoorHit,homeWall,homeRoom,homeRoomClear};
+ root.HaigenSaltwickArt={building,person,animal,yard,ground,stockhouse,fisherhouse,wrighthouse,bakerhouse,homeSpec,fishRack,bakehouseYard,boatyard,isStockhouse,homeDoorHit,homeWall,homeRoom,homeRoomClear};
 })(window);

@@ -5465,14 +5465,14 @@ var saveSaltwickVillage=()=>{
  state.saltwickLife=saltwickLife.snapshot(saltwickResidents);
 };
 const saltwickFold={x:1190,y:7515,w:180,h:234};
-const saltwickHomes={asa:saltwickArt?.fisherhouse?.id??280000,runa:280002,torsten:280004,liv:280011};
-const saltwickHouseNames={asa:'Fisher’s cottage',runa:'Sea Lantern loft',torsten:'Seaside cottage',liv:'Stockkeeper’s house'};
+const saltwickHomes={asa:saltwickArt?.fisherhouse?.id??280000,runa:saltwickArt?.bakerhouse?.id??280002,torsten:280004,liv:280011};
+const saltwickHouseNames={asa:'Fisher’s cottage',runa:saltwickArt?.bakerhouse?'Baker’s cottage':'Sea Lantern loft',torsten:'Boatwright’s cottage',liv:'Stockkeeper’s house'};
 const saltwickPlaceNames={asa:'Fish-drying racks',runa:'Bakehouse',torsten:'Boat shed',liv:'Livestock fold'};
 const saltwickHerdPath=(x,y,gate,grassX,grassY)=>[[x,y],[gate,7720],[gate,7766],[grassX,grassY]];
 const saltwickLayout={
  people:{
   asa:saltwickArt?.fisherhouse?[[1550,7162],[1550,7199],[1670,7225],[1670,7421],[1585,7421]]:[[1550,7389],[1550,7412],[1585,7421]],
-  runa:[[2025,7389],[2025,7440],[1775,7440],[1775,7369]],
+  runa:saltwickArt?.bakerhouse?[[1912,7167],[1912,7207],[1890,7250],[1890,7429],[1775,7429],[1775,7369]]:[[2025,7389],[2025,7440],[1775,7440],[1775,7369]],
   torsten:saltwickArt?.wrighthouse?[[1740,7827],[1740,7853],[1740,7910],[1610,7910]]:[[1555,7689],[1555,7723],[1465,7723],[1465,7910],[1610,7910]],
   liv:saltwickArt?.stockhouse?[[1165,7427],[1165,7469],[1410,7495],[1410,7600],[1410,7760],[1350,7766]]:
    [[1370,7504],[1410,7504],[1410,7600],[1410,7760],[1350,7766]]
@@ -5507,6 +5507,7 @@ function drawSaltwickVillage(list){
  const local=saltwickView(),visible=a=>Math.abs(a.x-cam.x)<W/(2*worldZoom())+120&&Math.abs(a.y-cam.y)<H/(2*worldZoom())+140;
  if(visible({x:1550,y:7365}))list.push({y:7365.01,draw:()=>saltwickArt.fishRack?.(ctx,1550,7365,local.stock.fish)});
  if(visible({x:1610,y:7875})&&!worldEditorHidden.has(280009))list.push({y:7908,draw:()=>saltwickArt.boatyard?.(ctx,1610,7875,local.stock)});
+ if(visible({x:1775,y:7394})&&!worldEditorHidden.has(280001))list.push({y:7394,draw:()=>saltwickArt.bakehouseYard?.(ctx,1775,7394,local.stock)});
  for(const a of local.people)if(!a.inside&&visible(a))list.push({y:a.y,draw:()=>saltwickArt.person(ctx,a,time)});
  for(const a of local.animals)if(visible(a))list.push({y:a.y,draw:()=>saltwickArt.animal(ctx,a,time)});
 }
@@ -5514,8 +5515,16 @@ function inspectSaltwickVillage(actor){
  if(!actor||Math.abs(actor.x-1650)>660||Math.abs(actor.y-7620)>340)return false;
  const local=saltwickView();if(!local)return false;
  const near=local.people.find(a=>!a.inside&&Math.hypot(a.x-actor.x,a.y-actor.y)<52);
- if(!near&&Math.hypot(actor.x-1805,actor.y-7692)>62)return false;
  const s=local.stock;
+ if(Math.hypot(actor.x-1775,actor.y-7394)<48&&!worldEditorHidden.has(280001)){
+  const baker=local.people.find(p=>p.id==='runa');
+  const atOven=baker&&!baker.inside&&Math.hypot(baker.x-1775,baker.y-7369)<35;
+  const activity=atOven?baker.activity:baker?.inside?'Runa is at home.':'Runa is on the lane.';
+  open('<h2>Saltwick Bakehouse</h2><p>'+activity+'</p><p>Village grain: '+s.grain+' · Bread: '+s.bread+'</p>'+
+   (s.grain===0?'<p>The grain sacks are empty. No more bread can be made yet.</p>':'<p>Runa draws grain from village stores when she bakes.</p>'));
+  return true;
+ }
+ if(!near&&Math.hypot(actor.x-1805,actor.y-7692)>62)return false;
  const line=a=>a.activity==='Grinding grain and baking'&&!s.grain?'Out of grain':
   a.activity==='Fitting a boat timber'&&!s.timber?'Out of timber':a.activity;
  const rows=local.people.map(a=>'<p><b>'+a.name+' · '+a.job+'</b> · '+line(a)+'<br><small>Home: '+
@@ -5810,7 +5819,7 @@ for(const t of objects.filter(o=>o.type==='tree'&&(!expandedRegion(o.x,o.y)||exp
   const x=wh?.x??townX+dx,y=wh?.y??townY+dy;
   objects.push({id:280000+i,x,y,type:'hamlet-'+kind,size:1});
  });
- const fh=saltwickArt?.fisherhouse;if(fh)objects.push({id:fh.id,x:fh.x,y:fh.y,type:'hamlet-cottage',size:1});
+ for(const h of [saltwickArt?.fisherhouse,saltwickArt?.bakerhouse])if(h)objects.push({id:h.id,x:h.x,y:h.y,type:'hamlet-cottage',size:1});
  const stockhouse=saltwickArt?.stockhouse;
  objects.push({id:280010,x:1095,y:7650,type:'hamlet-barn',size:1},{id:280011,x:stockhouse?.x??1370,y:stockhouse?.y??7480,type:'hamlet-cottage',size:1});
  // A restrained line of planted palms and flowering coastal greenery.
@@ -13385,7 +13394,7 @@ function update(dt){
  }
  const prevPlayerX=state.x,prevPlayerY=state.y;time+=dt;stepHaigenKnock(dt);state.daytime+=dt*.00015;const pad=controllerMove();checkShoulders();checkActions();const pads=navigator.getGamepads?Array.from(navigator.getGamepads()||[]):[];const connected=pads.filter(p=>p&&p.connected);const debug=$('padDebug');if(debug){const active=connected[0];debug.textContent=active?'🎮 Connected · stick '+pad.x.toFixed(2)+', '+pad.y.toFixed(2)+' · AI '+(state.autonomy?'ON':'OFF'):'🎮 No controller detected · AI '+(state.autonomy?'ON':'OFF')}const playerInput=controlledSibling!=='inca'&&(Math.hypot(pad.x,pad.y)>0.38||Math.hypot(joy.x,joy.y)>0.12||!!(keys.d||keys.a||keys.w||keys.s||keys.ArrowRight||keys.ArrowLeft||keys.ArrowUp||keys.ArrowDown));if(playerInput){idleTime=0}else if(!state.skiffAtSea&&!state.raftAfloat&&!state.autonomy&&!state.resting){idleTime+=dt;if(idleTime>15000){idleTime=0;setAutonomy(true);notify('🌲 Haigen has resumed his own adventures.')}}if(state.resting&&playerInput){state.resting=false;notify('🌤️ Haigen wakes up!')}if(state.autonomy&&playerInput){setAutonomy(false);idleTime=0;}if(state.autonomy&&!(haigenKnock&&haigenKnock.remaining>0)){autonomousTick(dt)}let dx=joy.x+pad.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0),dy=joy.y+pad.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);if(controlledSibling==='inca'){dx=0;dy=0;}let mag=Math.hypot(dx,dy);if(state.raftAfloat){raftMove(dt,dx,dy)}else if(raftWalkBoard(dx,dy)){}else if(state.skiffAtSea){skiffMove(dt,dx,dy)}else if(!state.autonomy&&!state.resting&&!(haigenKnock&&haigenKnock.remaining>0)&&mag>.05){state.activity=Math.min(100,state.activity+dt*.002);state.fun=Math.min(100,state.fun+dt*.0005);dx/=Math.max(1,mag);dy/=Math.max(1,mag);const swim=walkingLakeLevel(state.x,state.y)<.82,sea=islandDepth(state.x,state.y)<0;state.x=clamp(state.x+dx*dt*(swim?.115:sea?.135:.19),WORLD_MIN+50,WORLD-50);state.y=clamp(state.y+dy*dt*(swim?.115:sea?.135:.19),WORLD_MIN+50,WORLD-50);state.steps+=dt*.19}if(!homeInside&&!state.skiffAtSea&&!state.raftAfloat){const safePos=resolveSolidMovement(prevPlayerX,prevPlayerY,state.x,state.y);state.x=safePos.x;state.y=safePos.y;}
  if(!visitorRoom&&!stockhouseExitWait&&dy<-.1&&!state.autonomy&&controlledSibling==='haigen'){
-  for(const g of [saltwickArt?.stockhouse,saltwickArt?.fisherhouse,saltwickArt?.wrighthouse]){
+  for(const g of [saltwickArt?.stockhouse,saltwickArt?.fisherhouse,saltwickArt?.wrighthouse,saltwickArt?.bakerhouse]){
    if(g&&Math.abs(state.x-g.x)<g.doorHalf-6&&state.y<=g.y+13&&state.y>=g.y-1&&prevPlayerY>=g.y+2&&
      beginStockhouseVisit(worldEditorBuiltinBuildings.find(o=>o.id===g.id&&!worldEditorHidden.has(o.id))))return;
   }
@@ -16424,12 +16433,12 @@ function reportWorldError(error){
 function drawSaltwickInterior(){
  const o=visitorBuilding;if(!o)return;
  const kind=o.type.slice(7),w=ctx.canvas.width,h=ctx.canvas.height;
- const title=(o.id===280010?'Livestock Byre':o.id===280011?'Stockkeeper’s House':o.id===280012?'Fisher’s Cottage':o.id===280004?'Boatwright’s Cottage':null)||{fisher:'Fisher’s Cottage',bakery:'Saltwick Bakery',inn:'The Sea Lantern Inn',netmaker:'Netmaker’s Workshop',cottage:'Seaside Cottage',market:'Saltwick Market',chandlery:'The Chandlery',harbourmaster:'Harbour Office',well:'Village Well',boathouse:'Boathouse'}[kind]||'Saltwick';
+ const title=(o.id===280010?'Livestock Byre':o.id===280011?'Stockkeeper’s House':o.id===280012?'Fisher’s Cottage':o.id===280004?'Boatwright’s Cottage':o.id===280013?'Baker’s Cottage':null)||{fisher:'Fisher’s Cottage',bakery:'Saltwick Bakery',inn:'The Sea Lantern Inn',netmaker:'Netmaker’s Workshop',cottage:'Seaside Cottage',market:'Saltwick Market',chandlery:'The Chandlery',harbourmaster:'Harbour Office',well:'Village Well',boathouse:'Boathouse'}[kind]||'Saltwick';
  ctx.save();ctx.setTransform(1,0,0,1,0,0);
  ctx.fillStyle='#18272a';ctx.fillRect(0,0,w,h);
  const s=Math.min(w*.88,h*.80),x=(w-s)/2,y=(h-s)/2;
  if(saltwickArt?.homeSpec?.(o)){
-  const homeKind=o.id===280012?'fisher':o.id===280004?'wright':'stock';
+  const homeKind=o.id===280012?'fisher':o.id===280004?'wright':o.id===280013?'baker':'stock';
   const liv=saltwickView()?.people.find(a=>saltwickHomes[a.id]===o.id&&a.inside);
   saltwickArt.homeRoom(ctx,x,y,s,liv,time,homeKind);
   if(liv&&liv.homeAction!=='sleep'){
