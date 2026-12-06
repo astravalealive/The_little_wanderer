@@ -29,6 +29,16 @@ assert.equal(url.hostname,'127.0.0.1');
      },
      read(){const r=saltwickView();return {people:r.people,animals:r.animals,stock:r.stock,
       buildings:[...artDraws.buildings],drawn:[...artDraws.people],stockDraws:[...artDraws.stock],yard:artDraws.yard,poses:artDraws.poses};},
+     homeScreen(dx,dy){
+      const o=saltwickStockhouse(),b=gameCanvas.getBoundingClientRect(),z=worldZoom();
+      return {x:b.left+(W/2+(o.x+dx-cam.x)*z)*b.width/W,y:b.top+(H/2+(o.y+dy-cam.y)*z)*b.height/H};
+     },
+     homeState(){
+      const o=saltwickStockhouse();return {room:visitorRoom,id:visitorBuilding?.id,hero:stockhouseVisit,
+       liv:saltwickView().people.find(a=>a.id==='liv'),geometry:saltwickArt.stockhouse,
+       outdoor:{x:state.x,y:state.y},wall:blockedBySolid(o.x+117,o.y-17),approach:!blockedBySolid(o.x,o.y+13),
+       breakroom:saltwickArt.homeRoomClear(.5,.70),hearth:!saltwickArt.homeRoomClear(.5,.49)};
+     },
      probe(){
       const routes=Object.values(saltwickLayout.people).flatMap(x=>[x]).concat(...Object.values(saltwickLayout.animals));
       const bad=[];
@@ -78,6 +88,34 @@ assert.equal(url.hostname,'127.0.0.1');
   assert.ok(saved.totals.breadEaten+saved.totals.fishEaten===4);
   await p.reload({waitUntil:'domcontentloaded'});await ready();
   const loaded=await p.evaluate(()=>villageQA.loaded());assert.deepEqual(loaded.stock,saved.stock);assert.deepEqual(loaded.totals,saved.totals);
+  const house=await p.evaluate(()=>villageQA.homeState());
+  assert.ok(house.wall&&house.approach&&house.breakroom&&house.hearth);
+  assert.ok(house.geometry.doorHeight>127&&house.geometry.h>127*2);
+  const {x:hx,y:hy}=house.geometry;
+  const atHome=()=>p.evaluate(()=>villageQA.homeState());
+  await p.evaluate(({hx,hy})=>villageQA.stage(173,hx,hy+54),{hx,hy});
+  await p.waitForFunction(()=>villageQA.read().buildings.includes(280011));
+  const roof=await p.evaluate(()=>villageQA.homeScreen(73,-127));await p.touchscreen.tap(roof.x,roof.y);
+  assert.equal((await atHome()).room,null,'roof does not act like an invisible door');
+  if(process.env.SALTWICK_QA_OUT)await p.screenshot({path:path.join(process.env.SALTWICK_QA_OUT,profile+'-grounded.png')});
+  const door=await p.evaluate(()=>villageQA.homeScreen(0,-31));await p.touchscreen.tap(door.x,door.y);
+  await p.waitForFunction(()=>villageQA.homeState().id===280011);
+  assert.equal((await atHome()).liv.homeAction,'sleep');
+  if(process.env.SALTWICK_QA_OUT)await p.screenshot({path:path.join(process.env.SALTWICK_QA_OUT,profile+'-home.png')});
+  await p.keyboard.down('ArrowUp');
+  await p.waitForFunction(()=>villageQA.homeState().hero?.y<.74);
+  await p.keyboard.up('ArrowUp');
+  await p.keyboard.down('ArrowDown');
+  await p.waitForFunction(()=>villageQA.homeState().room===null);
+  await p.keyboard.up('ArrowDown');
+  assert.ok((await atHome()).outdoor.y>=hy+32);
+  await p.waitForTimeout(700);
+  await p.keyboard.down('ArrowUp');
+  await p.waitForFunction(()=>villageQA.homeState().id===280011);
+  await p.keyboard.up('ArrowUp');
+  await p.keyboard.down('ArrowDown');
+  await p.waitForFunction(()=>villageQA.homeState().room===null);
+  await p.keyboard.up('ArrowDown');
   assert.deepEqual(errors,[]);
   console.log(profile,'4 homes and jobs, 7 livestock, clear pen and routes, tally and save/reload verified');
   await p.close();
