@@ -183,7 +183,7 @@ function refreshCampActionButtons(){
   if(art!==a.art){a.art=art;a.icon.innerHTML=icons[art]||icons.hands;}
  }
  paintAction(interaction,info.verb,info.cue,info.verb!=='Interact',false);
- paintAction(tool,info.toolDisabled?'Tools unavailable':info.secondary,info.tool,false,info.toolDisabled);
+ paintAction(tool,info.toolDisabled?'Tools unavailable':info.secondary,info.tool,!!info.toolReady,info.toolDisabled);
 }
 let radius=550,lastMini=0,lastDraw=0,lastStage=-1,lastHP=-1,lastDay='';
 $('v127ZoomIn').onclick=()=>{radius=Math.max(200,radius*.72);lastMini=0};

@@ -9520,8 +9520,92 @@ function haigenSheet(name){
  return haigenApprovedSheets.get(name);
 }
 const gatheringArt=new Image();gatheringArt.src='./haigen_inca_crouching.png';
-const gatheringUntil=[0,0],gatheringFrames=new Map();
-function gatheringPose(inca=false,duration=550){const row=inca?1:0;gatheringUntil[row]=Math.max(gatheringUntil[row],performance.now()+duration);}
+const gatheringUntil=[0,0],gatheringFrom=[0,0],gatheringFrames=new Map();
+function gatheringPose(inca=false,duration=550){
+ const row=inca?1:0,now=performance.now();
+ if(now>=gatheringUntil[row])gatheringFrom[row]=now;
+ gatheringUntil[row]=Math.max(gatheringUntil[row],now+duration);
+}
+function gatheringDepth(){
+ const now=performance.now();
+ return now<gatheringUntil[0]?Math.max(.04,Math.min(1,(now-gatheringFrom[0])/150,(gatheringUntil[0]-now)/140)):0;
+}
+function drawOutfitGather(sprite,left,top,w,h,dir,depth){
+ // Lower the selected outfit in three joined bands. The boots retain their
+ // exact baseline, the head retains size, and there is no added arm or outfit.
+ const side=dir==='left'?-1:dir==='right'?1:0;
+ const d=depth*22,lean=side*depth*13,sw=sprite.width,sh=sprite.height;
+ const cuts=[0,Math.round(sh*.44),Math.round(sh*.73),Math.round(sh*.88),sh];
+ const y=[d,d,.62*d,.15*d,0],x=[lean,lean,lean*.55,0,0];
+ for(let i=0;i<4;i++){
+  const a=cuts[i],b=cuts[i+1],dy=top+a*h/sh+y[i],ey=top+b*h/sh+y[i+1];
+  const size=ey-dy;
+  ctx.save();ctx.translate(left+x[i],dy);ctx.transform(1,0,(x[i+1]-x[i])/size,1,0,0);
+  ctx.drawImage(sprite,0,a,sw,b-a,0,0,w,size+.2);ctx.restore();
+ }
+}
+function approvedHands(pixels,n,row){
+ let l=n,r=-1,t=n,b=-1;
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(pixels[(y*n+x)*4+3]>140){
+  l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);
+ }
+ if(r<l||b<=t)return [.64,.67];
+ const sx=Math.round(l+(r-l)*[.81,.49,.59,.22][row]),sy=Math.round(t+(b-t)*.68);
+ let best=null,loss=Infinity;
+ for(let yy=Math.max(t,sy-8);yy<=Math.min(b,sy+8);yy++)for(let xx=Math.max(l,sx-10);xx<=Math.min(r,sx+10);xx++){
+  const k=(yy*n+xx)*4;
+  if(pixels[k+3]<190)continue;
+  const warmth=pixels[k]-pixels[k+2]>32&&pixels[k+1]>90&&pixels[k]>145;
+  const score=Math.hypot(xx-sx,yy-sy)-(warmth?5:0);
+  if(score<loss){loss=score;best=[xx/n,yy/n];}
+ }
+ return best||[sx/n,sy/n];
+}
+function fishingFloatState(cast,action){
+ const progress=action?.kind==='cast'?action.progress:1;
+ const fly=Math.min(1,Math.max(0,(progress-.26)/.43));
+ const tug=state.biteNotified;
+ const dip=tug?Math.max(0,Math.sin(time*.024))*5:Math.sin(time*.003)*1.2;
+ return {fly,dip,tug,x:cast.x,y:cast.y};
+}
+function drawApprovedFishingRod(x,y,dir,action){
+ const kind=action?.kind||'idle',p=action?.progress||0,held=heldFishingLine();
+ const float=held?fishingFloatState(held,action):null;
+ const side=float&&Math.abs(float.x-x)>9?Math.sign(float.x-x):dir==='left'?-1:1;
+ const stage=kind==='cast'?'cast':kind==='reel'?'reel':kind==='land'?'land':float?.tug?'bite':float?'wait':'ready';
+ const ease=t=>t*t*(3-2*t);
+ const sweep=kind==='cast'?(p<.34?.45-1.14*ease(p/.34):-.69+1.81*ease(Math.min(1,(p-.34)/.48))):
+  kind==='reel'?.97-Math.sin(p*Math.PI)*.72:
+  kind==='land'?.14-Math.sin(p*Math.PI)*.55:
+  float?.tug?.99+Math.sin(time*.021)*.09:float?.93:.49;
+ const endX=x+Math.sin(sweep)*76*side,endY=y-Math.cos(sweep)*76;
+ const qx=(x+endX)*.5+side*4,qy=(y+endY)*.5-(float?.tug?11:5);
+ ctx.save();ctx.lineCap='round';
+ const rod=(c,w)=>{ctx.strokeStyle=c;ctx.lineWidth=w;ctx.beginPath();
+  ctx.moveTo(x-Math.sin(sweep)*7*side,y+Math.cos(sweep)*7);
+  ctx.quadraticCurveTo(qx,qy,endX,endY);ctx.stroke();};
+ rod('#332d27',4);rod('#b18b61',1.55);
+ ctx.fillStyle='#222d31';ctx.fillRect(Math.round(x-3),Math.round(y+1),7,6);
+ ctx.fillStyle='#aaa492';ctx.fillRect(Math.round(x-1),Math.round(y+2),3,3);
+ if(float&&float.fly>0){
+  const lx=endX+(float.x-endX)*float.fly,ly=endY+(float.y+float.dip-endY)*float.fly-
+   (float.fly<1?Math.sin(Math.PI*float.fly)*15:0);
+  const line=(colour,width)=>{
+   ctx.strokeStyle=colour;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(endX,endY);
+   ctx.quadraticCurveTo((endX+lx)/2,(endY+ly)/2+(float.tug?2:9),lx,ly);ctx.stroke();
+  };
+  line('rgba(37,49,47,.6)',2.6);line(float.tug?'#f5efd2':'#d8e4d9',1.05);
+  if(float.fly<1)ellipse(lx,ly,2.5,2,'#dab997');
+ }
+ if(kind==='land'&&p<.72){
+  const f=p/.72,fx=endX-side*(4+f*13),fy=endY+8+f*24;
+  ctx.translate(fx,fy);ctx.rotate(.76+f*1.04);ellipse(0,0,4,9,'#cbd6c4');
+  ctx.fillStyle='#809b90';ctx.fillRect(-2,-3,2,8);
+  ctx.fillStyle='#e9e2c9';ctx.fillRect(1,6,4,3);
+ }
+ ctx.restore();
+ window.__haigenRodProbe={stage,grip:[x,y],tip:[endX,endY],line:!!(float&&float.fly>0),float:held?[held.x,held.y]:null};
+}
 function drawGathering(x,y,dir,inca,h){
  const row=inca?1:0,col=({down:0,left:1,right:2,up:3})[dir]??0;
  if(performance.now()>gatheringUntil[row]||!gatheringArt.naturalWidth)return false;
@@ -9572,7 +9656,7 @@ function haigenWorkingBootContacts(pixels,size,bands){
 function drawHaigenLevelOne(x,y,actor,status,deepWater){
  if(deepWater)return false;
  const motion=actor||playerMotion,dir=motion.dir||'down',row=({down:0,left:1,right:2,up:3})[dir]??0;
- if(!motion.moving&&drawGathering(x,y+7,dir,false,120))return true;
+ const bend=!motion.moving?gatheringDepth():0;
  let frame=motion.moving?1+Math.floor((motion.anim||0)/150)%3:0;
  const tool=({rod:'fishing_rod',axe:'axe',pickaxe:'pickaxe',shovel:'shovel',torch:'torch',net:'net',spear:'spear',slingshot:'slingshot'})[status.equip];
  const actions={axe:'axe_chop',pickaxe:'pickaxe_mine',shovel:'shovel_dig_v2',cast:'fishing_cast',reel:'fishing_cast',land:'fishing_cast',net:'net_swing',catch:'net_swing',spear:'spear_attack',slingshot:'slingshot_fire'};
@@ -9580,6 +9664,11 @@ function drawHaigenLevelOne(x,y,actor,status,deepWater){
  const clothingLevel=Math.max(1,Math.min(4,Math.floor(Number(state.clothingLevel)||1)));
  let name=({2:'haigen_level_02_sprite_sheet',3:'haigen_level_03_sprite_sheet',4:'haigen_level_05_sprite_sheet'})[clothingLevel]||'haigen_green_eyes';
  if(outfits[status.outfit])name='haigen_'+outfits[status.outfit]+'_gear_sprite_sheet';
+ if(bend&&name==='haigen_green_eyes'&&drawGathering(x,y+7,dir,false,120)){
+  window.__haigenSpriteProbe={source:name,dir,pose:'gather',depth:bend,ground:y+7};return true;
+ }
+ const outfitGather=bend&&name!=='haigen_green_eyes'&&!status.knock;
+ const fishingArt=status.equip==='rod'&&!status.knock&&!bend&&(!status.action||['cast','reel','land'].includes(status.action.kind));
  const baseName=name,baseFrame=frame;
  // The baked chop and dig atlases are level-one woodland art only. An
  // equipped actor in any other approved sheet keeps that sheet and uses
@@ -9589,6 +9678,8 @@ function drawHaigenLevelOne(x,y,actor,status,deepWater){
  const workAction=status.action?.kind;
  const alternateGrip=nonWoodlandSheet&&supportedGrip&&!status.knock&&(!workAction||workAction===status.equip);
  if(status.knock){name='haigen_level_01_damage_final';frame=Math.min(3,1+Math.floor((performance.now()-status.knock.started)/85));}
+ else if(outfitGather||fishingArt&&status.action)frame=0;
+ else if(fishingArt){/* walking uses its approved frames */ }
  else if(alternateGrip){if(workAction)frame=0;}
  else if(status.action){const action=actions[status.action.kind];if(action){name='haigen_level_01_'+action;frame=Math.max(0,Math.min(3,Math.floor((status.action.progress||0)*4)));}}
  else if(status.equip){if(tool)name='haigen_level_01_'+tool+'_walk_idle';}
@@ -9629,12 +9720,21 @@ function drawHaigenLevelOne(x,y,actor,status,deepWater){
  const top=sprite.haigenBootContacts?ground-sprite.haigenBootFloor*h:ground-h+(sprite.footOffset||0)*h/sprite.height;
  ctx.save();ctx.imageSmoothingEnabled=false;drawSiblingContacts(left,top,w,h,feet);
  const toolScale=h/72,gripLeft=x-24*toolScale,gripTop=ground-h;
- if(alternateGrip&&dir==='up')haigenDrawPixelTool(status.equip,dir,frame,status.action,toolScale,gripLeft,gripTop,true);
- ctx.drawImage(sprite,left,top,w,h);
- if(alternateGrip&&dir!=='up')haigenDrawPixelTool(status.equip,dir,frame,status.action,toolScale,gripLeft,gripTop,true);
+ if(fishingArt&&!sprite.haigenHand){
+  const n=sprite.width,gripPixels=sprite.getContext('2d').getImageData(0,0,n,n).data;
+  sprite.haigenHand=approvedHands(gripPixels,n,row);
+ }
+ const hand=sprite.haigenHand||[.65,.67],rod=()=>drawApprovedFishingRod(left+hand[0]*w,top+hand[1]*h,dir,status.action);
+ if(!outfitGather&&alternateGrip&&dir==='up')haigenDrawPixelTool(status.equip,dir,frame,status.action,toolScale,gripLeft,gripTop,true);
+ if(fishingArt&&dir==='up')rod();
+ if(outfitGather)drawOutfitGather(sprite,left,top,w,h,dir,bend);
+ else ctx.drawImage(sprite,left,top,w,h);
+ if(fishingArt&&dir!=='up')rod();
+ if(!outfitGather&&alternateGrip&&dir!=='up')haigenDrawPixelTool(status.equip,dir,frame,status.action,toolScale,gripLeft,gripTop,true);
  ctx.restore();
  window.__haigenSpriteProbe={dir,row,frame,mirrored:false,bakedLeft:false,source:name,groundedBoots:!!sprite.haigenBootContacts,
-  gripOverlay:alternateGrip?status.equip:null};
+  pose:outfitGather?'gather':fishingArt?'fishing':null,depth:outfitGather?bend:0,ground,
+  gripOverlay:fishingArt?'rod':alternateGrip&&!outfitGather?status.equip:null};
  return true;
 }
 function drawApprovedHaigen(x,y,actor,deepWater=false){
@@ -15568,9 +15668,11 @@ const actionToolNames=Object.freeze({hands:'Use hands',hammer:'Use hammer',axe:'
  shovel:'Dig',pickaxe:'Mine or dig',rod:'Cast line',net:'Sweep net',slingshot:'Use slingshot',bow:'Use bow',crossbow:'Use crossbow'});
 function actionButtonState(){
  const tool=state.equipped||'hands';
- const toolDisabled=controlledSibling==='inca'||!!(emberRoom||alfheimVisit||stockhouseVisit||state.skiffAtSea||collapseRemaining>0);
- let secondary=actionToolNames[tool]||'Use tool',verb='Interact',cue='hands';
- if(tool==='rod'&&state.castAt>0&&heldFishingLine())secondary=Date.now()>=state.biteAt?'Reel in':'Line cast';
+ const toolDisabled=controlledSibling==='inca'||!!(emberRoom||alfheimVisit||stockhouseVisit||state.skiffAtSea||
+  (tool==='rod'&&state.raftAfloat)||collapseRemaining>0);
+ const line=tool==='rod'&&!toolDisabled&&heldFishingLine();
+ const toolReady=!!(line&&Date.now()>=state.biteAt);
+ let secondary=line?(toolReady?'Reel in':'Line cast'):actionToolNames[tool]||'Use tool',verb='Interact',cue='hands';
  if(tool==='net'&&state.carriedFrogId>=0)secondary='Release frog';
  if(controlledSibling==='haigen'&&rbWoodland(state.x,state.y)&&!toolDisabled&&
     !homeInside&&!visitorRoom&&!worldEditorActive&&!workshopInside&&!mountainInside&&!frostholdRoom&&!trollStumpInside){
@@ -15585,7 +15687,7 @@ function actionButtonState(){
    else if(foodStore?.ready&&dist(state,foodStore)<=112){cue='pack';verb='Food store';}
   }
  }
- return {verb,cue,tool,secondary,toolDisabled};
+ return {verb,cue,tool,secondary,toolDisabled,toolReady};
 }
 function interact(){if(stockhouseVisit)return;if(alfheimVisit){alfheimInspect();return;}if(emberInteract())return;if(controlledSibling==='inca'){if(!incaVisit){if(!beginIncaVisit()&&!inspectSaltwickVillage(incaActor)&&!inspectSaltwickHamlet(incaActor))talkFamilyAmy();}else if(incaVisit.kind==='frosthold')frostholdInteract();return;}const wp=workshopPlan();if(!workshopInside&&!homeInside&&wp.hammer&&!wp.built&&Math.hypot(state.x-wp.x,state.y-wp.y)<65){open('<h2>Workshop restoration</h2><p>Stage '+(wp.repairStage||0)+' of 3 complete.</p><p>Equip the hammer and use it here. Clear debris, then repair the frame (20 wood, 10 stone) and finish (10 wood, 5 stone).</p>');return;}if(!workshopInside&&!homeInside&&!workshopPlan().departed&&dist(state,einar)<65){talkEinar();return;}if(workshopInside){workshopLeave();return;}if(workshopEnter())return;const hearth=shipHearth(landingSite());
  if(hearth&&!homeInside&&!mountainInside&&!trollStumpInside&&dist(state,hearth)<=112){useShipFire(hearth);return}
@@ -15804,14 +15906,25 @@ function fishableWaterAt(x,y){
  return islandDepth(x,y)<0?'sea':null;
 }
 const fishingOffsets=Array.from({length:24},(_,i)=>[64*Math.cos(i*Math.PI/12),64*Math.sin(i*Math.PI/12)]);
+function fishingOriginAllowed(x,y){
+ return !fishableWaterAt(x,y)||onJetty(x,y);
+}
 function fishingSpot(x,y,lakeOpen=true){
- // Pick one actual water point from the dry shore. Each water stays independent.
- if(fishableWaterAt(x,y))return null;
+ // The deck is valid footing even where raw water is underneath. The float
+ // itself must still land in real open water, not on the walking surface.
+ if(!fishingOriginAllowed(x,y))return null;
+ const fromDeck=onJetty(x,y);
+ let best=null,shallowness=Infinity;
  for(const [dx,dy] of fishingOffsets){
-  const px=x+dx,py=y+dy,water=fishableWaterAt(px,py);
-  if(water&&(water!=='lake'||lakeOpen))return {x:px,y:py,water,originX:x,originY:y};
+  const px=x+dx,py=y+dy,water=onJetty(px,py)?null:fishableWaterAt(px,py);
+  if(!water||(water==='lake'&&!lakeOpen))continue;
+  const spot={x:px,y:py,water,originX:x,originY:y};
+  if(!fromDeck)return spot;
+  // Face the open lake rather than the shallow ribbon of reeds beside the dock.
+  const depth=water==='lake'?lakeLevel(px,py):1;
+  if(depth<shallowness){best=spot;shallowness=depth;}
  }
- return null;
+ return best;
 }
 function lakeRodAvailable(){
  return !!draw.lakeFishSchools&&lakeWildlifeAPI.totalFish(draw.lakeFishSchools)>lakeWildlifeAPI.fishLimits.rodReserve;
@@ -15822,20 +15935,33 @@ function heldFishingLine(){
  const cast=state.rodCast;
  return state.castAt&&cast&&[cast.x,cast.y,cast.originX,cast.originY].every(Number.isFinite)&&
   Math.hypot(state.x-cast.originX,state.y-cast.originY)<=56&&Math.hypot(cast.x-cast.originX,cast.y-cast.originY)<=65&&
-  fishableWaterAt(cast.x,cast.y)===cast.water?cast:null;
+  !onJetty(cast.x,cast.y)&&fishableWaterAt(cast.x,cast.y)===cast.water?cast:null;
 }
 function drawFishingFloat(){
  const cast=state.castAt&&state.rodCast;
  if(!cast||!Number.isFinite(cast.x)||!Number.isFinite(cast.y)||
     Math.abs(cast.x-cam.x)>1050||Math.abs(cast.y-cam.y)>850)return;
- const bob=Math.sin(time*(state.biteNotified?.012:.003))*2;
- ellipse(cast.x,cast.y+bob+2,7,3,'#d8ede57c');
- ctx.fillStyle='#f2e7c9';ctx.fillRect(cast.x-2,cast.y+bob-5,4,6);
- ctx.fillStyle='#a96c47';ctx.fillRect(cast.x-2,cast.y+bob-5,4,2);
+ const f=fishingFloatState(cast,haigenActiveAction());
+ if(f.fly<1)return;
+ const {x,y,dip,tug}=f;
+ ellipse(x,y+2,7,3,'#cee8dc7c');
+ if(tug){
+  const wave=(time%580)/580;
+  ctx.save();ctx.lineWidth=1.7;
+  for(let i=0;i<2;i++){
+   const k=(wave+i*.47)%1;
+   ctx.strokeStyle='rgba(251,241,208,'+(1-k)*.9+')';
+   ctx.beginPath();ctx.ellipse(x,y+1,7+k*18,3+k*8,0,0,Math.PI*2);ctx.stroke();
+  }
+  ctx.restore();
+ }
+ ctx.fillStyle='#263f3b';ctx.fillRect(x-3,y+dip-8,6,9);
+ ctx.fillStyle='#f2e7c9';ctx.fillRect(x-2,y+dip-7,4,7);
+ ctx.fillStyle='#ae5642';ctx.fillRect(x-2,y+dip-7,4,3);
 }
 function haigenUseRod(){
  if(!state.fishingRod){notify('🎣 Craft a fishing rod at the boat landing.');return false}
- if(fishableWaterAt(state.x,state.y)){notify('🎣 Stand near accessible water to cast your line.');return false;}
+ if(state.raftAfloat||state.skiffAtSea||!fishingOriginAllowed(state.x,state.y)){notify('🎣 Find a dry bank or jetty to cast from.');return false;}
  const line=heldFishingLine();
  if(!line){
   if(state.castAt)clearFishingLine();
@@ -15846,6 +15972,8 @@ function haigenUseRod(){
    return false;
   }
   state.rodCast=spot;
+  const dx=spot.x-state.x,dy=spot.y-state.y;
+  playerMotion.dir=Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down');
   state.castAt=Date.now();
   state.biteAt=state.castAt+5500+Math.floor(Math.random()*4000);
   state.biteNotified=false;
