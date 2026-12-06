@@ -46,6 +46,16 @@
  const IDLE=Object.freeze({asa:'Checking the drying racks',runa:'Cleaning the bakehouse',
   torsten:'Checking the boat ribs',liv:'Watching over the herd'});
  const NO_INPUT=Object.freeze({shoal:'Waiting for fish',grain:'Out of grain',timber:'Out of timber',grass:'Waiting for fresh grass'});
+ // Slots only tell residents when it is safe to put tools down. Work actually
+ // completed and meals actually missed decide whether they use one.
+ const BREAKS=Object.freeze({
+  asa:{start:93,end:101,effort:2,activity:'Watching the tide beside the fish racks',dir:'left',action:'tide'},
+  runa:{start:108,end:112,effort:2,activity:'Taking the air after baking',dir:'right',action:'stretch'},
+  torsten:{start:100,end:112,effort:2,activity:'Resting by the slipway',dir:'left',action:'rest'},
+  liv:{start:66,end:78,effort:1,activity:'Taking a quiet watch over the herd',dir:'down',action:'watch'}
+ });
+ const EARLY=Object.freeze({asa:129,runa:133,torsten:137,liv:141});
+ const progress=()=>({work:0,missed:0,started:-1,until:-1});
  const CHAT=Object.freeze({leave:102,meet:104,part:106,back:108,ids:['runa','asa']});
  // Facts, not lines of dialogue, are saved. Only known topics can affect a later decision.
  const WORDS=Object.freeze({
@@ -78,16 +88,17 @@
   return {wear:int(saved?.wear??1,0,4),request:at,outcome:resolved&&cursor<at+FOLD.repair-FOLD.depart?null:outcome,
    spentAt:spentAt%DAY===FOLD.repair?spentAt:-1,count:int(saved?.count??0,0,LIMIT)};
  }
+ const foldAnswer=s=>s.fittings>FOLD.reserve?'help':s.fittings?'wait':'empty';
+ function foldNeedsVisit(q){
+  const a=foldAnswer(q.stock);
+  return q.fold.wear>=2&&(a==='help'||(q.fold.outcome!==a&&q.fold.outcome!=='missed'));
+ }
  function foldTick(q,t,p){
   const task=q.fold;
   if(p===62&&q.grazedToday>=3)task.wear=Math.min(4,task.wear+1);
-  const answer=q.stock.fittings>FOLD.reserve?'help':q.stock.fittings?'wait':'empty';
-  if(p===FOLD.depart&&task.wear>=2){
-   // Remember a refusal if the situation has not changed. A restocked bench
-   // reopens the job instead of repeating the same request every evening.
-   const alreadyHeard=answer!=='help'&&(task.outcome===answer||task.outcome==='missed');
-   if(!alreadyHeard){task.request=t;task.outcome=null;}
-  }
+  const answer=foldAnswer(q.stock);
+  // Remember a refusal until the situation changes.
+  if(p===FOLD.depart&&foldNeedsVisit(q)){task.request=t;task.outcome=null;}
   const active=task.request===t-p+FOLD.depart;
   if(active&&p===FOLD.ask){
    task.outcome=answer;
@@ -115,29 +126,62 @@
    const previous=q?.meals?.[p.id];
    return [p.id,{at:int(previous?.at??-1,-1,cursor),food:['bread','fish'].includes(previous?.food)?previous.food:null}];
   }));
+  const habits=Object.fromEntries(PEOPLE.map(({id})=>{
+   const old=q?.habits?.[id],start=int(old?.started??-1,-1,cursor);
+   const end=int(old?.until??-1,-1,LIMIT),rule=BREAKS[id],d=Math.floor(cursor/DAY);
+   const valid=start===d*DAY+rule.start&&(end===d*DAY+rule.end||(id==='torsten'&&end===d*DAY+108));
+   return [id,{work:int(old?.work??(id==='liv'&&q?.grazedToday>=3?1:workDone[id]>=d*DAY?1:0),0,4),
+    missed:int(old?.missed??(meals[id].at>=0&&!meals[id].food?1:0),0,2),
+    started:valid?start:-1,until:valid?end:-1}];
+  }));
   const at=int(q?.talk?.at??-1,-1,cursor);
   const talk=at>=0&&at%DAY===CHAT.meet&&Object.hasOwn(WORDS,q?.talk?.topic)?
    {at,topic:q.talk.topic}:null;
   const outing=int(q?.outing??-1,-1,cursor);
-  return {version:1,cursor,stock,totals,workDone,meals,talk,fold:foldState(q?.fold,cursor),outing:outing%DAY===CHAT.leave?outing:-1,grazedToday:int(q?.grazedToday??0,0,7),day:int(q?.day??Math.floor(cursor/DAY),0,LIMIT)};
+  return {version:1,cursor,stock,totals,workDone,meals,habits,talk,fold:foldState(q?.fold,cursor),outing:outing%DAY===CHAT.leave?outing:-1,grazedToday:int(q?.grazedToday??0,0,7),day:int(q?.day??Math.floor(cursor/DAY),0,LIMIT)};
  }
  function snapshot(state){
-  return {version:1,cursor:state.cursor,day:state.day,grazedToday:state.grazedToday,talk:state.talk?{...state.talk}:null,fold:{...state.fold},outing:state.outing,stock:{...state.stock},totals:{...state.totals},workDone:{...state.workDone},meals:Object.fromEntries(PEOPLE.map(p=>[p.id,{...state.meals[p.id]}]))};
+  return {version:1,cursor:state.cursor,day:state.day,grazedToday:state.grazedToday,talk:state.talk?{...state.talk}:null,fold:{...state.fold},outing:state.outing,stock:{...state.stock},totals:{...state.totals},workDone:{...state.workDone},habits:Object.fromEntries(PEOPLE.map(({id})=>[id,{...state.habits[id]}])),meals:Object.fromEntries(PEOPLE.map(p=>[p.id,{...state.meals[p.id]}]))};
  }
  function transfer(stock,from,to,n){
   const amount=Math.min(n,stock[from],CAP[to]-stock[to]);
   stock[from]-=amount;stock[to]+=amount;return amount;
  }
+ function isMealToday(q,id){
+  const {at,food}=q.meals[id];
+  return !!food&&Math.floor(at/DAY)===q.day;
+ }
+ function canTalk(q,topic){
+  if(!topic)return false;
+  // A lead on actual food is worth stopping for. Small talk or a
+  // discussion with no food left is not, when someone is exhausted or hungry.
+  if(topic==='fishSupper')return true;
+  if(q.talk?.topic===topic&&q.day-Math.floor(q.talk.at/DAY)<=1)return false;
+  return CHAT.ids.every(id=>{
+   const h=q.habits[id];
+   const unrelieved=id==='asa'&&h.work>=3&&h.started<q.day*DAY;
+   return h.missed<2&&!unrelieved;
+  });
+ }
+ function dailyBreak(q,id,t,p){
+  const rule=BREAKS[id],h=q.habits[id];
+  if(p!==rule.start||h.missed>=2)return;
+  if(h.work<rule.effort&&!h.missed)return;
+  h.started=t;
+  h.until=t-p+(id==='torsten'&&foldNeedsVisit(q)?108:rule.end);
+ }
  function run(state,kind,n,m){
   const s=state.stock,t=state.totals;
-  const done=(id,total,n)=>{t[total]+=n;if(n>0)state.workDone[id]=state.day*DAY+m;};
+  const done=(id,total,n)=>{t[total]+=n;if(n>0){state.workDone[id]=state.day*DAY+m;state.habits[id].work=Math.min(4,state.habits[id].work+1);}};
   switch(kind){
    case 'renew':s.shoal=Math.min(CAP.shoal,s.shoal+n);s.grass=Math.min(CAP.grass,s.grass+m);break;
    case 'fish':done('asa','catch',transfer(s,'shoal','fish',n));break;
    case 'bread':done('runa','bread',transfer(s,'grain','bread',n));break;
    case 'fittings':done('torsten','fittings',transfer(s,'timber','fittings',n));break;
    case 'graze':{
-    const bite=Math.min(n,s.grass);s.grass-=bite;t.grazed+=bite;state.grazedToday+=bite;break;
+    const bite=Math.min(n,s.grass);s.grass-=bite;t.grazed+=bite;state.grazedToday+=bite;
+    if(m===62&&state.grazedToday>=3)state.habits.liv.work++;
+    break;
    }
    case 'hay':done('liv','hayCut',transfer(s,'grass','hay',n));break;
    case 'milk':{
@@ -150,14 +194,18 @@
     const eaten=Math.min(n,shortfall,s.hay);s.hay-=eaten;t.fodder+=eaten;state.grazedToday+=eaten;break;
    }
    case 'supper':{
+    const id=PEOPLE[n].id,early=m===EARLY[id],h=state.habits[id];
+    if(isMealToday(state,id)||(early&&(h.missed<2||!(s.fish||s.bread))))break;
     let food=null;
-    const remembersFish=PEOPLE[n].id==='runa'&&state.talk?.topic==='fishSupper'&&
+    const remembersFish=id==='runa'&&state.talk?.topic==='fishSupper'&&
      Math.floor(state.talk.at/DAY)===state.day;
-    if(remembersFish&&s.fish>0){s.fish--;t.fishEaten++;food='fish';}
+    const prefersFish=(id==='asa'&&s.fish>=10)||(id==='liv'&&s.fish>=6&&s.bread<=1);
+    if((remembersFish||prefersFish)&&s.fish>0){s.fish--;t.fishEaten++;food='fish';}
     else if(s.bread>0){s.bread--;t.breadEaten++;food='bread';}
     else if(s.fish>0){s.fish--;t.fishEaten++;food='fish';}
     else t.missedSupper++;
-    state.meals[PEOPLE[n].id]={at:state.day*DAY+m,food};break;
+    h.missed=food?0:Math.min(2,h.missed+1);
+    state.meals[id]={at:state.day*DAY+m,food};break;
    }
   }
  }
@@ -167,13 +215,20 @@
   const from=Math.max(state.cursor,next-MAX_STEPS);
   for(let t=from+1;t<=next;t++){
    const d=Math.floor(t/DAY),p=t%DAY;
-   if(d!==state.day){state.day=d;state.grazedToday=0;}
+   if(d!==state.day){
+    state.day=d;state.grazedToday=0;
+    for(const {id} of PEOPLE)Object.assign(state.habits[id],{work:0,started:-1,until:-1});
+   }
    for(const [when,kind,n,m] of EVENTS)if(when===p)run(state,kind,n,kind==='renew'?m:p);
    foldTick(state,t,p);
-   if(p===CHAT.leave&&meetingTopic(state.stock))state.outing=t;
+   for(const {id,variant} of PEOPLE){
+    dailyBreak(state,id,t,p);
+    if(p===EARLY[id])run(state,'supper',variant,p);
+   }
+   if(p===CHAT.leave&&canTalk(state,meetingTopic(state.stock)))state.outing=t;
    if(p===CHAT.meet&&state.outing===d*DAY+CHAT.leave){
     const topic=meetingTopic(state.stock);
-    if(topic)state.talk={at:t,topic};
+    if(canTalk(state,topic))state.talk={at:t,topic};
    }
   }
   state.cursor=next;
@@ -229,7 +284,8 @@
    if(pose.inside){
     const supper=149+person.variant*2;
     const meal=state.meals[person.id];
-    if(p>=supper&&p<supper+6&&meal.at===Math.floor(atTime(time)/DAY)*DAY+supper){
+    const served=meal.at-day*DAY;
+    if(served>=0&&p>=served&&p<served+6){
      pose.homeAction=meal.food?'supper':'hungry';
      if(meal.food)pose.cargo=meal.food;
     }else pose.homeAction=p>=supper+6||p<person.start-4?'sleep':'home';
@@ -255,6 +311,17 @@
      }else if(input&&state.stock[input]===0)pose.activity=NO_INPUT[input];
     }
    }
+   const h=state.habits[person.id],rule=BREAKS[person.id];
+   const absolute=atTime(time);
+   const breakPath=h.started===day*DAY+rule.start&&absolute>=h.started&&absolute<h.until&&!pose.inside?
+    compile(layout?.breaks?.[person.id]):null;
+   if(breakPath){
+    const walk=person.id==='runa'?1.3:2.2,back=absolute>=h.until-walk,out=absolute<h.started+walk;
+    const pos=out||back?along(breakPath,back?(absolute-h.until+walk)/walk:(absolute-h.started)/walk,back):
+     {...stationary(breakPath.last),dir:rule.dir};
+    Object.assign(pose,pos,{inside:false,activity:out?'Stepping away for a break':back?'Returning from a break':rule.activity,
+     action:out||back?undefined:rule.action,cargo:undefined});
+   }
    const participant=CHAT.ids.indexOf(person.id);
    const socialPath=participant>=0&&p>=CHAT.leave&&p<CHAT.back&&state.outing===day*DAY+CHAT.leave?
     compile(layout?.social?.[person.id]):null;
@@ -262,7 +329,7 @@
     const arrived=p>=CHAT.meet&&p<CHAT.part,returning=p>=CHAT.part;
     const socialPose=arrived?{...stationary(socialPath.last),dir:participant===0?'left':'right'}:
      along(socialPath,returning?(p-CHAT.part)/(CHAT.back-CHAT.part):(p-CHAT.leave)/(CHAT.meet-CHAT.leave),returning);
-    Object.assign(pose,socialPose,{inside:false,activity:arrived?'Catching up':returning?'Walking back to work':'Going to meet '+(participant===0?'Åsa':'Runa')});
+    Object.assign(pose,socialPose,{inside:false,activity:arrived?(state.talk?.at===day*DAY+CHAT.meet?'Catching up':'Leaving the talk for later'):returning?'Walking back to work':'Going to meet '+(participant===0?'Åsa':'Runa')});
     const words=state.talk?.at===day*DAY+CHAT.meet?WORDS[state.talk.topic]:null;
     if(arrived&&words&&participant===Math.floor(p-CHAT.meet))pose.speech=words[participant];
    }

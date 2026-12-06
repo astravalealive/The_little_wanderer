@@ -463,7 +463,10 @@
   const x=a.x,y=a.y,h=adultHeights[row],w=Math.round(h*.60);
   const action=a.action||(a.homeAction==='supper'?'supper':null);
   const t=clock*(row===2?.010:.0068)+row;
-  const lean=action&&action!=='stow'?(row===2?Math.sin(t)*3:Math.sin(t)*1.5+2):0;
+  // A personal pause uses the original standing sprite and its foot anchor.
+  // Overlaying another arm on the approved idle atlas produces double hands.
+  const pausing=action==='tide'||action==='stretch'||action==='rest'||action==='watch';
+  const lean=action&&action!=='stow'&&!pausing?(row===2?Math.sin(t)*3:Math.sin(t)*1.5+2):0;
   oval(g,x,y+1,19,6,'#31292266');
   if(ready(residents,288,640)){
    const col=a.moving?1+((Math.floor(clock/140)+row)%2):0;
@@ -484,7 +487,7 @@
    stroke(g,[[-12,-90],[-7,-80],[6,-67],[11,-56]],weaver?'#8eaaa0':shepherd?'#a598a5':'#a59b73',3);
    r(g,-13,-58,8,12,'#674a31');r(g,-12,-58,7,3,'#9c7949');g.restore();
   }
-  if(action){g.save();g.translate(x,y);work(g,row,action,t,a.cargo,a.dir==='left');g.restore();}
+  if(action&&!pausing){g.save();g.translate(x,y);work(g,row,action,t,a.cargo,a.dir==='left');g.restore();}
   if(shepherd&&!action){g.save();g.translate(x,y);g.scale(a.dir==='left'?-1:1,1);
    stroke(g,[[22,-63],[23,-2]],'#5e4938',4);stroke(g,[[21,-62],[22,-4]],'#9a7d59',1);g.restore();
   }
