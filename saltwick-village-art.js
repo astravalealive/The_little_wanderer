@@ -451,6 +451,18 @@
    for(let j=0;j<8;j++)stroke(g,[[10+j*3,-36],[17+j*2,-54],[14+j*4,-72]],
     j%3===0?'#cbb36e':j%3===1?'#947543':'#b49857',2);
    stroke(g,[[12,-47],[32,-50]],'#66543a',3);
+  }else if(action==='tide'){
+   // Shade the eyes rather than bending the whole sprite.
+   arm(18,-115+Math.round(up*2),-89);
+  }else if(action==='stretch'){
+   arm(30,-86+Math.round(up*8),-84);
+  }else if(action==='rest'){
+   arm(18,-70, -86);
+   r(g,17,-79,11,9,'#543e2f');r(g,17,-79,11,2,'#a98756');r(g,25,-76,3,6,'#775537');
+  }else if(action==='watch'){
+   arm(18,-66);
+   stroke(g,[[21,-91],[24,-52],[25,0]],'#50402b',4);
+   stroke(g,[[21,-91],[23,-52],[24,0]],'#a58754',1);
   }else if(action==='supper'){
    arm(18,-65-Math.round(up*17));
    if(cargo==='fish')fish(24,-66-up*17);else oval(g,24,-62-up*17,6,3,'#be9b65');
@@ -463,7 +475,7 @@
   const x=a.x,y=a.y,h=adultHeights[row],w=Math.round(h*.60);
   const action=a.action||(a.homeAction==='supper'?'supper':null);
   const t=clock*(row===2?.010:.0068)+row;
-  const lean=action&&action!=='stow'?(row===2?Math.sin(t)*3:Math.sin(t)*1.5+2):0;
+  const lean=action&&!['stow','tide','stretch','rest','watch'].includes(action)?(row===2?Math.sin(t)*3:Math.sin(t)*1.5+2):0;
   oval(g,x,y+1,19,6,'#31292266');
   if(ready(residents,288,640)){
    const col=a.moving?1+((Math.floor(clock/140)+row)%2):0;
