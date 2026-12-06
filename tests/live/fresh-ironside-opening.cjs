@@ -21,9 +21,23 @@ const saveKey='wandererV127PreviewSave';
      path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
     await page.route('**/haigen-engine-v588.js?*',async r=>{
      const response=await r.fetch(),js=await response.text(),mark=' window.__v127Bridge={';
-     assert.ok(js.includes(mark));
-     await r.fulfill({response,body:js.replace(mark,`
+     // Observe only actual companion deliveries. These can occur during the long
+     // touch walk independently of the story and must not count as a story reward.
+     const credit="const gift=c.gift;c.gift=null;c.mode='watching';";
+     const receipt="mindEvent('gift',rabbit?'Dylan':'Skölli');";
+     assert.equal(js.split(credit).length,2);assert.equal(js.split(receipt).length,2);
+     const audited=js.replace(credit,credit+
+      "const qaBefore=qaOpeningInventory.map(k=>state[k]||0);")
+      .replace(receipt,"qaOpeningInventory.forEach((k,i)=>{qaOpeningGifts[i]+=(state[k]||0)-qaBefore[i];});"+receipt);
+     // Keep manual control across test-runner delays without changing story or actors.
+     const idle="if(idleTime>15000){idleTime=0;setAutonomy(true);";
+     assert.equal(audited.split(idle).length,2);
+     const manual=audited.replace(idle,"if(idleTime>Number.MAX_SAFE_INTEGER){idleTime=0;setAutonomy(true);");
+     assert.ok(manual.includes(mark));
+     await r.fulfill({response,body:manual.replace(mark,`
       // Observation plus waypoint planning only: no save, actor or story state is set.
+      const qaOpeningInventory=['wood','stone','food','berries','fish','twigs'];
+      const qaOpeningGifts=qaOpeningInventory.map(()=>0);
       window.openingQA={
        read:()=>({x:state.x,y:state.y,day:Math.floor(state.daytime/180)+1,stage:state.story.stage,
         retired:state.story.oldStreamQuestRetired,autonomy:state.autonomy,
@@ -32,9 +46,10 @@ const saveKey='wandererV127PreviewSave';
         incaObserved:firstIronsideClue.has(state.ironsideTrailClue,'inca'),
         met:state.familyAmyMeet?.haigen===true,incaMet:state.familyAmyMeet?.inca===true,
         warned:fieldBook('haigen').some(v=>v.kind===siblingRouteMemory.kind),
-        inventory:['wood','stone','food','berries','fish','twigs'].map(k=>state[k]||0),
+        inventory:qaOpeningInventory.map(k=>state[k]||0),gifts:[...qaOpeningGifts],
         answer:siblingMemoryAnswer('haigen','Where is Dad?')}),
-       route:(dest,reach)=>awakeningRoute(dest,reach)
+       route:(dest,reach)=>awakeningRoute(dest,reach),
+       nearAmy:()=>Math.hypot(state.x-amyActor.x,state.y-amyActor.y)<=25&&!chartIndoors()
       };
      `+mark)});
     });
@@ -97,7 +112,9 @@ const saveKey='wandererV127PreviewSave';
      }else{
       let spoken=false;
       for(let retry=0;retry<4&&!spoken;retry++){
-       const walk=await go('amy',31);await page.locator('#interactBtn').tap();
+       const walk=await go('amy',21);
+       if(!await page.evaluate(()=>openingQA.nearAmy()))continue;
+       await page.locator('#interactBtn').tap();
        if(await page.locator('#overlay.open').count()){
         const msg=await modal.innerText();
         if(/help me grow it again.*help you look for your father/s.test(msg)){spoken=true;console.log('Heard Amy by touch movement and Collect',walk)}
@@ -112,7 +129,8 @@ const saveKey='wandererV127PreviewSave';
      assert.ok(!now.incaMet&&!now.warned,'no inferred meeting or required learned warning');
      assert.equal(now.stage,start.stage);assert.equal(now.retired,start.retired);
      assert.equal(now.answer,start.answer);
-     assert.deepEqual(now.inventory,start.inventory);
+     assert.deepEqual(now.inventory.map((n,i)=>n-now.gifts[i]),start.inventory.map((n,i)=>n-start.gifts[i]),
+      'only separately recorded companion deliveries may change inventory');
     }
     const disk=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),saveKey);
     assert.equal(disk.ironsideTrailClue?.haigen,true);
