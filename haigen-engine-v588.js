@@ -379,18 +379,78 @@ function islandDepth(x,y){
 function coastSmooth(a,b,v){const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t)}
 // Continuous world-coordinate grain. Profiles describe the material, not a grid of decals.
 const floorProfiles={
- downs:[.033,.021,5,8,57],desert:[.012,.078,13,4,88],coast:[.017,.065,10,3,80],
- wasteland:[.050,.035,8,2,93],snow:[.021,.047,6,2,105],fen:[.027,.021,5,5,94],
+ downs:[.033,.021,5,8,146],desert:[.012,.078,13,4,88],coast:[.017,.065,10,3,80],
+ wasteland:[.050,.035,8,2,127],snow:[.021,.047,6,2,132],fen:[.027,.021,5,5,154],
  rainforest:[.047,.034,5,8,105],eastDunes:[.020,.062,11,4,91]
 };
+// Tiny seamless material relief maps sampled into the existing terrain
+// bake. They add neither a compositor layer nor work on walking frames.
+const groundGrainTileSize=64;
+const groundMaterialRecipes={
+ downs:[21,1,3,11],fen:[37,2,5,11],wasteland:[71,3,2,12],snow:[83,4,8,9],
+ desert:[29,5,7,10],eastDunes:[49,5,8,10],coast:[61,6,4,10],rainforest:[97,7,5,12]
+};
+function groundMaterialTile(id){
+ const [seed,kind,direction,strength]=groundMaterialRecipes[id],N=groundGrainTileSize;
+ const a=new Int8Array(N*N),turn=Math.PI*2/N;
+ for(let j=0;j<N;j++)for(let i=0;i<N;i++){
+  const u=i*turn,v=j*turn;
+  const seedValue=Math.imul(i+seed,2654435761)^Math.imul(j+seed*13,1597334677);
+  const grain=((seedValue^(seedValue>>>16))&15)/15-.5;
+  const field=Math.sin(u*3+v*2+.9*Math.cos(v*4))+Math.sin(v*3-u*2)*.7;
+  const line=Math.sin(v*direction+u*(kind%3+1)+Math.sin(u*3+v)*1.45);
+  let relief;
+  if(kind===1)relief=field*.31+(line>.66?.46:0)+grain*.68;
+  else if(kind===2)relief=field*.48+(line<-.65?-.43:0)+grain*.48;
+  else if(kind===3)relief=field*.36+(line>.64?.38:-.12)+grain;
+  else if(kind===4)relief=field*.23+line*.29+grain*.5;
+  else if(kind===5||kind===6)relief=field*.28+line*.44+grain*.6;
+  else relief=field*.45+(line>.64?.26:0)+grain*.66;
+  a[j*N+i]=Math.round(relief*strength);
+ }
+ // Small grouped silhouettes give each surface readable detail without
+ // changing the floor silhouette or borrowing the woodland leaf assets.
+ if(kind===1||kind===2||kind===3||kind===7)for(let j=0;j<10;j++){
+  const x=Math.floor(seeded(seed+95+j*121)*N),y=Math.floor(seeded(seed+175+j*169)*N);
+  const put=(dx,dy,shade)=>{
+   const k=((y+dy)&(N-1))*N+((x+dx)&(N-1));
+   a[k]=Math.max(-26,Math.min(26,a[k]+shade));
+  };
+  if(kind===1){ // stubble and overlapping grass blades
+   put(-1,1,-10);put(0,1,-14);put(1,1,-8);put(0,0,-7);put(-1,0,4);put(1,-1,9);put(2,0,7);
+  }else if(kind===2||kind===7){ // dark moss, glossy wet flecks
+   put(-2,0,-8);put(-1,0,-11);put(0,0,-13);put(1,1,-8);put(-1,-1,7);put(0,-1,5);put(2,0,4);
+  }else{ // chipped basalt and grit
+   put(-2,1,-8);put(-1,0,-10);put(0,1,-12);put(1,1,-8);put(0,0,9);put(1,0,8);put(2,1,4);
+  }
+ }
+ return a;
+}
+const groundMaterialTiles=Object.fromEntries(Object.keys(groundMaterialRecipes).map(id=>[id,groundMaterialTile(id)]));
+function groundMaterialGrain(x,y,id){
+ const N=groundGrainTileSize;
+ const u=(Math.floor((x+y*.09)*.25)&(N-1)),v=(Math.floor((y-x*.07)*.25)&(N-1));
+ return groundMaterialTiles[id][v*N+u];
+}
+function paintedBiomeDistance(r,p){
+ const dx=Math.max(r.x-p.x,p.x-r.x-r.w,0),dy=Math.max(r.y-p.y,p.y-r.y-r.h,0);
+ return dx&&dy?-Math.hypot(dx,dy):biomeMargin(r,p);
+}
+function woodlandClearingPaint(x,y){
+ if(x<2660||y<840||y>5030)return 0;
+ const bank=easternRiverX(y)-easternRiverWidth(y)-x;
+ if(bank<=0)return 0;
+ return coastSmooth(2660,2950,x)*coastSmooth(840,1050,y)*
+  (1-coastSmooth(4770,5030,y))*coastSmooth(0,50,bank);
+}
 function floorRelief(x,y,id){
  const [fx,fy,grain,patch]=floorProfiles[id];
  const drift=Math.sin(x*.009-y*.006)*1.4;
  return grain*Math.sin(y*fy+x*fx+drift)*Math.cos(y*fy*.31-x*fx*.76)+
-        patch*Math.sin(x*.006+y*.009)*Math.cos(y*.007-x*.003);
+        patch*Math.sin(x*.006+y*.009)*Math.cos(y*.007-x*.003)+groundMaterialGrain(x,y,id);
 }
 function terrainBlend(r,x,y,p,i){
- const width=floorProfiles[r.id][4],margin=biomeMargin(r,p);
+ const width=floorProfiles[r.id][4],margin=paintedBiomeDistance(r,p);
  if(margin<=-width-40)return 0;
  if(margin>=width+40)return 1;
  const ripple=24*Math.sin(x*.0037+y*.0019+i*2.1)+16*Math.sin(y*.0053-x*.0027+i*.7);
@@ -398,7 +458,7 @@ function terrainBlend(r,x,y,p,i){
 }
 const biomePalette=expandedRegions.map(r=>({
  id:r.id,x:r.x,y:r.y,w:r.w,h:r.h,
- rgb:[parseInt(r.color.slice(1,3),16),parseInt(r.color.slice(3,5),16),parseInt(r.color.slice(5,7),16)]
+ rgb:r.id==='downs'?[163,183,111]:[parseInt(r.color.slice(1,3),16),parseInt(r.color.slice(3,5),16),parseInt(r.color.slice(5,7),16)]
 }));
 // Eastern watershed: winding north-to-south river separating the central forest from hot eastern lands.
 function easternRiverX(y){return 4450+210*Math.sin(y*.00125)+95*Math.sin(y*.0031+1.4)}
@@ -430,30 +490,28 @@ function emberCrossingDeck(x,y){
  const b=emberLavaCrossing;
  return x>=b.left&&x<=b.right&&Math.abs(y-b.y)<=b.half;
 }
-// Only the west lake's dry Fen-to-woodland art handoff. The actual
-// region boundary, walkability and water field stay exactly where they are.
-function westLakeFenArtWeight(x,y){
- if(x < -2200||x > -1150||y<550||y>2630)return 0;
- return coastSmooth(550,970,y)*(1-coastSmooth(2230,2630,y));
-}
-function westLakeFenArtMargin(x,y){
- return x+1500+220*Math.sin(y/1200);
-}
 function islandTerrainRGB(x,y){
  // Job 233: ~12% calmer base woodland green (LTTP-readable field, not vivid soup).
- let red=138,green=168,blue=108,snow=0,waste=0,desert=0;
- const p=biomePosition(x,y);
- const woodedEast=eastWoodland(x,y),ashHidden=hideAshenSliver(x,y);
- const terrainRegion=woodedEast?null:expandedRegions.find(r=>biomeMargin(r,p)>=0);
- let fenBlend=0;
- for(let i=0;i<biomePalette.length;i++){
-  const r=biomePalette[i];
-  const dryGate=r.id==='desert'?coastSmooth(5770,5850,x):1;
-  const w=woodedEast||(r.id==='wasteland'&&ashHidden)?0:terrainBlend(r,x,y,p,i)*dryGate;
+ let red=138,green=168,blue=108,snow=0,waste=0,desert=0,downs=0,coast=0,dunes=0,rainforest=0,cover=0;
+ const p=biomePosition(x,y),clearing=woodlandClearingPaint(x,y);
+ // First gameplay region has visual priority in the overlap, but its
+ // coverage is continuous. Only the palette moves; regions do not.
+ for(let i=biomePalette.length-1;i>=0;i--){
+  const r=biomePalette[i],gate=r.id==='desert'?coastSmooth(5770,5850,x):1;
+  const w=terrainBlend(r,x,y,p,i)*gate*(1-clearing);
   if(w<=0)continue;
   const grain=floorRelief(x,y,r.id);
-  red+=(r.rgb[0]+grain*.75-red)*w;green+=(r.rgb[1]+grain-green)*w;blue+=(r.rgb[2]+grain*.68-blue)*w;
-  if(r.id==='snow')snow=w;if(r.id==='wasteland')waste=w;if(r.id==='desert')desert=w;if(r.id==='fen')fenBlend=w;
+  let [R,G,B]=r.rgb;
+  if(r.id==='fen') [R,G,B]=fenGroundColour(x,y,w);
+  else if(r.id==='downs'){
+   const dirt=coastSmooth(-.1,.65,Math.sin(x*.018+y*.008)*Math.cos(y*.015-x*.011));
+   R+=dirt*8;G-=dirt*9;B-=dirt*5;
+  }
+  red+=(R+grain*.75-red)*w;green+=(G+grain-green)*w;blue+=(B+grain*.68-blue)*w;
+  const retain=1-w;
+  cover=cover+(1-cover)*w;snow*=retain;waste*=retain;desert*=retain;downs*=retain;coast*=retain;dunes*=retain;rainforest*=retain;
+  if(r.id==='snow')snow=w;else if(r.id==='wasteland')waste=w;else if(r.id==='desert')desert=w;
+  else if(r.id==='downs')downs=w;else if(r.id==='coast')coast=w;else if(r.id==='eastDunes')dunes=w;else if(r.id==='rainforest')rainforest=w;
  }
  const river=easternRiverDepth(x,y);
  const d=islandDepth(x,y);
@@ -462,19 +520,11 @@ function islandTerrainRGB(x,y){
   const current=3*Math.sin(y*.039+x*.014)*Math.cos(y*.013-x*.037)*(1-shoal*.6);
   return [32+44*shoal+current,91+50*shoal+current,117+30*shoal+current];
  }
- if(terrainRegion?.id==='fen'&&d>=0){
-  const base=[red,green,blue],fen=fenGroundColour(x,y,base);
-  const wet=fenWater(x,y),fade=westLakeFenArtWeight(x,y);
-  const feather=fade?(1-coastSmooth(0,173,-westLakeFenArtMargin(x,y)))*fade:0;
-  const edge=Math.max(fenBlend,wet*.9)*(1-feather);
-  const grain=feather*(Math.sin(x*.032+y*.012)+Math.sin(y*.069-x*.023))*2.5*coastSmooth(0,120,d);
-  return base.map((colour,i)=>colour+(fen[i]-colour)*edge+grain);
- }
  // Keep the coastline visually calmer while retaining existing inland terrain texture.
  const noise=(Math.sin(x*.032+y*.012)+Math.sin(y*.069-x*.023))*2.5;
  // Northern Tundra: soften fine ground speckling where snow meets exposed stone.
  // Keep the coastline, biome boundaries and all non-snow regions unchanged.
- const tundraCalm=terrainRegion?.id==='snow'?1-.45*snow:1;
+ const tundraCalm=1-.45*snow;
  const landNoise=noise*coastSmooth(0,120,d)*tundraCalm;
  if(d<0){
   const t=coastSmooth(0,240,-d),foam=1-coastSmooth(0,13,Math.abs(d+3));
@@ -488,12 +538,11 @@ function islandTerrainRGB(x,y){
   red+=(112-red)*wetEdge*.71;green+=(109-green)*wetEdge*.71;blue+=(76-blue)*wetEdge*.71;
  }
  const volcanic=emberBiomeWeight(x,y)*coastSmooth(0,150,d);
- if(volcanic>0){const grain=7*Math.sin(x*.024+y*.013)*Math.cos(y*.019-x*.011)+5*Math.sin(x*.006-y*.009);red+=(49+grain-red)*volcanic;green+=(43+grain-green)*volcanic;blue+=(41+grain-blue)*volcanic;}
+ if(volcanic>0){const grain=7*Math.sin(x*.024+y*.013)*Math.cos(y*.019-x*.011)+5*Math.sin(x*.006-y*.009);const grit=groundMaterialGrain(x,y,'wasteland')*1.2;red+=(49+grain+grit-red)*volcanic;green+=(43+grain+grit*.83-green)*volcanic;blue+=(41+grain+grit*.73-blue)*volcanic;}
  // Job 4: gently blend woodland ground tones without changing terrain geometry.
  // Smoothly fade the effect at the woodland boundary; keep coast, river and fen intact.
  // Feather woodland colour detail across neighbouring biome edges, never a hard cutoff.
- const neighbouringBiomeBlend=Math.max(0,...expandedRegions.map(r=>r.id==='wasteland'&&ashHidden?0:coastSmooth(-120,120,biomeMargin(r,p))));
- const woodlandFade=(1-neighbouringBiomeBlend)*coastSmooth(100,380,x)* (1-coastSmooth(2700,3100,x))*
+ const woodlandFade=(1-cover)*coastSmooth(100,380,x)* (1-coastSmooth(2700,3100,x))*
   coastSmooth(100,380,y)*(1-coastSmooth(2700,3100,y));
  const woodlandDetail=(Math.sin(x*.009+y*.006)*Math.cos(y*.008-x*.004)*3.2+
   Math.sin(x*.019-y*.013)*1.3)*woodlandFade;
@@ -512,45 +561,45 @@ function islandTerrainRGB(x,y){
 
  // Subtle cold-stone undertones in the snow transition, without new terrain patches.
  // Fade naturally through the existing snow weight; leave other biomes untouched.
- const tundraStone=terrainRegion?.id==='snow'?Math.sin(x*.0047+y*.0021)*Math.cos(y*.0039-x*.0018)*3.2*snow*(1-snow*.45):0;
+ const tundraStone=snow>0?Math.sin(x*.0047+y*.0021)*Math.cos(y*.0039-x*.0018)*3.2*snow*(1-snow*.45):0;
  red+=tundraStone*.75;green+=tundraStone*.88;blue+=tundraStone;
  // Northern Tundra: faint icy-blue and exposed-rock colour variation in existing snow.
  // Decorative RGB only; feather at the snow biome edge, without changing terrain.
- const tundraEdge=terrainRegion?.id==='snow'?snow:0;
+ const tundraEdge=snow;
  const tundraIce=Math.sin(x*.0043-y*.0024)*Math.cos(y*.0041+x*.0019)*2.8*tundraEdge;
  red+=tundraIce*.55;green+=tundraIce*.83;blue+=tundraIce;
  // Ashen Expanse: restrained ash-and-stone mottling fades with the existing biome blend.
  // Decorative colour only; no terrain, object or collision changes.
- const ashenGrain=terrainRegion?.id==='wasteland'?Math.sin(x*.0051+y*.0027)*Math.cos(y*.0043-x*.0022)*3.5*waste:0;
+ const ashenGrain=waste>0?Math.sin(x*.0051+y*.0027)*Math.cos(y*.0043-x*.0022)*3.5*waste:0;
  red+=ashenGrain;green+=ashenGrain*.91;blue+=ashenGrain*.84;
  // Ashen Expanse: muted charcoal and exposed-stone colour variation in existing ground.
  // RGB only; existing wasteland blend fades the effect at its boundaries.
- const ashenStone=terrainRegion?.id==='wasteland'?Math.sin(x*.0044-y*.0022)*Math.cos(y*.0037+x*.0021)*2.9*waste:0;
+ const ashenStone=waste>0?Math.sin(x*.0044-y*.0022)*Math.cos(y*.0037+x*.0021)*2.9*waste:0;
  red+=ashenStone*.78;green+=ashenStone*.83;blue+=ashenStone*.91;
  // Eastern Desert: low-frequency sand-and-stone variation fades at the existing biome edge.
  // Decorative colour only; Thrummaw, scenery, paths and terrain geometry remain unchanged.
- const desertStone=terrainRegion?.id==='desert'?Math.sin(x*.0046+y*.0023)*Math.cos(y*.0038-x*.0021)*3.4*desert:0;
+ const desertStone=desert>0?Math.sin(x*.0046+y*.0023)*Math.cos(y*.0038-x*.0021)*3.4*desert:0;
  red+=desertStone;green+=desertStone*.78;blue+=desertStone*.55;
  // Eastern Desert: warm sand and cooler sandstone variation within existing ground.
  // Decorative colour only; reuse the desert blend to feather out at its boundary.
- const desertSand=terrainRegion?.id==='desert'?Math.sin(x*.0042-y*.0021)*Math.cos(y*.0036+x*.0018)*2.8*desert:0;
+ const desertSand=desert>0?Math.sin(x*.0042-y*.0021)*Math.cos(y*.0036+x*.0018)*2.8*desert:0;
  red+=desertSand;green+=desertSand*.72;blue+=desertSand*.48;
  // Open Downs: gently varied grassy earth, feathered inland from the coastline.
  // Colour-only detail, leaving the coast, paths, objects and terrain geometry intact.
- const downsShoreFade=terrainRegion?.id==='downs'?coastSmooth(100,380,d):0;
- const downsGrain=terrainRegion?.id==='downs'?Math.sin(x*.0049+y*.0026)*Math.cos(y*.0041-x*.002)*3.1*downsShoreFade:0;
+ const downsShoreFade=downs*coastSmooth(100,380,d);
+ const downsGrain=downs>0?Math.sin(x*.0049+y*.0026)*Math.cos(y*.0041-x*.002)*3.1*downsShoreFade:0;
  red+=downsGrain*.78;green+=downsGrain;blue+=downsGrain*.49;
  // Open Downs: subdued grass, dry-earth and exposed-stone tones in existing ground.
  // Decorative RGB only; fade toward the shoreline without changing any terrain.
- const downsEarth=terrainRegion?.id==='downs'?Math.sin(x*.0043-y*.0021)*Math.cos(y*.0037+x*.0019)*2.8*downsShoreFade:0;
+ const downsEarth=downs>0?Math.sin(x*.0043-y*.0021)*Math.cos(y*.0037+x*.0019)*2.8*downsShoreFade:0;
  red+=downsEarth*.85;green+=downsEarth;blue+=downsEarth*.58;
  // Eastern island dunes: restrained sand-and-stone variation, feathered off the shore.
  // Decorative colour only; existing island shapes, bridges and objects are unchanged.
- const easternIslandGrain=terrainRegion?.id==='eastDunes'?Math.sin(x*.0048+y*.0024)*Math.cos(y*.0042-x*.0021)*3.1*coastSmooth(85,330,d):0;
+ const easternIslandGrain=dunes*Math.sin(x*.0048+y*.0024)*Math.cos(y*.0042-x*.0021)*3.1*coastSmooth(85,330,d);
  red+=easternIslandGrain;green+=easternIslandGrain*.82;blue+=easternIslandGrain*.57;
  // Western Rainforest: restrained moss-and-damp-earth tones feather into existing ground.
  // Colour only; forest objects, waterways, paths and terrain geometry stay unchanged.
- const rainforestEdge=terrainRegion?.id==='rainforest'?coastSmooth(0,130,biomeMargin(expandedRegions.find(r=>r.id==='rainforest'),p)):0;
+ const rainforestEdge=rainforest;
  const rainforestGrain=Math.sin(x*.0048+y*.0025)*Math.cos(y*.004-x*.0022)*3.2*rainforestEdge;
  red+=rainforestGrain*.63;green+=rainforestGrain;blue+=rainforestGrain*.7;
  const woodlandBank=(1-coastSmooth(700,1400,x))*(1-coastSmooth(350,900,Math.abs(y-1700)));
@@ -558,11 +607,11 @@ function islandTerrainRGB(x,y){
  const shore=[232-20*snow-35*waste+5*desert,205+18*snow-30*waste,157+49*snow-15*waste-8*desert];
  // Southern coast: subtle sand-and-stone tint, fading before the inland ground.
  // Colour only; preserve the existing shore, water and collision geometry.
- const coastalGrain=terrainRegion?.id==='coast'?Math.sin(x*.0052+y*.0028)*Math.cos(y*.0044-x*.0023)*3.2*(1-coastSmooth(180,520,d)):0;
+ const coastalGrain=coast>0?coast*Math.sin(x*.0052+y*.0028)*Math.cos(y*.0044-x*.0023)*3.2*(1-coastSmooth(180,520,d)):0;
  shore[0]+=coastalGrain;shore[1]+=coastalGrain*.83;shore[2]+=coastalGrain*.62;
  // Southern Coast: pale sand, warm earth and coastal-stone colour variation.
  // Shore RGB only; fade inland without changing water or shoreline geometry.
- const coastStone=terrainRegion?.id==='coast'?Math.sin(x*.0046-y*.0022)*Math.cos(y*.0038+x*.002)*2.8*(1-coastSmooth(160,500,d)):0;
+ const coastStone=coast>0?coast*Math.sin(x*.0046-y*.0022)*Math.cos(y*.0038+x*.002)*2.8*(1-coastSmooth(160,500,d)):0;
  shore[0]+=coastStone;shore[1]+=coastStone*.79;shore[2]+=coastStone*.61;
  for(let k=0;k<3;k++)shore[k]+=([66,52,45][k]-shore[k])*volcanic;
  // Wet sand close to the actual tide line, dry shells and grit on the upper beach.
@@ -576,7 +625,9 @@ function islandTerrainRGB(x,y){
 // V424: hand-shaped Forgotten Swamps hydrology. Continuous, softly feathered
 // water and silt, not tile squares. All pools are shallow, walkable marshland.
 function fenWater(x,y){
- const r=expandedRegion(x,y);if(r?.id!=='fen')return 0;
+ return expandedRegion(x,y)?.id==='fen'?fenWaterField(x,y):0;
+}
+function fenWaterField(x,y){
  const wave=Math.sin(x*.0058+y*.0017)*.31+Math.sin(y*.009-x*.0034)*.22+
   Math.sin(x*.014+y*.011)*.12+Math.sin(x*.0023-y*.005)*.35;
  const braid=Math.abs(Math.sin((x+180*Math.sin(y*.003))/410+y*.00065));
@@ -585,9 +636,10 @@ function fenWater(x,y){
 function fenTrailX(y){return -2750+265*Math.sin(y*.0017)+110*Math.sin(y*.0041)}
 function fenTrailDistance(x,y){return Math.abs(x-fenTrailX(y))}
 function fenArenaDistance(x,y){return Math.min(Math.hypot(x+3150,y-450),Math.hypot(x+2200,y-2150))}
-function fenGroundColour(x,y,base){
- const r=expandedRegion(x,y);if(r?.id!=='fen')return base;
- const wet=fenWater(x,y),trail=1-Math.min(1,Math.max(0,(fenTrailDistance(x,y)-65)/85));
+function fenGroundColour(x,y,coverage){
+ // Only the painted silt samples beyond the gameplay gate; its wet accent
+ // drops away before the grass. The rules above still read fenWater().
+ const wet=fenWaterField(x,y)*coastSmooth(.33,.85,coverage),trail=1-Math.min(1,Math.max(0,(fenTrailDistance(x,y)-65)/85));
  // Keep the existing marsh palette but calm high-frequency colour flecks at wet edges and paths.
  const edgeCalm=1-.35*Math.max(wet,trail);
  const n=(Math.sin(x*.018+y*.01)*5+Math.cos(y*.023-x*.014)*4)*edgeCalm;
@@ -644,30 +696,19 @@ woodlandLeavesImage.onload=()=>{
  woodlandArtCache.clear();
 };
 woodlandLeavesImage.src='./woodland_leaves.png?v=473';
-const woodlandMaskDirections=Array.from({length:8},(_,a)=>{
- const t=a*Math.PI/4;return [Math.cos(t),Math.sin(t)];
-});
 function woodlandMaskOpacity(x,y){
- const bank=easternRiverX(y)-easternRiverWidth(y)-x;
- if(bank<=0||woodlandSurfaceRegion(x,y)||easternRiverDepth(x,y)<0)return 0;
- let edge=Math.min(bank,islandDepth(x,y)-25);
- if(edge<=0)return 0;
- // The fade saturates at 96, so the old radius-112 probe could not change opacity.
- // Probe the nearest radius first; once found, no farther sample can reduce it.
- for(const d of [32,64]){
-  if(edge<=d)break;
-  for(const [dx,dy] of woodlandMaskDirections){
-   if(woodlandSurfaceRegion(x+dx*d,y+dy*d)){edge=d;break}
-  }
+ const bank=easternRiverX(y)-easternRiverWidth(y)-x,depth=islandDepth(x,y)-25;
+ if(bank<=0||depth<=0||easternRiverDepth(x,y)<0)return 0;
+ const p=biomePosition(x,y),clearing=woodlandClearingPaint(x,y);
+ const width=136+27*Math.sin(x*.004+y*.006)+20*Math.sin(y*.013-x*.007);
+ let free=1;
+ for(const r of expandedRegions){
+  const d=paintedBiomeDistance(r,p);
+  if(d<=-width)continue;
+  free=Math.min(free,coastSmooth(0,width,-d));
  }
- const fade=westLakeFenArtWeight(x,y);
- let alpha=coastSmooth(0,96,edge);
- if(fade){
-  const m=westLakeFenArtMargin(x,y),width=145+30*Math.sin(y*.006)+17*Math.sin(y*.013);
-  const softened=coastSmooth(0,width,Math.min(bank,islandDepth(x,y)-25,m));
-  alpha+=(softened-alpha)*fade;
- }
- return Math.round(255*alpha);
+ free+=(1-free)*clearing;
+ return Math.round(255*free*coastSmooth(0,96,Math.min(bank,depth)));
 }
 function drawWoodlandArtChunk(ix,iy){
  if(!woodlandFloorTile)return;

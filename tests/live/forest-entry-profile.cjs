@@ -64,11 +64,13 @@ fs.mkdirSync(out,{recursive:true});
        for(const [ix,iy] of [[2,2],[5,2],[6,2],[8,2],[9,4],[-4,1],[9,7],[2,-4],[11,8],[0,-9]]){
         for(let j=0;j<65;j++)for(let i=0;i<65;i++){
          const x=ix*512+i*8,y=iy*512+j*8,region=woodlandSurfaceRegion(x,y);
-         const bank=easternRiverX(y)-easternRiverWidth(y)-x;let edge=Math.min(bank,islandDepth(x,y)-25);
-         for(let a=0;a<8;a++){const t=a*Math.PI/4;for(const d of [32,64,112])if(woodlandSurfaceRegion(x+Math.cos(t)*d,y+Math.sin(t)*d))edge=Math.min(edge,d);}
-         const expected=region||bank<=0||easternRiverDepth(x,y)<0?0:Math.round(255*coastSmooth(0,96,edge));
-         const actual=woodlandMaskOpacity(x,y);
-         if(actual!==expected)throw new Error('Woodland mask at '+x+','+y+': '+actual+' != '+expected);
+         const bank=easternRiverX(y)-easternRiverWidth(y)-x,depth=islandDepth(x,y)-25;
+         const actual=woodlandMaskOpacity(x,y),p=biomePosition(x,y);
+         if(!Number.isInteger(actual)||actual<0||actual>255)throw new Error('Invalid woodland alpha '+actual);
+         if((bank<=0||depth<=0||easternRiverDepth(x,y)<0||(region&&!woodlandClearingPaint(x,y)))&&actual!==0)
+          throw new Error('Woodland art outside its owner or over water at '+x+','+y);
+         const far=bank>=96&&depth>=96&&expandedRegions.every(r=>paintedBiomeDistance(r,p)<=-185);
+         if(far&&actual!==255)throw new Error('Established woodland art lost full coverage at '+x+','+y);
          counts[actual===0?'zero':actual===255?'full':'partial']++;counts.samples++;
         }
        }
