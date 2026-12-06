@@ -20,7 +20,10 @@
  const civic={market:0,well:1,netmaker:2,chandlery:2,harbourmaster:3};
  const sizes={market:154,well:96,boathouse:172,fisher:144,bakery:157,inn:181,barn:163,cottage:137,house:137,
   netmaker:153,chandlery:150,harbourmaster:162};
- const dims={cattle:[70,49],sheep:[39,31],goats:[42,35]};
+ // Ground contacts stay fixed. Adult silhouettes are 122–136 world pixels tall;
+ // the boy’s entire square frame is 120 pixels, including its transparent padding.
+ const adultHeights=[128,131,142,127];
+ const dims={cattle:[108,76],sheep:[59,47],goats:[61,51]};
  const r=(g,x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h);};
  function oval(g,x,y,rx,ry,c){g.fillStyle=c;g.beginPath();g.ellipse(x,y,rx,ry,0,0,Math.PI*2);g.fill();}
  function blit(g,image,cols,cellW,cellH,col,row,x,y,w,h,flip=false){
@@ -32,43 +35,122 @@
   if((o.id<280000||o.id>280011)&&!(o.id>=24000&&o.id<=24007))return false;
   const c=civic[k],custom=c!==undefined&&ready(services,448,448);
   if(!custom&&(i===undefined||!ready(architecture,672,448)))return false;
-  const w=Math.round(sizes[k]*s*(k==='house'?[.92,1.04,1,.96][o.id%4]:1));
-  oval(g,o.x+5,o.y+5,w*.49,13*s,'#2c302856');
-  if(custom)blit(g,services.image,2,224,224,c%2,Math.floor(c/2),o.x,o.y+6,w,w,k==='chandlery');
-  else blit(g,architecture.image,3,224,224,i%3,Math.floor(i/3),o.x,o.y+6,w,w,k==='house'&&o.id%2===1);
+  const coast=o.id>=280000,feature=k==='well'||k==='market';
+  const w=Math.round(sizes[k]*s*(k==='house'?[.92,1.04,1,.96][o.id%4]:1)*(coast?(feature?1.16:1.29):1));
+  // Some approved atlas cells have a lot more top padding (notably the inn and byre).
+  // Set heights against the visible silhouette, not the square padded frame.
+  const roofHeight={fisher:179,bakery:207,inn:213,cottage:180,house:180,boathouse:198,barn:174,
+   harbourmaster:191,chandlery:158,netmaker:166};
+  const silhouette={fisher:141,bakery:180,inn:120,cottage:147,house:147,boathouse:157,barn:104,
+   harbourmaster:164,chandlery:180,netmaker:180};
+  const h=Math.round(coast&&!feature?roofHeight[k]*224/silhouette[k]:w);
+  oval(g,o.x+5,o.y+5,w*.45,13*s,'#2c302856');
+  if(custom)blit(g,services.image,2,224,224,c%2,Math.floor(c/2),o.x,o.y+6,w,h,k==='chandlery');
+  else blit(g,architecture.image,3,224,224,i%3,Math.floor(i/3),o.x,o.y+6,w,h,k==='house'&&o.id%2===1);
   return true;
+ }
+ const coats=['#4b6575','#a47c63','#596953','#a88949'];
+ const cuffs=['#80919a','#d2a888','#78866d','#c4a263'];
+ function stroke(g,points,c,width){
+  g.strokeStyle=c;g.lineWidth=width;g.lineJoin='bevel';g.lineCap='butt';g.beginPath();
+  points.forEach(([x,y],i)=>i?g.lineTo(Math.round(x),Math.round(y)):g.moveTo(Math.round(x),Math.round(y)));
+  g.stroke();
+ }
+ function trestle(g,w){
+  oval(g,20,4,w*.65,5,'#392f2570');
+  r(g,14,-31,5,32,'#493629');r(g,14+w-9,-27,4,29,'#614732');
+  r(g,9,-36,w+7,11,'#604631');r(g,9,-36,w+7,3,'#bc975f');r(g,13,-33,w,2,'#886745');
+ }
+ // Foreground tools meet the working hand; the stable legs and torso retain their
+ // original sprites. No whole-body spinning, bobbing, or disposable text effects.
+ function work(g,row,action,t,cargo,flip=false){
+  g.save();if(flip)g.scale(-1,1);
+  const wave=Math.sin(t),up=(wave+1)*.5;
+  const arm=(x,y,fromY=-81)=>{
+   stroke(g,[[4,fromY],[10,fromY+18],[x,y]],'#3c3026',10);
+   stroke(g,[[4,fromY],[10,fromY+18],[x,y]],coats[row],7);
+   stroke(g,[[7,fromY+9],[12,fromY+19],[x-1,y-4]],cuffs[row]+'66',2);
+   stroke(g,[[x-2,y-3],[x,y]],cuffs[row],6);
+   oval(g,x+2,y+1,4,4,'#cb9c78');r(g,x+1,y-2,3,2,'#e0b797');
+  };
+  const fish=(x,y)=>{
+   oval(g,x,y,7,3,'#a0afb0');stroke(g,[[x-5,y+1],[x-10,y-2],[x-10,y+3],[x-5,y+1]],'#758d8d',2);
+   r(g,x+3,y-1,1,1,'#3d4b49');r(g,x-2,y-2,4,1,'#c4cdbe');
+  };
+  if(action==='stow'){
+   r(g,11,-58,22,14,'#5a4131');r(g,10,-59,24,3,'#bd9761');
+   for(let j=0;j<3;j++)r(g,12,-55+j*4,20,1,'#927049');
+   if(cargo==='fish')fish(24,-60);
+   if(cargo==='bread')oval(g,23,-61,7,4,'#d5ad64');
+   if(cargo==='hay')r(g,12,-65,17,8,'#b7a45b');
+   if(cargo==='fittings')stroke(g,[[15,-62],[29,-60]],'#959b8c',3);
+   if(cargo==='milk')r(g,18,-63,11,4,'#dfd1ab');
+  }else if(action==='net'||action==='rack'){
+   fish(37,-38);
+   const x=24+Math.round(10*up),y=-42-Math.round(up*(action==='rack'?26:15));
+   for(let j=0;j<6;j++){
+    stroke(g,[[24+j*3,-33],[x+3+j*3,y+5],[37+j*3,-34]],'#ac946588',1);
+    stroke(g,[[27,-33-j*2],[x+12,y+5-j*2],[48,-34-j*2]],'#a18e6888',1);
+   }
+   arm(x,y);if(wave<.35)fish(x+9,y+5);
+  }else if(action==='dough'||action==='oven'){
+   if(action==='dough'){
+    oval(g,30,-38,11+up*3,5-up*2,'#e4c582');
+    arm(26+Math.round(wave*7),-45+Math.round(up*8));r(g,36,-38,3,1,'#f5dfad');
+   }else{
+    r(g,42,-55,21,43,'#64564c');r(g,45,-53,15,15,'#9c8270');
+    r(g,46,-50,13,12,'#493429');r(g,48,-45,10,5,'#ad5937');
+    r(g,49,-46+Math.round(up*2),5,3,'#eda968');
+    arm(22,-46+Math.round(wave*4));stroke(g,[[21,-45],[50,-43]],'#a78050',3);
+    oval(g,44,-46,7,3,'#d6a661');
+   }
+  }else if(action==='adze'){
+   stroke(g,[[13,-37],[33,-41],[58,-40]],'#664530',9);
+   stroke(g,[[13,-39],[31,-43],[58,-42]],'#bd8c54',2);
+   const x=23+Math.round(up*9),y=-47-Math.round(up*18);
+   arm(x,y);stroke(g,[[x-4,y+6],[x+14,y-11]],'#a77d52',4);
+   stroke(g,[[x+11,y-14],[x+17,y-7],[x+20,y-9]],'#a2a6a0',5);
+   if(up<.26)for(let j=0;j<4;j++)r(g,33+j*5,-46-j*3,3,1,'#c3975c');
+  }else if(action==='milk'){
+   const y=-20-Math.round(4*up);oval(g,35,1,14,4,'#3d392c88');
+   r(g,25,-19,19,19,'#765337');r(g,28,-18,3,17,'#aa8356');r(g,37,-18,3,17,'#946e44');
+   oval(g,34,-18,10,4,'#dbc99e');r(g,25,-6,19,3,'#53483d');
+   arm(27,y-8,-58);if(up>.46)r(g,34,y-2,1,9,'#eee0b9');
+  }else if(action==='hay'||action==='check'){
+   const x=24+Math.round(wave*9),y=-56+Math.round(up*7);arm(x,y);
+   if(action==='hay'){
+    stroke(g,[[x-4,y-14],[x+9,-6]],'#b08a50',4);
+    for(let i=0;i<4;i++)stroke(g,[[x+9,-8],[x+19+i*4,2]],'#a09977',2);
+    for(let i=0;i<9;i++)stroke(g,[[25+i*3,1],[21+i*4,-8-(i%3)*4]],i%2?'#9c9854':'#c7b06d',2);
+   }else{
+    r(g,x+3,y+4,13,8,'#8b6443');r(g,x+3,y+3,13,2,'#be975f');
+   }
+  }else if(action==='supper'){
+   arm(18,-65-Math.round(up*17));oval(g,24,-62-up*17,6,3,'#be9b65');
+  }
+  g.restore();
  }
  function person(g,a,clock){
   const row=peopleOrder.indexOf(a.id);
   if(row<0||a.inside)return;
-  const x=a.x,y=a.y;
-  oval(g,x,y+1,15,6,'#31292266');
-  if(!a.moving&&a.activity!=='Resting at home'&&!a.activity.startsWith('On the way')){
-   const pulse=Math.floor(clock/170)%6;
-   // Small working props, not fixed icons or repeated floating job labels.
-   if(row===0){
-    oval(g,x+18,y+2,9,4,'#39302474');r(g,x+11,y-7,15,8,'#70533b');
-    r(g,x+12,y-7,13,2,'#b39061');r(g,x+16,y-10+(pulse%2),8,2,'#8fabad');
-   }else if(row===1){
-    r(g,x+12,y-19,17,6,'#94744c');r(g,x+14,y-13,3,12,'#594332');r(g,x+24,y-13,3,12,'#594332');
-    oval(g,x+19,y-20,6,3,'#c9a366');if(pulse<3)r(g,x+17+pulse*3,y-25-pulse*2,2,2,'#e1d3af99');
-   }else if(row===2){
-    r(g,x+10,y-11,24,5,'#8e6948');r(g,x+12,y-6,3,5,'#574235');
-    if(pulse===2)r(g,x+19,y-14,3,2,'#d6ba7b');
-   }else{
-    r(g,x+13,y-8,13,10,'#79583b');r(g,x+12,y-9,15,3,'#b29769');r(g,x+14,y-3,11,1,'#494032');
-   }
-  }
-  const w=49,h=84;
+  const x=a.x,y=a.y,h=adultHeights[row],w=Math.round(h*.60);
+  const action=a.action||(a.homeAction==='supper'?'supper':null);
+  const t=clock*(row===2?.010:.0068)+row;
+  const lean=action&&action!=='stow'?(row===2?Math.sin(t)*3:Math.sin(t)*1.5+2):0;
+  oval(g,x,y+1,19,6,'#31292266');
   if(ready(residents,288,640)){
    const col=a.moving?1+((Math.floor(clock/140)+row)%2):0;
-   blit(g,residents.image,3,96,160,col,row,a.x,a.y+2,w,h,a.dir==='left');
+   if(lean&&action!=='supper'){
+    g.save();g.translate(Math.round(x),Math.round(y+2));g.transform(1,0,-lean*.009,1,0,0);
+    blit(g,residents.image,3,96,160,col,row,0,0,w,h,false);g.restore();
+   }else blit(g,residents.image,3,96,160,col,row,x,y+2,w,h,a.dir==='left');
   }else{
-   const robes=['#526c77','#926053','#526149','#a38b59'];
    const bob=a.moving?Math.round(Math.sin(clock*.025)*2):0;
-   r(g,a.x-9,a.y-22+bob,18,18,robes[row]);r(g,a.x-6,a.y-34+bob,12,14,'#654a37');
-   r(g,a.x-5,a.y-29+bob,10,8,'#d8a779');r(g,a.x-7,a.y-7,4,7,'#47342c');r(g,a.x+3,a.y-7,4,7,'#47342c');
+   r(g,x-12,y-57+bob,24,52,coats[row]);r(g,x-10,y-85+bob,19,28,'#654a37');
+   r(g,x-8,y-79+bob,15,15,'#d8a779');r(g,x-10,y-9,7,9,'#47342c');r(g,x+4,y-9,7,9,'#47342c');
   }
+  if(action){g.save();g.translate(x,y);work(g,row,action,t,a.cargo,a.dir==='left');g.restore();}
+  return {height:h,action};
  }
  function animal(g,a,clock){
   const kind=a.kind,dm=dims[kind],row=animalOrder.indexOf(kind);
@@ -76,7 +158,8 @@
   oval(g,a.x,a.y+1,dm[0]*.27,dm[1]*.12,'#30291f62');
   if(ready(livestock,432,288)){
    const k=a.moving?1+(Math.floor(clock/190)%2):0;
-   blit(g,livestock.image,3,144,96,k,row,a.x,a.y+2,dm[0],dm[1],a.dir==='left');
+   // Subtle weight shift while feeding, feet remain anchored.
+   blit(g,livestock.image,3,144,96,k,row,a.x,a.y+2,dm[0],dm[1]-(a.grazing?2+Math.sin(clock*.005)*2:0),a.dir==='left');
   }else{
    const [w,h]=dm,fg=['#74533b','#b9ac92','#787469'][row],d=a.dir==='left'?-1:1;
    oval(g,a.x,a.y-h*.39,w*.30,h*.25,fg);
@@ -134,6 +217,11 @@
      const [x,y]=list[i-1],[u,v]=list[i],d=Math.hypot(u-x,v-y);
      for(let j=10;j<d;j+=17){const z=j/d;r(q,x+(u-x)*z+Math.sin(j)*7,y+(v-y)*z+Math.cos(j)*6,2+j%3,1,'#c2a88674');}
     }
+   }
+   // Props are static parts of the workshops, not decorations that materialise when a
+   // villager starts a job. Keep their yards and existing doorway contacts unchanged.
+   for(const [x,y,w] of [[1585,7421,40],[1775,7369,36],[1610,7910,49]]){
+    q.save();q.translate(x,y);trestle(q,w);q.restore();
    }
    groundImage=c;
   }

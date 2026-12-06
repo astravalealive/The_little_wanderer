@@ -28,6 +28,24 @@
   [144,'feed',3],[145,'feed',3],[146,'feed',2],[147,'feed',2],
   [149,'supper',0],[151,'supper',1],[153,'supper',2],[155,'supper',3]
  ].map(e=>Object.freeze(e)));
+ // Work windows use the same completion hours as the stock ledger, not scenery-only loops.
+ // Between batches villagers put their tools down or carry the result to the store.
+ const WORK=Object.freeze({
+  asa:[[37,50,55,'net','Sorting fish from the net','shoal','fish'],
+       [57,68,73,'rack','Hanging the catch to dry','shoal','fish'],
+       [78,87,92,'net','Sorting fish from the net','shoal','fish']],
+  runa:[[42,56,61,'dough','Kneading bread','grain','bread'],
+        [64,77,82,'oven','Tending the bread oven','grain','bread'],
+        [84,96,101,'dough','Kneading bread','grain','bread']],
+  torsten:[[46,61,66,'adze','Shaping a boat timber','timber','fittings'],
+           [74,91,98,'adze','Shaping a boat timber','timber','fittings']],
+  liv:[[49,62,65,'check','Checking the grazing herd'],
+       [87,96,99,'hay','Gathering hay','grass','hay'],
+       [99,101,107,'milk','Milking at the fold',null,'milk']]
+ });
+ const IDLE=Object.freeze({asa:'Checking the drying racks',runa:'Cleaning the bakehouse',
+  torsten:'Checking the boat ribs',liv:'Watching over the herd'});
+ const NO_INPUT=Object.freeze({shoal:'Waiting for fish',grain:'Out of grain',timber:'Out of timber',grass:'Waiting for fresh grass'});
  const DAILY=Object.freeze(['catch','bread','fittings','grazed','hayCut','milk','fodder','breadEaten','fishEaten','missedSupper']);
  const finite=(v,f=0)=>Number.isFinite(v)?v:f;
  const int=(v,lo,hi)=>(v=Math.floor(finite(v,lo)),Math.max(lo,Math.min(hi,v)));
@@ -40,10 +58,11 @@
   const totals={};
   for(const k of Object.keys(START))stock[k]=int(q?.stock?.[k]??START[k],0,CAP[k]);
   for(const k of DAILY)totals[k]=int(q?.totals?.[k]??0,0,LIMIT);
-  return {version:1,cursor,stock,totals,grazedToday:int(q?.grazedToday??0,0,7),day:int(q?.day??Math.floor(cursor/DAY),0,LIMIT)};
+  const workDone=Object.fromEntries(PEOPLE.map(p=>[p.id,int(q?.workDone?.[p.id]??-1,-1,cursor)]));
+  return {version:1,cursor,stock,totals,workDone,grazedToday:int(q?.grazedToday??0,0,7),day:int(q?.day??Math.floor(cursor/DAY),0,LIMIT)};
  }
  function snapshot(state){
-  return {version:1,cursor:state.cursor,day:state.day,grazedToday:state.grazedToday,stock:{...state.stock},totals:{...state.totals}};
+  return {version:1,cursor:state.cursor,day:state.day,grazedToday:state.grazedToday,stock:{...state.stock},totals:{...state.totals},workDone:{...state.workDone}};
  }
  function transfer(stock,from,to,n){
   const amount=Math.min(n,stock[from],CAP[to]-stock[to]);
@@ -51,18 +70,19 @@
  }
  function run(state,kind,n,m){
   const s=state.stock,t=state.totals;
+  const done=(id,total,n)=>{t[total]+=n;if(n>0)state.workDone[id]=state.day*DAY+m;};
   switch(kind){
    case 'renew':s.shoal=Math.min(CAP.shoal,s.shoal+n);s.grass=Math.min(CAP.grass,s.grass+m);break;
-   case 'fish':t.catch+=transfer(s,'shoal','fish',n);break;
-   case 'bread':t.bread+=transfer(s,'grain','bread',n);break;
-   case 'fittings':t.fittings+=transfer(s,'timber','fittings',n);break;
+   case 'fish':done('asa','catch',transfer(s,'shoal','fish',n));break;
+   case 'bread':done('runa','bread',transfer(s,'grain','bread',n));break;
+   case 'fittings':done('torsten','fittings',transfer(s,'timber','fittings',n));break;
    case 'graze':{
     const bite=Math.min(n,s.grass);s.grass-=bite;t.grazed+=bite;state.grazedToday+=bite;break;
    }
-   case 'hay':t.hayCut+=transfer(s,'grass','hay',n);break;
+   case 'hay':done('liv','hayCut',transfer(s,'grass','hay',n));break;
    case 'milk':{
     const milk=Math.min(n,Math.floor(state.grazedToday/2),CAP.milk-s.milk);
-    s.milk+=milk;t.milk+=milk;break;
+    s.milk+=milk;done('liv','milk',milk);break;
    }
    case 'feed':{
     // Hay is backup when the meadow cannot feed the herd; no fake item disappears.
@@ -83,7 +103,7 @@
   for(let t=from+1;t<=next;t++){
    const d=Math.floor(t/DAY),p=t%DAY;
    if(d!==state.day){state.day=d;state.grazedToday=0;}
-   for(const [when,kind,n,m] of EVENTS)if(when===p)run(state,kind,n,m);
+   for(const [when,kind,n,m] of EVENTS)if(when===p)run(state,kind,n,kind==='renew'?m:p);
   }
   state.cursor=next;
   return state;
@@ -128,7 +148,33 @@
   const p=phase(time),people=[],animals=[];
   for(const person of PEOPLE){
    const r=compile(layout?.people?.[person.id]);if(!r)continue;
-   people.push({...person,...onRoute(r,p,person.start,person.end,person.activity,'Resting at home')});
+   const pose=onRoute(r,p,person.start,person.end,person.activity,'Resting at home');
+   if(pose.inside){
+    const supper=149+person.variant*2;
+    pose.homeAction=p>=supper-1&&p<supper+6?'supper':p>=supper+6||p<person.start-4?'sleep':'home';
+   }else if(!pose.moving){
+    const window=WORK[person.id].find(([start,,end])=>p>=start&&p<end);
+    pose.activity=IDLE[person.id];
+    if(window){
+     const [,done,,action,activity,input,output]=window;
+     const blocked=(input&&state.stock[input]===0)||(output&&state.stock[output]>=CAP[output])||
+      (action==='milk'&&state.grazedToday<2);
+     if(p>=done){
+      // Stow the batch only if the last clock edge actually produced it; a full store or
+      // an empty input can leave a perfectly ordinary quiet shift.
+      if(state.workDone[person.id]===Math.floor(atTime(time)/DAY)*DAY+done){
+       pose.action='stow';pose.cargo=output;
+       const span=window[2]-done,k=(p-done)/span;
+       pose.x+=Math.sin(k*Math.PI)*9;pose.y+=Math.sin(k*Math.PI)*11;
+       pose.moving=true;pose.dir=k<.5?'right':'left';
+       pose.activity='Putting away '+(output==='fittings'?'boat fittings':output||'the tools');
+      }
+     }else if(!blocked){
+      pose.action=action;pose.activity=activity;pose.dir='right';
+     }else if(input&&state.stock[input]===0)pose.activity=NO_INPUT[input];
+    }
+   }
+   people.push({...person,...pose});
   }
   for(const herd of HERDS){
    const routes=layout?.animals?.[herd.kind];
@@ -138,7 +184,21 @@
     const draw=onRoute(r,p,herd.start+i*.55,herd.end+i*.4,'Grazing','Resting in the pen');
     const {inside,...position}=draw;
     // Short, bounded head-down shifts around each authored grazing anchor.
-    if(!inside&&!draw.moving){position.x+=Math.sin(p*.62+i*1.71)*4;position.y+=Math.cos(p*.41+i*.8)*2;}
+    if(!inside&&!draw.moving){
+     const gait=p*.27+i*1.74,step=Math.sin(gait);
+     position.x+=step*8;position.y+=Math.sin(gait*.5)*4;
+     position.dir=Math.cos(gait)>0?'right':'left';
+     position.grazing=Math.cos(gait*2)<.36;
+     position.moving=!position.grazing;
+     const keeper=people.find(person=>person.id==='liv');
+     if(herd.kind==='cattle'&&i===1&&keeper&&p>=92&&p<113){
+      const k=Math.min(1,(p-92)/7,(113-p)/10),lift=k*k*(3-2*k);
+      position.x+=(keeper.x+39-position.x)*lift;
+      position.y+=(keeper.y-2-position.y)*lift;
+      position.dir=p<103?'right':'left';position.grazing=false;
+      position.moving=k<1;position.activity=k===1?'Standing at the milking pail':'Walking by the fold';
+     }
+    }
     animals.push({id:herd.kind+'-'+i,name:herd.label,kind:herd.kind,variant:i,pen:inside,...position});
    }
   }

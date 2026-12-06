@@ -13,11 +13,12 @@ assert.equal(url.hostname,'127.0.0.1');
   await p.route('**/haigen-engine-v588.js?*', async r=>{
    const rr=await r.fetch(),s=await rr.text(),mark=' window.__v127Bridge={';assert.ok(s.includes(mark));
    await r.fulfill({response:rr,body:s.replace(mark,`
-    const artDraws={buildings:new Set(),people:new Set(),stock:new Set(),yard:0};
+    const artDraws={buildings:new Set(),people:new Set(),stock:new Set(),yard:0,poses:{}};
     for(const [fn,key] of [['building','buildings'],['person','people'],['animal','stock'],['yard','yard']]){
      const orig=saltwickArt[fn];saltwickArt[fn]=function(...args){
       const result=orig(...args);if(key==='yard')artDraws.yard++;
       else if(fn!=='building'||result)artDraws[key].add(args[1].id);
+      if(fn==='person'&&result)artDraws.poses[args[1].id]=result;
       return result;
      };
     }
@@ -27,7 +28,7 @@ assert.equal(url.hostname,'127.0.0.1');
       state.x=cam.x=x;state.y=cam.y=y;cameraDetached=true;cameraLastPanAt=performance.now();
      },
      read(){const r=saltwickView();return {people:r.people,animals:r.animals,stock:r.stock,
-      buildings:[...artDraws.buildings],drawn:[...artDraws.people],stockDraws:[...artDraws.stock],yard:artDraws.yard};},
+      buildings:[...artDraws.buildings],drawn:[...artDraws.people],stockDraws:[...artDraws.stock],yard:artDraws.yard,poses:artDraws.poses};},
      probe(){
       const routes=Object.values(saltwickLayout.people).flatMap(x=>[x]).concat(...Object.values(saltwickLayout.animals));
       const bad=[];
@@ -49,16 +50,26 @@ assert.equal(url.hostname,'127.0.0.1');
   const ready=()=>p.waitForFunction(()=>window.__v127UIReady&&window.__haigenWorldReady&&window.villageQA,null,{timeout:75000});
   await p.goto(url.href,{waitUntil:'domcontentloaded'});await ready();
   const q=await p.evaluate(()=>villageQA.probe());assert.deepEqual(q.bad,[]);assert.ok(q.gate&&q.rail&&q.homes.every(Boolean)&&q.skiff);
+  await p.evaluate(()=>villageQA.stage(48,1601,7430));
+  await p.waitForFunction(()=>villageQA.read().poses.asa?.action==='net',null,{timeout:10000});
+  assert.ok((await p.evaluate(()=>villageQA.read().poses.asa.height))>120,'adult taller than Haigen sprite cell');
+  if(process.env.SALTWICK_QA_OUT){fs.mkdirSync(process.env.SALTWICK_QA_OUT,{recursive:true});await p.screenshot({path:path.join(process.env.SALTWICK_QA_OUT,profile+'-fisher.png')});}
+  await p.evaluate(()=>villageQA.stage(51,1601,7430));
+  await p.waitForFunction(()=>villageQA.read().poses.asa?.action==='stow');
   await p.evaluate(()=>villageQA.stage(81,1790,7550));
   await p.waitForFunction(()=>villageQA.read().buildings.some(id=>id>=280000),null,{timeout:10000});
   const read=()=>p.evaluate(()=>villageQA.read());
-  const noon=await read();assert.equal(noon.people.length,4);assert.ok(noon.people.every(x=>!x.inside&&!x.moving));
+  const noon=await read();assert.equal(noon.people.length,4);assert.ok(noon.people.every(x=>!x.inside));
   assert.equal(noon.animals.length,7);assert.ok(noon.animals.every(x=>x.activity==='Grazing'));
   assert.ok(noon.stock.fish>2&&noon.stock.bread>2&&noon.stock.fittings>0);
   if(process.env.SALTWICK_QA_OUT){fs.mkdirSync(process.env.SALTWICK_QA_OUT,{recursive:true});await p.screenshot({path:path.join(process.env.SALTWICK_QA_OUT,profile+'-village.png')});}
   await p.evaluate(()=>villageQA.stage(83,1310,7655));
   await p.waitForFunction(()=>villageQA.read().stockDraws.length>=7,null,{timeout:10000});
   if(process.env.SALTWICK_QA_OUT)await p.screenshot({path:path.join(process.env.SALTWICK_QA_OUT,profile+'-livestock.png')});
+  await p.evaluate(()=>villageQA.stage(100,1365,7780));
+  await p.waitForFunction(()=>villageQA.read().poses.liv?.action==='milk');
+  assert.equal((await read()).animals.find(a=>a.id==='cattle-1').activity,'Standing at the milking pail');
+  if(process.env.SALTWICK_QA_OUT)await p.screenshot({path:path.join(process.env.SALTWICK_QA_OUT,profile+'-milking.png')});
   await p.evaluate(()=>villageQA.stage(173,1805,7692));
   const night=await read();assert.ok(night.people.every(x=>x.inside));assert.ok(night.animals.every(x=>x.pen));assert.ok(night.stock.bread<noon.stock.bread+1);
   await p.locator('#interactBtn').tap();assert.match(await p.locator('#modalBody').textContent(),/Saltwick village tally/);

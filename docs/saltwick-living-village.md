@@ -9,3 +9,10 @@ The village has its own finite stores. Fishing transfers from its local shoal, b
 Design references: the National Museum of Denmark’s [Viking homes](https://en.natmus.dk/historical-knowledge/denmark/prehistoric-period-until-1050-ad/the-viking-age/the-people/viking-homes/) and [Viking Age meat and fish](https://en.natmus.dk/historical-knowledge/denmark/prehistoric-period-until-1050-ad/the-viking-age/food/meat-and-fish/), and Aarhus University’s [Viking Age economy](https://cas.au.dk/en/danish-history/modules/translate-to-english-lektion-1-vikingetiden-790-1050/3-economy). The new assets are original, not traced from museum reconstructions.
 
 Tests stage the game clock in a disposable profile to inspect a representative afternoon and night, sample every authored route, inspect the real market tally, verify the old slipway remains clear and check saved stocks. Physical iPad Safari and longer unassisted playtesting remain open.
+
+### Patch 35: Scale and visible work at Saltwick Harbour
+
+- Rebalanced the harbour adults, rooflines and livestock, keeping their ground anchors, walkable routes, door coordinates and saved IDs. No global player resize or change to the inland hamlet.
+- Åsa sorts nets and hangs fish; Runa kneads dough and tends the oven; Torsten works timber with an adze; Liv checks the herd, gathers hay and milks beside a cow that walks up to the fold. Workshop props stay in place. Short work, pause, carry and home phases replace parking a resident for their entire shift. Livestock alternate steps and grazing.
+- Production times and quantities are unchanged. A villager only carries away goods when the corresponding clock event actually moved stock; out-of-input or full-storage batches do not invent goods. One additive timestamp per resident preserves this across reload, without resetting the original ledger.
+- This pass does not add goods transfers, player trade, or a second town. Physical iPhone/iPad Safari playtesting is still open.
