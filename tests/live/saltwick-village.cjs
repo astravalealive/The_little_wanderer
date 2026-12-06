@@ -39,6 +39,7 @@ assert.equal(url.hostname,'127.0.0.1');
        outdoor:{x:state.x,y:state.y},wall:blockedBySolid(o.x+117,o.y-17),approach:!blockedBySolid(o.x,o.y+13),
        breakroom:saltwickArt.homeRoomClear(.5,.70),hearth:!saltwickArt.homeRoomClear(.5,.49)};
      },
+     bakerGeometry(){return saltwickArt.bakerhouse;},
      emptyGrain(){const now=saltwickView().stock.bread;saltwickResidents.stock.grain=0;saltwickViewTime=-1;return now;},
      probe(){
       const routes=Object.values(saltwickLayout.people).flatMap(x=>[x]).concat(...Object.values(saltwickLayout.animals));
@@ -154,7 +155,7 @@ assert.equal(url.hostname,'127.0.0.1');
   await p.locator('#interactBtn').tap();
   assert.match(await p.locator('#modalBody').textContent(),/Build a rowing skiff/);
   await p.locator('#closeBtn').tap();
-  const bx=1912,by=7160;
+  const {x:bx,y:by}=await p.evaluate(()=>villageQA.bakerGeometry());
   await p.evaluate(({bx,by})=>villageQA.stage(173,bx,by+57),{bx,by});
   await p.waitForFunction(()=>villageQA.read().buildings.includes(280013));
   if(process.env.SALTWICK_QA_OUT)await p.screenshot({path:path.join(process.env.SALTWICK_QA_OUT,profile+'-baker-house.png')});

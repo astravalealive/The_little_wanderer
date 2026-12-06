@@ -39,7 +39,7 @@
  const stockhouse=Object.freeze({id:280011,x:1165,y:7420,w:470,h:385,doorHalf:33,doorHeight:140,wallHalf:193,depth:86});
  const fisherhouse=Object.freeze({id:280012,x:1550,y:7155,w:418,h:352,doorHalf:30,doorHeight:133,wallHalf:181,depth:76});
  const wrighthouse=Object.freeze({id:280004,x:1740,y:7820,w:400,h:347,doorHalf:34,doorHeight:169,wallHalf:159,depth:75});
- const bakerhouse=Object.freeze({id:280013,x:1912,y:7160,w:386,h:339,doorHalf:33,doorHeight:153,wallHalf:157,depth:74});
+ const bakerhouse=Object.freeze({id:280013,x:2040,y:7155,w:386,h:339,doorHalf:33,doorHeight:153,wallHalf:157,depth:74});
  const farmerhouse=Object.freeze({id:24000,x:740,y:5665,w:320,h:348,doorHalf:24,doorHeight:137,wallHalf:146,depth:64});
  const homeSpec=o=>o?.id===farmerhouse.id?farmerhouse:o?.id===stockhouse.id?stockhouse:o?.id===fisherhouse.id?fisherhouse:o?.id===wrighthouse.id?wrighthouse:o?.id===bakerhouse.id?bakerhouse:null;
  const isStockhouse=o=>o?.id===stockhouse.id;

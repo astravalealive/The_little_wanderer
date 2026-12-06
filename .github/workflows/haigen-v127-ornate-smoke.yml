@@ -15,6 +15,7 @@ on:
       - tests/live/dry-lands-route.cjs
       - tests/live/saltwick-village.cjs
       - tests/live/saltwick-hamlet.cjs
+      - tests/live/saltwick-land-route.cjs
       - saltwick-life.js
       - saltwick-village-art.js
       - assets/saltwick-*.webp
@@ -37,6 +38,7 @@ on:
       - tests/live/dry-lands-route.cjs
       - tests/live/saltwick-village.cjs
       - tests/live/saltwick-hamlet.cjs
+      - tests/live/saltwick-land-route.cjs
       - saltwick-life.js
       - saltwick-village-art.js
       - assets/saltwick-*.webp
@@ -172,6 +174,7 @@ jobs:
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/dry-lands-route.cjs
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/saltwick-village.cjs
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/saltwick-hamlet.cjs
+          JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/saltwick-land-route.cjs
           node tests/live/sibling-route-warning.cjs
           node tests/live/fresh-ironside-opening.cjs
           node tests/live/offscreen-wildlife.cjs
