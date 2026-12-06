@@ -5787,12 +5787,19 @@ function saltwickHelpNote(a){
  return '<p><b>Supper advice from '+h.with+'</b> · '+h.why+'</p>'+
   (h.notes.length?'<p><small>'+h.notes.map(n=>n.with+': '+n.outcome).join(' · ')+'</small></p>':'');
 }
-function inspectSaltwickVillage(actor){
- if(!actor||Math.abs(actor.x-1700)>820||Math.abs(actor.y-7540)>750)return false;
- const local=saltwickView();if(!local)return false;
+function saltwickVillageTarget(actor){
+ if(!actor||Math.abs(actor.x-1700)>820||Math.abs(actor.y-7540)>750)return null;
+ const local=saltwickView();if(!local)return null;
  const near=local.people.find(a=>!a.inside&&Math.hypot(a.x-actor.x,a.y-actor.y)<52);
- const s=local.stock;
- if(Math.hypot(actor.x-1775,actor.y-7394)<48&&!worldEditorHidden.has(280001)){
+ const kind=Math.hypot(actor.x-1775,actor.y-7394)<48&&!worldEditorHidden.has(280001)?'oven':
+  !near&&Math.hypot(actor.x-1370,actor.y-7757)<49?'fold':near?'person':
+  Math.hypot(actor.x-1805,actor.y-7692)<=62?'tally':null;
+ return kind?{kind,local,near}:null;
+}
+function inspectSaltwickVillage(actor){
+ const target=saltwickVillageTarget(actor);if(!target)return false;
+ const {kind,local,near}=target,s=local.stock;
+ if(kind==='oven'){
   const baker=local.people.find(p=>p.id==='runa');
   const atOven=baker&&!baker.inside&&Math.hypot(baker.x-1775,baker.y-7369)<35;
   const activity=atOven?baker.activity:baker?.inside?'Runa is at home.':'Runa is on the lane.';
@@ -5801,14 +5808,12 @@ function inspectSaltwickVillage(actor){
    saltwickBarleyLedger(hamletFarm?.supply)+saltwickHelpNote(baker));
   return true;
  }
- const atBrace=Math.hypot(actor.x-1370,actor.y-7757)<49;
- if(atBrace&&!near){
+ if(kind==='fold'){
   open('<h2>Saltwick livestock fold</h2><p>'+(local.fold.wear>=2?'The corner brace is loose. Ragnhild needs a spare strap.':
    local.fold.count?'A fitted iron strap holds the corner brace firm.':'The timber brace is holding.')+'</p>'+
    '<p>Boat-shed fittings: '+s.fittings+' · Braces repaired: '+local.fold.count+'</p>');
   return true;
  }
- if(!near&&Math.hypot(actor.x-1805,actor.y-7692)>62)return false;
  const line=a=>a.activity==='Grinding grain and baking'&&!s.grain?'Out of grain':
   a.activity==='Fitting a boat timber'&&!s.timber?'Out of timber':a.activity;
  const rows=local.people.map(a=>'<p><b>'+a.name+' · '+a.job+'</b> · '+line(a)+'<br><small>Home: '+
@@ -13885,7 +13890,11 @@ function recoverAutonomousHaigen(dt,oldX,oldY){
  autoDestination=null;autoPause=1800;
 }
 function update(dt){
- if(stockhouseVisit){tickStockhouseVisit(dt);return;}
+ if(stockhouseVisit){
+  if(visitorBuilding?.id===saltwickArt?.office?.id)checkActions();
+  if(stockhouseVisit)tickStockhouseVisit(dt);
+  return;
+ }
  stockhouseExitWait=Math.max(0,stockhouseExitWait-dt);
  if(alfheimVisit){updateAlfheim(dt);return;}
  alfheimRootWait=Math.max(0,alfheimRootWait-dt);
@@ -15379,10 +15388,18 @@ function skiffCourseClear(){
  skiffRouteChecked=true;
  return true;
 }
+function skiffMooring(){return skiffDistance<=1?'saltwick':skiffDistance>=skiffRouteLength-1?'island':null;}
+function skiffShoreApproach(){
+ if(!['saltwick','island'].includes(state.skiffBerth)||state.skiffAtSea)return null;
+ const island=state.skiffBerth==='island',water=skiffRoute[island?skiffRoute.length-1:0];
+ if(Math.hypot(state.x-water.x,state.y-water.y)>165)return null;
+ const shore=skiffLanding(state.skiffBerth);
+ return shore&&Math.hypot(state.x-shore.x,state.y-shore.y)<=95?{island,water}:null;
+}
 function skiffInteract(){
  if(!['saltwick','island'].includes(state.skiffBerth))return false;
  if(state.skiffAtSea){
-  const berth=skiffDistance<=1?'saltwick':skiffDistance>=skiffRouteLength-1?'island':null;
+  const berth=skiffMooring();
   if(!berth){notify('🛶 Row to either shore to step out.');return true}
   const landing=skiffLanding(berth);
   if(!landing){notify('🛶 This landing is blocked. You can row back.');return true}
@@ -15390,10 +15407,9 @@ function skiffInteract(){
   notify(berth==='island'?'🗼 Lighthouse island. Your skiff is moored here.':'🛶 Back on the Saltwick shore.');
   return true;
  }
- const island=state.skiffBerth==='island', water=skiffRoute[island?skiffRoute.length-1:0];
- if(Math.hypot(state.x-water.x,state.y-water.y)>165)return false;
- const shore=skiffLanding(state.skiffBerth);
- if(!shore||Math.hypot(state.x-shore.x,state.y-shore.y)>95)return false;
+ const approach=skiffShoreApproach();
+ if(!approach)return false;
+ const {island,water}=approach;
  if(islandDepth(state.x,state.y)<5||blockedBySolid(state.x,state.y)){notify('🛶 Board from dry ground beside the skiff.');return true}
  if(!skiffCourseClear()){notify('🛶 This passage has no clear channel.');return true}
  if(state.autonomy)setAutonomy(false);
@@ -15494,9 +15510,10 @@ function gatherSkiffLashing(){
  return false;
 }
 const skiffBoathouse=objects.find(o=>o.id===280009);
+function skiffWorkshopNear(){const house=skiffBoathouse;return !!house&&!worldEditorHidden.has(house.id)&&dist(state,house)<=135;}
 function skiffWorkshop(){
  const house=skiffBoathouse;
- if(!house||worldEditorHidden.has(house.id)||dist(state,house)>135)return false;
+ if(!skiffWorkshopNear())return false;
  if(state.skiffBerth==='island'){
   open('<h2>Saltwick boathouse</h2><p>Your skiff is at Riverwatch Lighthouse.</p><button class="btn" id="recallSkiff">Bring skiff back to Saltwick</button>');
   $('recallSkiff').onclick=()=>{if(state.skiffAtSea||dist(state,house)>135)return;state.skiffBerth='saltwick';save();close();notify('Your skiff is back at the southeast slipway.')};
@@ -15789,6 +15806,46 @@ function useCampfire(fire){
 // Present the verbs the existing inputs perform; never run interactions to discover a label.
 const actionToolNames=Object.freeze({hands:'Use hands',hammer:'Use hammer',axe:'Chop',torch:'Raise torch',
  shovel:'Dig',pickaxe:'Mine or dig',rod:'Cast line',net:'Sweep net',slingshot:'Use slingshot',bow:'Use bow',crossbow:'Use crossbow'});
+function officeDoorAction(){
+ const office=saltwickArt?.office;
+ if(!office||worldEditorHidden.has(office.id)||worldEditorActive||collapseRemaining>0)return null;
+ const inc=controlledSibling==='inca';
+ if(visitorRoom==='saltwick'&&visitorBuilding?.id===office.id){
+  const a=inc?incaVisit:stockhouseVisit;
+  return a&&Math.abs(a.x-.5)<=.085&&a.y>=.76?{verb:'Step outside',exit:true}:null;
+ }
+ const a=inc?incaActor:state;
+ if(visitorRoom||homeInside||workshopInside||mountainInside||trollStumpInside||emberRoom||alfheimVisit||
+    frostholdRoom||state.skiffAtSea||state.raftAfloat||Math.abs(a.x-office.x)>34||
+    a.y<office.y+2||a.y>office.y+64)return null;
+ if(inc){if(incaDoorAt(a)?.town?.id!==office.id||performance.now()<(a.doorWait||0))return null;}
+ else if(stockhouseExitWait)return null;
+ const building=worldEditorBuiltinBuildings.find(o=>o.id===office.id);
+ return building?{verb:'Enter office',building}:null;
+}
+function useOfficeDoorAction(){
+ const a=officeDoorAction();if(!a)return false;
+ if(a.exit){if(controlledSibling==='inca')finishIncaVisit();else finishStockhouseVisit();return true;}
+ return controlledSibling==='inca'?beginIncaVisit():beginStockhouseVisit(a.building);
+}
+function saltwickActionVerb(){
+ const inc=controlledSibling==='inca',a=inc?incaActor:state;
+ // Ask only at the coast and leave compound quests and all special scenes to their own prompts.
+ if(emberRoom||alfheimVisit||visitorRoom||homeInside||workshopInside||mountainInside||trollStumpInside||
+    frostholdRoom||worldEditorActive||collapseRemaining>0||state.raftAfloat)return null;
+ if(!inc&&state.skiffAtSea)
+  return skiffMooring()&&skiffLanding(skiffMooring())?'Step ashore':null;
+ if(!inc&&(Math.abs(a.x-1880)<1800&&a.y>6850||state.skiffBerth==='island'&&Math.abs(a.x-5940)<180&&Math.abs(a.y-6630)<180)){
+  const berth=skiffShoreApproach();
+  if(berth&&islandDepth(a.x,a.y)>=5&&!blockedBySolid(a.x,a.y))return 'Board skiff';
+  if(skiffWorkshopNear())return 'Check boathouse';
+ }
+ if(Math.abs(a.x-1700)>820||Math.abs(a.y-7540)>750)return null;
+ if(inc&&incaDoorAt(a))return null;
+ if(!inc&&campfireAt(a.x,a.y,112))return null;
+ const target=saltwickVillageTarget(a);
+ return target?{oven:'Check bakehouse',fold:'Check fold',person:'Check work',tally:'Village tally'}[target.kind]:null;
+}
 function actionButtonState(){
  const tool=state.equipped||'hands';
  const toolDisabled=controlledSibling==='inca'||!!(emberRoom||alfheimVisit||stockhouseVisit||state.skiffAtSea||
@@ -15810,9 +15867,11 @@ function actionButtonState(){
    else if(foodStore?.ready&&dist(state,foodStore)<=112){cue='pack';verb='Food store';}
   }
  }
+ const office=officeDoorAction();
+ if(office)verb=office.verb;else if(verb==='Interact')verb=saltwickActionVerb()||verb;
  return {verb,cue,tool,secondary,toolDisabled,toolReady};
 }
-function interact(){if(stockhouseVisit)return;if(alfheimVisit){alfheimInspect();return;}if(emberInteract())return;if(controlledSibling==='inca'){if(!incaVisit){if(!beginIncaVisit()&&!inspectSaltwickVillage(incaActor)&&!inspectSaltwickHamlet(incaActor))talkFamilyAmy();}else if(incaVisit.kind==='frosthold')frostholdInteract();return;}const wp=workshopPlan();if(!workshopInside&&!homeInside&&wp.hammer&&!wp.built&&Math.hypot(state.x-wp.x,state.y-wp.y)<65){open('<h2>Workshop restoration</h2><p>Stage '+(wp.repairStage||0)+' of 3 complete.</p><p>Equip the hammer and use it here. Clear debris, then repair the frame (20 wood, 10 stone) and finish (10 wood, 5 stone).</p>');return;}if(!workshopInside&&!homeInside&&!workshopPlan().departed&&dist(state,einar)<65){talkEinar();return;}if(workshopInside){workshopLeave();return;}if(workshopEnter())return;const hearth=shipHearth(landingSite());
+function interact(){if(useOfficeDoorAction()||stockhouseVisit)return;if(alfheimVisit){alfheimInspect();return;}if(emberInteract())return;if(controlledSibling==='inca'){if(!incaVisit){if(!beginIncaVisit()&&!inspectSaltwickVillage(incaActor)&&!inspectSaltwickHamlet(incaActor))talkFamilyAmy();}else if(incaVisit.kind==='frosthold')frostholdInteract();return;}const wp=workshopPlan();if(!workshopInside&&!homeInside&&wp.hammer&&!wp.built&&Math.hypot(state.x-wp.x,state.y-wp.y)<65){open('<h2>Workshop restoration</h2><p>Stage '+(wp.repairStage||0)+' of 3 complete.</p><p>Equip the hammer and use it here. Clear debris, then repair the frame (20 wood, 10 stone) and finish (10 wood, 5 stone).</p>');return;}if(!workshopInside&&!homeInside&&!workshopPlan().departed&&dist(state,einar)<65){talkEinar();return;}if(workshopInside){workshopLeave();return;}if(workshopEnter())return;const hearth=shipHearth(landingSite());
  if(hearth&&!homeInside&&!mountainInside&&!trollStumpInside&&dist(state,hearth)<=112){useShipFire(hearth);return}
  if(frostholdInteract())return;if(mountainInside){leaveMountain();return}if(trollStumpInside){if(!chairAction())leaveTrollRoom();return}if(trollDoorCooldown===0&&trollStumpDoorNear()){enterTrollRoom();return}if(collapseRemaining>0)return;if(talkFamilyAmy())return;
  if(!homeInside&&!visitorRoom&&!worldEditorActive&&!state.skiffAtSea){
@@ -18744,18 +18803,39 @@ function soundEffect(kind,source){
   soundTone(harsh?135:360,harsh?.41:.19,harsh?.055:.028,harsh?'sawtooth':'triangle',harsh?80:235);
  }
 }
+function harbourFootfall(x,y){
+ if(x<1000||x>3500||y<6930||y>8520||expandedRegion(x,y)?.id!=='coast'||islandDepth(x,y)<15)return null;
+ const o=saltwickArt?.office;
+ if(o&&!worldEditorHidden.has(o.id)){
+  const d=y-o.y,j=Math.floor((d-1)/5);
+  if(j>=0&&j<6&&x>=o.x-40-j*2&&x<=o.x+38+j*2)return 'plank';
+ }
+ const tile=saltwickSegments.get(Math.floor(x/256)+','+Math.floor(y/256));
+ return tile&&saltwickDistance(x,y,tile).distance<32?'trail':'sand';
+}
 function campSteps(dt){
  if(!campActionAudio)return;
- const inc=controlledSibling==='inca',actor=inc?incaActor:state;
- const enabled=!!soundMode&&soundCtx?.state==='running'&&!document.hidden&&!pageSuspended&&!visitorRoom&&
+ const inc=controlledSibling==='inca',actor=inc?incaActor:state,id=inc?'inca':'haigen';
+ const ready=!!soundMode&&soundCtx?.state==='running'&&!document.hidden&&!pageSuspended&&
+  !worldEditorActive&&collapseRemaining<=0;
+ const indoor=visitorRoom==='saltwick'&&visitorBuilding?.id===saltwickArt?.office?.id?
+  (inc?incaVisit:stockhouseVisit):null;
+ if(indoor){
+  if(campActionAudio.step(indoor.x*640,indoor.y*640,dt,ready,'office:'+id))
+   campActionAudio.play(soundCtx,soundMaster,'plank');
+  return;
+ }
+ const enabled=ready&&!visitorRoom&&
   !homeInside&&!workshopInside&&!mountainInside&&!emberRoom&&!alfheimVisit&&!frostholdRoom&&!trollStumpInside&&
-  !worldEditorActive&&!state.raftAfloat&&!state.skiffAtSea&&collapseRemaining<=0&&
+  !state.raftAfloat&&!state.skiffAtSea&&
   (inc?actor.ready&&!incaVisit&&!actor.room&&!actor.napping:!state.resting&&!haigenKnock?.remaining);
- if(!campActionAudio.step(actor.x,actor.y,dt,enabled,inc?'inca':'haigen'))return;
+ if(!campActionAudio.step(actor.x,actor.y,dt,enabled,id))return;
  const {x,y}=actor;
+ const coastal=harbourFootfall(x,y);
+ if(coastal){campActionAudio.play(soundCtx,soundMaster,coastal);return;}
  if(!rbWoodland(x,y)||islandDepth(x,y)<0){campActionAudio.reset();return;}
  const wet=walkingLakeLevel(x,y);
- if(wet<.82){campActionAudio.reset();return;} // swimming is not a walking step
+ if(wet<.82){campActionAudio.reset();return;}
  campActionAudio.play(soundCtx,soundMaster,onJetty(x,y)?'plank':wet<1?'shallow':roadDistance(x,y)<52?'trail':'grass');
 }
 function nearbyWildlifeCall(){
@@ -18767,6 +18847,14 @@ function nearbyWildlifeCall(){
   soundEffect('animal',nearAnimals[Math.floor(Math.random()*nearAnimals.length)]);
   if(soundArea()==='woodland'&&(soundLast.animal||0)!==before)woodlandCallUntil=performance.now()+950;
  }
+}
+let lastHarbourWash=-Infinity;
+function localHarbourWash(at){
+ const a=controlledSibling==='inca'?incaActor:state;
+ const near=a&&Math.hypot(a.x-3430,a.y-8390)<200;
+ if(!near||visitorRoom||workshopInside||emberRoom||worldEditorActive||pageSuspended)return false;
+ if(at-lastHarbourWash>=8.0&&campActionAudio?.play(soundCtx,soundMaster,'harbourWash'))lastHarbourWash=at;
+ return true;
 }
 function soundPulse(){
  if(!soundMode||!soundCtx||soundCtx.state!=='running'||document.hidden)return;
@@ -18799,7 +18887,7 @@ function soundPulse(){
  }else if(biome==='downs'){if(Math.random()<.10&&birds.some(b=>dist(b,state)<180))soundEffect('bird')}
  else if(biome==='fen'){if(Math.random()<.11&&regionalWildlife.some(a=>a.type==='frog'&&animalAlive(a)&&dist(a,state)<200))soundEffect('frog')}
  else if(biome==='wasteland'){if(Math.random()<.08)soundEffect('ash')}
- else if(biome==='coast'){if(Math.random()<.11)soundEffect('surf')}
+ else if(biome==='coast'){if(!localHarbourWash(now)&&Math.random()<.11)soundEffect('surf')}
  nearbyWildlifeCall();
 }
 function setSoundMode(next){
