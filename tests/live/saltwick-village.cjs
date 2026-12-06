@@ -39,7 +39,22 @@ assert.equal(url.hostname,'127.0.0.1');
        outdoor:{x:state.x,y:state.y},wall:blockedBySolid(o.x+117,o.y-17),approach:!blockedBySolid(o.x,o.y+13),
        breakroom:saltwickArt.homeRoomClear(.5,.70),hearth:!saltwickArt.homeRoomClear(.5,.49)};
      },
-     bakerGeometry(){return saltwickArt.bakerhouse;},
+     geometry(kind){return saltwickArt[kind];},
+     estate(){
+      const homes=['stockhouse','fisherhouse','wrighthouse','bakerhouse'].map(k=>saltwickArt[k]);
+      return homes.map(g=>{
+       let clearance=Infinity,dry=true;
+       for(const b of homes){
+        if(g===b)continue;
+        const aR=g.x-g.ax+g.w,bR=b.x-b.ax+b.w;
+        const dx=Math.max(0,b.x-b.ax-aR,g.x-g.ax-bR),dy=Math.max(0,b.y-b.ay-g.y-10,g.y-g.ay-b.y-10);
+        clearance=Math.min(clearance,Math.hypot(dx,dy));
+       }
+       for(let x=g.x-g.wallLeft;x<=g.x+g.wallRight;x+=19)
+        for(let y=g.y-g.depth;y<=g.y+38;y+=13)dry&&=islandDepth(x,y)>55;
+       return {id:g.id,aspect:g.w/g.h,clearance,dry,door:g.doorHeight};
+      });
+     },
      emptyGrain(){const now=saltwickView().stock.bread;saltwickResidents.stock.grain=0;saltwickViewTime=-1;return now;},
      probe(){
       const routes=Object.values(saltwickLayout.people).flatMap(x=>[x]).concat(...Object.values(saltwickLayout.animals));
@@ -61,6 +76,8 @@ assert.equal(url.hostname,'127.0.0.1');
   });
   const ready=()=>p.waitForFunction(()=>window.__v127UIReady&&window.__haigenWorldReady&&window.villageQA,null,{timeout:75000});
   await p.goto(url.href,{waitUntil:'domcontentloaded'});await ready();
+  const estate=await p.evaluate(()=>villageQA.estate());
+  assert.ok(estate.every(a=>a.aspect>=1.75&&a.clearance>=105&&a.dry&&a.door>=124),JSON.stringify(estate));
   const q=await p.evaluate(()=>villageQA.probe());assert.deepEqual(q.bad,[]);assert.ok(q.gate&&q.rail&&q.homes.every(Boolean)&&q.skiff);
   await p.evaluate(()=>villageQA.stage(48,1601,7430));
   await p.waitForFunction(()=>villageQA.read().poses.asa?.action==='net',null,{timeout:10000});
@@ -93,7 +110,7 @@ assert.equal(url.hostname,'127.0.0.1');
   const loaded=await p.evaluate(()=>villageQA.loaded());assert.deepEqual(loaded.stock,saved.stock);assert.deepEqual(loaded.totals,saved.totals);
   const house=await p.evaluate(()=>villageQA.homeState());
   assert.ok(house.wall&&house.approach&&house.breakroom&&house.hearth);
-  assert.ok(house.geometry.doorHeight>127&&house.geometry.h>127*2);
+  assert.ok(house.geometry.doorHeight>=124&&house.geometry.w>house.geometry.h*1.75);
   const {x:hx,y:hy}=house.geometry;
   const atHome=()=>p.evaluate(()=>villageQA.homeState());
   await p.evaluate(({hx,hy})=>villageQA.stage(173,hx,hy+54),{hx,hy});
@@ -119,7 +136,7 @@ assert.equal(url.hostname,'127.0.0.1');
   await p.keyboard.down('ArrowDown');
   await p.waitForFunction(()=>villageQA.homeState().room===null);
   await p.keyboard.up('ArrowDown');
-  const fx=1550,fy=7155;
+  const {x:fx,y:fy}=await p.evaluate(()=>villageQA.geometry('fisherhouse'));
   await p.evaluate(({fx,fy})=>villageQA.stage(173,fx,fy+63),{fx,fy});
   await p.waitForFunction(()=>villageQA.read().buildings.includes(280012));
   const fisherDoor=await p.evaluate(()=>villageQA.homeScreen(0,-32,280012));
@@ -136,7 +153,7 @@ assert.equal(url.hostname,'127.0.0.1');
   await p.keyboard.up('ArrowUp');
   await p.keyboard.down('ArrowDown');await p.waitForFunction(()=>villageQA.homeState().room===null);
   await p.keyboard.up('ArrowDown');
-  const tx=1740,ty=7820;
+  const {x:tx,y:ty}=await p.evaluate(()=>villageQA.geometry('wrighthouse'));
   await p.evaluate(({tx,ty})=>villageQA.stage(173,tx,ty+57),{tx,ty});
   await p.waitForFunction(()=>villageQA.read().buildings.includes(280004));
   if(process.env.SALTWICK_QA_OUT)await p.screenshot({path:path.join(process.env.SALTWICK_QA_OUT,profile+'-boatwright-house.png')});
@@ -156,7 +173,7 @@ assert.equal(url.hostname,'127.0.0.1');
   await p.locator('#interactBtn').tap();
   assert.match(await p.locator('#modalBody').textContent(),/Build a rowing skiff/);
   await p.locator('#closeBtn').tap();
-  const {x:bx,y:by}=await p.evaluate(()=>villageQA.bakerGeometry());
+  const {x:bx,y:by}=await p.evaluate(()=>villageQA.geometry('bakerhouse'));
   await p.evaluate(({bx,by})=>villageQA.stage(173,bx,by+57),{bx,by});
   await p.waitForFunction(()=>villageQA.read().buildings.includes(280013));
   if(process.env.SALTWICK_QA_OUT)await p.screenshot({path:path.join(process.env.SALTWICK_QA_OUT,profile+'-baker-house.png')});

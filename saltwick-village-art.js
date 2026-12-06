@@ -2,14 +2,14 @@
  'use strict';
  const make=src=>({src,image:null});
  const architecture=make('./assets/saltwick-buildings.webp?v=sha-0ac06390d125');
- const fisherhouseArt=make('./assets/saltwick-fisherhouse.webp?v=sha-ffcb427c9537');
- const wrighthouseArt=make('./assets/saltwick-boatwright-house.webp?v=sha-36ab5eee8f5d');
- const bakerhouseArt=make('./assets/saltwick-baker-house.webp?v=sha-507dcbf493b1');
- const farmerhouseArt=make('./assets/saltwick-farmhouse.webp?v=sha-b31389664b45');
- const sharedBarnArt=make('./assets/saltwick-shared-barn.webp?v=sha-b478e976d45a');
- const shepherdhouseArt=make('./assets/saltwick-shepherd-house.webp?v=sha-3379b1601589');
- const loomhouseArt=make('./assets/saltwick-loom-house.webp?v=sha-dc95ab5adef0');
- const stockhouseArt=make('./assets/saltwick-stockhouse.webp?v=sha-efb6e817bc5f');
+ const fisherhouseArt=make('./assets/saltwick-wide-fisher.webp?v=sha-94f2e25ff39e');
+ const wrighthouseArt=make('./assets/saltwick-wide-wright.webp?v=sha-a229ecb259ac');
+ const bakerhouseArt=make('./assets/saltwick-wide-baker.webp?v=sha-c007b6151201');
+ const farmerhouseArt=make('./assets/saltwick-wide-farm.webp?v=sha-6db57782cf2e');
+ const sharedBarnArt=make('./assets/saltwick-wide-barn.webp?v=sha-284ea0ff9f34');
+ const shepherdhouseArt=make('./assets/saltwick-wide-shepherd.webp?v=sha-10370832bd73');
+ const loomhouseArt=make('./assets/saltwick-wide-loom.webp?v=sha-1bde014031e2');
+ const stockhouseArt=make('./assets/saltwick-wide-stock.webp?v=sha-6f40bd8533df');
  const residents=make('./assets/saltwick-residents.webp?v=sha-06a0fbb32625');
  const services=make('./assets/saltwick-services.webp?v=sha-a30b64fa3062');
  const livestock=make('./assets/saltwick-stock.webp?v=sha-4bd074b640ae');
@@ -39,21 +39,21 @@
   g.drawImage(image,col*cellW,row*cellH,cellW,cellH,-Math.round(w/2),-h,w,h);g.restore();
  }
  // Anchor to the door sill, not the centre of the padded source image.
- const stockhouse=Object.freeze({id:280011,x:1165,y:7420,w:470,h:385,doorHalf:33,doorHeight:140,wallHalf:193,depth:86});
- const fisherhouse=Object.freeze({id:280012,x:1550,y:7155,w:418,h:352,doorHalf:30,doorHeight:133,wallHalf:181,depth:76});
- const wrighthouse=Object.freeze({id:280004,x:1740,y:7820,w:400,h:347,doorHalf:34,doorHeight:169,wallHalf:159,depth:75});
- const bakerhouse=Object.freeze({id:280013,x:2040,y:7155,w:386,h:339,doorHalf:33,doorHeight:153,wallHalf:157,depth:74});
- const farmerhouse=Object.freeze({id:24000,x:740,y:5665,w:320,h:348,doorHalf:24,doorHeight:137,wallHalf:146,depth:64});
- const sharedBarn=Object.freeze({id:24006,x:860,y:6140,w:298,h:343,doorHalf:22,doorHeight:135,wallHalf:126,depth:60});
- const shepherdhouse=Object.freeze({id:24003,x:690,y:5935,w:282,h:326,doorHalf:23,doorHeight:137,wallHalf:117,depth:54});
- const loomhouse=Object.freeze({id:24005,x:1265,y:5950,w:292,h:326,doorHalf:22,doorHeight:136,wallHalf:119,depth:55});
+ const stockhouse=Object.freeze({id:280011,x:1090,y:7382,w:553,h:298,ax:275,ay:294,doorHalf:35,doorHeight:128,wallLeft:245,wallRight:246,depth:76});
+ const fisherhouse=Object.freeze({id:280012,x:1500,y:6965,w:567,h:282,ax:287,ay:279,doorHalf:35,doorHeight:127,wallLeft:251,wallRight:247,depth:76});
+ const wrighthouse=Object.freeze({id:280004,x:1980,y:8190,w:565,h:280,ax:356,ay:271,doorHalf:33,doorHeight:124,wallLeft:331,wallRight:184,depth:74});
+ const bakerhouse=Object.freeze({id:280013,x:2340,y:7040,w:566,h:305,ax:284,ay:298,doorHalf:34,doorHeight:129,wallLeft:250,wallRight:246,depth:78});
+ const farmerhouse=Object.freeze({id:24000,...root.HaigenSaltwickLife.hamlet.homes[24000],w:485,h:238,ax:244,ay:229,doorHalf:31,doorHeight:116,wallLeft:210,wallRight:207,depth:68});
+ const sharedBarn=Object.freeze({id:24006,...root.HaigenSaltwickLife.hamlet.homes[24006],w:465,h:222,ax:228,ay:216,doorHalf:54,doorHeight:112,wallLeft:205,wallRight:211,depth:72});
+ const shepherdhouse=Object.freeze({id:24003,...root.HaigenSaltwickLife.hamlet.homes[24003],w:483,h:226,ax:241,ay:220,doorHalf:31,doorHeight:123,wallLeft:216,wallRight:216,depth:68});
+ const loomhouse=Object.freeze({id:24005,...root.HaigenSaltwickLife.hamlet.homes[24005],w:461,h:214,ax:232,ay:203,doorHalf:47,doorHeight:114,wallLeft:205,wallRight:201,depth:70});
  const homeSpec=o=>o?.id===loomhouse.id?loomhouse:o?.id===sharedBarn.id?sharedBarn:o?.id===shepherdhouse.id?shepherdhouse:o?.id===farmerhouse.id?farmerhouse:o?.id===stockhouse.id?stockhouse:o?.id===fisherhouse.id?fisherhouse:o?.id===wrighthouse.id?wrighthouse:o?.id===bakerhouse.id?bakerhouse:null;
  const isStockhouse=o=>o?.id===stockhouse.id;
  const homeDoorHit=(o,x,y)=>{
   const g=homeSpec(o);return !!g&&Math.abs(x-o.x)<=g.doorHalf&&y>=o.y-g.doorHeight&&y<=o.y+14;
  };
  const homeWall=(o,x,y)=>{
-  const g=homeSpec(o);return !!g&&Math.abs(x-o.x)<g.wallHalf&&y>o.y-g.depth&&y<o.y+2;
+  const g=homeSpec(o);return !!g&&x>o.x-(g.wallLeft??g.wallHalf)&&x<o.x+(g.wallRight??g.wallHalf)&&y>o.y-g.depth&&y<o.y+2;
  };
  function groundContact(g,x,y,w,shoulders=.83){
   // Inside edge of the contact shadow is behind the sill. No detached ellipse.
@@ -75,13 +75,17 @@
   g.restore();
  }
  function paintStockhouse(g,o){
-  const spec=homeSpec(o),f=spec===fisherhouse,t=spec===wrighthouse,b=spec===bakerhouse,m=spec===farmerhouse,k=spec===sharedBarn,j=spec===shepherdhouse,l=spec===loomhouse,asset=l?loomhouseArt:k?sharedBarnArt:j?shepherdhouseArt:m?farmerhouseArt:f?fisherhouseArt:t?wrighthouseArt:b?bakerhouseArt:stockhouseArt;
-  if(!spec||!ready(asset,spec.w,m||k||j||l?256:288))return false;
-  const {w,h}=spec,doorShift=f||l?2:b?1:0;
+  const spec=homeSpec(o);
+  if(!spec)return false;
+  const asset=spec===loomhouse?loomhouseArt:spec===sharedBarn?sharedBarnArt:spec===shepherdhouse?shepherdhouseArt:
+    spec===farmerhouse?farmerhouseArt:spec===fisherhouse?fisherhouseArt:spec===wrighthouse?wrighthouseArt:
+    spec===bakerhouse?bakerhouseArt:stockhouseArt;
+  if(!ready(asset,spec.w,spec.h))return false;
+  const {w,ax,ay}=spec;
   homeApron(g,o);
-  groundContact(g,o.x,o.y,w,.83);
+  groundContact(g,o.x+w*.5-ax,o.y,w,.85);
   g.save();g.imageSmoothingEnabled=false;
-  g.drawImage(asset.image,Math.round(o.x-w*.5+doorShift),Math.round(o.y-h),w,h);
+  g.drawImage(asset.image,Math.round(o.x-ax),Math.round(o.y-ay));
   g.restore();
   return true;
  }
@@ -92,30 +96,95 @@
   return x>=.09&&x<=.91&&y>=.31&&y<=.96&&(y<=.88||Math.abs(x-.5)<=.075)&&
    !(id===24006?barnFixtures:homeFixtures).some(([l,t,r,b])=>x>l-.012&&x<r+.012&&y>t-.009&&y<b+.009);
  }
- function homeRoom(g,x,y,s,person,clock,kind='stock'){
+ let homeShell=null,homeShellKind=null;
+ function paintHomeShell(canvas,kind,night){
+  const g=canvas.getContext('2d'),x=0,y=0,s=canvas.width;
+  const isFisher=kind==='fisher',isWright=kind==='wright',isBaker=kind==='baker',isFarmer=kind==='farmer',isShepherd=kind==='shepherd',isWeaver=kind==='loom';
+  const q=(a,b,w,h,c)=>r(g,Math.round(a*s),Math.round(b*s),Math.max(1,Math.round(w*s)),Math.max(1,Math.round(h*s)),c);
+  // Architectural finishes describe the household. Keep the furniture and
+  // walkable plan in the same places, including the player’s door and hearth.
+  const styles={
+   fish:{wall:['#494e49','#65716c','#586159'],floor:['#625f4e','#77715b','#8a8068'],light:'#bec8ae'},
+   wright:{wall:['#503931','#784e3b','#694636'],floor:['#493729','#684832','#79553e'],light:'#e1bb83'},
+   baker:{wall:['#665342','#9b8265','#876d58'],floor:['#605343','#84715b','#927963'],light:'#ecbb86'},
+   stock:{wall:['#463c32','#7a6d55','#645642'],floor:['#5b523b','#746349','#887454'],light:'#dbbd83'},
+   farm:{wall:['#5e4631','#8e7152','#796047'],floor:['#62503a','#7a5d42','#8d704b'],light:'#e0ac73'},
+   barn:{wall:['#493930','#80644a','#604831'],floor:['#5c4936','#77604b','#886c52'],light:'#d6ba8a'},
+   wool:{wall:['#4c4642','#766459','#685748'],floor:['#554d41','#6d5c49','#7e6955'],light:'#d6b191'}
+  };
+  const {wall,floor,light}=styles[kind==='barn'?'barn':isFisher?'fish':isWright?'wright':isBaker?'baker':isFarmer?'farm':isShepherd||isWeaver?'wool':'stock'];
+  q(0,0,1,1,'#272319');q(.033,.052,.934,.88,wall[0]);
+  q(.067,.212,.868,.675,floor[0]);
+  for(let row=0;row<17;row++){
+   const v=.216+row*.039;
+   q(.07,v,.86,.036,floor[1+row%2]);q(.071,v+.001,.857,.003,light+'4a');
+   q(.068,v+.034,.865,.003,'#30271e9b');
+   for(let j=0;j<16;j++){
+    const u=.074+((j*197+row*291)%801)/1000,w=.009+((row*9+j*7)%24)/1000;
+    q(u,v+.006+j%5*.004,w,.0018, j%4?floor[0]+'71':light+'51');
+   }
+   for(let j=0;j<5;j++){
+    const u=.11+j*.156+(row%3)*.051;
+    q(u,v+.004,.0025,.029,floor[0]);q(u+.005,v+.009,.003,.003,'#362b21');
+   }
+  }
+  // Six wall bays, with gunwale-grey planks by the sea, daub by the
+  // bakehouse and low contrasting stonework protecting the timbers.
+  for(let i=0;i<6;i++){
+   const u=.047+i*.152;
+   q(u,.068,.145,.141,wall[1]);
+   for(let j=0;j<9;j++){
+    const v=.082+j*.013;
+    q(u+.004,v,.139,.0017,isFisher||isWright?wall[0]:wall[2]+'92');
+    for(let k=0;k<5;k++)q(u+.012+((j*17+k*31+i*13)%119)/1000,v+.004,(4+k)/1000,.002,wall[k%3]+'a0');
+   }
+   q(u,.056,.019,.175,wall[0]);q(u+.004,.058,.004,.16,light+'5a');
+  }
+  q(.046,.049,.908,.025,wall[0]);q(.049,.050,.900,.006,light+'53');
+  q(.048,.204,.904,.022,wall[0]);q(.054,.205,.892,.003,light+'48');
+  for(let side=0;side<2;side++){
+   const u=side?.929:.044;
+   q(u,.076,.026,.846,wall[0]);q(u+(side?.001:.020),.083,.004,.824,light+'52');
+   for(let j=0;j<11;j++)q(u+.004,.256+j*.060,.018,.003,wall[2]);
+  }
+  // The narrow shutters and square of daylight read as architecture, not props.
+  const windowX=isFisher?.281:isWright?.695:.391;
+  q(windowX,.105,.228,.063,wall[0]);q(windowX+.013,.116,.202,.044,night?'#4c5b67':isFisher?'#7b928d':'#aa9c76');
+  q(windowX+.019,.119,.190,.014,night?'#6b7980':isFisher?'#b2c4b2':'#dbcb9b');
+  for(let j=0;j<4;j++)q(windowX+.023+j*.047,.110,.009,.056,wall[0]);
+  q(windowX-.008,.164,.247,.009,wall[0]);q(windowX-.005,.163,.239,.003,light+'7a');
+  g.save();
+  g.beginPath();g.moveTo(x+(windowX+.027)*s,y+.168*s);g.lineTo(x+(windowX+.197)*s,y+.168*s);
+  g.lineTo(x+Math.min(.905,windowX+.25)*s,y+.49*s);g.lineTo(x+(windowX+.066)*s,y+.49*s);g.closePath();
+  const daylight=g.createLinearGradient(0,y+.168*s,0,y+.49*s);
+  daylight.addColorStop(0,night?'#577a8f2b':light+'4a');daylight.addColorStop(1,light+'00');
+  g.fillStyle=daylight;g.fill();g.restore();
+  // Passage rug sits flush with the plank floor, leaving both hearth aisles clear.
+  if(kind==='barn')return;
+  q(.343,.702,.315,.143,wall[0]);q(.349,.708,.303,.130,isFisher?'#586d65':isWright?'#805a48':isBaker?'#8d594c':'#777451');
+  for(let j=0;j<25;j++){
+   const u=.352+j*.012;q(u,.711,.005,.122,light+'32');
+   q(u,.718+(j%4)*.011,.006,.010,light+'82');
+   q(u,.812-(j%4)*.011,.006,.010,light+'82');
+  }
+ }
+ function roomShell(g,x,y,s,kind,night){
+  const key=kind+(night?'#night':'#day');
+  if(!homeShell||homeShellKind!==key){
+   homeShell=document.createElement('canvas');homeShell.width=homeShell.height=512;
+   paintHomeShell(homeShell,kind,night);homeShellKind=key;
+  }
+  g.save();g.imageSmoothingEnabled=false;g.drawImage(homeShell,x,y,s,s);g.restore();
+ }
+ function civicRoomShell(g,x,y,s,kind,night){
+  const style={fisher:'fisher',netmaker:'fisher',boathouse:'wright',bakery:'baker',inn:'baker',harbourmaster:'fisher',chandlery:'wright',barn:'barn'};
+  roomShell(g,x,y,s,style[kind]||'stock',night);
+ }
+ function homeRoom(g,x,y,s,person,clock,kind='stock',night=false){
   const isFisher=kind==='fisher',isWright=kind==='wright',isBaker=kind==='baker',isFarmer=kind==='farmer',isShepherd=kind==='shepherd',isWeaver=kind==='loom';
   const q=(a,b,w,h,c)=>r(g,x+a*s,y+b*s,w*s,h*s,c);
   const e=(a,b,rx,ry,c)=>oval(g,x+a*s,y+b*s,rx*s,ry*s,c);
-  q(0,0,1,1,isFisher?'#30332d':isWright?'#352725':'#362a22');
-  q(.035,.10,.93,.84,isFisher?'#7f7c59':'#9e7e59');q(.07,.20,.86,.68,isFisher?'#8a8060':'#937653');
-  for(let i=0;i<440;i++){
-   const a=.068+(i*251%857)/1000,b=.215+(i*147%655)/1000;
-   q(a,b,.002+i%5*.0014,.002,['#a58861','#80654a','#9e7956','#70614d'][i%4]);
-  }
-  // Wattle-and-daub infill between planted oak posts: plain, practical, no medieval glazing.
-  for(let i=0;i<6;i++){
-   const a=.047+i*.152;q(a,.060,.143,.18,'#9b795d');
-   for(let j=0;j<8;j++)q(a+.014+(j*13%81)/1000,.08+j*.018,.030,.004,'#745b47');
-   q(a,.054,.024,.224,'#473127');q(a+.004,.055,.006,.211,'#694832');
-  }
-  q(.046,.049,.910,.027,'#50362a');q(.048,.209,.903,.020,'#5f4430');
-  q(.043,.09,.026,.82,'#604430');q(.933,.09,.025,.82,'#5c4331');
-  for(let i=0;i<40;i++){
-   const ux=.05+i*.023,shade=i%3===0?'#38291e22':'#e2ba702c';
-   q(ux,.218,.014,.05+(i%7)*.004,shade);
-   const vx=.088+i*.021;
-   q(vx,.859-(i%5)*.004,.011,.006,'#654e3355');
-  }
+  roomShell(g,x,y,s,kind,night);
   const board=(a,b,w,d)=>{
    q(a+.01,b+d-.01,w,.021,'#4b3b2a80');q(a,b,w,d,'#453123');
    q(a+.005,b+.006,w-.01,d-.017,'#8e6540');q(a+.008,b+.008,w-.016,.005,'#c3945a');
@@ -169,10 +238,14 @@
    q(.177,.735,.055,.006,'#998866');
   }
   const awake=person&&person.homeAction!=='sleep';
+  if(night)e(.5,.490,.115,.078,awake?'#d88d3855':'#bc703324');
   e(.5,.484,.134,.094,awake?'#d89d5458':'#4f48312e');
-  e(.5,.476,.069,.062,'#51483c');e(.5,.475,.057,.049,'#3d3028');
+  e(.5,.485,.082,.068,'#30271d8f');e(.5,.476,.072,.062,'#51483c');e(.5,.475,.056,.048,'#3d3028');
+  e(.5,.486,.043,.030,'#716355');e(.5,.486,.033,.023,'#4e3828');
   for(let i=0;i<16;i++){
-   const t=i/16*Math.PI*2;e(.5+.062*Math.cos(t),.476+.047*Math.sin(t),.01,.007,['#82796a','#5d574c','#70634e'][i%3]);
+   const t=i/16*Math.PI*2;const hx=.5+.062*Math.cos(t),hy=.476+.047*Math.sin(t);
+   e(hx,hy+.005,.011,.008,'#3f3831');e(hx,hy,.010,.007,['#918573','#777064','#827567'][i%3]);
+   q(hx-.005,hy-.004,.009,.002,'#c0a98e73');
   }
   for(let j=0;j<5;j++){
    const f=awake?.011+.018*(.5+.5*Math.sin(clock*.008+j)):.002;
@@ -251,18 +324,18 @@
   const c=civic[k],custom=c!==undefined&&ready(services,448,448);
   if(!custom&&(i===undefined||!ready(architecture,672,448)))return false;
   const coast=o.id>=280000,feature=k==='well'||k==='market';
-  const w=Math.round(sizes[k]*s*(k==='house'?[.92,1.04,1,.96][o.id%4]:1)*(coast?(feature?1.16:1.29):1));
-  // Some approved atlas cells have a lot more top padding (notably the inn and byre).
-  // Set heights against the visible silhouette, not the square padded frame.
-  const roofHeight={fisher:179,bakery:207,inn:213,cottage:180,house:180,boathouse:198,barn:174,
-   harbourmaster:191,chandlery:158,netmaker:166};
-  const silhouette={fisher:141,bakery:180,inn:120,cottage:147,house:147,boathouse:157,barn:104,
-   harbourmaster:164,chandlery:180,netmaker:180};
-  const h=Math.round(coast&&!feature?roofHeight[k]*224/silhouette[k]:w);
+  // Keep the atlas pixels square. The old height table stretched the shortest
+  // source cells most, giving the inn and byre narrow, tower-like proportions.
+  // Widen the useful civic silhouettes through their actual scale, not a Y stretch.
+  const civicScale={inn:1.62,barn:1.49,boathouse:1.56,bakery:1.48,netmaker:1.37,chandlery:1.37,harbourmaster:1.43};
+  const w=Math.round(sizes[k]*s*(k==='house'?[.92,1.04,1,.96][o.id%4]:1)*
+    (coast?(feature?1.16:(civicScale[k]||1.40)):1));
   if(!feature)groundContact(g,o.x,o.y,w,.84);
   else oval(g,o.x+5,o.y+5,w*.40,6*s,'#2c302842');
-  if(custom)blit(g,services.image,2,224,224,c%2,Math.floor(c/2),o.x,o.y+6,w,h,k==='chandlery');
-  else blit(g,architecture.image,3,224,224,i%3,Math.floor(i/3),o.x,o.y+6,w,h,k==='house'&&o.id%2===1);
+  // Atlas cells touch their ground at row 220 of 224, not below the sill.
+  const sill=o.y+Math.round(w*3/224);
+  if(custom)blit(g,services.image,2,224,224,c%2,Math.floor(c/2),o.x,sill,w,w,k==='chandlery');
+  else blit(g,architecture.image,3,224,224,i%3,Math.floor(i/3),o.x,sill,w,w,k==='house'&&o.id%2===1);
   return true;
  }
  const coats=['#4b6575','#a47c63','#596953','#a88949'];
@@ -452,33 +525,51 @@
   }
   g.drawImage(foldImage,x-12,y-12);
  }
- let groundImage=null;
- function ground(g){
-  if(!groundImage){
-   const c=document.createElement('canvas');c.width=690;c.height=470;
-   const q=c.getContext('2d');q.scale(.56,.56);q.translate(-1030,-7120);
-   const patch=q.createRadialGradient(1270,7770,40,1270,7770,192);
-   patch.addColorStop(0,'#7b8959ac');patch.addColorStop(.62,'#85875188');patch.addColorStop(1,'#7a7a3d00');
-   q.save();q.translate(0,7770);q.scale(1,.53);q.translate(0,-7770);
-   r(q,1078,7578,384,384,patch);q.restore();
-   const tracks=[
-    [[2040,7156],[2040,7208],[1890,7270],[1890,7429],[1775,7429],[1775,7371]],
-    [[1740,7821],[1740,7853],[1740,7910],[1610,7910]],
-    [[1550,7160],[1550,7199],[1670,7225],[1670,7421],[1585,7421]],
-    [[1550,7392],[1550,7450],[1680,7474],[1780,7460],[1910,7480],[2025,7415]],
-    [[1910,7480],[1930,7550],[1888,7640],[1840,7694],[1555,7730],[1410,7760],[1280,7760]],
-    [[1555,7730],[1530,7790],[1468,7850],[1480,7910],[1610,7910]],
-    [[1840,7694],[1890,7780],[1910,7850],[1965,7900]]
-   ];
+ function paintFootTracks(q,tracks){
    q.lineJoin=q.lineCap='round';
+   // Several translucent shoulders and irregular flecks take the hard edge
+   // off the secondary packed-earth foot tracks.
    for(const list of tracks){
     q.beginPath();list.forEach(([x,y],i)=>i?q.lineTo(x,y):q.moveTo(x,y));
-    q.strokeStyle='#6c5d4336';q.lineWidth=24;q.stroke();q.strokeStyle='#ac8e645b';q.lineWidth=15;q.stroke();
+    for(const [width,color] of [[31,'#67583e0c'],[27,'#6c5d4313'],[23,'#6d5e4218'],[19,'#8c724732'],[13,'#9c80503f']]){
+     q.strokeStyle=color;q.lineWidth=width;q.stroke();
+    }
     for(let i=1;i<list.length;i++){
      const [x,y]=list[i-1],[u,v]=list[i],d=Math.hypot(u-x,v-y);
      for(let j=10;j<d;j+=17){const z=j/d;r(q,x+(u-x)*z+Math.sin(j)*7,y+(v-y)*z+Math.cos(j)*6,2+j%3,1,'#c2a88674');}
     }
    }
+ }
+ let inlandGround=null;
+ function hamletGround(g,paths){
+  if(!inlandGround){
+   inlandGround=document.createElement('canvas');inlandGround.width=632;inlandGround.height=629;
+   const q=inlandGround.getContext('2d');q.scale(.58,.58);q.translate(-400,-5440);
+   // Player-sized lanes connect thresholds to the real work sites, not scenery.
+   paintFootTracks(q,paths.filter((_,i)=>i!==4&&i!==5));
+  }
+  g.drawImage(inlandGround,400,5440,inlandGround.width/.58,inlandGround.height/.58);
+ }
+ let groundImage=null;
+ function ground(g,commutes){
+  if(!groundImage){
+   const c=document.createElement('canvas');c.width=950;c.height=980;
+   const q=c.getContext('2d');q.scale(.56,.56);q.translate(-760,-6770);
+   const patch=q.createRadialGradient(1270,7770,40,1270,7770,192);
+   patch.addColorStop(0,'#7b8959ac');patch.addColorStop(.62,'#85875188');patch.addColorStop(1,'#7a7a3d00');
+   q.save();q.translate(0,7770);q.scale(1,.53);q.translate(0,-7770);
+   r(q,1078,7578,384,384,patch);q.restore();
+   const tracks=[
+    ...Object.values(commutes||{}),
+    [[1550,7392],[1550,7450],[1680,7474],[1780,7460],[1910,7480],[2040,7415],[2075,7323]],
+    [[1910,7480],[1930,7550],[1888,7640],[1840,7694],[1555,7730],[1410,7760],[1280,7760]],
+    [[1555,7730],[1530,7790],[1468,7850],[1480,7910],[1610,7910]],
+    [[1840,7694],[1890,7780],[1910,7850],[1965,7900]],
+    [[2040,7415],[2210,7410],[2320,7400],[2420,7362]],
+    [[2100,7534],[2168,7585],[2173,7754]],
+    [[2320,7504],[2380,7578],[2489,7721]]
+   ];
+   paintFootTracks(q,tracks);
    // Props are static parts of the workshops, not decorations that materialise when a
    // villager starts a job. Keep their yards and existing doorway contacts unchanged.
    for(const [x,y,w] of [[1585,7421,40],[1775,7369,36],[1610,7910,49]]){
@@ -486,7 +577,7 @@
    }
    groundImage=c;
   }
-  g.drawImage(groundImage,1030,7120,groundImage.width/.56,groundImage.height/.56);
+  g.drawImage(groundImage,760,6770,groundImage.width/.56,groundImage.height/.56);
  }
  // Three small cached ground plates; barley changes shape with the crop, not the clock alone.
  const fields=new Map();
@@ -554,16 +645,16 @@
    for(let j=0;j<4;j++)oval(g,a+j%2*3,y-10-Math.floor(j/2)*5,6,4,j%2?'#d6c8af':'#a99a83');
   }
  }
- function barnRoom(g,x,y,s,grain,wool){
+ function barnRoom(g,x,y,s,grain,wool,night){
   const q=(a,b,w,h,c)=>r(g,x+a*s,y+b*s,w*s,h*s,c);
   const e=(a,b,w,h,c)=>oval(g,x+a*s,y+b*s,w*s,h*s,c);
-  q(0,0,1,1,'#302820');q(.065,.10,.87,.84,'#846950');q(.10,.20,.80,.68,'#a18a65');
-  for(let i=0;i<100;i++)q(.10+(i*137%79)/100,.21+(i*123%66)/100,.006,.003,i%2?'#67533e':'#ae9875');
-  for(let i=0;i<9;i++){
-   q(.05+i*.10,.08,.033,.15,'#553b2c');
-   q(.06+i*.10,.09,.012,.14,'#806243');
+  roomShell(g,x,y,s,'barn',night);
+  for(let i=0;i<12;i++){
+   const u=.11+i*.066;
+   q(u,.234,.007,.61,'#30271e3d');
+   for(let j=0;j<8;j++)q(u+.005,.253+j*.077,.036,.002,'#c3a27b4a');
   }
-  q(.053,.19,.89,.024,'#564135');q(.420,.88,.160,.085,'#473326');q(.436,.893,.124,.064,'#b59a73');
+  q(.420,.88,.160,.085,'#473326');q(.436,.893,.124,.064,'#b59a73');
   for(const [l,count,mode] of [[.10,grain,'grain'],[.67,wool,'wool']]){
    q(l,.29,.23,.34,'#463426');q(l+.01,.30,.21,.30,'#745539');q(l+.015,.35,.20,.025,'#aa8459');
    for(let i=0;i<Math.min(8,Math.ceil(count/(mode==='wool'?2:4)));i++){
@@ -611,5 +702,5 @@
    q(u,v,.041,.013,i%2?'#79928b':'#bca27a');q(u,v+.007,.041,.004,'#655845');
   }
  }
- root.HaigenSaltwickArt={building,person,animal,yard,ground,barleyField,barleyBarn,eastFold,woolShelf,barnRoom,spinningApron,loomRoomDetails,loomhouse,sharedBarn,shepherdhouse,stockhouse,fisherhouse,wrighthouse,bakerhouse,farmerhouse,homeSpec,fishRack,bakehouseYard,boatyard,isStockhouse,homeDoorHit,homeWall,homeRoom,homeRoomClear};
+ root.HaigenSaltwickArt={building,person,animal,yard,ground,hamletGround,civicRoomShell,barleyField,barleyBarn,eastFold,woolShelf,barnRoom,spinningApron,loomRoomDetails,loomhouse,sharedBarn,shepherdhouse,stockhouse,fisherhouse,wrighthouse,bakerhouse,farmerhouse,homeSpec,fishRack,bakehouseYard,boatyard,isStockhouse,homeDoorHit,homeWall,homeRoom,homeRoomClear};
 })(window);

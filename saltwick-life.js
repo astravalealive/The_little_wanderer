@@ -215,21 +215,26 @@
   return {people,animals,stock:{...state.stock}};
  }
  // Inland households have their own ledger. They do not draw from harbour supplies.
- const hamletHome=Object.freeze([[740,5673],[740,5690],[760,5750],[830,5830],[850,5920],[850,5999]]);
- const hamletBarn=Object.freeze([[850,5999],[827,6025],[745,6055],[720,6085],[715,6155],[715,6180],[838,6180]]);
+ const hamletHomes=Object.freeze({
+  24000:Object.freeze({x:655,y:5510}),24003:Object.freeze({x:564,y:5910}),
+  24005:Object.freeze({x:1160,y:5860}),24006:Object.freeze({x:950,y:6380})
+ });
+ const homeSill=(id,offset)=>[hamletHomes[id].x,hamletHomes[id].y+offset];
+ const hamletHome=Object.freeze([homeSill(24000,8),homeSill(24000,42),[778,5638],[856,5755],[850,5935],[850,5999]]);
+ const hamletBarn=Object.freeze([[850,5999],[828,6025],[746,6055],[723,6090],[725,6206],[680,6264],[680,6428],[938,6421]]);
  const hamletPath=Object.freeze([...hamletHome,...hamletBarn.slice(1)]);
  const hamletField=Object.freeze({x:862,y:5963,w:86,h:110});
- const hamletPlace=Object.freeze({x:838,y:6180});
+ const hamletPlace=Object.freeze({x:938,y:6421});
  const hamletCap=Object.freeze({seed:6,grain:32,grass:18,wool:16,fleece:3,fibre:4,yarn:6,cloth:12});
  const hamletFold=Object.freeze({left:488,right:696,top:6042,bottom:6202,gateY:6129,gateHalf:18});
- const woolPlace=Object.freeze({x:787,y:6200});
- const shepherdHome=Object.freeze([[690,5943],[690,5960],[690,6000],[710,6025],[710,6070],[710,6129],[690,6129],[658,6129]]);
- const shepherdBarn=Object.freeze([[658,6129],[690,6129],[708,6129],[713,6180],[755,6200],[787,6200]]);
+ const woolPlace=Object.freeze({x:869,y:6440});
+ const shepherdHome=Object.freeze([homeSill(24003,8),homeSill(24003,42),[620,5991],[720,6016],[720,6129],[690,6129],[658,6129]]);
+ const shepherdBarn=Object.freeze([[658,6129],[690,6129],[724,6129],[724,6208],[677,6264],[677,6438],[869,6440]]);
  const shepherdPath=Object.freeze([...shepherdHome,...shepherdBarn.slice(1)]);
- const loomHome=Object.freeze([[1265,5958],[1265,5977],[1265,6028],[1215,6032],[1210,6050]]);
- const loomBarn=Object.freeze([[1210,6050],[1120,6116],[1030,6180],[970,6200],[787,6200]]);
+ const loomHome=Object.freeze([homeSill(24005,8),homeSill(24005,40),[1160,5965],[1205,5975]]);
+ const loomBarn=Object.freeze([[1205,5975],[1164,6078],[1164,6320],[1180,6422],[1020,6440],[869,6440]]);
  const loomJourney=Object.freeze([...loomHome,...loomBarn.slice(1)]);
- const loomPlace=Object.freeze({x:1210,y:6050});
+ const loomPlace=Object.freeze({x:1205,y:5975});
  const sheepPaths=Object.freeze([
   [[630,6138],[655,6129],[712,6129],[726,6136],[724,6163]],
   [[603,6095],[655,6129],[712,6129],[726,6145],[727,6178]]
@@ -352,6 +357,6 @@
   return {weaver:{id:'tove',name:'Tove',job:'Weaver',...pose},parcel:q.parcel,fibre:q.fibre,yarn:q.yarn,cloth:q.cloth};
  }
  const hamlet=Object.freeze({create:hamletCreate,advance:hamletAdvance,snapshot:q=>({...q,fleece:[...q.fleece]}),view:hamletView,
-  paths:Object.freeze([hamletHome,hamletBarn,shepherdHome,shepherdBarn,...sheepPaths,loomHome,loomBarn]),loom:loomPlace,field:hamletField,barn:hamletPlace,wool:woolPlace,fold:hamletFold,fenceBlocked:hamletFenceBlocked,cap:hamletCap});
+  homes:hamletHomes,paths:Object.freeze([hamletHome,hamletBarn,shepherdHome,shepherdBarn,...sheepPaths,loomHome,loomBarn]),loom:loomPlace,field:hamletField,barn:hamletPlace,wool:woolPlace,fold:hamletFold,fenceBlocked:hamletFenceBlocked,cap:hamletCap});
  return Object.freeze({DAY,PEOPLE,HERDS,CAP,create,advance,snapshot,view,hamlet});
 });

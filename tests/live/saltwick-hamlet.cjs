@@ -19,6 +19,7 @@ assert.equal(url.hostname,'127.0.0.1');
     window.hamletQA={
      stage(t,x,y){state.daytime=t;state.autonomy=false;state.resting=false;state.hunger=state.energy=state.health=100;controlledSibling='haigen';
       state.x=cam.x=x;state.y=cam.y=y;cameraDetached=true;cameraLastPanAt=performance.now();},
+     geometry(id){return saltwickArt.homeSpec({id});},
      read(){return {v:saltwickHamletView(),growerDraws,houseDraws,room:visitorBuilding?.id,x:state.x,y:state.y,haigen:stockhouseVisit,coast:saltwickResidents.stock.grain};},
      screen(dx,dy,id=24000){const o=saltwickArt.homeSpec({id}),b=gameCanvas.getBoundingClientRect(),z=worldZoom();
       return {x:b.left+(W/2+(o.x+dx-cam.x)*z)*b.width/W,y:b.top+(H/2+(o.y+dy-cam.y)*z)*b.height/H};},
@@ -28,7 +29,7 @@ assert.equal(url.hostname,'127.0.0.1');
        for(let j=0;j<=d;j++){const u=x+(X-x)*j/d,v=y+(Y-y)*j/d;n++;if(blockedBySolid(u,v)||islandDepth(u,v)<55)bad.push([i,u,v]);}
       }
       const g=saltwickArt.farmerhouse;
-      return {bad,n,gate:!blockedBySolid(696,6129),rail:blockedBySolid(696,6104),solid:blockedBySolid(g.x+70,g.y-15),sill:!blockedBySolid(g.x,g.y+8),adult:g.doorHeight>127};
+      return {bad,n,gate:!blockedBySolid(696,6129),rail:blockedBySolid(696,6104),solid:blockedBySolid(g.x+70,g.y-15),sill:!blockedBySolid(g.x,g.y+8),adult:g.doorHeight>=110&&g.w>g.h*1.8};
      },
      store(){pageSuspended=true;save();return JSON.parse(localStorage.getItem('wandererV127PreviewSave')).saltwickHamlet;}
     };
@@ -50,12 +51,12 @@ assert.equal(url.hostname,'127.0.0.1');
   const before=await p.evaluate(()=>hamletQA.store());assert.equal(before.cut,8);assert.equal(before.rawWool,2);
   await p.reload({waitUntil:'domcontentloaded'});await ready();
   assert.equal((await read()).v.stock.cut,8);
-  await stage(466,838,6180);assert.equal((await read()).v.stock.grain,8);assert.equal((await read()).v.stock.cut,0);assert.equal((await read()).v.flock.wool,2);
+  await stage(466,938,6421);assert.equal((await read()).v.stock.grain,8);assert.equal((await read()).v.stock.cut,0);assert.equal((await read()).v.flock.wool,2);
   await p.locator('#interactBtn').tap();assert.match(await p.locator('#modalBody').textContent(),/Barn barley: 8.*Barn wool: 2/s);
   await p.locator('#closeBtn').tap();await snap('barn');
-  await stage(530,740,5725);
+  await stage(530,655,5570);
   await p.waitForFunction(()=>hamletQA.read().houseDraws>0);
-  const art=await p.evaluate(()=>performance.getEntriesByType('resource').find(x=>x.name.includes('saltwick-farmhouse.webp'))?.responseStatus);
+  const art=await p.evaluate(()=>performance.getEntriesByType('resource').find(x=>x.name.includes('saltwick-wide-farm.webp'))?.responseStatus);
   assert.ok(art===200||art===304,'farmhouse image loaded');await snap('farmhouse');
   const door=await p.evaluate(()=>hamletQA.screen(0,-32));await p.touchscreen.tap(door.x,door.y);
   await p.waitForFunction(()=>hamletQA.read().room===24000);
@@ -66,7 +67,8 @@ assert.equal(url.hostname,'127.0.0.1');
   await p.keyboard.up('ArrowUp');
   await p.keyboard.down('ArrowDown');await p.waitForFunction(()=>!hamletQA.read().room);
   await p.keyboard.up('ArrowDown');
-  for(const [id,x,y,asset] of [[24006,860,6140,'saltwick-shared-barn.webp'],[24003,690,5935,'saltwick-shepherd-house.webp']]){
+  for(const [id,asset] of [[24006,'saltwick-wide-barn.webp'],[24003,'saltwick-wide-shepherd.webp']]){
+   const {x,y}=await p.evaluate(id=>hamletQA.geometry(id),id);
    await stage(530,x,y+54);
    await p.waitForFunction(asset=>performance.getEntriesByType('resource').some(e=>e.name.includes(asset)&&(e.responseStatus===200||e.responseStatus===304)),asset);
    const sill=await p.evaluate(id=>hamletQA.screen(0,-27,id),id);await p.touchscreen.tap(sill.x,sill.y);
@@ -86,20 +88,20 @@ assert.equal(url.hostname,'127.0.0.1');
   const bundle=await p.evaluate(()=>hamletQA.store());assert.equal(bundle.parcel,2);
   await p.reload({waitUntil:'domcontentloaded'});await ready();
   assert.equal((await read()).v.loom.parcel,2);assert.equal((await read()).v.loom.fibre,0);
-  await stage(616,1210,6069);
+  await stage(616,1205,5994);
   assert.equal((await read()).v.loom.weaver.action,'spindle');assert.equal((await read()).v.loom.fibre,2);
   await snap('spinning');
   await p.locator('#interactBtn').tap();assert.match(await p.locator('#modalBody').textContent(),/Raw fibre: 2.*Finished cloth: 0/s);await p.locator('#closeBtn').tap();
-  await stage(650,1265,6004);
+  await stage(650,1160,5914);
   assert.equal((await read()).v.loom.weaver.homeAction,'weaving');
-  await p.waitForFunction(()=>performance.getEntriesByType('resource').some(x=>x.name.includes('saltwick-loom-house.webp')&&[200,304].includes(x.responseStatus)));
+  await p.waitForFunction(()=>performance.getEntriesByType('resource').some(x=>x.name.includes('saltwick-wide-loom.webp')&&[200,304].includes(x.responseStatus)));
   const loomDoor=await p.evaluate(()=>hamletQA.screen(0,-29,24005));await p.touchscreen.tap(loomDoor.x,loomDoor.y);
   await p.waitForFunction(()=>hamletQA.read().room===24005);await snap('working-loom');
   await p.keyboard.down('ArrowDown');await p.waitForFunction(()=>!hamletQA.read().room);await p.keyboard.up('ArrowDown');
   await p.waitForTimeout(720);
   await p.keyboard.down('ArrowUp');await p.waitForFunction(()=>hamletQA.read().room===24005);await p.keyboard.up('ArrowUp');
   await p.keyboard.down('ArrowDown');await p.waitForFunction(()=>!hamletQA.read().room);await p.keyboard.up('ArrowDown');
-  await stage(660,1210,6069);
+  await stage(660,1205,5994);
   assert.equal((await read()).v.loom.yarn,0);assert.equal((await read()).v.loom.cloth,1);
   await p.locator('#interactBtn').tap();assert.match(await p.locator('#modalBody').textContent(),/Finished cloth: 1/);await p.locator('#closeBtn').tap();
   assert.deepEqual(errors,[]);
