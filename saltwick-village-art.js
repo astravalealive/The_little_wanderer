@@ -9,6 +9,7 @@
  const sharedBarnArt=make('./assets/saltwick-wide-barn.webp?v=sha-284ea0ff9f34');
  const shepherdhouseArt=make('./assets/saltwick-wide-shepherd.webp?v=sha-10370832bd73');
  const loomhouseArt=make('./assets/saltwick-wide-loom.webp?v=sha-1bde014031e2');
+ const officeArt=make('./assets/saltwick-harbour-office.webp?v=sha-086b92849bbd');
  const stockhouseArt=make('./assets/saltwick-wide-stock.webp?v=sha-6f40bd8533df');
  const residents=make('./assets/saltwick-residents.webp?v=sha-06a0fbb32625');
  const services=make('./assets/saltwick-services.webp?v=sha-a30b64fa3062');
@@ -47,7 +48,9 @@
  const sharedBarn=Object.freeze({id:24006,...root.HaigenSaltwickLife.hamlet.homes[24006],w:465,h:222,ax:228,ay:216,doorHalf:54,doorHeight:112,wallLeft:205,wallRight:211,depth:72});
  const shepherdhouse=Object.freeze({id:24003,...root.HaigenSaltwickLife.hamlet.homes[24003],w:483,h:226,ax:241,ay:220,doorHalf:31,doorHeight:123,wallLeft:216,wallRight:216,depth:68});
  const loomhouse=Object.freeze({id:24005,...root.HaigenSaltwickLife.hamlet.homes[24005],w:461,h:214,ax:232,ay:203,doorHalf:47,doorHeight:114,wallLeft:205,wallRight:201,depth:70});
- const homeSpec=o=>o?.id===loomhouse.id?loomhouse:o?.id===sharedBarn.id?sharedBarn:o?.id===shepherdhouse.id?shepherdhouse:o?.id===farmerhouse.id?farmerhouse:o?.id===stockhouse.id?stockhouse:o?.id===fisherhouse.id?fisherhouse:o?.id===wrighthouse.id?wrighthouse:o?.id===bakerhouse.id?bakerhouse:null;
+ // Office coordinates follow the permanent Saltwick ID, not the art centre.
+ const office=Object.freeze({id:280007,x:2489,y:7705,w:318,h:218,ax:180,ay:213,doorHalf:32,doorHeight:108,wallLeft:165,wallRight:122,depth:79});
+ const homeSpec=o=>o?.id===office.id?office:o?.id===loomhouse.id?loomhouse:o?.id===sharedBarn.id?sharedBarn:o?.id===shepherdhouse.id?shepherdhouse:o?.id===farmerhouse.id?farmerhouse:o?.id===stockhouse.id?stockhouse:o?.id===fisherhouse.id?fisherhouse:o?.id===wrighthouse.id?wrighthouse:o?.id===bakerhouse.id?bakerhouse:null;
  const isStockhouse=o=>o?.id===stockhouse.id;
  const homeDoorHit=(o,x,y)=>{
   const g=homeSpec(o);return !!g&&Math.abs(x-o.x)<=g.doorHalf&&y>=o.y-g.doorHeight&&y<=o.y+14;
@@ -74,15 +77,32 @@
   }
   g.restore();
  }
+ function officeApron(g,o){
+  // East is the existing through-road. Keep the landing and runoff snug to the sill.
+  g.save();g.translate(Math.round(o.x),Math.round(o.y));
+  oval(g,-11,17,58,18,'#66513932');
+  for(let j=0;j<6;j++){
+   const l=-40-j*2, right=38+j*2;
+   r(g,l,1+j*5,right-l,5,j%2?'#907658':'#a3865f');
+   r(g,l+2,1+j*5,right-l-5,1.5,'#c0a478');
+   for(let k=0;k<8;k++)r(g,l+3+((k*17+j*19)%(right-l-12)),3+j*5,4+k%4,1,j%2?'#655643':'#857058');
+  }
+  for(let j=0;j<8;j++){
+   const u=-58+j*14,v=32+Math.abs(j-4)*1.25;
+   oval(g,u,v,5+j%2,2.2,'#776553a0');
+   r(g,u-3,v-1,4,1,'#b39b76');
+  }
+  g.restore();
+ }
  function paintStockhouse(g,o){
   const spec=homeSpec(o);
   if(!spec)return false;
-  const asset=spec===loomhouse?loomhouseArt:spec===sharedBarn?sharedBarnArt:spec===shepherdhouse?shepherdhouseArt:
+  const asset=spec===office?officeArt:spec===loomhouse?loomhouseArt:spec===sharedBarn?sharedBarnArt:spec===shepherdhouse?shepherdhouseArt:
     spec===farmerhouse?farmerhouseArt:spec===fisherhouse?fisherhouseArt:spec===wrighthouse?wrighthouseArt:
     spec===bakerhouse?bakerhouseArt:stockhouseArt;
   if(!ready(asset,spec.w,spec.h))return false;
   const {w,ax,ay}=spec;
-  homeApron(g,o);
+  if(spec===office)officeApron(g,o);else homeApron(g,o);
   groundContact(g,o.x+w*.5-ax,o.y,w,.85);
   g.save();g.imageSmoothingEnabled=false;
   g.drawImage(asset.image,Math.round(o.x-ax),Math.round(o.y-ay));
@@ -92,9 +112,14 @@
  const homeFixtures=Object.freeze([[.11,.31,.27,.65],[.71,.32,.89,.64],[.43,.40,.57,.54],
   [.15,.67,.31,.82],[.69,.70,.85,.83],[.14,.22,.33,.35],[.68,.21,.86,.35]]);
  const barnFixtures=[[.10,.27,.34,.64],[.67,.26,.89,.63],[.12,.69,.29,.81],[.72,.70,.89,.83]];
+ // These same normalized rectangles drive furniture drawing and foot collision.
+ const officeFixtures=Object.freeze({
+  table:[.298,.397,.698,.604], chest:[.113,.344,.217,.493], bench:[.789,.408,.894,.619]
+ });
+ const officeFootprints=Object.values(officeFixtures);
  function homeRoomClear(x,y,id){
   return x>=.09&&x<=.91&&y>=.31&&y<=.96&&(y<=.88||Math.abs(x-.5)<=.075)&&
-   !(id===24006?barnFixtures:homeFixtures).some(([l,t,r,b])=>x>l-.012&&x<r+.012&&y>t-.009&&y<b+.009);
+   !(id===office.id?officeFootprints:id===24006?barnFixtures:homeFixtures).some(([l,t,r,b])=>x>l-.012&&x<r+.012&&y>t-.009&&y<b+.009);
  }
  let homeShell=null,homeShellKind=null;
  function paintHomeShell(canvas,kind,night){
@@ -104,6 +129,7 @@
   // Architectural finishes describe the household. Keep the furniture and
   // walkable plan in the same places, including the player’s door and hearth.
   const styles={
+   office:{wall:['#443d34','#7a7160','#605c4f'],floor:['#535746','#666757','#777864'],light:'#d7bf88'},
    fish:{wall:['#494e49','#65716c','#586159'],floor:['#625f4e','#77715b','#8a8068'],light:'#bec8ae'},
    wright:{wall:['#503931','#784e3b','#694636'],floor:['#493729','#684832','#79553e'],light:'#e1bb83'},
    baker:{wall:['#665342','#9b8265','#876d58'],floor:['#605343','#84715b','#927963'],light:'#ecbb86'},
@@ -112,7 +138,7 @@
    barn:{wall:['#493930','#80644a','#604831'],floor:['#5c4936','#77604b','#886c52'],light:'#d6ba8a'},
    wool:{wall:['#4c4642','#766459','#685748'],floor:['#554d41','#6d5c49','#7e6955'],light:'#d6b191'}
   };
-  const {wall,floor,light}=styles[kind==='barn'?'barn':isFisher?'fish':isWright?'wright':isBaker?'baker':isFarmer?'farm':isShepherd||isWeaver?'wool':'stock'];
+  const {wall,floor,light}=styles[kind==='office'?'office':kind==='barn'?'barn':isFisher?'fish':isWright?'wright':isBaker?'baker':isFarmer?'farm':isShepherd||isWeaver?'wool':'stock'];
   q(0,0,1,1,'#272319');q(.033,.052,.934,.88,wall[0]);
   q(.067,.212,.868,.675,floor[0]);
   for(let row=0;row<17;row++){
@@ -179,6 +205,97 @@
  function civicRoomShell(g,x,y,s,kind,night){
   const style={fisher:'fisher',netmaker:'fisher',boathouse:'wright',bakery:'baker',inn:'baker',harbourmaster:'fisher',chandlery:'wright',barn:'barn'};
   roomShell(g,x,y,s,style[kind]||'stock',night);
+ }
+ let officeInterior=null,officeInteriorNight=null;
+ function renderOffice(g,s,night){
+  const q=(x,y,w,h,c)=>r(g,Math.round(x*s),Math.round(y*s),Math.ceil(w*s),Math.ceil(h*s),c);
+  const e=(x,y,a,b,c)=>oval(g,x*s,y*s,a*s,b*s,c);
+  const line=(pts,c,w)=>stroke(g,pts.map(([x,y])=>[x*s,y*s]),c,w*s);
+  const poly=(pts,c)=>{
+   g.fillStyle=c;g.beginPath();pts.forEach(([x,y],i)=>i?g.lineTo(x*s,y*s):g.moveTo(x*s,y*s));g.closePath();g.fill();
+  };
+  // Blocks and tall joists frame a low working room, leaving the route visible.
+  for(let j=0;j<15;j++){
+   const x=.054+j*.061,y=.204+(j%3)*.003;
+   q(x,y,.058,.029,['#665e50','#696758','#777162'][j%3]);q(x+.004,y+.003,.050,.003,'#a398775e');
+  }
+  for(const x of [.249,.731]){
+   q(x,.061,.025,.171,'#46382d');q(x+.004,.063,.004,.162,'#9d7c5f');
+   for(let j=0;j<7;j++)q(x+.007+(j%3)*.003,.078+j*.020,.014,.002,'#76604b');
+  }
+  q(.099,.128,.124,.058,'#42362a');q(.109,.135,.104,.036,'#8d7655');
+  for(let j=0;j<5;j++)q(.118,.139+j*.006,.086,.002,'#c9af7b');
+  // Cut the near wall at the same threshold the actor can actually cross.
+  q(.435,.880,.130,.090,'#7b6d53');
+  for(let j=0;j<5;j++){
+   const y=.885+j*.016;
+   q(.437,y,.126,.014,j%2?'#948569':'#a19378');q(.441,y,.119,.002,'#c6b894');
+  }
+  for(const x of [.416,.568]){
+   q(x,.859,.016,.105,'#4a3d31');q(x+.004,.861,.005,.093,'#9e8764');
+   q(x-.004,.951,.024,.014,'#756b5b');
+  }
+  q(.432,.965,.136,.009,'#c5a980');
+  // A tide-marker and a coil, not a replica of a modern marina office.
+  q(.781,.114,.089,.056,'#402f24');q(.789,.118,.075,.041,'#866e48');
+  for(let j=0;j<6;j++)q(.797+j*.010,.123,j%2?.002:.003,j%2?.014:.021,'#dcc58d');
+  const timber=(b,tones)=>{
+   const [x,y,a,d]=b,w=a-x,h=d-y;
+   q(x+.012,y+.018,w+.014,h+.003,'#28251f66');
+   q(x,y,w,h,tones[0]);q(x+.008,y+.006,w-.016,h-.027,tones[1]);
+   for(let j=0;j<7;j++){
+    const row=y+.014+j*(h-.043)/7;
+    q(x+.009,row,w-.018,.009,tones[2]+'42');
+    q(x+.011,row+.003,w-.022,.002,tones[0]+'a1');
+    for(let k=0;k<9;k++)q(x+.011+((j*11+k*13)%93)/100*w,row+.006,.009+k%3*.003,.002,tones[(j+k)%3]+'93');
+   }
+   q(x+.008,d-.024,w-.016,.005,tones[2]);q(x+.015,d-.013,w-.030,.006,tones[0]);
+   for(const u of [x+.015,a-.021])q(u,d-.010,.012,.012,'#362921');
+  };
+  timber(officeFixtures.table,['#382c22','#846140','#b28e5e']);
+  timber(officeFixtures.chest,['#373129','#63503d','#9e845c']);
+  timber(officeFixtures.bench,['#443327','#755539','#b69368']);
+  const chart=[[.359,.438],[.584,.425],[.635,.457],[.620,.547],[.393,.562],[.351,.529]];
+  poly(chart.map(([x,y])=>[x+.007,y+.010]),'#3c2b209a');poly(chart,'#d9c596');
+  poly([[.365,.444],[.575,.433],[.624,.461],[.610,.536],[.393,.553],[.360,.523]],'#6b8e8b');
+  poly([[.366,.444],[.565,.433],[.545,.447],[.493,.449],[.478,.469],[.438,.470],[.423,.493],[.384,.515],[.362,.522]],'#cab689');
+  poly([[.548,.485],[.568,.477],[.598,.481],[.591,.493],[.565,.499]],'#cab487');
+  poly([[.477,.516],[.483,.507],[.498,.505],[.511,.513],[.507,.526],[.482,.531]],'#c6ba91');
+  line([[.366,.444],[.565,.433],[.545,.447],[.493,.449],[.478,.469],[.438,.470],[.423,.493],[.384,.515]],'#696d54',.003);
+  for (const [x,y] of [[.48,.484],[.493,.491],[.509,.490],[.527,.485],[.543,.484]])e(x,y,.003,.003,'#dfd5a3');
+  const roseX=.582,roseY=.519;
+  e(roseX,roseY,.019,.017,'#54635c');e(roseX,roseY,.016,.014,'#99a18d');
+  line([[roseX,.499],[roseX,.539]],'#535d52',.002);line([[.561,roseY],[.602,roseY]],'#535d52',.002);
+  poly([[roseX,.498],[.586,.515],[roseX,.523],[.578,.515]],'#edddad');
+  // Wax tablet, sounding line, lead weight and sea-chest ironwork.
+  q(.315,.453,.032,.066,'#5f4432');q(.318,.459,.026,.048,'#48544f');
+  for(let j=0;j<4;j++)q(.321,.463+j*.010,.019-j*.002,.002,'#b0b2a1');
+  for(let j=0;j<5;j++)e(.647+j*.005,.520-j*.004,.008+j*.001,.004,'#d3b37f');
+  line([[.652,.52],[.651,.536],[.670,.548]],'#e5c89a',.003);
+  poly([[.665,.543],[.674,.541],[.680,.555],[.669,.556]],'#9b9e8f');
+  for(const x of [.129,.185]){q(x,.351,.008,.124,'#424641');q(x+.001,.365,.003,.093,'#8c8c71');}
+  q(.157,.454,.018,.012,'#b19360');e(.166,.459,.003,.003,'#342c24');
+  for(let j=0;j<3;j++){
+   q(.807,.447+j*.039,.065,.014,'#ad9465');q(.813,.451+j*.039,.051,.004,'#c6b589');
+   q(.851,.448+j*.039,.003,.013,'#78614b');
+  }
+  for(const x of [.256,.747]){
+   if(night){
+    const grad=g.createRadialGradient(x*s,.253*s,0,x*s,.253*s,.195*s);
+    grad.addColorStop(0,'#f8b45b57');grad.addColorStop(.45,'#d8874328');grad.addColorStop(1,'#d8874300');
+    g.fillStyle=grad;g.fillRect((x-.195)*s,.058*s,.39*s,.39*s);
+   }
+   q(x-.010,.245,.020,.031,'#493b2b');q(x-.012,.244,.023,.007,'#b29463');
+   e(x,.239,.006,.010,night?'#e89349':'#b18554');if(night)e(x,.239,.003,.006,'#ffe4a5');
+  }
+ }
+ function officeRoom(g,x,y,s,night){
+  if(!officeInterior||officeInteriorNight!==night){
+   const c=document.createElement('canvas');c.width=c.height=512;
+   paintHomeShell(c,'office',night);renderOffice(c.getContext('2d'),c.width,night);
+   officeInterior=c;officeInteriorNight=night;
+  }
+  g.save();g.imageSmoothingEnabled=false;g.drawImage(officeInterior,x,y,s,s);g.restore();
  }
  function homeRoom(g,x,y,s,person,clock,kind='stock',night=false){
   const isFisher=kind==='fisher',isWright=kind==='wright',isBaker=kind==='baker',isFarmer=kind==='farmer',isShepherd=kind==='shepherd',isWeaver=kind==='loom';
@@ -739,5 +856,5 @@
    q(u,v,.041,.013,i%2?'#79928b':'#bca27a');q(u,v+.007,.041,.004,'#655845');
   }
  }
- root.HaigenSaltwickArt={building,person,animal,yard,foldBrace,ground,hamletGround,civicRoomShell,barleyField,barleyBarn,eastFold,woolShelf,barnRoom,spinningApron,loomRoomDetails,loomhouse,sharedBarn,shepherdhouse,stockhouse,fisherhouse,wrighthouse,bakerhouse,farmerhouse,homeSpec,fishRack,bakehouseYard,boatyard,isStockhouse,homeDoorHit,homeWall,homeRoom,homeRoomClear};
+ root.HaigenSaltwickArt={building,person,animal,yard,foldBrace,ground,hamletGround,civicRoomShell,barleyField,barleyBarn,eastFold,woolShelf,barnRoom,spinningApron,loomRoomDetails,office,officeRoom,loomhouse,sharedBarn,shepherdhouse,stockhouse,fisherhouse,wrighthouse,bakerhouse,farmerhouse,homeSpec,fishRack,bakehouseYard,boatyard,isStockhouse,homeDoorHit,homeWall,homeRoom,homeRoomClear};
 })(window);
