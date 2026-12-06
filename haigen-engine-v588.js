@@ -5462,10 +5462,18 @@ const saltwickLife=window.HaigenSaltwickLife,saltwickArt=window.HaigenSaltwickAr
 const saltwickResidents=saltwickLife?.create(state.saltwickLife,state.daytime);
  const inlandFarm=saltwickLife?.hamlet,hamletFarm=inlandFarm?.create(state.saltwickHamlet,state.daytime);
  let hamletViewTime=-1,hamletViewCache=null;
+ function advanceSaltwickNetwork(){
+  if(!hamletFarm||!saltwickResidents)return;
+  if(Math.floor(state.daytime)<=Math.min(hamletFarm.cursor,saltwickResidents.cursor))return;
+  saltwickLife.advanceNetwork(saltwickResidents,hamletFarm,state.daytime,{
+   road:![24000,24006,280001].some(id=>worldEditorHidden.has(id)),
+   fold:!worldEditorHidden.has(24003),loom:!worldEditorHidden.has(24005)
+  });
+ }
  function saltwickHamletView(){
   if(!hamletFarm)return null;
   if(hamletViewTime!==state.daytime){
-   inlandFarm.advance(hamletFarm,state.daytime);
+   advanceSaltwickNetwork();
    hamletViewCache=inlandFarm.view(hamletFarm,state.daytime);hamletViewTime=state.daytime;
   }
   return hamletViewCache;
@@ -5488,13 +5496,35 @@ const saltwickResidents=saltwickLife?.create(state.saltwickLife,state.daytime);
   }
   if(!worldEditorHidden.has(24000)){
    saltwickArt.barleyField?.(ctx,inlandFarm.field,q.field);
-   if(!a.inside)list.push({y:a.y,draw:()=>saltwickArt.person(ctx,a,time)});
+   if(!a.inside&&!a.supplyTrip)list.push({y:a.y,draw:()=>saltwickArt.person(ctx,a,time)});
   }
   if(!worldEditorHidden.has(24006))list.push({y:inlandFarm.barn.y,draw:()=>saltwickArt.barleyBarn?.(ctx,inlandFarm.barn,q.stock.grain)},
    {y:inlandFarm.wool.y,draw:()=>saltwickArt.woolShelf?.(ctx,inlandFarm.wool,f.wool)});
  }
+ function drawSaltwickCarrier(list){
+  if(!saltwickArt||!hamletFarm||hamletFarm.supply.day!==Math.floor(state.daytime/180)||
+   Math.abs(cam.x-1355)>W/(2*worldZoom())+960||
+   Math.abs(cam.y-6460)>H/(2*worldZoom())+1080||worldEditorHidden.has(24000))return;
+  const a=saltwickHamletView().person,z=worldZoom();
+  if(a.supplyTrip&&!a.inside&&Math.abs(a.x-cam.x)<W/(2*z)+135&&Math.abs(a.y-cam.y)<H/(2*z)+150)
+   list.push({y:a.y,draw:()=>saltwickArt.person(ctx,a,time)});
+ }
+ function saltwickBarleyLedger(s,shared=false){
+  if(!s||s.day<0)return '';
+  const note=shared&&s.seenAt>=0?'<p><b>Shared barn tally</b> · Last accepted: '+s.messageBarley+
+   ' · Wool on shelf: '+s.messageWool+' · Cloth in store: '+s.messageCloth+
+   (s.heardAt>=s.seenAt?' · Tove has seen this receipt.':'')+'</p>':'';
+  return '<p>Barley in transit: '+s.cargo+' · Delivered to Runa: '+s.total+' · Returned to barn: '+s.returned+'</p>'+note;
+ }
  function inspectSaltwickHamlet(actor){
-  if(!actor||!hamletFarm||Math.abs(actor.x-900)>495||Math.abs(actor.y-5990)>520)return false;
+  if(!actor||!hamletFarm)return false;
+  if(Math.abs(actor.x-900)>495||Math.abs(actor.y-5990)>520){
+   if(hamletFarm.supply.day!==Math.floor(state.daytime/180)||worldEditorHidden.has(24000))return false;
+   const a=saltwickHamletView().person;
+   if(!a.supplyTrip||a.inside||Math.hypot(actor.x-a.x,actor.y-a.y)>48)return false;
+   open('<h2>Sigrid · Barley grower</h2><p>'+a.activity+'</p>'+saltwickBarleyLedger(hamletFarm.supply));
+   return true;
+  }
   const {x,y}=inlandFarm.barn,w=inlandFarm.wool,nearBarn=!worldEditorHidden.has(24006)&&
    (Math.hypot(actor.x-x,actor.y-y)<48||Math.hypot(actor.x-w.x,actor.y-w.y)<45);
   const q=saltwickHamletView(),a=q.person,s=q.flock.shepherd;
@@ -5514,13 +5544,13 @@ const saltwickResidents=saltwickLife?.create(state.saltwickLife,state.daytime);
   open('<h2>'+(nearBarn?'Saltwick Hamlet · Shared barn':nearShepherd?'Hallvard · Shepherd':'Sigrid · Barley grower')+'</h2><p>'+
    (nearShepherd?s.activity:a.activity)+'</p><p>Field: '+field+' · Seed barley: '+q.stock.seed+' · Cut sheaves: '+q.stock.cut+
    ' · Barn barley: '+q.stock.grain+'</p><p>Sheep: '+f.sheep.length+' · Grass: '+f.grass+' · Wool in transit: '+f.rawWool+
-   ' · Barn wool: '+f.wool+'</p><p>These are the inland hamlet’s own stores.</p>');
+   ' · Barn wool: '+f.wool+'</p><p>These are the inland hamlet’s own stores.</p>'+saltwickBarleyLedger(q.supply,true));
   return true;
  }
 var saveSaltwickVillage=()=>{
-  if(hamletFarm){inlandFarm.advance(hamletFarm,state.daytime);state.saltwickHamlet=inlandFarm.snapshot(hamletFarm);}
+ advanceSaltwickNetwork();
+ if(hamletFarm)state.saltwickHamlet=inlandFarm.snapshot(hamletFarm);
  if(!saltwickResidents)return;
- saltwickLife.advance(saltwickResidents,state.daytime);
  state.saltwickLife=saltwickLife.snapshot(saltwickResidents);
 };
 const saltwickFold={x:1190,y:7515,w:180,h:234};
@@ -5576,7 +5606,7 @@ let saltwickViewTime=-1,saltwickViewCache=null;
 function saltwickView(){
  if(!saltwickResidents)return null;
  if(saltwickViewTime!==state.daytime){
-  saltwickLife.advance(saltwickResidents,state.daytime);
+  advanceSaltwickNetwork();
   saltwickViewCache=saltwickLife.view(saltwickResidents,state.daytime,saltwickLayout);
   saltwickViewTime=state.daytime;
  }
@@ -5633,7 +5663,8 @@ function inspectSaltwickVillage(actor){
   const atOven=baker&&!baker.inside&&Math.hypot(baker.x-1775,baker.y-7369)<35;
   const activity=atOven?baker.activity:baker?.inside?'Runa is at home.':'Runa is on the lane.';
   open('<h2>Saltwick Bakehouse</h2><p>'+activity+'</p><p>Village grain: '+s.grain+' · Bread: '+s.bread+'</p>'+
-   (s.grain===0?'<p>The grain sacks are empty. No more bread can be made yet.</p>':'<p>Runa draws grain from village stores when she bakes.</p>'));
+   (s.grain===0?'<p>The grain sacks are empty. No more bread can be made yet.</p>':'<p>Runa draws grain from village stores when she bakes.</p>')+
+   saltwickBarleyLedger(hamletFarm?.supply));
   return true;
  }
  const atBrace=Math.hypot(actor.x-1370,actor.y-7757)<49;
@@ -11965,7 +11996,7 @@ const visible=sceneryInView(cam.x,cam.y,W/zoom/2+150,H/zoom/2+150).filter(o=>Mat
 drawIronsideTrailClue(zoom,drawables);
 drawables.push(...woodlandDeer.filter(a=>Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>worldFaunaDraw('stag',a.x,a.y,a.face<0?'left':'right',a.walking,a.gait*150,2.1,time<a.scaredUntil?'flee':time<a.alertUntil?'alert':a.walking?'walk':'forage')})));
 drawables.push(...regionalWildlife.filter(a=>animalAlive(a)&&Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>drawWildAnimal(a)})));
-drawables.push(...beasts.filter(animalAlive).map(b=>({y:b.y,draw:()=>drawBeast(b)})));for(const t of caveTrolls){if(t.room==='woods'&&Math.abs(t.x-cam.x)<1050&&Math.abs(t.y-cam.y)<800)drawables.push({y:t.y,draw:()=>drawTrollSprite(t.sprite,t.x,t.y,trollSpriteSize,t.dir,t.walking,t.clock)});}const tradingElf=nearbySeedElf();for(const e of elfResidents)if(e.room==='woods'&&Math.abs(e.x-cam.x)<W/(2*zoom)+180&&Math.abs(e.y-cam.y)<H/(2*zoom)+180)drawables.push({y:e.y,draw:()=>drawOutdoorElf(e,e===tradingElf)});drawSaltwickVillage(drawables);drawSaltwickHamlet(drawables);artDrawables(drawables);workshopDrawables(drawables);if(nico.ready)drawables.push({y:nico.y,draw:drawNico});if(wanderer.ready)drawables.push({y:wanderer.y,draw:drawWanderer});drawables.push({y:abandonedTrollStump.y+24,draw:drawAbandonedTrollStump},{y:trollStumpHome.y+24,draw:drawTrollStump});if(state.skiffBerth&&!state.skiffAtSea)drawSkiff();if(incaActor.ready&&!incaActor.room&&Math.abs(incaActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(incaActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:incaActor.y,draw:drawInca});if(amyActor.ready&&Math.abs(amyActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(amyActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:amyActor.y,draw:drawAmy});if(ironsideActor.ready&&Math.abs(ironsideActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(ironsideActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:ironsideActor.y,draw:drawIronside});sacredGroveQueue(drawables);queueEmberDwarves(drawables);queueEmberArch(drawables);
+drawables.push(...beasts.filter(animalAlive).map(b=>({y:b.y,draw:()=>drawBeast(b)})));for(const t of caveTrolls){if(t.room==='woods'&&Math.abs(t.x-cam.x)<1050&&Math.abs(t.y-cam.y)<800)drawables.push({y:t.y,draw:()=>drawTrollSprite(t.sprite,t.x,t.y,trollSpriteSize,t.dir,t.walking,t.clock)});}const tradingElf=nearbySeedElf();for(const e of elfResidents)if(e.room==='woods'&&Math.abs(e.x-cam.x)<W/(2*zoom)+180&&Math.abs(e.y-cam.y)<H/(2*zoom)+180)drawables.push({y:e.y,draw:()=>drawOutdoorElf(e,e===tradingElf)});drawSaltwickVillage(drawables);drawSaltwickHamlet(drawables);drawSaltwickCarrier(drawables);artDrawables(drawables);workshopDrawables(drawables);if(nico.ready)drawables.push({y:nico.y,draw:drawNico});if(wanderer.ready)drawables.push({y:wanderer.y,draw:drawWanderer});drawables.push({y:abandonedTrollStump.y+24,draw:drawAbandonedTrollStump},{y:trollStumpHome.y+24,draw:drawTrollStump});if(state.skiffBerth&&!state.skiffAtSea)drawSkiff();if(incaActor.ready&&!incaActor.room&&Math.abs(incaActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(incaActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:incaActor.y,draw:drawInca});if(amyActor.ready&&Math.abs(amyActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(amyActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:amyActor.y,draw:drawAmy});if(ironsideActor.ready&&Math.abs(ironsideActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(ironsideActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:ironsideActor.y,draw:drawIronside});sacredGroveQueue(drawables);queueEmberDwarves(drawables);queueEmberArch(drawables);
 drawFrosthold();drawEmberMountain();drawEmberCrossing(drawables);
  const inView=(x,y,pad)=>Math.abs(x-cam.x)<=W/(2*zoom)+pad&&Math.abs(y-cam.y)<=H/(2*zoom)+pad;
  if(foodStore.ready){
@@ -18067,7 +18098,7 @@ function frame(now){
   menuController();
   // A held world button must be released after a menu, even if B closes it this frame.
   if(menuWasOpen||menuOpen())checkActions(true);
-  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;update(dt);if(siblingTalk&&siblingTalkSceneBlocked())sharedEncounter(0,incaActor,incaMind());if(workshopInside&&chosenCampCompanion.phase==='following')chosenCampCompanion.dismiss(companionFrame(),companionMovement());if(!alfheimVisit&&!workshopInside){tickInca(dt);tickAmy(dt);tickIronside(dt);tickCampRodents(dt);tickWildRabbits(dt);tickBlue(dt);}tickIronsideTrailClue();campSteps(dt);if(measure)diag.updateMs+=performance.now()-t}else campActionAudio?.reset();
+  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;update(dt);advanceSaltwickNetwork();if(siblingTalk&&siblingTalkSceneBlocked())sharedEncounter(0,incaActor,incaMind());if(workshopInside&&chosenCampCompanion.phase==='following')chosenCampCompanion.dismiss(companionFrame(),companionMovement());if(!alfheimVisit&&!workshopInside){tickInca(dt);tickAmy(dt);tickIronside(dt);tickCampRodents(dt);tickWildRabbits(dt);tickBlue(dt);}tickIronsideTrailClue();campSteps(dt);if(measure)diag.updateMs+=performance.now()-t}else campActionAudio?.reset();
   if(!Number.isFinite(cam.x)||!Number.isFinite(cam.y)){cam.x=Number(state.x)||1250;cam.y=Number(state.y)||1310;}
   let t=measure?performance.now():0;
   worldActionPrompt=null;worldNameBox=null;

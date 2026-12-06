@@ -468,6 +468,15 @@
   const pausing=action==='tide'||action==='stretch'||action==='rest'||action==='watch';
   const lean=action&&action!=='stow'&&!pausing?(row===2?Math.sin(t)*3:Math.sin(t)*1.5+2):0;
   oval(g,x,y+1,19,6,'#31292266');
+  if(grower&&a.barleySack){
+   // Parcel sits behind the shoulder, alongside the atlas arm, not on a new limb.
+   const d=a.dir==='left'?1:-1,bob=a.moving?Math.sin(clock*.031)*1.6:0;
+   g.save();g.translate(x+d*24,y-73+bob);g.scale(d,1);
+   oval(g,0,5,14,20,'#4c392a');oval(g,1,5,11,17,'#a18c63');oval(g,1,-1,7,9,'#b39b70');
+   stroke(g,[[-1,-14],[4,-18],[8,-15]],'#72593c',4);
+   stroke(g,[[-5,-10],[-1,0],[-2,14]],'#c0a574',1);
+   g.restore();
+  }
   if(ready(residents,288,640)){
    const col=a.moving?1+((Math.floor(clock/140)+row)%2):0;
    if(lean&&action!=='supper'){
@@ -491,7 +500,7 @@
   if(shepherd&&!action){g.save();g.translate(x,y);g.scale(a.dir==='left'?-1:1,1);
    stroke(g,[[22,-63],[23,-2]],'#5e4938',4);stroke(g,[[21,-62],[22,-4]],'#9a7d59',1);g.restore();
   }
-  return {height:h,action};
+  return {height:h,action,barleySack:!!a.barleySack};
  }
  function animal(g,a,clock){
   const kind=a.kind,dm=dims[kind],row=animalOrder.indexOf(kind);

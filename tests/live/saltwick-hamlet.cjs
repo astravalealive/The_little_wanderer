@@ -13,18 +13,18 @@ assert.equal(url.hostname,'127.0.0.1');
   await p.route('**/haigen-engine-v588.js?*',async r=>{
    const source=fs.readFileSync(require('node:path').join(__dirname,'../../haigen-engine-v588.js'),'utf8'),mark=' window.__v127Bridge={';assert.ok(source.includes(mark));
    await r.fulfill({contentType:'application/javascript',body:source.replace(mark,`
-    { let growerDraws=0,houseDraws=0;const person=saltwickArt.person,house=saltwickArt.building;
-    saltwickArt.person=(g,a,t)=>{if(a.id==='sigrid'&&!a.inside)growerDraws++;return person(g,a,t);};
+    { let growerDraws=0,houseDraws=0,drawnSack=false;const person=saltwickArt.person,house=saltwickArt.building;
+    saltwickArt.person=(g,a,t)=>{const result=person(g,a,t);if(a.id==='sigrid'&&!a.inside){growerDraws++;drawnSack=!!result?.barleySack;}return result;};
     saltwickArt.building=(g,o)=>{const ok=house(g,o);if(ok&&o.id===24000)houseDraws++;return ok;};
     window.hamletQA={
      stage(t,x,y){state.daytime=t;state.autonomy=false;state.resting=false;state.hunger=state.energy=state.health=100;controlledSibling='haigen';
       state.x=cam.x=x;state.y=cam.y=y;cameraDetached=true;cameraLastPanAt=performance.now();},
      geometry(id){return saltwickArt.homeSpec({id});},
-     read(){return {v:saltwickHamletView(),growerDraws,houseDraws,room:visitorBuilding?.id,x:state.x,y:state.y,haigen:stockhouseVisit,coast:saltwickResidents.stock.grain};},
+     read(){return {v:saltwickHamletView(),growerDraws,houseDraws,drawnSack,room:visitorBuilding?.id,x:state.x,y:state.y,haigen:stockhouseVisit,coast:saltwickResidents.stock.grain,bread:saltwickResidents.stock.bread};},
      screen(dx,dy,id=24000){const o=saltwickArt.homeSpec({id}),b=gameCanvas.getBoundingClientRect(),z=worldZoom();
       return {x:b.left+(W/2+(o.x+dx-cam.x)*z)*b.width/W,y:b.top+(H/2+(o.y+dy-cam.y)*z)*b.height/H};},
      probe(){const bad=[];let n=0;
-      for(const route of inlandFarm.paths)for(let i=1;i<route.length;i++){
+      for(const route of [...inlandFarm.paths,inlandFarm.barleyPath])for(let i=1;i<route.length;i++){
        const [x,y]=route[i-1],[X,Y]=route[i],d=Math.ceil(Math.hypot(X-x,Y-y)/4);
        for(let j=0;j<=d;j++){const u=x+(X-x)*j/d,v=y+(Y-y)*j/d;n++;if(blockedBySolid(u,v)||islandDepth(u,v)<55)bad.push([i,u,v]);}
       }
@@ -104,8 +104,36 @@ assert.equal(url.hostname,'127.0.0.1');
   await stage(660,1205,5994);
   assert.equal((await read()).v.loom.yarn,0);assert.equal((await read()).v.loom.cloth,1);
   await p.locator('#interactBtn').tap();assert.match(await p.locator('#modalBody').textContent(),/Finished cloth: 1/);await p.locator('#closeBtn').tap();
+  // Use a naturally harvested second crop with no injected barn stock.
+  for(const t of [835,1010,1185,1277])await stage(t,900,6400);
+  assert.equal((await read()).v.stock.grain,10);
+  assert.equal((await read()).v.supply.cargo,0);
+  await stage(1300,1490,6540);
+  const cargo=await read(),carrier=cargo.v.person;
+  assert.equal(cargo.v.stock.grain,8);assert.equal(cargo.v.supply.cargo,2);assert.equal(cargo.coast,0);
+  assert.ok(carrier.moving&&carrier.barleySack&&carrier.supplyTrip&&!carrier.inside);
+  await stage(1300,carrier.x+95,carrier.y+80);
+  await p.waitForFunction(()=>hamletQA.read().drawnSack);
+  await snap('carrying-barley');
+  await stage(1300,carrier.x+29,carrier.y+16);
+  await p.locator('#interactBtn').tap();
+  assert.match(await p.locator('#modalBody').textContent(),/Sigrid.*Barley in transit: 2/s);
+  await p.locator('#closeBtn').tap();
+  const loaded=await p.evaluate(()=>hamletQA.store());assert.equal(loaded.supply.cargo,2);assert.equal(loaded.supply.total,0);
+  await p.reload({waitUntil:'domcontentloaded'});await ready();
+  assert.equal((await read()).v.supply.cargo,2);
+  await stage(1315.1,1770,7418);const delivered=await read();
+  assert.equal(delivered.v.supply.total,2);assert.equal(delivered.coast,2);assert.equal(delivered.v.supply.cargo,0);
+  assert.match(delivered.v.person.activity,/Handing barley over/);
+  await p.locator('#interactBtn').tap();
+  assert.match(await p.locator('#modalBody').textContent(),/Village grain: 2.*Delivered to Runa: 2/s);
+  await p.locator('#closeBtn').tap();await snap('barley-at-bakery');
+  await stage(1316.2,1770,7418);assert.equal((await read()).coast,1);assert.equal((await read()).bread,1);
+  await stage(1364.2,952,6441);assert.equal((await read()).v.supply.messageBarley,2);
+  await p.locator('#interactBtn').tap();assert.match(await p.locator('#modalBody').textContent(),/Shared barn tally.*Last accepted: 2/s);await p.locator('#closeBtn').tap();
+  await stage(1390,655,5570);assert.ok((await read()).v.person.inside,'Sigrid only returns to one home');
   assert.deepEqual(errors,[]);
-  console.log(name+': '+q.n+' route probes, authentic touch and walk entry, working barley, wool and cloth, in-transit reload and tallies passed.');
+  console.log(name+': '+q.n+' route probes, authentic touch and walk entry, working barley, wool and cloth, real delivery, baked bread, in-transit reload and tallies passed.');
   await p.close();
  }
  }finally{await b.close();}
