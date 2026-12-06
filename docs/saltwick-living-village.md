@@ -26,3 +26,7 @@ References: [National Museum of Denmark, Viking homes](https://en.natmus.dk/hist
 ### Patch 37: Åsa’s cottage and working racks
 
 Åsa now leaves a separate turf-roof, plank-walled dwelling by a real, grounded sill and walks the worn eastern lane to the existing drying site. Her cottage has a dedicated save-stable ID (280012); the former combined home/workplace ID 280000 remains the drying yard. There is no duplicate resident and no changed job hours, stock balance, or fish source. The open-air rack displays up to six fish from the actual harbour catch; empty stock leaves no fish hanging. This is a visual readout, not a second curing or inventory system. The home borrows the stockkeeper’s tested collision layout with a cooler coastal palette, matching banks, bed and hearth. No extra account, paid service, or new save schema.
+
+### Patch 38: The boatwright’s cottage and timber yard
+
+Torsten retains household ID 280004 on a separate dry plot near the unchanged skiff workshop (280009). An adult-sized entrance and original shingle and plank exterior meet the same ground sill; the same resident walks there along the marked lane and uses the hearth and bed after work. The work apron shows a small crib of actual timber and a shelf of actual finished fittings, capped for display. These are read-only views of Saltwick’s finite ledger, not resources given to the player. Existing skiff crafting and costs still apply.

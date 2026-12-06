@@ -35,7 +35,7 @@ assert.equal(url.hostname,'127.0.0.1');
      },
      homeState(){
       const o=saltwickStockhouse();return {room:visitorRoom,id:visitorBuilding?.id,hero:stockhouseVisit,
-       liv:saltwickView().people.find(a=>a.id==='liv'),asa:saltwickView().people.find(a=>a.id==='asa'),geometry:saltwickArt.stockhouse,
+       liv:saltwickView().people.find(a=>a.id==='liv'),asa:saltwickView().people.find(a=>a.id==='asa'),torsten:saltwickView().people.find(a=>a.id==='torsten'),geometry:saltwickArt.stockhouse,
        outdoor:{x:state.x,y:state.y},wall:blockedBySolid(o.x+117,o.y-17),approach:!blockedBySolid(o.x,o.y+13),
        breakroom:saltwickArt.homeRoomClear(.5,.70),hearth:!saltwickArt.homeRoomClear(.5,.49)};
      },
@@ -133,6 +133,26 @@ assert.equal(url.hostname,'127.0.0.1');
   await p.keyboard.up('ArrowUp');
   await p.keyboard.down('ArrowDown');await p.waitForFunction(()=>villageQA.homeState().room===null);
   await p.keyboard.up('ArrowDown');
+  const tx=1740,ty=7820;
+  await p.evaluate(({tx,ty})=>villageQA.stage(173,tx,ty+57),{tx,ty});
+  await p.waitForFunction(()=>villageQA.read().buildings.includes(280004));
+  if(process.env.SALTWICK_QA_OUT)await p.screenshot({path:path.join(process.env.SALTWICK_QA_OUT,profile+'-boatwright-house.png')});
+  const wrightDoor=await p.evaluate(()=>villageQA.homeScreen(0,-31,280004));
+  await p.touchscreen.tap(wrightDoor.x,wrightDoor.y);
+  await p.waitForFunction(()=>villageQA.homeState().id===280004);
+  assert.equal((await atHome()).torsten.homeAction,'sleep');
+  if(process.env.SALTWICK_QA_OUT)await p.screenshot({path:path.join(process.env.SALTWICK_QA_OUT,profile+'-boatwright-room.png')});
+  await p.keyboard.down('ArrowDown');await p.waitForFunction(()=>villageQA.homeState().room===null);
+  await p.keyboard.up('ArrowDown');
+  await p.waitForTimeout(700);
+  await p.keyboard.down('ArrowUp');await p.waitForFunction(()=>villageQA.homeState().id===280004);
+  await p.keyboard.up('ArrowUp');
+  await p.keyboard.down('ArrowDown');await p.waitForFunction(()=>villageQA.homeState().room===null);
+  await p.keyboard.up('ArrowDown');
+  await p.evaluate(()=>villageQA.stage(173,1610,7910));
+  await p.locator('#interactBtn').tap();
+  assert.match(await p.locator('#modalBody').textContent(),/Build a rowing skiff/);
+  await p.locator('#closeBtn').tap();
   assert.deepEqual(errors,[]);
   console.log(profile,'4 homes and jobs, 7 livestock, clear pen and routes, tally and save/reload verified');
   await p.close();

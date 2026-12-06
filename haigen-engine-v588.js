@@ -5473,7 +5473,7 @@ const saltwickLayout={
  people:{
   asa:saltwickArt?.fisherhouse?[[1550,7162],[1550,7199],[1670,7225],[1670,7421],[1585,7421]]:[[1550,7389],[1550,7412],[1585,7421]],
   runa:[[2025,7389],[2025,7440],[1775,7440],[1775,7369]],
-  torsten:[[1555,7689],[1555,7723],[1465,7723],[1465,7910],[1610,7910]],
+  torsten:saltwickArt?.wrighthouse?[[1740,7827],[1740,7853],[1740,7910],[1610,7910]]:[[1555,7689],[1555,7723],[1465,7723],[1465,7910],[1610,7910]],
   liv:saltwickArt?.stockhouse?[[1165,7427],[1165,7469],[1410,7495],[1410,7600],[1410,7760],[1350,7766]]:
    [[1370,7504],[1410,7504],[1410,7600],[1410,7760],[1350,7766]]
  },
@@ -5506,6 +5506,7 @@ function drawSaltwickVillage(list){
  saltwickArt.yard(ctx,saltwickFold);
  const local=saltwickView(),visible=a=>Math.abs(a.x-cam.x)<W/(2*worldZoom())+120&&Math.abs(a.y-cam.y)<H/(2*worldZoom())+140;
  if(visible({x:1550,y:7365}))list.push({y:7365.01,draw:()=>saltwickArt.fishRack?.(ctx,1550,7365,local.stock.fish)});
+ if(visible({x:1610,y:7875})&&!worldEditorHidden.has(280009))list.push({y:7908,draw:()=>saltwickArt.boatyard?.(ctx,1610,7875,local.stock)});
  for(const a of local.people)if(!a.inside&&visible(a))list.push({y:a.y,draw:()=>saltwickArt.person(ctx,a,time)});
  for(const a of local.animals)if(visible(a))list.push({y:a.y,draw:()=>saltwickArt.animal(ctx,a,time)});
 }
@@ -5805,7 +5806,8 @@ for(const t of objects.filter(o=>o.type==='tree'&&(!expandedRegion(o.x,o.y)||exp
  // Each building is a complete illustrated cottage, shop, inn or village feature,
  // rendered by the established detailed Saltwick architectural renderer.
  townLayout.forEach(([dx,dy,kind],i)=>{
-  const x=townX+dx,y=townY+dy;
+  const wh=i===4?saltwickArt?.wrighthouse:null;
+  const x=wh?.x??townX+dx,y=wh?.y??townY+dy;
   objects.push({id:280000+i,x,y,type:'hamlet-'+kind,size:1});
  });
  const fh=saltwickArt?.fisherhouse;if(fh)objects.push({id:fh.id,x:fh.x,y:fh.y,type:'hamlet-cottage',size:1});
@@ -13383,7 +13385,7 @@ function update(dt){
  }
  const prevPlayerX=state.x,prevPlayerY=state.y;time+=dt;stepHaigenKnock(dt);state.daytime+=dt*.00015;const pad=controllerMove();checkShoulders();checkActions();const pads=navigator.getGamepads?Array.from(navigator.getGamepads()||[]):[];const connected=pads.filter(p=>p&&p.connected);const debug=$('padDebug');if(debug){const active=connected[0];debug.textContent=active?'🎮 Connected · stick '+pad.x.toFixed(2)+', '+pad.y.toFixed(2)+' · AI '+(state.autonomy?'ON':'OFF'):'🎮 No controller detected · AI '+(state.autonomy?'ON':'OFF')}const playerInput=controlledSibling!=='inca'&&(Math.hypot(pad.x,pad.y)>0.38||Math.hypot(joy.x,joy.y)>0.12||!!(keys.d||keys.a||keys.w||keys.s||keys.ArrowRight||keys.ArrowLeft||keys.ArrowUp||keys.ArrowDown));if(playerInput){idleTime=0}else if(!state.skiffAtSea&&!state.raftAfloat&&!state.autonomy&&!state.resting){idleTime+=dt;if(idleTime>15000){idleTime=0;setAutonomy(true);notify('🌲 Haigen has resumed his own adventures.')}}if(state.resting&&playerInput){state.resting=false;notify('🌤️ Haigen wakes up!')}if(state.autonomy&&playerInput){setAutonomy(false);idleTime=0;}if(state.autonomy&&!(haigenKnock&&haigenKnock.remaining>0)){autonomousTick(dt)}let dx=joy.x+pad.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0),dy=joy.y+pad.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);if(controlledSibling==='inca'){dx=0;dy=0;}let mag=Math.hypot(dx,dy);if(state.raftAfloat){raftMove(dt,dx,dy)}else if(raftWalkBoard(dx,dy)){}else if(state.skiffAtSea){skiffMove(dt,dx,dy)}else if(!state.autonomy&&!state.resting&&!(haigenKnock&&haigenKnock.remaining>0)&&mag>.05){state.activity=Math.min(100,state.activity+dt*.002);state.fun=Math.min(100,state.fun+dt*.0005);dx/=Math.max(1,mag);dy/=Math.max(1,mag);const swim=walkingLakeLevel(state.x,state.y)<.82,sea=islandDepth(state.x,state.y)<0;state.x=clamp(state.x+dx*dt*(swim?.115:sea?.135:.19),WORLD_MIN+50,WORLD-50);state.y=clamp(state.y+dy*dt*(swim?.115:sea?.135:.19),WORLD_MIN+50,WORLD-50);state.steps+=dt*.19}if(!homeInside&&!state.skiffAtSea&&!state.raftAfloat){const safePos=resolveSolidMovement(prevPlayerX,prevPlayerY,state.x,state.y);state.x=safePos.x;state.y=safePos.y;}
  if(!visitorRoom&&!stockhouseExitWait&&dy<-.1&&!state.autonomy&&controlledSibling==='haigen'){
-  for(const g of [saltwickArt?.stockhouse,saltwickArt?.fisherhouse]){
+  for(const g of [saltwickArt?.stockhouse,saltwickArt?.fisherhouse,saltwickArt?.wrighthouse]){
    if(g&&Math.abs(state.x-g.x)<g.doorHalf-6&&state.y<=g.y+13&&state.y>=g.y-1&&prevPlayerY>=g.y+2&&
      beginStockhouseVisit(worldEditorBuiltinBuildings.find(o=>o.id===g.id&&!worldEditorHidden.has(o.id))))return;
   }
@@ -16422,14 +16424,14 @@ function reportWorldError(error){
 function drawSaltwickInterior(){
  const o=visitorBuilding;if(!o)return;
  const kind=o.type.slice(7),w=ctx.canvas.width,h=ctx.canvas.height;
- const title=(o.id===280010?'Livestock Byre':o.id===280011?'Stockkeeper’s House':o.id===280012?'Fisher’s Cottage':null)||{fisher:'Fisher’s Cottage',bakery:'Saltwick Bakery',inn:'The Sea Lantern Inn',netmaker:'Netmaker’s Workshop',cottage:'Seaside Cottage',market:'Saltwick Market',chandlery:'The Chandlery',harbourmaster:'Harbour Office',well:'Village Well',boathouse:'Boathouse'}[kind]||'Saltwick';
+ const title=(o.id===280010?'Livestock Byre':o.id===280011?'Stockkeeper’s House':o.id===280012?'Fisher’s Cottage':o.id===280004?'Boatwright’s Cottage':null)||{fisher:'Fisher’s Cottage',bakery:'Saltwick Bakery',inn:'The Sea Lantern Inn',netmaker:'Netmaker’s Workshop',cottage:'Seaside Cottage',market:'Saltwick Market',chandlery:'The Chandlery',harbourmaster:'Harbour Office',well:'Village Well',boathouse:'Boathouse'}[kind]||'Saltwick';
  ctx.save();ctx.setTransform(1,0,0,1,0,0);
  ctx.fillStyle='#18272a';ctx.fillRect(0,0,w,h);
  const s=Math.min(w*.88,h*.80),x=(w-s)/2,y=(h-s)/2;
  if(saltwickArt?.homeSpec?.(o)){
-  const fishHome=o.id===280012;
+  const homeKind=o.id===280012?'fisher':o.id===280004?'wright':'stock';
   const liv=saltwickView()?.people.find(a=>saltwickHomes[a.id]===o.id&&a.inside);
-  saltwickArt.homeRoom(ctx,x,y,s,liv,time,fishHome);
+  saltwickArt.homeRoom(ctx,x,y,s,liv,time,homeKind);
   if(liv&&liv.homeAction!=='sleep'){
    ctx.save();ctx.translate(x+s*(liv.homeAction==='supper'?.43:.32),y+s*(liv.homeAction==='supper'?.69:.60));
    ctx.scale(s/660,s/660);saltwickArt.person(ctx,{...liv,inside:false,x:0,y:0,dir:'right'},time);ctx.restore();
