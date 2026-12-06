@@ -59,10 +59,14 @@
   for(const k of Object.keys(START))stock[k]=int(q?.stock?.[k]??START[k],0,CAP[k]);
   for(const k of DAILY)totals[k]=int(q?.totals?.[k]??0,0,LIMIT);
   const workDone=Object.fromEntries(PEOPLE.map(p=>[p.id,int(q?.workDone?.[p.id]??-1,-1,cursor)]));
-  return {version:1,cursor,stock,totals,workDone,grazedToday:int(q?.grazedToday??0,0,7),day:int(q?.day??Math.floor(cursor/DAY),0,LIMIT)};
+  const meals=Object.fromEntries(PEOPLE.map(p=>{
+   const previous=q?.meals?.[p.id];
+   return [p.id,{at:int(previous?.at??-1,-1,cursor),food:['bread','fish'].includes(previous?.food)?previous.food:null}];
+  }));
+  return {version:1,cursor,stock,totals,workDone,meals,grazedToday:int(q?.grazedToday??0,0,7),day:int(q?.day??Math.floor(cursor/DAY),0,LIMIT)};
  }
  function snapshot(state){
-  return {version:1,cursor:state.cursor,day:state.day,grazedToday:state.grazedToday,stock:{...state.stock},totals:{...state.totals},workDone:{...state.workDone}};
+  return {version:1,cursor:state.cursor,day:state.day,grazedToday:state.grazedToday,stock:{...state.stock},totals:{...state.totals},workDone:{...state.workDone},meals:Object.fromEntries(PEOPLE.map(p=>[p.id,{...state.meals[p.id]}]))};
  }
  function transfer(stock,from,to,n){
   const amount=Math.min(n,stock[from],CAP[to]-stock[to]);
@@ -89,11 +93,13 @@
     const shortfall=Math.max(0,7-state.grazedToday);
     const eaten=Math.min(n,shortfall,s.hay);s.hay-=eaten;t.fodder+=eaten;state.grazedToday+=eaten;break;
    }
-   case 'supper':
-    if(s.bread>0){s.bread--;t.breadEaten++;}
-    else if(s.fish>0){s.fish--;t.fishEaten++;}
+   case 'supper':{
+    let food=null;
+    if(s.bread>0){s.bread--;t.breadEaten++;food='bread';}
+    else if(s.fish>0){s.fish--;t.fishEaten++;food='fish';}
     else t.missedSupper++;
-    break;
+    state.meals[PEOPLE[n].id]={at:state.day*DAY+m,food};break;
+   }
   }
  }
  function advance(state,time){
@@ -151,7 +157,11 @@
    const pose=onRoute(r,p,person.start,person.end,person.activity,'Resting at home');
    if(pose.inside){
     const supper=149+person.variant*2;
-    pose.homeAction=p>=supper-1&&p<supper+6?'supper':p>=supper+6||p<person.start-4?'sleep':'home';
+    const meal=state.meals[person.id];
+    if(p>=supper&&p<supper+6&&meal.at===Math.floor(atTime(time)/DAY)*DAY+supper){
+     pose.homeAction=meal.food?'supper':'hungry';
+     if(meal.food)pose.cargo=meal.food;
+    }else pose.homeAction=p>=supper+6||p<person.start-4?'sleep':'home';
    }else if(!pose.moving){
     const window=WORK[person.id].find(([start,,end])=>p>=start&&p<end);
     pose.activity=IDLE[person.id];

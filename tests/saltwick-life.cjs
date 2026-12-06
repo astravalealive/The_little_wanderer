@@ -44,6 +44,7 @@ const empty=v.create({version:1,cursor:11,stock:Object.fromEntries(Object.keys(v
 v.advance(empty,177);
 assert.equal(empty.totals.catch,0);assert.equal(empty.totals.bread,0);assert.equal(empty.totals.fittings,0);
 assert.equal(empty.totals.milk,0);assert.equal(empty.totals.missedSupper,4);
+assert.equal(v.view(empty,151,mockLayout).people[1].homeAction,'hungry','no meal animation without provisions');
 const hay=v.create({version:1,cursor:11,stock:{grass:1,hay:9}});v.advance(hay,148);
 assert.equal(hay.totals.grazed,1);assert.equal(hay.totals.fodder,6);assert.equal(hay.stock.hay,3);
 assert.equal(hay.stock.milk,0);
@@ -62,6 +63,7 @@ assert.equal(v.view(shift,50,mockLayout).people[0].action,'stow');
 const afterCatch=v.create(JSON.parse(JSON.stringify(v.snapshot(shift))));
 assert.equal(v.view(afterCatch,52,mockLayout).people[0].action,'stow','work pose survives reload during handoff');
 assert.equal(v.view(shift,56,mockLayout).people[0].action,undefined,'rest between batches');
+v.advance(shift,151);
 assert.equal(v.view(shift,151,mockLayout).people[1].homeAction,'supper');
 assert.equal(v.view(shift,170,mockLayout).people[1].homeAction,'sleep');
 const noStock=v.create({version:1,cursor:41,stock:{grain:0}});

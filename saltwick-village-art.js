@@ -126,7 +126,8 @@
     r(g,x+3,y+4,13,8,'#8b6443');r(g,x+3,y+3,13,2,'#be975f');
    }
   }else if(action==='supper'){
-   arm(18,-65-Math.round(up*17));oval(g,24,-62-up*17,6,3,'#be9b65');
+   arm(18,-65-Math.round(up*17));
+   if(cargo==='fish')fish(24,-66-up*17);else oval(g,24,-62-up*17,6,3,'#be9b65');
   }
   g.restore();
  }
