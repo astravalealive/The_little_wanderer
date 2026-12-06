@@ -11,13 +11,15 @@
   grass:[.114,214,8,8,.41,.09,.22],
   trail:[.093,138,7,1,.38,.14,.10],
   plank:[.131,182,7,0,.59,.11,.025],
+  sand:[.108,115,14,3,.12,.18,.12],
   shallow:[.159,100,6,5,.17,.26,.055],
   chop:[.168,116,8,3,.68,.14,.078],
   dig:[.152,90,9,4,.38,.14,.095],
-  gather:[.118,360,11,8,.035,.15,.20]
+  gather:[.118,360,11,8,.035,.15,.20],
+  harbourWash:[.54,0,0,0,0,0,0]
  });
  const owns=kind=>Object.prototype.hasOwnProperty.call(recipes,kind);
- const volumes=Object.freeze({grass:.31,trail:.36,plank:.34,shallow:.31,chop:.43,dig:.32,gather:.25});
+ const volumes=Object.freeze({grass:.31,trail:.36,plank:.34,sand:.30,shallow:.31,chop:.43,dig:.32,gather:.25,harbourWash:.24});
  function makeSamples(kind,variant,sampleRate=RENDER_RATE){
   const r=recipes[kind];
   if(!owns(kind))return null;
@@ -28,6 +30,12 @@
   for(let i=0;i<n;i++){
    uint=(Math.imul(uint,1664525)+1013904223)>>>0;
    const white=uint/2147483648-1,t=i/sampleRate,u=i/n;
+   if(kind==='harbourWash'){
+    low+=(white-low)*.086;slow+=(low-slow)*.021;
+    const swell=Math.sin(Math.PI*u)**2;
+    samples[i]=(slow*.38+(low-slow)*.44+white*.012)*swell;
+    continue;
+   }
    const attack=Math.min(1,t*345)*(1-u)*(1-u);
    low+=(white-low)*(kind==='shallow'?.23:.16);
    slow+=(low-slow)*.055;
@@ -65,7 +73,7 @@
    try{
     if(owner!==ctx){owner=ctx;allowVoices=0;buffers=Object.create(null);}
     if(allowVoices>=MAX_VOICES)return true; // suppress overflow, including the legacy fallback.
-    const stepSound=kind==='grass'||kind==='trail'||kind==='plank'||kind==='shallow';
+    const stepSound=kind==='grass'||kind==='trail'||kind==='plank'||kind==='sand'||kind==='shallow';
     const variant=(stepSound?strideVariant++:cueVariant++)%3,key=kind+':'+variant;
     let buffer=buffers[key];
     if(!buffer){
