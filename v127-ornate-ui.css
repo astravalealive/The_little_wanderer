@@ -544,3 +544,39 @@ body.v127-rpg .bottom .action.action-rune[aria-disabled="true"]{color:#d1c6ad;bo
 @media(max-height:550px) and (orientation:landscape){
  body.v127-rpg .bottom .actions{margin-bottom:16px}
 }
+
+
+/* Phone one-thumb layout. Keep the existing joystick/pointer handling and
+   cluster its use and interact buttons inward of the dominant thumb. */
+#v127SteeringHand{display:none}
+@media (max-width:600px) and (orientation:portrait),
+       (max-width:960px) and (max-height:480px) and (orientation:landscape){
+ body.v127-rpg #v127SteeringHand{display:block}
+ body.v127-rpg.v127-steer-right .bottom{
+  justify-content:flex-end;column-gap:9px;
+  right:max(8px,calc(env(safe-area-inset-right,0px) + 5px));
+ }
+ body.v127-rpg.v127-steer-right .bottom .joystick{order:2}
+ body.v127-rpg.v127-steer-right .bottom .actions{order:1}
+ body.v127-rpg.v127-steer-right #v127Root .v127-gear{
+  right:max(8px,calc(env(safe-area-inset-right,0px) + 5px));
+ }
+}
+@media (max-width:960px) and (max-height:480px) and (orientation:landscape){
+ body.v127-rpg.v127-steer-right .bottom{
+  bottom:calc(env(safe-area-inset-bottom,0px) + 92px);
+ }
+ body.v127-rpg.v127-steer-right #v127Root .v127-gear{
+  bottom:calc(env(safe-area-inset-bottom,0px) + 208px);
+ }
+}
+@media (max-width:960px) and (max-height:350px) and (orientation:landscape){
+ body.v127-rpg.v127-steer-right #v127Root .v127-gear{
+  right:calc(env(safe-area-inset-right,0px) + 144px);
+ }
+}
+@media (max-width:360px) and (orientation:portrait){
+ body.v127-rpg.v127-steer-right #v127Root .v127-utilities{
+  bottom:calc(env(safe-area-inset-bottom,0px) + 220px);
+ }
+}

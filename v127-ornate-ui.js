@@ -66,6 +66,7 @@ el.innerHTML=[
  '<button data-action="haigenLookoutBtn">🌲 Lookout</button>',
  '<button data-action="styleBtn">🎨 Appearance</button>',
  '<button type="button" id="v127Sound">Sound: off</button>',
+ '<button type="button" id="v127SteeringHand" aria-pressed="false">Stick: left</button>',
  '</div>',
  '<details class="v127-advanced"><summary>⚙️ Extra settings</summary>',
  '<button data-action="helpBtn">Controls & Help</button>',
@@ -117,6 +118,20 @@ el.querySelectorAll('[data-action]').forEach(button=>button.addEventListener('cl
  const existing=$(button.dataset.action);if(existing)existing.click();
  setMenuOpen(false);
 }));
+const steeringHand=$('v127SteeringHand'),steeringKey='haigen.phoneSteeringHand';
+let rightHand=false;
+try{rightHand=localStorage.getItem(steeringKey)==='right'}catch(_){}
+function renderSteeringHand(){
+ document.body.classList.toggle('v127-steer-right',rightHand);
+ steeringHand.textContent='Stick: '+(rightHand?'right':'left');
+ steeringHand.setAttribute('aria-pressed',String(rightHand));
+ steeringHand.setAttribute('aria-label','Right-side steering, '+(rightHand?'on':'off'));
+}
+steeringHand.addEventListener('click',()=>{
+ rightHand=!rightHand;try{localStorage.setItem(steeringKey,rightHand?'right':'left')}catch(_){}
+ renderSteeringHand();
+});
+renderSteeringHand();
 const soundSetting=$('v127Sound');
 function refreshSoundSetting(){
  const source=$('soundBtn');
