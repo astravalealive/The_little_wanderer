@@ -1272,7 +1272,130 @@ function lakeLevel(x,y){const dx=(x-pond.x)/pond.rx,dy=(y-pond.y)/pond.ry;return
   ctx.quadraticCurveTo(p[0],p[1],(p[0]+q[0])/2,(p[1]+q[1])/2);
  }
  ctx.closePath();
-}const landmarks=[{x:1540,y:480,kind:'highlands',name:'The Stoneback Highlands'},{x:2470,y:1280,kind:'grove',name:'The Whispering Grove'},{x:2100,y:2420,kind:'marsh',name:'Mossfen Marsh'}];for(const l of landmarks){l.detailOffsets=Array.from({length:24},(_,j)=>{const a=j*2.399,r=Math.sqrt((j+1)/25);return{x:Math.cos(a)*r*390,y:Math.sin(a)*r*245,shape:j%3,shade:j%2}})}for(let i=objects.length-1;i>=0;i--){const o=objects[i];if(inPond(o.x,o.y,o.type==='tree'?100:30)||!canPlaceScenery(o))objects.splice(i,1)}const cottage={x:1500,y:1500};
+
+}
+// Draw the Great Lake bank as shallow material transitions around the real
+// shoreline. Widths are world units, never an oversized second copy of the lake.
+let lakeBankArt=null;
+function buildLakeBankArt(){
+ const count=192,full=Math.PI*2,points=Array.from({length:count},(_,i)=>lakeEdgePoint(i*full/count,1));
+ const rim=points.map((p,i)=>{
+  const prev=points[(i+count-1)%count],next=points[(i+1)%count],a=i*full/count;
+  const dx=next.x-prev.x,dy=next.y-prev.y,len=Math.hypot(dx,dy)||1;
+  let nx=dy/len,ny=-dx/len;
+  if(nx*(p.x-pond.x)+ny*(p.y-pond.y)<0){nx=-nx;ny=-ny;}
+  const wave=.56+.16*Math.sin(a*5+.8)+.13*Math.cos(a*9+1.9)+.08*Math.sin(a*17);
+  const earth=12+wave*31,water=6+wave*21;
+  return {...p,nx,ny,earth,water};
+ });
+ const shape=(path,pts)=>{
+  const first=pts[0],last=pts[pts.length-1];
+  path.moveTo((first.x+last.x)/2,(first.y+last.y)/2);
+  for(let i=0;i<pts.length;i++){
+   const p=pts[i],q=pts[(i+1)%pts.length];
+   path.quadraticCurveTo(p.x,p.y,(p.x+q.x)/2,(p.y+q.y)/2);
+  }
+  path.closePath();
+ };
+ const strip=(pct,land)=>{
+  const path=new Path2D();
+  shape(path,points);
+  const dir=land?1:-1;
+  shape(path,rim.map(v=>{const w=(land?v.earth:v.water)*pct*dir;
+   return {x:v.x+v.nx*w,y:v.y+v.ny*w};
+  }));
+  return path;
+ };
+ const seeds=[];
+ // Broken small sediment and gravel strokes follow the actual tangent;
+ // no physical rocks, terrain masks, or placements are added.
+ for(let i=0;i<count;i++){
+  const a=rim[i],b=rim[(i+1)%count],segment=Math.hypot(a.x-b.x,a.y-b.y),n=Math.min(4,Math.floor(segment/16));
+  for(let j=0;j<n;j++){
+   const k=i*7+j,f=(j+seeded(27500+k)) / Math.max(1,n);
+   const x=a.x+(b.x-a.x)*f,y=a.y+(b.y-a.y)*f,nx=a.nx,ny=a.ny;
+   const spread=seeded(9500+k);
+   if(spread<.27)continue;
+   const water=seeded(5500+k)<.39,signed=water?-1:1;
+   const d=signed*(3+seeded(8900+k)*(water?a.water*.64:a.earth*.58));
+   const w=1.5+seeded(4990+k)*6.5,h=1.4+seeded(6670+k)*2.6;
+   const px=x+nx*d,py=y+ny*d;
+   if((lakeLevel(px,py)<1)!==water)continue;
+   seeds.push({x:px,y:py,nx,ny,w,h,water,tone:Math.floor(seeded(4590+k)*3)});
+  }
+ }
+ // Coarse shoreline tiles are drawn on demand. Soft stages are baked once,
+ // then every frame only composites a handful of half-resolution textures.
+ const span=256,keys=new Map();
+ for(let i=0;i<count;i++){
+  const p=rim[i],q=rim[(i+1)%count],margin=55;
+  const x0=Math.floor((Math.min(p.x,q.x)-margin)/span),x1=Math.floor((Math.max(p.x,q.x)+margin)/span);
+  const y0=Math.floor((Math.min(p.y,q.y)-margin)/span),y1=Math.floor((Math.max(p.y,q.y)+margin)/span);
+  for(let tx=x0;tx<=x1;tx++)for(let ty=y0;ty<=y1;ty++)keys.set(tx+','+ty,{pts:[]});
+ }
+ for(const seed of seeds){
+  const tx=Math.floor(seed.x/span),ty=Math.floor(seed.y/span);
+  for(let x=tx-1;x<=tx+1;x++)for(let y=ty-1;y<=ty+1;y++){
+   const cell=keys.get(x+','+y);
+   if(cell&&seed.x>=x*span-10&&seed.x<=(x+1)*span+10&&seed.y>=y*span-10&&seed.y<=(y+1)*span+10)cell.pts.push(seed);
+  }
+ }
+ return {bank:Array.from({length:14},(_,i)=>strip(1.18-i*.079,true)),
+  shallows:Array.from({length:10},(_,i)=>strip(1.07-i*.103,false)),
+  seeds,rim,keys,tiles:new Map(),widths:rim.map(({earth,water})=>[earth,water])};
+}
+const shoreTileSpan=256,shoreTileResolution=128;
+function paintLakeBankTile(a,tx,ty,details){
+ const span=shoreTileSpan,px=shoreTileResolution,ds=px/span;
+ const c=document.createElement('canvas');c.width=c.height=px;
+ const g=c.getContext('2d');
+ g.setTransform(ds,0,0,ds,-tx*px,-ty*px);
+ const earth=['#998349','#866c3f','#705b3a'];
+ const water=['#84ab8b','#a9b681','#a0b482'];
+ for(const [paths,colours,wet] of [[a.bank,earth,false],[a.shallows,water,true]]){
+  for(let i=0;i<paths.length;i++){
+   const k=Math.floor(i*3/paths.length);
+   g.fillStyle=colours[k];g.globalAlpha=wet?.036+i*.004:.022+i*.006;
+   g.fill(paths[i],'evenodd');
+  }
+ }
+ const earthDetail=['#bc9b61','#736244','#a99362'],waterDetail=['#ada778','#83a69a','#648e74'];
+ for(const v of details){
+  g.save();g.translate(v.x,v.y);g.rotate(Math.atan2(-v.nx,v.ny));
+  g.globalAlpha=v.water?.32:.42;g.fillStyle=(v.water?waterDetail:earthDetail)[v.tone];
+  g.beginPath();g.moveTo(-v.w*.9,0);g.lineTo(-v.w*.3,-v.h*.75);g.lineTo(v.w*.7,-v.h*.5);
+  g.lineTo(v.w*.83,v.h*.16);g.lineTo(v.w*.2,v.h*.71);g.lineTo(-v.w*.65,v.h*.43);g.closePath();g.fill();
+  if(v.w>4&&v.tone!==1){
+   g.globalAlpha=.22;g.fillRect(-v.w*.36,-v.h*.45,v.w*.7,1.5);
+   g.globalAlpha=.18;g.fillRect(v.w+1,v.h*.3,2,1.5);
+  }
+  g.restore();
+ }
+ return c;
+}
+function drawLakeBank(zoom){
+ if(!lakeBankArt)lakeBankArt=buildLakeBankArt();
+ const span=shoreTileSpan,a=lakeBankArt,edgeX=W/(2*zoom)+14,edgeY=H/(2*zoom)+14;
+ const x0=Math.floor((cam.x-edgeX)/span),x1=Math.floor((cam.x+edgeX)/span);
+ const y0=Math.floor((cam.y-edgeY)/span),y1=Math.floor((cam.y+edgeY)/span);
+ // Keep offscreen paths out of the frame loop, and cap cold-camera tile work.
+ let misses=0;
+ ctx.save();ctx.imageSmoothingEnabled=true;
+ for(let tx=x0;tx<=x1;tx++)for(let ty=y0;ty<=y1;ty++){
+  const key=tx+','+ty,spec=a.keys.get(key);
+  if(!spec)continue;
+  let tile=a.tiles.get(key);
+  if(!tile){
+   if(misses>=3)continue;
+   tile=paintLakeBankTile(a,tx,ty,spec.pts);misses++;
+   if(a.tiles.size>=36)a.tiles.delete(a.tiles.keys().next().value);
+  }else a.tiles.delete(key);
+  a.tiles.set(key,tile);
+  ctx.drawImage(tile,tx*span,ty*span,span,span);
+ }
+ ctx.restore();
+}
+const landmarks=[{x:1540,y:480,kind:'highlands',name:'The Stoneback Highlands'},{x:2470,y:1280,kind:'grove',name:'The Whispering Grove'},{x:2100,y:2420,kind:'marsh',name:'Mossfen Marsh'}];for(const l of landmarks){l.detailOffsets=Array.from({length:24},(_,j)=>{const a=j*2.399,r=Math.sqrt((j+1)/25);return{x:Math.cos(a)*r*390,y:Math.sin(a)*r*245,shape:j%3,shade:j%2}})}for(let i=objects.length-1;i>=0;i--){const o=objects[i];if(inPond(o.x,o.y,o.type==='tree'?100:30)||!canPlaceScenery(o))objects.splice(i,1)}const cottage={x:1500,y:1500};
 // Preserve the usual homestead start except when resuming a skiff visit at its shore.
 function resumeAtSkiffShore(){
  if(!state.skiffBerth||!Number.isFinite(state.x)||!Number.isFinite(state.y))return false;
@@ -11700,7 +11823,7 @@ function draw(){if(frostholdRoom){drawFrostholdRoom();return}ensureWorldLocator(
  const nightMix=0;ctx.fillStyle=mixColour('#7f9f64','#283c65',nightMix);ctx.fillRect(cam.x-W/(2*zoom)-120,cam.y-H/(2*zoom)-120,W/zoom+240,H/zoom+240);drawExpandedTerrain(nightMix);drawFenDetail(nightMix);overhaulBiomeFloor(nightMix);drawEmberGround();ctx.save();/* V154: do not clip actors and shoreline to obsolete original-island outline; expanded coast lies beyond it. *//* Woodland floor now baked into continuous terrain; retire cell overlays. */if(!woodlandFloorTile)drawHomesteadStyleLock(nightMix);if(!draw.groundPatchLayout){draw.groundPatchLayout=Array.from({length:410},(_,i)=>({x:WORLD_MIN+seeded(i+950)*WORLD_SPAN,y:WORLD_MIN+seeded(i+1200)*WORLD_SPAN,rx:30+seeded(i+800)*90,ry:18+seeded(i+700)*65,shade:i%2}))}for(const p of draw.groundPatchLayout){if(Math.abs(p.x-cam.x)>1100||Math.abs(p.y-cam.y)>850||expandedRegion(p.x,p.y)||!expandedRegion(p.x,p.y))continue;ellipse(p.x,p.y,p.rx,p.ry,mixColour(p.shade?'#8bb06c':'#648c58',p.shade?'#2f4658':'#39547c',nightMix)+'66')}for(const l of landmarks){if(Math.abs(l.x-cam.x)>1300||Math.abs(l.y-cam.y)>1000||(woodlandFloorTile&&rbWoodland(l.x,l.y)))continue;ctx.save();ctx.translate(l.x,l.y);ctx.scale(l.kind==='highlands'?620:510,l.kind==='highlands'?400:360);
 const tint=ctx.createRadialGradient(0,0,.04,0,0,1),shade=l.kind==='highlands'?'#829480':l.kind==='marsh'?'#6e9d83':'#5b9564';
 tint.addColorStop(0,shade+'cc');tint.addColorStop(.67,shade+'77');tint.addColorStop(1,shade+'00');
-ctx.fillStyle=tint;ctx.fillRect(-1,-1,2,2);ctx.restore();for(const p of l.detailOffsets){const px=l.x+p.x,py=l.y+p.y;if(!expandedRegion(px,py))continue;if(l.kind==='highlands'){poly([[px-42,py+20],[px,py-62],[px+44,py+20]],p.shape?'#a6aaa0':'#c1bdb0')}else if(l.kind==='marsh'){ellipse(px,py,32,14,p.shade?'#80b9a4':'#507f6b')}else{ellipse(px,py-28,32,42,p.shade?'#477c4e':'#396a49')}}ctx.fillStyle='#f5e5b5';ctx.font='bold 20px system-ui';ctx.textAlign='center';ctx.fillText(l.name,l.x,l.y-285)}sacredGrovePath();path();drawSaltwickGround();sacredGroveGround();drawWetGround();drawEasternIslandLandmarks();if(window.__gloamAddon)window.__gloamAddon.drawGround();if(window.__thrummaw)window.__thrummaw.ground();if(window.__krakkle)window.__krakkle.draw();if(window.__swampBosses)window.__swampBosses.draw();drawCampDecor();drawDigPatches();drawMountainRiver(nightMix);lakeShape(1.055);ctx.fillStyle='#d9c89c';ctx.fill();lakeShape();ctx.fillStyle=mixColour('#69b6bd','#446b91',nightMix);ctx.fill();ctx.save();// V266: the cabin's eastern approach is a broad shallow shelf; depths migrate west.
+ctx.fillStyle=tint;ctx.fillRect(-1,-1,2,2);ctx.restore();for(const p of l.detailOffsets){const px=l.x+p.x,py=l.y+p.y;if(!expandedRegion(px,py))continue;if(l.kind==='highlands'){poly([[px-42,py+20],[px,py-62],[px+44,py+20]],p.shape?'#a6aaa0':'#c1bdb0')}else if(l.kind==='marsh'){ellipse(px,py,32,14,p.shade?'#80b9a4':'#507f6b')}else{ellipse(px,py-28,32,42,p.shade?'#477c4e':'#396a49')}}ctx.fillStyle='#f5e5b5';ctx.font='bold 20px system-ui';ctx.textAlign='center';ctx.fillText(l.name,l.x,l.y-285)}sacredGrovePath();path();drawSaltwickGround();sacredGroveGround();drawWetGround();drawEasternIslandLandmarks();if(window.__gloamAddon)window.__gloamAddon.drawGround();if(window.__thrummaw)window.__thrummaw.ground();if(window.__krakkle)window.__krakkle.draw();if(window.__swampBosses)window.__swampBosses.draw();drawCampDecor();drawDigPatches();drawMountainRiver(nightMix);lakeShape();ctx.fillStyle=mixColour('#69b6bd','#446b91',nightMix);ctx.fill();drawLakeBank(zoom);ctx.save();// V266: the cabin's eastern approach is a broad shallow shelf; depths migrate west.
 lakeShape();ctx.clip();
 ctx.save();ctx.translate(-360,-110);
 lakeShape(.73);ctx.fillStyle=mixColour('#398eaa','#37577c',nightMix);ctx.fill();

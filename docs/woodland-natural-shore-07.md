@@ -1,0 +1,4 @@
+# Woodland lake shore
+- Replace the pale outer cutout with irregular, absolute-width dry soil, wet mud and shallow silt. Small sediment details follow the existing terrain. Reeds, lily beds, fish and frogs render on their existing layers.
+- The bank is artwork only: it does not modify the physical boundary, jetty, clear trails, animal spawning or fishing coordinates. Draw soft slopes into a small, bounded cache of half-resolution shore tiles rather than recalculating gradients at every frame or allocating a lake-wide texture.
+- Compare the east, north and far west under the same camera at day and night. Existing water, collision and movement classifications match before and after; track route, fishing, raft, roots, wildlife and save smoke separately. Browser emulation does not certify native Safari.
