@@ -15956,7 +15956,36 @@ function updateFrostholdRoom(dt){frostholdClock+=dt;
  if(dy>.08&&frostholdRoom.y>=354&&Math.abs(frostholdRoom.x-240)<=30){frostholdInteract();return;}
  frostholdRoom.moving=Math.hypot(dx,dy)>.08;if(frostholdRoom.moving){frostholdRoom.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');frostholdRoom.steps=(frostholdRoom.steps||0)+dt;frostholdRoom.anim=frostholdRoom.steps;}
 }
+const frostholdKeepArt=window.HaigenFrostholdKeep;
+let frostholdKeepCanvas=null;
+function drawFrostholdKeep(){
+ if(!frostholdKeepCanvas){
+  frostholdKeepCanvas=document.createElement('canvas');
+  frostholdKeepCanvas.width=frostholdKeepArt.width;frostholdKeepCanvas.height=frostholdKeepArt.height;
+  frostholdKeepArt.paint(frostholdKeepCanvas.getContext('2d'));
+ }
+ const {z,left,top}=frostholdKeepArt.view(W,H);
+ ctx.save();ctx.imageSmoothingEnabled=false;
+ ctx.fillStyle='#131c26';ctx.fillRect(0,0,W,H);
+ ctx.translate(left,top);ctx.scale(z,z);ctx.drawImage(frostholdKeepCanvas,0,0);
+ const room=frostholdRoom;
+ const figures=frostholdResidents.filter(n=>n.room==='keep').map(n=>frostholdResidentPosition(n));
+ for(const p of figures)if(p.y<room.y)frostholdKeepArt.guard(ctx,p.x,p.y,frostholdClock);
+ ctx.save();ctx.translate(room.x,room.y);ctx.scale(.65,.65);
+ if(incaVisit?.kind==='frosthold')drawInca(room,0,0,127.5);
+ else if(!drawApprovedHaigen(0,0,room,false))character(0,0,'boy',room,false);
+ ctx.restore();
+ for(const p of figures)if(p.y>=room.y)frostholdKeepArt.guard(ctx,p.x,p.y,frostholdClock);
+ ctx.textAlign='center';ctx.textBaseline='middle';
+ const note=frostholdKeepArt.focus(room,frostholdInteriorLinks.keep);
+ if(note){
+  ctx.font='bold 12px system-ui';const w=ctx.measureText(note).width+24;
+  ctx.fillStyle='#141f2b';ctx.fillRect(240-w/2,384,w,15);ctx.fillStyle='#e1c9a2';ctx.fillText(note,240,391);
+ }
+ ctx.restore();
+}
 function drawFrostholdRoom(){
+ if(frostholdRoom.id==='keep'){drawFrostholdKeep();return;}
  const scale=Math.min(W/480,H/400);ctx.save();ctx.clearRect(0,0,W,H);ctx.fillStyle='#18232e';ctx.fillRect(0,0,W,H);ctx.translate((W-480*scale)/2,(H-400*scale)/2);ctx.scale(scale,scale);
  ctx.fillStyle='#526674';ctx.fillRect(16,16,448,368);
  for(let y=32;y<368;y+=24)for(let x=32;x<448;x+=32){ctx.fillStyle=(x+y)%3?'#83949d':'#748995';ctx.fillRect(x,y,30,22)}

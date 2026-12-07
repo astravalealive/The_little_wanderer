@@ -1081,6 +1081,7 @@ require("./landmark-nameplates.cjs");
 require("./ember-crew.cjs");
 require("./einar-world-routine.cjs");
 require("./wanderer-market-routine.cjs");
+require("./frosthold-keep-art.cjs");
 require("./ember-commons.cjs");
 require("./ember-trade.cjs");
 require("./alfheim-terrace.cjs");
