@@ -24,6 +24,8 @@ on:
       - tests/live/fresh-ironside-opening.cjs
       - tests/live/offscreen-wildlife.cjs
       - tests/live/einar-routine.cjs
+      - tests/live/wanderer-market-routine.cjs
+      - wanderer-market-routine.js
       - einar-world-routine.js
       - .github/workflows/haigen-v127-ornate-smoke.yml
   pull_request:
@@ -50,6 +52,8 @@ on:
       - tests/live/fresh-ironside-opening.cjs
       - tests/live/offscreen-wildlife.cjs
       - tests/live/einar-routine.cjs
+      - tests/live/wanderer-market-routine.cjs
+      - wanderer-market-routine.js
       - einar-world-routine.js
       - .github/workflows/haigen-v127-ornate-smoke.yml
   workflow_dispatch:
@@ -186,6 +190,7 @@ jobs:
           node tests/live/fresh-ironside-opening.cjs
           node tests/live/offscreen-wildlife.cjs
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/einar-routine.cjs
+          JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/wanderer-market-routine.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

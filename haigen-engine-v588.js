@@ -14906,11 +14906,15 @@ function drawWanderer(){
  ctx.restore();
 }
 const wanderer={x:0,y:0,ready:false,dir:'down',action:'idle',wait:0,target:null,tradeWait:0};
+const wandererMarket=window.HaigenWandererRoutine;
+const wandererReceipt=state.wandererMarket=wandererMarket.restore(state.wandererMarket);
+const wandererDry=(x,y)=>nicoGround(x,y)&&autoStand(x,y);
 const wandererGoods=[['vegetables',3,2,6],['eggs',2,2,4],['berries',5,1,10],['mushrooms',3,2,6],['fish',1,2,2]];
 function wandererTrade(field,qty,price,buy){
  const wallet=Number(atelier.purse)||0, count=Number(state[field])||0;
  if(buy?wallet<price:count<qty)return false;
- state[field]=count+(buy?qty:-qty);atelier.purse=wallet+(buy?-price:price);livingSocial('The Wanderer','trade',(buy?'Bought ':'Sold ')+qty+' '+field+' for '+price+' gold.');return true;
+ state[field]=count+(buy?qty:-qty);atelier.purse=wallet+(buy?-price:price);livingSocial('The Wanderer','trade',(buy?'Bought ':'Sold ')+qty+' '+field+' for '+price+' gold.');
+ if(wandererMarket.record(wandererReceipt,state.daytime,wanderer,state))save();return true;
 }
 
 function wandererBuySeed(crop){if(!gardenCrops.includes(crop)||!wanderer.ready||homeInside||dist(wanderer,state)>=100||!(atelier.purse>=2))return false;atelier.purse-=2;state.gardenSeeds[crop]++;livingSocial('The Wanderer','seed','Bought '+crop+' seed for 2 gold.');return true;}
@@ -14974,7 +14978,7 @@ function wandererShop(message=''){
  const farmOffer=rotatingFarmPlan();
  const goods=[['food',1,3],['wood',5,4],['stone',3,4],['berries',5,3]];
  const buttons=(rows,buy)=>rows.map(([f,q,p],i)=>'<button class="btn" data-wanderer="'+(buy?'b':'s')+i+'" '+((buy?(Number(atelier.purse)||0)<p:(Number(state[f])||0)<q)?'disabled':'')+'>'+ (buy?'Buy ':'Sell ')+q+' '+f+' · '+p+' gold</button>').join(' ');
- open('<h2>The Wanderer</h2><p>Coin purse: '+atelier.purse+' gold</p><h3>Buy supplies</h3>'+buttons(goods,true)+'<h3>Seeds · 2 gold each</h3>'+gardenCrops.map(c=>'<button class="btn" data-wseed="'+c+'" '+(atelier.purse<2?'disabled':'')+'>Buy '+c+' seed</button>').join(' ')+'<h3>Rotating blueprints</h3>'+(farmOffer?'<button class="btn" id="buyFarmPlan">Farm level '+farmOffer+' blueprint · '+farmPlanPrice(farmOffer)+' gold</button>':'<p>No new farm plans in this shipment.</p>')+'<h3>Sell produce</h3>'+buttons(wandererGoods,false)+'<p>'+message+'</p>');
+ open('<h2>The Wanderer</h2><p>'+wandererMarket.line(wandererReceipt,state.daytime)+'</p><p>Coin purse: '+atelier.purse+' gold</p><h3>Buy supplies</h3>'+buttons(goods,true)+'<h3>Seeds · 2 gold each</h3>'+gardenCrops.map(c=>'<button class="btn" data-wseed="'+c+'" '+(atelier.purse<2?'disabled':'')+'>Buy '+c+' seed</button>').join(' ')+'<h3>Rotating blueprints</h3>'+(farmOffer?'<button class="btn" id="buyFarmPlan">Farm level '+farmOffer+' blueprint · '+farmPlanPrice(farmOffer)+' gold</button>':'<p>No new farm plans in this shipment.</p>')+'<h3>Sell produce</h3>'+buttons(wandererGoods,false)+'<p>'+message+'</p>');
  const farmButton=$('buyFarmPlan');if(farmButton)farmButton.onclick=()=>{if(buyFarmPlan(farmOffer))wandererShop('Farm blueprint purchased.');};
  const planButton=$('modalBody').querySelector('[data-workshop-plan]');if(planButton)planButton.onclick=()=>{if(buyWorkshopPlan())wandererShop('Every great builder starts somewhere, lad. Take this hammer too!');};
  $('modalBody').querySelectorAll('[data-wseed]').forEach(b=>b.onclick=()=>{if(wandererBuySeed(b.dataset.wseed))wandererShop('Seed purchased.')});
@@ -15056,18 +15060,29 @@ function updateWanderer(dt){
   }
   return;
  }
+ const key=wandererMarket.stop(wandererReceipt,state.daytime),stop=wandererMarket.stops[key];
+ if(wanderer.marketStop!==key){wanderer.marketStop=key;wanderer.wait=0;wanderer.target=null;}
  if(wanderer.wait>0){wanderer.wait-=dt;wanderer.action='idle';return}
  if(!wanderer.target){
-  for(let i=0;i<12;i++){
-   const angle=Math.random()*Math.PI*2,d=80+Math.random()*220,x=wanderer.x+Math.cos(angle)*d,y=wanderer.y+Math.sin(angle)*d;
-   if([.25,.5,.75,1].every(f=>nicoGround(wanderer.x+(x-wanderer.x)*f,wanderer.y+(y-wanderer.y)*f))){wanderer.target={x,y};break}
+  const gap=dist(wanderer,stop);
+  if(gap<2){wanderer.wait=1400;wanderer.action='idle';return;}
+  wanderer.target=wandererMarket.target(wanderer,stop,wandererDry);
+  wanderer.marketPath=!!wanderer.target;
+  if(!wanderer.target&&(gap>620||!wandererDry(wanderer.x,wanderer.y))){
+   // Legacy positions outside the authored loop keep their old movement and
+   // availability; they are never snapped back to camp to fit a schedule.
+   for(let i=0;i<12;i++){
+    const a=Math.random()*Math.PI*2,d=80+Math.random()*220;
+    const x=wanderer.x+Math.cos(a)*d,y=wanderer.y+Math.sin(a)*d;
+    if([.25,.5,.75,1].every(f=>nicoGround(wanderer.x+(x-wanderer.x)*f,wanderer.y+(y-wanderer.y)*f))){wanderer.target={x,y};break}
+   }
   }
-  if(!wanderer.target){wanderer.wait=1500;return}
+  if(!wanderer.target){wanderer.wait=1400;wanderer.action='idle';return;}
  }
  const dx=wanderer.target.x-wanderer.x,dy=wanderer.target.y-wanderer.y,d=Math.hypot(dx,dy);
  if(d<2){wanderer.target=null;wanderer.wait=2500;wanderer.action='idle';return}
  const step=Math.min(d,dt*.045),x=wanderer.x+dx/d*step,y=wanderer.y+dy/d*step;
- if(!nicoGround(x,y)){wanderer.target=null;wanderer.wait=1000;wanderer.action='idle';return}
+ if(!(wanderer.marketPath?wandererDry(x,y):nicoGround(x,y))){wanderer.target=null;wanderer.wait=1000;wanderer.action='idle';return}
  Object.assign(wanderer,{x,y,dir:trollFacing(dx,dy),action:'walk'});state.wandererPosition={x,y};
 }
 
