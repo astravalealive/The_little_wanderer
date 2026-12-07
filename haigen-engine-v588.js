@@ -14918,8 +14918,15 @@ function wandererBuySeed(crop){if(!gardenCrops.includes(crop)||!wanderer.ready||
 // Workshop preview uses local coordinates only; no changes to earned state.
 const abandonedWorkshopArt=new Image();abandonedWorkshopArt.src='./assets/workshop_abandoned.png';
 const einarArt=new Image();einarArt.src='./assets/einar_sprites.png';
-const einar={x:800,y:2280,dir:0,clock:0,wait:0,target:null,moving:false};
-function tickEinar(dt){if(workshopPlan().departed)return;dt=Math.min(dt,50);einar.clock+=dt;if(einar.wait>0){einar.wait-=dt;einar.moving=false;return;}if(!einar.target){const a=Math.random()*Math.PI*2;einar.target={x:864+Math.cos(a)*95,y:2290+Math.sin(a)*65};}const dx=einar.target.x-einar.x,dy=einar.target.y-einar.y,d=Math.hypot(dx,dy);if(d<4){einar.target=null;einar.wait=1800+Math.random()*4500;einar.moving=false;return;}const step=Math.min(d,dt*.035),x=einar.x+dx/d*step,y=einar.y+dy/d*step;if(blockedBySolid(x,y)){einar.target=null;einar.wait=700;return;}einar.x=x;einar.y=y;einar.moving=true;einar.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?1:3):(dy>0?0:2);}
+const einarBrain=window.HaigenEinarRoutine;
+const einarState=state.einarRoutine=einarBrain.restore(state.einarRoutine);
+const einar={x:einarState.x,y:einarState.y,dir:einarState.dir,clock:0,moving:false};
+function tickEinar(dt){
+ if(workshopPlan().departed){einar.moving=false;return;}
+ einar.moving=einarBrain.tick(einarState,state.daytime,dt,autoStand);
+ einar.x=einarState.x;einar.y=einarState.y;einar.dir=einarState.dir;
+ if(einar.moving)einar.clock=(einar.clock+Math.min(dt,50))%900;
+}
 function drawEinar(){if(!einarArt.naturalWidth)return;const scaleX=einarArt.naturalWidth/1536,scaleY=einarArt.naturalHeight/1024;const row=einar.dir;const centers=[375,532,690,847,1005,1160];const idleCenters=[530,690,855,1025];const bounds=[[256,449],[449,628],[628,826],[826,1020]];const frame=einar.moving?Math.floor(einar.clock/150)%6:0;const cx=einar.moving?centers[frame]:idleCenters[row];const [top,bottom]=einar.moving?bounds[row]:[0,256];const sw=einar.moving?154:150,sh=bottom-top,dh=135,dw=sw/sh*dh;ctx.drawImage(einarArt,(cx-sw/2)*scaleX,top*scaleY,sw*scaleX,sh*scaleY,einar.x-dw/2,einar.y-dh,dw,dh);}
 const workshopExterior=new Image();workshopExterior.src='./assets/workshop_exterior.png';
 const workshopTest=new URLSearchParams(location.search).get('workshopTest')==='1';
@@ -14927,7 +14934,7 @@ let workshopDoorCooldown=0,workshopWorldEntry=false;
 function currentWorkshopArt(){return workshopTest||workshopPlan().built?workshopExterior:abandonedWorkshopArt;}
 function workshopVisible(){const a=currentWorkshopArt();return a.complete&&a.naturalWidth>0;}
 function workshopExteriorBlocked(x,y){if(!workshopVisible())return false;const p=workshopPlan(),dx=x-p.x,dy=y-p.y;return Math.abs(dx)<247&&dy>-195&&dy<0&&!(Math.abs(dx)<41&&dy>-52);}
-function workshopDrawables(list){if(!workshopPlan().departed)list.push({y:einar.y,draw:drawEinar});if(!workshopVisible())return;const p=workshopPlan(),a=currentWorkshopArt(),w=572,h=w*a.naturalHeight/a.naturalWidth;list.push({y:p.y,draw(){ctx.drawImage(a,p.x-w/2,p.y-h+12,w,h);}});}
+function workshopDrawables(list){const z=worldZoom();if(!workshopPlan().departed&&Math.abs(cam.x-einar.x)<W/(2*z)+115&&Math.abs(cam.y-einar.y)<H/(2*z)+155)list.push({y:einar.y,draw:drawEinar});if(!workshopVisible())return;const p=workshopPlan(),a=currentWorkshopArt(),w=572,h=w*a.naturalHeight/a.naturalWidth;list.push({y:p.y,draw(){ctx.drawImage(a,p.x-w/2,p.y-h+12,w,h);}});}
 function workshopEnter(){if(!(workshopTest||workshopPlan().built)||!workshopVisible()||workshopDoorCooldown||state.autonomy||homeInside||visitorRoom||mountainInside||trollStumpInside||frostholdRoom||!workshopArt.naturalWidth)return false;const p=workshopPlan();if(Math.abs(state.x-p.x)>24||Math.abs(state.y-p.y)>24)return false;workshopWorldEntry=true;workshopInside=true;Object.assign(workshopPlayer,{x:760,y:840,dir:'up',moving:false});return true;}
 function workshopLeave(){if(incaVisit?.kind==='workshop'){workshopPreviewClosed=true;finishIncaVisit();return;}workshopInside=false;workshopPreviewClosed=true;if(workshopWorldEntry){const p=workshopPlan();state.x=p.x;state.y=p.y+32;workshopDoorCooldown=1000;workshopWorldEntry=false;}}
 const workshopArt=new Image();workshopArt.src='./assets/workshop_interior.png';
@@ -15955,7 +15962,8 @@ function useShipFire(f){
  if(!tendFire(f,state))notify('Need 3 wood in the wood store.');
 }
 function findEinarPouch(){const p=workshopPlan();if(!p.metEinar||p.pouch||p.departed||Math.hypot(state.x-775,state.y-2300)>45)return false;p.pouch=true;recordDigPatch(state.x,state.y);memory('I found Astrid’s leather pouch, with her ring and a lock of hair.');notify('Found Astrid’s keepsake. Return it to Einar.');save();return true;}
-function talkEinar(){const p=workshopPlan();if(p.pouch&&!p.departed){p.blueprint=true;p.hammer=true;p.departed=true;renderHotbar();memory('Einar entrusted me with his workshop, hammer and plans.');open('<h2>Einar</h2><p>You found her. Thank you, lad. Take my hammer and plans. The workshop is yours. Give it a new life.</p>');save();return;}p.metEinar=true;open('<h2>Einar, the carpenter</h2><p>My workshop has been cold since Astrid passed. I lost her little leather pouch in the soft ground southwest of the workshop. I cannot leave without it. Would you look for it?</p>');save();}
+function einarRoutineNote(){const line=einarBrain.line(einarState,state.daytime);return line?'<p>'+line+'</p>':'';}
+function talkEinar(){const p=workshopPlan();if(p.pouch&&!p.departed){p.blueprint=true;p.hammer=true;p.departed=true;renderHotbar();memory('Einar entrusted me with his workshop, hammer and plans.');open('<h2>Einar</h2><p>You found her. Thank you, lad. Take my hammer and plans. The workshop is yours. Give it a new life.</p>');save();return;}p.metEinar=true;open('<h2>Einar, the carpenter</h2><p>My workshop has been cold since Astrid passed. I lost her little leather pouch in the soft ground southwest of the workshop. I cannot leave without it. Would you look for it?</p>'+einarRoutineNote());save();}
 function repairWorkshop(){const p=workshopPlan();if(p.built||!p.hammer||!p.blueprint||workshopInside||homeInside||visitorRoom||mountainInside||trollStumpInside||frostholdRoom||Math.hypot(state.x-p.x,state.y-p.y)>100){notify('Approach the workshop to repair it.');return;}const stage=p.repairStage||0;const costs=[[0,0],[20,10],[10,5]],names=['Debris cleared','Framework and roof repaired','Workshop restored'];const [wood,stone]=costs[stage];if(availableCampWood()<wood||state.stone<stone){notify('Repairs require '+wood+' wood and '+stone+' stone.');return;}spendCampWood(wood);state.stone-=stone;p.repairStage=stage+1;startToolSwing('hammer');soundEffect('chop');if(p.repairStage===3){p.built=true;memory('I restored Einar’s workshop.');}notify(names[stage]);save();}
 function campfireAt(x,y,reach){
  let match=null;
