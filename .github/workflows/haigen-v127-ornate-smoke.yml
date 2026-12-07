@@ -23,6 +23,7 @@ on:
       - tests/live/sibling-route-warning.cjs
       - tests/live/fresh-ironside-opening.cjs
       - tests/live/eastern-dunes-ferry.cjs
+      - tests/live/eastern-river-mouth.cjs
       - tests/live/haigen-wading.cjs
       - tests/live/haigen-sprite-anchors.cjs
       - tests/live/haigen-walk-motion.cjs
@@ -56,6 +57,7 @@ on:
       - tests/live/sibling-route-warning.cjs
       - tests/live/fresh-ironside-opening.cjs
       - tests/live/eastern-dunes-ferry.cjs
+      - tests/live/eastern-river-mouth.cjs
       - tests/live/haigen-wading.cjs
       - tests/live/haigen-sprite-anchors.cjs
       - tests/live/haigen-walk-motion.cjs
@@ -225,6 +227,7 @@ jobs:
           trap 'kill "$server"' EXIT
           curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8771/haigen.html -o /dev/null
           export GAME_PROFILE_URL=http://127.0.0.1:8771/haigen.html
+          node tests/live/eastern-river-mouth.cjs
           node tests/live/eastern-dunes-ferry.cjs
           node tests/live/haigen-wading.cjs
           node tests/live/haigen-sprite-anchors.cjs

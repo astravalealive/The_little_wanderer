@@ -470,6 +470,29 @@ function easternRiverDepth(x,y){
  if(y<950||y>7500)return 999;
  return Math.abs(x-easternRiverX(y))-easternRiverWidth(y);
 }
+// Paint-only tidal outlet. Keep the existing river/sea depth fields as the
+// authority for walking, sailing, fish habitat and scenery placement.
+function easternMouthWeight(x,y,coastalDepth){
+ if(y<7220||y>7500||x<4220||x>4620||coastalDepth<=-44)return 0;
+ const fan=coastSmooth(4,34,-coastalDepth);
+ const bank=Math.abs(x-easternRiverX(y))-easternRiverWidth(y)-25*fan;
+ return (1-coastSmooth(-14,1+27*fan,bank))*(1-coastSmooth(2,44,-coastalDepth))*
+  coastSmooth(7220,7270,y)*(1-coastSmooth(7484,7500,y));
+}
+function easternRiverPaint(x,y,river){
+ const shoal=coastSmooth(-47,-5,river);
+ const current=3*Math.sin(y*.039+x*.014)*Math.cos(y*.013-x*.037)*(1-shoal*.6);
+ return [32+44*shoal+current,91+50*shoal+current,117+30*shoal+current];
+}
+function easternMouthPaint(base,x,y,d,river,weight){
+ const tide=1-coastSmooth(-4,126,d);
+ const shoal=coastSmooth(-52,-5,river+6*Math.sin(y*.029+x*.01));
+ const silt=2.4*Math.sin(x*.039+y*.051)*Math.cos(y*.016-x*.024);
+ // Turquoise in the channel, a muted silt tint on its shallower margins.
+ const upstream=easternRiverPaint(x,y,river);
+ const water=[62+64*shoal+silt,145+13*shoal+silt,155-15*shoal+silt];
+ return base.map((c,i)=>c+(upstream[i]+(water[i]-upstream[i])*tide-c)*weight);
+}
 const easternBridges=[{y:2670,name:'Old Timber Crossing'},{y:4520,name:'Stoneward Bridge'},{y:5530,name:'Riverwatch Bridge'}];
 function drawEasternBridges(left,right,top,bottom){
  for(const bridge of easternBridges){
@@ -518,11 +541,11 @@ function islandTerrainRGB(x,y){
  }
  const river=easternRiverDepth(x,y);
  const d=islandDepth(x,y);
- if(river<0&&d>80){
-  const shoal=coastSmooth(-47,-5,river);
-  const current=3*Math.sin(y*.039+x*.014)*Math.cos(y*.013-x*.037)*(1-shoal*.6);
-  return [32+44*shoal+current,91+50*shoal+current,117+30*shoal+current];
- }
+ const mouth=easternMouthWeight(x,y,d);
+ // Before the terminal stretch, keep the original inland palette and
+ // bank pixel-for-pixel. At the inlet, composite the channel on both
+ // sides of the actual shore instead of cutting it off at a depth line.
+ if(river<0&&d>80&&(!mouth||d>=126))return easternRiverPaint(x,y,river);
  // Keep the coastline visually calmer while retaining existing inland terrain texture.
  const noise=(Math.sin(x*.032+y*.012)+Math.sin(y*.069-x*.023))*2.5;
  // Northern Tundra: soften fine ground speckling where snow meets exposed stone.
@@ -530,10 +553,11 @@ function islandTerrainRGB(x,y){
  const tundraCalm=1-.45*snow;
  const landNoise=noise*coastSmooth(0,120,d)*tundraCalm;
  if(d<0){
-  const t=coastSmooth(0,240,-d),foam=1-coastSmooth(0,13,Math.abs(d+3));
-  return [(71-34*t)*(1-foam*.7)+231*foam*.7+noise,
-          (171-60*t)*(1-foam*.7)+238*foam*.7+noise,
-          (182-29*t)*(1-foam*.7)+228*foam*.7+noise];
+  const t=coastSmooth(0,240,-d),foam=(1-coastSmooth(0,13,Math.abs(d+3)))*(1-mouth);
+  const sea=[(71-34*t)*(1-foam*.7)+231*foam*.7+noise,
+             (171-60*t)*(1-foam*.7)+238*foam*.7+noise,
+             (182-29*t)*(1-foam*.7)+228*foam*.7+noise];
+  return mouth?easternMouthPaint(sea,x,y,d,river,mouth):sea;
  }
  // Damp soil at the eastern river's true dry edge; no extra water or collisions.
  if(river>=0&&river<95){
@@ -620,9 +644,11 @@ function islandTerrainRGB(x,y){
  // Wet sand close to the actual tide line, dry shells and grit on the upper beach.
  const tide=(1-coastSmooth(4,112,d))*(1-volcanic),swash=shore[2]*.06;
  shore[0]-=tide*(23+swash);shore[1]-=tide*(17+swash);shore[2]-=tide*(11+swash);
- return [shore[0]*(1-beach)+red*beach+landNoise,
-         shore[1]*(1-beach)+green*beach+landNoise,
-         shore[2]*(1-beach)+blue*beach+landNoise];
+ const land=[shore[0]*(1-beach)+red*beach+landNoise,
+             shore[1]*(1-beach)+green*beach+landNoise,
+             shore[2]*(1-beach)+blue*beach+landNoise];
+ const riverPaintWeight=d>80&&river<0?mouth+(1-mouth)*coastSmooth(82,126,d):mouth;
+ return riverPaintWeight?easternMouthPaint(land,x,y,d,river,riverPaintWeight):land;
 }
 
 // V424: hand-shaped Forgotten Swamps hydrology. Continuous, softly feathered
@@ -866,7 +892,11 @@ function drawExpandedTerrain(night){
   if(Math.min(a,b,c,d)>phase||Math.max(a,b,c,d)<phase)continue;
   const edge=(u,v,p,q)=>{const t=(phase-u)/(v-u);return t>=0&&t<=1?[p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t]:null};
   const pts=[edge(a,b,[x,y],[x+step,y]),edge(b,c,[x+step,y],[x+step,y+step]),edge(c,d,[x+step,y+step],[x,y+step]),edge(d,a,[x,y+step],[x,y])].filter(Boolean);
-  if(pts.length>=2){ctx.beginPath();ctx.moveTo(...pts[0]);ctx.lineTo(...pts[1]);ctx.stroke()}
+  if(pts.length>=2){
+   const mouth=easternMouthWeight((pts[0][0]+pts[1][0])/2,(pts[0][1]+pts[1][1])/2,phase);
+   if(mouth>.98)continue;
+   ctx.globalAlpha=1-mouth;ctx.beginPath();ctx.moveTo(...pts[0]);ctx.lineTo(...pts[1]);ctx.stroke();
+  }
  }
  ctx.restore();
  ctx.strokeStyle=night>.5?'#b1dddc99':'#e0f5e0bb';ctx.lineWidth=2.2;
