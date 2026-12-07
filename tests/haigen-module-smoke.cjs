@@ -970,13 +970,15 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
   normalizeFoodInventory(){},saveAlfheimVisit(){},stumpPositionReady:false,skiffDeparture:null,window:{},localStorage:{setItem(k,v){saved=JSON.parse(v);}}});
  const boot=source.slice(source.indexOf('function resumeAtRaftShore(){'),source.indexOf('if(!resumeAtSkiffShore()'));
  const controls=source.slice(source.indexOf('function raftMooring('),source.indexOf('function drawRaft(){'));
+ const rowing=source.slice(source.indexOf('const raftStrokeLength='),source.indexOf('function raftRipple('));
+ assert.match(rowing,/function raftSetRower/);
  const saver=source.slice(source.indexOf('function save(){'),source.indexOf('setInterval(save,5000)')).replace('function save(){','function snapshotSave(){');
- vm.runInContext(boot+controls+saver+'\nthis.boatTest={raftMooring,raftWalkBoard,raftMove,resumeAtRaftShore,snapshotSave};',CT);
+ vm.runInContext(rowing+boot+controls+saver+'\nthis.boatTest={raftMooring,raftWalkBoard,raftMove,resumeAtRaftShore,snapshotSave};',CT);
  const api=CT.boatTest;
  assert.equal(api.resumeAtRaftShore(),true);
  assert.equal(api.raftWalkBoard(1,0),false,'a step inland should not board');
  assert.equal(api.raftWalkBoard(-1,0),true);
- api.raftMove(50,-1,0);assert.equal(player.x,92);
+ api.raftMove(50,-1,0);assert.equal(player.x,92);assert.equal(boat.stroke,12);assert.equal(boat.facing,-1);
  api.snapshotSave();assert.deepEqual(saved.raftResume,{x:104,y:9,berth:'shore'});assert.equal(saved.raftAfloat,false);
  for(let i=0;i<12&&player.raftAfloat;i++)api.raftMove(50,-1,0);
  assert.equal(player.raftBerth,'island');assert.equal(player.raftAfloat,false);

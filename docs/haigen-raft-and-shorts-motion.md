@@ -1,0 +1,7 @@
+# Raft and beachwear motion
+
+The Great Lake raft is a square log platform, not a rotating skiff. Directional wakes follow travel, while the raft's eight logs stay aligned. Haigen now sits on the centre of the deck using his approved seated art; he reaches, plants, pulls and lifts a wooden paddle. His body and deck share the same small buoyant motion. The paddle settles when the raft stops and changes side for a deliberate left/right stroke. Its splash follows the blade, not the deck.
+
+The visible animation does not modify the raft's movement, collisions, docking, resource cost, guardian encounter, load-back-to-shore behavior or save data. The coastal skiff and Dunes ferry are unchanged. Test with real touch controls: walk on from shore, steer in all four directions, stop and row again, paddle ashore and recover the dry berth from an interrupted voyage. No native Safari verification.
+
+The shorts outfit had an independent art issue after the prior movement fix. The original sheet still alternated a full-body lunge with an upright pose. Its walk now registers the approved moving legs beneath a consistent head, shoulders and torso, with a balanced contact / pass / opposite contact / pass step. The source art, other outfits, steering, wading limits and lake colours do not change. The pose audit checks upper-body pixels, the three distinct lower-body phases and all four directions rather than relying on horizontal anchor coordinates alone.

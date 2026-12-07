@@ -23,7 +23,7 @@ assert.equal(url.hostname,'127.0.0.1');
      {outfit:'woodland',level:1,equip:'rod',name:'haigen_green_eyes',walk:true,rod:true},
      {outfit:'woodland',level:1,knock:true,name:'haigen_level_01_damage_final'}];
     await Promise.all([...cases.map(c=>haigenSheet(c.name)),gatheringArt,haigenSleepFinal,siblingLeisureArt,haigenMovementAtlas].map(im=>im.decode()));
-    const out=[],dirs=['down','left','right','up'], sheet=document.createElement('canvas');
+    const out=[],shorts=[],dirs=['down','left','right','up'], sheet=document.createElement('canvas');
     sheet.width=16*50;sheet.height=cases.length*65;const g=sheet.getContext('2d');g.fillStyle='#253435';g.fillRect(0,0,sheet.width,sheet.height);
     const med=a=>{a.sort((x,y)=>x-y);return (a[a.length>>1]+a[(a.length-1)>>1])/2;};
     // Independently locate the main head/core silhouette in the decoded cell,
@@ -57,15 +57,24 @@ assert.equal(url.hostname,'127.0.0.1');
        const q=window.__haigenSpriteProbe,drawFrame=c.rod&&c.kind?0:f;
        const sprite=haigenApprovedSheets.get(q.source+':'+r+':'+q.frame),n=sprite.width,pixels=sprite.getContext('2d').getImageData(0,0,n,n).data;
        const center=core(pixels,n);
+       if(c.outfit==='beach'){
+        const digest=bytes=>{let h=2166136261;for(const b of bytes)h=Math.imul(h^b,16777619);return h;};
+        const cut=Math.round(n*107/160)*n*4;
+        shorts.push({dir:q.dir,frame:q.frame,upper:digest(pixels.slice(0,cut)),lower:digest(pixels.slice(cut)),top:q.drawTop});
+       }
        const baseline=q.drawTop+120-(sprite.footOffset||0)*120/n;
        out.push({name:c.name,source:q.source,dir:q.dir,frame:q.frame,drawFrame,walk:!!c.walk,rod:c.rod?window.__haigenRodProbe?.stage:null,
         core:center===null?null:q.drawLeft+center*120-x,
-        oldCore:center===null?null:siblingGroundedLeft(x,120,siblingFrameFeet(sprite,0,0,n,n))+center*120-x,
         pivot:q.drawLeft,baseline,ground:q.ground,workingBoots:q.groundedBoots});
        const at=(r*4+f)*50;
        g.drawImage(ctx.canvas,65,22,110,124,at,i*65+13,50,49);
        g.fillStyle='#77866c';g.fillRect(at+25,i*65+59,1,5);
       }
+     }
+     const beachCadence=[];
+     for(let j=0;j<8;j++){
+      drawHaigenLevelOne(120,135,{dir:'left',moving:true,anim:j*150+10},{outfit:'beach',clothingLevel:1,equip:'',action:null,wading:true},false);
+      beachCadence.push(window.__haigenSpriteProbe.frame);
      }
      const separate={
       crouch:(gatheringPose(false,1000),drawGathering(120,135,'down',false,120)),
@@ -74,14 +83,14 @@ assert.equal(url.hostname,'127.0.0.1');
       seated:drawSiblingLeisure(120,135,0,{pose:1},106),
       sketch:drawSiblingLeisure(120,135,0,{pose:2},106)
      };
-     return {out,separate,preview:${process.env.HAIGEN_ANCHOR_PREVIEW?'sheet.toDataURL()':'null'}};
+     return {out,shorts,beachCadence,separate,preview:${process.env.HAIGEN_ANCHOR_PREVIEW?'sheet.toDataURL()':'null'}};
     }finally{ctx.restore();}
    };
    `+m)});
   });
   await p.goto(url.href,{waitUntil:'domcontentloaded'});
   await p.waitForFunction(()=>window.__haigenWorldReady&&window.auditHaigenArt,null,{timeout:60000});
-  const {out,separate,preview}=await p.evaluate(()=>auditHaigenArt());
+  const {out,shorts,beachCadence,separate,preview}=await p.evaluate(()=>auditHaigenArt());
   if(preview)fs.writeFileSync(process.env.HAIGEN_ANCHOR_PREVIEW,Buffer.from(preview.split(',')[1],'base64'));
   if(process.env.HAIGEN_ANCHOR_DATA)fs.writeFileSync(process.env.HAIGEN_ANCHOR_DATA,JSON.stringify(out,null,2));
   for(const a of out){
@@ -94,12 +103,15 @@ assert.equal(url.hostname,'127.0.0.1');
    }
    if(a.rod)assert.ok(['ready','cast','reel','land'].includes(a.rod));
   }
-  const span=a=>Math.max(...a)-Math.min(...a);
-  const beach=out.filter(a=>a.name==='haigen_beach_gear_sprite_sheet'&&a.dir==='down');
-  assert.ok(span(beach.map(a=>a.oldCore))>20);
-  assert.ok(span(beach.map(a=>a.core))<2.5);
+  for(const dir of ['down','left','right','up']){
+   const row=shorts.filter(s=>s.dir===dir);
+   assert.equal(new Set(row.map(s=>s.upper)).size,1,dir+' torso/body pixels must not rock');
+   assert.ok(new Set(row.filter(s=>s.frame).map(s=>s.lower)).size===3,dir+' legs remain animated');
+   assert.ok(Math.max(...row.map(s=>s.top))-Math.min(...row.map(s=>s.top))<=.76,dir+' fixed vertical crown');
+  }
+  assert.deepEqual(beachCadence,[1,2,3,2,1,2,3,2]);
   assert.deepEqual(separate,{crouch:true,sleep:true,pause:true,seated:true,sketch:true});
   assert.deepEqual(errors,[]);
-  console.log(out.length+' rendered frame cases, '+out.filter(a=>a.walk).length+' aligned walk/idle frames; beach side swing '+span(beach.map(a=>a.oldCore)).toFixed(1)+' → '+span(beach.map(a=>a.core)).toFixed(1)+' world px; separate crouch, sleeping, seated, pause and sketch art loads');
+  console.log(out.length+' rendered frame cases, '+out.filter(a=>a.walk).length+' aligned walk/idle frames; shorts upper silhouette holds steady in all directions, lower limbs stay animated through balanced steps; separate crouch, sleeping, seated, pause and sketch art loads');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

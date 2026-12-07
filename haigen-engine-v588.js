@@ -10045,7 +10045,6 @@ function drawHaigenOutfitFizzle(x,y,now){
 // Deliberate action leans stay in the art; their planted stance uses cell centre.
 const haigenWalkBodyAnchors=Object.freeze({
  haigen_basic_sprite_sheet:[[81,81,80,80],[74,73,73,73],[82,82,82,82],[81,80,80,80]],
- haigen_beach_gear_sprite_sheet:[[105,90,65,52],[104,84,63,50],[107,95,67,54],[106,92,66,54]],
  haigen_desert_gear_sprite_sheet:[[76,77,77,77],[69,70,70,69],[79,80,83,82],[78,80,80,75]],
  haigen_green_eyes:[[80,81,81,81],[78,78,77,78],[82,84,82,82],[82,82,82,82]],
  haigen_jungle_gear_sprite_sheet:[[102,94,84,65],[99,90,70,61],[103,95,79,61],[102,94,76,62]],
@@ -10062,8 +10061,40 @@ const haigenWalkBodyAnchors=Object.freeze({
  haigen_level_05_sprite_sheet:[[80,80,80,80],[75,74,74,74],[80,80,80,80],[80,80,80,80]],
  haigen_snow_gear_sprite_sheet:[[80,80,80,80],[72,72,73,72],[78,78,78,78],[80,80,80,80]],
 });
+const haigenShortsSheet='haigen_beach_gear_sprite_sheet';
+const haigenShortsPass=[1,2,3,2];
+// Measured waistband X and planted sole Y in the original 160px cells.
+// Join approved limbs below the belt to a single upright upper body. This
+// keeps the tattoo, head, shoulders and torso out of the old lunge/recoil loop.
+const haigenShortsBelt=[
+ [118,92,65,39],[113,89,60,40],[118,92,65,38],[118,93,65,40]
+];
+const haigenShortsSole=[
+ [148,149,148,149],[149,146,149,147],[148,147,148,147],[149,150,149,150]
+];
+function registerHaigenShorts(canvas,g,img,sy,sh,row,frame){
+ const n=canvas.width,scale=n/160,cell=img.naturalHeight/4,belt=haigenShortsBelt[row],sole=haigenShortsSole[row];
+ const raw=document.createElement('canvas');raw.width=raw.height=n;
+ const rg=raw.getContext('2d');rg.imageSmoothingEnabled=false;rg.drawImage(canvas,0,0);
+ const neutralOffset=(80-belt[0])*scale;
+ g.clearRect(0,0,n,n);
+ if(!frame){g.drawImage(raw,neutralOffset,0);return;}
+ const seam=Math.round(107*scale),dx=(80-belt[frame])*scale,dy=(sole[0]-sole[frame])*scale;
+ // Anchor the stance at the hip and keep both feet in the source cadence.
+ // Narrow the long lunges a little; control and world movement never change.
+ const squeeze=row===1||row===2?.88:1;
+ g.save();g.beginPath();g.rect(0,seam,n,n-seam);g.clip();
+ // The front/back source repeats the same lead foot; mirror just the
+ // lower limbs on the second contact, never his torso or side details.
+ const opposite=frame===3&&(row===0||row===3);
+ g.translate(n/2,0);g.scale(opposite?-squeeze:squeeze,1);g.translate(-n/2,0);
+ g.drawImage(raw,dx,dy);g.restore();
+ g.save();g.beginPath();g.rect(0,0,n,seam);g.clip();
+ const neutralX=Math.round((img.naturalWidth-cell*4)/2),neutralW=Math.round((img.naturalWidth-cell*4)/2+cell)-neutralX;
+ g.drawImage(img,neutralX,sy,neutralW,sh,neutralOffset,0,n,n);g.restore();
+}
 function haigenPoseLeft(x,w,name,row,frame){
- return x-w*(haigenWalkBodyAnchors[name]?.[row]?.[frame]??80)/160;
+ return x-w*(name===haigenShortsSheet?80:haigenWalkBodyAnchors[name]?.[row]?.[frame]??80)/160;
 }
 function drawHaigenLevelOne(x,y,actor,status,deepWater){
  if(deepWater)return false;
@@ -10073,6 +10104,8 @@ function drawHaigenLevelOne(x,y,actor,status,deepWater){
  const tool=({rod:'fishing_rod',axe:'axe',pickaxe:'pickaxe',shovel:'shovel',torch:'torch',net:'net',spear:'spear',slingshot:'slingshot'})[status.equip];
  const actions={axe:'axe_chop',pickaxe:'pickaxe_mine',shovel:'shovel_dig_v2',cast:'fishing_cast',reel:'fishing_cast',land:'fishing_cast',net:'net_swing',catch:'net_swing',spear:'spear_attack',slingshot:'slingshot_fire'};
  let name=haigenWardrobeSheet(status.outfit,status.clothingLevel);
+ if(name===haigenShortsSheet&&motion.moving)
+  frame=haigenShortsPass[Math.floor((motion.anim||0)/150)%4];
  if(bend&&name==='haigen_green_eyes'&&drawGathering(x,y+7,dir,false,120)){
   window.__haigenSpriteProbe={source:name,dir,pose:'gather',depth:bend,ground:y+7};return true;
  }
@@ -10113,6 +10146,7 @@ function drawHaigenLevelOne(x,y,actor,status,deepWater){
    for(let k=0;k<queue.length;k++){const i=queue[k];if(i%w)add(i-1);if(i%w<w-1)add(i+1);if(i>=w)add(i-w);if(i<w*(h-1))add(i+w);}
    g.putImageData(p,0,0);
   }
+  if(name===haigenShortsSheet)registerHaigenShorts(canvas,g,img,sy,sh,row,frame);
   const pixels=g.getImageData(0,0,canvas.width,canvas.height).data;
   const actionBoots=haigenHeavyActionBoots[name.replace('haigen_level_01_','')]?.[row]?.[frame];
   canvas.haigenBootContacts=actionBoots?haigenWorkingBootContacts(pixels,canvas.width,actionBoots):null;
@@ -12529,7 +12563,7 @@ for(let i=0;i<11;i++){
 for(let i=0;i<13;i++){const a=i*2.399,bx=pond.x+Math.cos(a)*pond.rx*lakeRadius(a)*.96,by=pond.y+Math.sin(a)*pond.ry*lakeRadius(a)*.96;ctx.strokeStyle='#4e9566';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(bx,by+9);ctx.lineTo(bx+Math.sin(time*.001+i)*5,by-22);ctx.stroke()}if(!state.raftAfloat)drawRaft();function trollDoorwayTree(o){return (o.type==='tree'||o.type==='fir'||o.type==='bareTree'||o.kind==='tree'||o.kind==='fir')&&Math.abs(o.x-trollStumpHome.x)<310&&o.y>trollStumpHome.y-120&&o.y<trollStumpHome.y+310;}
 const visible=sceneryInView(cam.x,cam.y,W/zoom/2+150,H/zoom/2+150).filter(o=>Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150&&!trollDoorwayTree(o)&&!worldEditorHidden.has(o.id)&&!o.type.startsWith('hamlet-')&&!state.removed.includes(o.id)&&canPlaceScenery(o)&&flowerHasHabitat(o)&&!campsiteProtected(o));drawVikingFarm();homesteadPlots.forEach(p=>{drawHomesteadPlotGround(p);drawLifeConstruction(p,false)});drawLandingPath();const drawables=[...sceneryInView(cam.x,cam.y,W/zoom/2+150,H/zoom/2+150).filter(o=>o.type==='tree'&&state.removed.includes(o.id)&&!worldEditorHidden.has(o.id)&&!campsiteProtected(o)&&canPlaceScenery(o)&&!expandedRegion(o.x,o.y)&&o.x<easternRiverX(o.y)-easternRiverWidth(o.y)).map(o=>({y:o.y,draw:()=>drawRegrowingSapling(o)})),...(state.haigenLookout?[{y:state.haigenLookout.y+65,draw:drawHaigenLookout}]:[]),...(state.fishRoast?[{y:state.fishRoast.y+5,draw:drawFishRoast}]:[]),... (landingSite()?[{y:landingSite().y+100,draw:drawLanding}]:[]),...homesteadPlots.filter(p=>homesteadTier(p)>0&&p.kind!=='jetty').map(p=>({y:homesteadSortY(p),draw:()=>drawHomesteadPlotForeground(p)})),...homesteadPlots.filter(p=>state.lifeProject?.kind===p.kind&&homesteadTier(p)===0).map(p=>({y:homesteadSortY(p),draw:()=>drawLifeConstruction(p,true)})),...remainingCampDebris().map(d=>({y:d.y,draw:()=>drawCampDebris(d)})),...state.meatDrops.filter(o=>Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150).map(o=>({y:o.y,draw:()=>drawMeatDrop(o)})),...state.stoneDrops.filter(o=>Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150).map(o=>({y:o.y,draw:()=>drawStonePiece(o)})),...state.fallen.filter(o=>!landingClear(o)&&!campsiteProtected(o)&&islandDepth(o.x,o.y)>70&&Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150).map(o=>({y:o.y,draw:()=>{ellipse(o.x,o.y+5,17,8,'#385e39');if(o.kind==='log'){ctx.save();ctx.translate(o.x,o.y);ctx.rotate((Math.abs(o.x*7+o.y*3)%9-4)*.035);ctx.fillStyle='#302f29';ctx.fillRect(-26,-10,54,22);ctx.fillStyle='#79563b';ctx.fillRect(-24,-9,49,19);ctx.fillStyle='#a47a50';ctx.fillRect(-22,-8,46,5);ctx.fillStyle='#56432f';for(let j=0;j<4;j++)ctx.fillRect(-18+j*11,-2+(j%2)*5,3,7);ellipse(25,1,10,11,'#3b322a');ellipse(25,1,8,9,'#d0ad79');ellipse(25,1,5,6,'#96734f');ellipse(25,1,2,3,'#d0ad79');ctx.restore()}else if(o.kind==='twig'){ctx.strokeStyle='#745039';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(o.x-15,o.y+9);ctx.lineTo(o.x+15,o.y-12);ctx.moveTo(o.x-6,o.y);ctx.lineTo(o.x-9,o.y-12);ctx.stroke()}else{for(let j=0;j<5;j++)ellipse(o.x+(j-2)*7,o.y+(j%2)*5,7,4,j%2?'#6da04b':'#93b85e')}}})),...visible.filter(o=>!landingClear(o)&&(o.type!=='specter'||spectorsActive())).map(o=>({y:o.type==='specter'?o.y+145:o.y,draw:()=>drawSceneryNearHaigen(o)})),...worldEditorData.placed.filter(o=>!worldEditorGroundKinds.has(o.type)&&Math.abs(o.x-cam.x)<W/zoom/2+250&&Math.abs(o.y-cam.y)<H/zoom/2+250).map(o=>({y:o.y,draw:()=>worldEditorSprite(o)})),{y:6600,draw:drawRiverwatchLighthouse},...objects.filter(o=>o.type.startsWith('hamlet-')&&!worldEditorHidden.has(o.id)&&Math.abs(o.x-cam.x)<W/zoom/2+190&&Math.abs(o.y-cam.y)<H/zoom/2+(saltwickArt?.homeSpec?.(o)?390:190)).map(o=>({y:o.y,draw:()=>drawHamletScenery(o)})),...woodlandDetails.filter(o=>!landingClear(o)&&!trollDoorwayTree(o)&&(o.kind!=='fungi'||woodlandFungiReady(o))&&canPlaceScenery(o)&&!campsiteProtected(o)&&!homesteadPlots.some(p=>Math.hypot(o.x-p.x,o.y-p.y)<120)&&Math.abs(o.x-cam.x)<1150&&Math.abs(o.y-cam.y)<900).map(o=>({y:o.y,draw:()=>drawWoodlandDetail(o)})),...woodlandCritters.filter(o=>islandDepth(o.x,o.y)>80&&Math.abs(o.x-cam.x)<1150&&Math.abs(o.y-cam.y)<900).map(o=>({y:o.y,draw:()=>drawWoodlandCritter(o)})),...frogs.filter(f=>Math.abs(f.x-cam.x)<1150&&Math.abs(f.y-cam.y)<900).map(f=>({y:f.y,draw:()=>drawFrog(f)})),{y:ruins.y,draw:()=>ruin(ruins.x,ruins.y)},...state.structures.filter(s=>s.kind!=='shelter'&&s.kind!=='hut'&&s.kind!=='lodge'&&s.kind!=='castle').map(s=>({y:s.y,draw:()=>structure(s)})),...((state.campTier>0||housePreviewTier>0)?[{y:homeInside?-999999:homeExteriorGeometry().sortY,draw:drawCampHome}]:[]),{y:ravenPerch.y,draw:drawRavenPerch},...(window.__gloamAddon?[{y:window.__gloamAddon.y,draw:()=>window.__gloamAddon.drawBoss()}]:[]),...(window.__thrummaw?[{y:window.__thrummaw.y,draw:()=>window.__thrummaw.creature()}]:[]),...(travelCamp&&state.resting?[{y:travelCamp.y+1,draw:drawTravelCamp}]:[]),{y:state.y+1,draw:()=>{if(homeInside||trollStumpInside)return;ctx.save();
  if(collapseRemaining<=0&&time<damageFlashUntil)ctx.globalAlpha*=Math.floor(time/95)%2===0?.34:1;
- const depth=walkingLakeLevel(state.x,state.y),seaDepth=islandDepth(state.x,state.y);if(state.raftAfloat){drawRaft();character(state.x,state.y-8,'boy')}else if(state.skiffAtSea){drawSkiff();character(state.x,state.y,'boy')}else if(dunesFerryTrip){drawDunesFerry(true)}else if(depth<1||seaDepth<0){drawHaigenWading(state.x,state.y,depth,seaDepth);}else if(state.resting||collapseRemaining>0)drawSleepingHaigen(state.x,state.y);else if(paintingNow)paintHaigen();else character(state.x,state.y,'boy');ctx.restore()}},...chickens.map(h=>({y:h.y,draw:()=>drawHen(h)})),...companions.map(c=>({y:c.y,draw:()=>{const depth=lakeLevel(c.x,c.y);if(depth<1){ctx.save();ctx.beginPath();ctx.rect(c.x-48,c.y-85,96,87);ctx.clip();ctx.translate(0,depth<.65?21:10);character(c.x,c.y,c.kind,c);ctx.restore();ellipse(c.x,c.y+3,23,6,'#b3e4dc99');ctx.strokeStyle='#e4f7e8a9';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(c.x,c.y+3,28,9,0,0,Math.PI*2);ctx.stroke()}else character(c.x,c.y,c.kind,c)}}))];drawables.push(...state.pondFamilies.filter(f=>f.stage!=='gather'||f.twigs>=2).map(f=>({y:f.nestY,draw:()=>drawDuckNest(f)})));drawables.push(...state.pondFamilies.flatMap(f=>f.chicks).filter(ch=>Math.abs(ch.x-cam.x)<1100&&Math.abs(ch.y-cam.y)<900).map(ch=>({y:ch.y,draw:()=>drawDuckling(ch)})));drawables.push(...ducks.filter(d=>Math.abs(d.x-cam.x)<1100&&Math.abs(d.y-cam.y)<900).map(d=>({y:d.y,draw:()=>drawDuck(d)})));drawables.push(...birds.filter(b=>islandDepth(b.x,b.y)>50&&Math.abs(b.x-cam.x)<1100&&Math.abs(b.y-cam.y)<900).map(b=>({y:b.y,draw:()=>drawBird(b)})));if(state.coopTier){drawables.push({y:chickenNest.y,draw:drawChickenNest});if(state.rooster)drawables.push({y:coopPlot.y+52,draw:drawRooster})}// Queue deer and regional wildlife by ground position alongside rocks and the troll stump.
+ const depth=walkingLakeLevel(state.x,state.y),seaDepth=islandDepth(state.x,state.y);if(state.raftAfloat){drawRaft()}else if(state.skiffAtSea){drawSkiff();character(state.x,state.y,'boy')}else if(dunesFerryTrip){drawDunesFerry(true)}else if(depth<1||seaDepth<0){drawHaigenWading(state.x,state.y,depth,seaDepth);}else if(state.resting||collapseRemaining>0)drawSleepingHaigen(state.x,state.y);else if(paintingNow)paintHaigen();else character(state.x,state.y,'boy');ctx.restore()}},...chickens.map(h=>({y:h.y,draw:()=>drawHen(h)})),...companions.map(c=>({y:c.y,draw:()=>{const depth=lakeLevel(c.x,c.y);if(depth<1){ctx.save();ctx.beginPath();ctx.rect(c.x-48,c.y-85,96,87);ctx.clip();ctx.translate(0,depth<.65?21:10);character(c.x,c.y,c.kind,c);ctx.restore();ellipse(c.x,c.y+3,23,6,'#b3e4dc99');ctx.strokeStyle='#e4f7e8a9';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(c.x,c.y+3,28,9,0,0,Math.PI*2);ctx.stroke()}else character(c.x,c.y,c.kind,c)}}))];drawables.push(...state.pondFamilies.filter(f=>f.stage!=='gather'||f.twigs>=2).map(f=>({y:f.nestY,draw:()=>drawDuckNest(f)})));drawables.push(...state.pondFamilies.flatMap(f=>f.chicks).filter(ch=>Math.abs(ch.x-cam.x)<1100&&Math.abs(ch.y-cam.y)<900).map(ch=>({y:ch.y,draw:()=>drawDuckling(ch)})));drawables.push(...ducks.filter(d=>Math.abs(d.x-cam.x)<1100&&Math.abs(d.y-cam.y)<900).map(d=>({y:d.y,draw:()=>drawDuck(d)})));drawables.push(...birds.filter(b=>islandDepth(b.x,b.y)>50&&Math.abs(b.x-cam.x)<1100&&Math.abs(b.y-cam.y)<900).map(b=>({y:b.y,draw:()=>drawBird(b)})));if(state.coopTier){drawables.push({y:chickenNest.y,draw:drawChickenNest});if(state.rooster)drawables.push({y:coopPlot.y+52,draw:drawRooster})}// Queue deer and regional wildlife by ground position alongside rocks and the troll stump.
 drawIronsideTrailClue(zoom,drawables);drawDunesFerrySlips(drawables,zoom);if(!dunesFerryTrip)drawDunesFerry(false);
 drawables.push(...woodlandDeer.filter(a=>Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>worldFaunaDraw('stag',a.x,a.y,a.face<0?'left':'right',a.walking,a.gait*150,2.1,time<a.scaredUntil?'flee':time<a.alertUntil?'alert':a.walking?'walk':'forage')})));
 drawables.push(...regionalWildlife.filter(a=>animalAlive(a)&&Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>drawWildAnimal(a)})));
@@ -16425,7 +16459,12 @@ function skiffWorkshop(){
 }
 
 /* Job 80: self-contained lake raft, separate from the coastal skiff. */
-const raft={ready:false,checked:false,a:null,b:null,stroke:0,moving:false,pace:0,facing:1,heading:0,visualHeading:0,landingRipple:null};
+const raft={ready:false,checked:false,a:null,b:null,stroke:0,moving:false,facing:1,heading:0,drive:0,visualAt:0,landingRipple:null};
+const raftStrokeLength=146; // A measured length of travel, about 1.6 strokes/sec at full speed.
+function raftSetRower(dx,dy){
+ raft.moving=false;raft.stroke=0;raft.drive=0;raft.visualAt=0;
+ raft.facing=dx<0?-1:1;raft.heading=Math.atan2(dy,dx);
+}
 function raftRipple(x,y){raft.landingRipple={x,y,at:Date.now()}}
 function drawRaftRipple(){
  const ripple=raft.landingRipple;if(!ripple)return;
@@ -16484,7 +16523,9 @@ function raftInteract(){
   open('<h2>ᛟ Timber Lake Raft</h2><p>Eight seasoned logs, lashed and cross-braced, with a carved paddle.</p><p>Wood: '+state.wood+'/8</p><button class="btn" id="raftBuild" '+(state.wood>=8?'':'disabled')+'>Build raft</button>');
   $('raftBuild').onclick=()=>{if(state.raftBuilt||state.wood<8)return;state.wood-=8;state.raftBuilt=true;state.raftBerth='shore';close();save();notify('🛶 Raft built. Collect to board.');};return true;
  }
- state.raftAfloat=true;state.autonomy=false;state.x=p.x;state.y=p.y;raft.stroke=0;raft.moving=false;save();raftRipple(p.x,p.y);notify('🛶 Paddle to the island. Collect to disembark.');return true;
+ state.raftAfloat=true;state.autonomy=false;state.x=p.x;state.y=p.y;
+ raftSetRower(p.dx??(berth==='shore'?-1:1),p.dy??0);
+ save();raftRipple(p.x,p.y);notify('🛶 Paddle to the island. Collect to disembark.');return true;
 }
 // Walking onto the built raft boards automatically. Stepping toward dry land docks automatically.
 function raftWalkBoard(dx,dy){
@@ -16501,7 +16542,7 @@ function raftWalkBoard(dx,dy){
  // Require the player to step toward the moored raft, not press Collect.
  const tx=p.x-state.x,ty=p.y-state.y,range=Math.hypot(tx,ty);
  if(range>12?(dx*tx+dy*ty)/Math.max(.001,Math.hypot(dx,dy)*range)<.35:dx*wx+dy*wy<.12)return false;
- state.raftAfloat=true;state.autonomy=false;state.x=p.x;state.y=p.y;raft.moving=false;raft.facing=wx<0?-1:1;raft.heading=Math.atan2(wy,wx);raft.visualHeading=raft.heading;raft.stroke=0;save();raftRipple(p.x,p.y);
+ state.raftAfloat=true;state.autonomy=false;state.x=p.x;state.y=p.y;raftSetRower(wx,wy);save();raftRipple(p.x,p.y);
  notify('🛶 Aboard. Steer freely; paddle into a bank to step ashore.');return true;
 }
 function raftMove(dt,dx,dy){
@@ -16524,10 +16565,71 @@ function raftMove(dt,dx,dy){
  // Reject solid objects even while afloat; never paddle through a shore structure.
  if(blockedBySolid(nx,ny)&&!(lakeLevel(nx,ny)<.98&&!onLakeIsland(nx,ny)))return;
  const oldX=state.x,oldY=state.y;
- state.x=nx;state.y=ny;raft.moving=true;raft.pace=1;
+ state.x=nx;state.y=ny;raft.moving=true;
  raft.heading=Math.atan2(vy,vx);
- if(Math.abs(vx)>.1)raft.facing=Math.sign(vx);
- raft.stroke+=Math.hypot(state.x-oldX,state.y-oldY)*.095;
+ // A near-vertical steering correction doesn't throw the paddle to the other side.
+ if(Math.abs(vx)>.3&&Math.abs(vx)>.65*Math.abs(vy))raft.facing=Math.sign(vx);
+ raft.stroke=(raft.stroke+Math.hypot(state.x-oldX,state.y-oldY))%raftStrokeLength;
+}
+function raftRowerPose(phase,strength){
+ // Reach, plant, pull and lift. The paddle crosses the hands at a fixed grip.
+ const ease=(a,b)=>coastSmooth(a,b,phase);
+ const pull=ease(.18,.59),recover=ease(.72,1),sweep=pull-recover;
+ const dip=(ease(.10,.23)-ease(.58,.71))*strength;
+ return {bladeX:54+(9-17*sweep)*strength,bladeY:17+(sweep*11-12)*strength+dip*10,
+         lean:(-.040+.079*sweep)*strength,dip};
+}
+function drawRaftPaddle(gx,gy,tx,ty){
+ // Carved ash shaft with a broad blade and a darker wet end.
+ const d=Math.hypot(tx-gx,ty-gy),dx=(tx-gx)/d,dy=(ty-gy)/d,nx=-dy,ny=dx;
+ ctx.save();ctx.strokeStyle='#412e22';ctx.lineWidth=4;ctx.lineCap='round';
+ ctx.beginPath();ctx.moveTo(gx-dx*17,gy-dy*17);ctx.lineTo(tx,ty);ctx.stroke();
+ ctx.strokeStyle='#b28b57';ctx.lineWidth=1.8;ctx.beginPath();ctx.moveTo(gx-dx*17+nx*.5,gy-dy*17+ny*.5);ctx.lineTo(tx,ty);ctx.stroke();
+ const at=(along,wide)=>[tx+dx*along+nx*wide,ty+dy*along+ny*wide];
+ poly([at(-16,-2),at(-8,-5),at(1,-5),at(4,-2),at(4,2),at(1,5),at(-8,5),at(-16,2)],'#4c3927');
+ poly([at(-13,-1.5),at(-7,-3.7),at(-1,-3.8),at(2,-2),at(2,2),at(-1,3.6),at(-7,3.6),at(-13,1.5)],'#b28c5c');
+ poly([at(-9,-2.7),at(-2,-2.8),at(1,-1.2),at(-6,-.9)],'#d3ad72');
+ ctx.restore();
+}
+function drawRaftRower(pose){
+ const image=siblingLeisureArt,f=image.naturalWidth?siblingRestPoseFrame(0,0,image):null;
+ const w=84,seatY=12,left=-w/2,top=seatY-w,angle=pose.lean;
+ const ax=left+w*136/256,ay=top+w*211/256;
+ const gx=ax*Math.cos(angle)-(ay-seatY)*Math.sin(angle);
+ const gy=seatY+ax*Math.sin(angle)+(ay-seatY)*Math.cos(angle);
+ ctx.save();ctx.scale(raft.facing,1);
+ ellipse(0,8,25,7,'#241b1880');
+ ctx.save();ctx.translate(0,seatY);ctx.rotate(angle);ctx.translate(0,-seatY);
+ ctx.imageSmoothingEnabled=false;
+ if(f)ctx.drawImage(image,f.x,f.y,f.w,f.h,left,top,w,w);
+ else{
+  // Remain seated while the authored artwork decodes, never substitute a walker.
+  ellipse(0,0,20,11,'#3c3027');ellipse(-10,8,10,5,'#76604a');ellipse(10,8,10,5,'#76604a');
+  ellipse(0,-17,15,22,'#624a36');ellipse(1,-44,12,14,'#d3a46d');
+  ellipse(-3,-51,13,7,'#ac7844');
+ }
+ ctx.restore();
+ drawRaftPaddle(gx,gy,pose.bladeX,pose.bladeY);
+ if(f){
+  // Repaint the original fingers over the shaft so the moving oar stays
+  // in his grip rather than crossing in front of his hands.
+  ctx.save();ctx.translate(gx,gy);ctx.rotate(angle);
+  const handScale=w/256;
+  ctx.beginPath();ctx.moveTo(-6,-.8);ctx.lineTo(-3.8,-2.9);ctx.lineTo(-1.4,-2.1);
+  ctx.lineTo(.8,-.7);ctx.lineTo(2.8,-2.0);ctx.lineTo(5.8,-2.0);
+  ctx.lineTo(5.0,.8);ctx.lineTo(2.5,3.4);ctx.lineTo(-.9,4.7);ctx.lineTo(-4.8,4.1);ctx.closePath();ctx.clip();
+  ctx.imageSmoothingEnabled=false;
+  ctx.drawImage(image,f.x+114,f.y+195,44,34,-22*handScale,-16*handScale,44*handScale,34*handScale);ctx.restore();
+ }
+ if(pose.dip>.08){
+  const tx=pose.bladeX+4,ty=pose.bladeY;
+  ctx.strokeStyle='rgba(209,237,226,'+(.53*pose.dip)+')';ctx.lineWidth=1.4;
+  ctx.beginPath();ctx.ellipse(tx,ty+2,6+pose.dip*4,2+pose.dip*1.8,0,.07,Math.PI*1.47);ctx.stroke();
+  ctx.fillStyle='rgba(221,242,229,'+(.6*pose.dip)+')';
+  ctx.fillRect(tx+7,ty-4,2,2);ctx.fillRect(tx+11,ty+2,2,1.5);
+ }
+ ctx.restore();
+ return {x:gx*raft.facing,y:gy};
 }
 function drawRaft(){
  drawRaftRipple();
@@ -16558,44 +16660,40 @@ function drawRaft(){
  if(!state.raftAfloat)offerWorldAction(p,48,'Walk onto the raft',125);
  else if(Math.min(dist(state,r.a),dist(state,r.b))<125)
   offerWorldAction(p,55,'Paddle ashore to step off',1);
- ctx.save();ctx.translate(p.x,p.y+10);const afloat=!!state.raftAfloat,rowing=afloat&&raft.moving;
- // Rotate the complete hull and paddle for north, south, east and west movement.
+ const afloat=!!state.raftAfloat,now=performance.now();
+ const frameDt=raft.visualAt?Math.min(48,now-raft.visualAt):16;
+ raft.visualAt=now;
+ raft.drive=afloat?raft.drive+((raft.moving?1:0)-raft.drive)*(1-Math.exp(-frameDt/115)):0;
+ const wave=afloat?Math.sin(time*.0019):0,bob=wave*1.25;
+ ctx.save();ctx.translate(p.x,p.y+10);
  if(afloat){
-  // Smooth heading across wraparound without changing actual steering or collisions.
-  const turn=Math.atan2(Math.sin(raft.heading-raft.visualHeading),Math.cos(raft.heading-raft.visualHeading));
-  raft.visualHeading+=turn*.22;
-  ctx.rotate(raft.visualHeading+Math.PI/2);
- }
- const pulse=rowing?Math.sin(raft.stroke*2.1):0;
- // Time-based idle motion keeps the raft alive when the paddle stroke is stationary.
- const idleWave=afloat?Math.sin(Date.now()*.0017):0;
- ctx.translate(0,afloat?(rowing?Math.sin(raft.stroke*.65)*1.25:idleWave*1.5):0);
- if(afloat){
-  if(!rowing){
-   // A faint waterline ring expands and contracts beneath the moored-in-place hull.
-   ctx.strokeStyle='rgba(188,225,217,.20)';ctx.lineWidth=1.2;
-   ctx.beginPath();ctx.ellipse(0,10,39+idleWave*2,14+idleWave,0,0,Math.PI*2);ctx.stroke();
-  }
-  // Small, low-cost wake behind the stern, tied to actual paddling distance.
-  if(rowing){
-   ctx.strokeStyle='rgba(209,237,226,.42)';ctx.lineWidth=1.7;
+  ctx.strokeStyle='rgba(188,225,217,.23)';ctx.lineWidth=1.2;
+  ctx.beginPath();ctx.ellipse(0,10,41+wave*2,16+wave,0,0,Math.PI*2);ctx.stroke();
+  if(raft.drive>.03){
+   // Only the wake follows travel direction. The platform is not a turning hull.
+   ctx.save();ctx.rotate(raft.heading+Math.PI/2);
+   ctx.strokeStyle='rgba(209,237,226,'+(.36*raft.drive)+')';ctx.lineWidth=1.6;
    for(let i=0;i<3;i++){
-    const spread=12+i*8+Math.abs(pulse)*3,trail=29+i*12;
-    ctx.beginPath();ctx.moveTo(-spread,trail);ctx.quadraticCurveTo(0,trail+8,spread,trail);ctx.stroke();
+    const spread=13+i*7,trail=31+i*13;
+    ctx.beginPath();ctx.moveTo(-spread,trail);ctx.quadraticCurveTo(0,trail+9,spread,trail);ctx.stroke();
    }
+   ctx.restore();
   }
-  for(let side of [-1,1]){const xx=side*35;ctx.strokeStyle='rgba(192,225,220,'+(rowing?.45:.22)+')';ctx.lineWidth=1.5;ctx.beginPath();ctx.ellipse(xx,9,rowing?12+Math.abs(pulse)*7:11,5,0,0,Math.PI*2);ctx.stroke();if(rowing){ctx.beginPath();ctx.arc(xx+side*8,5-pulse*3,2.2,0,Math.PI*2);ctx.stroke()}} }
+ }
+ ctx.translate(0,bob);
  ellipse(0,9,35,15,'#24495777');
- const wood=lakeWoodSprite('raft');ctx.save();ctx.imageSmoothingEnabled=false;
- ctx.drawImage(wood,-wood.width/2,-wood.height/2);ctx.restore();
- const raftPlank=(x,y,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(x,y,w,h)};
- // Directional paddle sprite: mirrored left/right with alternating blade and arm poses.
- ctx.save();ctx.scale(afloat?1:(raft.facing<0?-1:1),1);ctx.translate(afloat?19:0,afloat?-6:0);
- const phase=rowing?Math.sin(raft.stroke*2.1):0;
- ctx.rotate(rowing?phase*.48:(afloat?-.2:0));
- if(afloat){ctx.strokeStyle='#b48b62';ctx.lineWidth=3;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-12,-19);ctx.lineTo(-1,-13);ctx.lineTo(5,-7+phase*4);ctx.stroke();}
- raftPlank(-2,-36,4,54,'#6e5135');poly([[-5,15],[5,15],[7,31],[-7,31]],'#c5a173');
- ctx.restore();ctx.restore();
+ const wood=lakeWoodSprite('raft');ctx.imageSmoothingEnabled=false;
+ ctx.drawImage(wood,-wood.width/2,-wood.height/2);
+ if(afloat){
+  const phase=raft.stroke/raftStrokeLength,pose=raftRowerPose(phase,raft.drive);
+  const grip=drawRaftRower(pose);
+  window.__haigenRaftPose={seated:true,rowing:raft.moving,angle:0,bob,side:raft.facing,phase,
+   art:!!siblingLeisureArt.naturalWidth,grip,tip:{x:pose.bladeX*raft.facing,y:pose.bladeY},dip:pose.dip};
+ }else{
+  drawRaftPaddle(-8,5,23,-12);
+  window.__haigenRaftPose=null;
+ }
+ ctx.restore();
 }
 
 // Frosthold interiors use independent local coordinates; world save stays at the safe doorway.

@@ -26,6 +26,7 @@ on:
       - tests/live/haigen-wading.cjs
       - tests/live/haigen-sprite-anchors.cjs
       - tests/live/haigen-walk-motion.cjs
+      - tests/live/haigen-raft-rowing.cjs
       - tests/live/offscreen-wildlife.cjs
       - tests/live/einar-routine.cjs
       - tests/live/wanderer-market-routine.cjs
@@ -58,6 +59,7 @@ on:
       - tests/live/haigen-wading.cjs
       - tests/live/haigen-sprite-anchors.cjs
       - tests/live/haigen-walk-motion.cjs
+      - tests/live/haigen-raft-rowing.cjs
       - tests/live/offscreen-wildlife.cjs
       - tests/live/einar-routine.cjs
       - tests/live/wanderer-market-routine.cjs
@@ -206,7 +208,7 @@ jobs:
           path: /tmp/v127-game-*.png
   ferry-browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -214,7 +216,7 @@ jobs:
           node-version: '22'
       - name: Ferry browser dependency
         run: npm install --no-save playwright-core@1.56.1 jszip@3.10.1
-      - name: Ferry, shoreline wading and Haigen’s sprite anchors
+      - name: Ferry, shoreline, Haigen’s walk and raft rowing
         shell: bash
         run: |
           set -euo pipefail
@@ -227,3 +229,4 @@ jobs:
           node tests/live/haigen-wading.cjs
           node tests/live/haigen-sprite-anchors.cjs
           node tests/live/haigen-walk-motion.cjs
+          node tests/live/haigen-raft-rowing.cjs
