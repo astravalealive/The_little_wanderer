@@ -72,7 +72,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   const place=(kind,z,edge=false)=>page.evaluate(a=>promptQA.placement(...a),[kind,z,edge]);
   const cue=async t=>{try{await page.waitForFunction(t=>promptQA.status().drawn?.text===t,t,{timeout:7500});}catch(e){console.error(t,JSON.stringify((await status()).debug),errors);throw e;}};
   const clearOfHud=(s,r)=>assert.ok(!s.hud.some(h=>overlaps(r,h)),JSON.stringify({r,collisions:s.hud.filter(h=>overlaps(r,h)).map(h=>h.id),w:s.w,h:s.h}));
-  for(const [width,height] of [[1024,768],[768,1024],[393,668],[844,390]]){
+  for(const [width,height] of [[1024,768],[768,1024],[393,668],[844,390],[667,375],[568,320]]){
    await page.setViewportSize({width,height});
    await page.waitForFunction(([w,h])=>{const s=promptQA.status();return s.w===w&&s.h===h;},[width,height],{timeout:7000});
    await page.evaluate(t=>promptQA.notify(t),notice);

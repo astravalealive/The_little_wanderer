@@ -13843,8 +13843,9 @@ function emberRightActionEdge(){
  const now=performance.now();
  if(!emberHudSample||emberHudSample.w!==W||emberHudSample.h!==H||now-emberHudSample.at>260){
   const frame=gameCanvas.getBoundingClientRect();
-  const edges=[$('interactBtn'),$('useBtn')].map(node=>worldHudRect(node,frame))
-   .filter(box=>box&&box.left>W/2&&box.right<=W+8&&box.right>box.left);
+  const edges=[$('interactBtn'),$('useBtn'),$('joy')].map(node=>worldHudRect(node,frame))
+   .filter(box=>box&&box.right<=W+8&&box.right>box.left&&
+    (box.left>W/2||Math.abs((box.left+box.right)/2-W/2)<2));
   emberHudSample={at:now,w:W,h:H,edge:edges.length?Math.min(...edges.map(box=>box.left)):W};
  }
  return emberHudSample.edge;
@@ -13854,7 +13855,7 @@ function emberView(){
  const door=emberInteriorAPI.gates.service.inside;
  const reach=Math.max(0,Math.min(1,(170-Math.hypot(room.x-door.x,room.y-door.y))/62));
  if(reach>0){
-  // Keep the visible Ore Gate clear of the real right-side action buttons.
+  // Keep the Ore Gate clear of the right buttons or the centred touch dock.
   // The same view points drive both drawing and canvas tap hit-testing.
   const edge=emberRightActionEdge()-28;
   view.x-=reach*Math.max(0,view.x+door.x*view.z-edge);
