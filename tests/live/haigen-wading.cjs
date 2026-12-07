@@ -20,7 +20,7 @@ assert.equal(url.hostname,'127.0.0.1');
       cameraDetached=false;look.x=look.y=0;return this.read();},
      read(){return {x:state.x,y:state.y,lake:walkingLakeLevel(state.x,state.y),sea:islandDepth(state.x,state.y),
       worn:haigenWornOutfit?{...haigenWornOutfit}:null,flash:haigenOutfitFlash?{...haigenOutfitFlash}:null,source:window.__haigenSpriteProbe?.source,
-      lakeLimit:haigenLakeWadeLimit,seaLimit:haigenSeaWadeFloor,ordinary:blockedBySolid(state.x,state.y),foot:blockedBySolid(state.x,state.y,true),frogs:frogs.length,
+      lakeLimit:lakeDeepArt.edge,basin:haigenLakeBasinLevel(state.x,state.y),seaLimit:haigenSeaWadeFloor,ordinary:blockedBySolid(state.x,state.y),foot:blockedBySolid(state.x,state.y,true),frogs:frogs.length,
       zone:haigenOutfit(),motion:playerMotion.moving,boat:state.raftAfloat||state.skiffAtSea};},
      stage(){
       for(let y=7800;y<8220;y+=19)for(let x=3450;x<3880;x+=5){
@@ -36,29 +36,30 @@ assert.equal(url.hostname,'127.0.0.1');
       throw Error('No open shore transect');
      },
      lakeBank(){
-      for(let x=pond.x-340;x<pond.x+340;x+=12)for(let y=pond.y-420;y<pond.y-190;y+=3){
-       const d=walkingLakeLevel(x,y);if(d<1.05||d>1.1||blockedBySolid(x,y))continue;
-       if(Math.abs(walkingLakeLevel(x,y+43)-.94)>.04||walkingLakeLevel(x,y+76)>.9)continue;
-       let reached=false,prior=d;
-       for(let j=4;j<660;j+=2){
-        const d=walkingLakeLevel(x,y+j);
-        if(onJetty(x,y+j)||onLakeIsland(x,y+j)||islandDepth(x,y+j)<0)break;
-        if(d<haigenLakeWadeLimit){reached=prior<.411&&d>.38;break;}
-        if(blockedBySolid(x,y+j,true))break;
-        prior=d;
+      // Use a straight camp-side shore-to-basin transect: prove added
+      // distance across the old invisible stop, not just a new colour.
+      for(let y=1450;y<1670;y+=11)for(let x=890;x<1340;x+=5){
+       const d=walkingLakeLevel(x,y);if(d<1.035||d>1.08||blockedBySolid(x,y)||expandedRegion(x,y))continue;
+       if(walkingLakeLevel(x-64,y)>.945)continue;
+       let reached=false,oldStop=null,prior=1.1;
+       for(let j=2;j<1020;j+=2){
+        const px=x-j,level=walkingLakeLevel(px,y),basin=haigenLakeBasinLevel(px,y,level);
+        if(onJetty(px,y)||onLakeIsland(px,y)||islandDepth(px,y)<0)break;
+        if(level<ordinaryLakeFootLimit&&oldStop===null)oldStop=px;
+        if(basin<lakeDeepArt.edge){reached=oldStop!==null&&oldStop-px>=80&&prior<.46&&basin>.42;break;}
+        if(blockedBySolid(px,y,true))break;
+        prior=basin;
        }
-       if(!reached)continue;
-       if(expandedRegion(x,y))continue;
-       return this.moveTo(x,y);
+       if(reached)return {...this.moveTo(x,y),oldStop};
       }
-      throw Error('No open woodland lake transect');
+      throw Error('No continuous camp-side route from shoreline to the original dark basin');
      },
      lakeAudit(){
       const points=[];
       for(let i=0;i<64;i++){
-       const a=i*Math.PI/32,band=[.28,.35,.45,.54].map(d=>{
-        const p=lakeEdgePoint(a,d);
-        if(onJetty(p.x,p.y)||onLakeIsland(p.x,p.y)||islandDepth(p.x,p.y)<0)return null;
+       const a=i*Math.PI/32,band=[.28,.39,.50,.61].map(d=>{
+        const p=lakeEdgePoint(a,d);p.x+=lakeDeepArt.dx;p.y+=lakeDeepArt.dy;
+        if(onJetty(p.x,p.y)||onLakeIsland(p.x,p.y)||islandDepth(p.x,p.y)<0||walkingLakeLevel(p.x,p.y)>=1)return null;
         const b=lakeBankArt.depthBounds,c=lakeBankArt.depthWash;
         const x=Math.floor((p.x-b.left)/(b.right-b.left)*c.width),y=Math.floor((p.y-b.top)/(b.bottom-b.top)*c.height);
         const rgb=c.getContext('2d').getImageData(x,y,1,1).data;
@@ -68,7 +69,15 @@ assert.equal(url.hostname,'127.0.0.1');
       }
       return points;
      },
-     debug(){return {keys:Object.keys(keys).filter(k=>keys[k]),autonomy:state.autonomy,track:window.__haigenMotionQA,near:Array.from({length:18},(_,i)=>[i,walkingLakeLevel(state.x,state.y+i),blockedBySolid(state.x,state.y+i,true)])};},
+     async artProof(){
+      const c=lakeBankArt.depthWash,raw=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+      const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',raw));
+      const hash=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+      const coast=[];
+      for(let y=7800;y<=8220;y+=21)for(let x=3450;x<4100;x+=11)
+       if(islandDepth(x,y)<0)coast.push(islandTerrainRGB(x,y));
+      return {hash,coast};
+     },
      auditReady(){return !!lakeBankArt?.depthWash;},
      saved(){save();const {x,y}=JSON.parse(localStorage.getItem("wandererV127PreviewSave"));return{x,y};},
      wardrobeTimeline(){
@@ -119,36 +128,39 @@ assert.equal(url.hostname,'127.0.0.1');
   const joy=await page.locator('#joy').boundingBox(),x=joy.x+joy.width/2,y=joy.y+joy.height/2;
   const cdp=await page.context().newCDPSession(page);
   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:1}]});
-  await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y+joy.height*.4,id:1}]});
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x-joy.width*.4,y,id:1}]});
   try{
    await page.waitForFunction(()=>wadingQA.read().lake<.87&&wadingQA.read().source==='haigen_beach_gear_sprite_sheet',null,{timeout:7500});
   }finally{await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
   if(process.env.WADING_OUT)await page.screenshot({path:process.env.WADING_OUT+'/'+width+'-lake.png'});
   const lake=await read();assert.ok(lake.lake<.87&&lake.lake>.475&&lake.frogs===start.frogs,JSON.stringify(lake));
-  await page.keyboard.down('ArrowDown');
-  try{await page.waitForFunction(()=>wadingQA.read().lake<.412,null,{timeout:17000});}catch(e){console.log(await read(),await page.evaluate(()=>wadingQA.debug()));throw e;}
-  await page.waitForTimeout(550);await page.keyboard.up('ArrowDown');
+  await page.keyboard.down('ArrowLeft');
+  try{await page.waitForFunction(()=>{const p=wadingQA.read();return p.basin<p.lakeLimit+.025;},null,{timeout:29500});}
+  finally{await page.waitForTimeout(800);await page.keyboard.up('ArrowLeft');}
   const lakeEdge=await read();
-  assert.ok(lakeEdge.lake>=lakeEdge.lakeLimit&&lakeEdge.lake<.414&&!lakeEdge.foot&&lakeEdge.ordinary&&!lakeEdge.boat,JSON.stringify(lakeEdge));
+  assert.ok(lakeEdge.basin>=lakeEdge.lakeLimit&&lakeEdge.basin<lakeEdge.lakeLimit+.025&&!lakeEdge.foot&&lakeEdge.ordinary&&!lakeEdge.boat,JSON.stringify(lakeEdge));
+  const more=bank.oldStop-lakeEdge.x;
+  assert.ok(more>75,'actually walked '+more+' world pixels past the old invisible barrier');
   if(process.env.WADING_OUT)await page.screenshot({path:process.env.WADING_OUT+'/'+width+'-lake-edge.png'});
   await page.waitForFunction(()=>wadingQA.auditReady());
   const bands=await page.evaluate(()=>wadingQA.lakeAudit());
-  assert.ok(bands.length>35);
-  for(const [deep,inside,newShallower,oldShallower] of bands){
-   assert.ok(deep.nav&&inside.nav,'inside the blue basin is boat-only');
-   assert.ok(inside.color[1]+11<oldShallower.color[1],'blue basin visibly darker than the wadeable water');
-   assert.ok(newShallower.color[1]>=130,'newly reachable .45 contour not navy');
+  assert.ok(bands.length>30);
+  for(const [deep,inside,,outside] of bands){
+   assert.ok(deep.nav&&inside.nav,'inside the original blue basin is boat-only');
+   assert.ok(deep.color[1]+8<Math.max(outside.color[1],142),'original deep colour before wider light shelf');
   }
   assert.ok(bands.some(([, ,p])=>!p.nav&&p.ordinary),'new lake band only extends Haigen’s reach');
-  await page.keyboard.down('ArrowUp');
-  await page.waitForFunction(()=>wadingQA.read().lake>=1,null,{timeout:17000});await page.keyboard.up('ArrowUp');
+  if(process.env.WADING_OUT)fs.writeFileSync(process.env.WADING_OUT+'/'+width+'-water-art.json',JSON.stringify(await page.evaluate(()=>wadingQA.artProof())));
+  await page.keyboard.down('ArrowRight');
+  try{await page.waitForFunction(()=>wadingQA.read().lake>=1,null,{timeout:29500});}
+  finally{await page.keyboard.up('ArrowRight');}
   await page.waitForFunction(()=>wadingQA.read().source==='haigen_green_eyes',null,{timeout:4500});
   await page.waitForFunction(()=>!wadingQA.read().flash,null,{timeout:1500});
   await page.evaluate(()=>window.__setHaigenClothingLevel(2));
   await page.waitForFunction(()=>{const w=wadingQA.read();return w.flash&&w.source==='haigen_level_02_sprite_sheet'&&w.flash.changed;},null,{timeout:4500});
   assert.deepEqual(await page.evaluate(()=>wadingQA.wardrobeTimeline()),expected);
   assert.deepEqual(errors,[]);
-  console.log(width+'×'+height+' sea limit '+wet.sea.toFixed(1)+', real shore movement, lake boundary '+lakeEdge.lake.toFixed(3)+' and '+bands.length+' depth contour checks, beach/dry sprites, unchanged save coordinates and wardrobe midpoint/boundary timing passed');
+  console.log(width+'×'+height+' sea limit '+wet.sea.toFixed(1)+', real shore movement, lake basin '+lakeEdge.basin.toFixed(3)+', '+more.toFixed(0)+' additional world px and '+bands.length+' depth contour checks, beach/dry sprites, unchanged save coordinates and wardrobe midpoint/boundary timing passed');
   await page.close();
  }}finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

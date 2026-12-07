@@ -25,6 +25,7 @@ on:
       - tests/live/eastern-dunes-ferry.cjs
       - tests/live/haigen-wading.cjs
       - tests/live/haigen-sprite-anchors.cjs
+      - tests/live/haigen-walk-motion.cjs
       - tests/live/offscreen-wildlife.cjs
       - tests/live/einar-routine.cjs
       - tests/live/wanderer-market-routine.cjs
@@ -56,6 +57,7 @@ on:
       - tests/live/eastern-dunes-ferry.cjs
       - tests/live/haigen-wading.cjs
       - tests/live/haigen-sprite-anchors.cjs
+      - tests/live/haigen-walk-motion.cjs
       - tests/live/offscreen-wildlife.cjs
       - tests/live/einar-routine.cjs
       - tests/live/wanderer-market-routine.cjs
@@ -224,3 +226,4 @@ jobs:
           node tests/live/eastern-dunes-ferry.cjs
           node tests/live/haigen-wading.cjs
           node tests/live/haigen-sprite-anchors.cjs
+          node tests/live/haigen-walk-motion.cjs

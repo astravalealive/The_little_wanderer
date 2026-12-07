@@ -88,7 +88,7 @@ function expandedRegion(x,y){
 }
 // Haigen alone reaches this bounded shoreline band; dry travel rules are unchanged.
 const haigenSeaWadeFloor=-175;
-const haigenLakeWadeLimit=.40, ordinaryLakeFootLimit=.475;
+const ordinaryLakeFootLimit=.475;
 if(islandDepth(state.x,state.y)<-105){state.x=1500;state.y=1500}
 const regionWardrobe={downs:'#7b8d51',desert:'#e7c38b',coast:'#6aa9ac',wasteland:'#6f6766',snow:'#d3e5eb',rainforest:'#50725c',eastDunes:'#e7c38b',fen:'#586d56'};
 const coastRegion=expandedRegions.find(r=>r.id==='coast');
@@ -530,11 +530,10 @@ function islandTerrainRGB(x,y){
  const tundraCalm=1-.45*snow;
  const landNoise=noise*coastSmooth(0,120,d)*tundraCalm;
  if(d<0){
-  const depth=-d,limit=-haigenSeaWadeFloor,t=coastSmooth(0,limit,depth),
-        deep=coastSmooth(limit,limit+85,depth),foam=1-coastSmooth(0,13,Math.abs(d+3));
-  return [(71-22*t-16*deep)*(1-foam*.7)+231*foam*.7+noise,
-          (171-27*t-38*deep)*(1-foam*.7)+238*foam*.7+noise,
-          (182-13*t-20*deep)*(1-foam*.7)+228*foam*.7+noise];
+  const t=coastSmooth(0,240,-d),foam=1-coastSmooth(0,13,Math.abs(d+3));
+  return [(71-34*t)*(1-foam*.7)+231*foam*.7+noise,
+          (171-60*t)*(1-foam*.7)+238*foam*.7+noise,
+          (182-29*t)*(1-foam*.7)+228*foam*.7+noise];
  }
  // Damp soil at the eastern river's true dry edge; no extra water or collisions.
  if(river>=0&&river<95){
@@ -1085,6 +1084,9 @@ function lakeRadius(a){
 const lakeIsland={x:-540,y:1010,rx:104,ry:64};
 const lakeDepthAPI=window.HaigenLakeDepths;
 const lakeDepthPoint=lakeDepthAPI.centre(pond);
+// This is the original navy basin used by the lake art and its encounter.
+// Move the player limit to that water, not the artwork toward the player.
+const lakeDeepArt={dx:lakeDepthPoint.x-pond.x,dy:lakeDepthPoint.y-pond.y,edge:.44};
 const lakeDepths=lakeDepthAPI.create({
  state,point:lakeDepthPoint,afloat:()=>state.raftAfloat===true,
  active:()=>controlledSibling==='haigen'&&!state.autonomy&&!homeInside&&!visitorRoom&&!worldEditorActive,
@@ -1499,8 +1501,8 @@ function* buildLakeDepthWash(bounds){
  function* mask(deep,radius){
   g.resetTransform();g.clearRect(0,0,w,h);transform();
   g.fillStyle='#fff';
-  // Keep the navy basin on the measured lake contour, not an offset copy.
-  lakeShape(deep?haigenLakeWadeLimit-.045:.73,g);g.fill();
+  g.save();g.translate(deep?lakeDeepArt.dx:-360,deep?lakeDeepArt.dy:-110);
+  lakeShape(deep?lakeDeepArt.edge:.73,g);g.fill();g.restore();
   if(!deep){
    g.beginPath();
    g.moveTo(lakeIsland.x-320,lakeIsland.y-235);
@@ -1537,12 +1539,8 @@ function* buildLakeDepthWash(bounds){
   return alpha;
  }
  const medium=yield* mask(false,7),deep=yield* mask(true,8),image=g.createImageData(w,h),p=image.data;
- // Clip the feathered dark colour to the same limit used by Haigen's feet.
- g.resetTransform();g.clearRect(0,0,w,h);transform();g.fillStyle='#fff';lakeShape(haigenLakeWadeLimit,g);g.fill();
- const boundary=g.getImageData(0,0,w,h).data;
  for(let i=0;i<medium.length;i++){
-  const inside=boundary[i*4+3]/255;
-  const d=inside*(.38+.62*deep[i]/255),m=medium[i]*(1-d)/255,a=d+m;
+  const d=deep[i]/255,m=medium[i]*(1-d)/255,a=d+m;
   if(!a)continue;
   const n=i*4;p[n]=(35*d+57*m)/a;p[n+1]=(108*d+142*m)/a;p[n+2]=(145*d+170*m)/a;p[n+3]=a*255;
  }
@@ -8504,6 +8502,9 @@ function onJetty(x,y){
  return along>=-28&&along<=d.length&&Math.abs(across)<=15;
 }
 function walkingLakeLevel(x,y){return onJetty(x,y)||onLakeIsland(x,y)?1.1:lakeLevel(x,y)}
+function haigenLakeBasinLevel(x,y,shore=walkingLakeLevel(x,y)){
+ return shore>=1?1.1:lakeLevel(x-lakeDeepArt.dx,y-lakeDeepArt.dy);
+}
 // Cache the static pixel timber; only the water and rowing paddle are animated.
 const lakeWoodArt=new Map();
 function lakeWoodSprite(kind){
@@ -10234,8 +10235,8 @@ function drawApprovedRestingHaigen(x,y){
 // Both accessible shores share the same sprite and waterline. Boats and the
 // raised lake surfaces bypass this compositor.
 function drawHaigenWading(x,y,lake,sea){
- const amount=lake<1?clamp((1-lake)/(1-haigenLakeWadeLimit),0,1):clamp(sea/haigenSeaWadeFloor,0,1);
- const sink=5+amount*38;
+ const amount=lake<1?clamp((1-lake)/.56,0,1):clamp(sea/haigenSeaWadeFloor,0,1);
+ const sink=amount*43; // No instant sprite drop at the first wet step.
  ctx.save();ctx.beginPath();ctx.rect(x-65,y-124,130,126);ctx.clip();
  if(!drawApprovedHaigen(x,y+sink,null,false,true))character(x,y+sink,'boy');
  ctx.restore();
@@ -12603,7 +12604,13 @@ drawFrosthold();drawEmberMountain();drawEmberCrossing(drawables);
  moon.addColorStop(0,'rgba(143,185,240,'+(darkness*.15)+')');
  moon.addColorStop(1,'rgba(143,185,240,0)');
  ctx.fillStyle=moon;ctx.fillRect(state.x-155,state.y-155,310,310);ctx.restore();
-} ctx.restore();ctx.restore();const regionLabel=$('regionName');if(regionLabel){const place=expandedRegion(state.x,state.y)?.name||'Haigen’s Woodlands';regionLabel.textContent=place+(state.autonomy&&autoJobLabel?' · 🤖 '+autoJobLabel:'');}const day=1+Math.floor(state.daytime/180),phase=(()=>{const p=(state.daytime%180+180)%180;return p<45?'Morning':p<72?'Afternoon':p<90?'Sunset':p<162?'Night':'Sunrise'})();$('day').textContent=`Day ${day} • ${phase} • ${state.weather.mode==='rain'?'🌧️ Showers':'🌤️ Clear'}`;$('resources').textContent=`🪵 ${state.wood}   🪨 ${state.stone}   🍓 ${state.berries}   🪓 ${state.tools.axe}   🔦 ${state.tools.torch}   🍲 ${state.food}   🌿 ${state.twigs}   🍃 ${state.leaves}   🥚 ${state.eggs}   🍄 ${state.mushrooms}   🌼 ${Object.values(state.herbs).reduce((a,b)=>a+b,0)}   🧪 ${state.potions}`;}function controllerMove(){const pad=getGameplayPad();if(!pad)return {x:0,y:0};const axis=i=>Math.abs(pad.axes[i]||0)>.18?pad.axes[i]:0;const down=i=>pad.buttons[i]&&pad.buttons[i].pressed?1:0;let x=axis(0),y=axis(1);if(pad.mapping==='standard'){x+=down(15)-down(14);y+=down(13)-down(12)}return {x,y}}const playerMotion={dir:'down',moving:false,anim:0};function trackMotion(m,x0,y0,x1,y1,dt){const dx=x1-x0,dy=y1-y0,amount=Math.hypot(dx,dy);m.moving=amount>.25;if(m.moving){const dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');if(!m.dir||m.dir===dir){m.pendingDir=null;m.dir=dir;}else{if(m.pendingDir!==dir){m.pendingDir=dir;m.dirMs=0;}m.dirMs+=dt;if(m.dirMs>=120){m.dir=dir;m.pendingDir=null;}}m.anim=(m.anim||0)+dt}else{m.pendingDir=null;m.anim=0;}}// Shared-layout safety mode: pause device-local world edits without deleting saved layouts.
+} ctx.restore();ctx.restore();const regionLabel=$('regionName');if(regionLabel){const place=expandedRegion(state.x,state.y)?.name||'Haigen’s Woodlands';regionLabel.textContent=place+(state.autonomy&&autoJobLabel?' · 🤖 '+autoJobLabel:'');}const day=1+Math.floor(state.daytime/180),phase=(()=>{const p=(state.daytime%180+180)%180;return p<45?'Morning':p<72?'Afternoon':p<90?'Sunset':p<162?'Night':'Sunrise'})();$('day').textContent=`Day ${day} • ${phase} • ${state.weather.mode==='rain'?'🌧️ Showers':'🌤️ Clear'}`;$('resources').textContent=`🪵 ${state.wood}   🪨 ${state.stone}   🍓 ${state.berries}   🪓 ${state.tools.axe}   🔦 ${state.tools.torch}   🍲 ${state.food}   🌿 ${state.twigs}   🍃 ${state.leaves}   🥚 ${state.eggs}   🍄 ${state.mushrooms}   🌼 ${Object.values(state.herbs).reduce((a,b)=>a+b,0)}   🧪 ${state.potions}`;}function controllerMove(){const pad=getGameplayPad();if(!pad)return {x:0,y:0};const axis=i=>Math.abs(pad.axes[i]||0)>.18?pad.axes[i]:0;const down=i=>pad.buttons[i]&&pad.buttons[i].pressed?1:0;let x=axis(0),y=axis(1);if(pad.mapping==='standard'){x+=down(15)-down(14);y+=down(13)-down(12)}return {x,y}}const playerMotion={dir:'down',moving:false,anim:0};function haigenManualFacing(previous,dx,dy){
+ const ax=Math.abs(dx),ay=Math.abs(dy),side=previous==='left'||previous==='right';
+ // Near a diagonal, retain the current atlas row until the other axis
+ // clearly wins. Keep actual movement analog and deliberate turns immediate.
+ const horizontal=side?ay<=ax*1.20:ax>ay*1.20;
+ return horizontal?(dx<0?'left':'right'):(dy<0?'up':'down');
+}function trackMotion(m,x0,y0,x1,y1,dt){const dx=x1-x0,dy=y1-y0,amount=Math.hypot(dx,dy);m.moving=amount>.25;if(m.moving){const dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');if(!m.dir||m.dir===dir){m.pendingDir=null;m.dir=dir;}else{if(m.pendingDir!==dir){m.pendingDir=dir;m.dirMs=0;}m.dirMs+=dt;if(m.dirMs>=120){m.dir=dir;m.pendingDir=null;}}m.anim=(m.anim||0)+dt}else{m.pendingDir=null;m.anim=0;}}// Shared-layout safety mode: pause device-local world edits without deleting saved layouts.
 const worldLayoutEditingPaused=true;
 // V192: on-device visual world editor. Layout is separate from story saves.
 const worldEditorKindGroups=[
@@ -14163,7 +14170,8 @@ function blockedBySolid(x,y,haigenWading=false){if(Math.hypot((x-2288)/32,(y-121
  if(saltwickFenceBlocked(x,y)||easternRiverWalkBlocked(x,y))return true;
  if(worldEditorBuildingBlocks(x,y)||inlandFarm?.fenceBlocked?.(x,y))return true;
  if(islandDepth(x,y)<(haigenWading===true?haigenSeaWadeFloor:-105))return true; // Deep water is still boat-only.
- if(walkingLakeLevel(x,y)<(haigenWading===true?haigenLakeWadeLimit:ordinaryLakeFootLimit))return true;
+ const lake=walkingLakeLevel(x,y);
+ if(haigenWading===true?haigenLakeBasinLevel(x,y,lake)<lakeDeepArt.edge:lake<ordinaryLakeFootLimit)return true;
  if(blockedByHomestead(x,y))return true;
  // V303: stone's lower carved pedestal is physically solid; leave room to approach its front.
  if(Math.abs(x-ruins.x)<62&&y>ruins.y-83&&y<ruins.y+24)return true;
@@ -14185,8 +14193,8 @@ function resolveSolidMovement(startX,startY,endX,endY,haigenWading=false){
  if(blockedBySolid(startX,startY,haigenWading)){
   if(haigenWading===true){
    const startSea=islandDepth(startX,startY),endSea=islandDepth(endX,endY);
-   const startLake=walkingLakeLevel(startX,startY),endLake=walkingLakeLevel(endX,endY);
-   if((endSea<haigenSeaWadeFloor&&endSea<=startSea)||(endLake<haigenLakeWadeLimit&&endLake<=startLake))
+   const startLake=haigenLakeBasinLevel(startX,startY),endLake=haigenLakeBasinLevel(endX,endY);
+   if((endSea<haigenSeaWadeFloor&&endSea<=startSea)||(endLake<lakeDeepArt.edge&&endLake<=startLake))
     return {x:startX,y:startY};
   }
   return {x:endX,y:endY};
@@ -14376,11 +14384,13 @@ if(playerInput&&!state.autonomy&&controlledSibling==='haigen'&&dy<-.08){
  const gate=emberInteriorAPI.crossing(prevPlayerX,prevPlayerY,state.x,state.y);
  if(gate&&emberEnter(gate))return;
 }
-lakeDepths.advance(dt);recoverAutonomousHaigen(dt,prevPlayerX,prevPlayerY);trackMotion(playerMotion,prevPlayerX,prevPlayerY,state.x,state.y,dt);if(window.__gloamAddon)window.__gloamAddon.update(dt);if(window.__thrummaw)window.__thrummaw.update(dt);if(window.__krakkle)window.__krakkle.update(dt);if(window.__swampBosses)window.__swampBosses.update(dt);
+lakeDepths.advance(dt);recoverAutonomousHaigen(dt,prevPlayerX,prevPlayerY);const previousFacing=playerMotion.dir;trackMotion(playerMotion,prevPlayerX,prevPlayerY,state.x,state.y,dt);if(window.__gloamAddon)window.__gloamAddon.update(dt);if(window.__thrummaw)window.__thrummaw.update(dt);if(window.__krakkle)window.__krakkle.update(dt);if(window.__swampBosses)window.__swampBosses.update(dt);
 // With a joystick/gamepad, face the requested direction, not the axis
 // selected by wall-slide collision. AI walking still follows real motion.
 if(!state.autonomy&&!state.resting&&playerMotion.moving&&mag>.13){
- playerMotion.dir=Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down');
+ playerMotion.dir=haigenManualFacing(previousFacing,dx,dy);
+ playerMotion.pendingDir=null;
+ playerMotion.dirMs=0;
 }
 window.__haigenMotionQA={
  inputX:dx,inputY:dy,worldX:state.x,worldY:state.y,
