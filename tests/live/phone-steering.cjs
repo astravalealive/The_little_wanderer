@@ -27,22 +27,31 @@ assert.equal(root.hostname,'127.0.0.1','Use an isolated save');
    };
   `+mark)});
  });
+ await page.addInitScript(()=>{if(!localStorage.getItem('haigen.phoneSteeringHand'))localStorage.setItem('haigen.phoneSteeringHand','right');});
  const ready=()=>page.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.steerQA,null,{timeout:60000});
  await page.goto(root.href,{waitUntil:'domcontentloaded'});await ready();
  const joy=page.locator('#joy'),gear=page.locator('#v127Gear'),option=page.locator('#v127SteeringHand');
  const box=async node=>{const b=await node.boundingBox();assert.ok(b);return b;};
  const disjoint=(a,b)=>a.x+a.width<=b.x||b.x+b.width<=a.x||a.y+a.height<=b.y||b.y+b.height<=a.y;
- assert.ok((await box(joy)).x<35);
- await gear.tap();await option.tap();assert.equal(await option.getAttribute('aria-pressed'),'true');await page.locator('#v127CloseSettings').tap();
+ const centre=async()=>{const j=await box(joy),width=await page.evaluate(()=>innerWidth);assert.ok(Math.abs(j.x+j.width/2-width/2)<=1,JSON.stringify({j,width}));};
+ const choose=async(expected)=>{
+  await gear.tap();await option.tap();assert.equal(await option.innerText(),'Stick: '+expected);
+  await page.locator('#v127CloseSettings').tap();
+ };
+ await centre(); // Old saved right position must not silently override the new default.
  const cdp=await page.context().newCDPSession(page);
  const audit=async(width,height)=>{
   await page.setViewportSize({width,height});
-  await page.waitForFunction(()=>document.querySelector('#joy').getBoundingClientRect().left>innerWidth*.54);
+  await centre();
   const j=await box(joy),a=await box(page.locator('#interactBtn')),u=await box(page.locator('#useBtn'));
   const nav=await box(page.locator('.v127-utilities')),g=await box(gear),h=await box(page.locator('.hotbar'));
   assert.ok(j.x+j.width<=width&&j.y+j.height<=height);
-  assert.ok(j.x-(a.x+a.width)>=5&&j.x-(a.x+a.width)<=16,JSON.stringify({j,a}));
-  assert.ok(j.x-(u.x+u.width)>=5&&j.x-(u.x+u.width)<=16,JSON.stringify({j,u}));
+  for(const n of [a,u]){
+   const gap=n.x-(j.x+j.width);
+   assert.ok(gap>=5&&gap<=16&&n.x+n.width<=width&&n.height>=44,JSON.stringify({j,n,width,gap}));
+   assert.equal(await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.closest('button')?.id,{x:n.x+n.width/2,y:n.y+n.height/2}),n===a?'interactBtn':'useBtn');
+  }
+  assert.ok(disjoint(a,u));
   for(const n of [j,a,u])for(const [key,other] of [['hotbar',h],['gear',g],['utility',nav]])assert.ok(disjoint(n,other),key+' overlaps thumb controls '+JSON.stringify({n,other,width,height}));
   const movedFrom=await page.evaluate(()=>steerQA.stage());
   const x=j.x+j.width/2,y=j.y+j.height/2,id=1;
@@ -52,18 +61,21 @@ assert.equal(root.hostname,'127.0.0.1','Use an isolated save');
    await page.waitForFunction(start=>steerQA.read().x>=start+32,movedFrom,{timeout:3500});
   }finally{await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
   await page.waitForFunction(()=>steerQA.read().joyX===0);
-  console.log(width+'×'+height+': right thumb reaches both actions; unblocked real touch steer and release');
+  console.log(width+'×'+height+': centred stick and clear action targets; unblocked real touch steer and release');
  };
  await audit(390,844);
- await page.reload({waitUntil:'domcontentloaded'});await ready();
- assert.ok(await page.evaluate(()=>document.body.classList.contains('v127-steer-right')));
+ await choose('right');assert.ok((await box(joy)).x>260);
+ await page.reload({waitUntil:'domcontentloaded'});await ready();assert.ok((await box(joy)).x>260);
+ await choose('left');assert.ok((await box(joy)).x<35);
+ await choose('centre');await centre();
+ await page.reload({waitUntil:'domcontentloaded'});await ready();await centre();
  await audit(320,568);await audit(844,390);await audit(667,375);await audit(568,320);
  await page.setViewportSize({width:1024,height:768});
  await page.waitForFunction(()=>document.querySelector('#joy').getBoundingClientRect().left<35);
  await gear.tap();assert.equal(await option.isVisible(),false,'tablet menu should not show a phone-only setting');await page.locator('#v127CloseSettings').tap();
- await page.setViewportSize({width:390,height:844});await gear.tap();await option.tap();await page.locator('#v127CloseSettings').tap();
- assert.ok((await box(joy)).x<35);assert.equal(await page.evaluate(()=>localStorage.getItem('haigen.phoneSteeringHand')),'left');
+ await page.setViewportSize({width:390,height:844});await centre();
+ assert.equal(await page.evaluate(()=>localStorage.getItem('haigen.phoneSteeringPosition')),'centre');
  assert.deepEqual(errors,[]);
- console.log('Right setting persists through reload and rotation, tablet stays left, and phones can switch back.');
+ console.log('Centre is the phone default even with a legacy side setting; all choices and reload work; tablet stays unchanged.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
