@@ -23,6 +23,8 @@ on:
       - tests/live/sibling-route-warning.cjs
       - tests/live/fresh-ironside-opening.cjs
       - tests/live/eastern-dunes-ferry.cjs
+      - tests/live/haigen-wading.cjs
+      - tests/live/haigen-sprite-anchors.cjs
       - tests/live/offscreen-wildlife.cjs
       - tests/live/einar-routine.cjs
       - tests/live/wanderer-market-routine.cjs
@@ -52,6 +54,8 @@ on:
       - tests/live/sibling-route-warning.cjs
       - tests/live/fresh-ironside-opening.cjs
       - tests/live/eastern-dunes-ferry.cjs
+      - tests/live/haigen-wading.cjs
+      - tests/live/haigen-sprite-anchors.cjs
       - tests/live/offscreen-wildlife.cjs
       - tests/live/einar-routine.cjs
       - tests/live/wanderer-market-routine.cjs
@@ -208,7 +212,7 @@ jobs:
           node-version: '22'
       - name: Ferry browser dependency
         run: npm install --no-save playwright-core@1.56.1 jszip@3.10.1
-      - name: Ferry round trips and saved berth
+      - name: Ferry, shoreline wading and Haigen’s sprite anchors
         shell: bash
         run: |
           set -euo pipefail
@@ -216,4 +220,7 @@ jobs:
           server=$!
           trap 'kill "$server"' EXIT
           curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8771/haigen.html -o /dev/null
-          GAME_PROFILE_URL=http://127.0.0.1:8771/haigen.html node tests/live/eastern-dunes-ferry.cjs
+          export GAME_PROFILE_URL=http://127.0.0.1:8771/haigen.html
+          node tests/live/eastern-dunes-ferry.cjs
+          node tests/live/haigen-wading.cjs
+          node tests/live/haigen-sprite-anchors.cjs

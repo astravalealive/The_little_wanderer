@@ -87,7 +87,8 @@ function expandedRegion(x,y){
  return expandedRegions.find(r=>biomeMargin(r,p)>=0)||null;
 }
 // Haigen alone reaches this bounded shoreline band; dry travel rules are unchanged.
-const haigenSeaWadeFloor=-150;
+const haigenSeaWadeFloor=-175;
+const haigenLakeWadeLimit=.40, ordinaryLakeFootLimit=.475;
 if(islandDepth(state.x,state.y)<-105){state.x=1500;state.y=1500}
 const regionWardrobe={downs:'#7b8d51',desert:'#e7c38b',coast:'#6aa9ac',wasteland:'#6f6766',snow:'#d3e5eb',rainforest:'#50725c',eastDunes:'#e7c38b',fen:'#586d56'};
 const coastRegion=expandedRegions.find(r=>r.id==='coast');
@@ -529,10 +530,11 @@ function islandTerrainRGB(x,y){
  const tundraCalm=1-.45*snow;
  const landNoise=noise*coastSmooth(0,120,d)*tundraCalm;
  if(d<0){
-  const t=coastSmooth(0,240,-d),foam=1-coastSmooth(0,13,Math.abs(d+3));
-  return [(71-34*t)*(1-foam*.7)+231*foam*.7+noise,
-          (171-60*t)*(1-foam*.7)+238*foam*.7+noise,
-          (182-29*t)*(1-foam*.7)+228*foam*.7+noise];
+  const depth=-d,limit=-haigenSeaWadeFloor,t=coastSmooth(0,limit,depth),
+        deep=coastSmooth(limit,limit+85,depth),foam=1-coastSmooth(0,13,Math.abs(d+3));
+  return [(71-22*t-16*deep)*(1-foam*.7)+231*foam*.7+noise,
+          (171-27*t-38*deep)*(1-foam*.7)+238*foam*.7+noise,
+          (182-13*t-20*deep)*(1-foam*.7)+228*foam*.7+noise];
  }
  // Damp soil at the eastern river's true dry edge; no extra water or collisions.
  if(river>=0&&river<95){
@@ -1497,7 +1499,8 @@ function* buildLakeDepthWash(bounds){
  function* mask(deep,radius){
   g.resetTransform();g.clearRect(0,0,w,h);transform();
   g.fillStyle='#fff';
-  g.save();g.translate(deep?-610:-360,deep?-160:-110);lakeShape(deep?.44:.73,g);g.fill();g.restore();
+  // Keep the navy basin on the measured lake contour, not an offset copy.
+  lakeShape(deep?haigenLakeWadeLimit-.045:.73,g);g.fill();
   if(!deep){
    g.beginPath();
    g.moveTo(lakeIsland.x-320,lakeIsland.y-235);
@@ -1534,8 +1537,12 @@ function* buildLakeDepthWash(bounds){
   return alpha;
  }
  const medium=yield* mask(false,7),deep=yield* mask(true,8),image=g.createImageData(w,h),p=image.data;
+ // Clip the feathered dark colour to the same limit used by Haigen's feet.
+ g.resetTransform();g.clearRect(0,0,w,h);transform();g.fillStyle='#fff';lakeShape(haigenLakeWadeLimit,g);g.fill();
+ const boundary=g.getImageData(0,0,w,h).data;
  for(let i=0;i<medium.length;i++){
-  const d=deep[i]/255,m=medium[i]*(1-d)/255,a=d+m;
+  const inside=boundary[i*4+3]/255;
+  const d=inside*(.38+.62*deep[i]/255),m=medium[i]*(1-d)/255,a=d+m;
   if(!a)continue;
   const n=i*4;p[n]=(35*d+57*m)/a;p[n+1]=(108*d+142*m)/a;p[n+2]=(145*d+170*m)/a;p[n+3]=a*255;
  }
@@ -10030,6 +10037,33 @@ function drawHaigenOutfitFizzle(x,y,now){
  }
  ctx.restore();
 }
+// Measured through the head/body core of each approved walk/idle cell on a
+// 160px reference grid (row down/left/right/up, then idle and three steps).
+// Beach/jungle art is not centred in its source cells. Align the body, not
+// the changing midpoint of the two boots or a held torch, net or spear.
+// Deliberate action leans stay in the art; their planted stance uses cell centre.
+const haigenWalkBodyAnchors=Object.freeze({
+ haigen_basic_sprite_sheet:[[81,81,80,80],[74,73,73,73],[82,82,82,82],[81,80,80,80]],
+ haigen_beach_gear_sprite_sheet:[[105,90,65,52],[104,84,63,50],[107,95,67,54],[106,92,66,54]],
+ haigen_desert_gear_sprite_sheet:[[76,77,77,77],[69,70,70,69],[79,80,83,82],[78,80,80,75]],
+ haigen_green_eyes:[[80,81,81,81],[78,78,77,78],[82,84,82,82],[82,82,82,82]],
+ haigen_jungle_gear_sprite_sheet:[[102,94,84,65],[99,90,70,61],[103,95,79,61],[102,94,76,62]],
+ haigen_level_01_axe_walk_idle:[[82,81,81,81],[75,74,73,72],[83,82,82,82],[81,80,80,80]],
+ haigen_level_01_fishing_rod_walk_idle:[[85,86,86,85],[86,86,87,86],[79,79,79,79],[80,80,80,81]],
+ haigen_level_01_net_walk_idle:[[78,78,78,78],[84,84,84,83],[86,86,86,86],[85,85,86,85]],
+ haigen_level_01_pickaxe_walk_idle:[[88,88,88,88],[86,86,86,86],[86,86,86,86],[85,85,85,85]],
+ haigen_level_01_shovel_walk_idle:[[88,88,88,88],[86,86,86,86],[86,86,86,86],[85,85,85,85]],
+ haigen_level_01_slingshot_walk_idle:[[86,86,86,86],[84,84,84,84],[84,84,85,85],[83,83,83,84]],
+ haigen_level_01_spear_walk_idle:[[82,82,82,81],[87,85,86,86],[86,88,86,87],[82,82,82,82]],
+ haigen_level_01_torch_walk_idle:[[88,84,84,84],[84,83,84,84],[86,86,86,85],[84,85,82,84]],
+ haigen_level_02_sprite_sheet:[[80,79,79,79],[73,73,73,72],[82,82,82,82],[80,80,80,80]],
+ haigen_level_03_sprite_sheet:[[80,80,80,80],[74,74,74,74],[82,81,82,82],[80,80,80,80]],
+ haigen_level_05_sprite_sheet:[[80,80,80,80],[75,74,74,74],[80,80,80,80],[80,80,80,80]],
+ haigen_snow_gear_sprite_sheet:[[80,80,80,80],[72,72,73,72],[78,78,78,78],[80,80,80,80]],
+});
+function haigenPoseLeft(x,w,name,row,frame){
+ return x-w*(haigenWalkBodyAnchors[name]?.[row]?.[frame]??80)/160;
+}
 function drawHaigenLevelOne(x,y,actor,status,deepWater){
  if(deepWater)return false;
  const motion=actor||playerMotion,dir=motion.dir||'down',row=({down:0,left:1,right:2,up:3})[dir]??0;
@@ -10090,10 +10124,11 @@ function drawHaigenLevelOne(x,y,actor,status,deepWater){
  }
  const sprite=haigenApprovedSheets.get(key),w=120,h=120;
  const feet=sprite.haigenBootContacts||siblingFrameFeet(sprite,0,0,sprite.width,sprite.height);
- const left=siblingGroundedLeft(x,w,feet),ground=y+7;
+ const left=haigenPoseLeft(x,w,name,row,frame),ground=y+7;
  const top=sprite.haigenBootContacts?ground-sprite.haigenBootFloor*h:ground-h+(sprite.footOffset||0)*h/sprite.height;
- ctx.save();ctx.imageSmoothingEnabled=false;drawSiblingContacts(left,top,w,h,feet);
- const toolScale=h/72,gripLeft=x-24*toolScale,gripTop=ground-h;
+ ctx.save();ctx.imageSmoothingEnabled=false;
+ if(!status.wading)drawSiblingContacts(left,top,w,h,feet);
+ const toolScale=h/72,gripLeft=x-24*toolScale,gripTop=top;
  if(fishingArt&&!sprite.haigenHand){
   const n=sprite.width,gripPixels=sprite.getContext('2d').getImageData(0,0,n,n).data;
   sprite.haigenHand=approvedHands(gripPixels,n,row);
@@ -10107,7 +10142,7 @@ function drawHaigenLevelOne(x,y,actor,status,deepWater){
  if(!outfitGather&&alternateGrip&&dir!=='up')haigenDrawPixelTool(status.equip,dir,frame,status.action,toolScale,gripLeft,gripTop,true);
  ctx.restore();
  window.__haigenSpriteProbe={dir,row,frame,mirrored:false,bakedLeft:false,source:name,groundedBoots:!!sprite.haigenBootContacts,
-  pose:outfitGather?'gather':fishingArt?'fishing':null,depth:outfitGather?bend:0,ground,
+  pose:outfitGather?'gather':fishingArt?'fishing':null,depth:outfitGather?bend:0,ground,drawLeft:left,drawTop:top,
   gripOverlay:fishingArt?'rod':alternateGrip&&!outfitGather?status.equip:null};
  return true;
 }
@@ -10146,7 +10181,7 @@ function drawApprovedHaigen(x,y,actor,deepWater=false,wading=false){
   // Keep the same foot baseline and let the wrist-mounted props inherit scale.
   const scale=1.67,w=48*scale,h=72*scale;
  const feet=deepWater?[]:siblingFrameFeet(spriteAtlas,frame*48,row*72,48,72);
- const left=siblingGroundedLeft(x,w,feet),top=y-h+7;
+ const left=x-w/2,top=y-h+7; // Compact fallback atlases already share one body pivot.
  ctx.save();ctx.imageSmoothingEnabled=false;
  if(!deepWater)drawSiblingContacts(left,top,w,h,feet);
  // Keep 3/4 right/left artwork, complete feet, and constant 48x72 sprite box.
@@ -10199,7 +10234,7 @@ function drawApprovedRestingHaigen(x,y){
 // Both accessible shores share the same sprite and waterline. Boats and the
 // raised lake surfaces bypass this compositor.
 function drawHaigenWading(x,y,lake,sea){
- const amount=lake<1?clamp((1-lake)/.56,0,1):clamp(sea/haigenSeaWadeFloor,0,1);
+ const amount=lake<1?clamp((1-lake)/(1-haigenLakeWadeLimit),0,1):clamp(sea/haigenSeaWadeFloor,0,1);
  const sink=5+amount*38;
  ctx.save();ctx.beginPath();ctx.rect(x-65,y-124,130,126);ctx.clip();
  if(!drawApprovedHaigen(x,y+sink,null,false,true))character(x,y+sink,'boy');
@@ -14128,7 +14163,7 @@ function blockedBySolid(x,y,haigenWading=false){if(Math.hypot((x-2288)/32,(y-121
  if(saltwickFenceBlocked(x,y)||easternRiverWalkBlocked(x,y))return true;
  if(worldEditorBuildingBlocks(x,y)||inlandFarm?.fenceBlocked?.(x,y))return true;
  if(islandDepth(x,y)<(haigenWading===true?haigenSeaWadeFloor:-105))return true; // Deep water is still boat-only.
- if(walkingLakeLevel(x,y)<.475&&!onLakeIsland(x,y))return true; // Match darkest pond fill at .48, with small tolerance for pixel-snapped shoreline
+ if(walkingLakeLevel(x,y)<(haigenWading===true?haigenLakeWadeLimit:ordinaryLakeFootLimit))return true;
  if(blockedByHomestead(x,y))return true;
  // V303: stone's lower carved pedestal is physically solid; leave room to approach its front.
  if(Math.abs(x-ruins.x)<62&&y>ruins.y-83&&y<ruins.y+24)return true;
@@ -14146,11 +14181,13 @@ function blockedBySolid(x,y,haigenWading=false){if(Math.hypot((x-2288)/32,(y-121
 }
 function resolveSolidMovement(startX,startY,endX,endY,haigenWading=false){
  if(!blockedBySolid(endX,endY,haigenWading))return {x:endX,y:endY};
- // Old saves can load inside an obstacle. Allow walking out rather than trapping Haigen.
+ // Old saves can load inside an obstacle. Allow escape, never further into deep water.
  if(blockedBySolid(startX,startY,haigenWading)){
   if(haigenWading===true){
-   const startDepth=islandDepth(startX,startY),endDepth=islandDepth(endX,endY);
-   if(endDepth<haigenSeaWadeFloor&&endDepth<=startDepth)return {x:startX,y:startY};
+   const startSea=islandDepth(startX,startY),endSea=islandDepth(endX,endY);
+   const startLake=walkingLakeLevel(startX,startY),endLake=walkingLakeLevel(endX,endY);
+   if((endSea<haigenSeaWadeFloor&&endSea<=startSea)||(endLake<haigenLakeWadeLimit&&endLake<=startLake))
+    return {x:startX,y:startY};
   }
   return {x:endX,y:endY};
  }
