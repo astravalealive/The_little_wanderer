@@ -66,7 +66,7 @@ el.innerHTML=[
  '<button data-action="haigenLookoutBtn">🌲 Lookout</button>',
  '<button data-action="styleBtn">🎨 Appearance</button>',
  '<button type="button" id="v127Sound">Sound: off</button>',
- '<button type="button" id="v127SteeringHand" aria-pressed="false">Stick: left</button>',
+ '<button type="button" id="v127SteeringHand">Stick: centre</button>',
  '</div>',
  '<details class="v127-advanced"><summary>⚙️ Extra settings</summary>',
  '<button data-action="helpBtn">Controls & Help</button>',
@@ -118,17 +118,20 @@ el.querySelectorAll('[data-action]').forEach(button=>button.addEventListener('cl
  const existing=$(button.dataset.action);if(existing)existing.click();
  setMenuOpen(false);
 }));
-const steeringHand=$('v127SteeringHand'),steeringKey='haigen.phoneSteeringHand';
-let rightHand=false;
-try{rightHand=localStorage.getItem(steeringKey)==='right'}catch(_){}
+// Start centred even for existing saves with the old left/right-only preference.
+const steeringHand=$('v127SteeringHand'),steeringKey='haigen.phoneSteeringPosition';
+const steeringPositions=['centre','right','left'];
+let steeringPosition='centre';
+try{const saved=localStorage.getItem(steeringKey);if(steeringPositions.includes(saved))steeringPosition=saved}catch(_){}
 function renderSteeringHand(){
- document.body.classList.toggle('v127-steer-right',rightHand);
- steeringHand.textContent='Stick: '+(rightHand?'right':'left');
- steeringHand.setAttribute('aria-pressed',String(rightHand));
- steeringHand.setAttribute('aria-label','Right-side steering, '+(rightHand?'on':'off'));
+ document.body.classList.toggle('v127-steer-centre',steeringPosition==='centre');
+ document.body.classList.toggle('v127-steer-right',steeringPosition==='right');
+ steeringHand.textContent='Stick: '+steeringPosition;
+ steeringHand.setAttribute('aria-label','Steering stick: '+steeringPosition+'. Tap to change.');
 }
 steeringHand.addEventListener('click',()=>{
- rightHand=!rightHand;try{localStorage.setItem(steeringKey,rightHand?'right':'left')}catch(_){}
+ steeringPosition=steeringPositions[(steeringPositions.indexOf(steeringPosition)+1)%steeringPositions.length];
+ try{localStorage.setItem(steeringKey,steeringPosition)}catch(_){}
  renderSteeringHand();
 });
 renderSteeringHand();
