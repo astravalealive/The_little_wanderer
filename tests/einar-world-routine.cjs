@@ -1,0 +1,27 @@
+'use strict';
+const assert=require('node:assert/strict'),R=require('../einar-world-routine');
+const first=34,next=214,third=394,unblocked=()=>true,obstructed=(x,y)=>x>=805||y>=2268;
+const run=(s,t,n,clear=unblocked,departed=false)=>{
+ for(let i=0;i<n;i++)R.tick(s,t,50,clear,departed);
+};
+const reference=R.restore();run(reference,first,160);
+assert.equal(reference.lastSide,'west');assert.equal(reference.lastDay,0);assert.equal(reference.inspections,1);
+assert.equal(reference.blockedSide,'');assert.equal(reference.x,R.points.west[0]);
+let s=R.restore();run(s,first,180,obstructed);
+assert.equal(s.blockedSide,'west');assert.equal(s.blockedDay,0);assert.equal(s.lastSide,'east');
+assert.equal(s.lastDay,0);assert.equal(s.inspections,1);
+s=R.restore(JSON.parse(JSON.stringify(s)));
+run(s,next,200);
+assert.equal(s.lastSide,'east','actual obstruction changes what he chooses the next day even without it');
+assert.equal(s.inspections,2);assert.equal(s.blockedDay,0);
+run(s,third,10);const mid=R.restore(JSON.parse(JSON.stringify(s)));assert.deepEqual(mid,s);
+run(mid,third,220);assert.equal(mid.inspections,3);assert.equal(mid.lastSide,'east');
+run(mid,next+720,160);assert.equal(mid.lastSide,'west','stale obstruction no longer biases decisions');
+run(mid,118+900,150);assert.equal(mid.mode,'yard');assert.equal(mid.x,R.points.tools[0]);
+run(mid,146+900,150);assert.equal(mid.mode,'rest');assert.deepEqual([mid.x,mid.y],R.points.rest);
+let probes=0;run(mid,146+900,400,()=>{probes++;return false;});assert.equal(probes,0,'settled routine makes no obstacle queries');
+const departed={...mid};run(mid,34+1080,100,unblocked,true);assert.deepEqual(mid,departed);
+let stuck=R.restore();run(stuck,first,350,(x,y)=>!(x<800&&y<2275)&&!(x>900&&y<2260));
+assert.equal(stuck.stage,'waiting');assert.equal(stuck.inspections,0,'no fabricated inspection');
+assert.equal(R.restore({version:1,x:Infinity,y:null,blockedDay:Infinity}).x,800);
+console.log('Einar: west control, real blocked reroute and remembered east choice, exact movement save, expiry, no phantom check, dusk and retirement.');

@@ -906,7 +906,8 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
 {
  const workshopState={x:775,y:2300,stone:15};
  let wood=30,spent=0; const notes=[];
- const legacy=vm.createContext({state:workshopState,workshopInside:false,homeInside:false,visitorRoom:false,mountainInside:false,trollStumpInside:false,frostholdRoom:false,
+ const einarBrain=require("../einar-world-routine");
+ const legacy=vm.createContext({state:workshopState,einarBrain,einarState:einarBrain.restore(),workshopInside:false,homeInside:false,visitorRoom:false,mountainInside:false,trollStumpInside:false,frostholdRoom:false,
   recordDigPatch(){},memory(s){notes.push(s);},notify(){},save(){},open(){},renderHotbar(){},
   availableCampWood(){return wood;},spendCampWood(n){wood-=n;spent+=n;},startToolSwing(){},soundEffect(){}});
  const plan=source.match(/var checkedWorkshopPlan;\nfunction workshopPlan\(\)\{[\s\S]*?\n\}/)?.[0];
@@ -1078,6 +1079,7 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
 require("./ember-forge.cjs");
 require("./landmark-nameplates.cjs");
 require("./ember-crew.cjs");
+require("./einar-world-routine.cjs");
 require("./ember-commons.cjs");
 require("./ember-trade.cjs");
 require("./alfheim-terrace.cjs");

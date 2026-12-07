@@ -1,0 +1,6 @@
+# Einar’s days around the old workshop
+Einar checks the approaches and yard by day and returns to a quiet spot at dusk. He finishes an inspection only after walking to the appropriate spot and spending time there. If an actual blockage stops him, he tries the other side and remembers the obstruction for three game days. The next outing uses the remembered side even if the obstacle has since gone. He can tell the player what he actually encountered.
+
+The routine stores one recent obstruction, one completed inspection, and bounded counters in the existing save. It uses the same ground checks as walking characters. A settled resident performs no path queries, and his existing sprite is drawn only close enough to see. The same actor moves when off-screen; there is no second stand-in or wall-clock progress while the game is closed.
+
+Astrid’s keepsake, the player’s handover, and workshop repairs remain as before. Einar stops the routine when he leaves. This is one Midgard resident benchmark, not map-wide autonomy. Deterministic and Chromium tests cover a real blocker, off-camera movement, exact reload, a changed next-day decision, and the original touch handover. Native iPad Safari remains untested.
