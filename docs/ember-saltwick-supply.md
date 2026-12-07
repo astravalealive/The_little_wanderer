@@ -1,0 +1,7 @@
+# Saltwick's road to Ember Mountain
+
+After the existing forge market has sold enough metalwork, a short pantry can fund a Saltwick delivery. The outgoing trader loads at most two fish portions from the real harbour stock, leaving at least eight behind. The buyer pays two gold per portion at the Great Gate, after the trader has crossed Old Timber Crossing and Ember's lava bridge. No food or payment appears at dispatch.
+
+One route, one saved trader, one shipment at a time. The four dwarves stay in their existing rooms and work shifts. The next attempt is at least three game days after dispatch. A blocked outbound route times out and reverses from its last safe position. If the buyer cannot pay or has filled the pantry, the trader takes the unsold fish home instead. A blocked return retains the cargo; a full store can accept it once room opens. No route or art modification is needed for the bridges. The Ore Stores tally distinguishes Saltwick payments from player trade and shows whether the trader is still on the road.
+
+The delivery uses the local game simulation; closing the page does not spawn a sale or advance the road trip by wall-clock time. Reloads resume the position and stock. Older saves have no invented receipts or money. Both road legs, scarce/home stock, purse and rejected deliveries are covered by deterministic and Chromium tests; physical Safari is a separate playtest.

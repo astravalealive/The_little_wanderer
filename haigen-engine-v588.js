@@ -5791,6 +5791,7 @@ const saltwickResidents=saltwickLife?.create(state.saltwickLife,state.daytime);
    {y:inlandFarm.wool.y,draw:()=>saltwickArt.woolShelf?.(ctx,inlandFarm.wool,f.wool)});
  }
  function drawSaltwickCarrier(list){
+  drawEmberSupply(list);
   if(!saltwickArt||!hamletFarm||hamletFarm.supply.day!==Math.floor(state.daytime/180)||
    Math.abs(cam.x-1355)>W/(2*worldZoom())+960||
    Math.abs(cam.y-6460)>H/(2*worldZoom())+1080||worldEditorHidden.has(24000))return;
@@ -13603,6 +13604,32 @@ function walkEmberDuty(d,mode,dt){
  if(emberDwarfWalk(d,p,dt,group))d.leg+=inwards?1:-1;
  return inwards?d.leg>=emberCrewTrail.length:d.leg<0;
 }
+const emberSupplyTrail=(()=>{
+ const road=saltwickTrail.slice(0,14).reverse();
+ const fromSaltwick=[{x:1855,y:7440},...road,...roadRoutes[9].slice().reverse().slice(1),
+  ...roadRoutes[4].slice().reverse().filter(p=>p.y<=2420).slice(1),...roadRoutes[2].filter(p=>p.x>=2200).slice(1)];
+ const crossing=[...ashenBridgeRoutes[1],...ashenBridgeRoutes[0].slice(-1),...ashenBridgeRoutes[2].slice(1)];
+ const approach=emberCrewGate.approach.map(a=>emberInteriorAPI.artPoint(...a));
+ return emberTrade.supply.route([...fromSaltwick,...crossing,...ashenBridgeRoutes[3].slice(0,4),
+  {x:5340,y:2405},{x:5525,y:2480},...emberRoad.map(([x,y])=>({x,y})),...approach,emberDoorReturn(emberCrewGate)]);
+})();
+state.emberSupply=emberTrade.supply.restore(state.emberSupply,emberSupplyTrail);
+function tickEmberSupply(dt){
+ const s=state.emberSupply,market=state.emberTrade;
+ if(!saltwickResidents||!market)return;
+ if(s.kind==='idle'&&(!market.active||emberCrew.provisions>2||market.gold<emberTrade.RATION_PRICE||
+  Math.floor(state.daytime/180)<s.nextDay||state.daytime%180<96||state.daytime%180>=112))return;
+ advanceSaltwickNetwork();
+ if(emberTrade.supply.tick(s,emberSupplyTrail,dt,state.daytime,saltwickResidents,market,emberCrew,autoStand,
+  !worldEditorHidden.has(280000),saltwickLife.CAP.fish))save();
+}
+function drawEmberSupply(list){
+ const s=state.emberSupply;
+ if(!saltwickArt||s.kind==='idle'||s.kind==='unloading')return;
+ const a=emberTrade.supply.pose(s,emberSupplyTrail),z=worldZoom();
+ if(a&&Math.abs(a.x-cam.x)<W/(2*z)+130&&Math.abs(a.y-cam.y)<H/(2*z)+145)
+  list.push({y:a.y,draw:()=>saltwickArt.person(ctx,{...a,id:'ember-saltwick-trader',moving:a.walking,fishSatchel:!!a.cargo},time)});
+}
 function tickEmberCrew(dt){
  // No session runs off the page clock. Background/off-camera visitors still use this same roster.
  emberCrewTime+=dt;
@@ -13610,6 +13637,7 @@ function tickEmberCrew(dt){
  emberForge.duty(emberCrew,work,dt,walkEmberDuty,emberInteriorAPI.commons,emberTrade.wants(trade,work),
   emberTrade.beforeNextCharge(trade,work,emberCrew));
  if(trade&&work)emberTrade.tick(trade,work,dt,emberForge.crewReady(emberCrew));
+ tickEmberSupply(dt);
 }
 function emberForgeWork(){
  if(!state.emberForgeWork)state.emberForgeWork=emberForge.clean(null);
@@ -13651,14 +13679,16 @@ function showEmberForgeTally(donated=false){
  const work=emberForgeWork(),iron=Math.max(0,Number(state.minerals?.iron)||0),can=!emberRoom?.guest&&iron>=1&&work.ore<emberForge.ORE_LIMIT;
  const account=state.emberTrade||emberTrade.clean(null);
  const foodLine=emberForge.pantryLine(emberCrew,work,account,emberTrade.beforeNextCharge(account,work,emberCrew));
+ const supply=state.emberSupply;
+ const saltwickLine=emberTrade.supply.caption(supply);
  const accounts='<details id="emberTradeLedger"><summary>Ember trade ledger</summary><p>Dwarf purse: <b>'+
   account.gold+'</b> gold · Hinge sets ready: <b>'+account.hinges+'</b>'+(account.reserved?' · One on the bench':'')+
   '</p><p>Player trades recorded: '+account.sold+' hinge sets sold and '+account.rationsBought+
   ' prepared meals bought. Meals served from the pantry since records began: '+emberCrew.mealsServed+
-  '. Other settlements are not included.</p></details>';
+  '.</p><p>Saltwick deliveries: '+supply.delivered+' fish portions · Paid to Saltwick: '+supply.sellerGold+' gold. '+saltwickLine+'</p></details>';
  open('<h2>Ore Stores · Forge tally</h2><p>Iron available: <b>'+work.ore+'</b> · Finished bars: <b>'+work.bars+'</b></p>'+
   '<p>'+(foodLine||emberForge.describe(work))+'</p>'+(emberInteriorAPI.commons?'<p>Mess Hall provisions: <b>'+emberCrew.provisions+'</b></p>':'')+
-  accounts+(emberRoom?.guest?'':(donated?'<p>Dave added one iron to the ore bins.</p>':
+  (saltwickLine?'<p id="emberSupplyLine">'+saltwickLine+'</p>':'')+accounts+(emberRoom?.guest?'':(donated?'<p>Dave added one iron to the ore bins.</p>':
    '<p>Haigen carries '+iron+' iron.</p><button class="btn" id="emberDonate" '+(can?'':'disabled')+'>Offer 1 iron to the forge</button>')+
    ' <button class="btn" id="emberOpenTrade">Trade at the forge</button>'));
  if($('emberOpenTrade'))$('emberOpenTrade').onclick=()=>showEmberTrade();

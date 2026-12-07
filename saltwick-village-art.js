@@ -580,7 +580,8 @@
   g.restore();
  }
  function person(g,a,clock){
-  const grower=a.id==='sigrid',shepherd=a.id==='hallvard',weaver=a.id==='tove',row=grower?3:shepherd?2:weaver?1:peopleOrder.indexOf(a.id);
+  const trader=a.id==='ember-saltwick-trader';
+  const grower=a.id==='sigrid',shepherd=a.id==='hallvard',weaver=a.id==='tove',row=grower?3:shepherd||trader?2:weaver?1:peopleOrder.indexOf(a.id);
   if(row<0||a.inside)return;
   const x=a.x,y=a.y,h=adultHeights[row],w=Math.round(h*.60);
   const action=a.action||(a.homeAction==='supper'?'supper':null);
@@ -590,7 +591,7 @@
   const pausing=action==='tide'||action==='stretch'||action==='rest'||action==='watch';
   const lean=action&&action!=='stow'&&!pausing?(row===2?Math.sin(t)*3:Math.sin(t)*1.5+2):0;
   oval(g,x,y+1,19,6,'#31292266');
-  if(grower&&a.barleySack){
+  if(grower&&a.barleySack||trader&&a.fishSatchel){
    // Parcel sits behind the shoulder, alongside the atlas arm, not on a new limb.
    const d=a.dir==='left'?1:-1,bob=a.moving?Math.sin(clock*.031)*1.6:0;
    g.save();g.translate(x+d*24,y-73+bob);g.scale(d,1);
@@ -610,16 +611,16 @@
    r(g,x-12,y-57+bob,24,52,coats[row]);r(g,x-10,y-85+bob,19,28,'#654a37');
    r(g,x-8,y-79+bob,15,15,'#d8a779');r(g,x-10,y-9,7,9,'#47342c');r(g,x+4,y-9,7,9,'#47342c');
   }
-  if(grower||shepherd||weaver){
+  if(grower||shepherd||weaver||trader){
    // Mended cloth shoulder-wrap and seed pouch distinguish the inland grower from Liv.
    const d=a.dir==='left'?-1:1;
    g.save();g.translate(x,y);g.scale(d,1);
    stroke(g,[[-12,-89],[-8,-80],[5,-68],[10,-54]],'#4b4c3a',8);
-   stroke(g,[[-12,-90],[-7,-80],[6,-67],[11,-56]],weaver?'#8eaaa0':shepherd?'#a598a5':'#a59b73',3);
+   stroke(g,[[-12,-90],[-7,-80],[6,-67],[11,-56]],trader?'#936346':weaver?'#8eaaa0':shepherd?'#a598a5':'#a59b73',3);
    r(g,-13,-58,8,12,'#674a31');r(g,-12,-58,7,3,'#9c7949');g.restore();
   }
   if(action&&!pausing){g.save();g.translate(x,y);work(g,row,action,t,a.cargo,a.dir==='left');g.restore();}
-  if(shepherd&&!action){g.save();g.translate(x,y);g.scale(a.dir==='left'?-1:1,1);
+  if((shepherd||trader)&&!action){g.save();g.translate(x,y);g.scale(a.dir==='left'?-1:1,1);
    stroke(g,[[22,-63],[23,-2]],'#5e4938',4);stroke(g,[[21,-62],[22,-4]],'#9a7d59',1);g.restore();
   }
   return {height:h,action,barleySack:!!a.barleySack};

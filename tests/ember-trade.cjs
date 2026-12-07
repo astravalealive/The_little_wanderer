@@ -25,3 +25,52 @@ assert.equal(t.sell(restored,p,coins,crew),false,'pantry caps prevent lost meals
 const stuck=t.clean({version:1,active:true,reserved:true,elapsed:300}),busy={bars:0,phase:'quench'};
 t.tick(stuck,busy,50,true);assert.equal(stuck.elapsed,300,'do not interrupt a forge charge');
 console.log('Ember trade: one bar per set, exact craft resume, finite rack and pantry, two conserved gold/food transfers, and no empty-purse sales.');
+
+{
+const T=require('../ember-trade'),S=T.supply;
+const path=S.route([{x:0,y:0},{x:0,y:0},{x:63,y:0},{x:63,y:81}]);
+const full=()=>({s:S.restore(null,path),port:{stock:{fish:12}},market:T.clean({version:1,active:true,gold:6}),crew:{provisions:1}});
+const stock=(p)=>[p.port.stock.fish,p.s.cargo,p.crew.provisions,p.market.gold,p.s.sellerGold];
+const t=(p,clear=()=>true,phase=100,offered=true)=>S.tick(p.s,path,50,phase,p.port,p.market,p.crew,clear,offered,18);
+const run=(p,clear,phase)=>{for(let i=0;i<700&&p.s.kind!=='idle';i++)t(p,clear,phase)};
+let p=full();
+assert.deepEqual(stock(p),[12,0,1,6,0]);
+assert.equal(t(p,()=>true,95),false);assert.equal(t(p,()=>true,100,false),false);
+assert.equal(t(p),true);
+assert.deepEqual(stock(p),[10,2,1,6,0],'separate cargo and no payment during loading');
+for(let i=0;i<11;i++)t(p);
+const before=S.pose(p.s,path);assert.ok(before.x>0&&before.x<63);
+p.s=S.restore(JSON.parse(JSON.stringify(p.s)),path);
+assert.deepEqual(S.pose(p.s,path),before,'real outbound position preserved on reload');
+for(let i=0;i<100&&p.s.kind==='outbound';i++)t(p);
+assert.deepEqual(stock(p),[10,0,3,2,4]);
+assert.equal(p.s.delivered,2);assert.equal(p.s.kind,'return');
+assert.equal(S.pose(p.s,path).y,81,'payment occurs only at mountain destination');
+run(p);
+assert.equal(p.s.kind,'idle');assert.equal(t(p),false,'same-day repeat blocked');
+assert.deepEqual(stock(p),[10,0,3,2,4]);
+p=full();p.port.stock.fish=8;assert.equal(t(p),false);
+p.port.stock.fish=9;p.market.gold=1;assert.equal(t(p),false);
+p.market.gold=2;assert.equal(t(p),true);assert.equal(p.s.cargo,1);
+run(p);assert.deepEqual(stock(p),[8,0,2,0,2]);
+
+p=full();t(p);
+for(let i=0;i<60&&p.s.kind==='outbound';i++)t(p,(x)=>x<18);
+assert.equal(p.s.kind,'return');assert.equal(p.s.failed,1);
+assert.match(S.caption(p.s),/unsold/);
+for(let i=0;i<100;i++)t(p,()=>false);
+assert.equal(p.s.cargo,2,'no teleport or cargo loss on a blocked home leg');
+p.s=S.restore(JSON.parse(JSON.stringify(p.s)),path);
+p.port.stock.fish=18;
+run(p);assert.equal(p.s.kind,'unloading');assert.equal(p.port.stock.fish,18);assert.equal(p.s.cargo,2);
+p.port.stock.fish-=2;
+assert.equal(t(p),true);assert.equal(p.s.kind,'idle');assert.equal(p.s.returned,2);
+assert.equal(p.port.stock.fish,18);assert.equal(p.market.gold,6);assert.equal(p.crew.provisions,1);
+
+p=full();t(p);p.crew.provisions=24;
+run(p);assert.deepEqual(stock(p),[12,0,24,6,0]);assert.equal(p.s.delivered,0);
+p=full();t(p);p.market.gold=0;
+run(p);assert.deepEqual(stock(p),[12,0,1,0,0]);assert.equal(p.s.delivered,0);
+assert.equal(S.restore({version:1,cargo:42,kind:'nonsense',distance:Infinity},path).cargo,0);
+console.log('Saltwick→Ember: reserve, physical delivery, repeat/save, full pantry, scarce purse and blocked/returned cargo conserved.');
+}

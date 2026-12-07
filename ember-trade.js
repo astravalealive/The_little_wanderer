@@ -53,5 +53,88 @@
   player.food--;l.gold-=RATION_PRICE;crew.provisions++;wallet.purse+=RATION_PRICE;
   l.rationsBought=Math.min(MAX,l.rationsBought+1);return true;
  }
- return {HINGE_PRICE,RATION_PRICE,STOCK_LIMIT,PANTRY_LIMIT,CRAFT_MS,clean,wants,beforeNextCharge,tick,canBuy,canSell,buy,sell,playerHinges};
+ // A single Saltwick trader, never an extra dwarf. Stock rides with the trader and
+ // the mountain pays on handover, not when someone merely starts the journey.
+ const FISH_RESERVE=8,FOOD_PRICE=2,TRIP_INTERVAL=3,PACE=.11,TURN_BACK_MS=2400;
+ const unbounded=100000000;
+ function route(points){
+  const good=[];
+  for(const p of points){const prior=good.at(-1);if(!prior||Math.hypot(prior.x-p.x,prior.y-p.y)>.01)good.push({x:p.x,y:p.y});}
+  let end=0;
+  const spans=good.slice(1).map((b,i)=>{
+   const a=good[i],dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy),start=end;
+   end+=len;return {a,dx,dy,len,start,end};
+  });
+  return {spans,total:end};
+ }
+ function restoreSupply(raw,trail){
+  const r=raw?.version===1?raw:{};
+  const kind=['outbound','return','unloading'].includes(r.kind)?r.kind:'idle';
+  const cargo=kind==='idle'?0:safe(r.cargo,2);
+  return {version:1,kind:kind==='outbound'&&!cargo?'return':kind,
+   distance:kind==='idle'||kind==='unloading'?0:Number.isFinite(r.distance)?Math.max(0,Math.min(trail.total,r.distance)):0,
+   cargo,nextDay:safe(r.nextDay,unbounded),sellerGold:safe(r.sellerGold),delivered:safe(r.delivered),
+   returned:safe(r.returned),failed:safe(r.failed),blockedMs:0};
+ }
+ function suppliesAt(s,trail){
+  if(s.kind==='idle'||s.kind==='unloading'||!trail.spans.length)return null;
+  const forward=s.kind==='outbound',d=s.distance;
+  const v=trail.spans.find(p=>forward?p.end>d:p.end>=d)||trail.spans.at(-1);
+  const k=(d-v.start)/v.len,dx=forward?v.dx:-v.dx,dy=forward?v.dy:-v.dy;
+  return {x:v.a.x+k*v.dx,y:v.a.y+k*v.dy,
+   dir:Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'down':'up',
+   walking:!s.blockedMs,gait:d,cargo:s.cargo};
+ }
+ function runSupply(s,trail,dt,daytime,port,market,crew,clear,offered,fishCap){
+  if(!trail.total||!port||!market||!crew||!Number.isFinite(dt)||dt<=0||!Number.isFinite(daytime)||daytime<0)return false;
+  const stock=port.stock;
+  if(!int(stock.fish,fishCap)||!int(crew.provisions,PANTRY_LIMIT)||!int(market.gold))return false;
+  const day=Math.floor(daytime/180),phase=daytime%180;
+  if(s.kind==='idle'){
+   if(!offered||!market.active||crew.provisions>2||day<s.nextDay||phase<96||phase>=112)return false;
+   const batch=Math.min(2,stock.fish-FISH_RESERVE,Math.floor(market.gold/FOOD_PRICE));
+   if(batch<1||!clear(trail.spans[0].a.x,trail.spans[0].a.y))return false;
+   stock.fish-=batch;s.kind='outbound';s.cargo=batch;s.nextDay=day+TRIP_INTERVAL;
+   return true;
+  }
+  if(s.kind==='unloading'){
+   if(stock.fish+s.cargo>fishCap)return false;
+   stock.fish+=s.cargo;s.returned=Math.min(MAX,s.returned+s.cargo);
+   s.cargo=0;s.kind='idle';return true;
+  }
+  const outgoing=s.kind==='outbound',stride=Math.min(dt,50)*PACE;
+  const current=suppliesAt(s,trail);
+  const v=trail.spans.find(p=>outgoing?p.end>s.distance:p.end>=s.distance)||trail.spans.at(-1);
+  const next=outgoing?Math.min(v.end,s.distance+stride):Math.max(v.start,s.distance-stride);
+  // Rounding or exact waypoint equality must never stick on a corner on return.
+  const nextDistance=!outgoing&&next===s.distance&&next>0?Math.max(0,next-.001):next;
+  const target=suppliesAt({...s,distance:nextDistance},trail);
+  if(!clear(target.x,target.y)||!clear((current.x+target.x)/2,(current.y+target.y)/2)){
+   s.blockedMs=Math.min(TURN_BACK_MS,s.blockedMs+Math.min(dt,50));
+   if(outgoing&&s.blockedMs>=TURN_BACK_MS){s.kind='return';s.blockedMs=0;s.failed=Math.min(MAX,s.failed+1);return true;}
+   return false; // A blocked return keeps cargo and never teleports through a barrier.
+  }
+  s.blockedMs=0;s.distance=nextDistance;
+  if(outgoing&&s.distance===trail.total){
+   const total=s.cargo*FOOD_PRICE;
+   if(s.cargo&&market.active&&market.gold>=total&&crew.provisions+s.cargo<=PANTRY_LIMIT&&s.sellerGold<=MAX-total){
+    market.gold-=total;s.sellerGold+=total;crew.provisions+=s.cargo;
+    s.delivered=Math.min(MAX,s.delivered+s.cargo);s.cargo=0;
+   }else s.failed=Math.min(MAX,s.failed+1);
+   s.kind='return';return true;
+  }
+  if(!outgoing&&s.distance===0){
+   s.kind=s.cargo?'unloading':'idle';return true;
+  }
+  return false;
+ }
+ function supplyCaption(s){
+  if(s.kind==='outbound')return 'The Saltwick trader is bringing '+s.cargo+' fish portions to the mountain.';
+  if(s.kind==='return'&&s.cargo)return 'The Saltwick trader is taking the unsold fish back.';
+  if(s.kind==='return')return 'The Saltwick trader has made the delivery and is on the road home.';
+  if(s.kind==='unloading')return 'The returned fish is waiting for room in the Saltwick store.';
+  return '';
+ }
+ const supply=Object.freeze({route,restore:restoreSupply,tick:runSupply,pose:suppliesAt,caption:supplyCaption});
+ return {supply,HINGE_PRICE,RATION_PRICE,STOCK_LIMIT,PANTRY_LIMIT,CRAFT_MS,clean,wants,beforeNextCharge,tick,canBuy,canSell,buy,sell,playerHinges};
 });
