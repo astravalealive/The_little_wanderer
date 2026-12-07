@@ -4,7 +4,7 @@
  else root.HaigenEmberForge=api;
 })(typeof window!=='undefined'?window:globalThis,()=>{
  'use strict';
- const ORE_LIMIT=12,BAR_LIMIT=6;
+ const ORE_LIMIT=12,BAR_LIMIT=6,HUNGER_BREAK_MS=9000,MEALS_LIMIT=1000000000;
  const phases=Object.freeze({
   fetch:{ms:1460,next:'carry',line:'Dave is collecting iron from the ore bins.'},
   carry:{ms:9200,next:'heat',line:'Dave is carrying iron to the forge.'},
@@ -111,7 +111,9 @@
  function cleanCrew(raw,work){
   const source=raw?.version===1&&Array.isArray(raw?.people)?raw.people.slice(0,4):[];
   const active=work&&work.phase!=='idle';
-  return {version:1,provisions:raw?.version===1?count(raw.provisions??8,24):8,people:crewNames.map((name,i)=>{
+  return {version:1,provisions:raw?.version===1?count(raw.provisions??8,24):8,
+   mealsServed:raw?.version===1?count(raw.mealsServed,MEALS_LIMIT):0,
+   emptyBreak:raw?.version===1?count(raw.emptyBreak,HUNGER_BREAK_MS):0,people:crewNames.map((name,i)=>{
    const q=source.find(d=>d?.id===i);
    const mode=crewModes.includes(q?.mode)?q.mode:active&&i<3?'work':'yard';
    const max=mode==='arriving'||mode==='leaving'?indoorMs[i]:120000;
@@ -124,7 +126,7 @@
   })};
  }
  function snapshotCrew(crew){
-  return {version:1,provisions:crew.provisions,people:crew.people.map(({id,mode,elapsed,x,y,leg,hunger,fatigue})=>({id,mode,elapsed,x,y,leg,hunger,fatigue}))};
+  return {version:1,provisions:crew.provisions,mealsServed:crew.mealsServed,emptyBreak:crew.emptyBreak,people:crew.people.map(({id,mode,elapsed,x,y,leg,hunger,fatigue})=>({id,mode,elapsed,x,y,leg,hunger,fatigue}))};
  }
  function crewReady(crew){return crew.people.slice(0,3).every(d=>d.mode==='work');}
  const quartersCache=new WeakMap();
@@ -142,10 +144,37 @@
   const ms=Object.fromEntries(Object.entries(paths).map(([id,path])=>[id,Math.ceil(length(path)/.095)]));
   return byDwarf[i]={meal,bed,paths,ms};
  }
- function duty(crew,work,dt,outdoors,commons,extraWork=false){
+ function needsPantryBreak(crew){
+  return crew.provisions===0&&crew.people.some(d=>d.id<3&&d.hunger>=68+d.id*4);
+ }
+ function pantryLine(crew,work,trade,trading){
+  if(crew.provisions>2)return '';
+  if(crew.provisions>0)return 'The pantry is low. A meal comes out of stock when a dwarf reaches the table.';
+  if(work.phase!=='idle')return 'The pantry is empty. The crew will rack this charge before easing off.';
+  if(trade?.reserved)return 'The pantry is empty. Brokkr is finishing the hinge set already on the bench.';
+  if(trading)return 'The pantry is empty. Finished bars go to hinge sets first, so the crew has something to sell.';
+  if(work.ore>0&&work.bars<BAR_LIMIT&&needsPantryBreak(crew)&&crew.emptyBreak<HUNGER_BREAK_MS)
+   return 'The pantry is empty. The smiths are banking the furnace for a short break.';
+  if(trade?.active&&!trade.hinges&&work.ore>0&&work.bars<BAR_LIMIT)
+   return 'The pantry is empty. The crew can work a charge to make more trade stock.';
+  return 'The pantry is empty. Food has to come from outside the mountain.';
+ }
+ function duty(crew,work,dt,outdoors,commons,extraWork=false,prioritizeTrade=false){
 
   if(!Number.isFinite(dt)||dt<=0)return;
+  if(!commons||!needsPantryBreak(crew))crew.emptyBreak=0;
+  else if(work?.phase==='idle'&&!prioritizeTrade)
+   crew.emptyBreak=Math.min(HUNGER_BREAK_MS,crew.emptyBreak+Math.min(dt,50));
   const wants=extraWork||!!work&&(work.phase!=='idle'||(work.ore>0&&work.bars<BAR_LIMIT));
+  const scarce=commons&&crew.provisions>0&&crew.provisions<crew.people.length;
+  let seats=null;
+  if(scarce){
+   const queued=crew.people.filter(d=>d.mode==='toMeal').length;
+   const candidates=crew.people.filter(d=>d.mode==='work'&&quartersPaths(commons,d.id)&&
+    (d.id===3?d.elapsed+dt>=9600:!work||work.phase==='idle')&&d.hunger>=29+d.id*6);
+   candidates.sort((a,b)=>b.hunger-a.hunger||a.id-b.id);
+   seats=candidates.slice(0,Math.max(0,crew.provisions-queued));
+  }
   for(const d of crew.people){
    const id=d.id,watch=id===3,q=quartersPaths(commons,id);
    const change=mode=>{d.mode=mode;d.elapsed=0;d.nav=null;d.leg=-1;d.target=null;d.path=[];d.moving=false;};
@@ -166,12 +195,12 @@
     const working=underway||watch;
     d.hunger=Math.min(100,d.hunger+dt*(working?.0011:.00038));
     d.fatigue=Math.min(100,d.fatigue+dt*(working?.0010:.00030));
-    if(!underway&&q&&d.hunger>=hungry&&crew.provisions>0)change('toMeal');
+    if(!underway&&q&&d.hunger>=hungry&&crew.provisions>0&&(!seats||seats.includes(d)))change('toMeal');
     else if(!underway&&q&&d.fatigue>=tired)change('toBed');
     else if((watch?d.elapsed>=44000:!wants&&d.elapsed>=breakDelay[id])&&
      !crew.people.some(other=>other.mode==='approach'||other.mode==='arriving'||other.mode==='leaving'))change('leaving');
    }else if(d.mode==='toMeal'&&d.elapsed>=q.ms.toMeal){
-    if(crew.provisions>0){crew.provisions--;change('meal');}
+    if(crew.provisions>0){crew.provisions--;crew.mealsServed=Math.min(MEALS_LIMIT,crew.mealsServed+1);change('meal');}
     else change(d.fatigue>=tired?'mealToBed':'fromMeal');
    }else if(d.mode==='meal'&&d.elapsed>=7400){
     d.hunger=5;change(d.fatigue>=tired?'mealToBed':'fromMeal');
@@ -188,7 +217,13 @@
     if(outdoors(d,'descending',dt))change('yard');
    }
   }
-  if(work&&crewReady(crew))tick(work,dt);
+  if(!work||!crewReady(crew))return;
+  if(work.phase!=='idle'){
+   // Finish a hot charge, but assess meals and a break before the next one.
+   tick(work,Math.min(dt,phases[work.phase].ms-work.elapsed));
+  }else if(!prioritizeTrade&&(!commons||!needsPantryBreak(crew)||crew.emptyBreak>=HUNGER_BREAK_MS)){
+   if(tick(work,Math.min(dt,50)))crew.emptyBreak=0;
+  }
  }
  function insideCrew(crew,work,commons){
   const shift=poses(work);
@@ -207,5 +242,5 @@
   });
  }
  return {ORE_LIMIT,BAR_LIMIT,phases,paths,clean,tick,donate,describe,poses,
-  crewHomes,crewIndoorPaths,watchPath,quartersPaths,cleanCrew,snapshotCrew,crewReady,duty,inRoom,insideCrew};
+  crewHomes,crewIndoorPaths,watchPath,quartersPaths,cleanCrew,snapshotCrew,crewReady,duty,inRoom,insideCrew,needsPantryBreak,pantryLine,HUNGER_BREAK_MS};
 });

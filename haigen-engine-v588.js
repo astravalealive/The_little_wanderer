@@ -13607,7 +13607,8 @@ function tickEmberCrew(dt){
  // No session runs off the page clock. Background/off-camera visitors still use this same roster.
  emberCrewTime+=dt;
  const work=state.emberForgeWork,trade=state.emberTrade;
- emberForge.duty(emberCrew,work,dt,walkEmberDuty,emberInteriorAPI.commons,emberTrade.wants(trade,work));
+ emberForge.duty(emberCrew,work,dt,walkEmberDuty,emberInteriorAPI.commons,emberTrade.wants(trade,work),
+  emberTrade.beforeNextCharge(trade,work,emberCrew));
  if(trade&&work)emberTrade.tick(trade,work,dt,emberForge.crewReady(emberCrew));
 }
 function emberForgeWork(){
@@ -13649,12 +13650,14 @@ function showEmberTrade(message=''){
 function showEmberForgeTally(donated=false){
  const work=emberForgeWork(),iron=Math.max(0,Number(state.minerals?.iron)||0),can=!emberRoom?.guest&&iron>=1&&work.ore<emberForge.ORE_LIMIT;
  const account=state.emberTrade||emberTrade.clean(null);
+ const foodLine=emberForge.pantryLine(emberCrew,work,account,emberTrade.beforeNextCharge(account,work,emberCrew));
  const accounts='<details id="emberTradeLedger"><summary>Ember trade ledger</summary><p>Dwarf purse: <b>'+
   account.gold+'</b> gold · Hinge sets ready: <b>'+account.hinges+'</b>'+(account.reserved?' · One on the bench':'')+
   '</p><p>Player trades recorded: '+account.sold+' hinge sets sold and '+account.rationsBought+
-  ' prepared meals bought. Other settlements are not included.</p></details>';
+  ' prepared meals bought. Meals served from the pantry since records began: '+emberCrew.mealsServed+
+  '. Other settlements are not included.</p></details>';
  open('<h2>Ore Stores · Forge tally</h2><p>Iron available: <b>'+work.ore+'</b> · Finished bars: <b>'+work.bars+'</b></p>'+
-  '<p>'+emberForge.describe(work)+'</p>'+(emberInteriorAPI.commons?'<p>Mess Hall provisions: <b>'+emberCrew.provisions+'</b>'+(!emberCrew.provisions?' · No meals left; food has to come from outside the mountain.':'')+'</p>':'')+
+  '<p>'+(foodLine||emberForge.describe(work))+'</p>'+(emberInteriorAPI.commons?'<p>Mess Hall provisions: <b>'+emberCrew.provisions+'</b></p>':'')+
   accounts+(emberRoom?.guest?'':(donated?'<p>Dave added one iron to the ore bins.</p>':
    '<p>Haigen carries '+iron+' iron.</p><button class="btn" id="emberDonate" '+(can?'':'disabled')+'>Offer 1 iron to the forge</button>')+
    ' <button class="btn" id="emberOpenTrade">Trade at the forge</button>'));

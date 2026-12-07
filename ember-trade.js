@@ -17,6 +17,11 @@
  function wants(l,work){
   return !!(l?.active&&work&&(l.reserved||(l.hinges<STOCK_LIMIT&&work.bars>0)));
  }
+ function beforeNextCharge(l,work,crew){
+  // Protect a set already on the bench. In a shortage turn finished bars into goods
+  // before spending more raw ore. Full racks and inactive markets never block work.
+  return !!(work?.phase==='idle'&&wants(l,work)&&(l.reserved||crew?.provisions===0));
+ }
  function tick(l,work,dt,ready){
   if(!wants(l,work)||work.phase!=='idle'||!ready||!Number.isFinite(dt)||dt<=0)return false;
   if(!l.reserved){
@@ -48,5 +53,5 @@
   player.food--;l.gold-=RATION_PRICE;crew.provisions++;wallet.purse+=RATION_PRICE;
   l.rationsBought=Math.min(MAX,l.rationsBought+1);return true;
  }
- return {HINGE_PRICE,RATION_PRICE,STOCK_LIMIT,PANTRY_LIMIT,CRAFT_MS,clean,wants,tick,canBuy,canSell,buy,sell,playerHinges};
+ return {HINGE_PRICE,RATION_PRICE,STOCK_LIMIT,PANTRY_LIMIT,CRAFT_MS,clean,wants,beforeNextCharge,tick,canBuy,canSell,buy,sell,playerHinges};
 });
