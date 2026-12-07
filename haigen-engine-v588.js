@@ -3584,16 +3584,36 @@ function drawIronsideTrailClue(zoom,drawables){
   ctx.save();ctx.translate(p.x,p.y);firstIronsideClue.paint(ctx);ctx.restore();
  }});
 }
+const frostholdLedgerTitle='Frosthold salvage ledger';
+const frostholdLedgerEntry='After the storm: two chests and a torn sail brought up the south road. Goods only. No names entered.';
+const frostholdLedgerLinks=Object.freeze({
+ haigen:'Someone hauled wreckage up the south road. Dad’s strap turned up inland too. I could ask who drove the wagon, but this doesn’t tell me where Dad is.',
+ inca:'They brought storm salvage up the south road. The strap could have come inland that way. The ledger names no one, and it can’t tell me what happened to Dad.'
+});
+function frostholdLedgerHas(who){
+ return (who==='haigen'||who==='inca')&&state.frostholdLedgerSeen?.[who]===true;
+}
+function frostholdLedgerReading(who){
+ if(!frostholdLedgerHas(who))return '';
+ return firstIronsideClue.has(state.ironsideTrailClue,who)?frostholdLedgerLinks[who]:frostholdLedgerEntry;
+}
 function ironsideTrailJournal(){
  const who=controlledSibling==='inca'?'inca':'haigen';
- if(!firstIronsideClue.has(state.ironsideTrailClue,who))return '';
- return '<h3>Clues about Dad</h3><p><b>'+safeText(firstIronsideClue.title)+'</b><br>'+safeText(firstIronsideClue.journal)+'</p>';
+ const strap=firstIronsideClue.has(state.ironsideTrailClue,who),reading=frostholdLedgerReading(who);
+ if(!strap&&!reading)return '';
+ const lead=strap?'<p><b>'+safeText(firstIronsideClue.title)+'</b><br>'+safeText(firstIronsideClue.journal)+'</p>':'';
+ const ledger=reading?'<p><b>'+safeText(frostholdLedgerTitle)+'</b><br>'+safeText(frostholdLedgerEntry)+
+  (strap?'<br>'+safeText(reading):'')+'</p>':'';
+ return (strap?'<h3>Clues about Dad</h3>':'<h3>Frosthold discoveries</h3>')+lead+ledger;
 }
 const haigenFamily=window.HaigenFamilyStory;
 function siblingFamilyKnown(actor){
  return {metAmy:state.familyAmyMeet?.[actor]===true,lightleaf:state.alfheimLightleaf?.[actor]===true,leaflet:window.HaigenAlfheim?.leaflet,field:state.fieldKnowledge?.[actor]};
 }
 function siblingMemoryAnswer(actor,message,previousQuestion=''){
+ if(/\b(?:ledger|salvage)\b/i.test(String(message||''))&&/\?|^(?:tell me|what|did|do|where|have|is|was)\b/i.test(String(message||''))){
+  return frostholdLedgerReading(actor)||'I haven’t read the Frosthold ledger myself.';
+ }
  const clue=firstIronsideClue.answer(state.ironsideTrailClue,actor,message);
  if(clue)return clue;
  const known={...siblingFamilyKnown(actor),previousQuestion};
@@ -16368,10 +16388,25 @@ Object.assign(frostholdRooms,{cells:{name:'Frozen Cells',furniture:[[32,75,130,5
 frostholdInteriorLinks.dungeon=[{id:'cells',x:240,y:55}];
 frostholdInteriorLinks.cells=[{id:'crypt',x:240,y:55}];
 let frostholdRoom=null;let frostholdEntryCooldown=0;
+function frostholdLedgerNear(room){
+ return room?.id==='keep'&&Math.hypot(room.x-240,room.y-126)<23;
+}
+function readFrostholdLedger(){
+ const who=controlledSibling==='inca'?'inca':'haigen';
+ // Never write a finding to a sibling who isn't actually in this room.
+ if((incaVisit?.kind==='frosthold')!==(who==='inca'))return false;
+ if(!frostholdLedgerHas(who)){
+  state.frostholdLedgerSeen={haigen:who==='haigen'||frostholdLedgerHas('haigen'),inca:who==='inca'||frostholdLedgerHas('inca')};
+  save();
+ }
+ notify(frostholdLedgerReading(who));
+ return true;
+}
 function frostholdInteract(){
  if(frostholdRoom){
  const link=(frostholdInteriorLinks[frostholdRoom.id]||[]).find(d=>Math.hypot(d.x-frostholdRoom.x,d.y-frostholdRoom.y)<30);
  if(link){frostholdRoom={id:link.id,x:240,y:340,parent:{...frostholdRoom,x:link.x,y:Math.min(330,link.y+32)}};notify(frostholdRooms[link.id].name);return true}
+ if(frostholdLedgerNear(frostholdRoom)&&readFrostholdLedger())return true;
  if(frostholdRoom.y<340||Math.abs(frostholdRoom.x-240)>38){notify('Approach a doorway.');return true}
  if(frostholdRoom.parent){frostholdRoom=frostholdRoom.parent;notify(frostholdRooms[frostholdRoom.id].name);return true}
  if(incaVisit?.kind==='frosthold'){finishIncaVisit();return true;}
@@ -16406,7 +16441,12 @@ function drawFrostholdKeep(){
  if(!frostholdKeepCanvas){
   frostholdKeepCanvas=document.createElement('canvas');
   frostholdKeepCanvas.width=frostholdKeepArt.width;frostholdKeepCanvas.height=frostholdKeepArt.height;
-  frostholdKeepArt.paint(frostholdKeepCanvas.getContext('2d'));
+  const art=frostholdKeepCanvas.getContext('2d');
+  frostholdKeepArt.paint(art);
+  // Open folio on an otherwise clear patch of the map table.
+  for(const [x,y,w,h,c] of [[256,84,25,13,'#352e29'],[257,83,23,12,'#805747'],[258,84,10,9,'#d0b488'],[269,84,10,9,'#bba279'],[268,85,1,8,'#936e51'],[260,86,6,1,'#816b53'],[260,89,7,1,'#8b775c'],[271,87,5,1,'#816b53'],[271,90,6,1,'#816b53'],[273,84,3,2,'#954941']]){
+   art.fillStyle=c;art.fillRect(x,y,w,h);
+  }
  }
  const {z,left,top}=frostholdKeepArt.view(W,H);
  ctx.save();ctx.imageSmoothingEnabled=false;
@@ -16421,7 +16461,7 @@ function drawFrostholdKeep(){
  ctx.restore();
  for(const p of figures)if(p.y>=room.y)frostholdKeepArt.guard(ctx,p.x,p.y,frostholdClock);
  ctx.textAlign='center';ctx.textBaseline='middle';
- const note=frostholdKeepArt.focus(room,frostholdInteriorLinks.keep);
+ const note=frostholdKeepArt.focus(room,frostholdInteriorLinks.keep)||(frostholdLedgerNear(room)?'Read the salvage ledger':'');
  if(note){
   ctx.font='bold 12px system-ui';const w=ctx.measureText(note).width+24;
   ctx.fillStyle='#141f2b';ctx.fillRect(240-w/2,384,w,15);ctx.fillStyle='#e1c9a2';ctx.fillText(note,240,391);

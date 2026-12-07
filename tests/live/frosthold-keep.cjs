@@ -52,6 +52,10 @@ assert.equal(url.hostname,'127.0.0.1');
       return {clear,reuse:first===frostholdKeepCanvas,colors:colors.size,stone:col(130,211),runner:col(241,190),stair:col(239,278),
        window:col(69,27),furniture:col(234,73),po:frostholdKeepArt.focus(frostholdRoom,frostholdInteriorLinks.keep),size:[W,H],view:frostholdKeepArt.view(W,H),hotbar:$('hotbar').getBoundingClientRect().top};
      },
+     ledger(){
+      return {seen:['haigen','inca'].map(frostholdLedgerHas),notes:['haigen','inca'].map(w=>siblingMemoryAnswer(w,'What did you read in the salvage ledger?')),journal:ironsideTrailJournal(),stored:JSON.parse(localStorage.getItem('wandererV127PreviewSave')||'{}').frostholdLedgerSeen};
+     },
+     setStrap(who){state.ironsideTrailClue={...state.ironsideTrailClue,[who]:true};},
      inca(){
       const d=frostholdArtDoors.find(d=>d.id==='keep');
       Object.assign(incaActor,{x:d.x,y:d.y,ready:true,doorWait:0,room:null});controlledSibling='inca';
@@ -73,6 +77,23 @@ assert.equal(url.hostname,'127.0.0.1');
   assert.deepEqual(art.clear,['game','game'],'the dock leaves both character and door caption visible');
   assert.ok(art.view.bottom<=art.hotbar-6,JSON.stringify(art),'entire doorway caption clears the real hotbar');
   if(process.env.FROST_OUT){fs.mkdirSync(process.env.FROST_OUT,{recursive:true});await page.screenshot({path:path.join(process.env.FROST_OUT,`keep-${width}.png`)});}
+  const before=await page.evaluate(()=>frostQA.ledger());
+  assert.deepEqual(before.seen,[false,false]);assert.equal(before.journal,'');
+  assert.equal(await page.evaluate(()=>frostQA.walk([[311,340],[311,126],[240,126]])),'keep');
+  assert.deepEqual((await page.evaluate(()=>frostQA.ledger())).seen,[false,false],'approaching the table records nothing');
+  await page.locator('#interactBtn').tap();
+  const first=await page.evaluate(()=>frostQA.ledger());
+  assert.deepEqual(first.seen,[true,false]);assert.deepEqual(first.stored,{haigen:true,inca:false});
+  assert.match(first.notes[0],/two chests and a torn sail/);assert.match(first.notes[1],/haven’t read/);
+  assert.match(first.journal,/Frosthold discoveries/);assert.doesNotMatch(first.journal,/Dad/);
+  await page.locator('#interactBtn').tap();
+  assert.deepEqual(await page.evaluate(()=>frostQA.ledger()),first,'rereading does not add another entry');
+  await page.evaluate(()=>{frostQA.setStrap('haigen');frostQA.setStrap('inca')});
+  const connection=await page.evaluate(()=>frostQA.ledger());
+  assert.match(connection.notes[0],/Dad’s strap turned up inland/);
+  assert.match(connection.notes[1],/haven’t read/);
+  assert.equal((connection.journal.match(/Frosthold salvage ledger/g)||[]).length,1);
+  assert.equal(await page.evaluate(()=>frostQA.walk([[311,126],[311,340],[240,340]])),'keep');
   const side=await page.evaluate(()=>frostQA.walk([[110,319],[145,48,'royal'],[240,368,'keep'],[145,126],[335,126],[335,48,'tower'],[240,368,'keep'],[335,145],[282,312],[240,312]]));
   assert.equal(side,'keep',JSON.stringify(side));
   const stairs=await page.evaluate(()=>frostQA.art());assert.equal(stairs.po,'Down to the dungeon');
@@ -82,7 +103,18 @@ assert.equal(url.hostname,'127.0.0.1');
   assert.equal(back,'outside',JSON.stringify(back));
   assert.equal(await page.evaluate(()=>frostQA.inca()),true);
   assert.equal(await page.evaluate(()=>frostQA.room()),'keep');
-  assert.equal(await page.evaluate(()=>frostQA.walk([[240,368,'outside']])),'outside');
+  assert.doesNotMatch((await page.evaluate(()=>frostQA.ledger())).journal,/Frosthold salvage ledger/);
+  assert.equal(await page.evaluate(()=>frostQA.walk([[311,340],[311,126],[240,126]])),'keep');
+  await page.locator('#interactBtn').tap();
+  const both=await page.evaluate(()=>frostQA.ledger());
+  assert.deepEqual(both.stored,{haigen:true,inca:true});
+  assert.match(both.notes[1],/strap could have come inland/);assert.notEqual(both.notes[0],both.notes[1]);
+  assert.match(both.journal,/ledger names no one/);
+  assert.equal(await page.evaluate(()=>frostQA.walk([[311,126],[311,340],[240,340],[240,368,'outside']])),'outside');
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.frostQA?.ready(),null,{timeout:55000});
+  const reloaded=await page.evaluate(()=>frostQA.ledger());
+  assert.deepEqual(reloaded.seen,[true,true]);assert.deepEqual(reloaded.notes,both.notes);
   assert.deepEqual(errors,[]);
   console.log('PASS Frosthold',JSON.stringify({width,height,art,gate,keep,back,inca:true}));
   await page.close();
