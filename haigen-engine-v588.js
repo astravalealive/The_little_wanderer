@@ -12649,7 +12649,7 @@ for(let i=0;i<11;i++){
 for(let i=0;i<13;i++){const a=i*2.399,bx=pond.x+Math.cos(a)*pond.rx*lakeRadius(a)*.96,by=pond.y+Math.sin(a)*pond.ry*lakeRadius(a)*.96;ctx.strokeStyle='#4e9566';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(bx,by+9);ctx.lineTo(bx+Math.sin(time*.001+i)*5,by-22);ctx.stroke()}if(!state.raftAfloat)drawRaft();function trollDoorwayTree(o){return (o.type==='tree'||o.type==='fir'||o.type==='bareTree'||o.kind==='tree'||o.kind==='fir')&&Math.abs(o.x-trollStumpHome.x)<310&&o.y>trollStumpHome.y-120&&o.y<trollStumpHome.y+310;}
 const visible=sceneryInView(cam.x,cam.y,W/zoom/2+150,H/zoom/2+150).filter(o=>Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150&&!trollDoorwayTree(o)&&!worldEditorHidden.has(o.id)&&!o.type.startsWith('hamlet-')&&!state.removed.includes(o.id)&&canPlaceScenery(o)&&flowerHasHabitat(o)&&!campsiteProtected(o));drawVikingFarm();homesteadPlots.forEach(p=>{drawHomesteadPlotGround(p);drawLifeConstruction(p,false)});drawLandingPath();const drawables=[...sceneryInView(cam.x,cam.y,W/zoom/2+150,H/zoom/2+150).filter(o=>o.type==='tree'&&state.removed.includes(o.id)&&!worldEditorHidden.has(o.id)&&!campsiteProtected(o)&&canPlaceScenery(o)&&!expandedRegion(o.x,o.y)&&o.x<easternRiverX(o.y)-easternRiverWidth(o.y)).map(o=>({y:o.y,draw:()=>drawRegrowingSapling(o)})),...(state.haigenLookout?[{y:state.haigenLookout.y+65,draw:drawHaigenLookout}]:[]),...(state.fishRoast?[{y:state.fishRoast.y+5,draw:drawFishRoast}]:[]),... (landingSite()?[{y:landingSite().y+100,draw:drawLanding}]:[]),...homesteadPlots.filter(p=>homesteadTier(p)>0&&p.kind!=='jetty').map(p=>({y:homesteadSortY(p),draw:()=>drawHomesteadPlotForeground(p)})),...homesteadPlots.filter(p=>state.lifeProject?.kind===p.kind&&homesteadTier(p)===0).map(p=>({y:homesteadSortY(p),draw:()=>drawLifeConstruction(p,true)})),...remainingCampDebris().map(d=>({y:d.y,draw:()=>drawCampDebris(d)})),...state.meatDrops.filter(o=>Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150).map(o=>({y:o.y,draw:()=>drawMeatDrop(o)})),...state.stoneDrops.filter(o=>Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150).map(o=>({y:o.y,draw:()=>drawStonePiece(o)})),...state.fallen.filter(o=>!landingClear(o)&&!campsiteProtected(o)&&islandDepth(o.x,o.y)>70&&Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150).map(o=>({y:o.y,draw:()=>{ellipse(o.x,o.y+5,17,8,'#385e39');if(o.kind==='log'){ctx.save();ctx.translate(o.x,o.y);ctx.rotate((Math.abs(o.x*7+o.y*3)%9-4)*.035);ctx.fillStyle='#302f29';ctx.fillRect(-26,-10,54,22);ctx.fillStyle='#79563b';ctx.fillRect(-24,-9,49,19);ctx.fillStyle='#a47a50';ctx.fillRect(-22,-8,46,5);ctx.fillStyle='#56432f';for(let j=0;j<4;j++)ctx.fillRect(-18+j*11,-2+(j%2)*5,3,7);ellipse(25,1,10,11,'#3b322a');ellipse(25,1,8,9,'#d0ad79');ellipse(25,1,5,6,'#96734f');ellipse(25,1,2,3,'#d0ad79');ctx.restore()}else if(o.kind==='twig'){ctx.strokeStyle='#745039';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(o.x-15,o.y+9);ctx.lineTo(o.x+15,o.y-12);ctx.moveTo(o.x-6,o.y);ctx.lineTo(o.x-9,o.y-12);ctx.stroke()}else{for(let j=0;j<5;j++)ellipse(o.x+(j-2)*7,o.y+(j%2)*5,7,4,j%2?'#6da04b':'#93b85e')}}})),...visible.filter(o=>!landingClear(o)&&(o.type!=='specter'||spectorsActive())).map(o=>({y:o.type==='specter'?o.y+145:o.y,draw:()=>drawSceneryNearHaigen(o)})),...worldEditorData.placed.filter(o=>!worldEditorGroundKinds.has(o.type)&&Math.abs(o.x-cam.x)<W/zoom/2+250&&Math.abs(o.y-cam.y)<H/zoom/2+250).map(o=>({y:o.y,draw:()=>worldEditorSprite(o)})),{y:6600,draw:drawRiverwatchLighthouse},...objects.filter(o=>o.type.startsWith('hamlet-')&&!worldEditorHidden.has(o.id)&&Math.abs(o.x-cam.x)<W/zoom/2+190&&Math.abs(o.y-cam.y)<H/zoom/2+(saltwickArt?.homeSpec?.(o)?390:190)).map(o=>({y:o.y,draw:()=>drawHamletScenery(o)})),...woodlandDetails.filter(o=>!landingClear(o)&&!trollDoorwayTree(o)&&(o.kind!=='fungi'||woodlandFungiReady(o))&&canPlaceScenery(o)&&!campsiteProtected(o)&&!homesteadPlots.some(p=>Math.hypot(o.x-p.x,o.y-p.y)<120)&&Math.abs(o.x-cam.x)<1150&&Math.abs(o.y-cam.y)<900).map(o=>({y:o.y,draw:()=>drawWoodlandDetail(o)})),...woodlandCritters.filter(o=>islandDepth(o.x,o.y)>80&&Math.abs(o.x-cam.x)<1150&&Math.abs(o.y-cam.y)<900).map(o=>({y:o.y,draw:()=>drawWoodlandCritter(o)})),...frogs.filter(f=>Math.abs(f.x-cam.x)<1150&&Math.abs(f.y-cam.y)<900).map(f=>({y:f.y,draw:()=>drawFrog(f)})),{y:ruins.y,draw:()=>ruin(ruins.x,ruins.y)},...state.structures.filter(s=>s.kind!=='shelter'&&s.kind!=='hut'&&s.kind!=='lodge'&&s.kind!=='castle').map(s=>({y:s.y,draw:()=>structure(s)})),...((state.campTier>0||housePreviewTier>0)?[{y:homeInside?-999999:homeExteriorGeometry().sortY,draw:drawCampHome}]:[]),{y:ravenPerch.y,draw:drawRavenPerch},...(window.__gloamAddon?[{y:window.__gloamAddon.y,draw:()=>window.__gloamAddon.drawBoss()}]:[]),...(window.__thrummaw?[{y:window.__thrummaw.y,draw:()=>window.__thrummaw.creature()}]:[]),...(travelCamp&&state.resting?[{y:travelCamp.y+1,draw:drawTravelCamp}]:[]),{y:state.y+1,draw:()=>{if(homeInside||trollStumpInside)return;ctx.save();
  if(collapseRemaining<=0&&time<damageFlashUntil)ctx.globalAlpha*=Math.floor(time/95)%2===0?.34:1;
- const depth=walkingLakeLevel(state.x,state.y),seaDepth=islandDepth(state.x,state.y);if(state.raftAfloat){drawRaft()}else if(state.skiffAtSea){drawSkiff();character(state.x,state.y,'boy')}else if(dunesFerryTrip){drawDunesFerry(true)}else if(depth<1||seaDepth<0){drawHaigenWading(state.x,state.y,depth,seaDepth);}else if(state.resting||collapseRemaining>0)drawSleepingHaigen(state.x,state.y);else if(paintingNow)paintHaigen();else character(state.x,state.y,'boy');ctx.restore()}},...chickens.map(h=>({y:h.y,draw:()=>drawHen(h)})),...companions.map(c=>({y:c.y,draw:()=>{const depth=lakeLevel(c.x,c.y);if(depth<1){ctx.save();ctx.beginPath();ctx.rect(c.x-48,c.y-85,96,87);ctx.clip();ctx.translate(0,depth<.65?21:10);character(c.x,c.y,c.kind,c);ctx.restore();ellipse(c.x,c.y+3,23,6,'#b3e4dc99');ctx.strokeStyle='#e4f7e8a9';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(c.x,c.y+3,28,9,0,0,Math.PI*2);ctx.stroke()}else character(c.x,c.y,c.kind,c)}}))];drawables.push(...state.pondFamilies.filter(f=>f.stage!=='gather'||f.twigs>=2).map(f=>({y:f.nestY,draw:()=>drawDuckNest(f)})));drawables.push(...state.pondFamilies.flatMap(f=>f.chicks).filter(ch=>Math.abs(ch.x-cam.x)<1100&&Math.abs(ch.y-cam.y)<900).map(ch=>({y:ch.y,draw:()=>drawDuckling(ch)})));drawables.push(...ducks.filter(d=>Math.abs(d.x-cam.x)<1100&&Math.abs(d.y-cam.y)<900).map(d=>({y:d.y,draw:()=>drawDuck(d)})));drawables.push(...birds.filter(b=>islandDepth(b.x,b.y)>50&&Math.abs(b.x-cam.x)<1100&&Math.abs(b.y-cam.y)<900).map(b=>({y:b.y,draw:()=>drawBird(b)})));if(state.coopTier){drawables.push({y:chickenNest.y,draw:drawChickenNest});if(state.rooster)drawables.push({y:coopPlot.y+52,draw:drawRooster})}// Queue deer and regional wildlife by ground position alongside rocks and the troll stump.
+ const depth=walkingLakeLevel(state.x,state.y),seaDepth=islandDepth(state.x,state.y);if(state.raftAfloat){drawRaft()}else if(state.skiffAtSea){drawSkiff();character(state.x,state.y,'boy')}else if(dunesFerryTrip){drawDunesFerry(true)}else if(depth<1||seaDepth<0){drawHaigenWading(state.x,state.y,depth,seaDepth);}else if(state.resting||collapseRemaining>0)drawSleepingHaigen(state.x,state.y);else if(paintingNow)paintHaigen();else character(state.x,state.y,'boy');ctx.restore()}},...chickens.map(h=>({y:h.y,draw:()=>drawHen(h)})),...companions.filter(c=>c!==rescuePassenger()||!state.raftAfloat).map(c=>({y:c.y,draw:()=>{if(c===rescuePassenger()){drawIllustratedCompanion(c.x+32,c.y+8,c.kind,c);return}const depth=onLakeIsland(c.x,c.y)?1.1:lakeLevel(c.x,c.y);if(depth<1){ctx.save();ctx.beginPath();ctx.rect(c.x-48,c.y-85,96,87);ctx.clip();ctx.translate(0,depth<.65?21:10);character(c.x,c.y,c.kind,c);ctx.restore();ellipse(c.x,c.y+3,23,6,'#b3e4dc99');ctx.strokeStyle='#e4f7e8a9';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(c.x,c.y+3,28,9,0,0,Math.PI*2);ctx.stroke()}else character(c.x,c.y,c.kind,c)}}))];drawables.push(...state.pondFamilies.filter(f=>f.stage!=='gather'||f.twigs>=2).map(f=>({y:f.nestY,draw:()=>drawDuckNest(f)})));drawables.push(...state.pondFamilies.flatMap(f=>f.chicks).filter(ch=>Math.abs(ch.x-cam.x)<1100&&Math.abs(ch.y-cam.y)<900).map(ch=>({y:ch.y,draw:()=>drawDuckling(ch)})));drawables.push(...ducks.filter(d=>Math.abs(d.x-cam.x)<1100&&Math.abs(d.y-cam.y)<900).map(d=>({y:d.y,draw:()=>drawDuck(d)})));drawables.push(...birds.filter(b=>islandDepth(b.x,b.y)>50&&Math.abs(b.x-cam.x)<1100&&Math.abs(b.y-cam.y)<900).map(b=>({y:b.y,draw:()=>drawBird(b)})));if(state.coopTier){drawables.push({y:chickenNest.y,draw:drawChickenNest});if(state.rooster)drawables.push({y:coopPlot.y+52,draw:drawRooster})}// Queue deer and regional wildlife by ground position alongside rocks and the troll stump.
 drawIronsideTrailClue(zoom,drawables);drawDunesFerrySlips(drawables,zoom);if(!dunesFerryTrip)drawDunesFerry(false);
 drawables.push(...woodlandDeer.filter(a=>Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>worldFaunaDraw('stag',a.x,a.y,a.face<0?'left':'right',a.walking,a.gait*150,2.1,time<a.scaredUntil?'flee':time<a.alertUntil?'alert':a.walking?'walk':'forage')})));
 drawables.push(...regionalWildlife.filter(a=>animalAlive(a)&&Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>drawWildAnimal(a)})));
@@ -14384,9 +14384,9 @@ function update(dt){
  if(state.autonomy&&state.resting&&!homeInside&&state.campTier>1&&homeExteriorBlocked(state.x,state.y,true)){
   state.resting=false;travelCamp=null;
  }
- const prevPlayerX=state.x,prevPlayerY=state.y;time+=dt;stepHaigenKnock(dt);state.daytime+=dt*.00015;const pad=controllerMove();checkShoulders();checkActions();if(dunesFerryTrip)return;const pads=navigator.getGamepads?Array.from(navigator.getGamepads()||[]):[];const connected=pads.filter(p=>p&&p.connected);const debug=$('padDebug');if(debug){const active=connected[0];debug.textContent=active?'🎮 Connected · stick '+pad.x.toFixed(2)+', '+pad.y.toFixed(2)+' · AI '+(state.autonomy?'ON':'OFF'):'🎮 No controller detected · AI '+(state.autonomy?'ON':'OFF')}const playerInput=controlledSibling!=='inca'&&(Math.hypot(pad.x,pad.y)>0.38||Math.hypot(joy.x,joy.y)>0.12||!!(keys.d||keys.a||keys.w||keys.s||keys.ArrowRight||keys.ArrowLeft||keys.ArrowUp||keys.ArrowDown));if(playerInput){idleTime=0}else if(!state.skiffAtSea&&!state.raftAfloat&&!state.autonomy&&!state.resting){idleTime+=dt;if(idleTime>15000){idleTime=0;setAutonomy(true);notify('🌲 Haigen has resumed his own adventures.')}}if(state.resting&&playerInput){state.resting=false;notify('🌤️ Haigen wakes up!')}if(state.autonomy&&playerInput){setAutonomy(false);idleTime=0;}if(state.autonomy&&!(haigenKnock&&haigenKnock.remaining>0)){autonomousTick(dt)}let dx=joy.x+pad.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0),dy=joy.y+pad.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);if(controlledSibling==='inca'){dx=0;dy=0;}let mag=Math.hypot(dx,dy);if(state.raftAfloat){raftMove(dt,dx,dy)}else if(raftWalkBoard(dx,dy)){}else if(state.skiffAtSea){skiffMove(dt,dx,dy)}else if(!state.autonomy&&!state.resting&&!(haigenKnock&&haigenKnock.remaining>0)&&mag>.05){state.activity=Math.min(100,state.activity+dt*.002);state.fun=Math.min(100,state.fun+dt*.0005);dx/=Math.max(1,mag);dy/=Math.max(1,mag);const swim=walkingLakeLevel(state.x,state.y)<.82,sea=islandDepth(state.x,state.y);
+ const prevPlayerX=state.x,prevPlayerY=state.y;time+=dt;stepHaigenKnock(dt);state.daytime+=dt*.00015;const pad=controllerMove();checkShoulders();checkActions();if(dunesFerryTrip)return;const pads=navigator.getGamepads?Array.from(navigator.getGamepads()||[]):[];const connected=pads.filter(p=>p&&p.connected);const debug=$('padDebug');if(debug){const active=connected[0];debug.textContent=active?'🎮 Connected · stick '+pad.x.toFixed(2)+', '+pad.y.toFixed(2)+' · AI '+(state.autonomy?'ON':'OFF'):'🎮 No controller detected · AI '+(state.autonomy?'ON':'OFF')}const playerInput=controlledSibling!=='inca'&&(Math.hypot(pad.x,pad.y)>0.38||Math.hypot(joy.x,joy.y)>0.12||!!(keys.d||keys.a||keys.w||keys.s||keys.ArrowRight||keys.ArrowLeft||keys.ArrowUp||keys.ArrowDown));if(playerInput){idleTime=0}else if(!state.skiffAtSea&&!state.raftAfloat&&!state.autonomy&&!state.resting){idleTime+=dt;if(idleTime>15000){idleTime=0;setAutonomy(true);notify('🌲 Haigen has resumed his own adventures.')}}if(state.resting&&playerInput){state.resting=false;notify('🌤️ Haigen wakes up!')}if(state.autonomy&&playerInput){setAutonomy(false);idleTime=0;}tickLakeRescuePassenger();const rescueMotion=!(haigenKnock&&haigenKnock.remaining>0)&&lakeRescueAuto(dt,playerInput);if(!rescueMotion&&!state.raftAfloat&&state.autonomy&&!(haigenKnock&&haigenKnock.remaining>0)){autonomousTick(dt)}let dx=joy.x+pad.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0),dy=joy.y+pad.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);if(controlledSibling==='inca'){dx=0;dy=0;}let mag=Math.hypot(dx,dy);if(rescueMotion){}else if(state.raftAfloat){raftMove(dt,dx,dy)}else if(raftWalkBoard(dx,dy)){}else if(state.skiffAtSea){skiffMove(dt,dx,dy)}else if(!state.autonomy&&!state.resting&&!(haigenKnock&&haigenKnock.remaining>0)&&mag>.05){state.activity=Math.min(100,state.activity+dt*.002);state.fun=Math.min(100,state.fun+dt*.0005);dx/=Math.max(1,mag);dy/=Math.max(1,mag);const swim=walkingLakeLevel(state.x,state.y)<.82,sea=islandDepth(state.x,state.y);
 const pace=swim?.115:sea<0?.145-.040*clamp(sea/haigenSeaWadeFloor,0,1):.19;
-state.x=clamp(state.x+dx*dt*pace,WORLD_MIN+50,WORLD-50);state.y=clamp(state.y+dy*dt*pace,WORLD_MIN+50,WORLD-50);state.steps+=dt*.19}if(!homeInside&&!state.skiffAtSea&&!state.raftAfloat){const safePos=resolveSolidMovement(prevPlayerX,prevPlayerY,state.x,state.y,controlledSibling==='haigen');state.x=safePos.x;state.y=safePos.y;}
+state.x=clamp(state.x+dx*dt*pace,WORLD_MIN+50,WORLD-50);state.y=clamp(state.y+dy*dt*pace,WORLD_MIN+50,WORLD-50);state.steps+=dt*.19}if(!rescueMotion&&!homeInside&&!state.skiffAtSea&&!state.raftAfloat){const safePos=resolveSolidMovement(prevPlayerX,prevPlayerY,state.x,state.y,controlledSibling==='haigen');state.x=safePos.x;state.y=safePos.y;}
  if(!visitorRoom&&!stockhouseExitWait&&dy<-.1&&!state.autonomy&&controlledSibling==='haigen'){
   for(const g of [saltwickArt?.office,saltwickArt?.stockhouse,saltwickArt?.fisherhouse,saltwickArt?.wrighthouse,saltwickArt?.bakerhouse,saltwickArt?.farmerhouse,saltwickArt?.shepherdhouse,saltwickArt?.sharedBarn,saltwickArt?.loomhouse]){
    if(g&&Math.abs(state.x-g.x)<g.doorHalf-6&&state.y<=g.y+13&&state.y>=g.y-1&&prevPlayerY>=g.y+2&&
@@ -14516,7 +14516,7 @@ window.__haigenMotionQA={
  inputX:dx,inputY:dy,worldX:state.x,worldY:state.y,
  dir:playerMotion.dir,moving:playerMotion.moving,auto:state.autonomy
 };
-for(const c of companions){const oldX=c.x,oldY=c.y;c.t-=dt;c.anim=(c.anim||0)+dt;const rabbit=c.kind==='rabbit',distance=dist(c,state);
+for(const c of companions){if(c===rescuePassenger()){c.x=state.x;c.y=state.y;c.moving=false;continue;}const oldX=c.x,oldY=c.y;c.t-=dt;c.anim=(c.anim||0)+dt;const rabbit=c.kind==='rabbit',distance=dist(c,state);
 // V319: Skölli keeps watch at the runestone, but rushes to Haigen when danger approaches.
 if(!rabbit){
  const threat=beasts.find(b=>animalAlive(b)&&(dist(b,state)<255||(b.kind==='wolf'&&dist(b,companions[0])<215))&&b.mode!=='retreating')||
@@ -14572,7 +14572,7 @@ else if(roll<.77){c.mode='sniffing';c.t=rand(2400,4600)}
 else{c.mode='investigating';c.target={x:clamp(c.x+rand(-110,110),WORLD_MIN+60,WORLD-60),y:clamp(c.y+rand(-95,95),WORLD_MIN+60,WORLD-60)};c.t=5000}}}
 if(c.mode==='pouncing'&&c.t<=0){c.mode='watching';c.t=rand(2500,5000)}
 if(rabbit&&c.mode==='foraging'&&c.target&&time>=(c.nextForagePauseAt||Infinity)){c.foragePauseUntil=time+rand(450,900);c.nextForagePauseAt=time+rand(4500,8500)}
-if(c.target){const d=dist(c,c.target);if(rabbit&&((c.mode==='foraging'&&time<(c.foragePauseUntil||0))||(c.mode==='watching'&&c.alertForageUntil>time))){c.moving=false}else if(d>3){const speed=c.mode==='fleeing'?.19:c.mode==='called'?.105:c.mode==='defending'?.35:c.mode==='delivering'?.065:c.mode==='returning'?.09:c.mode==='stalking'?.027:rabbit?.044:.039;const step=Math.min(d,dt*speed);const nx=c.x+(c.target.x-c.x)/d*step,ny=c.y+(c.target.y-c.y)/d*step;const limit=rabbit?1.025:.76;if(lakeLevel(nx,ny)>=limit){c.facing=c.target.x>=c.x?1:-1;c.x=nx;c.y=ny;c.moving=true}else{c.target=null;c.mode='watching';c.t=rand(1800,3500);c.moving=false}}else c.moving=false}else c.moving=false;
+if(c.target){const d=dist(c,c.target);if(rabbit&&((c.mode==='foraging'&&time<(c.foragePauseUntil||0))||(c.mode==='watching'&&c.alertForageUntil>time))){c.moving=false}else if(d>3){const speed=c.mode==='fleeing'?.19:c.mode==='called'?.105:c.mode==='defending'?.35:c.mode==='delivering'?.065:c.mode==='returning'?.09:c.mode==='stalking'?.027:rabbit?.044:.039;const step=Math.min(d,dt*speed);const nx=c.x+(c.target.x-c.x)/d*step,ny=c.y+(c.target.y-c.y)/d*step;const limit=rabbit?1.025:.76;if(onLakeIsland(nx,ny)||lakeLevel(nx,ny)>=limit){c.facing=c.target.x>=c.x?1:-1;c.x=nx;c.y=ny;c.moving=true}else{c.target=null;c.mode='watching';c.t=rand(1800,3500);c.moving=false}}else c.moving=false}else c.moving=false;
 if(c.mode==='pouncing'){const nx=c.x+(c.pounceX-c.x)*Math.min(1,dt*.004),ny=c.y+(c.pounceY-c.y)*Math.min(1,dt*.004);if(lakeLevel(nx,ny)> (rabbit?1.025:.76)){c.x=nx;c.y=ny}else{c.mode='watching';c.t=2500}}
 if(rabbit){
  const foragingOrAlert=c.mode==='foraging'||(c.mode==='watching'&&c.alertForageUntil>time);
@@ -16591,6 +16591,122 @@ function raftMooring(r,checkSolid=true){
   (berth==='island'?onLakeIsland(p.x,p.y):lakeLevel(p.x,p.y)>1.02&&!onLakeIsland(p.x,p.y))&&(!checkSolid||!blockedBySolid(p.x,p.y)))return p;
  return berth==='island'?r.b:r.a;
 }
+// Named pets cannot swim this passage. Observe a real separation, then
+// use an existing mooring and the actual raft; never teleport across water.
+const lakeRescue={nextCheck:0,target:null,seenAt:0,guide:null,restored:false,retryAt:0};
+const rescuePet=kind=>companions.find(c=>c.kind===kind)||null;
+const rescuePassenger=()=>['rabbit','fox'].includes(state.lakeRescuePassenger)?rescuePet(state.lakeRescuePassenger):null;
+function lakeRescueDry(x,y){
+ return Number.isFinite(x)&&Number.isFinite(y)&&!onLakeIsland(x,y)&&lakeLevel(x,y)>1.045&&autoStand(x,y);
+}
+function lakeRescueOutside(){
+ return companionOutside()&&!alfheimVisit&&!paintingNow;
+}
+function lakeRescuePlace(pet,p){
+ Object.assign(pet,{x:p.x,y:p.y,target:null,mode:'watching',moving:false,t:3600,fleeUntil:0,fleePredator:null});
+}
+function restoreLakeRescue(){
+ if(lakeRescue.restored)return;
+ lakeRescue.restored=true;
+ const mark=state.lakeRescueLanding,passenger=rescuePassenger(),pet=mark&&rescuePet(mark.kind);
+ if(!mark&&!passenger&&onLakeIsland(state.x,state.y)){
+  const dylan=rescuePet('rabbit');if(dylan&&!onLakeIsland(dylan.x,dylan.y))lakeRescuePlace(dylan,lakeIsland);
+ }
+ if(pet&&lakeRescueDry(mark.x,mark.y)&&(dist(state,mark)<700||onLakeIsland(state.x,state.y)))lakeRescuePlace(pet,mark);
+ if(!passenger||!state.raftBuilt||!onLakeIsland(state.x,state.y))delete state.lakeRescuePassenger;
+ else lakeRescuePlace(passenger,state);
+}
+function lakeRescueObserve(){
+ if(time<lakeRescue.nextCheck||!lakeRescueOutside()||state.raftAfloat||rescuePassenger())return;
+ lakeRescue.nextCheck=time+450;
+ const r=raftEnds();if(!r.ready)return;
+ const pet=companions.find(c=>onLakeIsland(c.x,c.y));
+ // Report through the sibling who can actually see the island, rather
+ // than giving every inhabitant instant map-wide knowledge.
+ const who=[['Haigen',state],['Inca',incaActor]].find(([,a])=>a&&a.ready!==false&&!a.room&&!onLakeIsland(a.x,a.y)&&dist(a,pet||r.b)<1120+280*(dist(a,r.a)<245));
+ if(!pet||(!who&&!onLakeIsland(state.x,state.y))){lakeRescue.target=null;lakeRescue.seenAt=0;return}
+ if(lakeRescue.target!==pet){lakeRescue.target=pet;lakeRescue.seenAt=time;return}
+ if(lakeRescue.seenAt===-1||time-lakeRescue.seenAt<900)return;
+ lakeRescue.seenAt=-1;
+ const line=pet.name+' is stranded on the lake island. We can bring them back on the raft.';
+ if(who?.[0]==='Inca'){
+  const m=incaMind();m.thought=line;incaSpeechUntil=performance.now()+4300;incaRemember(m,line,'companion');
+ }else{think(line,4600,true);}
+ notify((who?.[0]||'Haigen')+': '+line);
+}
+function lakeRescuePickupTarget(){
+ if(controlledSibling!=='haigen'||!lakeRescueOutside()||!state.raftBuilt||state.raftBerth!=='island'||rescuePassenger()||
+    !onLakeIsland(state.x,state.y)||campDanger(state.x,state.y))return null;
+ return companions.find(c=>onLakeIsland(c.x,c.y)&&dist(c,state)<105)||null;
+}
+function lakeRescuePickUp(){
+ const c=lakeRescuePickupTarget();if(!c)return false;
+ state.lakeRescuePassenger=c.kind;lakeRescuePlace(c,state);
+ if(state.lakeRescueLanding?.kind===c.kind)delete state.lakeRescueLanding;
+ notify(c.name+' is ready to ride back with Haigen.');save();return true;
+}
+function finishLakeRescue(berth,p,quiet=false){
+ const c=rescuePassenger();if(!c||berth!=='shore')return false;
+ let drop=null;
+ for(const r of [33,52,74,105,144]){
+  for(let n=0;n<12;n++){
+   const a=n*Math.PI/6,x=p.x+Math.cos(a)*r,y=p.y+Math.sin(a)*r;
+   if(lakeRescueDry(x,y)){drop={x,y};break}
+  }
+  if(drop)break;
+ }
+ if(!drop)return false;
+ lakeRescuePlace(c,drop);state.lakeRescueLanding={kind:c.kind,...drop};
+ delete state.lakeRescuePassenger;lakeRescue.target=null;lakeRescue.seenAt=0;lakeRescue.guide=null;
+ const line='I brought '+c.name+' back from the lake island.';
+ mindWrite(line,'companion');
+ if(!quiet)notify(c.name+' is safely back on the mainland.');
+ return true;
+}
+function tickLakeRescuePassenger(){
+ restoreLakeRescue();
+ const c=rescuePassenger();
+ if(c){
+  if(!state.raftAfloat&&!onLakeIsland(state.x,state.y)&&finishLakeRescue('shore',state)){save();return;}
+  c.x=state.x;c.y=state.y;c.moving=false;
+ }
+ lakeRescueObserve();
+}
+function lakeRescueAuto(dt,input){
+ if(input||!state.autonomy){lakeRescue.guide=null;return false;}
+ if(controlledSibling!=='haigen'||state.playerInstruction||state.resting||state.health<68||state.hunger<30||
+    state.energy<30||time<lakeRescue.retryAt||nightStrength()>.6||campDanger(state.x,state.y))return false;
+ const target=rescuePassenger()||lakeRescue.target;
+ if(!target||(!rescuePassenger()&&(!onLakeIsland(target.x,target.y)||lakeRescue.seenAt!==-1)))return false;
+ const r=raftEnds();if(!r.ready||!state.raftBuilt||(!state.raftAfloat&&!lakeRescueOutside()))return false;
+ const departure=state.raftBerth==='island'?'island':'shore',p=departure==='island'?r.b:r.a;
+ // Only the surveyed east/west course is eligible for automatic steering.
+ // Other dockings still support rescuing the passenger under manual control.
+ if(dist(raftMooring(r,false),p)>52||Math.abs(state.y-r.b.y)>230)return false;
+ if(!lakeRescue.guide){
+  if(state.raftAfloat)return false;
+  lakeRescue.guide={until:time+26000};
+ }
+ if(time>lakeRescue.guide.until){
+  lakeRescue.guide=null;lakeRescue.retryAt=time+16000;
+  if(state.raftAfloat){state.autonomy=false;notify('The raft is waiting for you to steer.');}
+  return false;
+ }
+ if(state.raftAfloat){
+  const to=departure==='shore'?r.b:r.a,dx=to.x-state.x,dy=to.y-state.y,d=Math.hypot(dx,dy)||1;
+  if(d<17)raftInteract();else raftMove(dt,dx/d,dy/d);
+  return true;
+ }
+ if(departure==='island'&&!rescuePassenger()){
+  if(lakeRescuePickUp())return true;
+  if(!onLakeIsland(state.x,state.y))return false;
+  autoTravel(target,dt,72,.115);return true;
+ }
+ if(departure==='shore'&&onLakeIsland(state.x,state.y)||departure==='island'&&!onLakeIsland(state.x,state.y))return false;
+ if(dist(state,p)>43){autoTravel(p,dt,32,.13);return true;}
+ state.raftAfloat=true;state.x=p.x;state.y=p.y;
+ raftSetRower(departure==='shore'?-1:1,0);raftRipple(p.x,p.y);save();return true;
+}
 function raftInteract(){
  if(state.skiffAtSea||homeInside||visitorRoom||worldEditorActive)return false;
  const r=raftEnds();if(!r.ready)return false;
@@ -16600,7 +16716,7 @@ function raftInteract(){
   if(!berth){notify('Paddle to a mooring before stepping ashore.');return true}
   const p=closeTo(current)?current:berth==='shore'?r.a:r.b;
   if(blockedBySolid(p.x,p.y)){notify('Landing blocked.');return true}
-  state.x=p.x;state.y=p.y;state.raftAfloat=false;state.raftBerth=berth;if(p!==state.raftDock)state.raftDock={x:p.x,y:p.y,berth,dx:berth==='shore'?-1:1,dy:0};raft.moving=false;raftRipple(p.x,p.y);save();notify('🪢 Raft moored.');return true;
+  state.x=p.x;state.y=p.y;state.raftAfloat=false;state.raftBerth=berth;if(p!==state.raftDock)state.raftDock={x:p.x,y:p.y,berth,dx:berth==='shore'?-1:1,dy:0};raft.moving=false;raftRipple(p.x,p.y);const rescued=finishLakeRescue(berth,p);save();if(!rescued)notify('🪢 Raft moored.');return true;
  }
  const berth=state.raftBerth==='island'?'island':'shore',p=raftMooring(r);
  if(Math.hypot(state.x-p.x,state.y-p.y)>110)return false;
@@ -16644,7 +16760,7 @@ function raftMove(dt,dx,dy){
   const berth=atIsland?'island':'shore';
   state.x=nx;state.y=ny;state.raftAfloat=false;state.raftBerth=berth;
   state.raftDock={x:nx,y:ny,berth,dx:-dx/mag,dy:-dy/mag};raft.moving=false;raftRipple(nx,ny);
-  notify('🪢 Stepped ashore.');save();return;
+  if(!finishLakeRescue(berth,state))notify('🪢 Stepped ashore.');save();return;
  }
  // Remain on lake water; don't sail through mountains, islands or unrelated terrain.
  if(lakeLevel(nx,ny)>1.06&&!onLakeIsland(nx,ny)&&!(lakeLevel(state.x,state.y)>1.02&&lakeLevel(nx,ny)<lakeLevel(state.x,state.y)))return;
@@ -16773,6 +16889,13 @@ function drawRaft(){
  if(afloat){
   const phase=raft.stroke/raftStrokeLength,pose=raftRowerPose(phase,raft.drive);
   const grip=drawRaftRower(pose);
+  const passenger=rescuePassenger();
+  if(passenger){
+   ellipse(27,8,14,4,'#241b1850');
+   ctx.save();ctx.translate(27,8);ctx.scale(.62,.62);
+   drawIllustratedCompanion(0,0,passenger.kind,passenger);
+   ctx.restore();
+  }
   window.__haigenRaftPose={seated:true,rowing:raft.moving,angle:0,bob,side:raft.facing,phase,
    art:!!siblingLeisureArt.naturalWidth,grip,tip:{x:pose.bladeX*raft.facing,y:pose.bladeY},dip:pose.dip};
  }else{
@@ -16996,11 +17119,12 @@ function actionButtonState(){
    else if(foodStore?.ready&&dist(state,foodStore)<=112){cue='pack';verb='Food store';}
   }
  }
- const office=officeDoorAction();
- if(office)verb=office.verb;else if(verb==='Interact')verb=dunesFerryAction()||saltwickActionVerb()||verb;
+ const office=officeDoorAction(),pet=lakeRescuePickupTarget();
+ if(pet)verb='Rescue '+pet.name;
+ else if(office)verb=office.verb;else if(verb==='Interact')verb=dunesFerryAction()||saltwickActionVerb()||verb;
  return {verb,cue,tool,secondary,toolDisabled,toolReady};
 }
-function interact(){if(dunesFerryTrip)return;if(mountainInside){mountainInteract();return}if(useOfficeDoorAction()||stockhouseVisit)return;if(alfheimVisit){alfheimInspect();return;}if(emberInteract())return;if(controlledSibling==='inca'){if(!incaVisit){if(!beginIncaVisit()&&!inspectSaltwickVillage(incaActor)&&!inspectSaltwickHamlet(incaActor))talkFamilyAmy();}else if(incaVisit.kind==='frosthold')frostholdInteract();return;}const wp=workshopPlan();if(!workshopInside&&!homeInside&&wp.hammer&&!wp.built&&Math.hypot(state.x-wp.x,state.y-wp.y)<65){open('<h2>Workshop restoration</h2><p>Stage '+(wp.repairStage||0)+' of 3 complete.</p><p>Equip the hammer and use it here. Clear debris, then repair the frame (20 wood, 10 stone) and finish (10 wood, 5 stone).</p>');return;}if(!workshopInside&&!homeInside&&!workshopPlan().departed&&dist(state,einar)<65){talkEinar();return;}if(workshopInside){workshopLeave();return;}if(workshopEnter())return;const hearth=shipHearth(landingSite());
+function interact(){if(dunesFerryTrip)return;if(lakeRescuePickUp())return;if(mountainInside){mountainInteract();return}if(useOfficeDoorAction()||stockhouseVisit)return;if(alfheimVisit){alfheimInspect();return;}if(emberInteract())return;if(controlledSibling==='inca'){if(!incaVisit){if(!beginIncaVisit()&&!inspectSaltwickVillage(incaActor)&&!inspectSaltwickHamlet(incaActor))talkFamilyAmy();}else if(incaVisit.kind==='frosthold')frostholdInteract();return;}const wp=workshopPlan();if(!workshopInside&&!homeInside&&wp.hammer&&!wp.built&&Math.hypot(state.x-wp.x,state.y-wp.y)<65){open('<h2>Workshop restoration</h2><p>Stage '+(wp.repairStage||0)+' of 3 complete.</p><p>Equip the hammer and use it here. Clear debris, then repair the frame (20 wood, 10 stone) and finish (10 wood, 5 stone).</p>');return;}if(!workshopInside&&!homeInside&&!workshopPlan().departed&&dist(state,einar)<65){talkEinar();return;}if(workshopInside){workshopLeave();return;}if(workshopEnter())return;const hearth=shipHearth(landingSite());
  if(hearth&&!homeInside&&!mountainInside&&!trollStumpInside&&dist(state,hearth)<=112){useShipFire(hearth);return}
  if(frostholdInteract())return;if(trollStumpInside){if(!chairAction())leaveTrollRoom();return}if(trollDoorCooldown===0&&trollStumpDoorNear()){enterTrollRoom();return}if(collapseRemaining>0)return;if(talkFamilyAmy())return;
  if(!homeInside&&!visitorRoom&&!worldEditorActive&&!state.skiffAtSea){

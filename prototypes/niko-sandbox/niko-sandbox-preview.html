@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Mothkeeper’s Clearing | Playable prototype</title>
+<style>
+:root { color-scheme: dark; --ink:#e8dcbf; --brass:#bea26d; --log:#2b352e; --pine:#161e1b }
+* { box-sizing:border-box } body { margin:auto; max-width:52rem; padding:1rem; background:var(--pine); color:var(--ink); font:1rem/1.5 system-ui,sans-serif }
+h1 { margin:0; font: 2rem Georgia,serif; color:#f4e6c6 } p { margin:.55rem 0 .8rem }
+small { color:#cabc9f } canvas { display:block; width:100%; max-width:46rem; aspect-ratio:26/18; image-rendering:pixelated; background:#303d31; border:1px solid #977850 }
+fieldset { margin:.55rem 0; padding:.55rem; min-width:0; border:1px solid #6d674f } legend { color:#d9bd89 }
+button,select { min-height:44px; font:inherit; border-radius:.35rem; border:1px solid #88734e; background:#344238; color:var(--ink); padding:.45rem .7rem; margin:.14rem; }
+button:disabled { color:#afa891; opacity:.58 } button:focus-visible,select:focus-visible { outline:3px solid #e7ca86; outline-offset:2px }
+button:not(:disabled) { cursor:pointer } .directions { display:flex; flex-wrap:nowrap; } .directions button { min-width:44px; } .row { display:flex; flex-wrap:wrap; align-items:center; gap:.13rem }
+#status { min-height:3rem } #journal { min-height:3.3em; padding:.55rem .75rem; background:#202a24; border-left:3px solid var(--brass) }
+#journal p { margin:.15rem 0; font-size:.9rem } [hidden] { display:none!important } .sub { margin:.05rem 0 .65rem;color:#c8bca3 }
+</style>
+</head>
+<body>
+<main>
+<h1>The Mothkeeper’s Clearing</h1>
+<p class="sub">An isolated game prototype. It does not read or write your Haigen’s World save.</p>
+<canvas id="view" width="624" height="432" aria-label="Map of the clearing and the building world"></canvas>
+<p id="status" role="status" aria-live="polite">Study at the stone, then ask Niko to follow.</p>
+<fieldset>
+ <legend>Guide the siblings</legend>
+ <div class="row"><label for="who">Sibling</label><select id="who"><option value="haigen">Haigen</option><option value="inca">Inca</option></select>
+ <button id="study">Study at the stone</button><button id="ask">Ask Niko to follow</button>
+ <button id="clearing">Walk to the open clearing</button><button id="enter">Step through portal</button>
+ <button id="back" hidden>Return to Midgard</button>
+ </div>
+ <div class="row" id="inside" hidden>
+  <button id="watch" aria-pressed="true">Observe both siblings</button>
+  <div class="directions" role="group" aria-label="Movement"><button data-dir="0,-1" aria-label="Walk north">↑</button><button data-dir="-1,0" aria-label="Walk west">←</button>
+  <button data-dir="0,1" aria-label="Walk south">↓</button><button data-dir="1,0" aria-label="Walk east">→</button></div>
+ </div>
+</fieldset>
+<div id="journal" aria-label="Project journal"></div>
+<noscript>This prototype needs JavaScript enabled.</noscript>
+</main>
+<script src="niko-sandbox.js"></script>
+<script src="niko-sandbox-preview.js"></script>
+</body>
+</html>

@@ -28,6 +28,8 @@ on:
       - tests/live/haigen-sprite-anchors.cjs
       - tests/live/haigen-walk-motion.cjs
       - tests/live/haigen-raft-rowing.cjs
+      - tests/live/lake-companion-rescue.cjs
+      - prototypes/niko-sandbox/**
       - tests/live/offscreen-wildlife.cjs
       - tests/live/einar-routine.cjs
       - tests/live/wanderer-market-routine.cjs
@@ -62,6 +64,8 @@ on:
       - tests/live/haigen-sprite-anchors.cjs
       - tests/live/haigen-walk-motion.cjs
       - tests/live/haigen-raft-rowing.cjs
+      - tests/live/lake-companion-rescue.cjs
+      - prototypes/niko-sandbox/**
       - tests/live/offscreen-wildlife.cjs
       - tests/live/einar-routine.cjs
       - tests/live/wanderer-market-routine.cjs
@@ -210,7 +214,7 @@ jobs:
           path: /tmp/v127-game-*.png
   ferry-browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 13
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -233,3 +237,6 @@ jobs:
           node tests/live/haigen-sprite-anchors.cjs
           node tests/live/haigen-walk-motion.cjs
           node tests/live/haigen-raft-rowing.cjs
+          node tests/live/lake-companion-rescue.cjs
+          node prototypes/niko-sandbox/niko-sandbox.test.cjs
+          PROTO_URL=http://127.0.0.1:8771/prototypes/niko-sandbox/niko-sandbox-preview.html node prototypes/niko-sandbox/niko-sandbox.browser.cjs

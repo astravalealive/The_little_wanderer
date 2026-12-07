@@ -1,0 +1,40 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
+(async()=>{
+ const base=new URL(process.env.PROTO_URL||'http://127.0.0.1:8734/niko-sandbox-preview.html');
+ assert.equal(base.hostname,'127.0.0.1');
+ const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});
+ try{for(const size of [[390,844],[1024,768]]){
+  const p=await browser.newPage({viewport:{width:size[0],height:size[1]},hasTouch:true,isMobile:true}),errors=[];
+  p.on('pageerror',e=>errors.push(e.message));
+  await p.clock.install();
+  await p.goto(base.href);
+  const button=id=>p.locator('#'+id), status=()=>p.locator('#status').innerText();
+  const go=async(id)=>button(id).tap();
+  await go('study');assert.match(await status(),/Haigen studied clinker-built boat/);
+  await go('ask');
+  await p.clock.runFor(1200);
+  assert.equal(await button('enter').isEnabled(),false);
+  await go('clearing');await p.clock.runFor(4800);
+  assert.match(await status(),/Niko opened the portal/);
+  await go('enter');assert.equal(await button('back').isVisible(),true);
+  await p.clock.runFor(4300);
+  assert.match(await p.locator('#journal').innerText(),/Clinker-built boat \(historical\) · gathering/);
+  await p.reload();assert.match(await status(),/Your visit resumed/);
+  assert.equal(await button('back').isVisible(),true);
+  assert.match(await p.locator('#journal').innerText(),/Clinker-built boat/);
+  await go('back');assert.match(await status(),/Back in Midgard/);
+  await button('who').selectOption('inca');await go('study');assert.match(await status(),/Inca studied world tree grove \(myth-inspired\)/);
+  await go('clearing');await go('enter');
+  await p.clock.runFor(45000);
+  const journal=await p.locator('#journal').innerText();
+  assert.match(journal,/Haigen · Clinker-built boat \(historical\) · complete/);
+  assert.match(journal,/Inca · World Tree grove \(myth-inspired\) · complete/);
+  if(process.env.PROTO_SCREEN)await p.screenshot({path:process.env.PROTO_SCREEN+'-'+size[0]+'.png'});
+  await go('back');assert.equal(await button('enter').isVisible(),true);
+  assert.deepEqual(errors,[]);
+  console.log('PASS standalone portal/build/upload-free persistence at '+size.join('x'));
+  await p.close();
+ }}finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});
