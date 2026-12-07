@@ -44,3 +44,52 @@ assert.equal(carrying.elapsed,806);
 const corrupted=F.cleanCrew({version:1,provisions:-99,people:Array(4).fill({id:0,mode:'nowhere',x:Infinity,y:-110})},null);
 assert.deepEqual(corrupted.people.map(d=>d.id),[0,1,2,3]);assert.equal(corrupted.provisions,0);
 console.log('Ember crew: one roster, exclusive rooms, clear quarters routes, limited food, rest, departures and safe saved shifts passed.');
+
+const T=require('../ember-trade');
+const staffed=(work,provisions)=>F.cleanCrew({version:1,provisions,people:Array.from({length:4},(_,id)=>
+ ({id,mode:'work',elapsed:10000,hunger:75+id*5,fatigue:10}))},work);
+const shift=(crew,work,trade,dt=50)=>{
+ F.duty(crew,work,dt,outdoors,scene.commons,T.wants(trade,work),T.beforeNextCharge(trade,work,crew));
+ T.tick(trade,work,dt,F.crewReady(crew));
+};
+
+const charge=F.clean({version:1,ore:2,bars:0,phase:'return',elapsed:F.phases.return.ms-20});
+let crewDry=staffed(charge,0);
+const inactive=T.clean(null);
+shift(crewDry,charge,inactive);
+assert.equal(charge.phase,'idle','finishes a charge but never starts another in its last frame');
+assert.equal(charge.ore,2);
+for(let i=0;i<70;i++)shift(crewDry,charge,inactive);
+assert.equal(crewDry.emptyBreak,3500);
+assert.match(F.pantryLine(crewDry,charge,inactive,false),/banking/);
+crewDry=F.cleanCrew(JSON.parse(JSON.stringify(F.snapshotCrew(crewDry))),charge);
+for(let i=0;i<109;i++)shift(crewDry,charge,inactive);
+assert.equal(charge.phase,'idle');assert.equal(charge.ore,2);
+shift(crewDry,charge,inactive);
+assert.equal(charge.phase,'fetch','an empty pantry cannot permanently lock out earning more stock');
+assert.equal(charge.ore,1);assert.equal(crewDry.emptyBreak,0);assert.equal(crewDry.mealsServed,0);
+assert.match(F.pantryLine(crewDry,charge,inactive,false),/rack this charge/);
+
+const bars=F.clean({version:1,ore:3,bars:1,phase:'idle'});
+const market=T.clean({version:1,active:true,gold:0});
+let crewTrade=staffed(bars,0),seller={food:1},wallet={purse:8};
+assert.equal(T.sell(market,seller,wallet,crewTrade),false,'no free food');
+for(let i=0;i<61;i++)shift(crewTrade,bars,market);
+assert.equal(bars.ore,3);assert.equal(bars.bars,0);
+assert.equal(market.reserved,true);
+assert.match(F.pantryLine(crewTrade,bars,market,true),/already on the bench/);
+const savedMarket=T.clean(JSON.parse(JSON.stringify(market)));
+crewTrade=F.cleanCrew(JSON.parse(JSON.stringify(F.snapshotCrew(crewTrade))),bars);
+for(let i=0;i<100;i++)shift(crewTrade,bars,savedMarket);
+assert.equal(savedMarket.crafted,1);assert.equal(savedMarket.hinges,1);assert.equal(bars.ore,3);
+assert.equal(T.buy(savedMarket,seller,wallet),true);assert.equal(T.sell(savedMarket,seller,wallet,crewTrade),true);
+assert.equal(wallet.purse,6);assert.equal(savedMarket.gold,2);assert.equal(seller.food,0);
+assert.equal(crewTrade.provisions,1);assert.equal(crewTrade.mealsServed,0);
+shift(crewTrade,bars,savedMarket);
+assert.deepEqual(crewTrade.people.filter(d=>d.mode==='toMeal').map(d=>d.id),[3],'the most hungry eligible worker goes for the last serving');
+for(let i=0;i<480;i++)shift(crewTrade,bars,savedMarket);
+assert.equal(crewTrade.provisions,0);assert.equal(crewTrade.mealsServed,1);
+assert.equal(F.cleanCrew(F.snapshotCrew(crewTrade),bars).mealsServed,1);
+assert.equal(F.cleanCrew({version:1,provisions:0},bars).mealsServed,0,'legacy saves do not invent meals');
+assert.equal(F.cleanCrew({version:1,provisions:0,mealsServed:-4,emptyBreak:Infinity},bars).emptyBreak,0);
+console.log('Ember shortage: finishes hot charge, keeps a bounded saved break, prioritises sale stock and really serves the last meal to one worker.');
