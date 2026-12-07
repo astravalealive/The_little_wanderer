@@ -46,7 +46,10 @@ assert.equal(url.hostname,'127.0.0.1');
       const g=first.getContext('2d'),col=(x,y)=>Array.from(g.getImageData(x,y,1,1).data).slice(0,3);
       const a=g.getImageData(0,0,first.width,first.height).data, colors=new Set();
       for(let i=0;i<a.length;i+=344)colors.add(a[i]+256*a[i+1]+65536*a[i+2]);
-      return {reuse:first===frostholdKeepCanvas,colors:colors.size,stone:col(130,211),runner:col(241,190),stair:col(239,278),
+      const v=frostholdKeepArt.view(W,H),left=frostholdRoomScreenLeft(v.left);
+      const target=(x,y)=>document.elementFromPoint(left+x*v.z,v.top+y*v.z)?.id;
+      const clear=[target(frostholdRoom.x,frostholdRoom.y-23),target(240,391)];
+      return {clear,reuse:first===frostholdKeepCanvas,colors:colors.size,stone:col(130,211),runner:col(241,190),stair:col(239,278),
        window:col(69,27),furniture:col(234,73),po:frostholdKeepArt.focus(frostholdRoom,frostholdInteriorLinks.keep),size:[W,H],view:frostholdKeepArt.view(W,H),hotbar:$('hotbar').getBoundingClientRect().top};
      },
      inca(){
@@ -67,6 +70,7 @@ assert.equal(url.hostname,'127.0.0.1');
   assert.ok(art.reuse&&art.colors>400,'cached layered new keep art was drawn');
   assert.ok(art.window[2]>art.stair[2]);assert.notDeepEqual(art.stone,art.runner);
   assert.equal(art.po,'Out to the courtyard');
+  assert.deepEqual(art.clear,['game','game'],'the dock leaves both character and door caption visible');
   assert.ok(art.view.bottom<=art.hotbar-6,JSON.stringify(art),'entire doorway caption clears the real hotbar');
   if(process.env.FROST_OUT){fs.mkdirSync(process.env.FROST_OUT,{recursive:true});await page.screenshot({path:path.join(process.env.FROST_OUT,`keep-${width}.png`)});}
   const side=await page.evaluate(()=>frostQA.walk([[110,319],[145,48,'royal'],[240,368,'keep'],[145,126],[335,126],[335,48,'tower'],[240,368,'keep'],[335,145],[282,312],[240,312]]));

@@ -13843,8 +13843,9 @@ function emberRightActionEdge(){
  const now=performance.now();
  if(!emberHudSample||emberHudSample.w!==W||emberHudSample.h!==H||now-emberHudSample.at>260){
   const frame=gameCanvas.getBoundingClientRect();
-  const edges=[$('interactBtn'),$('useBtn')].map(node=>worldHudRect(node,frame))
-   .filter(box=>box&&box.left>W/2&&box.right<=W+8&&box.right>box.left);
+  const edges=[$('interactBtn'),$('useBtn'),$('joy')].map(node=>worldHudRect(node,frame))
+   .filter(box=>box&&box.right<=W+8&&box.right>box.left&&
+    (box.left>W/2||Math.abs((box.left+box.right)/2-W/2)<2));
   emberHudSample={at:now,w:W,h:H,edge:edges.length?Math.min(...edges.map(box=>box.left)):W};
  }
  return emberHudSample.edge;
@@ -13854,7 +13855,7 @@ function emberView(){
  const door=emberInteriorAPI.gates.service.inside;
  const reach=Math.max(0,Math.min(1,(170-Math.hypot(room.x-door.x,room.y-door.y))/62));
  if(reach>0){
-  // Keep the visible Ore Gate clear of the real right-side action buttons.
+  // Keep the Ore Gate clear of the right buttons or the centred touch dock.
   // The same view points drive both drawing and canvas tap hit-testing.
   const edge=emberRightActionEdge()-28;
   view.x-=reach*Math.max(0,view.x+door.x*view.z-edge);
@@ -15958,6 +15959,11 @@ function updateFrostholdRoom(dt){frostholdClock+=dt;
 }
 const frostholdKeepArt=window.HaigenFrostholdKeep;
 let frostholdKeepCanvas=null;
+function frostholdRoomScreenLeft(left){
+ // Keep the actor and south exit clear of the centre dock on short phones.
+ const phoneLandscape=W>H&&W<=960&&H<=480;
+ return phoneLandscape&&document.body.classList.contains('v127-steer-centre')?Math.max(0,left-130):left;
+}
 function drawFrostholdKeep(){
  if(!frostholdKeepCanvas){
   frostholdKeepCanvas=document.createElement('canvas');
@@ -15967,7 +15973,7 @@ function drawFrostholdKeep(){
  const {z,left,top}=frostholdKeepArt.view(W,H);
  ctx.save();ctx.imageSmoothingEnabled=false;
  ctx.fillStyle='#131c26';ctx.fillRect(0,0,W,H);
- ctx.translate(left,top);ctx.scale(z,z);ctx.drawImage(frostholdKeepCanvas,0,0);
+ ctx.translate(frostholdRoomScreenLeft(left),top);ctx.scale(z,z);ctx.drawImage(frostholdKeepCanvas,0,0);
  const room=frostholdRoom;
  const figures=frostholdResidents.filter(n=>n.room==='keep').map(n=>frostholdResidentPosition(n));
  for(const p of figures)if(p.y<room.y)frostholdKeepArt.guard(ctx,p.x,p.y,frostholdClock);
@@ -15986,7 +15992,7 @@ function drawFrostholdKeep(){
 }
 function drawFrostholdRoom(){
  if(frostholdRoom.id==='keep'){drawFrostholdKeep();return;}
- const scale=Math.min(W/480,H/400);ctx.save();ctx.clearRect(0,0,W,H);ctx.fillStyle='#18232e';ctx.fillRect(0,0,W,H);ctx.translate((W-480*scale)/2,(H-400*scale)/2);ctx.scale(scale,scale);
+ const scale=Math.min(W/480,H/400);ctx.save();ctx.clearRect(0,0,W,H);ctx.fillStyle='#18232e';ctx.fillRect(0,0,W,H);ctx.translate(frostholdRoomScreenLeft((W-480*scale)/2),(H-400*scale)/2);ctx.scale(scale,scale);
  ctx.fillStyle='#526674';ctx.fillRect(16,16,448,368);
  for(let y=32;y<368;y+=24)for(let x=32;x<448;x+=32){ctx.fillStyle=(x+y)%3?'#83949d':'#748995';ctx.fillRect(x,y,30,22)}
  const chamber=frostholdRoom.id;const rug=['keep','royal','hall'].includes(chamber);if(rug){ctx.fillStyle='#344c62';ctx.fillRect(210,112,60,218);ctx.strokeStyle='#b5a27b';ctx.lineWidth=2;ctx.strokeRect(214,116,52,210);for(let y=130;y<320;y+=28){ctx.beginPath();ctx.moveTo(240,y-8);ctx.lineTo(251,y);ctx.lineTo(240,y+8);ctx.lineTo(229,y);ctx.closePath();ctx.stroke()}}ctx.fillStyle='#263b49';ctx.fillRect(16,16,448,24);ctx.fillRect(16,16,16,368);ctx.fillRect(448,16,16,368);ctx.fillRect(16,368,200,16);ctx.fillRect(264,368,200,16);
