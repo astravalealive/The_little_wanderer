@@ -142,6 +142,36 @@ const trollSpriteSize=136;
 const ospreyArt=new Image();
 ospreyArt.src='./assets/great-lake-ospreys.webp';
 const ospreyFlightHistory=[];
+let ospreyHunt=null;
+const ospreyHover=.58,ospreyDive=.74,ospreyClimb=1.12,ospreyHome=4.4;
+const ospreyWet=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)&&lakeLevel(x,y)<.94&&!onLakeIsland(x,y);
+function ospreyPatrol(nestX,nestY,phase,bird){
+ const t=phase*(.38+bird*.045)+bird*2.7,a=t*.33+bird*2.5,b=t*.41+bird*2.5;
+ return {x:nestX+Math.cos(a)*(280+bird*95),y:nestY+Math.sin(b)*(170+bird*65),altitude:52+Math.sin(t*.27)*5,
+  heading:Math.atan2(-Math.sin(a)*.33*(280+bird*95),-Math.cos(b)*.41*(170+bird*65))};
+}
+function ospreyBeat(age,rate){
+ const poses=[0,1,0,2,0];
+ return poses[Math.min(4,Math.floor((age*rate%1)*5))];
+}
+function drawOspreyCatch(x,y,heading){
+ ctx.save();ctx.translate(x,y);ctx.rotate(heading);
+ // A small silver fish held lengthways, under the body rather than in the beak.
+ poly([[-2,7],[-5,13],[-5,26],[-1,33],[-5,39],[0,37],[4,39],[2,31],[5,23],[4,13]],'#263e42');
+ poly([[-2,9],[-3,14],[-3,26],[0,32],[3,25],[3,15]],'#85a6a1');
+ ctx.fillStyle='#d5e2c8';ctx.fillRect(-1,12,2,13);ctx.fillStyle='#24373a';ctx.fillRect(-1,12,2,2);
+ ctx.restore();
+}
+function drawOspreyStrike(hunt,age){
+ if(age<0||age>.86||!ospreyWet(hunt.x,hunt.y))return;
+ ctx.save();ctx.globalAlpha=(1-age/.86)*.78;ctx.strokeStyle='#ddf6e9';ctx.lineWidth=2;
+ ctx.beginPath();ctx.ellipse(hunt.x,hunt.y,9+34*age,3+12*age,0,0,Math.PI*2);ctx.stroke();
+ for(let i=0;i<6&&age<.46;i++){
+  const a=i*2.399+1,r=65*age,x=hunt.x+Math.cos(a)*r,y=hunt.y+Math.sin(a)*r*.43-Math.sin(age*Math.PI/.46)*(8+i%3*4);
+  ctx.fillStyle=i%2?'#b9ded5':'#edf9e9';ctx.fillRect(x,y,3,3-i%2);
+ }
+ ctx.restore();
+}
 function drawOspreySprite(frame,x,y,angle,size,wingScale=1){
  if(!ospreyArt.complete||!ospreyArt.naturalWidth)return false;
  ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.scale(wingScale,1);ctx.imageSmoothingEnabled=false;
@@ -155,7 +185,7 @@ function drawOspreyWaterShadow(x,y,heading,altitude,span){
  const rx=span*(.28-altitude*.0018),ry=5+altitude*.08;
  ctx.fillStyle='rgba(17,38,37,.08)';
  ctx.beginPath();ctx.ellipse(0,0,rx,ry,0,0,Math.PI*2);ctx.fill();
- ctx.fillStyle='rgba(17,38,37,'+(.11-altitude*.002)+')';
+ ctx.fillStyle='rgba(17,38,37,'+Math.max(.025,.11-altitude*.0015)+')';
  ctx.beginPath();ctx.ellipse(0,0,rx*.64,ry*.65,0,0,Math.PI*2);ctx.fill();
  ctx.restore();
 }
@@ -12339,23 +12369,39 @@ function drawOspreyFamily(){
  const nestX=lakeIsland.x,nestY=lakeIsland.y-10;
  const schools=draw.lakeFishSchools||[];
  const phase=family.age;
- const stages=['courting','eggs','chicks','fledglings'];
+ if(ospreyHunt&&ospreyHunt.family!==family)ospreyHunt=null;
  const cycleDuration=540;
  const cycleTime=phase%cycleDuration;
  family.stage=cycleTime<80?'courting':cycleTime<185?'eggs':cycleTime<380?'chicks':'fledglings';
  family.cycles=Math.floor(phase/cycleDuration);
- // Hunting success is tied to actual shoals, with a long cooldown.
- // Excess fish are preferred, but parents can also feed on a healthy baseline stock.
+ // Keep the existing cooldown and 52-fish reserve. Only a completed strike
+ // against a still-live target records a catch. The short animation is transient.
  if(!Number.isFinite(family.nextHunt))family.nextHunt=phase+22;
- if(!Number.isFinite(family.huntTarget))family.huntTarget=0;
- if(phase>=family.nextHunt){
+ if(phase>=family.nextHunt&&!ospreyHunt){
   family.nextHunt=phase+38+seeded(Math.floor(phase)+family.catches)*26;
-  // A hunt always removes one fish, never the rest of its shoal.
-  const caught=lakeWildlifeAPI.takeOspreyFish(schools);
-  if(caught){
-   family.huntTarget=caught.index;
-   family.food++;family.catches++;fishLife.ospreyFish++;
+  const target=lakeWildlifeAPI.ospreyPrey(schools,ospreyWet);
+  if(target){
+   const bird=family.catches%2,from=ospreyPatrol(nestX,nestY,phase,bird);
+   const {x,y}=target.fish;
+   ospreyHunt={family,bird,target,from,x,y,started:phase,approach:clamp(Math.hypot(x-from.x,y-from.y)/360,1.3,3.4),locked:false,struck:false,carrying:false};
   }
+ }
+ if(ospreyHunt){
+  const h=ospreyHunt,elapsed=phase-h.started,lead=h.approach+ospreyHover;
+  if(!h.locked){
+   const f=h.target.fish;
+   if(h.target.school.fish.includes(f)&&ospreyWet(f.x,f.y)){h.x=f.x;h.y=f.y;}
+   if(elapsed>=lead)h.locked=true;
+  }
+  if(!h.struck&&elapsed>=lead+ospreyDive){
+   h.struck=true;
+   const f=h.target.fish;
+   if(ospreyWet(h.x,h.y)&&ospreyWet(f.x,f.y)&&Math.hypot(f.x-h.x,f.y-h.y)<=58){
+    const caught=lakeWildlifeAPI.takeOspreyFish(schools,52,h.target);
+    if(caught){h.carrying=true;family.food++;family.catches++;fishLife.ospreyFish++;}
+   }
+  }
+  if(elapsed>=lead+ospreyDive+ospreyClimb+ospreyHome)ospreyHunt=null;
  }
  // Chicks only thrive if the parents bring back enough real fish.
  family.chicks=family.stage==='chicks'||family.stage==='fledglings'
@@ -12386,40 +12432,50 @@ function drawOspreyFamily(){
   }
  }
  ctx.restore();
- // Two parents fly on continuous paths. Diving is a smooth approach to actual fish,
- // not an instantaneous visual teleport.
+ // Cruise on bowed wings; a real hunt has a track, a hover, a talons-first
+ // plunge, a wet impact and a return to the nest with any actual catch.
+ const zoom=worldZoom();
  for(let bird=0;bird<2;bird++){
-  const t=phase*(.38+bird*.045)+bird*2.7;
-  const target=schools.length?schools[(family.huntTarget+bird)%schools.length]:null;
-  const hunting=(t%45)>19&&(t%45)<35&&!!target;
-  const mix=hunting?Math.sin(Math.PI*((t%45)-19)/16):0;
-  const patrolX=nestX+Math.cos(t*.33+bird*2.5)*(280+bird*95);
-  const patrolY=nestY+Math.sin(t*.41+bird*2.5)*(170+bird*65);
-  const x=patrolX*(1-mix)+(target?target.x:patrolX)*mix;
-  const y=patrolY*(1-mix)+(target?target.y:patrolY)*mix;
-  // Glide high and allow the talons-first dive art to skim the surface.
-  // These are visual offsets only; the hunt path and fish ledger are unchanged.
-  const altitude=(34+Math.sin(t*.27)*4)*(1-mix);
-  const airY=y-altitude;
+  const p=ospreyPatrol(nestX,nestY,phase,bird);
+  let {x,y,altitude}=p,pose=(phase+bird*.67)%3<.67?ospreyBeat(phase+bird*.67,1.5):0;
+  const h=ospreyHunt?.bird===bird?ospreyHunt:null;
+  let carrying=false,aim,strikeOffset=0;
+  if(h){
+   const e=phase-h.started,hover=e-h.approach,dive=hover-ospreyHover,water=dive-ospreyDive;
+   const approach=coastSmooth(0,h.approach,e);
+   x=h.from.x+(h.x-h.from.x)*approach;y=h.from.y+(h.y-h.from.y)*approach;
+   altitude=h.from.altitude+(56-h.from.altitude)*approach;
+   if(hover>=0){pose=ospreyBeat(hover,3.25);altitude=56+Math.sin(hover*20)*2;}
+   if(dive>=0){pose=3;altitude=56*(1-(Math.min(1,dive/ospreyDive)**1.7));strikeOffset=40*coastSmooth(.15,ospreyDive,dive);}
+   if(water>=0){
+    const rising=coastSmooth(0,ospreyClimb,water),home=coastSmooth(.12,ospreyHome-.7,water-ospreyClimb);
+    const join=coastSmooth(ospreyHome-1,ospreyHome,water-ospreyClimb);
+    x=h.x+(nestX-h.x)*home+(p.x-nestX)*join;
+    y=h.y+(nestY-h.y)*home+(p.y-nestY)*join;
+    altitude=rising*(56-40*home)+(p.altitude-16)*join;
+    strikeOffset=40*(1-coastSmooth(.1,.4,water));
+    pose=water<.1?3:ospreyBeat(water,water<1.5?3:1.8);
+    carrying=h.carrying&&home<.975;
+    if(water<.86&&Math.abs(h.x-cam.x)<W/(2*zoom)+65&&Math.abs(h.y-cam.y)<H/(2*zoom)+65)drawOspreyStrike(h,water);
+   }else if(hover>=0){aim=Math.atan2(h.x-h.from.x,h.from.y-h.y);}
+  }
   const previous=ospreyFlightHistory[bird];
-  let heading=previous?.heading??Math.atan2(-Math.sin(t*.33+bird*2.5)*.33*(280+bird*95),-Math.cos(t*.41+bird*2.5)*.41*(170+bird*65));
-  let bank=previous?.bank??0;
-  if(previous&&Math.hypot(x-previous.x,y-previous.y)>.001){
-   const want=Math.atan2(x-previous.x,previous.y-y),turn=want-heading;
-   const delta=Math.atan2(Math.sin(turn),Math.cos(turn));
-   const blend=1-Math.exp(-dt*10);
+  let heading=previous?.heading??p.heading,bank=previous?.bank??0;
+  if(previous&&(aim!==undefined||Math.hypot(x-previous.x,y-previous.y)>.035)){
+   const want=aim??Math.atan2(x-previous.x,previous.y-y);
+   const delta=Math.atan2(Math.sin(want-heading),Math.cos(want-heading));
+   const blend=1-Math.exp(-dt*(h?9:6));
    heading+=delta*blend;
-   bank+=(Math.min(1,Math.abs(delta)*1.6)-bank)*blend;
+   bank+=(Math.min(1,Math.abs(delta)*1.35)-bank)*blend;
   }
   ospreyFlightHistory[bird]={x,y,heading,bank};
-  const beat=(phase*(1.12+bird*.07)+bird*.66)%2.6;
-  const pose=mix>.67?3:beat<.66?[2,0,1,0][Math.min(3,Math.floor(beat/.165))]:0;
-  // Foreshorten the wings on a bank without changing the wingspan at rest.
-  const wings=1-bank*.16;
-  drawOspreyWaterShadow(x,y,heading,altitude,pose===3?55:112*wings);
-  if(drawOspreySprite(pose,x,airY,heading,132,wings))continue;
+  const airX=x-Math.sin(heading)*strikeOffset,airY=y-altitude+Math.cos(heading)*strikeOffset,wings=1-bank*.22;
+  if(Math.abs(airX-cam.x)>W/(2*zoom)+120||Math.abs(airY-cam.y)>H/(2*zoom)+120)continue;
+  drawOspreyWaterShadow(x,y,heading,altitude,pose===3?53:112*wings);
+  if(carrying)drawOspreyCatch(airX,airY,heading);
+  if(drawOspreySprite(pose,airX,airY,heading,144,wings))continue;
   const wing=Math.sin(time*.009+bird*1.3)*10;
-  ctx.save();ctx.translate(x,airY);ctx.rotate(heading);ctx.scale(wings,1);
+  ctx.save();ctx.translate(airX,airY);ctx.rotate(heading);ctx.scale(wings,1);
   // Wide articulated wings, pale head, dark eye stripe and hooked beak.
   poly([[-4,0],[-33,-14-wing],[-58,-10-wing*.6],[-34,3]],'#5b4a3c');
   poly([[4,0],[33,-14-wing],[58,-10-wing*.6],[34,3]],'#5b4a3c');

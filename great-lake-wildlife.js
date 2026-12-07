@@ -77,13 +77,25 @@
   }
   return out;
  }
- function takeOspreyFish(schools,floor=52){
+ function ospreyPrey(schools,eligible,floor=52){
   if(totalFish(schools)<=floor)return null;
-  let i=-1;
-  for(let j=0;j<schools.length;j++)if(i<0||schools[j].fish.length>schools[i].fish.length)i=j;
+  let best=null;
+  for(const school of schools){
+   if(best&&school.fish.length<=best.school.fish.length)continue;
+   const fish=school.fish.find(f=>eligible(f.x,f.y));
+   if(fish)best={school,fish};
+  }
+  return best;
+ }
+ function takeOspreyFish(schools,floor=52,target=null){
+  if(totalFish(schools)<=floor)return null;
+  let i=target?schools.indexOf(target.school):-1;
+  if(!target)for(let j=0;j<schools.length;j++)if(i<0||schools[j].fish.length>schools[i].fish.length)i=j;
   if(i<0)return null;
-  const fish=schools[i].fish.pop();
-  if(!schools[i].fish.length)schools.splice(i,1);
+  const school=schools[i],index=target?school.fish.indexOf(target.fish):school.fish.length-1;
+  if(index<0)return null;
+  const [fish]=school.fish.splice(index,1);
+  if(!school.fish.length)schools.splice(i,1);
   return fish?{fish,index:Math.min(i,schools.length-1)}:null;
  }
  function takeRodFish(schools,wanted,at){
@@ -457,5 +469,5 @@
   }
   return {signs,swimming};
  }
- return {riverPoint,beavers,beaverFacing,beaverFrame,otterFrame,createOtter,paintFactory,fishLimits,totalFish,saveFishSchools,cleanFishSchools,takeOspreyFish,takeRodFish};
+ return {riverPoint,beavers,beaverFacing,beaverFrame,otterFrame,createOtter,paintFactory,fishLimits,totalFish,saveFishSchools,cleanFishSchools,ospreyPrey,takeOspreyFish,takeRodFish};
 });

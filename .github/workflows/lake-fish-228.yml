@@ -14,6 +14,7 @@ on:
       - assets/mallard-flight.png
       - assets/mallard-hen-ground.png
       - tests/live/great-lake-wildlife.cjs
+      - tests/live/great-lake-osprey.cjs
       - tests/live/great-lake-ducks.cjs
       - tests/live/great-lake-rod.cjs
       - tests/live/lake-wildlife-sprites.cjs
@@ -32,6 +33,7 @@ on:
       - assets/mallard-flight.png
       - assets/mallard-hen-ground.png
       - tests/live/great-lake-wildlife.cjs
+      - tests/live/great-lake-osprey.cjs
       - tests/live/great-lake-ducks.cjs
       - tests/live/great-lake-rod.cjs
       - tests/live/lake-wildlife-sprites.cjs
@@ -51,7 +53,7 @@ jobs:
       - run: npm install --no-save playwright-core@1.56.1 jszip@3.10.1
       - run: node tests/live/lake-fish-228.cjs
       - run: node tests/live/lake-wildlife-sprites.cjs
-      - name: Beaver lodge and live otter fishing
+      - name: Great Lake wildlife, ospreys and fishing
         shell: bash
         run: |
           set -euo pipefail
@@ -62,3 +64,4 @@ jobs:
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/great-lake-wildlife.cjs
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/great-lake-ducks.cjs
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/great-lake-rod.cjs
+          GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/great-lake-osprey.cjs

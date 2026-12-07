@@ -97,13 +97,23 @@ assert.equal(movingOtter.snapshot().catches,1);
 
 
 // A sparse shoal is not erased. A deliberately empty saved lake is not reset.
-const {saveFishSchools,cleanFishSchools,totalFish,takeOspreyFish,fishLimits}=require('../great-lake-wildlife.js');
+const {saveFishSchools,cleanFishSchools,totalFish,ospreyPrey,takeOspreyFish,fishLimits}=require('../great-lake-wildlife.js');
 const small=Array.from({length:7},(_,i)=>({x:i,y:17,heading:0,wander:i,species:'char',fish:[{size:.8},{size:.92}]}));
 assert.equal(totalFish(small),14);
 assert.equal(takeOspreyFish(small),null,'brood stock is protected');
 assert.ok(takeOspreyFish(small,0));
 assert.equal(totalFish(small),13,'one osprey takes one fish, not the remainder of a small shoal');
 assert.equal(small.length,7);
+const outside={x:5,y:10}, shoreFish={x:7,y:12}, marked={x:450,y:200};
+const healthy=[{fish:Array(55).fill(outside)},{fish:[shoreFish,marked]}];
+const target=ospreyPrey(healthy,x=>x>200);
+assert.equal(target.fish,marked,'target a real fish over permissible water, not the largest dry shoal');
+assert.equal(takeOspreyFish(healthy,52,target).fish,marked);
+assert.equal(takeOspreyFish(healthy,52,target),null,'a stale target cannot debit a different fish');
+assert.deepEqual(healthy[1].fish,[shoreFish]);
+const reserve=[{fish:Array(52).fill(marked)}];
+assert.equal(ospreyPrey(reserve,()=>true),null);
+assert.equal(takeOspreyFish(reserve,52,{school:reserve[0],fish:marked}),null,'reserve rechecked at contact');
 const saved=saveFishSchools(small);
 assert.deepEqual(cleanFishSchools(saved),saved);
 assert.deepEqual(cleanFishSchools([]),[]);

@@ -24,9 +24,10 @@ const eastReedSamples=Array.from({length:61},(_,i)=>({x:75+i,y:12}));
 const safeLakeShallows=(x,y)=>x>=75&&x<=135&&y===12&&lakeLevel(x,y)>.73;
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
 ${block('const lakeFishSpeciesCatalog=', '// Fish breeding is part of the actual population')}
+${block('let ospreyHunt=null;', 'function ospreyBeat(')}
 let state,draw,lakeOtter,hunts;
 function rehydrate(input){
- state=JSON.parse(JSON.stringify(input)); draw={};lakeOtter=lakeWildlifeAPI.createOtter({x:40,y:0});hunts=0;
+ state=JSON.parse(JSON.stringify(input)); draw={};ospreyHunt=null;lakeOtter=lakeWildlifeAPI.createOtter({x:40,y:0});hunts=0;
 }
 function tick(time,withPredators){
  ${block('// Fish breeding is part of the actual population','// Water surface, lily pads')}
