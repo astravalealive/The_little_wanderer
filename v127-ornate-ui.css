@@ -610,3 +610,43 @@ body.v127-rpg .bottom .action.action-rune[aria-disabled="true"]{color:#d1c6ad;bo
 @media (max-width:600px) and (max-height:480px) and (orientation:landscape){
  body.v127-rpg.v127-steer-centre #toast{right:calc(env(safe-area-inset-right,0px) + 115px)}
 }
+
+
+/* Smoked glass keeps the world visible behind notices without fading their text. */
+body.v127-rpg{
+ --notice-glass:rgba(18,25,21,.72);
+ --panel-glass:rgba(18,26,22,.67);
+ --speech-glass:rgba(18,25,22,.65);
+}
+body.v127-rpg .overlay .modal,
+body.v127-rpg .modal:has(.world-chart),
+body.v127-rpg.rebirth-art .panel,
+body.v127-rpg.rebirth-art .mobile-menu-body,
+body.v127-rpg #v127Root .v127-settings{
+ background:var(--panel-glass);
+ color:#fff0d1;
+}
+body.v127-rpg .overlay.open{background:rgba(8,14,12,.16)}
+body.v127-rpg #toast,
+body.v127-rpg.rebirth-art .update-banner{background:var(--notice-glass);color:#fff0d1}
+body.v127-rpg #haigenSpeech,
+body.v127-rpg #incaSpeech,
+body.v127-rpg #haigenSpeech::after,
+body.v127-rpg #incaSpeech::after{
+ background:var(--speech-glass);
+}
+body.v127-rpg #haigenSpeech,
+body.v127-rpg #incaSpeech{color:#fff0d1}
+body.v127-rpg #v127Gear[aria-expanded="true"]{
+ background:rgba(90,62,35,.66);border-color:#efd29a;
+}
+body.v127-rpg #v127Gear:focus-visible{outline:2px solid #f4dca6;outline-offset:3px}
+body.v127-rpg .bottom .action.action-rune{
+ background:var(--notice-glass);
+}
+body.v127-rpg .bottom .action.action-rune.is-ready{
+ background:rgba(65,44,27,.79);
+}
+body.v127-rpg .bottom .action.action-rune:active{
+ background:rgba(104,70,39,.86);
+}
