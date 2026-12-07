@@ -5570,7 +5570,10 @@ function livingPreparation(dt){
 }
 const sleepCycle=window.HaigenSleepCycle;
 let haigenNightVentureUntil=0,haigenNightCampUntil=0,incaNightForageUntil=0;
-let nightProjectWindow=0,nightProjectStamp=-1;
+let nightProjectWindow=0,nightProjectStamp=-1,haigenRestRetry=0;
+function interruptHaigenRest(){
+ state.resting=false;travelCamp=null;haigenRestRetry=time+3800;
+}
 function haigenNightCommitment(){
  return !!(state.playerInstruction||siblingExpedition||time<haigenNightVentureUntil||
   time<haigenNightCampUntil||state.divineGoals?.haigen?.action);
@@ -5614,11 +5617,15 @@ function autonomousTick(dt){
  if(state.poisonMs>0&&state.antidotes>0){autoPlan('cure the poison','antidote');curePoison();return}
  if(state.health<72&&state.potions>0){autoPlan('treat my wounds','salve');if(healSelf())livingMemory('I treated my wounds with a woodland salve.');return}
  if(state.resting){
-  if(!homeInside&&campDanger(state.x,state.y)){state.resting=false;travelCamp=null;autoPlan('danger near camp: move away','escape');return}
+  if(!homeInside&&campDanger(state.x,state.y)){interruptHaigenRest();autoPlan('danger near camp: move away','escape');return}
   const directed=haigenNightCommitment();
   const sleepMore=sleepCycle.holdAtNight(dark,{directed,safe:safeBed});
   const recovered=state.energy>=86&&state.health>=77&&state.poisonMs<=0;
-  if((recovered&&!sleepMore)||(capacity&&directed)||(state.hunger<22&&state.food>0)){
+  const needsMeal=state.hunger<22&&(state.food>0||state.eggs>=2||state.vegetables>=2||state.berries>=3);
+  if(needsMeal){
+   interruptHaigenRest();autoPlan('wake to eat','night-meal');eatFood();autoPause=950;return;
+  }
+  if((recovered&&!sleepMore)||(capacity&&directed)){
    state.resting=false;travelCamp=null;autoPause=350;
    autoPlan(directed?'wake for the plans we made':'wake up refreshed','wake');
   }else autoPlan(sleepMore?'sleep until dawn':'rest until recovered','resting');
@@ -5638,7 +5645,8 @@ function autonomousTick(dt){
   if(automaticNightCampWork(dt,dark))return;
  }
  // Settling is not a new quest. Leave room for explicit outings and needs.
- const darkBedtime=sleepCycle.windDown(dark,{directed:capacity&&haigenNightCommitment(),safe:safeBed});
+ const allowSleep=time>=haigenRestRetry;
+ const darkBedtime=allowSleep&&sleepCycle.windDown(dark,{directed:capacity&&haigenNightCommitment(),safe:safeBed});
 
  // Once well-rested, walk back out via the front porch, not the roof artwork.
  if(!darkBedtime&&homeInside&&state.campTier>0&&state.energy>=77&&state.health>=60){
@@ -5658,8 +5666,8 @@ function autonomousTick(dt){
   livingHomeAge=0;livingHomeRetry=time+90000;autoResetNav();
  }
  if(dist(state,cottage)<460||(!darkBedtime&&state.energy>=40))livingHomeAge=0;
- if(!homeInside&&state.energy<34&&state.health>=58&&state.hunger>35&&!campDanger(state.x,state.y)&&dist(state,cottage)>460){const f=campsiteFire();if(f?.lit&&dist(state,f)<500&&state.energy>15){const p={x:f.x,y:f.y+105};if(autoStand(p.x,p.y)&&dist(state,p)>30&&!(blockedAutoGoals.get('place:'+Math.round(p.x/56)+':'+Math.round(p.y/56))>time)){autoPlan('find warmth for a nap','nap-fire');autoTravel(p,dt,30);return;}}state.resting=true;autoResetNav();autoDestination=null;mindEvent('rest');autoPlan('take a nap somewhere safe','nap');return;}
- if(darkBedtime||state.health<58||state.energy<32){
+ if(allowSleep&&!homeInside&&state.energy<34&&state.health>=58&&state.hunger>35&&!campDanger(state.x,state.y)&&dist(state,cottage)>460){const f=campsiteFire();if(f?.lit&&dist(state,f)<500&&state.energy>15){const p={x:f.x,y:f.y+105};if(autoStand(p.x,p.y)&&dist(state,p)>30&&!(blockedAutoGoals.get('place:'+Math.round(p.x/56)+':'+Math.round(p.y/56))>time)){autoPlan('find warmth for a nap','nap-fire');autoTravel(p,dt,30);return;}}state.resting=true;autoResetNav();autoDestination=null;mindEvent('rest');autoPlan('take a nap somewhere safe','nap');return;}
+ if(allowSleep&&(darkBedtime||state.health<58||state.energy<32)){
   // V344: a tired Haigen goes to his bed when near home; he never sleeps in the coop.
   if(!darkBedtime&&state.campTier>0&&!homeInside&&dist(state,cottage)>=460){
    autoPlan('return to my own bed','go-home');autoTravel({x:cottage.x+35,y:cottage.y+85},dt,80);return;
@@ -14382,7 +14390,7 @@ function update(dt){
 }else if(dy>0&&trollRoomPlayer.y>=.94)leaveTrollRoom();}time+=dt;return}if(trollDoorCooldown===0&&trollStumpDoorNear()&&!state.autonomy){enterTrollRoom();return}tickArtMarket(dt);updateNico(dt);updateWanderer(dt);updateSurvival(dt);updateWastelandGhosts(dt);if(ghostStunMs>0){time+=dt;return}if(collapseRemaining>0){time+=dt;return}state.energy=sleepCycle.applyEnergy(state.energy,dt,nightStrength(),{sleeping:state.resting,active:!!playerMotion.moving});if(state.resting)state.health=Math.min(100,state.health+dt*.0015);state.fun=Math.max(0,state.fun-dt*.000035);state.activity=Math.max(0,state.activity-dt*.00005);state.hungerClock+=dt;if(state.hungerClock>=1000){const ticks=Math.floor(state.hungerClock/1000);state.hungerClock-=ticks*1000;const oldHunger=state.hunger;state.hunger=Math.max(0,state.hunger-ticks*.069);if(oldHunger>45&&state.hunger<=45)notify('🍎 Haigen is getting hungry. Gather food or cook a meal!');if(oldHunger>20&&state.hunger<=20)notify('🥣 Haigen needs something to eat soon.');if(state.hunger===0)state.health=Math.max(10,state.health-ticks*.012)}updateWeather(dt);mindTick(dt);storyTick();updateTrolls(dt);updateRegionalWildlife(dt);updateWoodlandCritters(dt);updateChickens(dt);checkFishingBite();updateBeasts(dt);// Old saves could retain an outdoor sleep pose directly on the house roof.
  // Wake Haigen there so he can approach the proper door and rest in bed.
  if(state.autonomy&&state.resting&&!homeInside&&state.campTier>1&&homeExteriorBlocked(state.x,state.y,true)){
-  state.resting=false;travelCamp=null;
+  interruptHaigenRest();
  }
  const prevPlayerX=state.x,prevPlayerY=state.y;time+=dt;stepHaigenKnock(dt);state.daytime+=dt*.00015;const pad=controllerMove();checkShoulders();checkActions();if(dunesFerryTrip)return;const pads=navigator.getGamepads?Array.from(navigator.getGamepads()||[]):[];const connected=pads.filter(p=>p&&p.connected);const debug=$('padDebug');if(debug){const active=connected[0];debug.textContent=active?'🎮 Connected · stick '+pad.x.toFixed(2)+', '+pad.y.toFixed(2)+' · AI '+(state.autonomy?'ON':'OFF'):'🎮 No controller detected · AI '+(state.autonomy?'ON':'OFF')}const playerInput=controlledSibling!=='inca'&&(Math.hypot(pad.x,pad.y)>0.38||Math.hypot(joy.x,joy.y)>0.12||!!(keys.d||keys.a||keys.w||keys.s||keys.ArrowRight||keys.ArrowLeft||keys.ArrowUp||keys.ArrowDown));if(playerInput){idleTime=0}else if(!state.skiffAtSea&&!state.raftAfloat&&!state.autonomy&&!state.resting){idleTime+=dt;if(idleTime>15000){idleTime=0;setAutonomy(true);notify('🌲 Haigen has resumed his own adventures.')}}if(state.resting&&playerInput){state.resting=false;notify('🌤️ Haigen wakes up!')}if(state.autonomy&&playerInput){setAutonomy(false);idleTime=0;}tickLakeRescuePassenger();const rescueMotion=!(haigenKnock&&haigenKnock.remaining>0)&&lakeRescueAuto(dt,playerInput);if(!rescueMotion&&!state.raftAfloat&&state.autonomy&&!(haigenKnock&&haigenKnock.remaining>0)){autonomousTick(dt)}let dx=joy.x+pad.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0),dy=joy.y+pad.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);if(controlledSibling==='inca'){dx=0;dy=0;}let mag=Math.hypot(dx,dy);if(rescueMotion){}else if(state.raftAfloat){raftMove(dt,dx,dy)}else if(raftWalkBoard(dx,dy)){}else if(state.skiffAtSea){skiffMove(dt,dx,dy)}else if(!state.autonomy&&!state.resting&&!(haigenKnock&&haigenKnock.remaining>0)&&mag>.05){state.activity=Math.min(100,state.activity+dt*.002);state.fun=Math.min(100,state.fun+dt*.0005);dx/=Math.max(1,mag);dy/=Math.max(1,mag);const swim=walkingLakeLevel(state.x,state.y)<.82,sea=islandDepth(state.x,state.y);
 const pace=swim?.115:sea<0?.145-.040*clamp(sea/haigenSeaWadeFloor,0,1):.19;
@@ -16593,7 +16601,7 @@ function raftMooring(r,checkSolid=true){
 }
 // Named pets cannot swim this passage. Observe a real separation, then
 // use an existing mooring and the actual raft; never teleport across water.
-const lakeRescue={nextCheck:0,target:null,seenAt:0,guide:null,restored:false,retryAt:0};
+const lakeRescue={nextCheck:0,target:null,seenAt:0,missingAt:0,guide:null,restored:false,retryAt:0};
 const rescuePet=kind=>companions.find(c=>c.kind===kind)||null;
 const rescuePassenger=()=>['rabbit','fox'].includes(state.lakeRescuePassenger)?rescuePet(state.lakeRescuePassenger):null;
 function lakeRescueDry(x,y){
@@ -16609,6 +16617,10 @@ function restoreLakeRescue(){
  if(lakeRescue.restored)return;
  lakeRescue.restored=true;
  const mark=state.lakeRescueLanding,passenger=rescuePassenger(),pet=mark&&rescuePet(mark.kind);
+ const stranded=state.lakeRescueStranded;
+ if(!passenger&&['rabbit','fox'].includes(stranded?.kind)&&Number.isFinite(stranded.x)&&Number.isFinite(stranded.y)&&onLakeIsland(stranded.x,stranded.y))
+  lakeRescuePlace(rescuePet(stranded.kind),stranded);
+ else if(stranded)delete state.lakeRescueStranded;
  if(!mark&&!passenger&&onLakeIsland(state.x,state.y)){
   const dylan=rescuePet('rabbit');if(dylan&&!onLakeIsland(dylan.x,dylan.y))lakeRescuePlace(dylan,lakeIsland);
  }
@@ -16624,8 +16636,17 @@ function lakeRescueObserve(){
  // Report through the sibling who can actually see the island, rather
  // than giving every inhabitant instant map-wide knowledge.
  const who=[['Haigen',state],['Inca',incaActor]].find(([,a])=>a&&a.ready!==false&&!a.room&&!onLakeIsland(a.x,a.y)&&dist(a,pet||r.b)<1120+280*(dist(a,r.a)<245));
- if(!pet||(!who&&!onLakeIsland(state.x,state.y))){lakeRescue.target=null;lakeRescue.seenAt=0;return}
- if(lakeRescue.target!==pet){lakeRescue.target=pet;lakeRescue.seenAt=time;return}
+ if(!pet){lakeRescue.target=null;lakeRescue.seenAt=0;lakeRescue.missingAt=0;return}
+ if(lakeRescue.target!==pet){lakeRescue.target=pet;lakeRescue.seenAt=time;lakeRescue.missingAt=time;return}
+ if(!state.lakeRescueStranded&&time-lakeRescue.missingAt>=1800){
+  state.lakeRescueStranded={kind:pet.kind,x:pet.x,y:pet.y};save();
+ }
+ // At camp the siblings only know their pet is missing. The first job is
+ // to go to the mooring and look; the distant island is not telepathic.
+ if(!who&&!onLakeIsland(state.x,state.y)){
+  if(lakeRescue.seenAt!==-1)lakeRescue.seenAt=time;
+  return;
+ }
  if(lakeRescue.seenAt===-1||time-lakeRescue.seenAt<900)return;
  lakeRescue.seenAt=-1;
  const line=pet.name+' is stranded on the lake island. We can bring them back on the raft.';
@@ -16641,7 +16662,7 @@ function lakeRescuePickupTarget(){
 }
 function lakeRescuePickUp(){
  const c=lakeRescuePickupTarget();if(!c)return false;
- state.lakeRescuePassenger=c.kind;lakeRescuePlace(c,state);
+ state.lakeRescuePassenger=c.kind;delete state.lakeRescueStranded;lakeRescuePlace(c,state);
  if(state.lakeRescueLanding?.kind===c.kind)delete state.lakeRescueLanding;
  notify(c.name+' is ready to ride back with Haigen.');save();return true;
 }
@@ -16657,11 +16678,27 @@ function finishLakeRescue(berth,p,quiet=false){
  }
  if(!drop)return false;
  lakeRescuePlace(c,drop);state.lakeRescueLanding={kind:c.kind,...drop};
- delete state.lakeRescuePassenger;lakeRescue.target=null;lakeRescue.seenAt=0;lakeRescue.guide=null;
+ delete state.lakeRescuePassenger;delete state.lakeRescueStranded;lakeRescue.target=null;lakeRescue.seenAt=0;lakeRescue.missingAt=0;lakeRescue.guide=null;
  const line='I brought '+c.name+' back from the lake island.';
  mindWrite(line,'companion');
  if(!quiet)notify(c.name+' is safely back on the mainland.');
  return true;
+}
+function incaCheckMissingPet(dt,a,m,n){
+ if(!lakeRescue.target||lakeRescue.seenAt===-1||!state.raftBuilt||state.raftBerth!=='shore'||
+    !lakeRescueOutside()||!a.ready||a.room||a.napping||a.activity?.directed||siblingExpedition||
+    nightStrength()>.5||n.energy<44||n.health<65||n.hunger<42||campDanger(a.x,a.y)||
+    time-lakeRescue.missingAt<1600||time<(a.petSearchRetry||0))return false;
+ const r=raftEnds();
+ if(!r.ready||dist(a,r.a)>1700||(!a.petSearchAge&&dist(a,cottage)>750))return false;
+ const p=[{x:r.a.x+110,y:r.a.y+32},{x:r.a.x+65,y:r.a.y},{x:r.a.x+24,y:r.a.y-60}].find(q=>incaLand(q.x,q.y)&&!campDanger(q.x,q.y));
+ if(!p)return false;
+ a.petSearchAge=(a.petSearchAge||0)+dt;
+ if(a.petSearchAge>28000){
+  a.petSearchAge=0;a.petSearchRetry=time+23000;return false;
+ }
+ m.thought='Our companion is missing. I’ll look down at the lake.';
+ incaWalkTo(p,dt,50);return true;
 }
 function tickLakeRescuePassenger(){
  restoreLakeRescue();
@@ -16677,20 +16714,29 @@ function lakeRescueAuto(dt,input){
  if(controlledSibling!=='haigen'||state.playerInstruction||state.resting||state.health<68||state.hunger<30||
     state.energy<30||time<lakeRescue.retryAt||nightStrength()>.6||campDanger(state.x,state.y))return false;
  const target=rescuePassenger()||lakeRescue.target;
- if(!target||(!rescuePassenger()&&(!onLakeIsland(target.x,target.y)||lakeRescue.seenAt!==-1)))return false;
+ if(!target||(!rescuePassenger()&&!onLakeIsland(target.x,target.y)))return false;
  const r=raftEnds();if(!r.ready||!state.raftBuilt||(!state.raftAfloat&&!lakeRescueOutside()))return false;
  const departure=state.raftBerth==='island'?'island':'shore',p=departure==='island'?r.b:r.a;
  // Only the surveyed east/west course is eligible for automatic steering.
  // Other dockings still support rescuing the passenger under manual control.
- if(dist(raftMooring(r,false),p)>52||Math.abs(state.y-r.b.y)>230)return false;
+ if(dist(raftMooring(r,false),p)>52)return false;
+ if(!state.raftAfloat&&departure==='shore'&&!onLakeIsland(state.x,state.y)&&dist(state,r.a)>1700)return false;
  if(!lakeRescue.guide){
   if(state.raftAfloat)return false;
-  lakeRescue.guide={until:time+26000};
+  if(lakeRescue.seenAt!==-1){
+   if(departure!=='shore'||(dist(state,cottage)>550&&dist(state,r.a)>245)||time-lakeRescue.missingAt<2200)return false;
+   think(target.name+' hasn’t come back. I’ll check the lake landing.',3700,true);
+  }
+  lakeRescue.guide={until:time+52000};
  }
  if(time>lakeRescue.guide.until){
   lakeRescue.guide=null;lakeRescue.retryAt=time+16000;
   if(state.raftAfloat){state.autonomy=false;notify('The raft is waiting for you to steer.');}
   return false;
+ }
+ if(!state.raftAfloat&&departure==='shore'&&lakeRescue.seenAt!==-1){
+  if(dist(state,p)>57)autoTravel(p,dt,45,.13);
+  return true;
  }
  if(state.raftAfloat){
   const to=departure==='shore'?r.b:r.a,dx=to.x-state.x,dy=to.y-state.y,d=Math.hypot(dx,dy)||1;
@@ -18844,10 +18890,23 @@ function incaThink(dt,a){
  incaMindSaveClock+=dt;if(incaMindSaveClock>=15000){incaMindSaveClock=0;if(a.ready)m.position={x:a.x,y:a.y,room:a.room||null};save();}
  shareAncestralKnowledge();
  if(state.divineGoals?.inca?.action==='forage'&&!a.room){delete state.divineGoals.inca;incaNightForageUntil=time+45000;m.thought='I have the blessing to seek berries.';a.nextBerrySearch=0;save();}
+ if(a.room&&nightStrength()<.25){
+  a.room=null;a.wait=0;a.target=null;a.nightRest=false;a.napping=false;a.bedTravel=0;
+ }
+ if(a.napping&&!a.nightRest&&n.energy>=78){
+  a.napping=false;a.napGoal=null;a.napTravel=0;
+ }
  if(tickChosenCompanion(dt))return true;
  if(a.room&&nightStrength()>=.60&&incaNightCommitment(a)&&sleepCycle.canContinue(n.energy,n.health,n.hunger)){
   a.room=null;a.wait=0;a.target=null;
  }
+ if(a.nightRest)return false;
+ if(a.napping){
+  if(campDanger(a.x,a.y)){a.napping=false;a.napGoal=null;a.napTravel=0;}
+  else{a.moving=false;return true;}
+ }
+ if(incaCheckMissingPet(dt,a,m,n))return true;
+ if(lakeRescue.seenAt===-1||!lakeRescue.target)a.petSearchAge=0;
  if(siblingTalk&&sharedEncounter(dt,a,m))return true;
  if(siblingExpeditionTick(dt,a,m,n))return true;
  if(incaStudyTick(dt,a,m,n))return true;
@@ -19689,7 +19748,7 @@ function frame(now){
  if(now-lastRavenTick>=200){lastRavenTick=now;ravenTick();}
  const diag=window.__haigenPerfDiag,measure=!!(diag&&diag.enabled),frameStart=measure?performance.now():0,frameGap=measure&&diag.lastFrame?now-diag.lastFrame:0;if(measure)diag.lastFrame=now;
  const dt=resetFrameClock?0:Math.min(Math.max(0,now-last),50);resetFrameClock=false;last=now;
- if(!alfheimVisit&&!emberRoom&&state.resting&&!homeInside&&campDanger(state.x,state.y)){state.resting=false;travelCamp=null;if(state.autonomy){autoPause=0;autoPlan('danger woke me: escape','escape')}notify('⚠️ Danger nearby! Haigen wakes up.');}
+ if(!alfheimVisit&&!emberRoom&&state.resting&&!homeInside&&campDanger(state.x,state.y)){interruptHaigenRest();if(state.autonomy){autoPause=0;autoPlan('danger woke me: escape','escape')}notify('⚠️ Danger nearby! Haigen wakes up.');}
  try{
   const menuWasOpen=menuOpen();
   menuController();

@@ -29,6 +29,7 @@ on:
       - tests/live/haigen-walk-motion.cjs
       - tests/live/haigen-raft-rowing.cjs
       - tests/live/lake-companion-rescue.cjs
+      - tests/live/camp-rescue-and-sleep.cjs
       - prototypes/niko-sandbox/**
       - tests/live/offscreen-wildlife.cjs
       - tests/live/einar-routine.cjs
@@ -65,6 +66,7 @@ on:
       - tests/live/haigen-walk-motion.cjs
       - tests/live/haigen-raft-rowing.cjs
       - tests/live/lake-companion-rescue.cjs
+      - tests/live/camp-rescue-and-sleep.cjs
       - prototypes/niko-sandbox/**
       - tests/live/offscreen-wildlife.cjs
       - tests/live/einar-routine.cjs
@@ -238,5 +240,6 @@ jobs:
           node tests/live/haigen-walk-motion.cjs
           node tests/live/haigen-raft-rowing.cjs
           node tests/live/lake-companion-rescue.cjs
+          node tests/live/camp-rescue-and-sleep.cjs
           node prototypes/niko-sandbox/niko-sandbox.test.cjs
           PROTO_URL=http://127.0.0.1:8771/prototypes/niko-sandbox/niko-sandbox-preview.html node prototypes/niko-sandbox/niko-sandbox.browser.cjs
