@@ -3153,6 +3153,10 @@ let alfheimVisit=null,alfheimScene=null,alfheimRootWait=0,alfheimRestoreReady=fa
 function save(){return writeGameSave(false);}
 function writeGameSave(verify){
  if(window.__haigenSaveWriteBlocked||haigenSaveConflict)return false;
+ if(typeof nikoValeSaveProtected==='function'&&nikoValeSaveProtected()){
+  window.__haigenLastSaveError='This Vale save could not be read in full. The original save was left untouched.';
+  return false;
+ }
  try{return commitHaigenSaveRaw(JSON.stringify(gameSaveSnapshot()),verify);}
  catch(e){window.__haigenLastSaveError=String(e&&e.message||e);return false;}
 }
@@ -15828,6 +15832,9 @@ function nikoValeStatus(v){
  if(v.watching)return 'Working in the Vale';
  return 'Exploring the Vale';
 }
+// Hoisted for the startup save path, before the Vale is restored.
+var nikoValePreserveOriginal;
+function nikoValeSaveProtected(){return nikoValePreserveOriginal===true;}
 function saveNikoVale(){
  if(!nikoVisitReady)return;
  const v=nikoVisit;
@@ -15839,6 +15846,10 @@ function restoreNikoVale(){
  nikoVisitReady=true;
  if(!nikoSandboxAPI){delete state.nikoVisit;return;}
  nikoSandbox=nikoSandboxAPI.load(state.nikoSandbox);
+ if(nikoSandbox.saveProtected){
+  nikoValePreserveOriginal=true;
+  offerNikoValeSaveProtection();
+ }
  const v=state.nikoVisit;
  if(!v||!['haigen','inca'].includes(v.who)||!Number.isFinite(v.x)||!Number.isFinite(v.y)||
     !nikoSandbox.portal||!v.entry||!Number.isFinite(v.entry.x)||!Number.isFinite(v.entry.y)||!nikoOutside()){
@@ -15889,7 +15900,9 @@ function nikoValePanel(){
    '<p class="small">Study woodcraft, ships or Yggdrasil at the Knowledge Stone to learn more plans.</p>')+
   (nearNiko?'<h3>Ask Niko for materials</h3><p class="small">'+(stockText||'Nothing carried yet.')+'</p>'+
    (nikoSandboxAPI.MATERIALS||[]).map(k=>'<button class="btn" data-vale-material="'+k+'">'+safeText(k)+'</button>').join(' '):'<p class="small">Niko waits by the hearth, east of the arch.</p>')+
-  (tasks||'<p>No project started yet.</p>'));
+  (tasks||'<p>No project started yet.</p>')+
+  (nikoSandbox.archivedProjects.length?'<p class="small">'+nikoSandbox.archivedProjects.length+' saved project records are kept apart from playable plans.</p>':'')+
+  (nikoValeSaveProtected()?'<p class="small">The original save is protected. Changes made in this session cannot be saved.</p>':''));
  const watch=(announce=true)=>{
   const at=nikoTileAt(v);if(v.boating||!nikoSandboxAPI.walkable(nikoSandbox,at.x,at.y)){notify('Stand somewhere dry before handing over.');return;}
   nikoSandbox.positions[v.who]=at;v.watching=true;v.placePlan=null;nikoSandbox.credit=0;close();
@@ -21405,7 +21418,8 @@ window.__haigenAssetReport=()=>{const x=window.__haigenArtAudit();x.missing=Obje
   }catch(e){/* Offline play remains available. */}
  }
  function haigenBackup(){
-  const backup={format:'haigen-save-backup',version:1,progress:gameSaveSnapshot(),saved:{}};
+  const progress=nikoValeSaveProtected()?JSON.parse(haigenSaveBaseline):gameSaveSnapshot();
+  const backup={format:'haigen-save-backup',version:1,progress,saved:{}};
   for(const key of ['wandererV127PreviewSave','wandererV127CorruptBackup']){
    try{const raw=localStorage.getItem(key);if(raw)backup.saved[key]=raw;}catch(_){}
   }
@@ -21433,6 +21447,16 @@ window.__haigenAssetReport=()=>{const x=window.__haigenArtAudit();x.missing=Obje
  }
  function haigenSaveNoticeButton(box,label,run){
   const b=document.createElement('button');b.type='button';b.className='btn';b.textContent=label;b.onclick=run;box.append(b);
+ }
+ function offerNikoValeSaveProtection(){
+  if($('haigenSaveNotice'))return;
+  const box=haigenSaveNotice('This version could not read all of your Vale projects. Your original save is safe. New progress in this tab will not be saved.');
+  box.dataset.kind='vale-protected';
+  haigenSaveNoticeButton(box,'Download original save',()=>{
+   try{downloadHaigenBackup(haigenBackup());}
+   catch(_){notify('Could not download your backup. Your original save is still in this browser.');}
+  });
+  haigenSaveNoticeButton(box,'Dismiss',()=>box.remove());
  }
  function offerHaigenSaveConflict(){
   const previous=$('haigenSaveNotice');
