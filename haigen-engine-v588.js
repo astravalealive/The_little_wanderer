@@ -14486,7 +14486,7 @@ function update(dt){
  if(state.autonomy&&state.resting&&!homeInside&&state.campTier>1&&homeExteriorBlocked(state.x,state.y,true)){
   interruptHaigenRest();
  }
- const prevPlayerX=state.x,prevPlayerY=state.y;time+=dt;stepHaigenKnock(dt);state.daytime+=dt*.00015;const pad=controllerMove();checkShoulders();checkActions();if(dunesFerryTrip)return;const pads=navigator.getGamepads?Array.from(navigator.getGamepads()||[]):[];const connected=pads.filter(p=>p&&p.connected);const debug=$('padDebug');if(debug){const active=connected[0];debug.textContent=active?'🎮 Connected · stick '+pad.x.toFixed(2)+', '+pad.y.toFixed(2)+' · AI '+(state.autonomy?'ON':'OFF'):'🎮 No controller detected · AI '+(state.autonomy?'ON':'OFF')}const playerInput=controlledSibling!=='inca'&&(Math.hypot(pad.x,pad.y)>0.38||Math.hypot(joy.x,joy.y)>0.12||!!(keys.d||keys.a||keys.w||keys.s||keys.ArrowRight||keys.ArrowLeft||keys.ArrowUp||keys.ArrowDown));if(playerInput){idleTime=0}else if(!state.skiffAtSea&&!state.raftAfloat&&!state.autonomy&&!state.resting){idleTime+=dt;if(idleTime>15000){idleTime=0;setAutonomy(true);notify('🌲 Haigen has resumed his own adventures.')}}if(state.resting&&playerInput){state.resting=false;notify('🌤️ Haigen wakes up!')}if(state.autonomy&&playerInput){setAutonomy(false);idleTime=0;}tickLakeRescuePassenger();const rescueMotion=!(haigenKnock&&haigenKnock.remaining>0)&&lakeRescueAuto(dt,playerInput);if(!rescueMotion&&!state.raftAfloat&&state.autonomy&&!(haigenKnock&&haigenKnock.remaining>0)){autonomousTick(dt)}let dx=joy.x+pad.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0),dy=joy.y+pad.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);if(controlledSibling==='inca'){dx=0;dy=0;}let mag=Math.hypot(dx,dy);if(rescueMotion){}else if(state.raftAfloat){raftMove(dt,dx,dy)}else if(raftWalkBoard(dx,dy)){}else if(state.skiffAtSea){skiffMove(dt,dx,dy)}else if(!state.autonomy&&!state.resting&&!(haigenKnock&&haigenKnock.remaining>0)&&mag>.05){state.activity=Math.min(100,state.activity+dt*.002);state.fun=Math.min(100,state.fun+dt*.0005);dx/=Math.max(1,mag);dy/=Math.max(1,mag);const swim=walkingLakeLevel(state.x,state.y)<.82,sea=islandDepth(state.x,state.y);
+ const prevPlayerX=state.x,prevPlayerY=state.y;time+=dt;stepHaigenKnock(dt);state.daytime+=dt*.00015;const pad=controllerMove();checkShoulders();checkActions();if(dunesFerryTrip)return;const pads=navigator.getGamepads?Array.from(navigator.getGamepads()||[]):[];const connected=pads.filter(p=>p&&p.connected);const debug=$('padDebug');if(debug){const active=connected[0];debug.textContent=active?'🎮 Connected · stick '+pad.x.toFixed(2)+', '+pad.y.toFixed(2)+' · AI '+(state.autonomy?'ON':'OFF'):'🎮 No controller detected · AI '+(state.autonomy?'ON':'OFF')}const playerInput=controlledSibling!=='inca'&&(Math.hypot(pad.x,pad.y)>0.38||Math.hypot(joy.x,joy.y)>0.12||!!(keys.d||keys.a||keys.w||keys.s||keys.ArrowRight||keys.ArrowLeft||keys.ArrowUp||keys.ArrowDown));if(playerInput){idleTime=0}else if(!state.skiffAtSea&&!state.raftAfloat&&!state.autonomy&&!state.resting){idleTime+=dt;if(idleTime>15000&&!nikoOrder){idleTime=0;setAutonomy(true);notify('🌲 Haigen has resumed his own adventures.')}}if(state.resting&&playerInput){state.resting=false;notify('🌤️ Haigen wakes up!')}if(state.autonomy&&playerInput){setAutonomy(false);idleTime=0;}tickLakeRescuePassenger();const rescueMotion=!(haigenKnock&&haigenKnock.remaining>0)&&lakeRescueAuto(dt,playerInput);if(!rescueMotion&&!state.raftAfloat&&state.autonomy&&!(haigenKnock&&haigenKnock.remaining>0)){autonomousTick(dt)}let dx=joy.x+pad.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0),dy=joy.y+pad.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);if(controlledSibling==='inca'){dx=0;dy=0;}else [dx,dy]=nikoGuideVector('haigen',dx,dy);let mag=Math.hypot(dx,dy);if(rescueMotion){}else if(state.raftAfloat){raftMove(dt,dx,dy)}else if(raftWalkBoard(dx,dy)){}else if(state.skiffAtSea){skiffMove(dt,dx,dy)}else if(!state.autonomy&&!state.resting&&!(haigenKnock&&haigenKnock.remaining>0)&&mag>.05){state.activity=Math.min(100,state.activity+dt*.002);state.fun=Math.min(100,state.fun+dt*.0005);dx/=Math.max(1,mag);dy/=Math.max(1,mag);const swim=walkingLakeLevel(state.x,state.y)<.82,sea=islandDepth(state.x,state.y);
 const pace=swim?.115:sea<0?.145-.040*clamp(sea/haigenSeaWadeFloor,0,1):.19;
 state.x=clamp(state.x+dx*dt*pace,WORLD_MIN+50,WORLD-50);state.y=clamp(state.y+dy*dt*pace,WORLD_MIN+50,WORLD-50);state.steps+=dt*.19}if(!rescueMotion&&!homeInside&&!state.skiffAtSea&&!state.raftAfloat){const safePos=resolveSolidMovement(prevPlayerX,prevPlayerY,state.x,state.y,controlledSibling==='haigen');state.x=safePos.x;state.y=safePos.y;}
  if(!visitorRoom&&!stockhouseExitWait&&dy<-.1&&!state.autonomy&&controlledSibling==='haigen'){
@@ -15181,9 +15181,9 @@ function nicoStall(story=null,message=''){
  open('<h2>Nico the Mothkeeper</h2><p>Woodland ally · '+atelier.purse+' gold · '+(state.mana||0)+' mana</p>'+
   (story?'<h3>'+story[0]+'</h3><p>'+story[1]+'</p>':'')+
   '<button class="btn" id="nicoStory">Hear a woodland story</button>'+
-  (nikoOrder?.phase==='follow'?'<button class="btn" id="nikoFollow">Stop following</button>':'<button class="btn" id="nikoFollow">Ask Niko to open a portal</button>')+'<h3>Trade</h3>'+stock+
+  (nikoGuideActive()?'<button class="btn" id="nikoFollow">Stop the walk</button>':'<button class="btn" id="nikoFollow">Ask Niko to open a portal</button>')+'<h3>Trade</h3>'+stock+
   '<p>A mothlight charm spends 1 mana to light the woods for a minute. Cast it from your backpack.</p><p>'+message+'</p>');
- $('nikoFollow').onclick=()=>{close();if(nikoOrder?.phase==='follow')stopNikoOrder('Niko is staying here.');else askNikoFollow();};
+ $('nikoFollow').onclick=()=>{close();if(nikoGuideActive())stopNikoOrder('Niko is staying here.');else askNikoFollow();};
  $('nicoStory').onclick=()=>{
   const index=state.nicoTaleIndex??(state.seventhChairHeard?1:0);
   const tale=nicoTales[index%nicoTales.length];state.nicoTaleIndex=(index+1)%nicoTales.length;
@@ -15249,21 +15249,70 @@ function stopNikoOrder(message){
  nikoOrder=null;nico.goal=null;nico.search=null;nico.route=null;nico.target=null;nico.followTime=0;
  nico.wait=500;nico.magic=null;nicoAction('idle');if(message)notify(message);
 }
+function nikoGuideActive(q=nikoOrder){return !!q&&['plan','lead','wait'].includes(q.phase);}
+function nikoDryLine(a,b){
+ const n=Math.max(1,Math.ceil(dist(a,b)/16));
+ for(let i=1;i<=n;i++){const p={x:a.x+(b.x-a.x)*i/n,y:a.y+(b.y-a.y)*i/n};if(!nikoLand(p)||incaDoorAt(p))return false;}
+ return true;
+}
 function askNikoFollow(){
  const a=nikoActor();
  if(nikoOrder?.phase==='open'){notify('Niko’s portal is already open.');return;}
  if(!nikoOutside()||!nico.ready||dist(nico,a)>=106||!nikoLand(a))return;
  if(controlledSibling==='haigen'&&state.autonomy)setAutonomy(false);
- stopNikoOrder();nikoOrder={who:controlledSibling,phase:'follow',age:0,probe:260};
- notify('Niko: “Lead me to open ground, clear of the road and water.”');
+ if(controlledSibling==='haigen')state.resting=false;
+ stopNikoOrder();
+ const start={x:nico.x,y:nico.y,parent:null};
+ nikoOrder={who:controlledSibling,phase:'plan',age:0,probe:0,assist:true,queue:[start],scan:0,seen:new Set(['0,0']),start,route:null,leg:0,trail:[start],followLeg:0};
+ notify('Niko: “I know a clearing. Follow me. Steer whenever you like.”');
 }
-function beginNikoCast(gate){
- const a=nikoActor();
- if(!nikoOrder||nikoOrder.who!==controlledSibling||nikoOrder.phase!=='follow'||dist(nico,a)>124)return false;
- if(!gate){notify('Niko needs an open clearing away from roads and doorways.');return true;}
- Object.assign(nikoOrder,{phase:'cast',age:0,gate});
- nico.dir=trollFacing(gate.x-nico.x,gate.y-nico.y);
- nicoAction('cast');nico.magic={x:gate.x,y:gate.y,color:'#a6ebcc'};return true;
+function nikoChooseGuide(q){
+ // Explore only connected dry ground, a few nodes per frame.
+ for(let i=0;i<9&&q.scan<q.queue.length&&q.scan<560;i++){
+  const n=q.queue[q.scan++],range=dist(n,q.start);
+  if(range>=124){
+   const gate=nikoClearing(n);
+   if(gate){
+    const route=[];for(let p=n;p.parent;p=p.parent)route.push({x:p.x,y:p.y});
+    Object.assign(q,{phase:'lead',age:0,gate,route:route.reverse(),queue:null,seen:null,leg:0});
+    return;
+   }
+  }
+  for(const [dx,dy] of [[40,0],[-40,0],[0,40],[0,-40],[40,40],[-40,40],[-40,-40],[40,-40]]){
+   const next={x:n.x+dx,y:n.y+dy,parent:n},key=Math.round((next.x-q.start.x)/40)+','+Math.round((next.y-q.start.y)/40);
+   if(q.seen.has(key)||dist(next,q.start)>560||!nikoDryLine(n,next))continue;
+   q.seen.add(key);q.queue.push(next);
+  }
+ }
+ if(q.scan>=q.queue.length||q.scan>=560)stopNikoOrder('Niko couldn’t find a clear route here. Try him again from a wider trail.');
+}
+function nikoGuideVector(who,dx,dy){
+ const q=nikoOrder;
+ if(!nikoGuideActive(q)||q.who!==who)return [dx,dy];
+ if(Math.hypot(dx,dy)>.085){q.assist=false;return [dx,dy];}
+ if(!q.assist||q.phase==='plan'||!nikoOutside())return [dx,dy];
+ const a=nikoActor(who),waiting=q.phase==='wait';
+ const lead=waiting?{x:nico.x+(q.gate.x-nico.x)*.31,y:nico.y+(q.gate.y-nico.y)*.31}:nico;
+ const gap=waiting?8:56;
+ if(dist(a,lead)<=gap)return [0,0];
+ let target=null;
+ // Follow Niko's actual route around obstacles instead of walking through them.
+ for(let i=q.trail.length-1;i>=q.followLeg;i--){
+  const p=q.trail[i];if(dist(a,p)>120||!nikoDryLine(a,p))continue;
+  q.followLeg=i;target=p;break;
+ }
+ if(dist(a,lead)<=125&&nikoDryLine(a,lead))target=lead;
+ if(!target)return [0,0];
+ const d=dist(a,target);
+ if(d<5)return [0,0];
+ const speed=target===lead?Math.min(.68,(d-gap)/13):.68;
+ if(speed<=0)return [0,0];
+ return [(target.x-a.x)*speed/d,(target.y-a.y)*speed/d];
+}
+function beginNikoCast(q){
+ Object.assign(q,{phase:'cast',age:0});
+ nico.dir=trollFacing(q.gate.x-nico.x,q.gate.y-nico.y);
+ nicoAction('cast');nico.magic={x:q.gate.x,y:q.gate.y,color:'#a6ebcc'};
 }
 function tickNikoOrder(dt){
  const q=nikoOrder;if(!q)return false;
@@ -15276,10 +15325,11 @@ function tickNikoOrder(dt){
   return false;
  }
  q.risk=(q.risk||0)+dt;
- const danger=q.risk>=300&&(q.risk=0,campDanger(a.x,a.y));
- if(q.who!==controlledSibling||!nikoOutside()||dist(nico,a)>620||q.age>90000||danger){
-  stopNikoOrder('Niko stopped following. Speak to him to try again.');return false;
+ const danger=q.risk>=300&&(q.risk=0,campDanger(a.x,a.y)||campDanger(nico.x,nico.y));
+ if(q.who!==controlledSibling||q.who==='haigen'&&state.autonomy||!nikoOutside()||dist(nico,a)>620||q.age>90000||danger){
+  stopNikoOrder('Niko ended the walk. Speak to him to try again.');return false;
  }
+ if(q.phase==='plan'){nikoChooseGuide(q);return true;}
  if(q.phase==='cast'){
   if(dist(a,q.gate)>104){stopNikoOrder('Niko lowered his staff. Stay in the clearing while he casts.');return false;}
   if(q.age>=800){
@@ -15289,24 +15339,25 @@ function tickNikoOrder(dt){
   }
   return true;
  }
- const d=dist(nico,a);
- q.probe+=dt;
- if(q.probe>=260){q.probe=0;q.direct=nikoStraight(nico,a);q.canCast=d<=124&&!!nikoClearing(a);}
- if(d<76){nico.route=null;nico.search=null;nico.goal=null;if(nico.action!=='idle')nicoAction('idle');return true;}
- const direct=q.direct;
- if(!direct&&!nico.route?.length){
-  if(!nico.goal&&nikoLand(a))nico.goal={x:a.x,y:a.y};
-  if(nico.goal)nicoTrailStep();
-  if(nico.action!=='idle')nicoAction('idle');
+ if(q.phase==='wait'){
+  if(dist(a,nico)<45&&dist(a,q.gate)<70&&nikoDryLine(a,nico)&&nikoClearPad(q.gate)&&!campDanger(q.gate.x,q.gate.y))beginNikoCast(q);
   return true;
  }
- if(direct){nico.route=null;nico.search=null;nico.goal=null;}
- const target=direct?a:nico.route[0],dx=target.x-nico.x,dy=target.y-nico.y,len=Math.hypot(dx,dy);
- if(len<.01){if(!direct)nico.route.shift();return true;}
- const step=Math.min(len,dt*.116),x=nico.x+dx/len*step,y=nico.y+dy/len*step;
- if(!nicoGround(x,y)){nico.route=null;nico.goal=null;nico.search=null;return true;}
- Object.assign(nico,{x,y,dir:trollFacing(dx,dy)});if(nico.action!=='walk')nicoAction('walk');
- state.nicoPosition={x,y};if(!direct&&step>=len)nico.route.shift();
+ if(dist(nico,a)>138){if(nico.action!=='idle')nicoAction('idle');return true;}
+ const p=q.route[q.leg],d=dist(nico,p);
+ const dx=p.x-nico.x,dy=p.y-nico.y,step=Math.min(d,dt*.102);
+ const next=d<.01?p:{x:nico.x+dx*step/d,y:nico.y+dy*step/d};
+ if(!nikoLand(next)){stopNikoOrder('The path is blocked. Speak to Niko to try a new route.');return false;}
+ Object.assign(nico,{x:next.x,y:next.y,dir:trollFacing(dx,dy)});
+ if(nico.action!=='walk')nicoAction('walk');
+ state.nicoPosition={x:nico.x,y:nico.y};
+ if(step>=d){
+  q.trail.push(p);
+  if(++q.leg===q.route.length){
+   nicoAction('idle');q.phase='wait';q.age=0;
+   notify('Niko: “We’re here. Come closer and I’ll open the gate.”');
+  }
+ }
  return true;
 }
 function nikoActionLabel(){
@@ -15314,7 +15365,7 @@ function nikoActionLabel(){
  if(!nikoOutside())return null;
  const a=nikoActor(),q=nikoOrder;
  if(q?.phase==='open'&&dist(a,q.gate)<60)return 'Enter Mothlight Vale';
- if(q?.phase==='follow'&&q.who===controlledSibling&&dist(nico,a)<=124&&q.canCast)return 'Ask Niko to cast';
+ if(nikoGuideActive(q)&&q.who===controlledSibling&&dist(nico,a)<245)return q.assist?'Walk yourself':'Follow Niko';
  return nico.ready&&dist(a,nico)<106?'Speak to Niko':null;
 }
 function nikoInteract(){
@@ -15327,9 +15378,10 @@ function nikoInteract(){
  if(!nikoOutside())return false;
  const a=nikoActor(),q=nikoOrder;
  if(q?.phase==='open'&&dist(a,q.gate)<60)return enterNikoVale();
- if(q?.phase==='follow'&&q.who===controlledSibling&&dist(a,nico)<=124){
-  const gate=nikoClearing(a);
-  if(gate)return beginNikoCast(gate);
+ if(nikoGuideActive(q)&&q.who===controlledSibling&&dist(nico,a)<245){
+  q.assist=!q.assist;
+  notify(q.assist?'Following Niko. Steer to take over.':'You’re steering. Niko will keep leading.');
+  return true;
  }
  if(nico.ready&&dist(a,nico)<106)return speakToNico(a);
  return false;
@@ -15987,7 +16039,7 @@ function updateNico(dt){
 }
 function speakToNico(actor=state){
  if(!nico.ready||!nikoOutside()||dist(nico,actor)>=106)return false;
- if(nico.action==='cast'){nicoStall();return true}
+ if(nico.action==='cast'||nikoGuideActive()){nicoStall();return true}
  nico.dir=trollFacing(actor.x-nico.x,actor.y-nico.y);
  nico.target=null;nico.greeted=true;nicoAction('cast');
  if(!state.metNico){
@@ -18874,7 +18926,7 @@ gameCanvas.addEventListener('pointerup',e=>{
  }
  const p=stumpTapCapture.get(e.pointerId);stumpTapCapture.delete(e.pointerId);
  if(!p||Math.hypot(e.clientX-p.x,e.clientY-p.y)>16||visitorRoom||worldEditorActive)return;
- if(p.kind==='niko'){if(!nikoInteract())return;}else if(p.kind==='invite-inca'){if(!openIncaInvitation())return;}else if(p.kind==='cave')enterMountain();else{visitorRoom='stump';visitorDoor=null;visitorInnerDoor=null;}
+ if(p.kind==='niko'){if(!speakToNico(nikoActor()))return;}else if(p.kind==='invite-inca'){if(!openIncaInvitation())return;}else if(p.kind==='cave')enterMountain();else{visitorRoom='stump';visitorDoor=null;visitorInnerDoor=null;}
  homesteadTap.delete(e.pointerId);
  // Capture-phase room entry consumes pointerup; clear camera gesture before propagation stops.
  cameraTouches.clear();pinchDistance=0;cameraReleaseAt=performance.now();
@@ -19746,7 +19798,7 @@ function tickInca(dt){
  if(a.nightRest&&(!sleepCycle.holdAtNight(dark,{directed:incaNightCommitment(a),safe:!campDanger(a.x,a.y)})||controlledSibling==='inca')){
   a.nightRest=false;a.napping=false;a.wait=0;
  }
- if(controlledSibling==='inca'&&a.ready){tickChosenCompanion(dt);const p=controllerMove();let dx=joy.x+p.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0),dy=joy.y+p.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);const mag=Math.hypot(dx,dy);a.moving=false;
+ if(controlledSibling==='inca'&&a.ready){tickChosenCompanion(dt);const p=controllerMove();let dx=joy.x+p.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0),dy=joy.y+p.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);[dx,dy]=nikoGuideVector('inca',dx,dy);const mag=Math.hypot(dx,dy);a.moving=false;
  if(incaVisit){if(visitorRoom)tickIncaVisit(dx,dy,dt);return;}
  if(mag>.08){
   a.napping=false;a.napGoal=null;a.room=null;const scale=Math.min(50,dt)*.19/Math.max(1,mag);
