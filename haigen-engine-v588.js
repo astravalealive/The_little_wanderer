@@ -15768,9 +15768,19 @@ function nikoValeGround(x,y,boat=false){
  const p=nikoTileAt({x,y});
  return nikoSandboxAPI.walkable(nikoSandbox,p.x,p.y)||boat&&nikoSandboxAPI.landscape(p.x,p.y)==='water';
 }
-function nikoValeMageAt(){return nikoTileCenter(nikoSandboxAPI?.NIKO||{x:14,y:12});}
+function nikoValeMageAt(){return nikoVisit?.mageVisual||nikoTileCenter(nikoSandbox?.mage||nikoSandboxAPI?.NIKO||{x:14,y:12});}
+function nikoValeMoveMage(v,dt){
+ const to=nikoTileCenter(nikoSandbox.mage);
+ const m=v.mageVisual||(v.mageVisual={...to,dir:'down',anim:0});
+ const dx=to.x-m.x,dy=to.y-m.y,d=Math.hypot(dx,dy);
+ m.moving=d>.55;
+ if(!m.moving)return;
+ const n=Math.min(d,dt*.078);
+ m.dir=trollFacing(dx,dy);m.x+=dx*n/d;m.y+=dy*n/d;m.anim+=dt;
+}
 function nikoValeByMage(v){
- const t=nikoTileAt(v),n=nikoSandboxAPI.NIKO;return !v.boating&&Math.hypot(t.x-n.x,t.y-n.y)<=2;
+ const t=nikoTileAt(v),n=nikoSandbox.mage;
+ return !v.boating&&Math.hypot(t.x-n.x,t.y-n.y)<=2&&dist(v,nikoValeMageAt())<68;
 }
 function nikoValeHearth(){return nikoTileCenter(nikoSandboxAPI?.HEARTH||{x:14,y:14});}
 function nikoValeNeeds(who){return who==='inca'?incaMind().needs:state;}
@@ -15900,7 +15910,7 @@ function nikoValePanel(){
    '<div>'+recipes.map(([id,r])=>'<button class="btn" data-vale-plan="'+id+'">'+safeText(r.name)+'</button>').join(' ')+'</div>':
    '<p class="small">Study woodcraft, ships or Yggdrasil at the Knowledge Stone to learn more plans.</p>')+
   (nearNiko?'<h3>Ask Niko for materials</h3><p class="small">'+(stockText||'Nothing carried yet.')+'</p>'+
-   (nikoSandboxAPI.MATERIALS||[]).map(k=>'<button class="btn" data-vale-material="'+k+'">'+safeText(k)+'</button>').join(' '):'<p class="small">Niko waits by the hearth, east of the arch.</p>')+
+   (nikoSandboxAPI.MATERIALS||[]).map(k=>'<button class="btn" data-vale-material="'+k+'">'+safeText(k)+'</button>').join(' '):'<p class="small">Niko helps with building and stays near the last worksite.</p>')+
   (tasks||'<p>No project started yet.</p>')+
   (nikoSandbox.archivedProjects.length?'<p class="small">'+nikoSandbox.archivedProjects.length+' saved project records are kept apart from playable plans.</p>':'')+
   (nikoValeSaveProtected()?'<p class="small">The original save is protected. Changes made in this session cannot be saved.</p>':''));
@@ -15956,6 +15966,7 @@ function nikoVisitMotion(v,dx,dy,dt){
 function updateNikoVale(dt){
  const v=nikoVisit,pad=controllerMove();checkActions();
  if(v!==nikoVisit||menuOpen())return;
+ nikoValeMoveMage(v,dt);
  const dx=joy.x+pad.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0);
  const dy=joy.y+pad.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);
  const mag=Math.hypot(dx,dy),needs=nikoValeNeeds(v.who);
@@ -15986,8 +15997,8 @@ function updateNikoVale(dt){
   const work=old?old.work:0;
   const used=old?Object.values(old.used).reduce((sum,n)=>sum+n,0):0;
   const stock=Object.values(nikoSandbox.stock[v.who]).reduce((sum,n)=>sum+n,0);
-  const events=nikoSandboxAPI.advance(nikoSandbox,dt,{active:v.who});
-  if(Object.values(nikoSandbox.stock[v.who]).reduce((sum,n)=>sum+n,0)>stock)v.nikoCastUntil=time+800;
+  const events=v.mageVisual?.moving?[]:nikoSandboxAPI.advance(nikoSandbox,dt,{active:v.who,mentor:true});
+  if(Object.values(nikoSandbox.stock[v.who]).reduce((sum,n)=>sum+n,0)>stock)v.nikoCastUntil=time+1180;
   v.moving=false;
   if(old&&(Object.values(old.used).reduce((sum,n)=>sum+n,0)>used||old.work>work)){
    v.workPose=540;v.dir='up';
@@ -16206,8 +16217,8 @@ function drawNikoVale(){
  ctx.fillStyle='#1a322bbb';ctx.fillRect(gate.x-33,gate.y+14,66,14);ctx.fillStyle='#efe6ba';ctx.font='10px Georgia';ctx.textAlign='center';ctx.fillText('TO MIDGARD',gate.x,gate.y+24);
  const list=[{y:gate.y,paint:()=>drawNikoGate(gate.x,gate.y,.7)},{y:mage.y,paint:()=>{
   ctx.save();ctx.translate(mage.x,mage.y);ctx.scale(.82,.82);
-  const dir=trollFacing(v.x-mage.x,v.y-mage.y),cast=time<(v.nikoCastUntil||0);
-  drawNico({...nico,x:0,y:0,dir,ready:true,action:cast?'cast':'idle',elapsed:cast?800-(v.nikoCastUntil-time):time,hoodTime:0,magic:null});ctx.restore();
+  const walking=!!mage.moving,dir=walking?mage.dir:trollFacing(v.x-mage.x,v.y-mage.y),cast=!walking&&time<(v.nikoCastUntil||0);
+  drawNico({...nico,x:0,y:0,dir,ready:true,action:cast?'cast':walking?'walk':'idle',elapsed:cast?1180-(v.nikoCastUntil-time):walking?mage.anim:time,hoodTime:0,magic:null});ctx.restore();
   if(dist(v,mage)<100){ctx.fillStyle='#e8dfad';ctx.textAlign='center';ctx.font='11px Georgia';ctx.fillText('Niko',mage.x,mage.y+10);}
  }},{y:hearth.y,paint:()=>{
   ellipse(hearth.x,hearth.y,26,11,'#322a238e');

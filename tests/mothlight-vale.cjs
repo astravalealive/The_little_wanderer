@@ -181,3 +181,39 @@ assert.equal(api.load(overflow).saveProtected,true);
 assert.equal(api.load({...crowded,version:2}).saveProtected,true);
 assert.equal(api.load({...crowded,archivedProjects:[{...unsupported,terms:'x'.repeat(66000)}]}).saveProtected,true);
 console.log('PASS Vale save retention: playable legacy projects, inert opaque records, exact repeat reload, safe arch, over-cap original protection.');
+
+// The Vale mentor follows an independent builder and conjures only the unpaid materials.
+for(const [who,topic,plan] of [['haigen','ships','clinker'],['inca','yggdrasil','worldtree']]){
+ let v=api.blank();
+ assert.ok(api.open(v,{stage:'open',anchor:p}));
+ assert.ok(api.enter(v,who,p,dry));
+ assert.ok(api.noteStudy(v,who,topic,proof));
+ let casts=[],stepCount=0,finished=[];
+ const tick=()=>{
+  const before=v.mage, stock={...v.stock[who]};
+  finished.push(...api.advance(v,500,{active:who,mentor:true}));
+  const stride=Math.abs(v.mage.x-before.x)+Math.abs(v.mage.y-before.y);
+  assert.ok(stride<=1,'no mentor teleport between movement ticks');
+  assert.ok(api.walkable(v,v.mage.x,v.mage.y));
+  stepCount+=stride;
+  for(const k of api.MATERIALS)if(v.stock[who][k]>stock[k]){
+   assert.ok(Math.hypot(v.mage.x-v.positions[who].x,v.mage.y-v.positions[who].y)<=1.45);
+   casts.push([k,v.stock[who][k]-stock[k]]);
+  }
+ };
+ tick();assert.equal(v.projects[0].id,plan);assert.equal(casts.length,0);
+ for(let i=0;i<175&&!v.projects[0].used.wood;i++)tick();
+ assert.ok(stepCount>5&&casts.length===1);
+ assert.ok(api.setFocus(v,who,true));
+ const saved=JSON.parse(JSON.stringify(v));
+ v=api.load(saved);
+ assert.deepEqual(v.intent[who],saved.intent[who]);
+ assert.deepEqual(v.mage,saved.mage);
+ for(let i=0;i<175&&finished.length===0;i++)tick();
+ assert.equal(finished[0]?.id,plan);
+ assert.deepEqual(Object.fromEntries(casts),Object.fromEntries(Object.entries(api.catalog[plan].cost).filter(([,n])=>n>0)));
+ assert.equal(v.intent[who].mode,'paused');
+ assert.equal(v.projects.length,1);
+ assert.deepEqual(api.exit(v,who,dry,p),p);
+}
+console.log('PASS actual Niko following, adjacent deficit handoffs, focus and safe return for either builder.');
