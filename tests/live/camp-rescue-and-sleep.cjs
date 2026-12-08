@@ -39,6 +39,19 @@ assert.equal(url.hostname,'127.0.0.1');
       Object.assign(incaMind().needs,{energy:94,health:100,hunger:92});
       return this.read();
      },
+     scout(){
+      // Hold Haigen at camp and isolate Inca's actual optional search decision.
+      // In the full scenario either sibling can notice first; both need not start.
+      this.start();
+      siblingExpedition=null;incaStudy=null;
+      incaActor.route=null;incaActor.target=null;
+      lakeRescue.target=rescuePet('rabbit');lakeRescue.missingAt=time-1800;
+      const at={x:incaActor.x,y:incaActor.y};
+      const mind=incaMind();
+      let acted=false;
+      for(let i=0;i<20;i++)acted=incaCheckMissingPet(50,incaActor,mind,mind.needs)||acted;
+      return {acted,age:incaActor.petSearchAge,moved:dist(at,incaActor),thought:mind.thought};
+     },
      read(){const p=rescuePet('rabbit'),r=raftEnds();return {h:[state.x,state.y],i:[incaActor.x,incaActor.y],d:[p.x,p.y],seen:lakeRescue.seenAt,
       guide:!!lakeRescue.guide,afloat:state.raftAfloat,berth:state.raftBerth,dock:r.a,landed:state.lakeRescueLanding?.kind==='rabbit',
       savedStranded:state.lakeRescueStranded?.kind||null,search:incaActor.petSearchAge||0,autonomy:state.autonomy};},
@@ -58,11 +71,13 @@ assert.equal(url.hostname,'127.0.0.1');
   await p.goto(url.href,{waitUntil:'domcontentloaded'});await p.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.campRescueQA,null,{timeout:60000});
   const r=await p.evaluate(()=>campRescueQA.rest());
   assert.deepEqual(r,{ate:true,asleep:true,flips:2,exits:true,napFinished:true});
+  const scout=await p.evaluate(()=>campRescueQA.scout());
+  assert.ok(scout.acted&&scout.age>0&&scout.moved>0&&scout.thought.includes('missing'),JSON.stringify(scout));
   const before=await p.evaluate(()=>campRescueQA.start());
   assert.ok(Math.hypot(before.h[0]-before.dock.x,before.h[1]-before.dock.y)>700);
   const rescue=await p.evaluate(()=>campRescueQA.run(2200));
-  assert.ok(rescue.sawSearch&&rescue.heard&&rescue.saved&&rescue.boarded&&rescue.last.landed,JSON.stringify(rescue));
+  assert.ok(rescue.heard&&rescue.saved&&rescue.boarded&&rescue.last.landed,JSON.stringify(rescue));
   assert.deepEqual(errors,[]);
-  console.log('PASS camp-start rescue and real sleep transitions',width,height,JSON.stringify({r,before,after:rescue.last}));await p.close();
+  console.log('PASS camp-start rescue and real sleep transitions',width,height,JSON.stringify({r,scout,sawSearch:rescue.sawSearch,before,after:rescue.last}));await p.close();
  }}finally{await b.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

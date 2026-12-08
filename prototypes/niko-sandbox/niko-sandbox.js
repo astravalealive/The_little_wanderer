@@ -134,9 +134,10 @@
  }
  function findPlot(s,id){
   const r=catalog[id], [w,h]=r.size;
+  const rows=Array.from({length:HEIGHT-h-2},(_,i)=>i+2).sort((a,b)=>Math.abs(a-6)-Math.abs(b-6));
   if(r.condition==='bank'){
-   for(let y=2;y<=HEIGHT-h-1;y++)if(canBuild(s,id,22-w,y))return {x:22-w,y};
-  }else for(let y=2;y<=HEIGHT-h-1;y++)for(let x=3;x<=18-w;x++)if(canBuild(s,id,x,y))return {x,y};
+   for(const y of rows)if(canBuild(s,id,22-w,y))return {x:22-w,y};
+  }else for(const y of rows)for(let x=3;x<=18-w;x++)if(canBuild(s,id,x,y))return {x,y};
   return null;
  }
  function next(s,who){
@@ -185,13 +186,13 @@
   p.work++;
   if(p.work>=r.work){p.phase='complete';events.push({type:'completed',who,id:p.id,x:p.x,y:p.y});}
  }
- function advance(s,activeMs,{manual=null,paused=false}={}){
+ function advance(s,activeMs,{manual=null,paused=false,active=null}={}){
   if(!s.portal||paused||!s.settlers.haigen&&!s.settlers.inca)return [];
   s.credit=Math.min(MAX_CREDIT,s.credit+(Number.isFinite(activeMs)?Math.max(0,Math.min(activeMs,MAX_CREDIT)):0));
   const events=[];
   while(s.credit>=STEP){
    s.credit-=STEP;
-   for(const who of ACTORS)if(s.settlers[who]&&who!==manual)step(s,who,events);
+   for(const who of ACTORS)if(s.settlers[who]&&who!==manual&&(!active||who===active))step(s,who,events);
   }
   return events;
  }
