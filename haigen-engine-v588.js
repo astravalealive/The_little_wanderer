@@ -2244,7 +2244,7 @@ function curePoison(){
 const meatDropSprites=[new Image(),new Image()];
 meatDropSprites[0].src='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAASFBMVEX4spOqSjTkZlRaHRKQNyXslHPeNjEmAgK4W0L82cDsRT0YCgX6wJ4AAADFGhhrJBcpEQv807nSJiP8ya26FBIlDgqwCwrMIR5+ROY2AAAAGHRSTlP9/Pz8/f39Cf39/f39APz9+/38/fz6/P1sAqjIAAABRUlEQVR42tWT6U7EMAyEnau75fAVJ3n/N2W6RcByiL9gqVWl+exxHJeefwn6p8BQvfwMQM054/0toInMep6z70avzEdg1N6DgteKLYKSfgbIJvMMp5w3dtupXO4Ahd47c2ZEnzMb3QFKfbnFkXzIW2ai8Q5o6T1T3x0BnX05h+kboNlQeePdAzZzNWL2sDJOQKtRxIKz2W7h+Do6sSavQOrTF7wzzgjrHM6Lp5GcFTTZhDFsO/T14EzdUItEzgqKfPivB4rlHsswTaqtSUm4FAC3AsQRwQ1dPLUitcg1H8DtFLXZxAh88w16Q+ECQBIMzkFlEBbsaN5aKhASHqlDx3kXSRLR0ZX1VuUGKGK8XXct1yLUj65Qt1TRoXcLo3JFXpJa5Yp0/bpyWgBkyJIeVb/byaGSkJ/GGD8t7cAWji/Zf+XPegGAkTOhJzUCHgAAAABJRU5ErkJggg==';
 meatDropSprites[1].src='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAASFBMVEXbYQSpUB35mSf2zZnqrGN1HAH9wWqWLQOzdkguEARdBwPmuYczDAD89u0tEQMAAAAnDgT0iRSSKAGtNwDqdgj9uVfFSQH76M/T/df9AAAAGHRSTlP8/Pz8/f39/f39Cf0H/YIA+/z8/Pz9/P3NK7V+AAABDUlEQVR42tWTyW5DIQxFjZkyNh7h//+0TiolJc1Lt+1FYoEPV8Y2cPlF8F8BCh02AVIAc0uDXgJEWtx9oJnSC+DQwblMc2e2L48FIGFEn2GBzpD0JwCAZWYvGRlAbhbfgY9h3Jy9leuGYM9ANUbg3ForA3EMlRU4gSK3bI7IBW3A0BUgizhiQw4ZiPa6AnvzHJFYDKY6kqw5kHIGi9R6XFdJo8phARQmKMMYkKIEkKosdaA0JzBLFRFV6FL7/nQHonspz6OCqvSqo9cA66NZeZ7nPObSNYnUejURoke7aYZyKZH17Zhovw4M5Xy8xu+XnieKdqmcZ6LtkSMqOe/eAPHG0DvgknZbBn/iZ30CtJo4fS8uqGMAAAAASUVORK5CYII=';
-const meatDecayArt=new Image();meatDecayArt.src='assets/meat_decay_sprites.png?v=500';
+const meatDecayArt=new Image();
 function meatAge(d){return Math.max(0,Date.now()-(d.droppedAt||Date.now()))}
 let meatSweepAt=0;
 function tickMeatDecay(){
@@ -2255,8 +2255,8 @@ function tickMeatDecay(){
  if(state.autonomy&&!state.resting&&!homeInside&&state.rawMeat<12&&state.meatDrops.some(d=>meatAge(d)<300000&&dist(d,state)<75&&state.rawMeat+d.amount<=12))collectMeat();
 }
 const rottenFlyAtlas=new Image();
-rottenFlyAtlas.src='rotten_meat_flies.png';
 function drawRottenFlies(o){
+ if(!rottenFlyAtlas.hasAttribute('src'))rottenFlyAtlas.src='rotten_meat_flies.png';
  if(!rottenFlyAtlas.complete||!rottenFlyAtlas.naturalWidth)return;
  const w=rottenFlyAtlas.naturalWidth/4,h=rottenFlyAtlas.naturalHeight/3;
  const phase=Math.abs(Math.floor(o.x*17+o.y*31))%12;
@@ -2269,6 +2269,7 @@ function drawMeatDrop(o){
  const bird=o.meatType==='bird'||/^(raven|gull|heron|chicken|hen|duck|goose|grouse|pheasant)[:_-]/i.test(o.id||'');
  const img=meatDropSprites[bird?1:0];
  const age=meatAge(o),stage=Math.min(2,Math.floor(age/300000));if(age>=900000)return;
+ if(!meatDecayArt.hasAttribute('src'))meatDecayArt.src='assets/meat_decay_sprites.png?v=500';
  if(meatDecayArt.complete&&meatDecayArt.naturalWidth){const cols=meatDecayArt.naturalWidth/64,idx=stage*2+(bird?1:0);ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(meatDecayArt,(idx%cols)*64,Math.floor(idx/cols)*64,64,64,o.x-18,o.y-23,36,36);ctx.restore();if(stage===2)drawRottenFlies(o);return;}
  ellipse(o.x,o.y+7,13,4,'#294e3755');
  if(img.complete&&img.naturalWidth){ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(img,o.x-18,o.y-23,36,36);ctx.restore();}
@@ -5526,7 +5527,7 @@ function autonomousRuneTick(dt){
 // Hunger takes precedence over optional exploration and chores.
 let hungerTarget=null,hungerSearchAt=0,hungerRouteAge=0;
 
-const fishRoastArt=new Image();fishRoastArt.src='./assets/fish-cooking-stages.png';
+const fishRoastArt=new Image();
 function fishRoastStage(){const p=state.fishRoast;if(!p)return -1;return p.elapsed>=75000?3:p.elapsed>=30000?2:p.elapsed>=15000?1:0}
 function fishRoastTick(dt){const p=state.fishRoast;if(!p)return;const f=campsiteFire();
  if(!f||p.x!==f.x||p.y!==f.y){
@@ -5534,7 +5535,7 @@ function fishRoastTick(dt){const p=state.fishRoast;if(!p)return;const f=campsite
   save();return;
  }
  if(f?.lit&&p.elapsed<75000){p.elapsed+=Math.min(dt,100);if(p.elapsed>=75000){p.elapsed=75000;livingMemory('I left my fish over the fire too long. Next time I must collect it sooner.')}}}
-function drawFishRoast(){const p=state.fishRoast,a=fishRoastArt;if(!p||!a.complete||!a.naturalWidth)return;const w=a.naturalWidth/4,h=a.naturalHeight;ctx.drawImage(a,fishRoastStage()*w,0,w,h,p.x-65,p.y-115,125,125*h/w)}
+function drawFishRoast(){const p=state.fishRoast,a=fishRoastArt;if(!p)return;if(!a.hasAttribute('src'))a.src='./assets/fish-cooking-stages.png';if(!a.complete||!a.naturalWidth)return;const w=a.naturalWidth/4,h=a.naturalHeight;ctx.drawImage(a,fishRoastStage()*w,0,w,h,p.x-65,p.y-115,125,125*h/w)}
 function interactFishRoast(f){
  if(!f||f!==campsiteFire()||homeInside||dist(state,f)>160){notify('Take the fish to the campsite fire.');return false}
  const p=state.fishRoast;
@@ -11863,107 +11864,6 @@ function updateHaigenSpeech(){
 }
 
 function ensureWorldLocator(){let el=document.getElementById('worldLocator');if(!el){el=document.createElement('div');el.id='worldLocator';el.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 220px);right:12px;z-index:28;background:#15231ee8;color:#ffe9ae;border:1px solid #b99762;border-radius:9px;padding:7px 10px;font:600 12px system-ui;text-align:right;pointer-events:auto';el.innerHTML='<div id="worldXY"></div><button id="jumpToTroll" style="margin-top:5px;background:#58442e;color:#fff1ce;border:1px solid #b99762;border-radius:5px;padding:5px">🌳 Go to troll stump</button>';document.body.appendChild(el);const krBtn=document.createElement('button');krBtn.id='findKrakkle';krBtn.textContent='🦀 Find Krakkle';krBtn.style.cssText='display:block;margin-top:5px;background:#58442e;color:#fff1ce;border:1px solid #b99762;border-radius:5px;padding:5px';krBtn.onclick=()=>{cam.x=-2500;cam.y=7750;cameraDetached=true;notify('🦀 Camera moved to Krakkle on Saltwick Beach. Haigen continues exploring.');};el.appendChild(krBtn);document.getElementById('jumpToTroll').onclick=()=>{state.x=trollStumpHome.x;state.y=trollStumpHome.y+95;cam.x=state.x;cam.y=state.y;state.autonomy=false;notify('At the troll stump');};}document.getElementById('worldXY').textContent='X '+Math.round(state.x)+' · Y '+Math.round(state.y);}
-
-// V391 woodland floor pass: restrained painterly texture, denser only in wild woodland.
-// Stable world-coordinate marks; no tile outlines, image filters or gameplay changes.
-// One exact road distance per fixed woodland sample, shared across frames.
-const woodlandFloorDistances=new Float64Array(38*33).fill(NaN);
-function drawWoodlandFloorV391(nightMix){
- const zoom=worldZoom(),halfW=W/(2*zoom)+110,halfH=H/(2*zoom)+110,step=94;
- const x0=Math.floor((cam.x-halfW)/step),x1=Math.ceil((cam.x+halfW)/step);
- const y0=Math.floor((cam.y-halfH)/step),y1=Math.ceil((cam.y+halfH)/step);
- // Each decorative sample is inside its own 94-unit grid cell. If every
- // sampled cell misses the woodland rectangle, none can draw anything.
- // Keep the original per-sample rbWoodland() check for all visible cells.
- if((x1+1)*step<=0||x0*step>=3500||(y1+1)*step<=0||y0*step>=3100)return;
- const hash=(x,y,k)=>{let v=Math.sin(x*127.1+y*311.7+k*74.7)*43758.5453;return v-Math.floor(v)};
- ctx.save();ctx.lineCap='round';
- // Grid samples are always inside [gx*step,(gx+1)*step). Clamp only
- // impossible outer grid indices; keep every candidate inside woodland.
- const gxStart=Math.max(x0,0),gxEnd=Math.min(x1,Math.ceil(3500/step)-1);
- const gyStart=Math.max(y0,0),gyEnd=Math.min(y1,Math.ceil(3100/step)-1);
- for(let gx=gxStart;gx<=gxEnd;gx++)for(let gy=gyStart;gy<=gyEnd;gy++){
-  const x=gx*step+hash(gx,gy,1)*step,y=gy*step+hash(gx,gy,2)*step;
-  if(!rbWoodland(x,y))continue;
-  const nearHome=Math.hypot(x-cottage.x,y-cottage.y)<310;
-  // Job 233: quieter floor flecks near home so paths and hero read clearly.
-  const density=nearHome?.28:.78;
-  if(hash(gx,gy,3)>density)continue;
-  // Road distance is pure and only used by surviving decorative samples.
-  // Avoid scanning every road segment for rejected woodland cells.
-  const sampleIndex=gx*33+gy;
-  if(Number.isNaN(woodlandFloorDistances[sampleIndex])){
-   const routeDistance=roadDistance(x,y);
-   woodlandFloorDistances[sampleIndex]=routeDistance;
-  }
-  const routeDistance=woodlandFloorDistances[sampleIndex];
-  const dark=nightMix*.48;
-  // Fade floor strokes at road edges rather than drawing grass over the paths.
-  const routeFade=coastSmooth(45,125,routeDistance);
-  ctx.globalAlpha=(nearHome?.26:.55)*(1-dark)*routeFade;
-  for(let j=0;j<(nearHome?2:5);j++){
-   const px=x+(hash(gx,gy,j+10)-.5)*65,py=y+(hash(gx,gy,j+20)-.5)*37;
-   const len=3+hash(gx,gy,j+30)*7;
-   ctx.strokeStyle=j%3===0?'#a49c68':j%3===1?'#294d2b':'#627850';
-   ctx.lineWidth=1.2+hash(gx,gy,j+40)*1.6;
-   ctx.beginPath();ctx.moveTo(px-len*.55,py+2);ctx.quadraticCurveTo(px,py-len,px+len*.45,py+1);ctx.stroke();
-  }
-  // Job 9: restrained, deterministic woodland sun flecks; no lighting system changes.
-  if(nightMix<.38&&!nearHome&&hash(gx,gy,90)>.88&&routeDistance>115&&
-   homesteadPlots.every(p=>Math.hypot(x-p.x,y-p.y)>220)){
-   ctx.globalAlpha=.13*(1-nightMix/.38);
-   ctx.fillStyle='#e4d8a0';ctx.beginPath();
-   ctx.ellipse(x+8,y-7,17,5,-.3,0,Math.PI*2);ctx.fill();
-   ctx.beginPath();ctx.ellipse(x-12,y+9,8,2.5,-.3,0,Math.PI*2);ctx.fill();
-  }
-  // Job 7: sparse, non-colliding woodland fern and moss details.
-  // Painted paths are rendered after this floor pass; keep a generous route buffer.
-  if(!nearHome&&hash(gx,gy,70)>.76&&routeDistance>115&&
-   homesteadPlots.every(p=>Math.hypot(x-p.x,y-p.y)>220)){
-   const spread=9+hash(gx,gy,71)*7;
-   ctx.globalAlpha=.32*(1-dark);
-   ctx.fillStyle='#405d3e';
-   ctx.beginPath();ctx.ellipse(x,y+3,spread*1.1,3.2,0,0,Math.PI*2);ctx.fill();
-   ctx.strokeStyle=hash(gx,gy,72)>.5?'#416c49':'#66835a';
-   ctx.lineWidth=1.5;
-   for(let leaf=0;leaf<5;leaf++){
-    const a=-Math.PI+.4+leaf*(Math.PI-.8)/4;
-    // Jobs 10/15: retain the existing frond sway; slow spatial gusts add quiet pauses.
-    const gust=Math.max(0,Math.sin(time*.00018+gx*.085+gy*.065));
-    const breeze=Math.sin(time*.00065+gx*1.7+gy*2.3+leaf*.45)*(.35+gust*1.65);
-    const tipX=x+Math.cos(a)*spread+breeze,tipY=y-5-Math.sin(a)*spread*.75;
-    ctx.beginPath();ctx.moveTo(x,y+2);ctx.quadraticCurveTo((x+tipX)/2,tipY-3,tipX,tipY);ctx.stroke();
-    ctx.beginPath();ctx.moveTo(tipX-2,tipY+2);ctx.lineTo(tipX+2,tipY-1);ctx.stroke();
-   }
-  }
-  // Jobs 8/17: retain existing litter art; cluster it near real woodland trees.
-  if(!nearHome&&hash(gx,gy,80)>.77&&routeDistance>115&&
-   homesteadPlots.every(p=>Math.hypot(x-p.x,y-p.y)>220)){
-   let nearTree=false;
-   const cx=Math.floor(x/solidCellSize),cy=Math.floor(y/solidCellSize);
-   for(let dx=-1;dx<=1&&!nearTree;dx++)for(let dy=-1;dy<=1&&!nearTree;dy++){
-    for(const o of solidCells.get((cx+dx)+','+(cy+dy))||[]){
-     if((o.type==='tree'||o.type==='fir'||o.type==='bareTree')&&
-        !state.removed.includes(o.id)&&Math.hypot(x-o.x,y-o.y)<105){nearTree=true;break}
-    }
-   }
-   if(nearTree){
-   ctx.globalAlpha=.27*(1-dark);
-   ctx.fillStyle='#6b5940';ctx.beginPath();ctx.ellipse(x,y+3,13,4,0,0,Math.PI*2);ctx.fill();
-   for(let k=0;k<4;k++){
-    const a=hash(gx,gy,81+k)*6.283,px=x+Math.cos(a)*11,py=y+Math.sin(a)*7;
-    ctx.fillStyle=k%2?'#87734b':'#9b8659';ctx.beginPath();ctx.ellipse(px,py,3.3,1.4,a,0,Math.PI*2);ctx.fill();
-   }
-   }
-  }
-  if(!nearHome&&hash(gx,gy,55)>.79){
-   ctx.fillStyle='#a98a55';ctx.globalAlpha=.5*(1-dark);
-   for(let j=0;j<3;j++){const a=j*2.3+hash(gx,gy,56)*6.28;ctx.beginPath();ctx.ellipse(x+Math.cos(a)*12,y+Math.sin(a)*8,3.4,1.7,a,0,Math.PI*2);ctx.fill()}
-  }
- }
- ctx.restore();
-}
-
 
 // V424: coherent, zoom-aware marsh dressing. Decorative art never blocks movement.
 function drawFenDetail(night){

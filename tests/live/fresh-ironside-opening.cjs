@@ -15,7 +15,9 @@ const saveKey='wandererV127PreviewSave';
    const context=await browser.newContext({viewport:{width:1024,height:768},isMobile:true,hasTouch:true,deviceScaleFactor:1});
    try{
     assert.deepEqual((await context.storageState()).origins,[]);
-    const page=await context.newPage(),errors=[];
+    const page=await context.newPage(),errors=[],artRequests=new Set();
+    const deferredNames=['fish-cooking-stages.png','meat_decay_sprites.png','rotten_meat_flies.png'];
+    page.on('request',r=>{const name=new URL(r.url()).pathname.split('/').at(-1);if(deferredNames.includes(name))artRequests.add(name);});
     page.on('pageerror',err=>errors.push(err.message));
     await page.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({
      path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
@@ -49,13 +51,27 @@ const saveKey='wandererV127PreviewSave';
         inventory:qaOpeningInventory.map(k=>state[k]||0),gifts:[...qaOpeningGifts],
         answer:siblingMemoryAnswer('haigen','Where is Dad?')}),
        route:(dest,reach)=>awakeningRoute(dest,reach),
-       nearAmy:()=>Math.hypot(state.x-amyActor.x,state.y-amyActor.y)<=25&&!chartIndoors()
+       nearAmy:()=>Math.hypot(state.x-amyActor.x,state.y-amyActor.y)<=25&&!chartIndoors(),
+       // Render disposable action fixtures after the source/story checks.
+       coldArt:()=>[fishRoastArt,meatDecayArt,rottenFlyAtlas].every(a=>!a.hasAttribute('src')),
+       warmArt(){
+        const f=state.fishRoast,d={id:'meat-art-fixture',x:state.x,y:state.y,droppedAt:Date.now()-650000};
+        try{state.fishRoast={x:state.x,y:state.y,elapsed:15000};drawFishRoast();drawMeatDrop(d);}
+        finally{state.fishRoast=f;}
+        return [fishRoastArt,meatDecayArt,rottenFlyAtlas].map(a=>a.complete&&a.naturalWidth>0).every(Boolean);
+       }
       };
      `+mark)});
     });
     const ready=()=>page.waitForFunction(()=>window.__haigenWorldReady&&window.__haigenTrailsReady&&
      window.__v127UIReady&&window.openingQA?.read().amy.ready,null,{timeout:65000});
-    await page.goto(url.href,{waitUntil:'domcontentloaded'});await ready();
+    const entry=new URL(order[0]==='strap'?'./':'./index.html?activateHaigen=1',url);
+    await page.goto(entry.href,{waitUntil:'domcontentloaded'});
+    await page.waitForURL(url.href);await ready();
+    assert.equal(await page.locator('canvas#game').count(),1);
+    assert.equal(await page.locator('canvas#world').count(),0);
+    assert.deepEqual([...artRequests],[]);
+    assert.equal(await page.evaluate(()=>openingQA.coldArt()),true);
     const read=()=>page.evaluate(()=>openingQA.read());
     if((await read()).autonomy){
      await page.getByRole('button',{name:'Adventure menu'}).tap();
@@ -138,9 +154,18 @@ const saveKey='wandererV127PreviewSave';
     const disk=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),saveKey);
     assert.equal(disk.ironsideTrailClue?.haigen,true);
     assert.equal(disk.familyAmyMeet?.haigen,true);
-    await page.reload({waitUntil:'domcontentloaded'});await ready();
+    const ember='{"memories":[{"text":"Retained old Ember demo save"}]}';
+    await page.evaluate(raw=>localStorage.setItem('little-wanderer-v1',raw),ember);
+    await page.goto(entry.href,{waitUntil:'domcontentloaded'});
+    await page.waitForURL(url.href);await ready();
+    assert.equal(await page.evaluate(()=>localStorage.getItem('little-wanderer-v1')),ember);
+    assert.equal(await page.evaluate(()=>openingQA.coldArt()),true);
     assert.ok((await read()).met&&(await read()).observed);
     await journal(true);
+    assert.deepEqual([...artRequests],[]);
+    await page.waitForFunction(()=>openingQA.warmArt(),null,{timeout:8000});
+    assert.deepEqual([...artRequests].sort(),[...deferredNames].sort());
+    console.log('PASS direct game entry, retained saves and three gameplay-only art requests',entry.pathname);
     assert.deepEqual(errors,[]);
    }finally{await context.close();}
   }
