@@ -163,6 +163,7 @@ try{for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
  await page.getByRole('button',{name:'Follow Niko',exact:true}).tap();
  await page.waitForFunction(()=>nikoQA.get().phase==='open',null,{timeout:25000});
  const open=await page.evaluate(()=>nikoQA.get());console.log('Niko led to a clearing and cast',open);
+ if(process.env.NIKO_QA_SCREEN_DIR)await page.screenshot({path:require("node:path").join(process.env.NIKO_QA_SCREEN_DIR,"midgard-"+width+".png")});
  assert.ok(Math.hypot(open.npc.x-fixture.npc.x,open.npc.y-fixture.npc.y)>=120);
  assert.ok(Math.hypot(open.a.x-fixture.start.x,open.a.y-fixture.start.y)>20&&open.safe&&Math.hypot(open.a.x-open.gate.x,open.a.y-open.gate.y)<71);
  if(Math.hypot(open.a.x-open.gate.x,open.a.y-open.gate.y)>56){
