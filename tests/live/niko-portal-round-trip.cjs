@@ -37,13 +37,26 @@ try{for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
   return {seen:[...seen],projects:nikoSandbox.projects,watching:v.watching};
  },
  projects(){return nikoSandbox.projects;},
+ realm(){return {wide:NIKO_VALE.w,high:NIKO_VALE.h,lake:nikoSandboxAPI.landscape(32,15),dry:nikoSandboxAPI.landscape(54,15),needs:nikoValeNeedsSnapshot(nikoVisit.who),status:nikoValeStatus(nikoVisit),stock:nikoSandbox.stock[nikoVisit.who]};},
+ positionAtMage(){Object.assign(nikoVisit,nikoValeMageAt(),{boating:false,watching:false,idle:0});},
+ setLowNeeds(){const v=nikoVisit,n=nikoValeNeeds(v.who);Object.assign(n,{health:48,hunger:3,energy:4,mana:.1});Object.assign(v,{idle:15000,watching:false,care:null});},
+ careTick(){
+  const seen=new Set();
+  for(let i=0;i<1300;i++){updateNikoVale(50);seen.add(nikoValeStatus(nikoVisit));if(!nikoValeCare(nikoVisit)&&!nikoVisit.care)break;}
+  return {seen:[...seen],needs:nikoValeNeedsSnapshot(nikoVisit.who)};
+ },
+ shoreline(){
+  Object.assign(nikoVisit,nikoTileCenter({x:21,y:13}),{boating:false,watching:false,idle:0});return nikoTileAt(nikoVisit);
+ },
+ wet(){const t=nikoTileAt(nikoVisit);return nikoSandboxAPI.landscape(t.x,t.y)==='water';},
+
  solid(){
   const p=nikoSandbox.projects.find(r=>r.phase==='complete');if(!p)return null;
   const pos=nikoTileCenter(p);return !nikoValeGround(pos.x,pos.y);
  },
  approachArch(){
   const p=nikoTileCenter({x:4,y:9});
-  Object.assign(nikoVisit,p,{watching:false});return nikoActionLabel();
+  Object.assign(nikoVisit,p,{watching:false,boating:false,care:null});return nikoActionLabel();
  },
  setup(who='haigen'){
  state.daytime=32;state.autonomy=false;state.resting=false;controlledSibling=who;
@@ -112,6 +125,9 @@ try{for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
  }
  if(!(await page.evaluate(()=>nikoQA.get().visit)))await page.getByRole('button',{name:'Enter Mothlight Vale',exact:true}).tap();
  assert.ok((await page.evaluate(()=>nikoQA.get())).visit);
+ const realm=await page.evaluate(()=>nikoQA.realm());assert.ok(realm.wide>1300&&realm.high>870,JSON.stringify(realm));
+ assert.equal(realm.lake,'water');assert.equal(realm.dry,'meadow');
+ await page.waitForSelector('body.v127-in-vale, body.v127-vale');
  await page.waitForFunction(()=>document.querySelector('#interactBtn')?.getAttribute('aria-label')==='Return to Midgard');
  if(process.env.NIKO_QA_SCREEN_DIR)await page.screenshot({path:require('node:path').join(process.env.NIKO_QA_SCREEN_DIR,'vale-'+width+'.png')});
  const client=await page.context().newCDPSession(page),j=await page.locator('#joy').boundingBox(),x=j.x+j.width/2,y=j.y+j.height/2;
@@ -141,9 +157,46 @@ try{for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
  assert.ok(await page.evaluate(()=>nikoQA.solid()));
  assert.deepEqual(await page.evaluate(()=>nikoQA.counters()),untouched);
  if(process.env.NIKO_QA_SCREEN_DIR)await page.screenshot({path:require('node:path').join(process.env.NIKO_QA_SCREEN_DIR,'built-'+width+'.png')});
- assert.equal(await page.evaluate(()=>nikoQA.approachArch()),'Return to Midgard');
+ await page.evaluate(()=>nikoQA.positionAtMage());
+ await page.getByRole('button',{name:'Vale projects',exact:true}).tap();
+ await page.locator('[data-vale-material="iron"]').tap();
+ assert.equal((await page.evaluate(()=>nikoQA.realm())).stock.iron,4);
+ await page.locator('#closeBtn').tap();
+ await page.evaluate(()=>nikoQA.setLowNeeds());
+ const care=await page.evaluate(()=>nikoQA.careTick());console.log('Vale self-care:',care);
+ assert.ok(care.seen.includes('Heading to the hearth')&&care.seen.includes('Having a meal')&&care.seen.includes('Resting at the hearth')&&care.seen.includes('Recovering by the hearth'),JSON.stringify(care));
+ assert.ok(care.needs.health>=80&&care.needs.energy>=85&&care.needs.hunger>=82&&care.needs.mana>=care.needs.manaMax*.7);
+ assert.deepEqual(await page.evaluate(()=>nikoQA.counters()),untouched);
+ if(who==='haigen'){
+  await page.evaluate(()=>nikoQA.shoreline());
+  await page.getByRole('button',{name:'Vale projects',exact:true}).tap();
+  await page.locator('#nikoRow').tap();
+  await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:x+38,y,id:1}]});
+  await page.waitForFunction(()=>nikoQA.wet(),null,{timeout:6000});
+  await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  assert.ok(await page.evaluate(()=>nikoQA.get().visit.boating));
+  if(process.env.NIKO_QA_SCREEN_DIR)await page.screenshot({path:require('node:path').join(process.env.NIKO_QA_SCREEN_DIR,'rowing-'+width+'.png')});
+ }
 
- await page.getByRole('button',{name:'Return to Midgard',exact:true}).tap();await page.waitForFunction(()=>!nikoQA.get().visit);
- const ret=await page.evaluate(()=>nikoQA.get());console.log('return',ret);assert.deepEqual(ret.a,open.entry);assert.ok(ret.safe);assert.deepEqual(errors,[]);console.log('PASS lore and persistent project round trip',width,height,who,expected,midway.seen.length,finished.seen.length);await page.close();
+ assert.equal(await page.evaluate(()=>nikoQA.approachArch()),'Return to Midgard');
+ if(who==='haigen'){
+  await page.evaluate(()=>{const v=nikoQA.get().visit; if(!v)throw Error('expected visit');});
+  // Walk towards the painted arch rather than using the shortcut button.
+  await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:x+38,y,id:1}]});
+  await page.waitForFunction(()=>nikoQA.get().visit.x>148,null,{timeout:6000});
+  await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:x-38,y,id:1}]});
+  await page.waitForFunction(()=>!nikoQA.get().visit,null,{timeout:7000});
+  await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ }else{
+  await page.getByRole('button',{name:'Return to Midgard',exact:true}).tap();
+  await page.waitForFunction(()=>!nikoQA.get().visit);
+ }
+ const ret=await page.evaluate(()=>nikoQA.get());console.log('return',ret);assert.deepEqual(ret.a,open.entry);assert.ok(ret.safe);
+ await page.evaluate(gate=>{for(let i=0;i<20;i++)nikoQA.direct(gate);},open.gate);
+ await page.getByRole('button',{name:'Enter Mothlight Vale',exact:true}).tap();
+ assert.ok((await page.evaluate(()=>nikoQA.get())).visit);
+ assert.ok((await page.evaluate(()=>nikoQA.projects())).find(p=>p.id===expected&&p.phase==='complete'));
+ assert.deepEqual(errors,[]);console.log('PASS lore and persistent project round trip',width,height,who,expected,midway.seen.length,finished.seen.length);await page.close();
 }}finally{await b.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -61,6 +61,10 @@ assert.equal(url.hostname,'127.0.0.1');
       const spot=[{x:cottage.x,y:cottage.y+220},{x:cottage.x+225,y:cottage.y+130},{x:cottage.x-240,y:cottage.y}].find(p=>autoStand(p.x,p.y)&&!campDanger(p.x,p.y));
       if(!spot)throw Error('No safe conversation point');
       Object.assign(state,spot);Object.assign(incaActor,{x:spot.x+26,y:spot.y});
+      // tickInca recorded her earlier wolf observation point. Keep the staged
+      // meeting position in the save so both outings reload Inca back at camp.
+      incaMind().position={x:incaActor.x,y:incaActor.y,room:null};
+      if(dist(incaMind().position,firstIronsideClue.anchor)<600)throw Error('The camp meeting must leave Inca away from the clue');
       state.autonomy=true;
       sharedEncounter(1050,incaActor,incaMind());
       sharedEncounter(32,incaActor,incaMind());
@@ -69,7 +73,7 @@ assert.equal(url.hostname,'127.0.0.1');
       sharedEncounter(4250,incaActor,incaMind());
       const after=this.note(),spoken=incaMind().thought;
       state.autonomy=false;save();
-      return {before,after,opener,spoken};
+      return {before,after,opener,spoken,meetingPosition:{x:spot.x+26,y:spot.y,room:null}};
      },
      manual(f){
       this.quiet();state.daytime=185;Object.assign(state,f.origin);
@@ -136,6 +140,7 @@ assert.equal(url.hostname,'127.0.0.1');
   // in a separate browser storage context; don't compare two different days.
   const withWarning=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
   const withoutWarning=structuredClone(withWarning);
+  assert.deepEqual(withWarning.incaMind.position,told.meetingPosition,'the compared saves place Inca at the meeting site');
   const entries=withoutWarning.fieldKnowledge.haigen;
   withoutWarning.fieldKnowledge.haigen=entries.filter(e=>e.kind!=='route-danger');
   assert.equal(entries.length-withoutWarning.fieldKnowledge.haigen.length,1);

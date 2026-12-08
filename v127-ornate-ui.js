@@ -42,8 +42,13 @@ el.innerHTML=[
  '<div class="v127-head"><button type="button" class="v127-portrait" aria-label="Find Haigen on the map"><canvas width="68" height="68" id="v127Portrait"></canvas></button>',
  '<div class="v127-portrait-name">Haigen</div><div class="v127-vitals">',
  ['Health','Sleep','Food','Mana'].map(name=>'<div class="v127-life" role="meter" aria-label="'+name+'" aria-valuemin="0" aria-valuemax="100"><div class="v127-life-fill" id="vital'+name+'"></div><span>'+name+'</span></div>').join(''),
+ '</div><div class="v127-vitals v127-vale-vitals" id="v127ValeVitals" hidden>',
+ ['Health','Sleep','Food','Mana'].map(name=>'<div class="v127-life" role="meter" aria-label="'+name+'" aria-valuemin="0" aria-valuemax="100"><div class="v127-life-fill" id="valeVital'+name+'"></div><span>'+name+'</span></div>').join(''),
  '</div></div>',
  '<div class="v127-period v127-framed">',icons.sun,'<span id="v127Day">Day 1 · Morning</span></div>',
+ '<section class="v127-vale-guide" id="v127ValeGuide" aria-label="Mothlight Vale" hidden>',
+ '<canvas id="v127ValeMap" width="128" height="80" aria-label="Overview of Mothlight Vale: gold diamond marks the return arch" role="img" hidden></canvas>',
+ '<div class="v127-vale-guide-text"><strong>Mothlight Vale</strong><span id="v127ValeStatus"></span><small id="v127ValeReturn"></small></div></section>',
  '<div class="v127-companions"><div class="v127-companion v127-framed"><i class="v127-companion-mark"></i><span>Skölli · <em>Fox</em></span></div><div class="v127-companion v127-framed"><i class="v127-companion-mark"></i><span>Dylan · <em>Rabbit</em></span></div></div>',
  '<section class="v127-quest v127-framed" id="v127Quest"><button type="button" class="v127-quest-toggle" aria-label="Toggle quest objectives" id="v127QuestToggle">−</button><h3>The Silent Pond</h3><ul id="v127QuestList"></ul></section>',
  '<div class="v127-mini"><button class="v127-mini-overview" type="button" data-action="mapBtn" aria-label="Open world map" aria-haspopup="dialog" title="Open world map"></button><span class="v127-north">N</span><canvas width="112" height="112" id="v127MiniCanvas"></canvas><span class="v127-mini-marker"></span><div class="v127-map-control"><button type="button" aria-label="Zoom minimap in" id="v127ZoomIn">+</button><button type="button" aria-label="Zoom minimap out" id="v127ZoomOut">−</button></div></div>',
@@ -238,6 +243,88 @@ function minimap(state,now){
   if(bx>3&&bx<109&&by>3&&by<109){g.beginPath();g.arc(bx,by,4,0,Math.PI*2);g.fillStyle=discovered.defeated?'#667b62':'#ab5484';g.fill();g.strokeStyle='#f4deb6';g.lineWidth=1;g.stroke();}}
  g.beginPath();g.moveTo(56,45);g.lineTo(48,64);g.lineTo(56,60);g.lineTo(64,64);g.closePath();g.fillStyle='#fff4da';g.fill();g.strokeStyle='#21211d';g.lineWidth=1.5;g.stroke();
 }
+const valeMapPalette={boundary:'#26362c',meadow:'#48694a',bank:'#9a8d62',water:'#295563'};
+const valeHud=$('v127ValeGuide'),valeVitals=$('v127ValeVitals'),valeMap=$('v127ValeMap');
+const valeStatus=$('v127ValeStatus'),valeReturn=$('v127ValeReturn');
+let valeMapBase=null,valeMapSize='',valeActive=false;
+function paintValeMap(v){
+ const w=Number(v.width),h=Number(v.height);
+ const p=[v.x,v.y].every(Number.isFinite),gate=v.gate;
+ const ready=typeof engine.valeTerrain==='function'&&w>0&&h>0&&p&&gate&&[gate.x,gate.y].every(Number.isFinite);
+ valeMap.hidden=!ready;
+ if(!ready)return;
+ const cv=valeMap,g=cv.getContext('2d');
+ const z=Math.min(cv.width/w,cv.height/h),left=(cv.width-w*z)/2,top=(cv.height-h*z)/2;
+ const key=w+'x'+h;
+ if(key!==valeMapSize){
+  valeMapBase=document.createElement('canvas');valeMapBase.width=cv.width;valeMapBase.height=cv.height;
+  const base=valeMapBase.getContext('2d');
+  base.fillStyle=valeMapPalette.boundary;base.fillRect(0,0,cv.width,cv.height);
+  for(let i=0;i<64;i++)for(let j=0;j<40;j++){
+   const x=(i+.5)*w/64,y=(j+.5)*h/40;
+   base.fillStyle=valeMapPalette[engine.valeTerrain(x,y)]||valeMapPalette.boundary;
+   base.fillRect(Math.floor(left+i*w*z/64),Math.floor(top+j*h*z/40),Math.ceil(w*z/64)+1,Math.ceil(h*z/40)+1);
+  }
+  valeMapSize=key;
+ }
+ g.drawImage(valeMapBase,0,0);
+ function mark(at,r,fill){
+  const x=left+at.x*z,y=top+at.y*z;
+  g.beginPath();g.moveTo(x,y-r);g.lineTo(x+r,y);g.lineTo(x,y+r);g.lineTo(x-r,y);g.closePath();
+  g.strokeStyle='#182821';g.lineWidth=2;g.stroke();g.fillStyle=fill;g.fill();
+ }
+ mark(gate,4.5,'#ffce73');mark(v,3.5,'#f7ffec');
+}
+function showNeeds(scope,needs,manaMax,verbose=false){
+ for(const [name,key,light,dark,defaultMax] of vitals){
+  const fill=$(scope+name),meter=fill.parentElement, max=key==='mana'?manaMax:defaultMax;
+  const value=needs[key],known=Number.isFinite(value);
+  const raw=known?Math.max(0,Math.min(max,value)):0;
+  const pct=raw/max*100,read=Number.isInteger(raw)?raw:Math.round(raw*10)/10;
+  fill.style.width=pct+'%';fill.style.setProperty('--light',light);fill.style.setProperty('--dark',dark);fill.classList.toggle('critical',known&&pct<=20);
+  if(known)meter.setAttribute('aria-valuenow',String(Math.round(pct)));else meter.removeAttribute('aria-valuenow');
+  if(verbose){
+   const value=known?read+'/'+max:'not available';
+   meter.setAttribute('aria-valuetext',value);
+   meter.lastElementChild.textContent=name+' '+(known?Math.round(pct)+'%':'—');
+  }
+  meter.title=name+': '+(known?Math.round(raw)+'/'+max:'not available');
+ }
+}
+function refreshValeHud(state){
+ const v=state.scene==='vale'?state.vale:null,wasVale=valeActive;
+ valeActive=!!v;
+ if(!v){
+  if(wasVale){
+   document.body.classList.remove('v127-vale');
+   delete el.dataset.valeSibling;
+   valeHud.hidden=valeVitals.hidden=true;
+   for(const [i,badge] of [...el.querySelectorAll('.v127-sibling-badge > .v127-portrait')].entries()){
+    const name=i?'Inca':'Haigen';badge.disabled=false;badge.title='Control '+name;badge.setAttribute('aria-label','Control '+name);
+   }
+   for(const strip of el.querySelectorAll('.v127-sibling-badges'))strip.setAttribute('aria-label','Choose a sibling');
+   lastMini=0;
+  }
+  return false;
+ }
+ const who=state.controlledSibling==='inca'?'inca':'haigen',name=who==='inca'?'Inca':'Haigen';
+ document.body.classList.add('v127-vale');el.dataset.valeSibling=who;
+ valeHud.hidden=valeVitals.hidden=false;
+ for(const [i,badge] of [...el.querySelectorAll('.v127-sibling-badge > .v127-portrait')].entries()){
+  if(badge.disabled)continue;
+  const name=i?'Inca':'Haigen';badge.disabled=true;badge.title=name+' · Mothlight Vale';badge.setAttribute('aria-label',name+' in Mothlight Vale');
+ }
+ for(const strip of el.querySelectorAll('.v127-sibling-badges'))strip.setAttribute('aria-label','Sibling in Mothlight Vale');
+ valeVitals.setAttribute('aria-label',name+'’s needs');
+ const stats=state.siblings?.[who]??(who==='haigen'?state:{});
+ showNeeds('valeVital',stats,stats.manaMax>0?stats.manaMax:(who==='inca'?100:10),true);
+ const status=typeof v.status==='string'&&v.status?v.status:'Exploring';
+ const hint=v.canReturn?'Walk or tap through the arch':'Return through the arch';
+ if(valeStatus.textContent!==status)valeStatus.textContent=status;
+ if(valeReturn.textContent!==hint)valeReturn.textContent=hint;
+ paintValeMap(v);
+ return true;
+}
 function tick(){
  const now=performance.now();
  if(now-lastDraw>180){lastDraw=now;
@@ -245,7 +332,8 @@ function tick(){
    refreshCampActionButtons();
    if($('v127Settings').classList.contains('open'))refreshSoundSetting();
    const state=engine.snapshot(),hp=Math.min(100,Math.max(0,Number(state.health)||0));
-   for(const [name,key,light,dark,max] of vitals){
+   const inVale=refreshValeHud(state);
+   if(!inVale)for(const [name,key,light,dark,max] of vitals){
     const fill=$('vital'+name),raw=Math.max(0,Number(state[key])||0),pct=Math.min(100,raw/max*100);
     fill.style.width=pct+'%';fill.style.setProperty('--light',light);fill.style.setProperty('--dark',dark);fill.classList.toggle('critical',pct<=20);
     fill.parentElement.setAttribute('aria-valuenow',String(Math.round(pct)));
@@ -261,7 +349,7 @@ function tick(){
     lastStage=state.stage;
     $('v127QuestList').innerHTML=questComplete?'':questSteps.filter(([,step])=>state.stage<step).map(([title])=>'<li><span class="v127-checkbox"></span><span>'+title+'</span></li>').join('');
    }
-   minimap(state,now);
+   if(!inVale)minimap(state,now);
    if(!window.__v127PortraitReady)window.__v127PortraitReady=portrait();
    window.__v127UIReady=true;
    window.__v127UISnapshot={version:128,health:hp,stage:state.stage,miniRadius:radius};

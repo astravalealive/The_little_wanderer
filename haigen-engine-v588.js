@@ -12754,7 +12754,7 @@ const visible=sceneryInView(cam.x,cam.y,W/zoom/2+150,H/zoom/2+150).filter(o=>Mat
 drawIronsideTrailClue(zoom,drawables);drawDunesFerrySlips(drawables,zoom);if(!dunesFerryTrip)drawDunesFerry(false);
 drawables.push(...woodlandDeer.filter(a=>Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>worldFaunaDraw('stag',a.x,a.y,a.face<0?'left':'right',a.walking,a.gait*150,2.1,time<a.scaredUntil?'flee':time<a.alertUntil?'alert':a.walking?'walk':'forage')})));
 drawables.push(...regionalWildlife.filter(a=>animalAlive(a)&&Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>drawWildAnimal(a)})));
-drawables.push(...beasts.filter(animalAlive).map(b=>({y:b.y,draw:()=>drawBeast(b)})));for(const t of caveTrolls){if(t.room==='woods'&&Math.abs(t.x-cam.x)<1050&&Math.abs(t.y-cam.y)<800)drawables.push({y:t.y,draw:()=>drawTrollSprite(t.sprite,t.x,t.y,trollSpriteSize,t.dir,t.walking,t.clock)});}const tradingElf=nearbySeedElf();for(const e of elfResidents)if(e.room==='woods'&&Math.abs(e.x-cam.x)<W/(2*zoom)+180&&Math.abs(e.y-cam.y)<H/(2*zoom)+180)drawables.push({y:e.y,draw:()=>drawOutdoorElf(e,e===tradingElf)});drawSaltwickVillage(drawables);drawSaltwickHamlet(drawables);drawSaltwickCarrier(drawables);artDrawables(drawables);workshopDrawables(drawables);if(nico.ready)drawables.push({y:nico.y,draw:drawNico});if(nikoOrder?.phase==='open'){const gate=nikoOrder.gate;drawables.push({y:gate.y,draw:()=>drawNikoGate(gate.x,gate.y,1)});}if(wanderer.ready)drawables.push({y:wanderer.y,draw:drawWanderer});drawables.push({y:abandonedTrollStump.y+24,draw:drawAbandonedTrollStump},{y:trollStumpHome.y+24,draw:drawTrollStump});if(state.skiffBerth&&!state.skiffAtSea)drawSkiff();if(incaActor.ready&&!incaActor.room&&Math.abs(incaActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(incaActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:incaActor.y,draw:drawInca});if(amyActor.ready&&Math.abs(amyActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(amyActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:amyActor.y,draw:drawAmy});if(ironsideActor.ready&&Math.abs(ironsideActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(ironsideActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:ironsideActor.y,draw:drawIronside});sacredGroveQueue(drawables);queueEmberDwarves(drawables);queueEmberArch(drawables);
+drawables.push(...beasts.filter(animalAlive).map(b=>({y:b.y,draw:()=>drawBeast(b)})));for(const t of caveTrolls){if(t.room==='woods'&&Math.abs(t.x-cam.x)<1050&&Math.abs(t.y-cam.y)<800)drawables.push({y:t.y,draw:()=>drawTrollSprite(t.sprite,t.x,t.y,trollSpriteSize,t.dir,t.walking,t.clock)});}const tradingElf=nearbySeedElf();for(const e of elfResidents)if(e.room==='woods'&&Math.abs(e.x-cam.x)<W/(2*zoom)+180&&Math.abs(e.y-cam.y)<H/(2*zoom)+180)drawables.push({y:e.y,draw:()=>drawOutdoorElf(e,e===tradingElf)});drawSaltwickVillage(drawables);drawSaltwickHamlet(drawables);drawSaltwickCarrier(drawables);artDrawables(drawables);workshopDrawables(drawables);if(nico.ready)drawables.push({y:nico.y,draw:drawNico});{const gate=nikoExteriorGate();if(gate&&Math.abs(gate.x-cam.x)<W/(2*zoom)+96&&Math.abs(gate.y-cam.y)<H/(2*zoom)+96)drawables.push({y:gate.y,draw:()=>drawNikoGate(gate.x,gate.y,1)});}if(wanderer.ready)drawables.push({y:wanderer.y,draw:drawWanderer});drawables.push({y:abandonedTrollStump.y+24,draw:drawAbandonedTrollStump},{y:trollStumpHome.y+24,draw:drawTrollStump});if(state.skiffBerth&&!state.skiffAtSea)drawSkiff();if(incaActor.ready&&!incaActor.room&&Math.abs(incaActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(incaActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:incaActor.y,draw:drawInca});if(amyActor.ready&&Math.abs(amyActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(amyActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:amyActor.y,draw:drawAmy});if(ironsideActor.ready&&Math.abs(ironsideActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(ironsideActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:ironsideActor.y,draw:drawIronside});sacredGroveQueue(drawables);queueEmberDwarves(drawables);queueEmberArch(drawables);
 drawFrosthold();drawEmberMountain();drawEmberCrossing(drawables);
  const inView=(x,y,pad)=>Math.abs(x-cam.x)<=W/(2*zoom)+pad&&Math.abs(y-cam.y)<=H/(2*zoom)+pad;
  if(foodStore.ready){
@@ -15210,7 +15210,10 @@ function placeArtCart(){
 
 // Niko’s invitation and the separate build-world visit never replace the Midgard map.
 let nikoOrder=null,nikoVisit=null,nikoVisitReady=false,nikoValeArt=null,nikoValeTrees=0;
-const NIKO_VALE={w:660,h:470,gate:{x:102,y:247}};
+const NIKO_VALE={get w(){return (nikoSandboxAPI?.WIDTH||26)*24+36;},get h(){return (nikoSandboxAPI?.HEIGHT||18)*24+38;},gate:{x:102,y:247}};
+let nikoReturnDelay=0,nikoValeView=null;
+function nikoExteriorGate(){return nikoOrder?.phase==='open'?nikoOrder.gate:!nikoOrder&&nikoSandbox?.portal?.anchor||null;}
+function nikoGateUsable(g){return g&&nikoLand(g)&&!incaDoorAt(g)&&!campDanger(g.x,g.y);}
 const nikoSandboxAPI=window.HaigenNikoSandbox;
 const nikoTopics=['wood','ships','yggdrasil'];
 let nikoSandbox=null;
@@ -15363,8 +15366,8 @@ function tickNikoOrder(dt){
 function nikoActionLabel(){
  if(nikoVisit)return nikoVisit.watching?'Take control':dist(nikoVisit,NIKO_VALE.gate)<51?'Return to Midgard':'Vale projects';
  if(!nikoOutside())return null;
- const a=nikoActor(),q=nikoOrder;
- if(q?.phase==='open'&&dist(a,q.gate)<60)return 'Enter Mothlight Vale';
+ const a=nikoActor(),q=nikoOrder,g=nikoExteriorGate();
+ if(g&&dist(a,g)<60&&nikoGateUsable(g))return 'Enter Mothlight Vale';
  if(nikoGuideActive(q)&&q.who===controlledSibling&&dist(nico,a)<245)return q.assist?'Walk yourself':'Follow Niko';
  return nico.ready&&dist(a,nico)<106?'Speak to Niko':null;
 }
@@ -15376,8 +15379,8 @@ function nikoInteract(){
   return true;
  }
  if(!nikoOutside())return false;
- const a=nikoActor(),q=nikoOrder;
- if(q?.phase==='open'&&dist(a,q.gate)<60)return enterNikoVale();
+ const a=nikoActor(),q=nikoOrder,g=nikoExteriorGate();
+ if(g&&dist(a,g)<60&&nikoGateUsable(g))return enterNikoVale();
  if(nikoGuideActive(q)&&q.who===controlledSibling&&dist(nico,a)<245){
   q.assist=!q.assist;
   notify(q.assist?'Following Niko. Steer to take over.':'You’re steering. Niko will keep leading.');
@@ -15387,19 +15390,20 @@ function nikoInteract(){
  return false;
 }
 function enterNikoVale(){
- const a=nikoActor(),q=nikoOrder;
- if(q?.phase!=='open'||!nikoOutside()||dist(a,q.gate)>60||!nikoClearPad(q.gate)||
-    !nikoLand(q.entry)||campDanger(q.entry.x,q.entry.y))return false;
+ const a=nikoActor(),q=nikoOrder,g=nikoExteriorGate();
+ const entry=q?.phase==='open'?q.entry:{x:a.x,y:a.y};
+ if(!g||!nikoOutside()||dist(a,g)>60||!nikoGateUsable(g)||
+    q?.phase==='open'&&!nikoClearPad(g)||!nikoGateUsable(entry))return false;
  if(!nikoSandboxAPI||!nikoSandbox)return false;
  const who=controlledSibling;
  nikoValeKnowledge(who);
- if(!nikoSandbox.portal)nikoSandboxAPI.open(nikoSandbox,{stage:'open',anchor:q.gate});
- else nikoSandbox.portal.anchor={...q.gate};
+ if(!nikoSandbox.portal)nikoSandboxAPI.open(nikoSandbox,{stage:'open',anchor:g});
+ else nikoSandbox.portal.anchor={...g};
  nikoSandbox.arrivals[who]=null;
- if(!nikoSandboxAPI.enter(nikoSandbox,who,q.entry,(x,y)=>nikoLand({x,y})))return false;
+ if(!nikoSandboxAPI.enter(nikoSandbox,who,entry,(x,y)=>nikoLand({x,y})))return false;
  const at={x:5,y:9};
  nikoSandbox.positions[who]=at;
- nikoVisit={who,...nikoTileCenter(at),dir:'right',entry:{...q.entry}};
+ nikoVisit={who,...nikoTileCenter(at),dir:'right',entry:{...entry},returnArmed:false};
  if(controlledSibling==='haigen'&&state.autonomy)setAutonomy(false);
  stopNikoOrder();cameraDetached=false;look.x=look.y=0;cameraTouches.clear();pinchDistance=0;
  if(controlledSibling==='haigen')state.resting=false;
@@ -15418,25 +15422,98 @@ function nikoReturnSpot(p,ignoreDanger=false){
  return null;
 }
 function leaveNikoVale(){
- const v=nikoVisit,near=nikoReturnSpot(v.entry),p=near||nikoReturnSpot({x:cottage.x+40,y:cottage.y+110});
- if(!p){notify('The return clearing isn’t safe. The arch will hold your place.');return;}
+ const v=nikoVisit;if(!v)return false;
+ const near=nikoReturnSpot(v.entry),p=near||nikoReturnSpot(nikoSandbox.portal?.anchor)||nikoReturnSpot({x:cottage.x+40,y:cottage.y+110})||nikoReturnSpot({x:cottage.x+40,y:cottage.y+110},true);
+ if(!p){notify('The return clearing isn’t safe. The arch will hold your place.');return false;}
  const a=nikoActor(v.who);
  Object.assign(a,p);if(v.who==='inca'){
   Object.assign(incaActor,{ready:true,room:null,napping:false,target:null,route:null,moving:false});
   incaMind().position={...p,room:null};incaMindRestored=true;
  }else{playerMotion.moving=false;autoResetNav();}
  nikoSandbox.arrivals[v.who]=null;nikoSandbox.credit=0;
- cam.x=p.x;cam.y=p.y;nikoVisit=null;save();notify(near?'Haigen’s Woodlands · Midgard':'The clearing was unsafe. The arch brought you back to camp.');
+ cam.x=p.x;cam.y=p.y;nikoVisit=null;nikoValeView=null;nikoReturnDelay=1400;release();
+ cameraDetached=false;look.x=look.y=0;cameraTouches.clear();pinchDistance=0;
+ save();notify(near?'Haigen’s Woodlands · Midgard':'The arch found another dry landing in Midgard.');
+ return true;
 }
-function nikoValeGround(x,y){
+function nikoValeGround(x,y,boat=false){
  if(!nikoSandbox)return false;
- const p=nikoTileAt({x,y});return nikoSandboxAPI.walkable(nikoSandbox,p.x,p.y);
+ const p=nikoTileAt({x,y});
+ return nikoSandboxAPI.walkable(nikoSandbox,p.x,p.y)||boat&&nikoSandboxAPI.landscape(p.x,p.y)==='water';
+}
+function nikoValeMageAt(){return nikoTileCenter(nikoSandboxAPI?.NIKO||{x:14,y:12});}
+function nikoValeByMage(v){
+ const t=nikoTileAt(v),n=nikoSandboxAPI.NIKO;return !v.boating&&Math.hypot(t.x-n.x,t.y-n.y)<=2;
+}
+function nikoValeHearth(){return nikoTileCenter(nikoSandboxAPI?.HEARTH||{x:14,y:14});}
+function nikoValeNeeds(who){return who==='inca'?incaMind().needs:state;}
+function nikoValeNeedsSnapshot(who){
+ const n=nikoValeNeeds(who),manaMax=who==='inca'?100:10;
+ return {...Object.fromEntries(['health','energy','hunger','mana'].map(k=>[k,Math.round(clamp(Number(n[k])||0,0,k==='mana'?manaMax:100))])),manaMax};
+}
+function nikoValeCare(v){
+ const n=nikoValeNeeds(v.who);
+ return n.hunger<38?'eat':n.energy<35?'rest':n.health<60||(Number(n.mana)||0)<(v.who==='inca'?25:2.5)?'warm':null;
+}
+function nikoValeDoCare(v,dt){
+ const spot=nikoValeHearth(),n=nikoValeNeeds(v.who),manaMax=v.who==='inca'?100:10;
+ if(!v.care){
+  const need=nikoValeCare(v);
+  if(!need||v.boating||(!v.watching&&(v.idle||0)<14000))return false;
+  v.care=need;v.careRoute=null;
+ }
+ if(dist(v,spot)>11){
+  if(!v.careRoute){
+   const from=nikoTileAt(v),to=nikoTileAt(spot);
+   v.careRoute=nikoValeRoute(from,to);
+   if(!v.careRoute.length&&dist(v,spot)>40){v.care=null;return false;}
+  }
+  const at=v.careRoute.length?nikoTileCenter(v.careRoute[0]):spot;
+  nikoVisitMotion(v,at.x-v.x,at.y-v.y,dt);
+  if(v.careRoute.length&&dist(v,at)<1)v.careRoute.shift();
+  return true;
+ }
+ v.moving=false;v.dir='up';
+ const k=v.care;
+ if(k==='eat')n.hunger=Math.min(100,n.hunger+dt*.016);
+ if(k==='rest')n.energy=Math.min(100,n.energy+dt*.012);
+ if(k==='warm'){n.health=Math.min(100,n.health+dt*.007);n.mana=Math.min(manaMax,(Number(n.mana)||0)+dt*.00013*manaMax);}
+ if(k==='eat'&&n.hunger>=82||k==='rest'&&n.energy>=85||k==='warm'&&n.health>=80&&n.mana>=.75*manaMax){
+  v.care=null;v.careRoute=null;save();
+ }
+ return true;
+}
+function nikoValeRoute(from,to){
+ if(from.x===to.x&&from.y===to.y)return [];
+ const key=p=>p.x+','+p.y,k=key(to),q=[from],seen=new Set([key(from)]);
+ for(let i=0;i<q.length;i++){
+  const p=q[i];
+  if(key(p)===k){const out=[];for(let r=p;r.parent;r=r.parent)out.push({x:r.x,y:r.y});return out.reverse();}
+  for(const [dx,dy] of [[1,0],[0,1],[-1,0],[0,-1]]){
+   const x=p.x+dx,y=p.y+dy,next={x,y,parent:p},id=key(next);
+   if(!seen.has(id)&&nikoSandboxAPI.walkable(nikoSandbox,x,y)){seen.add(id);q.push(next);}
+  }
+ }
+ return [];
+}
+function nikoValeShore(v){
+ const tile=nikoTileAt(v);
+ if(nikoSandboxAPI.landscape(tile.x,tile.y)==='water')return false;
+ return [[1,0],[-1,0],[0,1],[0,-1]].some(([x,y])=>nikoSandboxAPI.landscape(tile.x+x,tile.y+y)==='water');
+}
+function nikoValeBoatReady(){return nikoSandbox.projects.some(p=>p.id==='clinker'&&p.phase==='complete');}
+function nikoValeStatus(v){
+ if(!v)return '';
+ if(v.boating)return 'Rowing the lake';
+ if(v.care)return dist(v,nikoValeHearth())>13?'Heading to the hearth':v.care==='eat'?'Having a meal':v.care==='rest'?'Resting at the hearth':'Recovering by the hearth';
+ if(v.watching)return 'Working in the Vale';
+ return 'Exploring the Vale';
 }
 function saveNikoVale(){
  if(!nikoVisitReady)return;
  const v=nikoVisit;
  if(nikoSandbox)state.nikoSandbox=nikoSandbox;
- if(v)state.nikoVisit={who:v.who,x:v.x,y:v.y,dir:v.dir,entry:{...v.entry}};
+ if(v)state.nikoVisit={who:v.who,x:v.x,y:v.y,dir:v.dir,entry:{...v.entry},boating:!!v.boating};
  else delete state.nikoVisit;
 }
 function restoreNikoVale(){
@@ -15445,15 +15522,16 @@ function restoreNikoVale(){
  nikoSandbox=nikoSandboxAPI.load(state.nikoSandbox);
  const v=state.nikoVisit;
  if(!v||!['haigen','inca'].includes(v.who)||!Number.isFinite(v.x)||!Number.isFinite(v.y)||
-    !nikoSandbox.portal||!nikoReturnSpot(v.entry,true)||!nikoOutside()){
+    !nikoSandbox.portal||!v.entry||!Number.isFinite(v.entry.x)||!Number.isFinite(v.entry.y)||!nikoOutside()){
   nikoSandbox.arrivals={haigen:null,inca:null};delete state.nikoVisit;return;
  }
- if(!nikoValeGround(v.x,v.y))Object.assign(v,nikoTileCenter(nikoSandbox.positions[v.who]));
+ v.boating=v.boating===true&&nikoValeBoatReady();
+ if(!nikoValeGround(v.x,v.y,v.boating)){Object.assign(v,nikoTileCenter(nikoSandbox.positions[v.who]));v.boating=false;}
  nikoSandbox.arrivals={haigen:null,inca:null};nikoSandbox.arrivals[v.who]={...v.entry};
  nikoSandbox.settlers[v.who]=true;
  controlledSibling=v.who;
  if(v.who==='haigen')state.autonomy=false;
- nikoVisit={who:v.who,x:v.x,y:v.y,dir:['up','left','down','right'].includes(v.dir)?v.dir:'up',entry:{x:v.entry.x,y:v.entry.y}};
+ nikoVisit={who:v.who,x:v.x,y:v.y,dir:['up','left','down','right'].includes(v.dir)?v.dir:'up',entry:{x:v.entry.x,y:v.entry.y},boating:v.boating,returnArmed:dist(v,NIKO_VALE.gate)>38};
 }
 function nikoStoneLesson(who,id){
  const a=ancestralLore.find(row=>row[0]===id),r=loreBook(who)[id];
@@ -15472,21 +15550,65 @@ function nikoBuildProgress(who){
 }
 function nikoValePanel(){
  const v=nikoVisit;if(!v)return;
- const caps=v.who==='inca'?'Inca':'Haigen',p=nikoBuildProgress(v.who);
- const tasks=p.map(r=>{
-  const plan=nikoSandboxAPI.catalog[r.id],materials=Object.keys(plan.cost).filter(k=>plan.cost[k]).map(k=>safeText(k)+' '+r.used[k]+'/'+plan.cost[k]).join(' · ');
-  return '<p><b>'+plan.name+'</b> · '+(r.phase==='complete'?'Finished':r.phase==='building'?'Working '+r.work+'/'+plan.work:'Gathering · '+materials)+'</p>';
+ const name=v.who==='inca'?'Inca':'Haigen',projects=nikoBuildProgress(v.who);
+ const tasks=projects.map(r=>{
+  const plan=nikoSandboxAPI.catalog[r.id],materials=Object.keys(plan.cost).filter(k=>plan.cost[k]).map(k=>safeText(k)+' '+(r.used[k]||0)+'/'+plan.cost[k]).join(' · ');
+  return '<p><b>'+safeText(plan.name)+'</b> · '+(r.phase==='complete'?'Finished':r.phase==='building'?'Working '+r.work+'/'+plan.work:'Gathering · '+materials)+'</p>';
  }).join('');
- const topics=nikoSandbox.knowledge[v.who],available=Object.entries(nikoSandboxAPI.catalog).some(([id,r])=>topics.includes(r.topic)&&!p.some(q=>q.id===id&&q.phase==='complete'));
- open('<h2>Mothlight Vale</h2><p>'+caps+' can use Lore learned at the Knowledge Stone to build here. Nothing is taken from your Midgard stores.</p>'+
-  (available?'<button id="nikoObserve" class="btn">Watch '+caps+' work</button><p class="small">Steer at any time to take over. Time only advances while you’re here watching.</p>':
-   (topics.length?'<p>All plans you know are finished. Study at the Knowledge Stone to learn another.</p>':'<p>Study woodcraft, ships or Yggdrasil at the Knowledge Stone before expecting a build.</p>'))+
+ const topics=nikoSandbox.knowledge[v.who],recipes=Object.entries(nikoSandboxAPI.catalog).filter(([id,r])=>topics.includes(r.topic)&&!projects.some(q=>q.id===id&&q.phase==='complete'));
+ const stock=nikoSandbox.stock?.[v.who]||{},intent=nikoSandbox.intent?.[v.who];
+ const nearNiko=nikoValeByMage(v);
+ const stockText=Object.entries(stock).filter(([,n])=>n>0).map(([k,n])=>safeText(k)+' '+n).join(' · ');
+ const showBoat=nikoValeBoatReady()&&(v.boating||nikoValeShore(v));
+ open('<h2>Mothlight Vale</h2><p>Build with your own plans or watch '+name+' choose. Niko can conjure building materials without touching your Midgard stores.</p>'+
+  '<p class="small">'+safeText(nikoValeStatus(v))+' · Walk back through the lit arch to return to Midgard.</p>'+
+  '<button id="nikoFindHome" class="btn">Point me to the arch</button> <button id="nikoHearth" class="btn">Go to the hearth</button>'+
+  (showBoat?'<p><button id="nikoRow" class="btn">'+(v.boating?'Land the boat':'Row the lake')+'</button></p>':'')+
+  (recipes.length?'<p><button id="nikoObserve" class="btn">Watch '+name+' work</button> <button id="nikoFocus" class="btn">'+(intent?.mode==='focused'?'Let '+name+' choose again':'Focus on one project')+'</button></p>'+
+   '<p><label class="small"><input id="nikoPickPlot" type="checkbox"> Pick the plot myself</label></p>'+
+   '<div>'+recipes.map(([id,r])=>'<button class="btn" data-vale-plan="'+id+'">'+safeText(r.name)+'</button>').join(' ')+'</div>':
+   '<p class="small">Study woodcraft, ships or Yggdrasil at the Knowledge Stone to learn more plans.</p>')+
+  (nearNiko?'<h3>Ask Niko for materials</h3><p class="small">'+(stockText||'Nothing carried yet.')+'</p>'+
+   (nikoSandboxAPI.MATERIALS||[]).map(k=>'<button class="btn" data-vale-material="'+k+'">'+safeText(k)+'</button>').join(' '):'<p class="small">Niko waits by the hearth, east of the arch.</p>')+
   (tasks||'<p>No project started yet.</p>'));
- const b=$('nikoObserve');if(b)b.onclick=()=>{
-  const at=nikoTileAt(v);
-  if(!nikoSandboxAPI.walkable(nikoSandbox,at.x,at.y)){notify('Stand somewhere clear before handing over.');return;}
-  nikoSandbox.positions[v.who]=at;
-  v.watching=true;nikoSandbox.credit=0;close();notify(caps+' is choosing a project.');
+ const watch=(announce=true)=>{
+  const at=nikoTileAt(v);if(v.boating||!nikoSandboxAPI.walkable(nikoSandbox,at.x,at.y)){notify('Stand somewhere dry before handing over.');return;}
+  nikoSandbox.positions[v.who]=at;v.watching=true;v.placePlan=null;nikoSandbox.credit=0;close();
+  if(announce)notify(name+' is choosing what to work on.');
+ };
+ $('nikoObserve')?.addEventListener('click',()=>watch());
+ $('nikoFindHome').onclick=()=>{v.showHome=true;close();notify('Follow the arch marker back to Midgard.');};
+ $('nikoHearth').onclick=()=>{
+  if(v.boating){notify('Land at the shore first.');return;}
+  const n=nikoValeNeeds(v.who);
+  v.care=n.hunger<82?'eat':n.energy<85?'rest':'warm';v.careRoute=null;v.watching=false;close();
+ };
+ $('nikoRow')?.addEventListener('click',()=>{
+  const p=nikoTileAt(v);if(v.boating&&!nikoSandboxAPI.walkable(nikoSandbox,p.x,p.y)){notify('Row up to the bank first.');return;}
+  v.boating=!v.boating;v.watching=false;v.care=null;close();save();
+  notify(v.boating?'Row with the stick. Pull in at any dry bank.':'Back on shore.');
+ });
+ $('nikoFocus')?.addEventListener('click',()=>{
+  if(intent?.mode==='focused')nikoSandboxAPI.setFree(nikoSandbox,v.who);
+  else if(!nikoSandboxAPI.setFocus(nikoSandbox,v.who,true)){notify('Choose a plan below to focus on it.');return;}
+  save();nikoValePanel();
+ });
+ for(const b of document.querySelectorAll('[data-vale-plan]'))b.onclick=()=>{
+  const id=b.dataset.valePlan;
+  if(v.boating){notify('Land the boat before building.');return;}
+  if($('nikoPickPlot').checked&&!projects.some(p=>p.id===id)){
+   v.placePlan=id;v.watching=false;close();notify('Tap a clear plot to place '+nikoSandboxAPI.catalog[id].name+'.');return;
+  }
+  if(!nikoSandboxAPI.chooseProject(nikoSandbox,v.who,id)){notify('That plan needs a clear plot on suitable ground.');return;}
+  save();watch(false);
+ };
+ for(const b of document.querySelectorAll('[data-vale-material]'))b.onclick=()=>{
+  if(!nikoValeByMage(v))return;
+  nikoSandbox.positions[v.who]=nikoTileAt(v);
+  const k=b.dataset.valeMaterial,got=nikoSandboxAPI.supply(nikoSandbox,v.who,k,4);
+  if(got){v.nikoCastUntil=time+800;save();notify('Niko conjured '+got+' '+k+'.');}
+  else notify('You have enough of that material for now.');
+  nikoValePanel();
  };
 }
 function nikoVisitMotion(v,dx,dy,dt){
@@ -15494,7 +15616,7 @@ function nikoVisitMotion(v,dx,dy,dt){
  if(mag<=.02){v.moving=false;return;}
  const step=Math.min(mag,dt*.145),x=v.x+dx*step/mag,y=v.y+dy*step/mag;
  const a=v.x,b=v.y;
- if(nikoValeGround(x,v.y))v.x=x;if(nikoValeGround(v.x,y))v.y=y;
+ if(nikoValeGround(x,v.y,v.boating))v.x=x;if(nikoValeGround(v.x,y,v.boating))v.y=y;
  v.dir=trollFacing(dx,dy);v.moving=a!==v.x||b!==v.y;
  if(v.moving)v.anim=(v.anim||0)+dt;
 }
@@ -15503,23 +15625,40 @@ function updateNikoVale(dt){
  if(v!==nikoVisit||menuOpen())return;
  const dx=joy.x+pad.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0);
  const dy=joy.y+pad.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);
- const mag=Math.hypot(dx,dy);
- if(mag>.08){v.watching=false;v.workPose=false;nikoVisitMotion(v,dx*100,dy*100,dt);time+=dt;return;}
+ const mag=Math.hypot(dx,dy),needs=nikoValeNeeds(v.who);
+ if(mag>.08||v.watching&&!v.care){needs.hunger=Math.max(0,needs.hunger-dt*.000065);needs.energy=Math.max(0,needs.energy-dt*.000095);}
+ if(mag>.08){
+  v.watching=false;v.workPose=false;v.idle=0;v.care=null;v.careRoute=null;nikoVisitMotion(v,dx*100,dy*100,dt);
+  const distance=dist(v,NIKO_VALE.gate);
+  if(distance>38)v.returnArmed=true;
+  else if(distance<19&&v.returnArmed&&v.moving){v.returnArmed=false;if(leaveNikoVale())return;}
+  time+=dt;return;
+ }
+ v.idle=(v.idle||0)+dt;
+ if(nikoValeDoCare(v,dt)){
+  // Once care completes, planning must resume from the hearth, not the old work tile.
+  const at=nikoTileAt(v);nikoSandbox.positions[v.who]=at;
+  v.workPose=0;time+=dt;return;
+ }
  if(!v.watching){v.moving=false;time+=dt;return;}
+ const available=Object.entries(nikoSandboxAPI.catalog).some(([k,r])=>nikoSandbox.knowledge[v.who].includes(r.topic)&&!nikoBuildProgress(v.who).some(p=>p.id===k&&p.phase==='complete'));
+ if(nikoSandbox.intent[v.who].mode==='paused'||!available){v.watching=false;v.moving=false;time+=dt;return;}
  const dest=nikoTileCenter(nikoSandbox.positions[v.who]);
  if(dist(v,dest)>.7){nikoVisitMotion(v,dest.x-v.x,dest.y-v.y,dt);v.workPose=false;}
  else{
   const old=nikoBuildProgress(v.who).find(p=>p.phase!=='complete');
   const work=old?old.work:0;
-  const used=old?.used.wood+old?.used.fibre+old?.used.stone;
+  const used=old?Object.values(old.used).reduce((sum,n)=>sum+n,0):0;
+  const stock=Object.values(nikoSandbox.stock[v.who]).reduce((sum,n)=>sum+n,0);
   const events=nikoSandboxAPI.advance(nikoSandbox,dt,{active:v.who});
+  if(Object.values(nikoSandbox.stock[v.who]).reduce((sum,n)=>sum+n,0)>stock)v.nikoCastUntil=time+800;
   v.moving=false;
-  if(old&&((Number.isFinite(used)&&old.used.wood+old.used.fibre+old.used.stone>used)||old.work>work)){
+  if(old&&(Object.values(old.used).reduce((sum,n)=>sum+n,0)>used||old.work>work)){
    v.workPose=540;v.dir='up';
   }
   if(events.length){
    const name=nikoSandboxAPI.catalog[events[0].id].name;
-   v.watching=false;notify((v.who==='inca'?'Inca':'Haigen')+' finished: '+name+'.');save();
+   v.watching=nikoSandbox.intent?.[v.who]?.mode==='free';notify((v.who==='inca'?'Inca':'Haigen')+' finished: '+name+'.');save();
   }
  }
  v.workPose=Math.max(0,(v.workPose||0)-dt);time+=dt;
@@ -15540,53 +15679,65 @@ function drawNikoGate(x,y,z){
 function makeNikoVale(){
  const c=document.createElement('canvas');c.width=NIKO_VALE.w;c.height=NIKO_VALE.h;
  const g=c.getContext('2d');g.imageSmoothingEnabled=false;
- const colors=['#3c5946','#405e48','#3d5a45','#45624b','#49644b'];
- g.fillStyle='#19332e';g.fillRect(0,0,c.width,c.height);
- const shore=nikoOrigin.x+22*nikoTile;
- for(let y=10;y<c.height;y+=3)for(let x=2;x<c.width;x+=3){
-  const r=seeded(x*1297+y*2011),distance=x-shore;
-  g.fillStyle=distance>=0?['#214c53','#23555b','#296069','#2b666c'][Math.floor(r*4)]:
-   x>shore-18-Math.sin(y/59)*10?['#515b50','#607266','#67776b'][Math.floor(r*3)]:colors[Math.floor(r*5)];
-  g.globalAlpha=.47+r*.45;g.fillRect(x,y,3,3);
+ const land=nikoSandboxAPI.landscape,cell=nikoTile;
+ g.fillStyle='#1c332e';g.fillRect(0,0,c.width,c.height);
+ const isWet=(x,y)=>land(Math.floor(x),Math.floor(y))==='water';
+ const gcolors=['#455b46','#465e48','#4a654c','#4e674d','#51684c'],bcolors=['#64725b','#72816a','#78836a','#666f58','#7a8167'];
+ for(let gy=0;gy<nikoSandboxAPI.HEIGHT;gy++)for(let gx=0;gx<nikoSandboxAPI.WIDTH;gx++){
+  const type=land(gx,gy),wet=type==='water',edge=type==='bank',wall=type==='boundary';
+  const x=nikoOrigin.x+gx*cell,y=nikoOrigin.y+gy*cell,r=seeded(37001+gx*177+gy*703);
+  const close=wet&&[[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>!isWet(gx+dx,gy+dy));
+  g.fillStyle=wall?'#233c33':wet?(close?'#387374':r>.42?'#285d64':'#285962'):edge?'#6f7e65':'#4d664b';
+  g.fillRect(x,y,cell,cell);
+  for(let j=0;j<9;j++){
+   const q=seeded(gx*637+gy*5017+j*117),atx=x+(q*20|0),aty=y+(seeded(217+gx*51+gy*417+j*91)*20|0);
+   g.globalAlpha=.32+(j%4)*.12;
+   g.fillStyle=wall?'#334b3b':wet?(close?'#5a9690':q>.6?'#36747c':'#32636e'):(edge?bcolors:gcolors)[Math.floor(q*5)];
+   g.fillRect(atx,aty,2+(j%4),2+(j%3));
+  }
+  g.globalAlpha=1;
+  if(wet){
+   // Rim highlights cling to dry banks, not tile seams within the lake.
+   g.fillStyle='#8bb99b49';
+   if(!isWet(gx-1,gy))g.fillRect(x+2,y+3,2,18);
+   if(!isWet(gx+1,gy))g.fillRect(x+20,y+3,2,18);
+   if(!isWet(gx,gy-1))g.fillRect(x+3,y+2,18,2);
+   if(!isWet(gx,gy+1))g.fillRect(x+3,y+20,18,2);
+  }else if(!wall&&!edge&&r>.62){
+   g.fillStyle=r>.92?'#c0c28e':'#758e62';
+   for(let k=0;k<3;k++)g.fillRect(x+4+k*3,y+18-(k%2)*3,1,2+k);
+  }
  }
- g.globalAlpha=1;
- const pathCenter=x=>247+Math.sin((x-102)/66)*12;
- for(let x=93;x<=shore-12;x+=4)for(let dy=-16;dy<=16;dy+=3){
-  const v=seeded(x*3037+dy*617),y=pathCenter(x)+dy;
-  if(Math.abs(dy)>10+v*5)continue;
-  g.fillStyle=v>.77?'#92947a':v>.41?'#7d8169':'#68705d';g.fillRect(x,Math.round(y),4,3);
+ const guide=[[NIKO_VALE.gate.x,NIKO_VALE.gate.y], [166,246],[218,251],[288,261],[361,274],[445,257],[508,247]],h=nikoValeHearth();
+ guide.push([h.x,h.y]);
+ for(let i=1;i<guide.length;i++){
+  const [ax,ay]=guide[i-1],[bx,by]=guide[i],n=Math.ceil(Math.hypot(bx-ax,by-ay)/3);
+  for(let j=0;j<n;j++)for(let dy=-11;dy<=11;dy+=3){
+   const x=ax+(bx-ax)*j/n,y=ay+(by-ay)*j/n+dy+Math.sin(j*.22+i)*3;
+   const t=nikoTileAt({x,y}),r=seeded(i*173+j*239+dy*99);
+   if(land(t.x,t.y)==='water'||Math.abs(dy)>8+r*6)continue;
+   g.fillStyle=r>.7?'#a2a07a8b':r>.45?'#8c8e6cc2':'#757d5daf';g.fillRect(x|0,y|0,3,3);
+  }
  }
- const rim=g.createRadialGradient(327,238,105,330,238,350);
- rim.addColorStop(0,'#17333400');rim.addColorStop(.68,'#112f364b');rim.addColorStop(1,'#122c30d9');
- g.fillStyle=rim;g.fillRect(0,0,c.width,c.height);
- // Ground foliage and cleaned woodland trees conceal the physical perimeter.
- for(let i=0;i<535;i++){
-  const x=14+seeded(i*1529+3)*531,y=16+seeded(i*641+17)*443;
-  if(Math.abs(pathCenter(x)-y)<24||Math.hypot(x-102,y-247)<65)continue;
-  g.fillStyle=i%13===0?'#bac391':i%5===0?'#829c70':'#294b3e';
-  const a=Math.round(x),b=Math.round(y);g.fillRect(a,b,2+i%3,1+i%3);
-  if(i%9===0){g.fillRect(a-3,b+3,3,2);g.fillRect(a+2,b-2,2,4);}
+ // Tree lines frame the scene while leaving building plots visually clear.
+ const trees=[],size=nikoSandboxAPI;
+ for(let i=0;i<size.WIDTH;i+=2)for(const ty of [0,size.HEIGHT-1]){
+  const t=nikoTileCenter({x:i,y:ty});trees.push({...t,i:i+ty,h:44+i%5*6});
  }
- const trees=[];
- for(let i=0;i<16;i++){const x=12+i*35;
-  trees.push({x,y:26+seeded(i*17+19)*12,i,h:65+i%3*10});
-  trees.push({x,y:444+seeded(i*21+19)*10,i:i+5,h:46+i%3*8});
+ for(let i=2;i<size.HEIGHT-2;i+=2)for(const tx of [0,size.WIDTH-1]){
+  const t=nikoTileCenter({x:tx,y:i});trees.push({...t,i:i+tx,h:52+i%5*7});
  }
- for(let i=0;i<12;i++)trees.push({x:26+seeded(i*31+2)*11,y:35+i*36,i:i+13,h:54+i%4*9});
- for(const {i,x,y,h} of trees.sort((a,b)=>a.y-b.y)){
-  const tr=forestVarietySprites[[8,7,7,1,8,4,2][i%7]].canvas;
-  if(!tr)continue;
-  g.beginPath();g.ellipse(x,y,21,5,0,0,6.283);g.fillStyle='#12252292';g.fill();
-  const w=h*tr.width/tr.height;g.drawImage(tr,x-w/2,y-h,w,h);
+ for(const t of trees.sort((a,b)=>a.y-b.y)){
+  const tr=forestVarietySprites[[8,7,7,1,8,4,2][t.i%7]].canvas;if(!tr)continue;
+  g.beginPath();g.ellipse(t.x,t.y,20,5,0,0,6.283);g.fillStyle='#1427218e';g.fill();
+  const w=t.h*tr.width/tr.height;g.drawImage(tr,t.x-w/2,t.y-t.h,w,t.h);
  }
- for(const [x,y] of [[72,251],[125,271]]){
-  const glow=g.createRadialGradient(x,y-19,1,x,y-19,26);
-  glow.addColorStop(0,'#eee29aa7');glow.addColorStop(1,'#afc46f00');g.fillStyle=glow;g.fillRect(x-26,y-45,52,52);
-  g.fillStyle='#2d3d35';g.fillRect(x-3,y-23,7,25);
-  g.fillStyle='#767f65';g.fillRect(x-2,y-25,2,25);
-  g.fillStyle='#9da788';g.fillRect(x-6,y-26,13,4);
-  g.fillStyle='#efdf91';g.fillRect(x-3,y-22,7,7);
-  g.fillStyle='#a58358';g.fillRect(x-5,y-16,11,2);
+ for(const [x,y] of [[69,251],[127,270]]){
+  const glow=g.createRadialGradient(x,y-17,1,x,y-17,30);
+  glow.addColorStop(0,'#fff0aab0');glow.addColorStop(1,'#d1d87800');g.fillStyle=glow;g.fillRect(x-30,y-47,60,60);
+  g.fillStyle='#32463d';g.fillRect(x-3,y-19,6,23);
+  g.fillStyle='#adac78';g.fillRect(x-5,y-24,10,5);
+  g.fillStyle='#efe5a3';g.fillRect(x-3,y-19,6,6);
  }
  return c;
 }
@@ -15660,7 +15811,7 @@ function drawValeProject(p){
    ctx.fillStyle='#bba275';ctx.fillRect(i*w*.088,-10,2,2);
   }
   ctx.restore();
- }else{
+ }else if(p.id==='worldtree'){
   for(let i=0;i<Math.max(3,Math.ceil(f*11));i++){
    const a=i/11*Math.PI*2,dx=w*.5+Math.cos(a)*w*.43,dy=h*.52+Math.sin(a)*h*.33;
    rect('#42544b',dx-3,dy-2,8,6);rect('#a1ac8d',dx-2,dy-3,5,2);
@@ -15669,44 +15820,94 @@ function drawValeProject(p){
    const tr=forestVarietySprites[0].canvas;
    if(tr){const th=31+Math.round(44*f),tw=tr.width/tr.height*th;ctx.drawImage(tr,x+w*.5-tw/2,y+h*.64-th,tw,th);}
   }
+ }else{
+  const ok=p.phase==='complete',rows=Math.max(1,Math.floor(4*f));
+  if(p.id==='jetty'){
+   for(let i=0;i<Math.max(8,w*f);i+=6){
+    rect(i%12?'#896f50':'#9b815d',i,2,5,h-1);
+    rect('#534734',i,h-2,5,2);
+    if(i%18===0){rect('#504031',i-1,-4,3,h+8);rect('#ae9366',i-1,-5,3,2);}
+   }
+  }else if(p.id==='waystone'){
+   rect('#655f52',w*.22,h*.66,w*.57,5);rect('#859287',w*.43,h*.24,w*.18,h*.45);
+   if(ok){rect('#aec2a1',w*.48,h*.32,2,h*.23);}
+  }else if(p.id==='garden'){
+   for(let i=0;i<rows;i++){
+    const y=5+i*h/5;rect('#7c6449',4,y,w-8,5);
+    for(let x=7;x<w-5;x+=8)rect('#899356',x,y-2,3,3);
+   }
+  }else{
+   const base=Math.max(5,Math.min(w-4,w*f));
+   for(let j=0;j<rows;j++)rect(j%2?'#7d6045':'#907358',4,11+j*(h-16)/4,base-3,7);
+   if(f>.63){rect(p.id==='kiln'?'#716e59':'#526b54',0,-5,w,h*.27);rect('#a2a47b',4,-6,w-8,3);}
+   if(ok){rect('#34362d',w*.45,h*.42,w*.19,h*.46);rect('#b5bd89',w*.08,h*.3,8,4);}
+  }
  }
 }
+function nikoValePointer(e){
+ if(!nikoValeView)return null;
+ const r=gameCanvas.getBoundingClientRect(),m=nikoValeView;
+ return {x:m.x+(e.clientX-r.left-r.width/2)*gameCanvas.width/r.width/m.scale,y:m.y+(e.clientY-r.top-r.height/2)*gameCanvas.height/r.height/m.scale};
+}
 function drawNikoVale(){
- const v=nikoVisit,w=ctx.canvas.width,h=ctx.canvas.height,scale=Math.max(w/470,h/500);
+ const v=nikoVisit,w=ctx.canvas.width,h=ctx.canvas.height,scale=Math.max(w/525,h/530);
  const halfX=w/(2*scale),halfY=h/(2*scale),x=clamp(v.x,halfX-16,NIKO_VALE.w-halfX+16),y=clamp(v.y,halfY-67,NIKO_VALE.h-halfY+43);
+ nikoValeView={x,y,scale};
  const count=forestVarietySprites.filter(o=>o.canvas).length;
  if(!nikoValeArt||count!==nikoValeTrees){nikoValeTrees=count;nikoValeArt=makeNikoVale();}
  ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.imageSmoothingEnabled=false;
  ctx.fillStyle='#19332e';ctx.fillRect(0,0,w,h);
  ctx.translate(w/2-x*scale,h/2-y*scale);ctx.scale(scale,scale);
  ctx.drawImage(nikoValeArt,0,0);
- for(let i=0;i<49;i++){
-  const off=seeded(i*31+4),x=553+off*94+Math.sin(time*.00038+i)*9,y=15+seeded(i*1539+16)*440;
-  ctx.globalAlpha=.22+(.5+.5*Math.sin(time*.0014+i*2))*.35;ctx.fillStyle='#91c5bb';ctx.fillRect(Math.round(x),Math.round(y),5+i%8,1);
- }
- for(let i=0;i<24;i++){
-  const x=50+seeded(i*811+19)*470+Math.sin(time*.0011+i)*11,y=40+seeded(i*331+17)*367;
-  if(!nikoValeGround(x,y))continue;
-  ctx.globalAlpha=.12+(.5+.5*Math.sin(time*.0019+i*3))*.55;ctx.fillStyle=i%3?'#b9dc9a':'#ecce82';
-  ctx.fillRect(Math.round(x),Math.round(y),2,2);
+ const L=nikoSandboxAPI.landscape;
+ for(let i=0;i<120;i++){
+  const a=seeded(i*4051+83)*NIKO_VALE.w+Math.sin(time*.0006+i)*12,b=seeded(i*2003+31)*NIKO_VALE.h,t=nikoTileAt({x:a,y:b});
+  if(Math.abs(a-x)>halfX+20||Math.abs(b-y)>halfY+20||L(t.x,t.y)!=='water')continue;
+  ctx.globalAlpha=.10+(.5+.5*Math.sin(time*.0014+i*2))*.27;ctx.fillStyle='#acd1bd';ctx.fillRect(a|0,b|0,5+i%11,1);
  }
  ctx.globalAlpha=1;
- const gate=NIKO_VALE.gate,list=[{y:gate.y,paint:()=>drawNikoGate(gate.x,gate.y,.65)}];
+ const gate=NIKO_VALE.gate,hearth=nikoValeHearth(),mage=nikoValeMageAt();
+ ctx.fillStyle='#1a322bbb';ctx.fillRect(gate.x-33,gate.y+14,66,14);ctx.fillStyle='#efe6ba';ctx.font='10px Georgia';ctx.textAlign='center';ctx.fillText('TO MIDGARD',gate.x,gate.y+24);
+ const list=[{y:gate.y,paint:()=>drawNikoGate(gate.x,gate.y,.7)},{y:mage.y,paint:()=>{
+  ctx.save();ctx.translate(mage.x,mage.y);ctx.scale(.82,.82);
+  const dir=trollFacing(v.x-mage.x,v.y-mage.y),cast=time<(v.nikoCastUntil||0);
+  drawNico({...nico,x:0,y:0,dir,ready:true,action:cast?'cast':'idle',elapsed:cast?800-(v.nikoCastUntil-time):time,hoodTime:0,magic:null});ctx.restore();
+  if(dist(v,mage)<100){ctx.fillStyle='#e8dfad';ctx.textAlign='center';ctx.font='11px Georgia';ctx.fillText('Niko',mage.x,mage.y+10);}
+ }},{y:hearth.y,paint:()=>{
+  ellipse(hearth.x,hearth.y,26,11,'#322a238e');
+  for(let i=0;i<8;i++){
+   const a=i/8*6.283;ellipse(hearth.x+Math.cos(a)*14,hearth.y+Math.sin(a)*8,4,3,i%2?'#9b9b82':'#777f71');
+  }
+  const hx=hearth.x,hy=hearth.y;
+  ctx.fillStyle='#834e34';ctx.fillRect(hx-7,hy-2,14,4);
+  ctx.fillStyle='#df8b53';ctx.fillRect(hx-3,hy-9,8,8);
+  ctx.fillStyle='#eccc77';ctx.fillRect(hx-1,hy-13-(Math.sin(time*.011)*3|0),3,11);
+ }}];
  for(const [kind,node] of Object.entries(nikoSandboxAPI.nodes)){
   const at=nikoTileCenter(node);list.push({y:at.y,paint:()=>drawValeResource(kind,at.x,at.y)});
  }
  for(const p of nikoSandbox.projects)list.push({y:nikoOrigin.y+(p.y+nikoSandboxAPI.catalog[p.id].size[1])*nikoTile,paint:()=>drawValeProject(p)});
  list.push({y:v.y,paint:()=>{
   const actor=v.workPose&&!v.moving?{...v,action:'gather',gathering:true}:v;
-  if(v.who==='inca')drawInca(actor,v.x,v.y,47);
-  else{ctx.save();ctx.translate(v.x,v.y);ctx.scale(.52,.52);if(!drawApprovedHaigen(0,0,actor,false))character(0,0,'boy',actor,false);ctx.restore();}
+  if(v.boating){
+   ctx.save();ctx.translate(v.x,v.y);if(v.dir==='up'||v.dir==='down')ctx.rotate(Math.PI/2);ellipse(0,4,19,8,'#183a42');ellipse(0,0,20,7,'#7c5a3e');ellipse(0,0,14,4,'#a27f55');
+   ctx.strokeStyle='#d7bad1';ctx.lineWidth=2;const d=v.moving?Math.sin(time*.01)*9:0;ctx.beginPath();ctx.moveTo(-5+d,-11);ctx.lineTo(4-d,13);ctx.stroke();ctx.restore();
+  }
+  if(v.who==='inca')drawInca(actor,v.x,v.y-(v.boating?3:0),v.boating?38:47);
+  else{ctx.save();ctx.translate(v.x,v.y-(v.boating?4:0));ctx.scale(v.boating?.41:.52,v.boating?.41:.52);if(!drawApprovedHaigen(0,0,actor,false))character(0,0,'boy',actor,false);ctx.restore();}
   if(v.workPose){ctx.fillStyle='#fce49e';ctx.fillRect(v.x+9,v.y-17,3,2);ctx.fillRect(v.x+15,v.y-13,2,2);}
  }});
  for(const p of list.sort((a,b)=>a.y-b.y))p.paint();
  ctx.restore();
- const label=$('regionName');if(label)label.textContent=v.watching?'Mothlight Vale · Watching '+(v.who==='inca'?'Inca':'Haigen'):'Mothlight Vale';
+ if(v.showHome&&dist(v,gate)>38){
+  const t=nikoTileAt(v),key=t.x+','+t.y;
+  if(key!==v.homeArrowKey){v.homeArrowKey=key;const n=nikoSandboxAPI.nextStep(nikoSandbox,t,nikoSandboxAPI.ENTRY);v.homeArrow=n?nikoTileCenter(n):null;}
+  const tip=v.boating?gate:v.homeArrow||gate;
+  const a=Math.atan2(tip.y-v.y,tip.x-v.x),mx=w/2+clamp(Math.cos(a)*w*.34,-w*.34,w*.34),my=h*.44+Math.sin(a)*h*.23;
+  ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.translate(mx,my);ctx.fillStyle='#f1dda6';ctx.font='bold '+Math.max(14,Math.round(w*.031))+'px system-ui';ctx.textAlign='center';ctx.fillText('Midgard',0,21);ctx.rotate(a);ctx.beginPath();ctx.moveTo(12,0);ctx.lineTo(-6,6);ctx.lineTo(-4,0);ctx.lineTo(-6,-6);ctx.closePath();ctx.fill();ctx.restore();
+ }
+ const label=$('regionName');if(label)label.textContent='Mothlight Vale · '+nikoValeStatus(v);
 }
-
 const nicoFrames={"stand_down":[0,0,320,320],"stand_left":[320,0,320,320],"stand_right":[640,0,320,320],"stand_up":[960,0,320,320],"step_a_down":[0,320,320,320],"step_a_left":[320,320,320,320],"step_a_right":[640,320,320,320],"step_a_up":[960,320,320,320],"step_b_down":[0,640,320,320],"step_b_left":[320,640,320,320],"step_b_right":[640,640,320,320],"step_b_up":[960,640,320,320],"release_down":[0,960,320,320],"release_left":[320,960,320,320],"release_right":[640,960,320,320],"release_up":[960,960,320,320],"mothwatch_down":[0,1280,320,320],"mothwatch_left":[320,1280,320,320],"mothwatch_right":[640,1280,320,320],"mothwatch_up":[960,1280,320,320],"wave_down":[0,1600,320,320],"wave_left":[320,1600,320,320],"wave_right":[640,1600,320,320],"wave_up":[960,1600,320,320],"windup_down":[0,1920,320,320],"windup_left":[320,1920,320,320],"windup_right":[640,1920,320,320],"windup_up":[960,1920,320,320],"recover_down":[0,2240,320,320],"recover_left":[320,2240,320,320],"recover_right":[640,2240,320,320],"recover_up":[960,2240,320,320]};
 const nicoAnimations={"idle_down":{"frames":["stand_down","mothwatch_down"],"durationsMs":[1700,750],"loop":true},"walk_down":{"frames":["step_a_down","stand_down","step_b_down","stand_down"],"durationsMs":[135,95,135,95],"loop":true},"wave_down":{"frames":["stand_down","wave_down","stand_down"],"durationsMs":[120,550,140],"loop":false},"cast_down":{"frames":["windup_down","release_down","recover_down","stand_down"],"durationsMs":[200,190,270,120],"loop":false},"idle_left":{"frames":["stand_left","mothwatch_left"],"durationsMs":[1700,750],"loop":true},"walk_left":{"frames":["step_a_left","stand_left","step_b_left","stand_left"],"durationsMs":[135,95,135,95],"loop":true},"wave_left":{"frames":["stand_left","wave_left","stand_left"],"durationsMs":[120,550,140],"loop":false},"cast_left":{"frames":["windup_left","release_left","recover_left","stand_left"],"durationsMs":[200,190,270,120],"loop":false},"idle_right":{"frames":["stand_right","mothwatch_right"],"durationsMs":[1700,750],"loop":true},"walk_right":{"frames":["step_a_right","stand_right","step_b_right","stand_right"],"durationsMs":[135,95,135,95],"loop":true},"wave_right":{"frames":["stand_right","wave_right","stand_right"],"durationsMs":[120,550,140],"loop":false},"cast_right":{"frames":["windup_right","release_right","recover_right","stand_right"],"durationsMs":[200,190,270,120],"loop":false},"idle_up":{"frames":["stand_up","mothwatch_up"],"durationsMs":[1700,750],"loop":true},"walk_up":{"frames":["step_a_up","stand_up","step_b_up","stand_up"],"durationsMs":[135,95,135,95],"loop":true},"wave_up":{"frames":["stand_up","wave_up","stand_up"],"durationsMs":[120,550,140],"loop":false},"cast_up":{"frames":["windup_up","release_up","recover_up","stand_up"],"durationsMs":[200,190,270,120],"loop":false}};
 // Nico patrols the clearing beyond the stump steps. Use the same foot collisions as Haigen.
@@ -16010,6 +16211,13 @@ function updateNico(dt){
 
  if(!nico.ready&&!placeNico())return;
  if(tickNikoOrder(dt))return;
+ const gate=!nikoOrder&&nikoExteriorGate(),a=nikoActor();
+ nikoReturnDelay=Math.max(0,nikoReturnDelay-dt);
+ if(gate&&!nikoReturnDelay&&nikoOutside()&&(controlledSibling==='inca'||!state.autonomy)&&dist(a,gate)<25&&nikoGateUsable(gate)){
+  // Re-enter only on movement; loading or landing directly beside the arch must not bounce.
+  const pad=controllerMove(),moving=Math.hypot(joy.x+pad.x,joy.y+pad.y)>.08||keys.a||keys.d||keys.w||keys.s||keys.ArrowLeft||keys.ArrowRight||keys.ArrowUp||keys.ArrowDown;
+  if(moving&&enterNikoVale())return;
+ }
  dt=wildlifeBudget(nico,dt,nico.action==='cast'||nico.action==='wave'||!!nico.hoodTime);
  if(!dt)return;
  const distance=homeInside||trollStumpInside?Infinity:dist(nico,state);
@@ -16051,23 +16259,23 @@ function speakToNico(actor=state){
  nicoStall();
  return true;
 }
-function drawNico(){
- if(!nico.ready||!nicoArt.naturalWidth||homeInside)return;
- const animation=nicoAnimations[nico.action+'_'+nico.dir];
+function drawNico(actor=nico){
+ if(!actor.ready||!nicoArt.naturalWidth||homeInside)return;
+ const animation=nicoAnimations[actor.action+'_'+actor.dir];
  const total=animation.durationsMs.reduce((a,b)=>a+b,0);
- let phase=animation.loop?nico.elapsed%total:Math.min(nico.elapsed,total-1),i=0;
+ let phase=animation.loop?actor.elapsed%total:Math.min(actor.elapsed,total-1),i=0;
  while(i<animation.frames.length-1&&phase>=animation.durationsMs[i])phase-=animation.durationsMs[i++];
  const [x,y,w,h]=nicoFrames[animation.frames[i]];
  const size=108;
  ctx.save();ctx.imageSmoothingEnabled=false;
- ellipse(nico.x,nico.y,15,4,'#1a312b67');
- if(nico.hoodTime>0&&nicoRevealArt.naturalWidth){
-  const col={down:0,left:1,right:2,up:3}[nico.dir];
-  const cast=nico.action==='cast'&&nico.elapsed>=200&&nico.elapsed<470;
-  const row=nico.hoodTime<220?0:nico.hoodTime<440?1:cast?3:2;
-  ctx.drawImage(nicoRevealArt,col*160,row*160,160,160,nico.x-size/2,nico.y-size*300/320,size,size);
- }else ctx.drawImage(nicoArt,x/2,y/2,w/2,h/2,nico.x-size/2,nico.y-size*300/320,size,size);
- if(nico.magic){const p=nico.magic,t=Math.min(1,nico.elapsed/650);ctx.globalAlpha=1-t*.65;ctx.strokeStyle=p.color;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(nico.x,nico.y-45);ctx.lineTo(nico.x+(p.x-nico.x)*t,nico.y-45+(p.y-nico.y+30)*t);ctx.stroke();ctx.beginPath();ctx.arc(p.x,p.y-15,12+25*t,0,Math.PI*2);ctx.stroke();}
+ ellipse(actor.x,actor.y,15,4,'#1a312b67');
+ if(actor.hoodTime>0&&nicoRevealArt.naturalWidth){
+  const col={down:0,left:1,right:2,up:3}[actor.dir];
+  const cast=actor.action==='cast'&&actor.elapsed>=200&&actor.elapsed<470;
+  const row=actor.hoodTime<220?0:actor.hoodTime<440?1:cast?3:2;
+  ctx.drawImage(nicoRevealArt,col*160,row*160,160,160,actor.x-size/2,actor.y-size*300/320,size,size);
+ }else ctx.drawImage(nicoArt,x/2,y/2,w/2,h/2,actor.x-size/2,actor.y-size*300/320,size,size);
+ if(actor.magic){const p=actor.magic,t=Math.min(1,actor.elapsed/650);ctx.globalAlpha=1-t*.65;ctx.strokeStyle=p.color;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(actor.x,actor.y-45);ctx.lineTo(actor.x+(p.x-actor.x)*t,actor.y-45+(p.y-actor.y+30)*t);ctx.stroke();ctx.beginPath();ctx.arc(p.x,p.y-15,12+25*t,0,Math.PI*2);ctx.stroke();}
  ctx.restore();
 }
 
@@ -18762,7 +18970,7 @@ gameCanvas.addEventListener('pointerup',finishEditorPointer,true);
 gameCanvas.addEventListener('pointercancel',finishEditorPointer,true);
 gameCanvas.addEventListener('pointerdown',e=>{
  if(e.pointerType==='mouse'&&e.button!==0)return;
- if(emberRoom||visitorRoom||trollStumpInside||mountainInside)return;
+ if(nikoVisit||emberRoom||visitorRoom||trollStumpInside||mountainInside)return;
  cameraReleaseAt=-1e9;
  e.preventDefault();
  gameCanvas.setPointerCapture(e.pointerId);
@@ -18907,8 +19115,17 @@ gameCanvas.addEventListener('pointerdown',e=>{
   return;
  }
  if(e.isPrimary===false||e.button!==0||menuOpen()||visitorRoom||trollStumpInside||homeInside||worldEditorActive)return;
+ if(nikoVisit){
+  const at=nikoValePointer(e),g=NIKO_VALE.gate,n=nikoValeMageAt();
+  const target=nikoVisit.placePlan&&at?'vale-plot':!nikoVisit.watching&&at&&Math.abs(at.x-g.x)<=28&&at.y>=g.y-66&&at.y<=g.y+10?'vale-return':
+   at&&n&&Math.abs(at.x-n.x)<=24&&at.y>=n.y-65&&at.y<=n.y+10?'vale-niko':null;
+  if(target)stumpTapCapture.set(e.pointerId,{x:e.clientX,y:e.clientY,kind:target});
+  return;
+ }
  const r=gameCanvas.getBoundingClientRect(),z=worldZoom();
  const x=cam.x+((e.clientX-r.left)*W/r.width-W/2)/z,y=cam.y+((e.clientY-r.top)*H/r.height-H/2)/z;
+ const gate=nikoExteriorGate();
+ if(gate&&nikoOutside()&&dist(nikoActor(),gate)<60&&Math.abs(x-gate.x)<40&&y>=gate.y-84&&y<=gate.y+14){stumpTapCapture.set(e.pointerId,{x:e.clientX,y:e.clientY,kind:'midgard-vale'});return;}
  if(nikoTapped(x,y)){stumpTapCapture.set(e.pointerId,{x:e.clientX,y:e.clientY,kind:'niko'});return;}
  if(controlledSibling==='inca')return;
  if(incaNearbyInvite()&&Math.abs(x-incaActor.x)<=36&&y>=incaActor.y-112&&y<=incaActor.y+12){
@@ -18926,7 +19143,13 @@ gameCanvas.addEventListener('pointerup',e=>{
  }
  const p=stumpTapCapture.get(e.pointerId);stumpTapCapture.delete(e.pointerId);
  if(!p||Math.hypot(e.clientX-p.x,e.clientY-p.y)>16||visitorRoom||worldEditorActive)return;
- if(p.kind==='niko'){if(!speakToNico(nikoActor()))return;}else if(p.kind==='invite-inca'){if(!openIncaInvitation())return;}else if(p.kind==='cave')enterMountain();else{visitorRoom='stump';visitorDoor=null;visitorInnerDoor=null;}
+ if(p.kind==='vale-plot'){
+  const v=nikoVisit,at=nikoValePointer(e);if(!v?.placePlan||!at)return;
+  const tile=nikoTileAt(at);
+  if(nikoSandboxAPI.chooseProject(nikoSandbox,v.who,v.placePlan,tile)){
+   v.placePlan=null;nikoSandbox.positions[v.who]=nikoTileAt(v);v.watching=true;nikoSandbox.credit=0;save();
+  }else notify('Try a clear plot on the right terrain. Leave a path around it.');
+ }else if(p.kind==='vale-return'){if(!nikoVisit)return;if(dist(nikoVisit,NIKO_VALE.gate)>81){nikoVisit.showHome=true;notify('Walk back along the path to the arch.');}else if(!leaveNikoVale())return;}else if(p.kind==='vale-niko'){if(!nikoVisit)return;nikoValePanel();}else if(nikoVisit)return;else if(p.kind==='midgard-vale'){if(!enterNikoVale())return;}else if(p.kind==='niko'){if(!speakToNico(nikoActor()))return;}else if(p.kind==='invite-inca'){if(!openIncaInvitation())return;}else if(p.kind==='cave')enterMountain();else{visitorRoom='stump';visitorDoor=null;visitorInnerDoor=null;}
  homesteadTap.delete(e.pointerId);
  // Capture-phase room entry consumes pointerup; clear camera gesture before propagation stops.
  cameraTouches.clear();pinchDistance=0;cameraReleaseAt=performance.now();
@@ -18936,7 +19159,7 @@ gameCanvas.addEventListener('pointerup',e=>{
 gameCanvas.addEventListener('pointercancel',e=>{stumpTapCapture.delete(e.pointerId);mountainTapCapture.delete(e.pointerId);},true);
 const homesteadTap=new Map();
 gameCanvas.addEventListener('pointerdown',e=>{
- if(mountainInside)return;
+ if(nikoVisit||mountainInside)return;
  const valid=e.isPrimary!==false&&e.button===0&&homesteadTap.size===0;
  for(const p of homesteadTap.values())p.valid=false;
  homesteadTap.set(e.pointerId,{x:e.clientX,y:e.clientY,valid});
@@ -20980,10 +21203,14 @@ if(!state.nikoVisit&&!alfheimAPI?.restore(state.alfheimVisit)&&!state.alfheimStu
     oldStreamQuestRetired:!!state.story?.oldStreamQuestRetired,
     equipped:state.equipped,wood:state.wood,stone:state.stone,
     berries:Number(state.berries)||0,mushrooms:Number(state.mushrooms)||0,food:Number(state.food)||0,
+    scene:nikoVisit?'vale':'midgard',controlledSibling,
+    siblings:{haigen:nikoValeNeedsSnapshot('haigen'),inca:nikoValeNeedsSnapshot('inca')},
+    vale:nikoVisit?{x:nikoVisit.x,y:nikoVisit.y,width:NIKO_VALE.w,height:NIKO_VALE.h,gate:{...NIKO_VALE.gate},status:nikoValeStatus(nikoVisit),canReturn:dist(nikoVisit,NIKO_VALE.gate)<81}:null,
     dylanName:'Dylan',skolliSpecies:'fox'
    };
   },
   terrain:(x,y)=>islandTerrainRGB(x,y),
+  valeTerrain:(x,y)=>{const t=nikoTileAt({x,y});return nikoSandboxAPI.landscape(t.x,t.y);},
   actionButtons:actionButtonState,
   portrait:()=>haigenMovementAtlas,
   toolCanvas:id=>haigenToolSprite(id),

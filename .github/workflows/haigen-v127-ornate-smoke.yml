@@ -37,6 +37,9 @@ on:
       - tests/live/haigen-talk-scroll.cjs
       - tests/live/haigen-companion-invite.cjs
       - prototypes/niko-sandbox/**
+      - mothlight-vale.js
+      - tests/mothlight-vale.cjs
+      - tests/live/niko-vale-hud.cjs
       - tests/live/offscreen-wildlife.cjs
       - tests/live/einar-routine.cjs
       - tests/live/wanderer-market-routine.cjs
@@ -80,6 +83,9 @@ on:
       - tests/live/haigen-talk-scroll.cjs
       - tests/live/haigen-companion-invite.cjs
       - prototypes/niko-sandbox/**
+      - mothlight-vale.js
+      - tests/mothlight-vale.cjs
+      - tests/live/niko-vale-hud.cjs
       - tests/live/offscreen-wildlife.cjs
       - tests/live/einar-routine.cjs
       - tests/live/wanderer-market-routine.cjs
@@ -275,6 +281,8 @@ jobs:
           trap 'kill "$server"' EXIT
           curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8775/haigen.html -o /dev/null
           export GAME_PROFILE_URL=http://127.0.0.1:8775/haigen.html
+          node tests/mothlight-vale.cjs
+          node tests/live/niko-vale-hud.cjs
           node tests/live/niko-portal-round-trip.cjs
           node tests/live/haigen-brain-fallback.cjs
           node tests/live/haigen-talk-scroll.cjs
