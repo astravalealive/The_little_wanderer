@@ -84,6 +84,7 @@
    const lastAction=ACTIONS.includes(prev?.lastAction)?prev.lastAction:null;
    const lastOutcome=['done','blocked','observed'].includes(prev?.lastOutcome)?prev.lastOutcome:null;
    actors[id]={id,kind,needs,relationships,memory:cleanMemory(prev?.memory,known),diary:cleanDiary(prev?.diary,id,known),
+    experience:Object.fromEntries(ACTIONS.map(k=>[k,{success:Math.floor(clamp(prev?.experience?.[k]?.success,0,100,0)),blocked:Math.floor(clamp(prev?.experience?.[k]?.blocked,0,100,0))}])),
     lastAction,lastOutcome,lastOutcomeAt:stamp(prev?.lastOutcomeAt),lastTarget:isId(prev?.lastTarget)?prev.lastTarget:null,
     decision:null,decisionAt:null};
   }
@@ -116,6 +117,9 @@
   let best=null,high=-Infinity;
   for(const k of candidates){
    let score=profiles[a.kind].weights[k];
+   // Interests emerge from repeated actual outcomes, never from selecting an action alone.
+   const history=a.experience[k];
+   score+=Math.max(-10,Math.min(12,(Math.max(0,history.success-2)-Math.max(0,history.blocked-2))*1.5));
    if(k==='eat')score+=Math.max(0,73-n.food)*2;
    if(k==='recover')score+=Math.max(0,79-n.health)*2;
    if(k==='rest')score+=Math.max(0,74-n.energy)*2+(night?48:0);
@@ -158,6 +162,9 @@
    if(o.action==='eat')n.food=Math.min(100,n.food+clamp(o.gain,0,65,42));
    if(o.action==='rest')n.energy=Math.min(100,n.energy+clamp(o.gain,0,65,38));
    if(o.action==='recover')n.health=Math.min(100,n.health+clamp(o.gain,0,55,30));
+  }
+  if(o.outcome==='done'||o.outcome==='blocked'){
+   const h=a.experience[o.action],key=o.outcome==='done'?'success':'blocked';h[key]=Math.min(100,h[key]+1);
   }
   Object.assign(a,{lastAction:o.action,lastOutcome:o.outcome,lastOutcomeAt:now,lastTarget:target,decisionAt:null});
   const tag=o.tag,location=visitPoint(o.location);
@@ -205,3 +212,4 @@
  }
  return Object.freeze({VERSION,THINK_MS,MEMORY_LIMIT,DIARY_LIMIT,TRUST_LIMIT,ROSTER_LIMIT,ACTIONS,profiles,tags,load,advance,decide,record,share,writeDiary,readDiary,learnDiary});
 });
+

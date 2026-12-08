@@ -92,3 +92,19 @@ assert.equal(many.actors.amy.memory.length,api.MEMORY_LIMIT);
 assert.equal(many.actors.amy.diary.length,api.DIARY_LIMIT);
 assert.deepEqual(api.load(JSON.parse(JSON.stringify(many)),roster).actors.amy.diary,many.actors.amy.diary);
 console.log('PASS resident AI: bounded decisions, story gate, physical outcomes, persistent attributable learning and reachable diary memory.');
+
+// The same starting personality develops distinct preferences from its actual experiences.
+const growth=api.load(null,{amy:'amy',other:'amy'});
+for(let i=0;i<14;i++) {
+  const now=20000+i*12000;
+  assert.ok(api.record(growth,'amy',{now,action:'study',outcome:'done',target:'woodland'}));
+  assert.ok(api.record(growth,'other',{now,action:'study',outcome:'blocked',target:'woodland'}));
+}
+const evolved=api.load(JSON.parse(JSON.stringify(growth)),{amy:'amy',other:'amy'});
+const opts={now:250000,enabled:true,available:['tend','study']};
+assert.equal(api.decide(evolved,'amy',opts),'study');
+assert.equal(api.decide(evolved,'other',opts),'tend');
+assert.equal(evolved.actors.amy.experience.study.success,14);
+assert.equal(evolved.actors.other.experience.study.blocked,14);
+assert.equal(api.decide(evolved,'amy',{...opts,available:['study','shelter'],safe:false}),'shelter');
+console.log('PASS distinct learned preferences emerge from real outcomes and survive reload; danger still interrupts.');
