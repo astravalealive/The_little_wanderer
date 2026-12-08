@@ -45,7 +45,7 @@
  const spawn=()=>({haigen:{x:5,y:8},inca:{x:5,y:10}});
  const emptyStock=()=>Object.fromEntries(MATERIALS.map(k=>[k,0]));
  const startingIntent=()=>({mode:'free',project:null});
- const blank=()=>({version:VERSION,portal:null,arrivals:{haigen:null,inca:null},settlers:{haigen:false,inca:false},positions:spawn(),knowledge:{haigen:[],inca:[]},stock:{haigen:emptyStock(),inca:emptyStock()},intent:{haigen:startingIntent(),inca:startingIntent()},projects:[],archivedProjects:[],credit:0});
+ const blank=()=>({version:VERSION,portal:null,arrivals:{haigen:null,inca:null},settlers:{haigen:false,inca:false},positions:spawn(),knowledge:{haigen:[],inca:[]},stock:{haigen:emptyStock(),inca:emptyStock()},intent:{haigen:startingIntent(),inca:startingIntent()},projects:[],archivedProjects:[],mage:{...NIKO},credit:0});
  const dryTile=(x,y)=>['meadow','bank'].includes(landscape(x,y));
  const materialKeys=r=>Object.keys(r.cost);
  const workPoint=p=>({x:p.x,y:p.y+catalog[p.id].size[1]});
@@ -136,6 +136,9 @@
     s.projects.push({id:p.id,owner:p.owner,x:p.x,y:p.y,used,work,phase});
    }
   }
+  // Older saves start at the hearth. The saved mage cannot appear inside a completed build.
+  const mage=point(raw.mage,WIDTH);
+  if(mage&&walkable(s,mage.x,mage.y))s.mage=mage;
   // Never restore a worker inside a new footprint.
   for(const who of ACTORS){
    if(!walkable(s,s.positions[who].x,s.positions[who].y))s.positions[who]=spawn()[who];
@@ -252,7 +255,7 @@
   stock[material]+=amount;return amount;
  }
  function supply(s,who,material,quantity=1){
-  if(!ACTORS.includes(who)||!s.arrivals[who]||distance(s.positions[who],NIKO)>2)return 0;
+  if(!ACTORS.includes(who)||!s.arrivals[who]||distance(s.positions[who],s.mage)>2)return 0;
   return generate(s,who,material,quantity);
  }
  function nextStep(s,from,to){
@@ -278,14 +281,29 @@
   return false;
  }
  function footprintContains(p,q){const [w,h]=catalog[p.id].size;return q.x>=p.x&&q.y>=p.y&&q.x<p.x+w&&q.y<p.y+h;}
- function step(s,who,events){
+ function step(s,who,events,mentor){
   const p=next(s,who);if(!p)return;
-  const r=catalog[p.id];
+  const r=catalog[p.id],builder=s.positions[who];
+  if(mentor){
+   // Give the finished builder space instead of stacking both sprites at the work mark.
+   let move=null;
+   if(p.phase==='building'&&distance(builder,workPoint(p))===0){
+    for(const [dx,dy] of [[2,0],[-2,0],[0,2],[0,-2]]){
+     const at={x:builder.x+dx,y:builder.y+dy};
+     if(footprintContains(p,at)||!walkable(s,at.x,at.y))continue;
+     if(distance(s.mage,at)===0)break;
+     move=nextStep(s,s.mage,at);
+     if(move)break;
+    }
+   }else if(distance(s.mage,builder)>1.45||!isDeck(p)&&footprintContains(p,s.mage))move=nextStep(s,s.mage,builder);
+   if(move)s.mage=move;
+  }
   if(p.phase==='gathering'){
    const keys=materialKeys(r),material=keys.find(k=>p.used[k]<r.cost[k]);
    if(material){
     if(!s.stock[who][material]){
-     if(!walkToward(s,who,NIKO))return;
+     // When accompanying a builder, Niko walks over instead of conjuring remotely.
+     if(mentor?distance(s.mage,builder)>1.45:!walkToward(s,who,s.mage))return;
      generate(s,who,material,r.cost[material]-p.used[material]);
      return;
     }
@@ -297,7 +315,7 @@
   const at=workPoint(p);
   if(!walkToward(s,who,at))return;
   // Do not complete a solid footprint under a visitor. Wait for them to move.
-  if(!isDeck(p)&&p.work+1>=r.work&&ACTORS.some(a=>s.settlers[a]&&footprintContains(p,s.positions[a])))return;
+  if(!isDeck(p)&&p.work+1>=r.work&&(footprintContains(p,s.mage)||ACTORS.some(a=>s.settlers[a]&&footprintContains(p,s.positions[a]))))return;
   p.work++;
   if(p.work>=r.work){
    p.phase='complete';
@@ -305,13 +323,13 @@
    events.push({type:'completed',who,id:p.id,x:p.x,y:p.y});
   }
  }
- function advance(s,activeMs,{manual=null,paused=false,active=null}={}){
+ function advance(s,activeMs,{manual=null,paused=false,active=null,mentor=false}={}){
   if(!s.portal||paused||!s.settlers.haigen&&!s.settlers.inca)return [];
   s.credit=Math.min(MAX_CREDIT,s.credit+(Number.isFinite(activeMs)?Math.max(0,Math.min(activeMs,MAX_CREDIT)):0));
   const events=[];
   while(s.credit>=STEP){
    s.credit-=STEP;
-   for(const who of ACTORS)if(s.settlers[who]&&who!==manual&&(!active||who===active))step(s,who,events);
+   for(const who of ACTORS)if(s.settlers[who]&&who!==manual&&(!active||who===active))step(s,who,events,mentor&&who===active);
   }
   return events;
  }

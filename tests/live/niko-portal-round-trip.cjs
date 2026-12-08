@@ -26,17 +26,22 @@ try{for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
  counters(){return [state.wood,state.stone,state.twigs,state.berries,state.egg,state.fish];},
  studyProof(who,id){return loreBook(who)[id]?.source;},
  advance(until){
-  const seen=new Set(),v=nikoVisit;
+  const seen=new Set(),mageSeen=new Set(),handoffs=[],v=nikoVisit;
   for(let i=0;i<2400;i++){
+   const stock={...nikoSandbox.stock[v.who]};
    updateNikoVale(50);const p=nikoSandbox.positions[v.who];
    seen.add(p.x+','+p.y);
+   const m=nikoValeMageAt();mageSeen.add(m.x.toFixed(0)+','+m.y.toFixed(0));
+   for(const k of Object.keys(stock)){const n=nikoSandbox.stock[v.who][k]-stock[k];if(n>0)handoffs.push({k,n,d:Math.hypot(p.x-nikoSandbox.mage.x,p.y-nikoSandbox.mage.y)});}
    const project=nikoSandbox.projects.find(r=>r.owner===v.who);
    if(project&&until==='half'&&Object.values(project.used).reduce((a,b)=>a+b,0)>=2)break;
    if(project?.phase==='complete')break;
   }
-  return {seen:[...seen],projects:nikoSandbox.projects,watching:v.watching};
+  return {seen:[...seen],mageSeen:[...mageSeen],handoffs,projects:nikoSandbox.projects,watching:v.watching};
  },
  projects(){return nikoSandbox.projects;},
+ mentorState(){return {mage:nikoSandbox.mage,intent:nikoSandbox.intent[nikoVisit.who]};},
+ mentorNear(){const d=dist(nikoValeMageAt(),nikoVisit);return d>=43&&d<=60;},
  archive(){return nikoSandbox.archivedProjects;},
  seedUnknown(count){
   const raw=JSON.parse(JSON.stringify(gameSaveSnapshot()));
@@ -153,17 +158,22 @@ try{for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
  await page.getByRole('button',{name:'Vale projects',exact:true}).tap();
  await page.locator('#nikoObserve').tap();
  const midway=await page.evaluate(()=>nikoQA.advance('half'));
- assert.ok(midway.seen.length>=4&&midway.projects[0].phase==='gathering'&&midway.projects[0].id===expected,JSON.stringify(midway));
+ assert.ok(midway.mageSeen.length>=5&&midway.handoffs.length===1&&midway.handoffs[0].d<=1.45&&midway.projects[0].phase==='gathering'&&midway.projects[0].id===expected,JSON.stringify(midway));
  await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:x+30,y,id:1}]});
  await page.waitForFunction(()=>nikoQA.get().visit.watching===false);
  await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ await page.getByRole('button',{name:'Vale projects',exact:true}).tap();
+ await page.locator('#nikoFocus').tap();
+ assert.equal((await page.evaluate(()=>nikoQA.mentorState())).intent.mode,'focused');
+ await page.locator('#closeBtn').tap();
+ const mentorBefore=await page.evaluate(()=>nikoQA.mentorState());
  const savedPosition=await page.evaluate(()=>nikoQA.get().visit);
-
  const oldSave=await page.evaluate(()=>nikoQA.seedUnknown(23));
  await page.reload({waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.nikoQA?.get().visit,{},{timeout:60000});
  const resumed=await page.evaluate(()=>nikoQA.get().visit);assert.equal(resumed.x,savedPosition.x);assert.equal(resumed.who,who);
  assert.deepEqual(await page.evaluate(()=>nikoQA.projects()),midway.projects);
+ assert.deepEqual(await page.evaluate(()=>nikoQA.mentorState()),mentorBefore);
  assert.deepEqual(await page.evaluate(()=>nikoQA.archive()),oldSave.records);
  // The record at the gate is inert, and stays aside on the next real autosave/reload.
  assert.equal(await page.evaluate(()=>nikoQA.save()),true);
@@ -174,7 +184,14 @@ try{for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
  await page.locator('#nikoObserve').tap();
  const finished=await page.evaluate(()=>nikoQA.advance('complete'));
  assert.equal(finished.projects[0].phase,'complete');
- assert.ok(finished.seen.length>=3);
+ const closeEnough=await page.evaluate(()=>nikoQA.mentorNear());
+ assert.ok(closeEnough,'Niko leaves visible space beside the builder at the worksite');
+ assert.ok(finished.handoffs.length>0&&finished.handoffs.every(h=>h.d<=1.45));
+ const materialTotals=Object.fromEntries([...midway.handoffs,...finished.handoffs].map(h=>[h.k,h.n]));
+ const cost=await page.evaluate(id=>window.HaigenNikoSandbox.catalog[id].cost,expected);
+ assert.deepEqual(materialTotals,Object.fromEntries(Object.entries(cost).filter(([,amount])=>amount>0)));
+ assert.equal((await page.evaluate(()=>nikoQA.mentorState())).intent.mode,'paused');
+ assert.equal(finished.projects.length,1,'focus completes without starting an additional project');
  assert.ok(await page.evaluate(()=>nikoQA.solid()));
  assert.deepEqual(await page.evaluate(()=>nikoQA.counters()),untouched);
  if(process.env.NIKO_QA_SCREEN_DIR)await page.screenshot({path:require('node:path').join(process.env.NIKO_QA_SCREEN_DIR,'built-'+width+'.png')});
