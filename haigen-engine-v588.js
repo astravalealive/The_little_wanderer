@@ -15197,9 +15197,11 @@ function nicoStall(story=null,message=''){
  open('<h2>Nico the Mothkeeper</h2><p>Woodland ally · '+atelier.purse+' gold · '+(state.mana||0)+' mana</p>'+
   (story?'<h3>'+story[0]+'</h3><p>'+story[1]+'</p>':'')+
   '<button class="btn" id="nicoStory">Hear a woodland story</button>'+
+  '<button class="btn" id="nicoJarBook">Look at Niko’s jars</button>'+
   (nikoGuideActive()?'<button class="btn" id="nikoFollow">Stop the walk</button>':'<button class="btn" id="nikoFollow">Ask Niko to open a portal</button>')+'<h3>Trade</h3>'+stock+
   '<p>A mothlight charm spends 1 mana to light the woods for a minute. Cast it from your backpack.</p><p>'+message+'</p>');
  $('nikoFollow').onclick=()=>{close();if(nikoGuideActive())stopNikoOrder('Niko is staying here.');else askNikoFollow();};
+ $('nicoJarBook').onclick=showNikoJars;
  $('nicoStory').onclick=()=>{
   const index=state.nicoTaleIndex??(state.seventhChairHeard?1:0);
   const tale=nicoTales[index%nicoTales.length];state.nicoTaleIndex=(index+1)%nicoTales.length;
@@ -16527,6 +16529,52 @@ function updateWanderer(dt){
 }
 
 // Lightweight independent mage: no player HUD or survival simulation.
+const nikoJarSpecies=Object.freeze({butterfly:'Woodland butterfly',firefly:'Firefly'});
+function cleanNikoJars(raw){
+ const small={};
+ for(const kind of Object.keys(nikoJarSpecies)){
+  const seen=raw?.small?.[kind];
+  if(!Number.isSafeInteger(seen?.day)||seen.day<1||seen.day>1e8||
+     !Number.isFinite(seen.x)||!Number.isFinite(seen.y)||seen.x<0||seen.x>=4200||seen.y<0||seen.y>=3100)continue;
+  small[kind]={day:seen.day,x:Math.round(seen.x),y:Math.round(seen.y)};
+ }
+ return {version:1,small};
+}
+function showNikoJars(){
+ const jars=cleanNikoJars(state.nikoJarBook);
+ const art=(kind,big=false)=>'<span aria-hidden="true" style="display:inline-grid;place-items:center;position:relative;width:'+(big?44:28)+'px;height:'+(big?55:34)+'px;margin:8px 10px 2px 0;vertical-align:middle;border:2px solid #a6bfa7;border-radius:6px 6px 9px 9px;background:linear-gradient(110deg,#68a4936b,#253c4799 38%,#283641ee);box-shadow:inset 3px 0 #e1f9e82b"><span style="position:absolute;top:-5px;width:80%;height:7px;border:1px solid #87724f;background:#ad925d;border-radius:3px"></span>'+(kind==='butterfly'?'🦋':kind==='firefly'?'<span style="color:#f6ee8a;text-shadow:0 0 8px #f6ee8a">✦</span>':'')+'</span>';
+ const rows=Object.keys(nikoJarSpecies).map(kind=>{
+  const row=jars.small[kind];
+  const holding=nico.jarHolding?.kind===kind&&nico.jarHolding.until>time;
+  return '<div>'+art(row?kind:null)+'<strong>'+nikoJarSpecies[kind]+'</strong> · '+(holding?'In the jar for a moment.':row?'Studied on day '+row.day+'. Released again.':'Not yet studied.')+'</div>';
+ }).join('');
+ open('<h2>Niko’s specimen jars</h2><p>“I keep the notes, not the wings.”</p>'+rows+
+  '<div>'+art(null,true)+'<strong>Large specimen jar</strong> · Empty</div><p class="small">Room for something bigger, like a scorpion’s cast-off shell.</p><button class="btn" id="nikoJarBack">Back to Niko</button>');
+ $('nikoJarBack').onclick=()=>nicoStall();
+}
+function nicoStudyJar(){
+ if(nikoOrder||!state.metNico||!nikoOutside()||campDanger(nico.x,nico.y))return false;
+ const jars=cleanNikoJars(state.nikoJarBook);
+ if(Object.keys(jars.small).length===2)return false;
+ const night=nightStrength(),hand={x:nico.x,y:nico.y-32};
+ let best=null,reach=64;
+ for(const c of woodlandCritters){
+  if(!Object.hasOwn(nikoJarSpecies,c.kind)||jars.small[c.kind]||c.hiddenUntil>time||dist(nico,c)>150)continue;
+  if(c.kind==='firefly'&&night<.38)continue;
+  const at=c.kind==='butterfly'?butterflyFlightPose(c,time):{x:c.x,y:c.y-22},d=dist(at,hand);
+  if(d>=reach)continue;best={c,at};reach=d;
+ }
+ if(!best)return false;
+ const {c,at}=best;
+ // Only the encountered insect is temporarily hidden; reload naturally releases it.
+ c.hiddenUntil=time+4500;nico.jarHolding={kind:c.kind,until:c.hiddenUntil};
+ jars.small[c.kind]={day:Math.min(1e8,Math.max(1,Math.floor(state.daytime/180)+1)),x:Math.round(nico.x),y:Math.round(nico.y)};
+ state.nikoJarBook=jars;
+ state.nicoMind.thought='Studying a '+nikoJarSpecies[c.kind].toLowerCase()+' before letting it go';
+ nico.dir=trollFacing(at.x-nico.x,at.y-nico.y);
+ nicoAction('cast');nico.magic={...at,color:'#d9edb2'};nico.wait=2200;save();
+ return true;
+}
 function nicoThink(dt){
  const m=state.nicoMind??={mana:100,moths:{},thought:'Exploring the woodland'};
  m.mana=Math.min(100,(Number(m.mana)||0)+dt*.0015);
@@ -16551,7 +16599,7 @@ function nicoThink(dt){
  if(!nico.followTime&&nearby.length&&Math.random()<.12){nico.followName=nearby[Math.floor(Math.random()*nearby.length)].name;nico.followTime=45000+Math.random()*45000;}
  const follow=nico.followTime&&kids.find(k=>k.name===nico.followName);
  if(follow){const d=dist(nico,follow.actor);if(d>650){nico.followTime=0;}else if(d>120){const x=follow.actor.x+(nico.x-follow.actor.x)/d*85,y=follow.actor.y+(nico.y-follow.actor.y)/d*85;if(nicoGround(x,y)){nico.goal={x,y};nico.route=[];nico.search=null;nico.wait=0;m.thought='Exploring with '+follow.name;}}}
- else if(Math.random()<.18){const species=['Silver moth','Moon moth','Amber moth','Woodland moth'];const name=species[Math.floor(Math.random()*species.length)];m.moths[name]=(m.moths[name]||0)+1;m.thought='Studying a '+name.toLowerCase();nico.wait=2500;save();}
+ else if(nearby.every(k=>dist(nico,k.actor)>=106)&&nicoStudyJar())return true;
  return false;
 }
 function updateNico(dt){

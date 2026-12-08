@@ -13,6 +13,25 @@ try{for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
  assert.ok(body.includes(' window.__v127Bridge={'),'Game fixture anchor missing');
  await r.fulfill({response,body:body.replace(' window.__v127Bridge={',`
  window.nikoQA={
+ jarStudy(kind='butterfly',night=false){
+  state.metNico=true;state.daytime=night?135:45;state.autonomy=false;
+  const pose=c=>kind==='butterfly'?butterflyFlightPose(c,time):{x:c.x,y:c.y-22};
+  const p=woodlandCritters.find(c=>{
+   if(c.kind!==kind||dist(c,cottage)<750)return false;
+   const at=pose(c),f={x:at.x,y:at.y+32};
+   return f.x>200&&f.x<3800&&f.y>300&&f.y<2800&&!campDanger(f.x,f.y)&&nikoLand(f);
+  });
+  if(!p)throw Error('No actual '+kind+' in accessible ground');
+  const original={x:p.x,y:p.y},when=time,at=pose(p);
+  Object.assign(nico,{x:at.x,y:at.y+32,ready:true,followTime:0,thinkWait:0,spellWait:20000});
+  Object.assign(state,{x:at.x+400,y:at.y});
+  Object.assign(incaActor,{x:at.x-400,y:at.y,ready:true});
+  nicoThink(50);
+  const book=cleanNikoJars(state.nikoJarBook),hidden=p.hiddenUntil>when;
+  return {book,hidden,madeOfRealInsect:woodlandCritters.includes(p)&&p.x===original.x&&p.y===original.y,
+   releaseMs:p.hiddenUntil-when,remainingFrogs:frogs.length};
+ },
+ jarSaved(){return cleanNikoJars(state.nikoJarBook);},
  studyAtStone(who,id){
   const other=who==='haigen'?'inca':'haigen';
   learnLore(other,id,'stone');learnLore(who,id,other);
@@ -114,9 +133,21 @@ try{for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
  await page.locator('[data-niko-study="'+wanted+'"]').tap();
  assert.equal(await page.evaluate(([w,id])=>nikoQA.studyProof(w,id),[who,wanted]),'Knowledge Stone');
  await page.locator('#closeBtn').tap();
+ const butterfly=await page.evaluate(()=>nikoQA.jarStudy());
+ assert.ok(butterfly.book.small.butterfly&&butterfly.hidden&&butterfly.madeOfRealInsect&&butterfly.releaseMs===4500&&butterfly.remainingFrogs===22,JSON.stringify(butterfly));
+ const midday=await page.evaluate(()=>nikoQA.jarStudy('firefly',false));
+ assert.ok(!midday.hidden&&!midday.book.small.firefly,JSON.stringify(midday));
+ const jar=await page.evaluate(()=>nikoQA.jarStudy('firefly',true));
+ assert.ok(jar.book.small.firefly&&jar.hidden&&jar.madeOfRealInsect&&jar.releaseMs===4500&&jar.remainingFrogs===22,JSON.stringify(jar));
+ assert.deepEqual(jar.book.small.butterfly,butterfly.book.small.butterfly);
  const fixture=await page.evaluate(w=>nikoQA.setup(w),who);console.log('fixture',fixture);assert.ok(fixture.count);
  await page.waitForFunction(()=>document.querySelector('#interactBtn')?.getAttribute('aria-label')==='Speak to Niko');
  if(who==='inca'){const pt=await page.evaluate(()=>nikoQA.screen());await page.touchscreen.tap(pt.x,pt.y);}else await page.getByRole('button',{name:'Speak to Niko',exact:true}).tap();
+ await page.getByRole('button',{name:'Look at Niko’s jars',exact:true}).tap();
+ await page.getByRole('heading',{name:'Niko’s specimen jars',exact:true}).waitFor();
+ assert.match(await page.locator('#modalBody').innerText(),/Woodland butterfly/);
+ assert.match(await page.locator('#modalBody').innerText(),/Large specimen jar · Empty/);
+ await page.getByRole('button',{name:'Back to Niko',exact:true}).tap();
  await page.locator('#nikoFollow').tap({timeout:10000});
  const request=await page.evaluate(()=>nikoQA.get());
  assert.ok(['plan','lead'].includes(request.phase)&&request.assist&&!request.visit);
@@ -269,6 +300,7 @@ try{for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
   assert.equal(backup.saved.wandererV127PreviewSave,original);
   assert.deepEqual(backup.progress.nikoSandbox,JSON.parse(original).nikoSandbox);
  }
+ assert.deepEqual(await page.evaluate(()=>nikoQA.jarSaved()),jar.book);
  assert.deepEqual(errors,[]);console.log('PASS lore and persistent project round trip',width,height,who,expected,midway.seen.length,finished.seen.length);await page.close();
 }}finally{await b.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
