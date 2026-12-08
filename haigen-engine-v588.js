@@ -16013,15 +16013,59 @@ function updateNikoVale(dt){
  v.workPose=Math.max(0,(v.workPose||0)-dt);time+=dt;
 }
 function drawNikoGate(x,y,z){
+ // Pure visual effect: no collision, entry radius or save state changes.
  ctx.save();ctx.translate(x,y);ctx.scale(z,z);
- ellipse(0,1,39,12,'#0d1b1a9e');ellipse(0,-2,32,8,'#acd79662');
- const arch=()=>{ctx.beginPath();ctx.moveTo(-26,1);ctx.lineTo(-25,-32);ctx.bezierCurveTo(-26,-62,-9,-72,0,-77);ctx.bezierCurveTo(19,-66,28,-54,26,-31);ctx.lineTo(26,1);};
- const g=ctx.createLinearGradient(0,-73,0,0);g.addColorStop(0,'#1e4646');g.addColorStop(.65,'#56a393');g.addColorStop(1,'#e1dca1');
- arch();ctx.closePath();ctx.fillStyle=g;ctx.fill();
- arch();ctx.strokeStyle='#162f2c';ctx.lineWidth=11;ctx.stroke();arch();ctx.strokeStyle='#779081';ctx.lineWidth=5;ctx.stroke();
- for(let k=0;k<13;k++){
-  const t=time*.001+k*2.399,xx=Math.cos(t)*((k*7)%22),yy=-3-((time*.018+k*11)%57);
-  ctx.fillStyle=k%3===0?'#efdc9c':'#a7e8c7';ctx.fillRect(xx,yy,2,2);
+ const tick=time*.001, cy=-39, rx=30, ry=38;
+ const spill=ctx.createRadialGradient(0,0,1,0,0,46);
+ spill.addColorStop(0,'#dfb5ff65');spill.addColorStop(.45,'#8555c73c');spill.addColorStop(1,'#7058b000');
+ ctx.save();ctx.scale(1,.31);ctx.fillStyle=spill;ctx.fillRect(-46,-46,92,92);ctx.restore();
+ const contour=(offset=0)=>{
+  ctx.beginPath();
+  for(let j=0;j<=64;j++){
+   const a=j*Math.PI/32, r=1+.075*Math.sin(a*5+tick*2)+.035*Math.cos(a*9-tick*3);
+   const px=Math.cos(a)*(rx+offset)*r,py=cy+Math.sin(a)*(ry+offset)*r;
+   if(j===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);
+  }
+  ctx.closePath();
+ };
+ const glow=ctx.createRadialGradient(0,cy,8,0,cy,48);
+ glow.addColorStop(0,'#211333');glow.addColorStop(.55,'#573080');glow.addColorStop(.83,'#c6a0ff');glow.addColorStop(1,'#54268b00');
+ contour(8);ctx.fillStyle=glow;ctx.fill();
+ const core=ctx.createRadialGradient(-5,cy+5,1,0,cy,39);
+ core.addColorStop(0,'#130e2b');core.addColorStop(.56,'#30204a');core.addColorStop(1,'#9f62cf');
+ contour();ctx.fillStyle=core;ctx.fill();
+ ctx.save();contour();ctx.clip();
+ for(let k=0;k<5;k++){
+  ctx.beginPath();
+  for(let j=0;j<=40;j++){
+   const u=j/40,a=k*1.256+u*4.9-tick*.75;
+   const r=3+u*31;
+   const px=Math.cos(a)*r,py=cy+Math.sin(a)*r*1.25;
+   if(j===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);
+  }
+  ctx.strokeStyle=k%2?'#e4b6ff93':'#9c75ec77';ctx.lineWidth=1.7;ctx.stroke();
+ }
+ for(let j=0;j<19;j++){
+  const a=j*2.399+tick*.18,r=5+(j*11%24);
+  ctx.fillStyle=j%4===0?'#fff0ba':'#c0a5ef';ctx.fillRect(Math.cos(a)*r,cy+Math.sin(a)*r*1.22,j%4===0?2:1,1);
+ }
+ ctx.restore();
+ contour();ctx.strokeStyle='#f1d4ff';ctx.lineWidth=1.5;ctx.stroke();
+ // Floating rune-like strokes are fantasy sigils, not a translated inscription.
+ const sigils=[[[0,-4,0,4],[0,-4,3,-1],[3,-1,0,1]],[[0,-4,0,4],[-3,-1,0,-4],[0,-4,3,-1]], [[-3,-3,3,3],[-3,3,3,-3]],[[0,-4,0,4],[0,-2,3,-4],[0,2,-3,4]]];
+ for(let k=0;k<8;k++){
+  const a=k*Math.PI/4+tick*.19;
+  ctx.save();ctx.translate(Math.cos(a)*42,cy+Math.sin(a)*47);
+  ctx.globalAlpha=.72+.22*Math.sin(tick*2+k);
+  ctx.strokeStyle='#f5d594';ctx.lineWidth=1.35;ctx.beginPath();
+  for(const [x1,y1,x2,y2] of sigils[k%4]){ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);}
+  ctx.stroke();ctx.restore();
+ }
+ for(let k=0;k<16;k++){
+  const a=tick*.8+k*2.399,r=34+(k*7%18);
+  ctx.fillStyle=k%3===0?'#ffe2a5':'#c0a0ed';
+  ctx.globalAlpha=.3+.55*(.5+.5*Math.sin(tick*2+k));
+  ctx.fillRect(Math.cos(a)*r,cy+Math.sin(a)*r*1.12,2,2);
  }
  ctx.restore();
 }
