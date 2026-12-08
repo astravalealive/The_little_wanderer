@@ -1,0 +1,59 @@
+'use strict';
+const assert=require('node:assert/strict'),{chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
+const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8789/haigen.html');assert.equal(url.hostname,'127.0.0.1');
+(async()=>{const b=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXE,args:['--no-sandbox']});try{
+ for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
+ const p=await b.newPage({viewport:{width,height},isMobile:true,hasTouch:true}),errors=[];
+ p.on('pageerror',e=>errors.push(e.message));
+ await p.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE,contentType:'application/javascript'}));
+ await p.route('**/haigen-engine-v588.js?*',async r=>{
+  const response=await r.fetch(),body=await response.text(),key=' window.__v127Bridge={';
+  await r.fulfill({response,body:body.replace(key,`
+   window.ragQA={
+    stock(){return {fold:saltwickResidents.fold,stock:saltwickResidents.stock,marks:state.ragnhildDiaryMarks,book:residentBook.actors.ragnhild.diary};},
+    work(who){
+     state.autonomy=false;state.resting=false;controlledSibling=who;
+     const start=Math.max(0,state.daytime);saltwickResidents.fold.wear=2;saltwickResidents.stock.fittings=6;
+     for(let i=1;i<=240;i++){state.daytime=start+i;state.residentClock+=900;advanceSaltwickNetwork();}
+     const home=saltwickStockhouse();Object.assign(nikoActor(who),{x:home.x,y:home.y+(who==='inca'?8:34),ready:true,room:null});return this.stock();
+    },
+    inside(){
+     const sibling=controlledSibling==='inca';
+     if(!(sibling?beginIncaVisit():beginStockhouseVisit(saltwickStockhouse())))throw Error('Home entry failed');
+     const target=RAG_REMOTE_NOTE,a=sibling?incaVisit:stockhouseVisit;
+     for(let i=0;i<120&&!ragnhildDiaryNear();i++){
+      const n=Math.hypot(target.x-a.x,target.y-a.y);
+      joy={x:(target.x-a.x)/n,y:(target.y-a.y)/n};if(sibling)tickIncaVisit(joy.x,joy.y,32);else tickStockhouseVisit(32);
+     }
+     joy={x:0,y:0};return ragnhildDiaryNear();
+    },
+    learned(who){return residentBook.actors[who].memory.find(e=>e.author==='ragnhild'&&e.via==='diary');},
+    autonomousRead(){
+     const home=amyHome(),wolf=beasts.find(a=>a.kind==='wolf');
+     if(!home||!wolf)throw Error('No real observation actors');
+     controlledSibling='haigen';state.daytime=60;state.residentClock+=30000;state.familyAmyMeet={haigen:true};
+     Object.assign(amyActor,{x:home.x+150,y:home.y,ready:true,wait:0});
+     Object.assign(wolf,{x:home.x+260,y:home.y});amyInspectWood(amyActor);Object.assign(wolf,{x:home.x+620,y:home.y});Object.assign(amyActor,home);
+     state.residentClock+=1500;amyTrip.action=null;amyTrip.retry=state.residentClock+80000;
+     tickAmy(50);
+     Object.assign(state,{x:home.x-6,y:home.y,health:100,energy:95,hunger:95,resting:false,autonomy:true,playerInstruction:null});
+     return {acted:maybeAutonomousDiary('haigen',state),entry:residentBook.actors.haigen.memory.find(x=>x.author==='amy'&&x.via==='diary'),opened:menuOpen()};
+    },
+    save
+   }; `+key)});
+ });
+ const ready=()=>p.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.ragQA,null,{timeout:65000});
+ await p.goto(url.href,{waitUntil:'domcontentloaded'});await ready();
+ const s=await p.evaluate(w=>ragQA.work(w),who);
+ assert.ok(s.fold.count>0&&s.book.some(e=>e.tag==='repairDone'),JSON.stringify(s));
+ assert.equal(await p.evaluate(()=>ragQA.inside()),true);
+ await p.getByRole('button',{name:'Read Ragnhild’s diary',exact:true}).tap();
+ assert.match(await p.locator('#modalBody').innerText(),/finished a repair/i);
+ const read=await p.evaluate(w=>ragQA.learned(w),who);assert.equal(read.author,'ragnhild');
+ await p.locator('#closeBtn').tap();await p.evaluate(()=>ragQA.save());await p.reload({waitUntil:'domcontentloaded'});await ready();
+ assert.deepEqual(await p.evaluate(w=>ragQA.learned(w),who),read);
+ const peek=await p.evaluate(()=>ragQA.autonomousRead());
+ assert.ok(peek.acted&&peek.entry&&!peek.opened,JSON.stringify(peek));assert.equal(peek.entry.tag,'wolfTrail');assert.deepEqual(errors,[]);
+ console.log('PASS Ragnhild wrote from genuine ledger repair, reachable home diary, sibling memory, autonomous reading, and reload.',who);await p.close();
+ }
+}finally{await b.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

@@ -5954,6 +5954,7 @@ const saltwickResidents=saltwickLife?.create(state.saltwickLife,state.daytime);
    road:![24000,24006,280001].some(id=>worldEditorHidden.has(id)),
    fold:!worldEditorHidden.has(24003),loom:!worldEditorHidden.has(24005)
   });
+  advanceRagnhildDiary();
  }
  function saltwickHamletView(){
   if(!hamletFarm)return null;
@@ -18272,6 +18273,7 @@ function actionButtonState(){
  const tool=state.equipped||'hands',portal=nikoActionLabel();
  if(portal)return {verb:portal,cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  if(dunesFerryTrip)return {verb:'Under sail',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
+ if(ragnhildDiaryNear())return {verb:'Read Ragnhild’s diary',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  const basin=duneBasinAction();if(basin)return {verb:basin,cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  if(amyDiaryNear()&&!(amyActor.ready&&dist(nikoActor(),amyActor)<46&&!state.familyAmyMeet?.[controlledSibling]))return {verb:'Read Amy’s diary',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  if(mountainInside)return {verb:mountainPrompt()||'Interact',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
@@ -18301,7 +18303,7 @@ function actionButtonState(){
  else if(office)verb=office.verb;else if(verb==='Interact')verb=dunesFerryAction()||saltwickActionVerb()||(incaNearbyInvite()?'Ask Inca':verb);
  return {verb,cue,tool,secondary,toolDisabled,toolReady};
 }
-function interact(){if(interactDuneBasin())return;if(nikoInteract())return;if(dunesFerryTrip)return;if(amyDiaryNear()&&!(amyActor.ready&&dist(nikoActor(),amyActor)<46&&!state.familyAmyMeet?.[controlledSibling])&&readAmyDiary())return;if(lakeRescuePickUp())return;if(mountainInside){mountainInteract();return}if(useOfficeDoorAction()||stockhouseVisit)return;if(alfheimVisit){alfheimInspect();return;}if(emberInteract())return;if(incaNearbyInvite()&&actionButtonState().verb==='Ask Inca'&&openIncaInvitation())return;if(controlledSibling==='inca'){if(!incaVisit){if(speakToNico(incaActor))return;if(stoneWithinReach('inca')){runeResearchPanel();return;}if(!beginIncaVisit()&&!inspectSaltwickVillage(incaActor)&&!inspectSaltwickHamlet(incaActor))talkFamilyAmy();}else if(incaVisit.kind==='frosthold')frostholdInteract();return;}const wp=workshopPlan();if(!workshopInside&&!homeInside&&wp.hammer&&!wp.built&&Math.hypot(state.x-wp.x,state.y-wp.y)<65){open('<h2>Workshop restoration</h2><p>Stage '+(wp.repairStage||0)+' of 3 complete.</p><p>Equip the hammer and use it here. Clear debris, then repair the frame (20 wood, 10 stone) and finish (10 wood, 5 stone).</p>');return;}if(!workshopInside&&!homeInside&&!workshopPlan().departed&&dist(state,einar)<65){talkEinar();return;}if(workshopInside){workshopLeave();return;}if(workshopEnter())return;const hearth=shipHearth(landingSite());
+function interact(){if(readRagnhildDiary())return;if(interactDuneBasin())return;if(nikoInteract())return;if(dunesFerryTrip)return;if(amyDiaryNear()&&!(amyActor.ready&&dist(nikoActor(),amyActor)<46&&!state.familyAmyMeet?.[controlledSibling])&&readAmyDiary())return;if(lakeRescuePickUp())return;if(mountainInside){mountainInteract();return}if(useOfficeDoorAction()||stockhouseVisit)return;if(alfheimVisit){alfheimInspect();return;}if(emberInteract())return;if(incaNearbyInvite()&&actionButtonState().verb==='Ask Inca'&&openIncaInvitation())return;if(controlledSibling==='inca'){if(!incaVisit){if(speakToNico(incaActor))return;if(stoneWithinReach('inca')){runeResearchPanel();return;}if(!beginIncaVisit()&&!inspectSaltwickVillage(incaActor)&&!inspectSaltwickHamlet(incaActor))talkFamilyAmy();}else if(incaVisit.kind==='frosthold')frostholdInteract();return;}const wp=workshopPlan();if(!workshopInside&&!homeInside&&wp.hammer&&!wp.built&&Math.hypot(state.x-wp.x,state.y-wp.y)<65){open('<h2>Workshop restoration</h2><p>Stage '+(wp.repairStage||0)+' of 3 complete.</p><p>Equip the hammer and use it here. Clear debris, then repair the frame (20 wood, 10 stone) and finish (10 wood, 5 stone).</p>');return;}if(!workshopInside&&!homeInside&&!workshopPlan().departed&&dist(state,einar)<65){talkEinar();return;}if(workshopInside){workshopLeave();return;}if(workshopEnter())return;const hearth=shipHearth(landingSite());
  if(hearth&&!homeInside&&!mountainInside&&!trollStumpInside&&dist(state,hearth)<=112){useShipFire(hearth);return}
  if(frostholdInteract())return;if(trollStumpInside){if(!chairAction())leaveTrollRoom();return}if(trollDoorCooldown===0&&trollStumpDoorNear()){enterTrollRoom();return}if(collapseRemaining>0)return;if(talkFamilyAmy())return;
  if(!homeInside&&!visitorRoom&&!worldEditorActive&&!state.skiffAtSea){
@@ -19391,7 +19393,7 @@ function finishStockhouseVisit(){
  stockhouseExitWait=650;idleTime=0;releaseMovement();
 }
 function tickStockhouseVisit(dt){
- const a=stockhouseVisit,pad=controllerMove();
+ const a=stockhouseVisit,pad=controllerMove();checkActions();if(menuOpen()||!stockhouseVisit)return;
  let dx=joy.x+pad.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0);
  let dy=joy.y+pad.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);
  const m=Math.max(1,Math.hypot(dx,dy)),step=Math.min(50,dt)*.00027/m;
@@ -19586,6 +19588,13 @@ function drawSaltwickInterior(){
    if(!drawApprovedHaigen(0,0,a,false))character(0,0,'boy',a,false);
    ctx.restore();
   }else drawIncaVisit(x,y,s,s);
+  if(o.id===280011){
+   const nx=x+s*RAG_REMOTE_NOTE.x,ny=y+s*RAG_REMOTE_NOTE.y,d=s*.035;
+   ctx.fillStyle='#4f3527';ctx.fillRect(nx-d*1.3,ny-d,d*2.6,d*1.4);
+   ctx.fillStyle='#d5bf8c';ctx.fillRect(nx-d,ny-d*.8,d*2,d*.9);
+   ctx.fillStyle='#957b61';ctx.fillRect(nx-d*.08,ny-d*.8,d*.16,d*.9);
+   if(ragnhildDiaryNear()){ctx.fillStyle='#f7deaa';ctx.font='bold '+Math.max(12,d*.9)+'px Georgia';ctx.textAlign='center';ctx.fillText('Diary',nx,ny-d*1.4);}
+  }
   ctx.fillStyle='#f1d8a7';ctx.textAlign='center';ctx.font='bold '+Math.max(15,Math.round(s*.035))+'px Georgia';
   ctx.fillText(title,w/2,Math.max(26,y-13));
   if(o.id===24006){ctx.font=Math.max(12,Math.round(s*.032))+'px Georgia';ctx.fillText('Barley: '+(h?.stock.grain??0)+'  ·  Wool: '+(h?.flock.wool??0),w/2,Math.min(ctx.canvas.height-18,y+s+22));}
@@ -19841,7 +19850,7 @@ const ironsideFrames={walk:{},idle:{}};
 const drawIronside=window.HaigenIronsideAnimation(ironsideFrames,ironsideActor,ctx,cleanCharacterMatte);
 // Resident memory is canonical and local. Character/world adapters attest to actual actions.
 const residentAI=window.HaigenFamilyResidentAI;
-const residentRoster={haigen:'haigen',inca:'inca',amy:'amy',ironside:'ironside'};
+const residentRoster={haigen:'haigen',inca:'inca',amy:'amy',ironside:'ironside',ragnhild:'villager'};
 const residentBook=state.familyResidents=residentAI.load(state.familyResidents,residentRoster);
 state.residentClock=clamp(Number(state.residentClock)||0,0,9e13);
 const amyLodging=state.amyLodging&&typeof state.amyLodging==='object'&&!Array.isArray(state.amyLodging)?state.amyLodging:{};
@@ -20001,25 +20010,69 @@ function drawAmyDiary(){
  ctx.fillStyle='#3d302b';ctx.fillRect(-8,-14,17,8);ctx.fillStyle='#baa374';ctx.fillRect(-6,-13,13,6);
  ctx.fillStyle='#8f785a';ctx.fillRect(0,-13,1,5);ctx.restore();
 }
+function absorbAmyDiary(who){
+ const now=state.residentClock,proof={nearHome:true,home:'amy-lodging'};
+ if(!residentAI.learnDiary(residentBook,'amy',who,{...proof,now}))return false;
+ const seen=residentBook.actors[who].memory.at(-1);
+ if(seen?.via==='diary'&&seen.tag==='wolfTrail'&&seen.location){
+  const observed=Math.max(0,state.daytime-(now-seen.at)*.00015);
+  siblingRouteMemory.learnDiary(fieldBook(who),{...seen.location,animal:'wolf',place:'the woodland trail',source:'amy-diary'},observed);
+  awakeningRoutes.clear();awakeningPath=[];autoRouteRetryAt=0;
+ }
+ if(who==='inca')incaRemember(incaMind(),'I learned something from Amy’s diary.','knowledge');
+ else mindWrite('I learned something from Amy’s diary.','knowledge');
+ save();return true;
+}
+function maybeAutonomousDiary(who,a){
+ const home=amyHome();if(!home||!a||!a.ready&&who==='inca'||dist(a,home)>44)return false;
+ if(who==='haigen'&&(!state.autonomy||state.playerInstruction||state.resting||state.hunger<60||state.energy<55||state.health<67)||
+    who==='inca'&&(controlledSibling==='inca'||a.napping||a.room||incaVisit||incaMind().needs.hunger<65||incaMind().needs.energy<57))return false;
+ if(chartIndoors()||!state.familyAmyMeet?.[who]||campDanger(a.x,a.y))return false;
+ const old=a.lastDiaryPeek||0;if(state.residentClock-old<21000)return false;
+ a.lastDiaryPeek=state.residentClock;
+ return absorbAmyDiary(who);
+}
 function readAmyDiary(){
  if(!amyDiaryNear())return false;
- const who=controlledSibling==='inca'?'inca':'haigen',now=state.residentClock,proof={nearHome:true,home:'amy-lodging'};
- const entries=residentAI.readDiary(residentBook,'amy',proof).slice().reverse();
- const left=residentAI.learnDiary(residentBook,'amy',who,{...proof,now});
- if(left){
-  const seen=residentBook.actors[who].memory.at(-1);
-  if(seen?.via==='diary'&&seen.tag==='wolfTrail'&&seen.location){
-   const observed=Math.max(0,state.daytime-(now-seen.at)*.00015);
-   siblingRouteMemory.learnDiary(fieldBook(who),{...seen.location,animal:'wolf',place:'the woodland trail',source:'amy-diary'},observed);
-   awakeningRoutes.clear();awakeningPath=[];autoRouteRetryAt=0;
-  }
-  if(who==='inca')incaRemember(incaMind(),'I learned something from Amy’s diary.','knowledge');
-  else mindWrite('I learned something from Amy’s diary.','knowledge');
-  save();
- }
+ const who=controlledSibling==='inca'?'inca':'haigen',entries=residentAI.readDiary(residentBook,'amy',{nearHome:true,home:'amy-lodging'}).slice().reverse();
+ const learned=absorbAmyDiary(who);
  open('<h2>Amy’s diary</h2><p class="small">The journal is kept on her own bench by the family camp.</p>'+
   (entries.length?entries.map(e=>'<p>'+safeText(e.line)+'</p>').join(''):'<p>Nothing written yet. Amy adds notes when she returns to camp.</p>')+
-  (left?'<p class="small">'+(who==='inca'?'Inca':'Haigen')+' remembered a new detail from these pages.</p>':''));
+  (learned?'<p class="small">'+(who==='inca'?'Inca':'Haigen')+' remembered a new detail from these pages.</p>':''));
+ return true;
+}
+function advanceRagnhildDiary(){
+ const q=saltwickResidents,home=saltwickStockhouse();if(!q||!home||!residentBook.actors.ragnhild)return;
+ const previous=state.ragnhildDiaryMarks&&typeof state.ragnhildDiaryMarks==='object'?state.ragnhildDiaryMarks:{};
+ state.ragnhildDiaryMarks=previous;
+ const clock=state.residentClock,here={x:saltwickFold.x+saltwickFold.w*.5,y:saltwickFold.y+saltwickFold.h*.5};
+ if(Number.isFinite(q.fold.request)&&q.fold.request>=0&&['help','done','missed','wait','empty'].includes(q.fold.outcome)&&previous.request!==q.fold.request){
+  previous.request=q.fold.request;residentAI.record(residentBook,'ragnhild',{now:clock,action:'repair',outcome:'observed',target:'livestock-fold',tag:'repairNeeded',location:here});
+ }
+ if(q.fold.outcome==='done'&&Number.isFinite(q.fold.spentAt)&&q.fold.spentAt>=0&&previous.repair!==q.fold.spentAt){
+  previous.repair=q.fold.spentAt;residentAI.record(residentBook,'ragnhild',{now:clock,action:'repair',outcome:'done',target:'livestock-fold',tag:'repairDone',location:here});
+ }
+ const a=saltwickLife.view(q,state.daytime,saltwickLayout).people.find(x=>x.id==='liv');
+ if(a?.inside&&residentAI.writeDiary(residentBook,'ragnhild',{now:clock,atHome:true,home:'stockkeepers-cottage',location:home}))save();
+}
+const RAG_REMOTE_NOTE={x:.69,y:.69};
+function ragnhildDiaryNear(){
+ if(visitorRoom!=='saltwick'||visitorBuilding?.id!==280011)return false;
+ const a=stockhouseVisit||incaVisit;
+ return a&&(!incaVisit||incaVisit.kind==='saltwick')&&dist(a,RAG_REMOTE_NOTE)<.22;
+}
+function readRagnhildDiary(){
+ if(!ragnhildDiaryNear())return false;
+ const who=controlledSibling==='inca'?'inca':'haigen',home='stockkeepers-cottage',proof={nearHome:true,home};
+ const rows=residentAI.readDiary(residentBook,'ragnhild',proof).slice().reverse();
+ const learned=residentAI.learnDiary(residentBook,'ragnhild',who,{...proof,now:state.residentClock});
+ if(learned){
+  if(who==='inca')incaRemember(incaMind(),'I learned about the livestock fold from Ragnhild’s diary.','knowledge');
+  else mindWrite('I learned about the livestock fold from Ragnhild’s diary.','knowledge');
+  save();
+ }
+ open('<h2>Ragnhild’s diary</h2><p>The stockkeeper records what happens at the fold, not guesses.</p>'+
+  (rows.length?rows.map(e=>'<p>'+safeText(e.line)+'</p>').join(''):'<p>Nothing new from the fold yet.</p>'));
  return true;
 }
 function talkFamilyAmy(){
@@ -21122,7 +21175,7 @@ function frame(now){
   menuController();
   // A held world button must be released after a menu, even if B closes it this frame.
   if(menuWasOpen||menuOpen())checkActions(true);
-  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;update(dt);if(!nikoVisit&&!duneBasinVisit){advanceSaltwickNetwork();tickNorthernWild(dt);}if(siblingTalk&&siblingTalkSceneBlocked())sharedEncounter(0,incaActor,incaMind());if(workshopInside&&chosenCampCompanion.phase==='following')chosenCampCompanion.dismiss(companionFrame(),companionMovement());if(!duneBasinVisit&&!nikoVisit&&!alfheimVisit&&!workshopInside){state.residentClock+=Math.min(100,dt);tickInca(dt);if(!frostholdRoom)tickAmy(dt);tickIronside(dt);tickCampRodents(dt);tickWildRabbits(dt);tickBlue(dt);}if(!nikoVisit&&!duneBasinVisit){tickIronsideTrailClue();campSteps(dt);}if(measure)diag.updateMs+=performance.now()-t}else campActionAudio?.reset();
+  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;update(dt);if(!nikoVisit&&!duneBasinVisit){advanceSaltwickNetwork();tickNorthernWild(dt);}if(siblingTalk&&siblingTalkSceneBlocked())sharedEncounter(0,incaActor,incaMind());if(workshopInside&&chosenCampCompanion.phase==='following')chosenCampCompanion.dismiss(companionFrame(),companionMovement());if(!duneBasinVisit&&!nikoVisit&&!alfheimVisit&&!workshopInside){state.residentClock+=Math.min(100,dt);tickInca(dt);if(!frostholdRoom){tickAmy(dt);maybeAutonomousDiary('haigen',state);maybeAutonomousDiary('inca',incaActor);}tickIronside(dt);tickCampRodents(dt);tickWildRabbits(dt);tickBlue(dt);}if(!nikoVisit&&!duneBasinVisit){tickIronsideTrailClue();campSteps(dt);}if(measure)diag.updateMs+=performance.now()-t}else campActionAudio?.reset();
   if(!Number.isFinite(cam.x)||!Number.isFinite(cam.y)){cam.x=Number(state.x)||1250;cam.y=Number(state.y)||1310;}
   let t=measure?performance.now():0;
   worldActionPrompt=null;worldNameBox=null;
