@@ -1,0 +1,6 @@
+# Mothlight Vale: save compatibility
+Existing version-one projects keep their project owner, coordinates, paid materials, work, and focus. When a record uses an unsupported recipe, recipe version, or cannot safely load as an active project, it is kept apart from playable projects. Those records grant no materials, do not render, cannot block the arch, and are not automatically activated. A later migration can recover their preserved recipe terms. The existing return position is unchanged.
+
+Records are kept within a budget of 128 entries and 65,536 serialized characters. If there is more data than this version can handle, the game leaves the entire original save untouched and offers a download of that original. New progress is not saved in that session. This also applies when a newer Vale format is encountered. The ten playable recipes and five material types remain unchanged.
+
+Unit tests exercise both repeat reload and overflow. The phone and tablet Chromium round-trip tests cover valid builds behind 23 unsupported records, two reloads, completion and safe return. The phone additionally checks that an overflow save is not overwritten and the downloaded backup contains the original records.
