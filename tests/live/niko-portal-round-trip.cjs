@@ -148,6 +148,28 @@ try{for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
  assert.equal(realm.lake,'water');assert.equal(realm.dry,'meadow');
  await page.waitForSelector('body.v127-in-vale, body.v127-vale');
  await page.waitForFunction(()=>document.querySelector('#interactBtn')?.getAttribute('aria-label')==='Return to Midgard');
+ const checkValeControls=async()=>{
+  const hit=await page.evaluate(()=>{
+   const gear=document.querySelector('#v127Gear'), action=document.querySelector('#interactBtn'), stick=document.querySelector('#joy');
+   const probes=n=>{
+    const r=n.getBoundingClientRect();
+    return [.1,.5,.9].every(f=>n.contains(document.elementFromPoint(r.left+r.width*f,r.top+r.height/2)));
+   };
+   const box=gear.getBoundingClientRect();
+   return {gear:probes(gear)&&box.width>=44&&box.height>=44,action:probes(action),stick:probes(stick)};
+  });
+  assert.deepEqual(hit,{gear:true,action:true,stick:true},'Vale controls have distinct touch areas');
+  await page.getByRole('button',{name:'Adventure menu',exact:true}).tap();
+  await page.locator('#v127CloseSettings').tap();
+  assert.equal(await page.locator('#v127Gear').getAttribute('aria-expanded'),'false');
+ };
+ await checkValeControls();
+ if(who==='haigen'){
+  await page.setViewportSize({width:844,height:390});
+  await checkValeControls();
+  await page.setViewportSize({width,height});
+  await checkValeControls();
+ }
  if(process.env.NIKO_QA_SCREEN_DIR)await page.screenshot({path:require('node:path').join(process.env.NIKO_QA_SCREEN_DIR,'vale-'+width+'.png')});
  const client=await page.context().newCDPSession(page),j=await page.locator('#joy').boundingBox(),x=j.x+j.width/2,y=j.y+j.height/2;
  await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:x+38,y,id:1}]});

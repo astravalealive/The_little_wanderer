@@ -37,6 +37,19 @@ assert.equal(url.hostname,'127.0.0.1');
       }
       return best;
      },
+     meetingSpot(){
+      const p=[{x:cottage.x,y:cottage.y+220},{x:cottage.x+225,y:cottage.y+130},{x:cottage.x-240,y:cottage.y}].find(p=>
+       autoStand(p.x,p.y)&&incaLand(p.x+26,p.y)&&!campDanger(p.x,p.y)&&
+       dist({x:p.x+26,y:p.y},firstIronsideClue.anchor)>600);
+      if(!p)throw Error('No dry camp meeting point away from the clue');
+      return p;
+     },
+     stageCampInca(spot){
+      const position={x:spot.x+26,y:spot.y,room:null};
+      Object.assign(incaActor,position,{activity:null,target:null,route:null,moving:false});
+      incaMind().position=position;
+      return position;
+     },
      fixture(){
       this.quiet();state.daytime=62;
       const starts=[[2352,1960],[2464,1848],[2576,2240],[2688,2016],[2968,2016],[2352,1288],[3136,1792],[3136,2128],[3584,2240],[3920,2128],[4200,2408]];
@@ -52,19 +65,19 @@ assert.equal(url.hostname,'127.0.0.1');
        Object.assign(incaActor,{x:centre.x-20,y:centre.y,ready:true});
        controlledSibling='inca';incaTrailChecked=-Infinity;tickInca(32);controlledSibling='haigen';
        const {hers,his}=this.note();if(hers.length!==1||his.length)throw Error(JSON.stringify({hers,his}));
+       // The observation is real. The subsequent camera/reload interval is
+       // not part of Inca's outing; use the same dry camp premise in both saves.
+       this.stageCampInca(this.meetingSpot());
+       save();
        return {origin,target,centre,path,baseline:this.clearance(path,origin,centre)};
       }
       throw Error('No meaningful baseline route');
      },
      meet(day,interrupt){
       this.quiet();state.daytime=day;siblingTalk=null;sharedEncounterCheck=0;
-      const spot=[{x:cottage.x,y:cottage.y+220},{x:cottage.x+225,y:cottage.y+130},{x:cottage.x-240,y:cottage.y}].find(p=>autoStand(p.x,p.y)&&!campDanger(p.x,p.y));
-      if(!spot)throw Error('No safe conversation point');
-      Object.assign(state,spot);Object.assign(incaActor,{x:spot.x+26,y:spot.y});
-      // tickInca recorded her earlier wolf observation point. Keep the staged
-      // meeting position in the save so both outings reload Inca back at camp.
-      incaMind().position={x:incaActor.x,y:incaActor.y,room:null};
-      if(dist(incaMind().position,firstIronsideClue.anchor)<600)throw Error('The camp meeting must leave Inca away from the clue');
+      const spot=this.meetingSpot();
+      Object.assign(state,spot);
+      const meetingPosition=this.stageCampInca(spot);
       state.autonomy=true;
       sharedEncounter(1050,incaActor,incaMind());
       sharedEncounter(32,incaActor,incaMind());
@@ -73,7 +86,7 @@ assert.equal(url.hostname,'127.0.0.1');
       sharedEncounter(4250,incaActor,incaMind());
       const after=this.note(),spoken=incaMind().thought;
       state.autonomy=false;save();
-      return {before,after,opener,spoken,meetingPosition:{x:spot.x+26,y:spot.y,room:null}};
+      return {before,after,opener,spoken,meetingPosition};
      },
      manual(f){
       this.quiet();state.daytime=185;Object.assign(state,f.origin);
@@ -126,7 +139,9 @@ assert.equal(url.hostname,'127.0.0.1');
   assert.match(beforeClue.fate,/I don’t know where he is/);
   assert.equal(await page.evaluate(()=>warningQA.viewClue()),true);
   await page.waitForTimeout(330);
-  assert.equal((await page.evaluate(()=>warningQA.clueStatus())).haigen,false,'panning must not discover the clue');
+  const afterPan=await page.evaluate(()=>warningQA.clueStatus());
+  assert.equal(afterPan.haigen,false,'panning must not discover the clue');
+  assert.equal(afterPan.inca,false,'the scout is back at camp before the opposing routes');
   if(process.env.IRONSIDE_CLUE_SHOT)await page.screenshot({path:process.env.IRONSIDE_CLUE_SHOT});
   console.log('Firsthand observation',f);
   await reload();
@@ -145,6 +160,7 @@ assert.equal(url.hostname,'127.0.0.1');
   withoutWarning.fieldKnowledge.haigen=entries.filter(e=>e.kind!=='route-danger');
   assert.equal(entries.length-withoutWarning.fieldKnowledge.haigen.length,1);
   assert.equal(withWarning.ironsideTrailClue?.haigen===true,false);
+  assert.equal(withWarning.ironsideTrailClue?.inca===true,false,'the two routes must begin without either sibling knowing the clue');
   const directPage=await setup(withoutWarning);
   await directPage.goto(url.href,{waitUntil:'domcontentloaded'});await ready(directPage);
   const direct=await directPage.evaluate(f=>warningQA.travel(f,185),f);
