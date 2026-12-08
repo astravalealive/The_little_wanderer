@@ -1,0 +1,207 @@
+/* Offline, deterministic resident decision and memory state.
+ * Host adapters own movement, inventory, shelter, story eligibility and physical reach.
+ */
+(function(root,factory){
+ const api=factory();
+ if(typeof module==='object'&&module.exports)module.exports=api;else root.HaigenFamilyResidentAI=api;
+})(typeof globalThis==='object'?globalThis:this,function(){
+ 'use strict';
+ const VERSION=1, THINK_MS=1800, MEMORY_LIMIT=28, DIARY_LIMIT=18, TRUST_LIMIT=24, ROSTER_LIMIT=128, MAX_TIME=1e14;
+ const ACTIONS=Object.freeze(['shelter','eat','rest','recover','idle','socialize','tend','repair','scout','forge','trade','gather','herd','fish','bake','craft','patrol','study']);
+ const common={idle:2,shelter:8,eat:10,rest:9,recover:6,socialize:14};
+ function profile(needs,weights){return Object.freeze({needs:Object.freeze(needs),weights:Object.freeze({...common,...weights})});}
+ const profiles=Object.freeze({
+  amy:profile({food:82,energy:89,health:94},{tend:40,gather:25,study:33,scout:23,repair:16,socialize:32}),
+  ironside:profile({food:68,energy:78,health:88},{repair:44,scout:35,craft:37,shelter:22,patrol:28,study:18}),
+  elf:profile({food:86,energy:84,health:98},{tend:42,study:40,gather:34,trade:22,socialize:23}),
+  troll:profile({food:77,energy:94,health:96},{shelter:30,gather:27,repair:35,craft:37,patrol:33}),
+  dwarf:profile({food:80,energy:88,health:92},{forge:44,repair:37,craft:30,trade:32,gather:24}),
+  villager:profile({food:83,energy:86,health:91},{trade:32,gather:35,herd:36,fish:36,bake:36,craft:29,tend:37,repair:22}),
+  haigen:profile({food:80,energy:83,health:93},{scout:37,fish:38,repair:34,study:26,socialize:22}),
+  inca:profile({food:82,energy:86,health:93},{study:40,tend:35,craft:37,gather:27,socialize:26})
+ });
+ // This is a whitelist of claims that adapters can confirm, never arbitrary authored text.
+ const tags=Object.freeze({
+  danger:Object.freeze({action:'scout',line:'I noticed danger on this stretch of wood or trail.',priority:6,ttl:3600000}),
+  wolfTrail:Object.freeze({action:'scout',line:'I saw a wolf along the woodland trail. Give that stretch a wide berth.',priority:6,ttl:1466000}),
+  blockedRoute:Object.freeze({action:'scout',line:'I could not get through here. Another route is worth trying.',priority:5,ttl:1800000}),
+  dryPath:Object.freeze({action:'scout',line:'I found a dry path here.',priority:3,ttl:7200000}),
+  woodlandTended:Object.freeze({action:'tend',line:'I tended this part of the woodland.',priority:2,ttl:86400000}),
+  goodGathering:Object.freeze({action:'gather',line:'I found useful supplies growing here.',priority:4,ttl:5400000}),
+  repairNeeded:Object.freeze({action:'repair',line:'There is something here in need of repair.',priority:5,ttl:7200000}),
+  repairDone:Object.freeze({action:'repair',line:'I finished a repair here.',priority:2,ttl:86400000}),
+  mealScarce:Object.freeze({action:'eat',line:'The pantry was low when I looked.',priority:5,ttl:1800000}),
+  mealShared:Object.freeze({action:'eat',line:'We had enough food to share here.',priority:3,ttl:1800000}),
+  forgeStock:Object.freeze({action:'forge',line:'The smithy had materials ready to work.',priority:3,ttl:5400000}),
+  marketStock:Object.freeze({action:'trade',line:'There were supplies available at market.',priority:3,ttl:3600000}),
+  livestockSafe:Object.freeze({action:'herd',line:'I checked the animals and they were safe here.',priority:2,ttl:3600000}),
+  fishingWater:Object.freeze({action:'fish',line:'I found water worth fishing here.',priority:4,ttl:5400000}),
+  woodLore:Object.freeze({action:'study',line:'I learnt that wood should be split along the grain before shaping it.',priority:2,ttl:86400000})
+ });
+ const own=(o,k)=>!!o&&Object.hasOwn(o,k);
+ const isId=s=>typeof s==='string'&&/^[a-z][a-z0-9-]{0,39}$/.test(s)&&!['constructor','prototype'].includes(s);
+ const stamp=n=>Number.isFinite(n)&&n>=0&&n<=MAX_TIME?Math.floor(n):null;
+ const clamp=(n,lo,hi,f=lo)=>Number.isFinite(n)?Math.max(lo,Math.min(hi,n)):f;
+ const visitPoint=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Math.abs(p.x)<=30000&&Math.abs(p.y)<=30000?
+  {x:Math.round(p.x),y:Math.round(p.y)}:null;
+ const locKey=p=>p?Math.round(p.x/32)+':'+Math.round(p.y/32):'none';
+ const relationMap=()=>Object.create(null);
+ const INSIGHT_ACTIONS=new Set(['scout','repair','tend','gather','eat','forge','trade','herd','fish','study']);
+ const event=(o,roster)=>{
+  if(!o||!own(tags,o.tag)||stamp(o.at)===null||!own(roster,o.author)||!own(roster,o.source)||!['firsthand','conversation','diary'].includes(o.via))return null;
+  if(o.via==='firsthand'&&o.author!==o.source)return null;
+  return {tag:o.tag,at:stamp(o.at),author:o.author,source:o.source,via:o.via,location:visitPoint(o.location)};
+ };
+ function sameFact(a,b){return a.tag===b.tag&&a.author===b.author&&locKey(a.location)===locKey(b.location);}
+ function cleanMemory(raw,roster){
+  const out=[];
+  if(Array.isArray(raw))for(const candidate of raw.slice(-MEMORY_LIMIT*2)){
+   const e=event(candidate,roster);if(!e)continue;
+   const i=out.findIndex(x=>sameFact(x,e));if(i>=0)out.splice(i,1);
+   out.push(e);
+  }
+  return out.slice(-MEMORY_LIMIT);
+ }
+ function cleanDiary(raw,id,roster){
+  const out=[];
+  if(Array.isArray(raw))for(const candidate of raw.slice(-DIARY_LIMIT*2)){
+   const e=event(candidate,roster),loc=visitPoint(candidate?.homeLocation);
+   if(!e||e.author!==id||e.via!=='firsthand'||!isId(candidate.home)||stamp(candidate.writtenAt)===null||candidate.writtenAt<e.at||!loc)continue;
+   if(!out.some(x=>sameFact(x,e)&&x.home===candidate.home))out.push({...e,home:candidate.home,homeLocation:loc,writtenAt:stamp(candidate.writtenAt)});
+  }
+  return out.slice(-DIARY_LIMIT);
+ }
+ function load(raw,roster={amy:'amy',ironside:'ironside'}){
+  const known=relationMap();
+  for(const [id,kind] of Object.entries(roster||{}).slice(0,ROSTER_LIMIT))if(isId(id)&&own(profiles,kind))known[id]=kind;
+  const actors=relationMap();
+  for(const [id,kind] of Object.entries(known)){
+   const p=profiles[kind],prev=raw?.version===VERSION&&own(raw?.actors,id)?raw.actors[id]:null;
+   const relationships=relationMap();
+   const others=Object.keys(prev?.relationships||{}).filter(k=>k!==id&&own(known,k)).slice(0,TRUST_LIMIT);
+   for(const k of others)relationships[k]=clamp(prev.relationships[k],0,100,50);
+   const needs=Object.fromEntries(Object.entries(p.needs).map(([k,v])=>[k,clamp(prev?.needs?.[k],0,100,v)]));
+   const lastAction=ACTIONS.includes(prev?.lastAction)?prev.lastAction:null;
+   const lastOutcome=['done','blocked','observed'].includes(prev?.lastOutcome)?prev.lastOutcome:null;
+   actors[id]={id,kind,needs,relationships,memory:cleanMemory(prev?.memory,known),diary:cleanDiary(prev?.diary,id,known),
+    lastAction,lastOutcome,lastOutcomeAt:stamp(prev?.lastOutcomeAt),lastTarget:isId(prev?.lastTarget)?prev.lastTarget:null,
+    decision:null,decisionAt:null};
+  }
+  return {version:VERSION,actors};
+ }
+ const actor=(b,id)=>own(b?.actors,id)?b.actors[id]:null;
+ function advance(book,id,elapsedMs,{activity='idle'}={}){
+  const a=actor(book,id);if(!a||!Number.isFinite(elapsedMs)||elapsedMs<=0)return false;
+  const dt=Math.min(elapsedMs,60000)/1000;
+  // Only actual completed meals/rest/recovery replenish; a decision grants nothing.
+  const effort=activity==='working'?1.4:activity==='moving'?1:.48,n=a.needs;
+  n.food=Math.max(0,n.food-dt*.064*effort);
+  n.energy=Math.max(0,n.energy-dt*.082*effort);
+  if(n.food===0)n.health=Math.max(0,n.health-dt*.018);
+  return true;
+ }
+ function recent(now,e){return now>=e.at&&now-e.at<=tags[e.tag].ttl;}
+ function decide(book,id,options={}){
+  const a=actor(book,id),now=stamp(options.now);
+  if(!a||now===null||options.enabled!==true||!Array.isArray(options.available))return null;
+  const all=new Set(options.available.filter(x=>ACTIONS.includes(x)));
+  const n=a.needs,safe=options.safe!==false,night=options.night===true;
+  const candidates=ACTIONS.filter(k=>all.has(k)&&own(profiles[a.kind].weights,k));
+  if(!candidates.length){a.decision=null;a.decisionAt=now;return null;}
+  const emergency=!safe&&all.has('shelter')?'shelter':n.food<22&&all.has('eat')?'eat':n.health<30&&all.has('recover')?'recover':null;
+  if(emergency){a.decision=emergency;a.decisionAt=now;return emergency;}
+  if(a.decisionAt!==null&&now>=a.decisionAt&&now-a.decisionAt<THINK_MS&&candidates.includes(a.decision))return a.decision;
+  const at=visitPoint(options.location);
+  const near=e=>!at||!e.location||Math.hypot(at.x-e.location.x,at.y-e.location.y)<224;
+  let best=null,high=-Infinity;
+  for(const k of candidates){
+   let score=profiles[a.kind].weights[k];
+   if(k==='eat')score+=Math.max(0,73-n.food)*2;
+   if(k==='recover')score+=Math.max(0,79-n.health)*2;
+   if(k==='rest')score+=Math.max(0,74-n.energy)*2+(night?48:0);
+   if(k==='shelter')score+=!safe?88:(night?13:0);
+   if(night&&['scout','trade','tend','herd','patrol','gather','fish'].includes(k))score-=23;
+   if(a.lastAction===k&&a.lastOutcome==='blocked'&&a.lastOutcomeAt!==null&&now>=a.lastOutcomeAt&&now-a.lastOutcomeAt<9000)score-=52;
+   for(const e of a.memory){
+    if(!near(e)||!recent(now,e))continue;
+    const weight=e.via==='firsthand'?1:.65+(a.relationships[e.source]??50)/200;
+    if(e.tag==='danger'||e.tag==='wolfTrail'||e.tag==='blockedRoute'){
+     if(['scout','gather','herd','fish','tend','patrol'].includes(k))score-=32*weight;
+     if(k==='shelter'||k==='repair')score+=9*weight;
+    }else if(e.tag==='mealScarce'&&k==='eat'&&n.food>=22)score-=10*weight;
+    else if(e.tag==='repairNeeded'&&k==='repair')score+=21*weight;
+    else if(!['woodlandTended','repairDone','livestockSafe'].includes(e.tag)&&tags[e.tag].action===k)score+=11*weight;
+   }
+   if(a.lastAction===k&&a.lastOutcome==='done'&&a.lastOutcomeAt!==null&&now>=a.lastOutcomeAt&&now-a.lastOutcomeAt<6500)score-=8;
+   if(score>high){high=score;best=k;}
+  }
+  a.decision=best;a.decisionAt=now;
+  return best;
+ }
+ function addMemory(a,e){
+  const i=a.memory.findIndex(m=>sameFact(m,e));
+  if(i>=0){
+   if(a.memory[i].via==='firsthand'&&e.via!=='firsthand')return false;
+   if(e.at<=a.memory[i].at)return false;
+   a.memory.splice(i,1);
+  }
+  a.memory.push(e);if(a.memory.length>MEMORY_LIMIT)a.memory.shift();return true;
+ }
+ function record(book,id,o={}){
+  const a=actor(book,id),now=stamp(o.now);
+  if(!a||now===null||!ACTIONS.includes(o.action)||!['done','blocked','observed'].includes(o.outcome))return false;
+  const target=isId(o.target)?o.target:null;
+  if(a.lastOutcomeAt!==null&&(now<a.lastOutcomeAt||a.lastOutcome===o.outcome&&a.lastAction===o.action&&a.lastTarget===target&&now-a.lastOutcomeAt<1000))return false;
+  // An adapter reports 'done' only after existing world operations succeeded.
+  if(o.outcome==='done'){
+   const n=a.needs;
+   if(o.action==='eat')n.food=Math.min(100,n.food+clamp(o.gain,0,65,42));
+   if(o.action==='rest')n.energy=Math.min(100,n.energy+clamp(o.gain,0,65,38));
+   if(o.action==='recover')n.health=Math.min(100,n.health+clamp(o.gain,0,55,30));
+  }
+  Object.assign(a,{lastAction:o.action,lastOutcome:o.outcome,lastOutcomeAt:now,lastTarget:target,decisionAt:null});
+  const tag=o.tag,location=visitPoint(o.location);
+  if(location&&own(tags,tag)&&INSIGHT_ACTIONS.has(o.action)&&tags[tag].action===o.action&&
+   (o.outcome!=='blocked'||tag==='blockedRoute'||tag==='mealScarce')){
+   addMemory(a,{tag,location,at:now,author:id,source:id,via:'firsthand'});
+  }
+  return true;
+ }
+ function improveTrust(a,id,delta){
+  if(!own(a.relationships,id)&&Object.keys(a.relationships).length>=TRUST_LIMIT)return;
+  a.relationships[id]=Math.min(100,(a.relationships[id]??50)+delta);
+ }
+ function share(book,from,to,{now,tag,inReach=false}={}){
+  const a=actor(book,from),b=actor(book,to),time=stamp(now);
+  if(!a||!b||from===to||time===null||inReach!==true||tag!=null&&!own(tags,tag))return false;
+  const chosen=a.memory.slice().reverse().find(e=>(!tag||e.tag===tag)&&recent(time,e)&&e.author!==to&&!b.memory.some(m=>sameFact(m,e)));
+  if(!chosen)return false;
+  addMemory(b,{...chosen,location:visitPoint(chosen.location),source:from,via:'conversation'});
+  improveTrust(b,from,3);improveTrust(a,to,1);b.decisionAt=null;
+  return true;
+ }
+ function writeDiary(book,author,{now,atHome=false,home,location}={}){
+  const a=actor(book,author),time=stamp(now),loc=visitPoint(location);
+  if(!a||atHome!==true||time===null||!isId(home)||!loc)return false;
+  const note=a.memory.slice().reverse().find(e=>e.author===author&&e.via==='firsthand'&&recent(time,e)&&!a.diary.some(d=>sameFact(d,e)));
+  if(!note)return false;
+  a.diary.push({...note,location:visitPoint(note.location),home,homeLocation:loc,writtenAt:time});
+  if(a.diary.length>DIARY_LIMIT)a.diary.shift();return true;
+ }
+ function readDiary(book,author,{nearHome=false,home}={}){
+  const a=actor(book,author);
+  if(!a||nearHome!==true||!isId(home))return [];
+  return a.diary.filter(x=>x.home===home).map(x=>({...x,line:tags[x.tag].line,location:visitPoint(x.location),homeLocation:visitPoint(x.homeLocation)}));
+ }
+ function learnDiary(book,author,learner,{now,nearHome=false,home}={}){
+  const b=actor(book,learner),time=stamp(now);
+  if(!b||time===null||learner===author)return false;
+  const found=readDiary(book,author,{nearHome,home}).filter(e=>recent(time,e)&&time>=e.writtenAt&&!b.memory.some(m=>sameFact(m,e)))
+   .sort((a,b)=>tags[b.tag].priority-tags[a.tag].priority||b.writtenAt-a.writtenAt)[0];
+  if(!found)return false;
+  const {tag,at,location}=found;
+  addMemory(b,{tag,at,location,author,source:author,via:'diary'});
+  improveTrust(b,author,1);b.decisionAt=null;return true;
+ }
+ return Object.freeze({VERSION,THINK_MS,MEMORY_LIMIT,DIARY_LIMIT,TRUST_LIMIT,ROSTER_LIMIT,ACTIONS,profiles,tags,load,advance,decide,record,share,writeDiary,readDiary,learnDiary});
+});

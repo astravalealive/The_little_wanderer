@@ -40,6 +40,9 @@ on:
       - mothlight-vale.js
       - tests/mothlight-vale.cjs
       - tests/live/niko-vale-hud.cjs
+      - family-resident-ai.js
+      - tests/family-resident-ai.cjs
+      - tests/family-resident-live.cjs
       - tests/live/offscreen-wildlife.cjs
       - tests/live/einar-routine.cjs
       - tests/live/wanderer-market-routine.cjs
@@ -86,6 +89,9 @@ on:
       - mothlight-vale.js
       - tests/mothlight-vale.cjs
       - tests/live/niko-vale-hud.cjs
+      - family-resident-ai.js
+      - tests/family-resident-ai.cjs
+      - tests/family-resident-live.cjs
       - tests/live/offscreen-wildlife.cjs
       - tests/live/einar-routine.cjs
       - tests/live/wanderer-market-routine.cjs
@@ -311,3 +317,5 @@ jobs:
           export JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")"
           node tests/live/save-multiple-tabs.cjs
           node tests/live/family-story.cjs
+          node tests/family-resident-ai.cjs
+          node tests/family-resident-live.cjs

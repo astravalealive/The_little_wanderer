@@ -36,6 +36,6 @@ function loadIronside(path,rows,cols,receive,bounds){const img=new Image();img.o
 loadIronside('./father_walk_right.png',1,6,(r,i,f)=>{(ironsideFrames.walk.right??=[])[i]=f;});
 loadIronside('./father_walk_up_down.png',2,6,(r,i,f)=>{const dir=r?'up':'down';(ironsideFrames.walk[dir]??=[])[i]=f;},[0,.195,.35,.5,.65,.8,1]);
 loadIronside('./father_black_cape.png',1,4,(r,i,f)=>{ironsideFrames.idle[['down','right','left','up'][i]]=i===0||i===3?widenIronsideIdle(f):f;},[0,.285,.5,.72,1]);
-function drawIronside(){const a=ironsideActor,dir=a.dir==='left'?'right':a.dir,frames=ironsideFrames.walk[dir],f=(a.moving&&frames?.length?frames[Math.floor(a.anim/155)%frames.length]:null)||ironsideFrames.idle[a.dir]||ironsideFrames.idle[dir];if(!f)return;const h=190,w=h*f.w/f.h;ctx.save();ctx.translate(a.x,a.y);if(a.dir==='left'&&f!==ironsideFrames.idle.left)ctx.scale(-1,1);ctx.imageSmoothingEnabled=false;ctx.drawImage(f.c,f.x,f.y,f.w,f.h,-(f.sole??f.w/2)*h/f.h,-h,w,h);ctx.restore();}
+function drawIronside(a=ironsideActor){const dir=a.dir==='left'?'right':a.dir,frames=ironsideFrames.walk[dir],f=(a.moving&&frames?.length?frames[Math.floor(a.anim/155)%frames.length]:null)||ironsideFrames.idle[a.dir]||ironsideFrames.idle[dir];if(!f)return;const h=190,w=h*f.w/f.h;ctx.save();ctx.translate(a.x,a.y);if(a.dir==='left'&&f!==ironsideFrames.idle.left)ctx.scale(-1,1);ctx.imageSmoothingEnabled=false;ctx.drawImage(f.c,f.x,f.y,f.w,f.h,-(f.sole??f.w/2)*h/f.h,-h,w,h);ctx.restore();}
 return drawIronside;
 };

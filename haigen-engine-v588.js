@@ -4413,7 +4413,7 @@ let awakeningPath=[],awakeningPathKey='',awakeningRetry=0;
 function awakeningRoute(target,reach,actor=state){
  const cell=56,origin={x:Math.round(actor.x/cell),y:Math.round(actor.y/cell)};
  const stand=actor===incaActor?incaLand:autoStand;
- const knownHazards=actor===state?siblingRouteMemory.route(fieldBook('haigen'),state.daytime,actor,target,reach):null;
+ const knownHazards=actor===state?siblingRouteMemory.route(fieldBook('haigen'),state.daytime,actor,target,reach):actor===incaActor?siblingRouteMemory.route(fieldBook('inca').filter(e=>e.source==='amy-diary'),state.daytime,actor,target,reach):null;
  const cacheKey=(actor.residentRouteKey?actor.residentRouteKey+':':actor===incaActor?'inca:':'haigen:')+origin.x+','+origin.y+'>'+Math.round(target.x/cell)+','+Math.round(target.y/cell)+':'+reach+(knownHazards?.signature||'');
  const cached=awakeningRoutes.get(cacheKey);
  if(cached&&time-cached.at<3000&&cached.path.length&&Math.hypot(cached.path[0].x-actor.x,cached.path[0].y-actor.y)<70)return cached.path.slice();
@@ -12754,7 +12754,7 @@ const visible=sceneryInView(cam.x,cam.y,W/zoom/2+150,H/zoom/2+150).filter(o=>Mat
 drawIronsideTrailClue(zoom,drawables);drawDunesFerrySlips(drawables,zoom);if(!dunesFerryTrip)drawDunesFerry(false);
 drawables.push(...woodlandDeer.filter(a=>Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>worldFaunaDraw('stag',a.x,a.y,a.face<0?'left':'right',a.walking,a.gait*150,2.1,time<a.scaredUntil?'flee':time<a.alertUntil?'alert':a.walking?'walk':'forage')})));
 drawables.push(...regionalWildlife.filter(a=>animalAlive(a)&&Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>drawWildAnimal(a)})));
-drawables.push(...beasts.filter(animalAlive).map(b=>({y:b.y,draw:()=>drawBeast(b)})));for(const t of caveTrolls){if(t.room==='woods'&&Math.abs(t.x-cam.x)<1050&&Math.abs(t.y-cam.y)<800)drawables.push({y:t.y,draw:()=>drawTrollSprite(t.sprite,t.x,t.y,trollSpriteSize,t.dir,t.walking,t.clock)});}const tradingElf=nearbySeedElf();for(const e of elfResidents)if(e.room==='woods'&&Math.abs(e.x-cam.x)<W/(2*zoom)+180&&Math.abs(e.y-cam.y)<H/(2*zoom)+180)drawables.push({y:e.y,draw:()=>drawOutdoorElf(e,e===tradingElf)});drawSaltwickVillage(drawables);drawSaltwickHamlet(drawables);drawSaltwickCarrier(drawables);artDrawables(drawables);workshopDrawables(drawables);if(nico.ready)drawables.push({y:nico.y,draw:drawNico});{const gate=nikoExteriorGate();if(gate&&Math.abs(gate.x-cam.x)<W/(2*zoom)+96&&Math.abs(gate.y-cam.y)<H/(2*zoom)+96)drawables.push({y:gate.y,draw:()=>drawNikoGate(gate.x,gate.y,1)});}if(wanderer.ready)drawables.push({y:wanderer.y,draw:drawWanderer});drawables.push({y:abandonedTrollStump.y+24,draw:drawAbandonedTrollStump},{y:trollStumpHome.y+24,draw:drawTrollStump});if(state.skiffBerth&&!state.skiffAtSea)drawSkiff();if(incaActor.ready&&!incaActor.room&&Math.abs(incaActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(incaActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:incaActor.y,draw:drawInca});if(amyActor.ready&&Math.abs(amyActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(amyActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:amyActor.y,draw:drawAmy});if(ironsideActor.ready&&Math.abs(ironsideActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(ironsideActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:ironsideActor.y,draw:drawIronside});sacredGroveQueue(drawables);queueEmberDwarves(drawables);queueEmberArch(drawables);
+drawables.push(...beasts.filter(animalAlive).map(b=>({y:b.y,draw:()=>drawBeast(b)})));for(const t of caveTrolls){if(t.room==='woods'&&Math.abs(t.x-cam.x)<1050&&Math.abs(t.y-cam.y)<800)drawables.push({y:t.y,draw:()=>drawTrollSprite(t.sprite,t.x,t.y,trollSpriteSize,t.dir,t.walking,t.clock)});}const tradingElf=nearbySeedElf();for(const e of elfResidents)if(e.room==='woods'&&Math.abs(e.x-cam.x)<W/(2*zoom)+180&&Math.abs(e.y-cam.y)<H/(2*zoom)+180)drawables.push({y:e.y,draw:()=>drawOutdoorElf(e,e===tradingElf)});drawSaltwickVillage(drawables);drawSaltwickHamlet(drawables);drawSaltwickCarrier(drawables);artDrawables(drawables);workshopDrawables(drawables);if(nico.ready)drawables.push({y:nico.y,draw:drawNico});{const diary=amyHome();if(diary&&Math.abs(diary.x-cam.x)<W/(2*zoom)+40&&Math.abs(diary.y-cam.y)<H/(2*zoom)+40)drawables.push({y:diary.y,draw:drawAmyDiary});}{const gate=nikoExteriorGate();if(gate&&Math.abs(gate.x-cam.x)<W/(2*zoom)+96&&Math.abs(gate.y-cam.y)<H/(2*zoom)+96)drawables.push({y:gate.y,draw:()=>drawNikoGate(gate.x,gate.y,1)});}if(wanderer.ready)drawables.push({y:wanderer.y,draw:drawWanderer});drawables.push({y:abandonedTrollStump.y+24,draw:drawAbandonedTrollStump},{y:trollStumpHome.y+24,draw:drawTrollStump});if(state.skiffBerth&&!state.skiffAtSea)drawSkiff();if(incaActor.ready&&!incaActor.room&&Math.abs(incaActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(incaActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:incaActor.y,draw:drawInca});if(amyActor.ready&&Math.abs(amyActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(amyActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:amyActor.y,draw:drawAmy});if(ironsideActor.ready&&Math.abs(ironsideActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(ironsideActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:ironsideActor.y,draw:drawIronside});sacredGroveQueue(drawables);queueEmberDwarves(drawables);queueEmberArch(drawables);
 drawFrosthold();drawEmberMountain();drawEmberCrossing(drawables);
  const inView=(x,y,pad)=>Math.abs(x-cam.x)<=W/(2*zoom)+pad&&Math.abs(y-cam.y)<=H/(2*zoom)+pad;
  if(foodStore.ready){
@@ -17854,6 +17854,7 @@ function drawFrostholdRoom(){
  const scale=Math.min(W/480,H/400);ctx.save();ctx.clearRect(0,0,W,H);ctx.fillStyle='#18232e';ctx.fillRect(0,0,W,H);ctx.translate(frostholdRoomScreenLeft((W-480*scale)/2),(H-400*scale)/2);ctx.scale(scale,scale);
  ctx.fillStyle='#526674';ctx.fillRect(16,16,448,368);
  for(let y=32;y<368;y+=24)for(let x=32;x<448;x+=32){ctx.fillStyle=(x+y)%3?'#83949d':'#748995';ctx.fillRect(x,y,30,22)}
+ drawPrivateCellResident();
  const chamber=frostholdRoom.id;const rug=['keep','royal','hall'].includes(chamber);if(rug){ctx.fillStyle='#344c62';ctx.fillRect(210,112,60,218);ctx.strokeStyle='#b5a27b';ctx.lineWidth=2;ctx.strokeRect(214,116,52,210);for(let y=130;y<320;y+=28){ctx.beginPath();ctx.moveTo(240,y-8);ctx.lineTo(251,y);ctx.lineTo(240,y+8);ctx.lineTo(229,y);ctx.closePath();ctx.stroke()}}ctx.fillStyle='#263b49';ctx.fillRect(16,16,448,24);ctx.fillRect(16,16,16,368);ctx.fillRect(448,16,16,368);ctx.fillRect(16,368,200,16);ctx.fillRect(264,368,200,16);
  for(const [a,b,w,h,c] of frostholdRooms[frostholdRoom.id].furniture){ctx.fillStyle='#34444b';ctx.fillRect(a+4,b+5,w,h);ctx.fillStyle=c;ctx.fillRect(a,b,w,h);ctx.fillStyle='#ad9274';ctx.fillRect(a,b,w,5)}
  for(const d of frostholdInteriorLinks[frostholdRoom.id]||[]){ctx.fillStyle='#27333d';ctx.fillRect(d.x-18,d.y-12,36,24);ctx.fillStyle='#c9b18a';ctx.font='10px system-ui';ctx.textAlign='center';ctx.fillText(frostholdRooms[d.id].name,d.x,d.y+23)}
@@ -17950,6 +17951,7 @@ function actionButtonState(){
  const tool=state.equipped||'hands',portal=nikoActionLabel();
  if(portal)return {verb:portal,cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  if(dunesFerryTrip)return {verb:'Under sail',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
+ if(amyDiaryNear()&&!(amyActor.ready&&dist(nikoActor(),amyActor)<46&&!state.familyAmyMeet?.[controlledSibling]))return {verb:'Read Amy’s diary',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  if(mountainInside)return {verb:mountainPrompt()||'Interact',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  const toolDisabled=controlledSibling==='inca'||!!(emberRoom||alfheimVisit||stockhouseVisit||state.skiffAtSea||
   (tool==='rod'&&state.raftAfloat)||collapseRemaining>0);
@@ -17977,7 +17979,7 @@ function actionButtonState(){
  else if(office)verb=office.verb;else if(verb==='Interact')verb=dunesFerryAction()||saltwickActionVerb()||(incaNearbyInvite()?'Ask Inca':verb);
  return {verb,cue,tool,secondary,toolDisabled,toolReady};
 }
-function interact(){if(nikoInteract())return;if(dunesFerryTrip)return;if(lakeRescuePickUp())return;if(mountainInside){mountainInteract();return}if(useOfficeDoorAction()||stockhouseVisit)return;if(alfheimVisit){alfheimInspect();return;}if(emberInteract())return;if(incaNearbyInvite()&&actionButtonState().verb==='Ask Inca'&&openIncaInvitation())return;if(controlledSibling==='inca'){if(!incaVisit){if(speakToNico(incaActor))return;if(stoneWithinReach('inca')){runeResearchPanel();return;}if(!beginIncaVisit()&&!inspectSaltwickVillage(incaActor)&&!inspectSaltwickHamlet(incaActor))talkFamilyAmy();}else if(incaVisit.kind==='frosthold')frostholdInteract();return;}const wp=workshopPlan();if(!workshopInside&&!homeInside&&wp.hammer&&!wp.built&&Math.hypot(state.x-wp.x,state.y-wp.y)<65){open('<h2>Workshop restoration</h2><p>Stage '+(wp.repairStage||0)+' of 3 complete.</p><p>Equip the hammer and use it here. Clear debris, then repair the frame (20 wood, 10 stone) and finish (10 wood, 5 stone).</p>');return;}if(!workshopInside&&!homeInside&&!workshopPlan().departed&&dist(state,einar)<65){talkEinar();return;}if(workshopInside){workshopLeave();return;}if(workshopEnter())return;const hearth=shipHearth(landingSite());
+function interact(){if(nikoInteract())return;if(dunesFerryTrip)return;if(amyDiaryNear()&&!(amyActor.ready&&dist(nikoActor(),amyActor)<46&&!state.familyAmyMeet?.[controlledSibling])&&readAmyDiary())return;if(lakeRescuePickUp())return;if(mountainInside){mountainInteract();return}if(useOfficeDoorAction()||stockhouseVisit)return;if(alfheimVisit){alfheimInspect();return;}if(emberInteract())return;if(incaNearbyInvite()&&actionButtonState().verb==='Ask Inca'&&openIncaInvitation())return;if(controlledSibling==='inca'){if(!incaVisit){if(speakToNico(incaActor))return;if(stoneWithinReach('inca')){runeResearchPanel();return;}if(!beginIncaVisit()&&!inspectSaltwickVillage(incaActor)&&!inspectSaltwickHamlet(incaActor))talkFamilyAmy();}else if(incaVisit.kind==='frosthold')frostholdInteract();return;}const wp=workshopPlan();if(!workshopInside&&!homeInside&&wp.hammer&&!wp.built&&Math.hypot(state.x-wp.x,state.y-wp.y)<65){open('<h2>Workshop restoration</h2><p>Stage '+(wp.repairStage||0)+' of 3 complete.</p><p>Equip the hammer and use it here. Clear debris, then repair the frame (20 wood, 10 stone) and finish (10 wood, 5 stone).</p>');return;}if(!workshopInside&&!homeInside&&!workshopPlan().departed&&dist(state,einar)<65){talkEinar();return;}if(workshopInside){workshopLeave();return;}if(workshopEnter())return;const hearth=shipHearth(landingSite());
  if(hearth&&!homeInside&&!mountainInside&&!trollStumpInside&&dist(state,hearth)<=112){useShipFire(hearth);return}
  if(frostholdInteract())return;if(trollStumpInside){if(!chairAction())leaveTrollRoom();return}if(trollDoorCooldown===0&&trollStumpDoorNear()){enterTrollRoom();return}if(collapseRemaining>0)return;if(talkFamilyAmy())return;
  if(!homeInside&&!visitorRoom&&!worldEditorActive&&!state.skiffAtSea){
@@ -19500,24 +19502,188 @@ amySideIdle.src='./amy_side_idle.png?v=2';
 const ironsideActor={x:0,y:0,ready:false,dir:'down',moving:false,anim:0,wait:0,target:null};
 const ironsideFrames={walk:{},idle:{}};
 const drawIronside=window.HaigenIronsideAnimation(ironsideFrames,ironsideActor,ctx,cleanCharacterMatte);
-function tickIronside(dt){
- const a=ironsideActor;
- if(!a.ready){let saved;try{saved=JSON.parse(localStorage.getItem('haigenIronsidePosition')||'null')}catch(e){}if(saved&&Number.isFinite(saved.x)&&Number.isFinite(saved.y)&&incaLand(saved.x,saved.y)){Object.assign(a,{x:saved.x,y:saved.y,ready:true});}else for(let radius=230;radius<=450&&!a.ready;radius+=40)for(let i=0;i<16&&!a.ready;i++){const x=cottage.x+Math.cos(i*Math.PI/8)*radius,y=cottage.y+Math.sin(i*Math.PI/8)*radius;if(incaLand(x,y))Object.assign(a,{x,y,ready:true});}if(!a.ready)return;}
- a.moving=false;if(a.wait>0){a.wait-=dt;return;}
- if(!a.target){for(let i=0;i<18;i++){const angle=Math.random()*Math.PI*2,r=90+Math.random()*220,x=a.x+Math.cos(angle)*r,y=a.y+Math.sin(angle)*r;if(Math.hypot(x-cottage.x,y-cottage.y)<650&&incaLand(x,y)){a.target={x,y};break;}}if(!a.target){a.wait=2500;return;}}
- const dx=a.target.x-a.x,dy=a.target.y-a.y,d=Math.hypot(dx,dy);if(d<12){a.target=null;a.wait=3000+Math.random()*10000;try{localStorage.setItem('haigenIronsidePosition',JSON.stringify({x:a.x,y:a.y}))}catch(e){}return;}
- const step=Math.min(d,dt*.105),x=a.x,y=a.y,n=Math.max(1,Math.ceil(step/3));for(let i=0;i<n;i++){const nx=a.x+dx/d*step/n,ny=a.y+dy/d*step/n;if(incaLand(nx,a.y))a.x=nx;if(incaLand(a.x,ny))a.y=ny;}
- a.moving=Math.hypot(a.x-x,a.y-y)>.05;if(a.moving){a.anim+=dt;a.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');}else{a.target=null;a.wait=1500+Math.random()*2500;}
+// Resident memory is canonical and local. Character/world adapters attest to actual actions.
+const residentAI=window.HaigenFamilyResidentAI;
+const residentRoster={haigen:'haigen',inca:'inca',amy:'amy',ironside:'ironside'};
+const residentBook=state.familyResidents=residentAI.load(state.familyResidents,residentRoster);
+state.residentClock=clamp(Number(state.residentClock)||0,0,9e13);
+const amyLodging=state.amyLodging&&typeof state.amyLodging==='object'&&!Array.isArray(state.amyLodging)?state.amyLodging:{};
+state.amyLodging={berries:clamp(Math.floor(Number(amyLodging.berries)||0),0,8),position:null,tended:Array.isArray(amyLodging.tended)?amyLodging.tended.filter(Number.isSafeInteger).slice(-32):[]};
+const amyTrip={clock:0,retry:0,action:null,goal:null,path:null,holdUntil:0,observeAt:0};
+let amyLease=null;
+function amyHome(){
+ if(amyLease)return amyLease;
+ for(const [x,y] of [[104,148],[168,130],[-134,156],[245,122],[0,220],[28,295]]){
+  const p={x:cottage.x+x,y:cottage.y+y};
+  if(incaLand(p.x,p.y)&&!incaDoorAt(p)){amyLease=p;break;}
+ }
+ return amyLease;
 }
-
+function amyCanStand(x,y){return incaLand(x,y)&&!incaDoorAt({x,y})&&dist({x,y},cottage)<730;}
+function amyRecord(action,outcome,target,tag,location,gain){
+ return residentAI.record(residentBook,'amy',{action,outcome,now:state.residentClock,target,tag,location,gain});
+}
+function amyWalk(goal,dt){
+ const a=amyActor;if(dist(a,goal)<19){a.moving=false;return true;}
+ if(!amyTrip.path){
+  amyTrip.path=nikoDryLine(a,goal)?[goal]:awakeningRoute(goal,16,a);
+  if(!amyTrip.path.length){amyTrip.path=null;return null;}
+ }
+ while(amyTrip.path.length&&dist(a,amyTrip.path[0])<14)amyTrip.path.shift();
+ const g=amyTrip.path[0]||goal,dx=g.x-a.x,dy=g.y-a.y,len=Math.hypot(dx,dy),step=Math.min(len,dt*.085);
+ if(!len)return true;
+ const x=a.x+dx*step/len,y=a.y+dy*step/len,ox=a.x,oy=a.y;
+ if(amyCanStand(x,a.y))a.x=x;
+ if(amyCanStand(a.x,y))a.y=y;
+ a.moving=dist(a,{x:ox,y:oy})>.05;
+ if(a.moving){a.anim+=dt;a.dir=trollFacing(dx,dy);state.amyLodging.position={x:a.x,y:a.y};return false;}
+ amyTrip.path=null;return null;
+}
+function amyInspectWood(a){
+ let best=null,limit=195;
+ for(const herd of [beasts,regionalWildlife])for(const row of herd){
+  if((row.kind||row.type)!=='wolf'||!animalAlive(row)||dist(row,a)>=limit)continue;
+  best=row;limit=dist(row,a);
+ }
+ if(best)amyRecord('scout','observed','wolf','wolfTrail',best);
+}
+function amyWorkTarget(a,kind){
+ let mark=null,n=680;
+ for(const row of objects){
+  if(kind==='gather'&&(row.type!=='bush'||!berryReady(row))||
+     kind==='tend'&&(row.type!=='tree'||!state.removed.includes(row.id)||!Number.isFinite(state.harvestedAt[row.id])||state.amyLodging.tended.includes(row.id)))continue;
+  const metric=dist(a,row);
+  if(metric>=n||dist(cottage,row)>650||campDanger(row.x,row.y)||!amyCanStand(row.x,row.y))continue;
+  mark=row;n=metric;
+ }
+ return mark;
+}
 function tickAmy(dt){
- const a=amyActor;
- if(!a.ready){let saved;try{saved=JSON.parse(localStorage.getItem('haigenAmyPosition')||'null')}catch(e){}if(saved&&Number.isFinite(saved.x)&&Number.isFinite(saved.y)&&incaLand(saved.x,saved.y)){Object.assign(a,{x:saved.x,y:saved.y,ready:true});}else for(let radius=110;radius<=450&&!a.ready;radius+=40)for(let i=0;i<16&&!a.ready;i++){const x=cottage.x+Math.cos(i*Math.PI/8)*radius,y=cottage.y+Math.sin(i*Math.PI/8)*radius;if(incaLand(x,y))Object.assign(a,{x,y,ready:true});}if(!a.ready)return;}
- a.moving=false;if(a.wait>0){a.wait-=dt;return;}
- if(!a.target){for(let i=0;i<18;i++){const angle=Math.random()*Math.PI*2,r=90+Math.random()*220,x=a.x+Math.cos(angle)*r,y=a.y+Math.sin(angle)*r;if(Math.hypot(x-cottage.x,y-cottage.y)<650&&incaLand(x,y)){a.target={x,y};break;}}if(!a.target){a.wait=2500;return;}}
- const dx=a.target.x-a.x,dy=a.target.y-a.y,d=Math.hypot(dx,dy);if(d<12){a.target=null;a.wait=3000+Math.random()*10000;try{localStorage.setItem('haigenAmyPosition',JSON.stringify({x:a.x,y:a.y}))}catch(e){}return;}
- const step=Math.min(d,dt*.105),x=a.x,y=a.y,n=Math.max(1,Math.ceil(step/3));for(let i=0;i<n;i++){const nx=a.x+dx/d*step/n,ny=a.y+dy/d*step/n;if(incaLand(nx,a.y))a.x=nx;if(incaLand(a.x,ny))a.y=ny;}
- a.moving=Math.hypot(a.x-x,a.y-y)>.05;if(a.moving){a.anim+=dt;a.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');}else{a.target=null;a.wait=1500+Math.random()*2500;}
+ const a=amyActor,timeNow=state.residentClock,home=amyHome();if(!home)return;
+ if(!a.ready){
+  let old=null;try{old=JSON.parse(localStorage.getItem('haigenAmyPosition')||'null');}catch{}
+  const p=amyLodging.position||old;
+  Object.assign(a,p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&amyCanStand(p.x,p.y)?{x:p.x,y:p.y}:home,
+   {ready:true,residentRouteKey:'amy'});state.amyLodging.position={x:a.x,y:a.y};
+ }
+ a.moving=false;
+ residentAI.advance(residentBook,'amy',dt,{activity:amyTrip.action?'moving':'idle'});
+ if(a.wait>0){a.wait-=dt;return;}
+ if(amyTrip.holdUntil>timeNow)return;
+ if(amyTrip.observeAt<=timeNow){amyTrip.observeAt=timeNow+3100;amyInspectWood(a);}
+ if(dist(a,home)<27&&residentAI.writeDiary(residentBook,'amy',{now:timeNow,atHome:true,home:'amy-lodging',location:home}))save();
+ const needs=residentBook.actors.amy.needs,night=nightStrength()>.55,safe=!campDanger(a.x,a.y);
+ if(!safe&&amyTrip.action!=='shelter'){amyTrip.action='shelter';amyTrip.goal=home;amyTrip.path=null;amyTrip.completes=0;}
+ if(!amyTrip.action&&amyTrip.retry<=timeNow){
+  const atHome=dist(a,home)<30,berries=state.amyLodging.berries;
+  const tend=!night&&amyWorkTarget(a,'tend'),gather=(!night||needs.food<20)&&berries<6&&amyWorkTarget(a,'gather');
+  const available=['idle','shelter','rest'];
+  if(berries>0)available.push('eat');
+  if(needs.health<78)available.push('recover');
+  if(tend)available.push('tend');
+  if(gather)available.push('gather');
+  const hasNew=residentBook.actors.amy.memory.some(e=>e.via==='firsthand'&&!residentBook.actors.amy.diary.some(d=>d.tag===e.tag&&d.at===e.at));
+  const action=hasNew&&!atHome&&safe&&needs.food>=32&&needs.energy>=40?'shelter':
+   !berries&&gather&&needs.food<33?'gather':residentAI.decide(residentBook,'amy',{now:timeNow,enabled:true,safe,night,location:a,available});
+  Object.assign(amyTrip,{action,goal:action==='tend'?tend:action==='gather'?gather:home,path:null,completes:0});
+ }
+ const {action,goal}=amyTrip;if(!action||!goal)return;
+ const arrived=amyWalk(goal,dt);
+ if(arrived===null){amyRecord(action,'blocked',null,action==='scout'?'blockedRoute':null,goal);Object.assign(amyTrip,{action:null,goal:null,path:null,retry:timeNow+3000});return;}
+ if(!arrived)return;
+ if(!amyTrip.completes){amyTrip.completes=timeNow+({gather:1500,tend:2800,rest:11000,recover:9000,eat:1800}[action]||1600);return;}
+ if(timeNow<amyTrip.completes)return;
+ const bag=state.amyLodging;
+ if(action==='gather'&&bag.berries<8&&berryReady(goal)&&goal.type==='bush'){
+  state.harvestedAt[goal.id]=Date.now();bag.berries=Math.min(8,bag.berries+3);amyRecord('gather','done','berries','goodGathering',goal);
+ }else if(action==='tend'&&goal.type==='tree'&&state.removed.includes(goal.id)&&Number.isFinite(state.harvestedAt[goal.id])&&!bag.tended.includes(goal.id)){
+  const age=Date.now()-state.harvestedAt[goal.id];
+  if(age>=0&&age<regrowMs.tree){
+   state.harvestedAt[goal.id]-=Math.max(0,Math.min(2*60*60*1000,regrowMs.tree-age-60000));
+   bag.tended=[...bag.tended,goal.id].slice(-32);amyRecord('tend','done','sapling','woodlandTended',goal);
+  }
+ }else if(action==='eat'&&bag.berries>0){bag.berries--;amyRecord('eat','done','berries',null,home,36);}
+ else if(['rest','recover'].includes(action))amyRecord(action,'done','hearth',null,home,action==='rest'?43:24);
+ else if(['idle','shelter'].includes(action))amyRecord(action,'done','home',null,home);
+ if(dist(a,home)<27)residentAI.writeDiary(residentBook,'amy',{now:timeNow,atHome:true,home:'amy-lodging',location:home});
+ Object.assign(amyTrip,{action:null,goal:null,path:null,retry:timeNow+1500});save();
+}
+const prisonStops={rest:{x:178,y:290},recover:{x:188,y:270},scout:{x:191,y:152},repair:{x:193,y:244},eat:{x:192,y:285},idle:{x:182,y:299}};
+const oldPrison=state.ironsideCell&&typeof state.ironsideCell==='object'?state.ironsideCell:{};
+const ironsideCell=state.ironsideCell={
+ x:clamp(Number(oldPrison.x)||180,170,197),y:clamp(Number(oldPrison.y)||276,146,312),
+ rationDay:Number.isSafeInteger(oldPrison.rationDay)?oldPrison.rationDay:-1,
+ inspected:oldPrison.inspected===true,patched:oldPrison.patched===true
+};
+let prisonTask=null,prisonStride=0;
+function tickIronside(dt){
+ // The missing father is not a second copy roaming Midgard. His cell is sim-only until an explicit authored reveal.
+ ironsideActor.ready=false;
+ if(!frostholdRoom||frostholdRoom.id!=='cells')return;
+ const now=state.residentClock,day=Math.floor(state.daytime/180),needs=residentBook.actors.ironside.needs;
+ residentAI.advance(residentBook,'ironside',dt,{activity:'idle'});
+ if(!prisonTask){
+  const available=['idle'];if(needs.energy<88)available.push('rest');if(!ironsideCell.inspected)available.push('scout');if(!ironsideCell.patched)available.push('repair');
+  if(ironsideCell.rationDay!==day&&needs.food<68)available.push('eat');
+  if(needs.health<68)available.push('recover');
+  const type=residentAI.decide(residentBook,'ironside',{now,enabled:true,safe:true,night:nightStrength()>.55,available});
+  if(type)prisonTask={type,t:0};
+ }
+ if(!prisonTask)return;
+ const r=prisonTask,at=prisonStops[r.type],d=dist(ironsideCell,at);
+ if(d>1){const step=Math.min(d,dt*.05);ironsideCell.x+=(at.x-ironsideCell.x)*step/d;ironsideCell.y+=(at.y-ironsideCell.y)*step/d;prisonStride+=dt;return;}
+ r.t+=dt;
+ if(r.t<(r.type==='rest'?10000:r.type==='recover'?8000:2400))return;
+ if(r.type==='eat')ironsideCell.rationDay=day;
+ if(r.type==='repair'){ironsideCell.patched=true;residentAI.record(residentBook,'ironside',{action:'repair',outcome:'done',now,target:'cloak'});}
+ else if(r.type==='scout'){ironsideCell.inspected=true;residentAI.record(residentBook,'ironside',{action:'scout',outcome:'done',now,target:'cell-bars'});}
+ else residentAI.record(residentBook,'ironside',{action:r.type,outcome:'done',now,target:'frozen-cell'});
+ prisonTask=null;
+}
+function drawPrivateCellResident(){
+ if(frostholdRoom?.id!=='cells')return;
+ const who=controlledSibling==='inca'?'inca':'haigen';
+ if(!frostholdLedgerHas(who)||!firstIronsideClue.has(state.ironsideTrailClue,who))return;
+ ctx.save();ctx.translate(ironsideCell.x,ironsideCell.y);
+ ellipse(0,0,12,4,'#283844af');
+ ctx.save();ctx.scale(.38,.38);
+ const target=prisonStops[prisonTask?.type]||ironsideCell,moving=dist(target,ironsideCell)>1;
+ drawIronside({x:0,y:0,dir:moving?trollFacing(target.x-ironsideCell.x,target.y-ironsideCell.y):'down',moving,anim:prisonStride});
+ ctx.restore();
+ for(let i=-9;i<=9;i+=6){ctx.fillStyle='#445564';ctx.fillRect(i,-39,2,38);}
+ ctx.restore();
+}
+function amyDiaryNear(){
+ const home=amyHome(),a=controlledSibling==='inca'?incaActor:state;
+ return home&&a&&dist(a,home)<55&&!chartIndoors()&&!incaVisit&&!state.raftAfloat&&!state.skiffAtSea;
+}
+function drawAmyDiary(){
+ const p=amyHome();if(!p)return;
+ ctx.save();ctx.translate(p.x,p.y);ellipse(0,2,20,5,'#182a228e');
+ ctx.fillStyle='#574732';ctx.fillRect(-13,-6,27,7);ctx.fillRect(-10,-1,3,6);ctx.fillRect(8,-1,3,6);
+ ctx.fillStyle='#3d302b';ctx.fillRect(-8,-14,17,8);ctx.fillStyle='#baa374';ctx.fillRect(-6,-13,13,6);
+ ctx.fillStyle='#8f785a';ctx.fillRect(0,-13,1,5);ctx.restore();
+}
+function readAmyDiary(){
+ if(!amyDiaryNear())return false;
+ const who=controlledSibling==='inca'?'inca':'haigen',now=state.residentClock,proof={nearHome:true,home:'amy-lodging'};
+ const entries=residentAI.readDiary(residentBook,'amy',proof).slice().reverse();
+ const left=residentAI.learnDiary(residentBook,'amy',who,{...proof,now});
+ if(left){
+  const seen=residentBook.actors[who].memory.at(-1);
+  if(seen?.via==='diary'&&seen.tag==='wolfTrail'&&seen.location){
+   const observed=Math.max(0,state.daytime-(now-seen.at)*.00015);
+   siblingRouteMemory.learnDiary(fieldBook(who),{...seen.location,animal:'wolf',place:'the woodland trail',source:'amy-diary'},observed);
+   awakeningRoutes.clear();awakeningPath=[];autoRouteRetryAt=0;
+  }
+  if(who==='inca')incaRemember(incaMind(),'I learned something from Amy’s diary.','knowledge');
+  else mindWrite('I learned something from Amy’s diary.','knowledge');
+  save();
+ }
+ open('<h2>Amy’s diary</h2><p class="small">The journal is kept on her own bench by the family camp.</p>'+
+  (entries.length?entries.map(e=>'<p>'+safeText(e.line)+'</p>').join(''):'<p>Nothing written yet. Amy adds notes when she returns to camp.</p>')+
+  (left?'<p class="small">'+(who==='inca'?'Inca':'Haigen')+' remembered a new detail from these pages.</p>':''));
+ return true;
 }
 function talkFamilyAmy(){
  const who=controlledSibling==='inca'?'inca':'haigen',actor=who==='inca'?incaActor:state;
@@ -19526,7 +19692,7 @@ function talkFamilyAmy(){
  const met=state.familyAmyMeet&&typeof state.familyAmyMeet==='object'&&!Array.isArray(state.familyAmyMeet)?state.familyAmyMeet:(state.familyAmyMeet={});
  if(met[who]===true)return false;
  const spoken='The old forest won’t come back on its own. Will you help me grow it again? In return, I’ll help you look for your father.';
- met[who]=true;
+ met[who]=true;amyTrip.holdUntil=state.residentClock+3000;
  if(who==='inca')incaRemember(incaMind(),'Amy asked me to help regrow the lost forest and promised to help us look for Dad.','story');
  else haigenLifeRecord('Amy asked me to help regrow the lost forest. She promised to help us look for Dad.','story');
  save();
@@ -20619,7 +20785,7 @@ function frame(now){
   menuController();
   // A held world button must be released after a menu, even if B closes it this frame.
   if(menuWasOpen||menuOpen())checkActions(true);
-  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;update(dt);if(!nikoVisit)advanceSaltwickNetwork();if(siblingTalk&&siblingTalkSceneBlocked())sharedEncounter(0,incaActor,incaMind());if(workshopInside&&chosenCampCompanion.phase==='following')chosenCampCompanion.dismiss(companionFrame(),companionMovement());if(!nikoVisit&&!alfheimVisit&&!workshopInside){tickInca(dt);tickAmy(dt);tickIronside(dt);tickCampRodents(dt);tickWildRabbits(dt);tickBlue(dt);}if(!nikoVisit){tickIronsideTrailClue();campSteps(dt);}if(measure)diag.updateMs+=performance.now()-t}else campActionAudio?.reset();
+  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;update(dt);if(!nikoVisit)advanceSaltwickNetwork();if(siblingTalk&&siblingTalkSceneBlocked())sharedEncounter(0,incaActor,incaMind());if(workshopInside&&chosenCampCompanion.phase==='following')chosenCampCompanion.dismiss(companionFrame(),companionMovement());if(!nikoVisit&&!alfheimVisit&&!workshopInside){state.residentClock+=Math.min(100,dt);tickInca(dt);if(!frostholdRoom)tickAmy(dt);tickIronside(dt);tickCampRodents(dt);tickWildRabbits(dt);tickBlue(dt);}if(!nikoVisit){tickIronsideTrailClue();campSteps(dt);}if(measure)diag.updateMs+=performance.now()-t}else campActionAudio?.reset();
   if(!Number.isFinite(cam.x)||!Number.isFinite(cam.y)){cam.x=Number(state.x)||1250;cam.y=Number(state.y)||1310;}
   let t=measure?performance.now():0;
   worldActionPrompt=null;worldNameBox=null;

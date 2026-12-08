@@ -8,7 +8,7 @@
  const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
  const key=(a)=>kind+':'+a.animal+':'+Math.round(a.x/160)+':'+Math.round(a.y/160);
  const place=e=>typeof e.place==='string'&&e.place.trim()&&e.place.length<=100?e.place:'the woodland trail';
- const valid=e=>point(e)&&e.kind===kind&&species.has(e.animal)&&e.key===key(e)&&clock(e.observed)&&['experience','inca'].includes(e.source);
+ const valid=e=>point(e)&&e.kind===kind&&species.has(e.animal)&&e.key===key(e)&&clock(e.observed)&&['experience','inca','amy-diary'].includes(e.source);
  const recent=(e,day)=>valid(e)&&clock(day)&&day>=e.observed&&day-e.observed<lifetime;
  function observe(book,sighting,day){
   if(!Array.isArray(book)||!point(sighting)||!species.has(sighting.animal)||!clock(day))return null;
@@ -41,7 +41,7 @@
  const tell=e=>'I saw a '+e.animal+' near '+place(e)+'. Give that stretch a wide berth.';
  function recall(book,day,animal){
   const e=book.slice(-100).filter(v=>recent(v,day)&&(!animal||v.animal===animal)).sort((a,b)=>b.observed-a.observed)[0];
-  return !e?null:e.source==='inca'?'Inca saw a '+e.animal+' near '+place(e)+'. I’ll give that stretch a wide berth.':tell(e);
+  return !e?null:e.source==='amy-diary'?'Amy wrote about a '+e.animal+' near '+place(e)+'. I’ll keep clear.':e.source==='inca'?'Inca saw a '+e.animal+' near '+place(e)+'. I’ll give that stretch a wide berth.':tell(e);
  }
  function route(book,day,origin,target,reach){
   const hazards=book.slice(-100).filter(e=>recent(e,day)&&distance(e,origin)<1850&&distance(e,target)>radius+reach*.42)
@@ -61,6 +61,12 @@
   }
   return {signature,weight};
  }
- const api=Object.freeze({kind,radius,lifetime,observe,pending,teach,tell,recall,route});
+ function learnDiary(book,sighting,day){
+  if(!Array.isArray(book)||!point(sighting)||!species.has(sighting.animal)||!clock(day)||sighting.source!=='amy-diary')return null;
+  const e={kind,x:Math.round(sighting.x),y:Math.round(sighting.y),animal:sighting.animal,place:place(sighting),observed:day,source:'amy-diary'};
+  e.key=key(e);if(book.some(v=>valid(v)&&v.key===e.key&&v.observed>=day))return null;
+  put(book,e);return e;
+ }
+ const api=Object.freeze({kind,radius,lifetime,observe,pending,teach,tell,recall,route,learnDiary});
  if(typeof module==='object'&&module.exports)module.exports=api;else root.HaigenSiblingRouteMemory=api;
 })(typeof globalThis==='undefined'?this:globalThis);
