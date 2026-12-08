@@ -1,0 +1,132 @@
+const assert=require('node:assert/strict');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
+const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.html');
+assert.equal(url.hostname,'127.0.0.1');
+(async()=>{
+const b=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});
+try{for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
+ const page=await b.newPage({viewport:{width,height},isMobile:true,hasTouch:true}),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
+ await page.route('**/haigen-engine-v588.js?*',async r=>{
+ const response=await r.fetch(),body=await response.text();
+ assert.ok(body.includes(' window.__v127Bridge={'),'Game fixture anchor missing');
+ await r.fulfill({response,body:body.replace(' window.__v127Bridge={',`
+ window.nikoQA={
+ studyAtStone(who,id){
+  const other=who==='haigen'?'inca':'haigen';
+  learnLore(other,id,'stone');learnLore(who,id,other);
+  if(loreBook(who)[id]?.source===loreSources.stone)throw Error('Need an authentic sibling-taught record');
+  controlledSibling=who;
+  const wax=nikoActor(who);
+  Object.assign(wax,{x:ruins.x+60,y:ruins.y+85,ready:true,room:null,napping:false,nightRest:false});
+  if(!stoneWithinReach(who))throw Error('Stone fixture out of range');
+  runeResearchPanel();
+ },
+ counters(){return [state.wood,state.stone,state.twigs,state.berries,state.egg,state.fish];},
+ studyProof(who,id){return loreBook(who)[id]?.source;},
+ advance(until){
+  const seen=new Set(),v=nikoVisit;
+  for(let i=0;i<2400;i++){
+   updateNikoVale(50);const p=nikoSandbox.positions[v.who];
+   seen.add(p.x+','+p.y);
+   const project=nikoSandbox.projects.find(r=>r.owner===v.who);
+   if(project&&until==='half'&&Object.values(project.used).reduce((a,b)=>a+b,0)>=2)break;
+   if(project?.phase==='complete')break;
+  }
+  return {seen:[...seen],projects:nikoSandbox.projects,watching:v.watching};
+ },
+ projects(){return nikoSandbox.projects;},
+ solid(){
+  const p=nikoSandbox.projects.find(r=>r.phase==='complete');if(!p)return null;
+  const pos=nikoTileCenter(p);return !nikoValeGround(pos.x,pos.y);
+ },
+ approachArch(){
+  const p=nikoTileCenter({x:4,y:9});
+  Object.assign(nikoVisit,p,{watching:false});return nikoActionLabel();
+ },
+ setup(who='haigen'){
+ state.daytime=32;state.autonomy=false;state.resting=false;controlledSibling=who;
+ const pts=[];
+ for(let y=2070;y<=2630;y+=40)for(let x=2380;x<=2920;x+=40){
+  const a={x,y};if(!nikoLand(a)||!nikoClearing(a))continue;
+  for(const [dx,dy] of [[-1,0],[1,0],[0,1],[0,-1]]){
+   const start={x:x+dx*175,y:y+dy*175},npc={x:x+dx*250,y:y+dy*250};
+   if(!nikoLand(start)||!nikoLand(npc)||nikoClearing(start)||!nikoStraight(npc,a))continue;
+   pts.push({start,npc,a});break;
+  }
+ }
+ const o=pts[0];if(!o)return {count:pts.length, position:[nico.x,nico.y]};
+ Object.assign(nikoActor(),{...o.start,ready:true,room:null,napping:false,nightRest:false});
+ Object.assign(nico,{...o.npc,ready:true,wait:99999});nicoAction('idle');
+ cam.x=o.start.x;cam.y=o.start.y;
+ return {count:pts.length,...o};
+ },
+ get(){return {phase:nikoOrder?.phase||null,gate:nikoOrder?.gate||null,entry:nikoOrder?.entry||null,visit:nikoVisit?{...nikoVisit}:null,npc:{x:nico.x,y:nico.y},a:{x:nikoActor().x,y:nikoActor().y},safe:nikoLand(nikoActor()),error:$('worldError')?.textContent,action:actionButtonState().verb,who:controlledSibling};},
+ screen(){const b=gameCanvas.getBoundingClientRect(),v=worldZoom();return {x:b.x+(W/2+(nico.x-cam.x)*v)*b.width/W,y:b.y+(H/2+(nico.y-37-cam.y)*v)*b.height/H};},
+ direct(p,ms=60){
+   const a=nikoActor(),d=dist(a,p);
+   if(d<6)return;
+   const step=Math.min(d,ms*.19);
+   const next={x:a.x+(p.x-a.x)*step/d,y:a.y+(p.y-a.y)*step/d};if(nikoLand(next))Object.assign(a,next);
+ },
+ run(target,frames=1){for(let i=0;i<frames;i++){if(target&&!nikoVisit)this.direct(target,50);tickNikoOrder(50);if(window.nikoQA.get().error)break;}return this.get();},
+ cast(){return nikoInteract();},save,
+ }; window.__v127Bridge={`)});
+ });
+ await page.goto(url.href,{waitUntil:'domcontentloaded',timeout:60000});
+ await page.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.nikoQA,{},{timeout:60000});
+ const wanted=who==='haigen'?'ships':'yggdrasil',expected=who==='haigen'?'clinker':'worldtree';
+ const untouched=await page.evaluate(()=>nikoQA.counters());
+ await page.evaluate(([w,id])=>nikoQA.studyAtStone(w,id),[who,wanted]);
+ await page.locator('[data-niko-study="'+wanted+'"]').tap();
+ assert.equal(await page.evaluate(([w,id])=>nikoQA.studyProof(w,id),[who,wanted]),'Knowledge Stone');
+ await page.locator('#closeBtn').tap();
+ const fixture=await page.evaluate(w=>nikoQA.setup(w),who);console.log('fixture',fixture);assert.ok(fixture.count);
+ await page.waitForFunction(()=>document.querySelector('#interactBtn')?.getAttribute('aria-label')==='Speak to Niko');
+ if(who==='inca'){const pt=await page.evaluate(()=>nikoQA.screen());await page.touchscreen.tap(pt.x,pt.y);}else await page.getByRole('button',{name:'Speak to Niko',exact:true}).tap();
+ await page.locator('#nikoFollow').tap({timeout:10000});
+ const atBadGround=await page.evaluate(()=>nikoQA.run(null,4));assert.equal(atBadGround.phase,'follow');assert.notEqual(atBadGround.action,'Ask Niko to cast');
+ console.log('requested',await page.evaluate(()=>nikoQA.get()));
+ const near=await page.evaluate(p=>nikoQA.run(p,76),fixture.a);console.log('after escort',near);
+ assert.equal(near.action,'Ask Niko to cast');
+ assert.ok(Math.hypot(near.npc.x-fixture.npc.x,near.npc.y-fixture.npc.y)>50);
+ await page.getByRole('button',{name:'Ask Niko to cast',exact:true}).tap();
+ const open=await page.evaluate(()=>nikoQA.run(null,18));console.log('after cast',open);assert.equal(open.phase,'open');
+ const entered=await page.evaluate(p=>nikoQA.run(p,14),open.gate);
+ console.log('entered',entered);assert.ok(entered.visit);
+ await page.waitForFunction(()=>document.querySelector('#interactBtn')?.getAttribute('aria-label')==='Return to Midgard');
+ if(process.env.NIKO_QA_SCREEN_DIR)await page.screenshot({path:require('node:path').join(process.env.NIKO_QA_SCREEN_DIR,'vale-'+width+'.png')});
+ const client=await page.context().newCDPSession(page),j=await page.locator('#joy').boundingBox(),x=j.x+j.width/2,y=j.y+j.height/2;
+ await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:x+38,y,id:1}]});
+ await page.waitForFunction(()=>nikoQA.get().visit.x>183);
+ await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ const beforeReload=await page.evaluate(()=>nikoQA.get().visit);
+ assert.ok(beforeReload.x>183);
+ await page.getByRole('button',{name:'Vale projects',exact:true}).tap();
+ await page.locator('#nikoObserve').tap();
+ const midway=await page.evaluate(()=>nikoQA.advance('half'));
+ assert.ok(midway.seen.length>=4&&midway.projects[0].phase==='gathering'&&midway.projects[0].id===expected,JSON.stringify(midway));
+ await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:x+30,y,id:1}]});
+ await page.waitForFunction(()=>nikoQA.get().visit.watching===false);
+ await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ const savedPosition=await page.evaluate(()=>nikoQA.get().visit);
+
+ await page.evaluate(()=>nikoQA.save());await page.reload({waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.nikoQA?.get().visit,{},{timeout:60000});
+ const resumed=await page.evaluate(()=>nikoQA.get().visit);assert.equal(resumed.x,savedPosition.x);assert.equal(resumed.who,who);
+ assert.deepEqual(await page.evaluate(()=>nikoQA.projects()),midway.projects);
+ await page.getByRole('button',{name:'Vale projects',exact:true}).tap();
+ await page.locator('#nikoObserve').tap();
+ const finished=await page.evaluate(()=>nikoQA.advance('complete'));
+ assert.equal(finished.projects[0].phase,'complete');
+ assert.ok(finished.seen.length>=3);
+ assert.ok(await page.evaluate(()=>nikoQA.solid()));
+ assert.deepEqual(await page.evaluate(()=>nikoQA.counters()),untouched);
+ if(process.env.NIKO_QA_SCREEN_DIR)await page.screenshot({path:require('node:path').join(process.env.NIKO_QA_SCREEN_DIR,'built-'+width+'.png')});
+ assert.equal(await page.evaluate(()=>nikoQA.approachArch()),'Return to Midgard');
+
+ await page.getByRole('button',{name:'Return to Midgard',exact:true}).tap();await page.waitForFunction(()=>!nikoQA.get().visit);
+ const ret=await page.evaluate(()=>nikoQA.get());console.log('return',ret);assert.deepEqual(ret.a,open.entry);assert.ok(ret.safe);assert.deepEqual(errors,[]);console.log('PASS lore and persistent project round trip',width,height,who,expected,midway.seen.length,finished.seen.length);await page.close();
+}}finally{await b.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

@@ -69,12 +69,24 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import json,os,time,urllib.request
+          import concurrent.futures,json,os,re,time,urllib.request
           from pathlib import Path
           base=os.environ['SITE'].rstrip('/')+'/'
           manifest=Path('haigen-version.json').read_bytes()
           canonical=Path('haigen.html').read_bytes()
           expected=json.loads(manifest)
+          watched={'haigen-engine-v588.js','v127-ornate-ui.js','v127-ornate-ui.css',
+                   'family-story.js','great-lake-wildlife.js','prototypes/niko-sandbox/niko-sandbox.js'}
+          pins={p:q for p,q in re.findall(r'(?:src|href)="\./([^"?]+)(\?v=sha-[a-f0-9]+)"',canonical.decode()) if p in watched}
+          assert watched-{'prototypes/niko-sandbox/niko-sandbox.js'} <= pins.keys(), 'Missing a required playable asset pin'
+          files=[(p,p+q) for p,q in sorted(pins.items())]
+          files += [(p,p) for p in ('forge-review.html','haigen_beach_gear_sprite_sheet.png','assets/great-lake-ospreys.webp')]
+          def check_file(pair):
+            path, url=pair
+            req=urllib.request.Request(base+url,headers={'Cache-Control':'no-cache'})
+            with urllib.request.urlopen(req,timeout=15) as response:
+              assert response.read()==Path(path).read_bytes(),f'Published asset mismatch: {path}'
+
           for attempt in range(12):
             try:
               req=urllib.request.Request(base+'haigen-version.json?verify='+str(time.time()),headers={'Cache-Control':'no-cache'})
@@ -84,7 +96,9 @@ jobs:
                 html=response.read()
               assert live==manifest, 'Published manifest does not match this checkout'
               assert html==canonical, 'Published game entry does not match this checkout'
-              print('Live game and manifest verified:',expected['build'],expected['revision'])
+              with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
+                list(pool.map(check_file,files))
+              print('Live game, manifest and',len(files),'playable assets verified:',expected['build'],expected['revision'])
               break
             except Exception as e:
               if attempt==11: raise

@@ -113,6 +113,11 @@ assert.equal(url.hostname,'127.0.0.1');
   assert.equal(wet.source,'haigen_beach_gear_sprite_sheet');
   if(process.env.WADING_OUT){fs.mkdirSync(process.env.WADING_OUT,{recursive:true});await page.screenshot({path:process.env.WADING_OUT+'/'+width+'-sea.png'});}
   assert.deepEqual(await page.evaluate(()=>wadingQA.saved()),{x:wet.x,y:wet.y});
+  await page.reload({waitUntil:'domcontentloaded'});await ready();
+  const resumed=await read();
+  assert.deepEqual([resumed.x,resumed.y],[wet.x,wet.y],'legal sea wading resumes after actual reload');
+  assert.ok(resumed.sea>=resumed.seaLimit&&!resumed.foot);
+
   await page.keyboard.down('ArrowLeft');
   await page.waitForFunction(()=>wadingQA.read().sea>12,null,{timeout:6500});await page.keyboard.up('ArrowLeft');
   assert.ok((await read()).sea>0);

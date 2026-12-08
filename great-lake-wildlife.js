@@ -98,12 +98,12 @@
   if(!school.fish.length)schools.splice(i,1);
   return fish?{fish,index:Math.min(i,schools.length-1)}:null;
  }
- function takeRodFish(schools,wanted,at){
+ function takeRodFish(schools,wanted,at,maxRange=Infinity){
   if(!at||!Number.isFinite(at.x)||!Number.isFinite(at.y)||!Number.isFinite(wanted))return 0;
   const limit=Math.max(0,Math.min(2,Math.floor(wanted),totalFish(schools)-fishLimits.rodReserve));
   let count=0;
   for(;count<limit;count++){
-   let best=Infinity,from=-1,index=-1;
+   let best=maxRange*maxRange,from=-1,index=-1;
    for(const [i,school] of schools.entries())for(const [j,fish] of school.fish.entries()){
     const d=(fish.x-at.x)**2+(fish.y-at.y)**2;
     if(d<best){best=d;from=i;index=j;}

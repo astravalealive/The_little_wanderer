@@ -13,6 +13,21 @@ const workflow=fs.readFileSync(path.join(root,'.github/workflows/haigen-v127-orn
 assert.match(stub,/location\.replace\('\.\/haigen\.html'/,'ornate playtest stub must redirect to haigen.html');
 assert.match(stub,/http-equiv="refresh" content="0;url=\.\/haigen\.html"/,'ornate playtest stub must include meta refresh to haigen.html');
 assert.ok(stub.length<2000,'ornate playtest must remain a short redirect stub, not a second game copy');
+// Retired public builds used the main browser save key. Redirect before any
+// archived engine can run; do not pass old recovery/import query flags.
+for(const file of ['haigen-recovery-542.html',...[543,544,545,546,550,551,552,553].map(n=>'haigen-v'+n+'.html')]){
+ const html=fs.readFileSync(path.join(root,file),'utf8');
+ assert.match(html,/location\.replace\('\.\/haigen\.html'\+location\.hash\)/,file);
+ assert.match(html,/http-equiv="refresh" content="0;url=\.\/haigen\.html"/,file);
+ assert.doesNotMatch(html,/<script[^>]+src=|localStorage|location\.search/,file);
+}
+const forge=fs.readFileSync(path.join(root,'forge-review.html'),'utf8');
+for(const asset of ['haigen-engine-v588.js','family-story.js','great-lake-wildlife.js','v127-ornate-ui.css','prototypes/niko-sandbox/niko-sandbox.js']){
+ const prefix='./'+asset+'?v=sha-',at=live.indexOf(prefix);
+ if(at<0&&asset.includes('prototypes/'))continue;
+ assert.ok(at>=0&&forge.includes(live.slice(at,at+prefix.length+12)),'Forge must use canonical pin for '+asset);
+}
+
 
 assert.match(runtime,/function drawApprovedDylan\(/,'canonical haigen.html must keep approved Dylan renderer');
 assert.match(runtime,/window\.__v125DylanStatus=/,'canonical haigen.html must expose Dylan status');
