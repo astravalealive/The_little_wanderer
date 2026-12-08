@@ -111,7 +111,7 @@
  }
  function staleReply(text){
   const q=String(text??'').toLowerCase().replace(/[’‘]/g,"'");
-  return /\b(?:i (?:arrived|washed ashore|came here) alone|i (?:have|had) no (?:siblings?|sisters?|brothers?)|i (?:don't|do not) have (?:a |any )?(?:sister|brother|siblings)|i have no memory of my life before|i (?:can't|cannot|don't) remember (?:anything |my life |what came )?before)\b/.test(q);
+  return /\b(?:i (?:arrived|washed ashore|came)(?: here)? alone|i (?:have|had) no (?:siblings?|sisters?|brothers?)|i (?:don't|do not) (?:have|remember having) (?:a |any )?(?:sister|brother|siblings)|i have no memory of my life before|i (?:can't|cannot|don't) remember (?:anything |my life |what came )?before)\b/.test(q);
  }
  function awareness(known={}){
   return {canon:Object.values(canon).join(' '),family:{olderSister:'Inca Seansdóttir',youngerBrother:'Haigen Seansson',father:'Sean Ironside'},

@@ -41,8 +41,16 @@ assert.equal(url.hostname,'127.0.0.1');
        return {standing:onJetty(x,y)&&walkingLakeLevel(x,y)>1&&!blockedBySolid(x,y),under:fishableWaterAt(x,y)};
       },
       audit(){
-       const d=jettyDeck(),x=d.x+d.ux*112,y=d.y+d.uy*112;
-       return [fishingSpot(x-d.uy*35,y+d.ux*35)===null,fishingSpot(x+d.uy*35,y-d.ux*35)===null];
+       const shelf=[],deep=[];
+       for(let i=0;i<36;i++)for(const depth of [.32,.62,.84]){
+        const p=lakeEdgePoint(i*Math.PI/18,depth);
+        p.x+=lakeDeepArt.dx;p.y+=lakeDeepArt.dy;
+        if(fishableWaterAt(p.x,p.y)!=='lake'||onJetty(p.x,p.y))continue;
+        const cast=fishingSpot(p.x,p.y)?.water==='lake';
+        if(haigenLakeBasinLevel(p.x,p.y)<lakeDeepArt.edge)deep.push(cast);
+        else if(!blockedBySolid(p.x,p.y,true))shelf.push(cast);
+       }
+       return {shelf,deep};
       },
       read(){
        const c=state.rodCast,r=window.__haigenRodProbe;
@@ -88,7 +96,9 @@ assert.equal(url.hostname,'127.0.0.1');
    await snap('land');
    await tool.tap();const again=await read();
    assert.equal(again.bag,landed.bag);assert.equal(again.ledger,landed.ledger);
-   const checks=await p.evaluate(()=>lakePolishQA.audit());assert.ok(checks.some(Boolean),'open water beside the deck is not standing ground');
+   const checks=await p.evaluate(()=>lakePolishQA.audit());
+   assert.ok(checks.shelf.length>12&&checks.shelf.every(Boolean),'the shelf can be fished on foot');
+   assert.ok(checks.deep.length>12&&checks.deep.every(v=>!v),'the dark basin still needs a boat for access');
    assert.deepEqual(errors,[]);
    console.log(profile+' matched outfit, true quiet bite '+cast.cast.delay+' ms, cast/reel/land, off-deck float, stock delta '+n+', no duplicate');
    await p.close();

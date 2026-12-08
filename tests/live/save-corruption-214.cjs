@@ -24,6 +24,14 @@ assert.equal(s.data.get('wandererV127CorruptBackup'),'{bad','damaged bytes are r
 s=storage({wandererV127PreviewSave:JSON.stringify({wood:17,structures:[],memories:[]}),wandererV126PreviewSave:JSON.stringify({wood:42})});
 assert.equal(read(s,false).wood,17,'valid preview remains preferred');
 assert.equal(read(s,true).wood,42,'restore mode skips preview');
+s=storage({wandererV127PreviewSave:JSON.stringify({wood:42,memories:[null,'Héri has been here.','',17,{text:'unchecked'}]})});
+let observed;
+const fixed=read(s,false,bytes=>{observed=bytes;});
+assert.equal(observed,s.data.get('wandererV127PreviewSave'),'writer starts from the original bytes read');
+assert.equal(fixed.wood,42,'keep valid progress from the same slot');
+assert.deepEqual(JSON.parse(JSON.stringify(fixed.memories)),['Héri has been here.',''],'drop only malformed entries; preserve every valid string');
+assert.equal(s.data.has('wandererV127CorruptBackup'),false,'a repairable list entry does not trigger legacy fallback');
+
 s=storage({wandererV127PreviewSave:'[]',wandererV125PreviewSave:JSON.stringify({wood:9})});
 assert.equal(read(s,false).wood,9,'invalid top-level preview falls back');
 s=storage({wandererV127PreviewSave:'{broken',wandererV127CorruptBackup:'original damaged bytes'});
@@ -37,15 +45,23 @@ assert.equal(context.window.__haigenSaveWriteBlocked,true,'failed backup blocks 
 const writerStart=source.indexOf('function writeGameSave(verify){'),writerEnd=source.indexOf('function gameSaveSnapshot(){',writerStart);
 assert(writerStart>=0&&writerEnd>writerStart);
 s=storage({wandererV127PreviewSave:'{broken',wandererV127CorruptBackup:'original damaged bytes'});
-const writer=vm.createContext({window:{__haigenSaveWriteBlocked:true},localStorage:s,gameSaveSnapshot:()=>({wood:91})});
+const writer=vm.createContext({window:{__haigenSaveWriteBlocked:true},localStorage:s,gameSaveSnapshot:()=>({wood:91}),haigenSaveBaseline:s.data.get('wandererV127PreviewSave'),haigenSaveConflict:false});
 vm.runInContext(source.slice(writerStart,writerEnd),writer);
 assert.equal(writer.writeGameSave(false),false,'autosave respects backup failure');
 assert.equal(s.data.get('wandererV127PreviewSave'),'{broken','blocked autosave preserves stored bytes');
 writer.window.__haigenSaveWriteBlocked=false;
 assert.equal(writer.writeGameSave(true),true,'reload can follow a verified write');
 assert.equal(JSON.parse(s.data.get('wandererV127PreviewSave')).wood,91);
-writer.localStorage={setItem(){},getItem(){return null}};
+writer.localStorage={setItem(){},getItem(){return writer.haigenSaveBaseline}};
+writer.gameSaveSnapshot=()=>({wood:93});
 assert.equal(writer.writeGameSave(true),false,'a silently ignored write must not allow updating');
+writer.localStorage=s;
+s.data.set('wandererV127PreviewSave','{"wood":1337}');
+assert.equal(writer.writeGameSave(false),false,'a stale tab cannot replace newer bytes');
+assert.equal(s.data.get('wandererV127PreviewSave'),'{"wood":1337}');
+assert.equal(writer.haigenSaveConflict,true);
+assert.match(writer.window.__haigenLastSaveError,/Another tab/);
+
 assert(source.includes("setInterval(save,5000)"),'existing autosave cadence retained');
 assert(source.includes("addEventListener('pagehide',save)"),'pagehide save retained');
 console.log('PASS Job 214 malformed save fallback and autosave protection');

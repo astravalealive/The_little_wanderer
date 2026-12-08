@@ -650,3 +650,33 @@ body.v127-rpg .bottom .action.action-rune.is-ready{
 body.v127-rpg .bottom .action.action-rune:active{
  background:rgba(104,70,39,.86);
 }
+
+/* Keep the talk controls stationary; only the chronological transcript scrolls. */
+body.v127-rpg .overlay .modal:has(.haigen-talk-panel){
+ max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);
+ overflow:hidden;
+}
+body.v127-rpg .overlay .modal:has(.haigen-talk-panel)>.close{
+ position:absolute;top:10px;right:10px;float:none;margin:0;
+}
+.haigen-talk-panel{
+ display:flex;flex-direction:column;gap:8px;min-height:0;
+ max-height:calc(100vh - 58px);max-height:calc(100dvh - 58px);
+}
+.haigen-talk-panel header{flex:0 0 auto;padding-right:43px}
+.haigen-talk-panel h2{margin:0 0 5px}
+.haigen-talk-panel header p{margin:4px 0 8px}
+.haigen-talk-panel #haigenTalkHistory{
+ min-height:0;max-height:min(43vh,340px);flex:0 1 auto;
+ overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;
+ overflow-anchor:none;overflow-wrap:anywhere;padding:6px 9px;
+ border-radius:8px;background:#172a22;
+}
+.haigen-talk-panel footer{flex:0 0 auto;display:grid;justify-items:start;gap:6px}
+.haigen-talk-panel textarea{width:100%;font:16px system-ui;padding:8px;resize:none}
+@media(max-height:450px){
+ .haigen-talk-panel{gap:5px}
+ .haigen-talk-panel h2{font-size:1.16em}
+ .haigen-talk-panel header p{margin:0 0 5px;font-size:.87em}
+ .haigen-talk-panel textarea{height:39px}
+}

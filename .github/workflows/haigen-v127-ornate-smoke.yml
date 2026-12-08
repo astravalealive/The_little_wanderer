@@ -30,6 +30,12 @@ on:
       - tests/live/haigen-raft-rowing.cjs
       - tests/live/lake-companion-rescue.cjs
       - tests/live/camp-rescue-and-sleep.cjs
+      - tests/live/niko-portal-round-trip.cjs
+      - tests/live/haigen-brain-fallback.cjs
+      - tests/live/save-multiple-tabs.cjs
+      - tests/live/family-story.cjs
+      - tests/live/haigen-talk-scroll.cjs
+      - tests/live/haigen-companion-invite.cjs
       - prototypes/niko-sandbox/**
       - tests/live/offscreen-wildlife.cjs
       - tests/live/einar-routine.cjs
@@ -67,6 +73,12 @@ on:
       - tests/live/haigen-raft-rowing.cjs
       - tests/live/lake-companion-rescue.cjs
       - tests/live/camp-rescue-and-sleep.cjs
+      - tests/live/niko-portal-round-trip.cjs
+      - tests/live/haigen-brain-fallback.cjs
+      - tests/live/save-multiple-tabs.cjs
+      - tests/live/family-story.cjs
+      - tests/live/haigen-talk-scroll.cjs
+      - tests/live/haigen-companion-invite.cjs
       - prototypes/niko-sandbox/**
       - tests/live/offscreen-wildlife.cjs
       - tests/live/einar-routine.cjs
@@ -243,3 +255,51 @@ jobs:
           node tests/live/camp-rescue-and-sleep.cjs
           node prototypes/niko-sandbox/niko-sandbox.test.cjs
           PROTO_URL=http://127.0.0.1:8771/prototypes/niko-sandbox/niko-sandbox-preview.html node prototypes/niko-sandbox/niko-sandbox.browser.cjs
+
+  mothlight-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 13
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Mothlight browser dependency
+        run: npm install --no-save playwright-core@1.56.1 jszip@3.10.1
+      - name: Real stone lessons, portal, builders and reload on phone and tablet
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8775 --bind 127.0.0.1 >/tmp/haigen-mothlight-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8775/haigen.html -o /dev/null
+          export GAME_PROFILE_URL=http://127.0.0.1:8775/haigen.html
+          node tests/live/niko-portal-round-trip.cjs
+          node tests/live/haigen-brain-fallback.cjs
+          node tests/live/haigen-talk-scroll.cjs
+          node tests/live/haigen-companion-invite.cjs
+
+  save-and-family-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright-core@1.56.1 jszip@3.10.1
+      - name: Stale tabs, older dialogue and current canon
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8776 --bind 127.0.0.1 >/tmp/haigen-save-family-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8776/haigen.html -o /dev/null
+          export GAME_PROFILE_URL=http://127.0.0.1:8776/haigen.html
+          export PLAYWRIGHT_MODULE=playwright-core
+          export CHROMIUM_EXE="$(command -v google-chrome)"
+          export JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")"
+          node tests/live/save-multiple-tabs.cjs
+          node tests/live/family-story.cjs
