@@ -721,7 +721,13 @@ body.v127-rpg.v127-vale #v127ValeMap{
 body.v127-rpg.v127-vale .v127-vale-guide-text{display:grid;gap:2px;padding:2px 1px;font:600 11px/1.2 system-ui}
 body.v127-rpg.v127-vale .v127-vale-guide-text strong{font:700 13px/1.15 Georgia;color:#fff2cc}
 body.v127-rpg.v127-vale .v127-vale-guide-text small{color:#e3d7a8;font-size:10px}
-body.v127-rpg.v127-vale #v127Root .v127-gear{right:max(8px,env(safe-area-inset-right,0px))}
+/* The Vale has no hotbar. Reserve that lower strip for the adventure menu,
+   below the action dock in both tablet and phone steering layouts. */
+body.v127-rpg.v127-vale #v127Root .v127-gear{
+ right:calc(env(safe-area-inset-right,0px) + 12px);
+ bottom:calc(env(safe-area-inset-bottom,0px) + 12px);
+ width:44px;height:44px;
+}
 @media(max-width:359px) and (orientation:portrait){
  body.v127-rpg.v127-vale #v127Root .v127-sibling-hud{left:8px;width:150px}
  body.v127-rpg.v127-vale #v127Root .v127-vale-guide{width:clamp(95px,37vw,127px)}
