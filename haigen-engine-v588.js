@@ -19881,7 +19881,7 @@ const residentBook=state.familyResidents=residentAI.load(state.familyResidents,r
 state.residentClock=clamp(Number(state.residentClock)||0,0,9e13);
 const amyLodging=state.amyLodging&&typeof state.amyLodging==='object'&&!Array.isArray(state.amyLodging)?state.amyLodging:{};
 state.amyLodging={berries:clamp(Math.floor(Number(amyLodging.berries)||0),0,8),position:null,tended:Array.isArray(amyLodging.tended)?amyLodging.tended.filter(Number.isSafeInteger).slice(-32):[]};
-const amyTrip={clock:0,retry:0,action:null,goal:null,path:null,holdUntil:0,observeAt:0};
+const amyTrip={clock:0,retry:0,action:null,goal:null,path:null,holdUntil:0,observeAt:0,scoutAfter:0,scoutIndex:0};
 let amyLease=null;
 function amyHome(){
  if(amyLease)return amyLease;
@@ -19930,6 +19930,16 @@ function amyWorkTarget(a,kind){
  }
  return mark;
 }
+function amyScoutTarget(a,home){
+ const offsets=[[178,32],[112,156],[-138,112],[-202,45],[194,-98],[40,220]];
+ for(let n=0;n<offsets.length;n++){
+  const i=(amyTrip.scoutIndex+n)%offsets.length,[x,y]=offsets[i],p={x:home.x+x,y:home.y+y};
+  if(dist(a,p)<84||!amyCanStand(p.x,p.y)||campDanger(p.x,p.y)||!nikoDryLine(a,p)||!nikoDryLine(p,home))continue;
+  if(campDanger((a.x+p.x)*.5,(a.y+p.y)*.5))continue;
+  return {...p,index:i};
+ }
+ return null;
+}
 function tickAmy(dt){
  const a=amyActor,timeNow=state.residentClock,home=amyHome();if(!home)return;
  if(!a.ready){
@@ -19945,11 +19955,17 @@ function tickAmy(dt){
  if(amyTrip.observeAt<=timeNow){amyTrip.observeAt=timeNow+3100;amyInspectWood(a);}
  if(dist(a,home)<27&&residentAI.writeDiary(residentBook,'amy',{now:timeNow,atHome:true,home:'amy-lodging',location:home}))save();
  const needs=residentBook.actors.amy.needs,night=nightStrength()>.55,safe=!campDanger(a.x,a.y);
+ if(amyTrip.action==='scout'&&(night||!safe||needs.energy<52||needs.food<45||campDanger(amyTrip.goal.x,amyTrip.goal.y))){
+  Object.assign(amyTrip,{action:'shelter',goal:home,path:null,completes:0,scoutAfter:timeNow+30000});
+ }
  if(!safe&&amyTrip.action!=='shelter'){amyTrip.action='shelter';amyTrip.goal=home;amyTrip.path=null;amyTrip.completes=0;}
  if(!amyTrip.action&&amyTrip.retry<=timeNow){
   const atHome=dist(a,home)<30,berries=state.amyLodging.berries;
   const tend=!night&&amyWorkTarget(a,'tend'),gather=(!night||needs.food<20)&&berries<6&&amyWorkTarget(a,'gather');
+  const scout=safe&&!night&&!tend&&!gather&&timeNow>=amyTrip.scoutAfter&&needs.food>=52&&needs.energy>=58&&needs.health>=78&&
+   (state.familyAmyMeet?.haigen===true||state.familyAmyMeet?.inca===true)&&amyScoutTarget(a,home);
   const available=['idle','shelter','rest'];
+  if(scout)available.push('scout');
   if(berries>0)available.push('eat');
   if(needs.health<78)available.push('recover');
   if(tend)available.push('tend');
@@ -19957,7 +19973,8 @@ function tickAmy(dt){
   const hasNew=residentBook.actors.amy.memory.some(e=>e.via==='firsthand'&&!residentBook.actors.amy.diary.some(d=>d.tag===e.tag&&d.at===e.at));
   const action=hasNew&&!atHome&&safe&&needs.food>=32&&needs.energy>=40?'shelter':
    !berries&&gather&&needs.food<33?'gather':residentAI.decide(residentBook,'amy',{now:timeNow,enabled:true,safe,night,location:a,available});
-  Object.assign(amyTrip,{action,goal:action==='tend'?tend:action==='gather'?gather:home,path:null,completes:0});
+  Object.assign(amyTrip,{action,goal:action==='tend'?tend:action==='gather'?gather:action==='scout'?scout:home,path:null,completes:0});
+  if(action==='scout'){amyTrip.scoutIndex=scout.index+1;amyTrip.scoutAfter=timeNow+30000;}
  }
  const {action,goal}=amyTrip;if(!action||!goal)return;
  const arrived=amyWalk(goal,dt);
@@ -19974,7 +19991,8 @@ function tickAmy(dt){
    state.harvestedAt[goal.id]-=Math.max(0,Math.min(2*60*60*1000,regrowMs.tree-age-60000));
    bag.tended=[...bag.tended,goal.id].slice(-32);amyRecord('tend','done','sapling','woodlandTended',goal);
   }
- }else if(action==='eat'&&bag.berries>0){bag.berries--;amyRecord('eat','done','berries',null,home,36);}
+ }else if(action==='scout'){amyRecord('scout','done','woodland',null,goal);amyInspectWood(a);}
+ else if(action==='eat'&&bag.berries>0){bag.berries--;amyRecord('eat','done','berries',null,home,36);}
  else if(['rest','recover'].includes(action))amyRecord(action,'done','hearth',null,home,action==='rest'?43:24);
  else if(['idle','shelter'].includes(action))amyRecord(action,'done','home',null,home);
  if(dist(a,home)<27)residentAI.writeDiary(residentBook,'amy',{now:timeNow,atHome:true,home:'amy-lodging',location:home});

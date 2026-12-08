@@ -15,6 +15,27 @@ try{
  assert.equal(body.split(key).length,2);
  await r.fulfill({response,body:body.replace(key,`
  window.residentQA={
+  quietDay(){
+   const home=amyHome();state.autonomy=false;state.daytime=54;state.familyAmyMeet={haigen:true,inca:true};
+   Object.assign(amyActor,{...home,ready:true,wait:0});
+   Object.assign(amyTrip,{action:null,goal:null,path:null,retry:0,completes:0,holdUntil:0,scoutAfter:0,scoutIndex:0});
+   Object.assign(residentBook.actors.amy.needs,{food:83,energy:89,health:94});
+   const bag=state.amyLodging,stock=bag.berries,stamps={...state.harvestedAt};bag.berries=0;
+   for(const row of objects)if(row.type==='bush'&&dist(cottage,row)<670)state.harvestedAt[row.id]=Date.now();
+   try{
+    const noChores=!amyWorkTarget(amyActor,'gather')&&!amyWorkTarget(amyActor,'tend');
+    let away=0,scouted=false,stoodDry=true;
+    for(let i=0;i<800;i++){
+     state.residentClock+=50;tickAmy(50);
+     away=Math.max(away,dist(home,amyActor));stoodDry&&=amyCanStand(amyActor.x,amyActor.y);scouted||=amyTrip.action==='scout';
+     if(amyTrip.action==='scout'&&dist(home,amyActor)>118)break;
+    }
+    state.daytime=140;
+    let nightScout=false,rested=false;
+    for(let i=0;i<750;i++){state.residentClock+=50;tickAmy(50);nightScout||=amyTrip.action==='scout';rested||=amyTrip.action==='rest';}
+    return {noChores,away,scouted,nightScout,rested,stoodDry,atHome:dist(home,amyActor)<28,food:bag.berries};
+   }finally{bag.berries=stock;state.harvestedAt=stamps;}
+  },
   visit(who){
    state.autonomy=false;state.daytime=94;controlledSibling=who;
    const actor=nikoActor(who),home=amyHome(),wolf=beasts.find(x=>x.kind==='wolf');
@@ -38,6 +59,9 @@ try{
  });
  const ready=()=>p.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.residentQA,null,{timeout:65000});
  await p.goto(url.href,{waitUntil:'domcontentloaded'});await ready();
+ const quiet=await p.evaluate(()=>residentQA.quietDay());
+ assert.ok(quiet.noChores&&quiet.scouted&&quiet.away>110&&quiet.stoodDry&&!quiet.nightScout&&quiet.rested&&quiet.atHome&&quiet.food===0,JSON.stringify(quiet));
+ console.log('PASS Amy walks without available chores, returns at dusk, consumes no supplies',width,height,quiet);
  const setup=await p.evaluate(w=>residentQA.visit(w),who);
  assert.equal(setup.seen,false);assert.ok(setup.amy.find(x=>x.tag==='wolfTrail'&&x.author==='amy'));
  await p.getByRole('button',{name:'Read Amy’s diary',exact:true}).tap();
