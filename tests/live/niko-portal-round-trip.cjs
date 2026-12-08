@@ -62,7 +62,7 @@ try{for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
  cam.x=o.start.x;cam.y=o.start.y;
  return {count:pts.length,...o};
  },
- get(){return {phase:nikoOrder?.phase||null,gate:nikoOrder?.gate||null,entry:nikoOrder?.entry||null,visit:nikoVisit?{...nikoVisit}:null,npc:{x:nico.x,y:nico.y},a:{x:nikoActor().x,y:nikoActor().y},safe:nikoLand(nikoActor()),error:$('worldError')?.textContent,action:actionButtonState().verb,who:controlledSibling};},
+ get(){return {phase:nikoOrder?.phase||null,assist:nikoOrder?.assist??null,gate:nikoOrder?.gate||null,entry:nikoOrder?.entry||null,visit:nikoVisit?{...nikoVisit}:null,npc:{x:nico.x,y:nico.y},a:{x:nikoActor().x,y:nikoActor().y},safe:nikoLand(nikoActor()),error:$('worldError')?.textContent,action:actionButtonState().verb,who:controlledSibling};},
  screen(){const b=gameCanvas.getBoundingClientRect(),v=worldZoom();return {x:b.x+(W/2+(nico.x-cam.x)*v)*b.width/W,y:b.y+(H/2+(nico.y-37-cam.y)*v)*b.height/H};},
  direct(p,ms=60){
    const a=nikoActor(),d=dist(a,p);
@@ -86,15 +86,32 @@ try{for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
  await page.waitForFunction(()=>document.querySelector('#interactBtn')?.getAttribute('aria-label')==='Speak to Niko');
  if(who==='inca'){const pt=await page.evaluate(()=>nikoQA.screen());await page.touchscreen.tap(pt.x,pt.y);}else await page.getByRole('button',{name:'Speak to Niko',exact:true}).tap();
  await page.locator('#nikoFollow').tap({timeout:10000});
- const atBadGround=await page.evaluate(()=>nikoQA.run(null,4));assert.equal(atBadGround.phase,'follow');assert.notEqual(atBadGround.action,'Ask Niko to cast');
- console.log('requested',await page.evaluate(()=>nikoQA.get()));
- const near=await page.evaluate(p=>nikoQA.run(p,76),fixture.a);console.log('after escort',near);
- assert.equal(near.action,'Ask Niko to cast');
- assert.ok(Math.hypot(near.npc.x-fixture.npc.x,near.npc.y-fixture.npc.y)>50);
- await page.getByRole('button',{name:'Ask Niko to cast',exact:true}).tap();
- const open=await page.evaluate(()=>nikoQA.run(null,18));console.log('after cast',open);assert.equal(open.phase,'open');
- const entered=await page.evaluate(p=>nikoQA.run(p,14),open.gate);
- console.log('entered',entered);assert.ok(entered.visit);
+ const request=await page.evaluate(()=>nikoQA.get());
+ assert.ok(['plan','lead'].includes(request.phase)&&request.assist&&!request.visit);
+ await page.waitForFunction(from=>{
+  const p=nikoQA.get();return Math.hypot(p.npc.x-from.x,p.npc.y-from.y)>24&&!p.visit;
+ },fixture.npc,{timeout:16000});
+ const ctl=await page.context().newCDPSession(page),stick=await page.locator('#joy').boundingBox();
+ const tX=stick.x+stick.width/2,tY=stick.y+stick.height/2;
+ await ctl.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:tX,y:tY,id:1}]});
+ await ctl.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:tX+36,y:tY,id:1}]});
+ await page.waitForFunction(()=>nikoQA.get().assist===false,null,{timeout:6500});
+ await ctl.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ await page.getByRole('button',{name:'Follow Niko',exact:true}).tap();
+ await page.waitForFunction(()=>nikoQA.get().phase==='open',null,{timeout:25000});
+ const open=await page.evaluate(()=>nikoQA.get());console.log('Niko led to a clearing and cast',open);
+ assert.ok(Math.hypot(open.npc.x-fixture.npc.x,open.npc.y-fixture.npc.y)>=120);
+ assert.ok(Math.hypot(open.a.x-fixture.start.x,open.a.y-fixture.start.y)>20&&open.safe&&Math.hypot(open.a.x-open.gate.x,open.a.y-open.gate.y)<71);
+ if(Math.hypot(open.a.x-open.gate.x,open.a.y-open.gate.y)>56){
+  const k=await page.evaluate(()=>nikoQA.get());
+  const mag=Math.hypot(k.gate.x-k.a.x,k.gate.y-k.a.y);
+  await ctl.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:tX,y:tY,id:1}]});
+  await ctl.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:tX+(k.gate.x-k.a.x)*36/mag,y:tY+(k.gate.y-k.a.y)*36/mag,id:1}]});
+  await page.waitForFunction(()=>nikoQA.get().visit||Math.hypot(nikoQA.get().a.x-nikoQA.get().gate.x,nikoQA.get().a.y-nikoQA.get().gate.y)<=53,null,{timeout:6000});
+  await ctl.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ }
+ if(!(await page.evaluate(()=>nikoQA.get().visit)))await page.getByRole('button',{name:'Enter Mothlight Vale',exact:true}).tap();
+ assert.ok((await page.evaluate(()=>nikoQA.get())).visit);
  await page.waitForFunction(()=>document.querySelector('#interactBtn')?.getAttribute('aria-label')==='Return to Midgard');
  if(process.env.NIKO_QA_SCREEN_DIR)await page.screenshot({path:require('node:path').join(process.env.NIKO_QA_SCREEN_DIR,'vale-'+width+'.png')});
  const client=await page.context().newCDPSession(page),j=await page.locator('#joy').boundingBox(),x=j.x+j.width/2,y=j.y+j.height/2;

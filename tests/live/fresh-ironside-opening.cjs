@@ -30,9 +30,9 @@ const saveKey='wandererV127PreviewSave';
       "const qaBefore=qaOpeningInventory.map(k=>state[k]||0);")
       .replace(receipt,"qaOpeningInventory.forEach((k,i)=>{qaOpeningGifts[i]+=(state[k]||0)-qaBefore[i];});"+receipt);
      // Keep manual control across test-runner delays without changing story or actors.
-     const idle="if(idleTime>15000){idleTime=0;setAutonomy(true);";
-     assert.equal(audited.split(idle).length,2);
-     const manual=audited.replace(idle,"if(idleTime>Number.MAX_SAFE_INTEGER){idleTime=0;setAutonomy(true);");
+     const idle=/if\(idleTime>15000(?=[&)])/g;
+     assert.equal((audited.match(idle)||[]).length,1);
+     const manual=audited.replace(idle,"if(idleTime>Number.MAX_SAFE_INTEGER");
      assert.ok(manual.includes(mark));
      await r.fulfill({response,body:manual.replace(mark,`
       // Observation plus waypoint planning only: no save, actor or story state is set.
