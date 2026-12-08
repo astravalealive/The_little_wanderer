@@ -55,6 +55,9 @@
  const useLiveSnapshot=new URLSearchParams(location.search).get('restore')==='1';
  try{state=Object.assign(fresh(),readHaigenSave(localStorage,useLiveSnapshot,raw=>{haigenSaveBaseline=raw}))}
  catch(_){state=fresh();window.__haigenSaveWriteBlocked=true}
+ // Assess the Vale before any startup migration or autosave can replace the raw save.
+ let nikoValePreserveOriginal=!!window.HaigenNikoSandbox?.load(state.nikoSandbox).saveProtected;
+ function nikoValeSaveProtected(){return nikoValePreserveOriginal;}
  function normalizeFoodInventory(){for(const k of ['food','berries','mushrooms','fish','eggs','vegetables']){const n=Number(state[k]);state[k]=Number.isFinite(n)?Math.max(0,Math.floor(n)):0;}const inv=state.incaMind?.inventory;if(inv&&typeof inv==='object'){for(const k of ['food','berries','mushrooms','fish','eggs','vegetables']){if(!(k in inv))continue;const n=Number(inv[k]);inv[k]=Number.isFinite(n)?Math.max(0,Math.floor(n)):0;}}}
  normalizeFoodInventory();
  if(state.skiffBerth!=='saltwick'&&state.skiffBerth!=='island')delete state.skiffBerth;
@@ -3153,11 +3156,16 @@ let alfheimVisit=null,alfheimScene=null,alfheimRootWait=0,alfheimRestoreReady=fa
 function save(){return writeGameSave(false);}
 function writeGameSave(verify){
  if(window.__haigenSaveWriteBlocked||haigenSaveConflict)return false;
+ if(typeof nikoValeSaveProtected==='function'&&nikoValeSaveProtected()){
+  window.__haigenLastSaveError='This Vale save could not be read in full. The original save was left untouched.';
+  return false;
+ }
  try{return commitHaigenSaveRaw(JSON.stringify(gameSaveSnapshot()),verify);}
  catch(e){window.__haigenLastSaveError=String(e&&e.message||e);return false;}
 }
 function haigenMayReplaceSave(){
- if(window.__haigenSaveWriteBlocked||haigenSaveConflict)return false;
+ if(window.__haigenSaveWriteBlocked||haigenSaveConflict||
+    (typeof nikoValeSaveProtected==='function'&&nikoValeSaveProtected()))return false;
  if(haigenSaveBaseline===undefined)throw Error('Cannot verify the original save.');
  if(localStorage.getItem('wandererV127PreviewSave')===haigenSaveBaseline)return true;
  haigenSaveConflict=true;
@@ -15839,6 +15847,10 @@ function restoreNikoVale(){
  nikoVisitReady=true;
  if(!nikoSandboxAPI){delete state.nikoVisit;return;}
  nikoSandbox=nikoSandboxAPI.load(state.nikoSandbox);
+ if(nikoSandbox.saveProtected){
+  nikoValePreserveOriginal=true;
+  offerNikoValeSaveProtection();
+ }
  const v=state.nikoVisit;
  if(!v||!['haigen','inca'].includes(v.who)||!Number.isFinite(v.x)||!Number.isFinite(v.y)||
     !nikoSandbox.portal||!v.entry||!Number.isFinite(v.entry.x)||!Number.isFinite(v.entry.y)||!nikoOutside()){
@@ -15889,7 +15901,9 @@ function nikoValePanel(){
    '<p class="small">Study woodcraft, ships or Yggdrasil at the Knowledge Stone to learn more plans.</p>')+
   (nearNiko?'<h3>Ask Niko for materials</h3><p class="small">'+(stockText||'Nothing carried yet.')+'</p>'+
    (nikoSandboxAPI.MATERIALS||[]).map(k=>'<button class="btn" data-vale-material="'+k+'">'+safeText(k)+'</button>').join(' '):'<p class="small">Niko waits by the hearth, east of the arch.</p>')+
-  (tasks||'<p>No project started yet.</p>'));
+  (tasks||'<p>No project started yet.</p>')+
+  (nikoSandbox.archivedProjects.length?'<p class="small">'+nikoSandbox.archivedProjects.length+' saved project records are kept apart from playable plans.</p>':'')+
+  (nikoValeSaveProtected()?'<p class="small">The original save is protected. Changes made in this session cannot be saved.</p>':''));
  const watch=(announce=true)=>{
   const at=nikoTileAt(v);if(v.boating||!nikoSandboxAPI.walkable(nikoSandbox,at.x,at.y)){notify('Stand somewhere dry before handing over.');return;}
   nikoSandbox.positions[v.who]=at;v.watching=true;v.placePlan=null;nikoSandbox.credit=0;close();
@@ -21405,7 +21419,8 @@ window.__haigenAssetReport=()=>{const x=window.__haigenArtAudit();x.missing=Obje
   }catch(e){/* Offline play remains available. */}
  }
  function haigenBackup(){
-  const backup={format:'haigen-save-backup',version:1,progress:gameSaveSnapshot(),saved:{}};
+  const progress=nikoValeSaveProtected()?JSON.parse(haigenSaveBaseline):gameSaveSnapshot();
+  const backup={format:'haigen-save-backup',version:1,progress,saved:{}};
   for(const key of ['wandererV127PreviewSave','wandererV127CorruptBackup']){
    try{const raw=localStorage.getItem(key);if(raw)backup.saved[key]=raw;}catch(_){}
   }
@@ -21433,6 +21448,16 @@ window.__haigenAssetReport=()=>{const x=window.__haigenArtAudit();x.missing=Obje
  }
  function haigenSaveNoticeButton(box,label,run){
   const b=document.createElement('button');b.type='button';b.className='btn';b.textContent=label;b.onclick=run;box.append(b);
+ }
+ function offerNikoValeSaveProtection(){
+  if($('haigenSaveNotice'))return;
+  const box=haigenSaveNotice('This version could not read all of your Vale projects. Your original save is safe. New progress in this tab will not be saved.');
+  box.dataset.kind='vale-protected';
+  haigenSaveNoticeButton(box,'Download original save',()=>{
+   try{downloadHaigenBackup(haigenBackup());}
+   catch(_){notify('Could not download your backup. Your original save is still in this browser.');}
+  });
+  haigenSaveNoticeButton(box,'Dismiss',()=>box.remove());
  }
  function offerHaigenSaveConflict(){
   const previous=$('haigenSaveNotice');
@@ -21467,6 +21492,7 @@ window.__haigenAssetReport=()=>{const x=window.__haigenArtAudit();x.missing=Obje
   }catch(_){}
  }
  offerHaigenConflictRecovery();
+ if(nikoValeSaveProtected())offerNikoValeSaveProtection();
  $('applyUpdateBtn').addEventListener('click',()=>{
   if(updateStarting)return;
   if(state.raftAfloat||state.skiffAtSea||dunesFerryTrip){notify('Reach the shore before updating so your crossing can be saved.');return}

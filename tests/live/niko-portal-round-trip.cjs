@@ -1,4 +1,4 @@
-const assert=require('node:assert/strict');
+const assert=require('node:assert/strict'),fs=require('node:fs/promises');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
 const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.html');
 assert.equal(url.hostname,'127.0.0.1');
@@ -37,6 +37,20 @@ try{for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
   return {seen:[...seen],projects:nikoSandbox.projects,watching:v.watching};
  },
  projects(){return nikoSandbox.projects;},
+ archive(){return nikoSandbox.archivedProjects;},
+ seedUnknown(count){
+  const raw=JSON.parse(JSON.stringify(gameSaveSnapshot()));
+  const records=Array.from({length:count},(_,i)=>({
+   id:'future-lakeside-bowl-'+i,recipeVersion:2,owner:nikoVisit.who,x:5,y:9,
+   work:4,phase:'building',used:{clay:4,amber:2},details:{kind:'future-vessel',finish:'grain'}
+  }));
+  raw.nikoSandbox.projects.unshift(...records);
+  const original=JSON.stringify(raw);
+  if(!commitHaigenSaveRaw(original,true))throw Error('Could not write legacy-save fixture');
+  // The fixture stands in for a save written by another build, not this departing page.
+  window.__haigenSaveWriteBlocked=true;
+  return {records,original};
+ },
  realm(){return {wide:NIKO_VALE.w,high:NIKO_VALE.h,lake:nikoSandboxAPI.landscape(32,15),dry:nikoSandboxAPI.landscape(54,15),needs:nikoValeNeedsSnapshot(nikoVisit.who),status:nikoValeStatus(nikoVisit),stock:nikoSandbox.stock[nikoVisit.who]};},
  positionAtMage(){Object.assign(nikoVisit,nikoValeMageAt(),{boating:false,watching:false,idle:0});},
  setLowNeeds(){const v=nikoVisit,n=nikoValeNeeds(v.who);Object.assign(n,{health:48,hunger:3,energy:4,mana:.1});Object.assign(v,{idle:15000,watching:false,care:null});},
@@ -145,10 +159,17 @@ try{for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
  await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
  const savedPosition=await page.evaluate(()=>nikoQA.get().visit);
 
- await page.evaluate(()=>nikoQA.save());await page.reload({waitUntil:'domcontentloaded'});
+ const oldSave=await page.evaluate(()=>nikoQA.seedUnknown(23));
+ await page.reload({waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.nikoQA?.get().visit,{},{timeout:60000});
  const resumed=await page.evaluate(()=>nikoQA.get().visit);assert.equal(resumed.x,savedPosition.x);assert.equal(resumed.who,who);
  assert.deepEqual(await page.evaluate(()=>nikoQA.projects()),midway.projects);
+ assert.deepEqual(await page.evaluate(()=>nikoQA.archive()),oldSave.records);
+ // The record at the gate is inert, and stays aside on the next real autosave/reload.
+ assert.equal(await page.evaluate(()=>nikoQA.save()),true);
+ await page.reload({waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>window.__haigenWorldReady&&window.nikoQA?.get().visit,{},{timeout:60000});
+ assert.deepEqual(await page.evaluate(()=>nikoQA.archive()),oldSave.records);
  await page.getByRole('button',{name:'Vale projects',exact:true}).tap();
  await page.locator('#nikoObserve').tap();
  const finished=await page.evaluate(()=>nikoQA.advance('complete'));
@@ -197,6 +218,18 @@ try{for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
  await page.getByRole('button',{name:'Enter Mothlight Vale',exact:true}).tap();
  assert.ok((await page.evaluate(()=>nikoQA.get())).visit);
  assert.ok((await page.evaluate(()=>nikoQA.projects())).find(p=>p.id===expected&&p.phase==='complete'));
+ if(who==='haigen'){
+  const {original}=await page.evaluate(()=>nikoQA.seedUnknown(129));
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>window.__haigenWorldReady&&window.nikoQA?.get().visit,{},{timeout:60000});
+  assert.equal(await page.evaluate(()=>nikoQA.save()),false);
+  assert.ok(await page.evaluate(raw=>localStorage.getItem('wandererV127PreviewSave')===raw,original),'protected raw save is byte-identical');
+  const downloading=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Download original save'}).tap();
+  const backup=JSON.parse(await fs.readFile(await (await downloading).path(),'utf8'));
+  assert.equal(backup.saved.wandererV127PreviewSave,original);
+  assert.deepEqual(backup.progress.nikoSandbox,JSON.parse(original).nikoSandbox);
+ }
  assert.deepEqual(errors,[]);console.log('PASS lore and persistent project round trip',width,height,who,expected,midway.seen.length,finished.seen.length);await page.close();
 }}finally{await b.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

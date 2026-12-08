@@ -5,6 +5,7 @@
 })(typeof globalThis==='object'?globalThis:this,function(){
  'use strict';
  const VERSION=1, STEP=500, MAX_CREDIT=3000, WIDTH=58, HEIGHT=36, MAX_PROJECTS=20, STOCK_CAP=120;
+ const ARCHIVE_COUNT=128, ARCHIVE_CHARS=65536, MAX_SCAN=1024;
  const ACTORS=Object.freeze(['haigen','inca']);
  const TOPICS=Object.freeze(['wood','ships','yggdrasil']);
  const MATERIALS=Object.freeze(['wood','stone','fibre','clay','iron']);
@@ -44,7 +45,7 @@
  const spawn=()=>({haigen:{x:5,y:8},inca:{x:5,y:10}});
  const emptyStock=()=>Object.fromEntries(MATERIALS.map(k=>[k,0]));
  const startingIntent=()=>({mode:'free',project:null});
- const blank=()=>({version:VERSION,portal:null,arrivals:{haigen:null,inca:null},settlers:{haigen:false,inca:false},positions:spawn(),knowledge:{haigen:[],inca:[]},stock:{haigen:emptyStock(),inca:emptyStock()},intent:{haigen:startingIntent(),inca:startingIntent()},projects:[],credit:0});
+ const blank=()=>({version:VERSION,portal:null,arrivals:{haigen:null,inca:null},settlers:{haigen:false,inca:false},positions:spawn(),knowledge:{haigen:[],inca:[]},stock:{haigen:emptyStock(),inca:emptyStock()},intent:{haigen:startingIntent(),inca:startingIntent()},projects:[],archivedProjects:[],credit:0});
  const dryTile=(x,y)=>['meadow','bank'].includes(landscape(x,y));
  const materialKeys=r=>Object.keys(r.cost);
  const workPoint=p=>({x:p.x,y:p.y+catalog[p.id].size[1]});
@@ -83,11 +84,28 @@
   }
   return false;
  }
- // Keep persisted data finite and transparent; never store functions, arbitrary HTML,
- // unknown blueprints, saved wall-clock schedules or just-issued travel tokens.
+ // Archived records are opaque save data. Never use them for building, rendering,
+ // economy or navigation. Refuse to overwrite the original if retention exceeds its budget.
+ function protectSave(s){
+  Object.defineProperty(s,'saveProtected',{value:true,enumerable:false});
+ }
+ function retainProjects(s){
+  let chars=0;
+  return (p)=>{
+   if(!p||typeof p!=='object'||Array.isArray(p)||typeof p.id!=='string'||!p.id||!ACTORS.includes(p.owner)||
+      !Number.isSafeInteger(p.x)||!Number.isSafeInteger(p.y))return;
+   let data;
+   try{data=JSON.stringify(p);}catch(_){protectSave(s);return;}
+   if(!data||s.archivedProjects.length>=ARCHIVE_COUNT||chars+data.length>ARCHIVE_CHARS){protectSave(s);return;}
+   s.archivedProjects.push(JSON.parse(data));chars+=data.length;
+  };
+ }
  function load(raw){
   const s=blank();
-  if(!raw||raw.version!==VERSION)return s;
+  if(!raw||raw.version!==VERSION){
+   if(Number.isSafeInteger(raw?.version)&&raw.version>VERSION)protectSave(s);
+   return s;
+  }
   const anchor=point(raw.portal?.anchor,30000);
   if(raw.portal?.open===true&&anchor)s.portal={open:true,anchor};
   for(const who of ACTORS){
@@ -98,15 +116,25 @@
    for(const k of MATERIALS)s.stock[who][k]=int(raw.stock?.[who]?.[k],0,STOCK_CAP);
    if(Array.isArray(raw.knowledge?.[who]))s.knowledge[who]=TOPICS.filter(k=>raw.knowledge[who].includes(k));
   }
-  if(Array.isArray(raw.projects)&&s.portal)for(const p of raw.projects.slice(0,MAX_PROJECTS)){
-   if(!p||!ACTORS.includes(p.owner)||!own(catalog,p.id)||!phases.has(p.phase)||!canBuild(s,p.id,p.x,p.y)||
-      s.projects.some(q=>q.owner===p.owner&&q.id===p.id)||
-      !s.knowledge[p.owner].includes(catalog[p.id].topic))continue;
-   const recipe=catalog[p.id], keys=materialKeys(recipe), used=Object.fromEntries(keys.map(k=>[k,int(p.used?.[k],0,recipe.cost[k])]));
-   const spent=keys.every(k=>used[k]===recipe.cost[k]);
-   const work=spent?int(p.work,0,recipe.work):0;
-   const phase=!spent?'gathering':work===recipe.work?'complete':'building';
-   s.projects.push({id:p.id,owner:p.owner,x:p.x,y:p.y,used,work,phase});
+  const retain=retainProjects(s);
+  // Unknown or excess entries must not occupy the active quota before valid projects.
+  for(const records of [raw.archivedProjects,raw.projects]){
+   if(!Array.isArray(records))continue;
+   if(records.length>MAX_SCAN)protectSave(s);
+   for(let i=0;i<Math.min(MAX_SCAN,records.length);i++){
+    const p=records[i];
+    if(records===raw.archivedProjects||!s.portal||s.projects.length>=MAX_PROJECTS||
+       !p||!ACTORS.includes(p.owner)||!own(catalog,p.id)||(own(p,'recipeVersion')&&p.recipeVersion!==1)||
+       !phases.has(p.phase)||s.projects.some(q=>q.owner===p.owner&&q.id===p.id)||
+       !s.knowledge[p.owner].includes(catalog[p.id].topic)||!canBuild(s,p.id,p.x,p.y)){
+     retain(p);continue;
+    }
+    const recipe=catalog[p.id], keys=materialKeys(recipe), used=Object.fromEntries(keys.map(k=>[k,int(p.used?.[k],0,recipe.cost[k])]));
+    const spent=keys.every(k=>used[k]===recipe.cost[k]);
+    const work=spent?int(p.work,0,recipe.work):0;
+    const phase=!spent?'gathering':work===recipe.work?'complete':'building';
+    s.projects.push({id:p.id,owner:p.owner,x:p.x,y:p.y,used,work,phase});
+   }
   }
   // Never restore a worker inside a new footprint.
   for(const who of ACTORS){

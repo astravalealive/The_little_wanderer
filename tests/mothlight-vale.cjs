@@ -158,3 +158,26 @@ assert.equal(api.walkable(migrated,18,6),false,'the old boat remains a solid pro
 assert.equal(api.exit(migrated,'haigen',()=>false),null,'the far side must be validated before removal of the return anchor');
 assert.deepEqual(api.exit(migrated,'haigen',dry),p,'legacy trips can still return to their saved dry entrance');
 console.log('PASS expanded Vale: legacy footprint/anchor compatibility, connected large lake, independent plans and focus, full material palette, real jetty traversal, and safe return.');
+
+// Future records before genuine projects must not evict playable legacy work.
+// Archived plans are inert, retain recipe terms exactly, and round-trip unchanged.
+const unsupported={id:'future-pier',recipeVersion:2,owner:'haigen',x:3,y:9,
+ phase:'complete',work:8,used:{iron:3,bronze:7},terms:{footprint:[3,2]}};
+const crowded=structuredClone(resumed);
+const realProjects=structuredClone(crowded.projects);
+crowded.projects.unshift(...Array.from({length:23},(_,idx)=>({...unsupported,id:'future-pier-'+idx})));
+crowded.projects.push({...realProjects[0],recipeVersion:2});
+const repaired=api.load(crowded);
+assert.deepEqual(repaired.projects,realProjects);
+assert.equal(repaired.archivedProjects.length,24);
+assert.deepEqual(repaired.archivedProjects.at(-1),crowded.projects.at(-1));
+assert.equal(api.walkable(repaired,api.ENTRY.x,api.ENTRY.y),true);
+assert.equal(repaired.saveProtected,undefined);
+assert.deepEqual(api.load(JSON.parse(JSON.stringify(repaired))).archivedProjects,repaired.archivedProjects);
+assert.deepEqual(api.exit(repaired,'haigen',dry,p),p);
+const overflow=structuredClone(crowded);
+overflow.projects.push(...Array.from({length:160},()=>structuredClone(unsupported)));
+assert.equal(api.load(overflow).saveProtected,true);
+assert.equal(api.load({...crowded,version:2}).saveProtected,true);
+assert.equal(api.load({...crowded,archivedProjects:[{...unsupported,terms:'x'.repeat(66000)}]}).saveProtected,true);
+console.log('PASS Vale save retention: playable legacy projects, inert opaque records, exact repeat reload, safe arch, over-cap original protection.');
