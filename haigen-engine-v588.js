@@ -3621,6 +3621,7 @@ function incaNoticeTrailHazard(a){
   if(d>=nearest||!animalAlive(animal))continue;
   seen=animal;nearest=d;
  }
+ for(const wolf of northWildView?.walkers||[]){const d=dist(wolf,a);if(d<nearest){nearest=d;seen={...wolf,kind:'wolf'};}}
  if(!seen)return;
  const {x,y}=seen;
  const crossing=easternBridges.find(b=>Math.hypot(x-easternRiverX(b.y),y-b.y)<390);
@@ -12754,7 +12755,7 @@ const visible=sceneryInView(cam.x,cam.y,W/zoom/2+150,H/zoom/2+150).filter(o=>Mat
 drawIronsideTrailClue(zoom,drawables);drawDunesFerrySlips(drawables,zoom);if(!dunesFerryTrip)drawDunesFerry(false);
 drawables.push(...woodlandDeer.filter(a=>Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>worldFaunaDraw('stag',a.x,a.y,a.face<0?'left':'right',a.walking,a.gait*150,2.1,time<a.scaredUntil?'flee':time<a.alertUntil?'alert':a.walking?'walk':'forage')})));
 drawables.push(...regionalWildlife.filter(a=>animalAlive(a)&&Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>drawWildAnimal(a)})));
-drawables.push(...beasts.filter(animalAlive).map(b=>({y:b.y,draw:()=>drawBeast(b)})));for(const t of caveTrolls){if(t.room==='woods'&&Math.abs(t.x-cam.x)<1050&&Math.abs(t.y-cam.y)<800)drawables.push({y:t.y,draw:()=>drawTrollSprite(t.sprite,t.x,t.y,trollSpriteSize,t.dir,t.walking,t.clock)});}const tradingElf=nearbySeedElf();for(const e of elfResidents)if(e.room==='woods'&&Math.abs(e.x-cam.x)<W/(2*zoom)+180&&Math.abs(e.y-cam.y)<H/(2*zoom)+180)drawables.push({y:e.y,draw:()=>drawOutdoorElf(e,e===tradingElf)});drawSaltwickVillage(drawables);drawSaltwickHamlet(drawables);drawSaltwickCarrier(drawables);drawDunePassScenery(drawables,zoom);artDrawables(drawables);workshopDrawables(drawables);if(nico.ready)drawables.push({y:nico.y,draw:drawNico});{const diary=amyHome();if(diary&&Math.abs(diary.x-cam.x)<W/(2*zoom)+40&&Math.abs(diary.y-cam.y)<H/(2*zoom)+40)drawables.push({y:diary.y,draw:drawAmyDiary});}{const gate=nikoExteriorGate();if(gate&&Math.abs(gate.x-cam.x)<W/(2*zoom)+96&&Math.abs(gate.y-cam.y)<H/(2*zoom)+96)drawables.push({y:gate.y,draw:()=>drawNikoGate(gate.x,gate.y,1)});}if(wanderer.ready)drawables.push({y:wanderer.y,draw:drawWanderer});drawables.push({y:abandonedTrollStump.y+24,draw:drawAbandonedTrollStump},{y:trollStumpHome.y+24,draw:drawTrollStump});if(state.skiffBerth&&!state.skiffAtSea)drawSkiff();if(incaActor.ready&&!incaActor.room&&Math.abs(incaActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(incaActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:incaActor.y,draw:drawInca});if(amyActor.ready&&Math.abs(amyActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(amyActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:amyActor.y,draw:drawAmy});if(ironsideActor.ready&&Math.abs(ironsideActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(ironsideActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:ironsideActor.y,draw:drawIronside});sacredGroveQueue(drawables);queueEmberDwarves(drawables);queueEmberArch(drawables);
+drawables.push(...beasts.filter(animalAlive).map(b=>({y:b.y,draw:()=>drawBeast(b)})));for(const t of caveTrolls){if(t.room==='woods'&&Math.abs(t.x-cam.x)<1050&&Math.abs(t.y-cam.y)<800)drawables.push({y:t.y,draw:()=>drawTrollSprite(t.sprite,t.x,t.y,trollSpriteSize,t.dir,t.walking,t.clock)});}const tradingElf=nearbySeedElf();for(const e of elfResidents)if(e.room==='woods'&&Math.abs(e.x-cam.x)<W/(2*zoom)+180&&Math.abs(e.y-cam.y)<H/(2*zoom)+180)drawables.push({y:e.y,draw:()=>drawOutdoorElf(e,e===tradingElf)});drawSaltwickVillage(drawables);drawSaltwickHamlet(drawables);drawSaltwickCarrier(drawables);drawDunePassScenery(drawables,zoom);drawNorthernWild(drawables,zoom);artDrawables(drawables);workshopDrawables(drawables);if(nico.ready)drawables.push({y:nico.y,draw:drawNico});{const diary=amyHome();if(diary&&Math.abs(diary.x-cam.x)<W/(2*zoom)+40&&Math.abs(diary.y-cam.y)<H/(2*zoom)+40)drawables.push({y:diary.y,draw:drawAmyDiary});}{const gate=nikoExteriorGate();if(gate&&Math.abs(gate.x-cam.x)<W/(2*zoom)+96&&Math.abs(gate.y-cam.y)<H/(2*zoom)+96)drawables.push({y:gate.y,draw:()=>drawNikoGate(gate.x,gate.y,1)});}if(wanderer.ready)drawables.push({y:wanderer.y,draw:drawWanderer});drawables.push({y:abandonedTrollStump.y+24,draw:drawAbandonedTrollStump},{y:trollStumpHome.y+24,draw:drawTrollStump});if(state.skiffBerth&&!state.skiffAtSea)drawSkiff();if(incaActor.ready&&!incaActor.room&&Math.abs(incaActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(incaActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:incaActor.y,draw:drawInca});if(amyActor.ready&&Math.abs(amyActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(amyActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:amyActor.y,draw:drawAmy});if(ironsideActor.ready&&Math.abs(ironsideActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(ironsideActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:ironsideActor.y,draw:drawIronside});sacredGroveQueue(drawables);queueEmberDwarves(drawables);queueEmberArch(drawables);
 drawFrosthold();drawEmberMountain();drawEmberCrossing(drawables);
  const inView=(x,y,pad)=>Math.abs(x-cam.x)<=W/(2*zoom)+pad&&Math.abs(y-cam.y)<=H/(2*zoom)+pad;
  if(foodStore.ready){
@@ -15383,6 +15384,157 @@ function drawDuneBasin(){
  }
  const label=$('regionName');if(label)label.textContent=point?point.name:'Dunewatch Basin';
 }
+// This pack has its own observed, durable prey stocks, separate from Greyfang and legacy wildlife.
+const NORTH_PACK='frostedge',NORTH_RANGE='northwoods',northDenSeed={x:3650,y:-3280};
+const wolfEcologyAPI=window.HaigenWolfEcology,wolfHostAPI=window.HaigenWolfEcologyHost,northPreyAPI=window.HaigenNorthernPrey;
+let northernWild=null,northWildReady=false,northWildClock=0,northWildView=null;
+const northAnimalMotion=new Map(),northForage=new Map();
+function northFoot(x,y){
+ return x>2950&&x<4730&&y>-3730&&y<-2370&&expandedRegion(x,y)?.id==='snow'&&islandDepth(x,y)>=95&&dist({x,y},frosthold)>1450&&autoStand(x,y);
+}
+function northSafePoint(x,y){
+ for(const r of [0,24,55,85,120])for(let i=0;i<(r?12:1);i++){
+  const t=i*Math.PI/6,a={x:Math.round(x+Math.cos(t)*r),y:Math.round(y+Math.sin(t)*r)};
+  if(northFoot(a.x,a.y))return a;
+ }
+ return null;
+}
+function northLine(a,b){
+ const n=Math.max(1,Math.ceil(dist(a,b)/15));
+ for(let i=0;i<=n;i++)if(!northFoot(a.x+(b.x-a.x)*i/n,a.y+(b.y-a.y)*i/n))return false;
+ return true;
+}
+function northPath(a,b){
+ let route=[],prev=a;
+ if(northLine(a,b)){
+  const segments=Math.ceil(dist(a,b)/270);
+  for(let i=1;i<=segments;i++)route.push({x:a.x+(b.x-a.x)*i/segments,y:a.y+(b.y-a.y)*i/segments});
+  return route;
+ }
+ route=awakeningRoute(b,12,{...a,residentRouteKey:'north-wolf'});if(!route.length)return [];
+ const end=route.at(-1);
+ if(dist(end,b)>100||!northLine(end,b))return [];
+ route.push(b);
+ for(const p of route){if(!northLine(prev,p))return [];prev=p;}
+ return route;
+}
+function restoreNorthernWild(){
+ northWildReady=true;
+ if(!wolfEcologyAPI||!wolfHostAPI||!northPreyAPI)return;
+ const den=northSafePoint(northDenSeed.x,northDenSeed.y);if(!den)return;
+ const names=[[3280,-3070],[3430,-2740],[3840,-2940],[4100,-3200],[4240,-2750],[4370,-3000],[3210,-3430],[3950,-3480]];
+ const sites=names.map(([x,y],i)=>{
+  const p=northSafePoint(x,y);if(!p||!northPath(den,p).length)return null;
+  return {id:'frost-forage-'+i,...p,capacity:70,initial:62,grow:23,species:['deer','hare']};
+ }).filter(Boolean);
+ if(sites.length<5)return;
+ const day=Math.max(0,Math.floor(state.daytime/180)),roster={id:NORTH_RANGE,deer:{cap:20,floor:6},hare:{cap:27,floor:8},sites};
+ const founders=[];
+ for(const [species,n,age] of [['deer',14,14],['hare',16,9]])for(let i=0;i<n;i++){
+  const a=sites[Math.floor(i/2)%sites.length],t=(i*2.39996)+(species==='hare'?.9:0);
+  const p=northSafePoint(a.x+Math.cos(t)*(15+i%5*5),a.y+Math.sin(t)*(15+i%5*5))||a;
+  founders.push({region:NORTH_RANGE,species,sex:i%2?'f':'m',age:age+i%3,x:p.x,y:p.y});
+ }
+ try{
+  const existing=state.northernWild||null;
+  if(existing&&existing.version!==1)return;
+  const prey=northPreyAPI.create({regions:[roster],founders,day,saved:existing?.prey,world:{ground:(_r,p)=>northFoot(p.x,p.y),segment:(_r,a,b)=>northLine(a,b)}});
+  const pack=wolfEcologyAPI.load(existing?.pack,{day,packs:[{id:NORTH_PACK,cap:7}],founders:[
+   {id:'frostedge-hunter',pack:NORTH_PACK,sex:'m',age:17},{id:'frostedge-mother',pack:NORTH_PACK,sex:'f',age:15}
+  ]});
+  const ground=(_p,p)=>northFoot(p.x,p.y)&&dist(den,p)<1080;
+  const world={prey:()=>prey.prey(NORTH_RANGE),ground,path:(_p,a,b)=>northPath(a,b),segment:(_p,a,b)=>northLine(a,b),
+    compareAndCommit:(tx,receipt)=>{const ok=prey.compareAndCommit(tx,receipt);if(ok&&northernWild)northernWild.changed=true;return ok;}};
+  const host=wolfHostAPI.create({ecologyAPI:wolfEcologyAPI,ecology:pack,habitats:[
+   {pack:NORTH_PACK,region:NORTH_RANGE,den,huntRadius:1080,preyIds:prey.slots(NORTH_RANGE),floors:{deer:6,hare:8},minSurplus:2}
+  ],world,saved:existing?.host});
+  northernWild={den,sites,pack,prey,host,shown:false,changed:!existing,storeAt:0,forageAt:0,dayClock:0};
+  northWildView=host.view();
+ }catch(error){window.__northernWildHold=String(error?.message||error);}
+}
+function saveNorthernWild(){
+ const w=northernWild;if(!w)return;
+ state.northernWild={version:1,pack:wolfEcologyAPI.snapshot(w.pack),prey:w.prey.snapshot(),host:w.host.snapshot()};
+ w.changed=false;w.storeAt=northWildClock+3800;
+}
+function tickNorthernWild(dt){
+ if(!northWildReady||!northernWild)return;
+ const w=northernWild,nearDen=Math.min(dist(state,w.den),incaActor.ready?dist(incaActor,w.den):1e9)<1750;
+ const elapsed=Math.min(80,Math.max(0,dt));northWildClock+=elapsed;
+ w.dayClock+=elapsed;
+ if(w.dayClock>2000){
+  w.dayClock=0;
+  const day=Math.max(0,Math.floor(state.daytime/180));
+  const frontier=spawn=>northFoot(spawn.to?.x,spawn.to?.y);
+  const prey=w.prey.advance(day,{canImmigrate:frontier});const old=w.pack.day;
+  wolfEcologyAPI.advance(w.pack,day,{canImmigrate:()=>w.host.checkHabitat(NORTH_PACK).viable});
+  if(prey.advanced||w.pack.day>old)w.changed=true;
+ }
+ if(!nearDen){
+  w.quietClock=(w.quietClock||0)+elapsed;
+  if(w.quietClock<260){if(w.changed){saveNorthernWild();save();}return;}
+  w.quietClock=0;
+ }
+ const actors=w.prey.prey(NORTH_RANGE),step=nearDen?elapsed:80;
+ const aimed=northWildView?.walkers.find(a=>a.mode==='chase');
+ for(const a of actors){
+  const key=a.id+':'+a.generation,p=northForage.get(key);
+  let target=p;
+  if(!target||target.at<northWildClock){
+   const food=w.prey.forageIntent(a.id,a.generation);
+   target=food?{x:food.x,y:food.y,at:northWildClock+1600}:null;
+   northForage.set(key,target||{x:a.x,y:a.y,at:northWildClock+1100});
+  }
+  if(aimed&&aimed.target===a.id&&dist(a,aimed)<120&&a.ageClass==='adult'){
+   const n=Math.max(1,dist(a,aimed));target={x:a.x+(a.x-aimed.x)*100/n,y:a.y+(a.y-aimed.y)*100/n};
+  }
+  if(!target)continue;const dx=target.x-a.x,dy=target.y-a.y,n=Math.hypot(dx,dy);
+  if(n<=6){northAnimalMotion.delete(key);continue;}
+  const speed=northPreyAPI.species[a.species].move*.58,ms=Math.min(70,step),len=Math.min(n,ms*speed);
+  if(w.prey.move(a.id,a.generation,{x:a.x+dx*len/n,y:a.y+dy*len/n},ms))
+   northAnimalMotion.set(key,{dir:trollFacing(dx,dy),t:northWildClock});
+  else northAnimalMotion.delete(key);
+ }
+ northWildView=w.host.tick(step);
+ if(northAnimalMotion.size>140||northForage.size>140){
+  const live=new Set(actors.map(a=>a.id+':'+a.generation));
+  for(const k of northAnimalMotion.keys())if(!live.has(k))northAnimalMotion.delete(k);
+  for(const k of northForage.keys())if(!live.has(k))northForage.delete(k);
+ }
+ if(w.changed||w.storeAt<northWildClock){const changed=w.changed;saveNorthernWild();if(changed)save();}
+}
+function drawNorthernWild(list,zoom){
+ const w=northernWild,v=northWildView;if(!w||!v||dist(cam,w.den)>2040)return;
+ const on=p=>Math.abs(p.x-cam.x)<W/(2*zoom)+90&&Math.abs(p.y-cam.y)<H/(2*zoom)+110;
+ for(const a of w.prey.prey(NORTH_RANGE))if(on(a)){
+  const motion=northAnimalMotion.get(a.id+':'+a.generation),moving=motion&&northWildClock-motion.t<250;
+  list.push({y:a.y,draw:()=>worldFaunaDraw(a.species==='deer'?'stag':'hare',a.x,a.y,motion?.dir||'right',!!moving,northWildClock,a.ageClass==='juvenile'?.68:1.04,moving?'walk':'forage')});
+ }
+ for(const a of v.walkers)if(on(a)){
+  const old=northAnimalMotion.get(a.id),changed=old&&Math.hypot(old.x-a.x,old.y-a.y)>.1;
+  const dir=changed?trollFacing(a.x-old.x,a.y-old.y):old?.dir||'down';northAnimalMotion.set(a.id,{x:a.x,y:a.y,dir});
+  list.push({y:a.y,draw:()=>drawIllustratedFauna('wolf',a.x,a.y,dir,a.mode!=='den',northWildClock,1.08,a.mode==='chase'?'flee':a.mode==='den'?'rest':'walk')});
+ }
+ const away=new Set(v.walkers.map(a=>a.id));
+ const homeAdults=w.pack.wolves.filter(a=>a.age>=wolfEcologyAPI.ADULT_DAY&&!away.has(a.id));
+ for(const [i,a] of homeAdults.entries()){
+  const t=i*2.39996,spot={x:w.den.x+Math.cos(t)*(35+i*4),y:w.den.y+Math.sin(t)*(35+i*4)};
+  if(!northLine(w.den,spot))Object.assign(spot,w.den);
+  if(on(spot))list.push({y:spot.y,draw:()=>drawIllustratedFauna('wolf',spot.x,spot.y,i%2?'left':'right',false,northWildClock,1.02,'rest')});
+ }
+ for(const a of v.juveniles)if(on(a))list.push({y:a.y,draw:()=>drawIllustratedFauna('wolf',a.x,a.y,'down',false,northWildClock,.63,'rest')});
+ if(on(w.den))list.push({y:w.den.y-4,draw:()=>{
+  const {x,y}=w.den;ellipse(x,y,22,7,'#2433389a');ellipse(x-8,y-6,12,9,'#7c8887');ellipse(x+8,y-8,12,11,'#667470');
+  ellipse(x,y-3,10,6,'#293a3d');ctx.fillStyle='#c8d1d1';ctx.fillRect(x-17,y-13,18,2);
+ }});
+}
+function northernPackJournal(){
+ const w=northernWild;if(!w)return '';
+ const n=w.prey.census(NORTH_RANGE)[0];
+ const pups=w.pack.wolves.filter(a=>a.age<wolfEcologyAPI.ADULT_DAY).length,adults=w.pack.wolves.length-pups;
+ return '<h3>Frostedge wildlife</h3><p>'+adults+' adult wolves · '+pups+' pups · '+n.counts.deer.adults+' adult deer · '+n.counts.hare.adults+' adult hares</p>'+
+  '<p class="small">'+w.pack.ledger.births+' pups born · '+Object.values(w.pack.ledger.deaths).reduce((a,b)=>a+b,0)+' wolf deaths · '+w.pack.ledger.kills.deer+' deer and '+w.pack.ledger.kills.hare+' hares taken. Nursery reserves remain protected.</p>';
+}
 function nikoActor(who=controlledSibling){return who==='inca'?incaActor:state;}
 function nikoOutside(){
  return companionOutside()&&!duneBasinVisit&&!alfheimVisit&&!nikoVisit&&!stockhouseVisit&&!dunesFerryTrip&&!autonomousHomeVisit;
@@ -15795,6 +15947,9 @@ function updateNikoVale(dt){
  if(mag>.08||v.watching&&!v.care){needs.hunger=Math.max(0,needs.hunger-dt*.000065);needs.energy=Math.max(0,needs.energy-dt*.000095);}
  if(mag>.08){
   v.watching=false;v.workPose=false;v.idle=0;v.care=null;v.careRoute=null;nikoVisitMotion(v,dx*100,dy*100,dt);
+  if(v.boating){const t=nikoTileAt(v);if(nikoSandboxAPI.landscape(t.x,t.y)!=='water'&&!nikoValeShore(v)){
+   v.boating=false;notify('You landed at the bank.');save();
+  }}
   const distance=dist(v,NIKO_VALE.gate);
   if(distance>38)v.returnArmed=true;
   else if(distance<19&&v.returnArmed&&v.moving){v.returnArmed=false;if(leaveNikoVale())return;}
@@ -18841,7 +18996,7 @@ function lakeCensusJournal(){
   ' free-swimming fish</b> · '+life.clutches.filter(c=>!c.recruited).length+' nursery clutches</p><p>Since records began: '+
   life.hatchedFish+' fish matured · '+life.otterFish+' caught by the otter · '+life.ospreyFish+' caught by the ospreys · '+(life.rodFish+life.netFish)+' caught by Haigen ('+life.netFish+' with the net).</p></details>';
 }
-function journal(){open(`<h2>📖 The Discovery Journal</h2>${chapterJournalBlurb()}${ironsideTrailJournal()}<p>Every woodland adventure becomes part of your story.</p><p><b>🐇 Dylan friendship:</b> ${state.friends.heri}/100<br><b>🦊 Skölli friendship:</b> ${state.friends.skolli}/100</p><h3>Region: ${expandedRegion(state.x,state.y)?.name||'Haigen’s Woodlands'}</h3><p>Explore the new roads to discover six surrounding landscapes.</p>${boatwrightJournal()}${lakeCensusJournal()}<h3>Haigen's thoughts and plans</h3><p>${autoThought()}</p><p><b>Mode:</b> ${state.autonomy?'Haigen is adventuring independently':'You are in control'}</p>${trollHabitats.some(t=>state.discoveries.includes(t.name))?'<h3>Troll sightings</h3><p>'+trollHabitats.filter(t=>state.discoveries.includes(t.name)).map(t=>t.name).join(' · ')+'</p>':''}<h3>Botanical discoveries</h3><p>${state.discoveries.filter(n=>flowerKinds.some(f=>f.name===n)).map(n=>{const f=flowerKinds.find(x=>x.name===n);return f.icon+' '+n+' ('+(state.herbs[n]||0)+') · '+f.use}).join('<br>')||'Explore the woods and collect flowers with X!'}</p><h3>My diary</h3><p>Haigen writes automatically as he discovers and wonders. Open 🐦‍⬛ Raven Post for his letters.</p><p>Mood: ${mood()} · Fun: ${Math.ceil(state.fun)}/100 · Activity: ${Math.ceil(state.activity)}/100</p><textarea id="diaryText" maxlength="800" rows="3" style="width:100%;box-sizing:border-box" placeholder="Today I felt..."></textarea><button class="btn" id="diarySave">📖 Add diary entry</button>${state.diaryEntries.slice(-100).reverse().map(e=>`<p>📝 ${safeText(e.text)}</p>`).join('')}<h3>Memories</h3>${state.memories.map(m=>`<p style="border-bottom:1px solid #ffffff33;padding-bottom:9px">${safeText(m)}</p>`).join('')}`);$('diarySave').onclick=()=>{const v=$('diaryText').value.trim();if(!v)return;state.diaryEntries.push({text:v.slice(0,800),at:Date.now(),mood:mood()});save();journal()}}const recipes=[{kind:'vegetableMeal',name:'🥕 Garden vegetable stew',wood:0,stone:0,vegetables:3,desc:'Cook your vegetable harvest into a filling meal'},{kind:'meatMeal',name:'🍖 Campfire roast',wood:0,stone:0,rawMeat:1,desc:'Cook collected meat into a hearty meal'},{kind:'antidote',name:'🧪 Woodland antidote',wood:0,stone:0,medicinalMushrooms:1,herbs:1,desc:'Combine one blue medicinal mushroom and a flower to cure poison'},{kind:'eggMeal',name:'🍳 Fried eggs',wood:0,stone:0,eggs:2,desc:'Turn two eggs into one hearty meal'},{kind:'fishMeal',name:'🐟 Grilled fish',wood:0,stone:0,fish:1,desc:'Cook a fresh fish caught from the jetty'},{kind:'salve',name:'🌿 Woodland salve',wood:0,stone:0,herbs:2,mushrooms:1,desc:'A healing remedy made from wildflowers and mushrooms'},{kind:'tea',name:'🍵 Forest tea',wood:0,stone:0,herbs:1,berries:2,desc:'A restorative woodland brew'},{kind:'mushroomMeal',name:'🍄 Mushroom stew',wood:0,stone:0,mushrooms:3,desc:'A nourishing meal from gathered fungi'},{kind:'shovel',name:'🥄 Digging shovel',wood:4,stone:0,twigs:2,desc:'Dig soft earth for clay, flint and buried finds'},{kind:'pickaxe',name:'⛏️ Rough flint pickaxe',wood:5,stone:0,twigs:3,desc:'Break large boulders into small stone pieces you can collect'},{kind:'axe',name:'🪓 Stone axe',wood:2,stone:2,desc:'Collect twice as much wood'},{kind:'torch',name:'🔦 Torch',wood:2,stone:1,desc:'A useful tool for future dark adventures'},{kind:'net',name:'🦋 Catch-and-release net',wood:2,stone:0,twigs:3,leaves:2,desc:'Catch butterflies and carry a frog back to its pond before releasing it'},{kind:'meal',name:'🍲 Berry meal',wood:0,stone:0,berries:3,desc:'Prepare food from gathered berries'},{kind:'campfire',name:'🔥 Stone-ring campfire',wood:2,stone:2,twigs:2,desc:'Build a fire circle in the First Clearing'},{kind:'shelter',name:'🏕️ Leaf-and-log lean-to',wood:6,stone:0,twigs:2,leaves:3,desc:'Your first home: a woodland shelter of timber, twigs and leaves'}];recipes.push(...campStages.slice(1));function availableRecipes(){return recipes.map((r,i)=>({r,i})).filter(({r})=>!campStages.some(t=>t.kind===r.kind)||campStages[state.campTier]?.kind===r.kind)}
+function journal(){open(`<h2>📖 The Discovery Journal</h2>${chapterJournalBlurb()}${ironsideTrailJournal()}<p>Every woodland adventure becomes part of your story.</p><p><b>🐇 Dylan friendship:</b> ${state.friends.heri}/100<br><b>🦊 Skölli friendship:</b> ${state.friends.skolli}/100</p><h3>Region: ${expandedRegion(state.x,state.y)?.name||'Haigen’s Woodlands'}</h3><p>Explore the new roads to discover six surrounding landscapes.</p>${boatwrightJournal()}${lakeCensusJournal()}${northernPackJournal()}<h3>Haigen's thoughts and plans</h3><p>${autoThought()}</p><p><b>Mode:</b> ${state.autonomy?'Haigen is adventuring independently':'You are in control'}</p>${trollHabitats.some(t=>state.discoveries.includes(t.name))?'<h3>Troll sightings</h3><p>'+trollHabitats.filter(t=>state.discoveries.includes(t.name)).map(t=>t.name).join(' · ')+'</p>':''}<h3>Botanical discoveries</h3><p>${state.discoveries.filter(n=>flowerKinds.some(f=>f.name===n)).map(n=>{const f=flowerKinds.find(x=>x.name===n);return f.icon+' '+n+' ('+(state.herbs[n]||0)+') · '+f.use}).join('<br>')||'Explore the woods and collect flowers with X!'}</p><h3>My diary</h3><p>Haigen writes automatically as he discovers and wonders. Open 🐦‍⬛ Raven Post for his letters.</p><p>Mood: ${mood()} · Fun: ${Math.ceil(state.fun)}/100 · Activity: ${Math.ceil(state.activity)}/100</p><textarea id="diaryText" maxlength="800" rows="3" style="width:100%;box-sizing:border-box" placeholder="Today I felt..."></textarea><button class="btn" id="diarySave">📖 Add diary entry</button>${state.diaryEntries.slice(-100).reverse().map(e=>`<p>📝 ${safeText(e.text)}</p>`).join('')}<h3>Memories</h3>${state.memories.map(m=>`<p style="border-bottom:1px solid #ffffff33;padding-bottom:9px">${safeText(m)}</p>`).join('')}`);$('diarySave').onclick=()=>{const v=$('diaryText').value.trim();if(!v)return;state.diaryEntries.push({text:v.slice(0,800),at:Date.now(),mood:mood()});save();journal()}}const recipes=[{kind:'vegetableMeal',name:'🥕 Garden vegetable stew',wood:0,stone:0,vegetables:3,desc:'Cook your vegetable harvest into a filling meal'},{kind:'meatMeal',name:'🍖 Campfire roast',wood:0,stone:0,rawMeat:1,desc:'Cook collected meat into a hearty meal'},{kind:'antidote',name:'🧪 Woodland antidote',wood:0,stone:0,medicinalMushrooms:1,herbs:1,desc:'Combine one blue medicinal mushroom and a flower to cure poison'},{kind:'eggMeal',name:'🍳 Fried eggs',wood:0,stone:0,eggs:2,desc:'Turn two eggs into one hearty meal'},{kind:'fishMeal',name:'🐟 Grilled fish',wood:0,stone:0,fish:1,desc:'Cook a fresh fish caught from the jetty'},{kind:'salve',name:'🌿 Woodland salve',wood:0,stone:0,herbs:2,mushrooms:1,desc:'A healing remedy made from wildflowers and mushrooms'},{kind:'tea',name:'🍵 Forest tea',wood:0,stone:0,herbs:1,berries:2,desc:'A restorative woodland brew'},{kind:'mushroomMeal',name:'🍄 Mushroom stew',wood:0,stone:0,mushrooms:3,desc:'A nourishing meal from gathered fungi'},{kind:'shovel',name:'🥄 Digging shovel',wood:4,stone:0,twigs:2,desc:'Dig soft earth for clay, flint and buried finds'},{kind:'pickaxe',name:'⛏️ Rough flint pickaxe',wood:5,stone:0,twigs:3,desc:'Break large boulders into small stone pieces you can collect'},{kind:'axe',name:'🪓 Stone axe',wood:2,stone:2,desc:'Collect twice as much wood'},{kind:'torch',name:'🔦 Torch',wood:2,stone:1,desc:'A useful tool for future dark adventures'},{kind:'net',name:'🦋 Catch-and-release net',wood:2,stone:0,twigs:3,leaves:2,desc:'Catch butterflies and carry a frog back to its pond before releasing it'},{kind:'meal',name:'🍲 Berry meal',wood:0,stone:0,berries:3,desc:'Prepare food from gathered berries'},{kind:'campfire',name:'🔥 Stone-ring campfire',wood:2,stone:2,twigs:2,desc:'Build a fire circle in the First Clearing'},{kind:'shelter',name:'🏕️ Leaf-and-log lean-to',wood:6,stone:0,twigs:2,leaves:3,desc:'Your first home: a woodland shelter of timber, twigs and leaves'}];recipes.push(...campStages.slice(1));function availableRecipes(){return recipes.map((r,i)=>({r,i})).filter(({r})=>!campStages.some(t=>t.kind===r.kind)||campStages[state.campTier]?.kind===r.kind)}
 function recipeCard({r,i},attr){return `<div class="item"><div><b>${r.name}</b><div class="small">${r.desc}<br>🪵 ${r.wood} · 🪨 ${r.stone} · 🌿 ${r.twigs||0} · 🍃 ${r.leaves||0}${r.berries?' · 🍓 '+r.berries:''}${r.mushrooms?' · 🍄 '+r.mushrooms:''}${r.herbs?' · 🌼 '+r.herbs:''}${r.eggs?' · 🥚 '+r.eggs:''}${r.fish?' · 🐟 '+r.fish:''}${r.rawMeat?' · 🥩 '+r.rawMeat:''}${r.vegetables?' · 🥕 '+r.vegetables:''}${r.medicinalMushrooms?' · 🩵 '+r.medicinalMushrooms:''}</div></div><button class="btn" data-${attr}="${i}">Build</button></div>`}
 function campBuild(){const choices=availableRecipes().filter(({r})=>campStages.some(t=>t.kind===r.kind)||r.kind==='campfire');open(`<h2>🏕️ Upgrade First Clearing</h2><p><b>Earned home: Level ${state.campTier} of 5</b> · Viewing Level ${housePreviewTier||state.campTier}</p><div class="item"><div><b>🏡 House artwork preview</b><div class="small">Switch between all five designs without losing upgrades or materials.</div></div><button class="btn" id="housePrev">◀</button><button class="btn" id="houseNext">▶</button><button class="btn" id="houseEarned">Earned</button></div><p>${state.campTier>=5?'All home upgrades completed.':'Each upgrade advances to the next level once, provided you have the materials.'}</p><p class="small">You have 🪵 ${state.wood} carried · 📦 ${state.woodStored} stored · 🪨 ${state.stone} stone · 🌿 ${state.twigs} twigs · 🍃 ${state.leaves} leaves</p>${choices.map(v=>recipeCard(v,'camp-recipe')).join('')}<p class="small">Press B to return to the woodland.</p>`);document.querySelectorAll('[data-camp-recipe]').forEach(b=>b.onclick=()=>build(+b.dataset.campRecipe));$('housePrev').onclick=()=>{housePreviewTier=Math.max(1,(housePreviewTier||state.campTier)-1);campBuild()};$('houseNext').onclick=()=>{housePreviewTier=Math.min(5,(housePreviewTier||state.campTier)+1);campBuild()};$('houseEarned').onclick=()=>{housePreviewTier=0;campBuild()}}
 const craftCategories=[
@@ -20967,7 +21122,7 @@ function frame(now){
   menuController();
   // A held world button must be released after a menu, even if B closes it this frame.
   if(menuWasOpen||menuOpen())checkActions(true);
-  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;update(dt);if(!nikoVisit&&!duneBasinVisit)advanceSaltwickNetwork();if(siblingTalk&&siblingTalkSceneBlocked())sharedEncounter(0,incaActor,incaMind());if(workshopInside&&chosenCampCompanion.phase==='following')chosenCampCompanion.dismiss(companionFrame(),companionMovement());if(!duneBasinVisit&&!nikoVisit&&!alfheimVisit&&!workshopInside){state.residentClock+=Math.min(100,dt);tickInca(dt);if(!frostholdRoom)tickAmy(dt);tickIronside(dt);tickCampRodents(dt);tickWildRabbits(dt);tickBlue(dt);}if(!nikoVisit&&!duneBasinVisit){tickIronsideTrailClue();campSteps(dt);}if(measure)diag.updateMs+=performance.now()-t}else campActionAudio?.reset();
+  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;update(dt);if(!nikoVisit&&!duneBasinVisit){advanceSaltwickNetwork();tickNorthernWild(dt);}if(siblingTalk&&siblingTalkSceneBlocked())sharedEncounter(0,incaActor,incaMind());if(workshopInside&&chosenCampCompanion.phase==='following')chosenCampCompanion.dismiss(companionFrame(),companionMovement());if(!duneBasinVisit&&!nikoVisit&&!alfheimVisit&&!workshopInside){state.residentClock+=Math.min(100,dt);tickInca(dt);if(!frostholdRoom)tickAmy(dt);tickIronside(dt);tickCampRodents(dt);tickWildRabbits(dt);tickBlue(dt);}if(!nikoVisit&&!duneBasinVisit){tickIronsideTrailClue();campSteps(dt);}if(measure)diag.updateMs+=performance.now()-t}else campActionAudio?.reset();
   if(!Number.isFinite(cam.x)||!Number.isFinite(cam.y)){cam.x=Number(state.x)||1250;cam.y=Number(state.y)||1310;}
   let t=measure?performance.now():0;
   worldActionPrompt=null;worldNameBox=null;
@@ -21599,7 +21754,7 @@ function refreshFrogHud(){
 }
 setInterval(refreshFrogHud,300);refreshFrogHud();
  if(new URLSearchParams(location.search).get('resetEncounters')==='1'&&!state.encounterReset451){state.encounterReset451=true;const p=workshopPlan();Object.assign(p,{blueprint:false,hammer:false,built:false,metEinar:false,pouch:false,departed:false,repairStage:0});Object.assign(einar,{x:p.x-64,y:p.y+97,target:null,wait:0,moving:false});state.gloamBoss={hp:180,defeated:false,discovered:false,emerged:false};state.digPatches=(state.digPatches||[]).filter(q=>Math.hypot(q.x-775,q.y-2300)>50);if(state.equipped==='hammer')state.equipped='hands';renderHotbar();save();window.addEventListener('load',()=>{save();},{once:true});}
-placeArtCart();restoreTrollPosition();restoreAlfheimVisit();relocateFarmStructures();try{const moved=JSON.parse((worldLayoutEditingPaused?null:localStorage.getItem(hwRealKey))||'{}')['named:troll-cave'];if(moved&&Number.isFinite(moved.x)&&Number.isFinite(moved.y)&&moved.x>=0&&moved.y>=0&&moved.x<=5000&&moved.y<=5000){trollStumpHome.x=moved.x;trollStumpHome.y=moved.y}}catch(e){}stumpPositionReady=true;restoreDuneBasin();if(!duneBasinVisit)restoreNikoVale();
+placeArtCart();restoreTrollPosition();restoreAlfheimVisit();relocateFarmStructures();try{const moved=JSON.parse((worldLayoutEditingPaused?null:localStorage.getItem(hwRealKey))||'{}')['named:troll-cave'];if(moved&&Number.isFinite(moved.x)&&Number.isFinite(moved.y)&&moved.x>=0&&moved.y>=0&&moved.x<=5000&&moved.y<=5000){trollStumpHome.x=moved.x;trollStumpHome.y=moved.y}}catch(e){}stumpPositionReady=true;restoreNorthernWild();restoreDuneBasin();if(!duneBasinVisit)restoreNikoVale();
 if(resumeOutdoorLocation&&!duneBasinVisit&&!nikoVisit&&!alfheimVisit&&!state.alfheimStumpReturn&&!emberRoom&&!workshopInside&&blockedBySolid(state.x,state.y,true)){
  const at={x:state.x,y:state.y};let corrected=null;
  for(const r of [16,28,46,68,95,128]){

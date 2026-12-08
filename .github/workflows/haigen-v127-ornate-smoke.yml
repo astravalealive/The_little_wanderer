@@ -47,6 +47,13 @@ on:
       - dunewatch-basin-art.js
       - tests/dunewatch-basin.cjs
       - tests/dunewatch-live.cjs
+      - wolf-ecology.js
+      - wolf-ecology-host.js
+      - northern-prey.js
+      - tests/wolf-ecology.cjs
+      - tests/wolf-ecology-host.cjs
+      - tests/northern-prey.cjs
+      - tests/northern-wild-live.cjs
       - tests/live/offscreen-wildlife.cjs
       - tests/live/einar-routine.cjs
       - tests/live/wanderer-market-routine.cjs
@@ -100,6 +107,13 @@ on:
       - dunewatch-basin-art.js
       - tests/dunewatch-basin.cjs
       - tests/dunewatch-live.cjs
+      - wolf-ecology.js
+      - wolf-ecology-host.js
+      - northern-prey.js
+      - tests/wolf-ecology.cjs
+      - tests/wolf-ecology-host.cjs
+      - tests/northern-prey.cjs
+      - tests/northern-wild-live.cjs
       - tests/live/offscreen-wildlife.cjs
       - tests/live/einar-routine.cjs
       - tests/live/wanderer-market-routine.cjs
@@ -329,3 +343,7 @@ jobs:
           node tests/live/family-story.cjs
           node tests/family-resident-ai.cjs
           node tests/family-resident-live.cjs
+          node tests/wolf-ecology.cjs
+          node tests/wolf-ecology-host.cjs
+          node tests/northern-prey.cjs
+          node tests/northern-wild-live.cjs
