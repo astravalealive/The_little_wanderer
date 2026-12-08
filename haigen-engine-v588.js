@@ -5896,7 +5896,7 @@ function showReturnReport(){
   open('<h2>🌅 Welcome back!</h2><p><b>Haigen has been busy while you were away.</b></p>'+lines.map(t=>'<p>'+t+'</p>').join('')+'<p>He is ready to adventure together again.</p>');
 }
 function setAutonomy(enabled,keepInstruction=false){
-  if(enabled&&nikoVisit){notify('Return to Midgard before handing back control.');return;}
+  if(enabled&&(nikoVisit||duneBasinVisit)){notify('Return through the arch before handing back control.');return;}
   if(enabled&&alfheimVisit){notify('Return to the Great Stump before handing back control.');return;}
   if(enabled&&emberRoom){notify('Leave the mountain before handing back control.');return;}
   if(enabled&&(state.skiffAtSea||state.raftAfloat||dunesFerryTrip)){notify('Moor the boat before autonomous exploration.');return}
@@ -12754,7 +12754,7 @@ const visible=sceneryInView(cam.x,cam.y,W/zoom/2+150,H/zoom/2+150).filter(o=>Mat
 drawIronsideTrailClue(zoom,drawables);drawDunesFerrySlips(drawables,zoom);if(!dunesFerryTrip)drawDunesFerry(false);
 drawables.push(...woodlandDeer.filter(a=>Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>worldFaunaDraw('stag',a.x,a.y,a.face<0?'left':'right',a.walking,a.gait*150,2.1,time<a.scaredUntil?'flee':time<a.alertUntil?'alert':a.walking?'walk':'forage')})));
 drawables.push(...regionalWildlife.filter(a=>animalAlive(a)&&Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>drawWildAnimal(a)})));
-drawables.push(...beasts.filter(animalAlive).map(b=>({y:b.y,draw:()=>drawBeast(b)})));for(const t of caveTrolls){if(t.room==='woods'&&Math.abs(t.x-cam.x)<1050&&Math.abs(t.y-cam.y)<800)drawables.push({y:t.y,draw:()=>drawTrollSprite(t.sprite,t.x,t.y,trollSpriteSize,t.dir,t.walking,t.clock)});}const tradingElf=nearbySeedElf();for(const e of elfResidents)if(e.room==='woods'&&Math.abs(e.x-cam.x)<W/(2*zoom)+180&&Math.abs(e.y-cam.y)<H/(2*zoom)+180)drawables.push({y:e.y,draw:()=>drawOutdoorElf(e,e===tradingElf)});drawSaltwickVillage(drawables);drawSaltwickHamlet(drawables);drawSaltwickCarrier(drawables);artDrawables(drawables);workshopDrawables(drawables);if(nico.ready)drawables.push({y:nico.y,draw:drawNico});{const diary=amyHome();if(diary&&Math.abs(diary.x-cam.x)<W/(2*zoom)+40&&Math.abs(diary.y-cam.y)<H/(2*zoom)+40)drawables.push({y:diary.y,draw:drawAmyDiary});}{const gate=nikoExteriorGate();if(gate&&Math.abs(gate.x-cam.x)<W/(2*zoom)+96&&Math.abs(gate.y-cam.y)<H/(2*zoom)+96)drawables.push({y:gate.y,draw:()=>drawNikoGate(gate.x,gate.y,1)});}if(wanderer.ready)drawables.push({y:wanderer.y,draw:drawWanderer});drawables.push({y:abandonedTrollStump.y+24,draw:drawAbandonedTrollStump},{y:trollStumpHome.y+24,draw:drawTrollStump});if(state.skiffBerth&&!state.skiffAtSea)drawSkiff();if(incaActor.ready&&!incaActor.room&&Math.abs(incaActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(incaActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:incaActor.y,draw:drawInca});if(amyActor.ready&&Math.abs(amyActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(amyActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:amyActor.y,draw:drawAmy});if(ironsideActor.ready&&Math.abs(ironsideActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(ironsideActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:ironsideActor.y,draw:drawIronside});sacredGroveQueue(drawables);queueEmberDwarves(drawables);queueEmberArch(drawables);
+drawables.push(...beasts.filter(animalAlive).map(b=>({y:b.y,draw:()=>drawBeast(b)})));for(const t of caveTrolls){if(t.room==='woods'&&Math.abs(t.x-cam.x)<1050&&Math.abs(t.y-cam.y)<800)drawables.push({y:t.y,draw:()=>drawTrollSprite(t.sprite,t.x,t.y,trollSpriteSize,t.dir,t.walking,t.clock)});}const tradingElf=nearbySeedElf();for(const e of elfResidents)if(e.room==='woods'&&Math.abs(e.x-cam.x)<W/(2*zoom)+180&&Math.abs(e.y-cam.y)<H/(2*zoom)+180)drawables.push({y:e.y,draw:()=>drawOutdoorElf(e,e===tradingElf)});drawSaltwickVillage(drawables);drawSaltwickHamlet(drawables);drawSaltwickCarrier(drawables);drawDunePassScenery(drawables,zoom);artDrawables(drawables);workshopDrawables(drawables);if(nico.ready)drawables.push({y:nico.y,draw:drawNico});{const diary=amyHome();if(diary&&Math.abs(diary.x-cam.x)<W/(2*zoom)+40&&Math.abs(diary.y-cam.y)<H/(2*zoom)+40)drawables.push({y:diary.y,draw:drawAmyDiary});}{const gate=nikoExteriorGate();if(gate&&Math.abs(gate.x-cam.x)<W/(2*zoom)+96&&Math.abs(gate.y-cam.y)<H/(2*zoom)+96)drawables.push({y:gate.y,draw:()=>drawNikoGate(gate.x,gate.y,1)});}if(wanderer.ready)drawables.push({y:wanderer.y,draw:drawWanderer});drawables.push({y:abandonedTrollStump.y+24,draw:drawAbandonedTrollStump},{y:trollStumpHome.y+24,draw:drawTrollStump});if(state.skiffBerth&&!state.skiffAtSea)drawSkiff();if(incaActor.ready&&!incaActor.room&&Math.abs(incaActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(incaActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:incaActor.y,draw:drawInca});if(amyActor.ready&&Math.abs(amyActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(amyActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:amyActor.y,draw:drawAmy});if(ironsideActor.ready&&Math.abs(ironsideActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(ironsideActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:ironsideActor.y,draw:drawIronside});sacredGroveQueue(drawables);queueEmberDwarves(drawables);queueEmberArch(drawables);
 drawFrosthold();drawEmberMountain();drawEmberCrossing(drawables);
  const inView=(x,y,pad)=>Math.abs(x-cam.x)<=W/(2*zoom)+pad&&Math.abs(y-cam.y)<=H/(2*zoom)+pad;
  if(foodStore.ready){
@@ -14457,7 +14457,13 @@ function recoverAutonomousHaigen(dt,oldX,oldY){
  autoDestination=null;autoPause=1800;
 }
 function update(dt){
+ if(duneBasinVisit){updateDuneBasin(dt);return;}
  if(nikoVisit){updateNikoVale(dt);return;}
+ if(duneBasinAPI&&time>=duneBasinReturnAt&&dist(nikoActor(),duneBasinAPI.PASS)<24&&
+    (controlledSibling==='inca'||!state.autonomy)){
+  const pad=controllerMove();
+  if((Math.hypot(joy.x+pad.x,joy.y+pad.y)>.08||keys.w||keys.d||keys.a||keys.s||keys.ArrowUp||keys.ArrowDown||keys.ArrowLeft||keys.ArrowRight)&&enterDuneBasin())return;
+ }
  if(dunesFerryTrip){tickDunesFerry(dt);return;}
  if(dunesFerryCall)tickDunesFerryCall(dt);
  if(stockhouseVisit){
@@ -15217,9 +15223,169 @@ function nikoGateUsable(g){return g&&nikoLand(g)&&!incaDoorAt(g)&&!campDanger(g.
 const nikoSandboxAPI=window.HaigenNikoSandbox;
 const nikoTopics=['wood','ships','yggdrasil'];
 let nikoSandbox=null;
+// Dunewatch is a separate local map. Older Eastern Dunes positions and ferry saves never move.
+const duneBasinAPI=window.HaigenDunewatchBasin,duneBasinArt=window.HaigenDunewatchArt?.create();
+let duneBasinVisit=null,duneBasinReturnAt=0,duneBasinView=null;
+const dunePassTrail=[[8320,7850],[8500,8170],[8872,8420],[8848,8590],[8868,8750],[9040,8900],[9100,9100],[8950,9290],[8990,9500]];
+function dunePassFoot(x,y){return islandDepth(x,y)>=75&&expandedRegion(x,y)?.id==='eastDunes'&&autoStand(x,y)&&!incaDoorAt({x,y});}
+function dunePassOutside(){
+ return duneBasinAPI&&duneBasinArt&&!duneBasinVisit&&!nikoVisit&&!alfheimVisit&&!dunesFerryTrip&&!homeInside&&!workshopInside&&!visitorRoom&&!trollStumpInside&&!mountainInside&&!frostholdRoom&&!stockhouseVisit&&!state.raftAfloat&&!state.skiffAtSea&&!collapseRemaining&&!incaVisit;
+}
+function dunePassNear(){
+ const a=nikoActor();return dunePassOutside()&&dist(a,duneBasinAPI.PASS)<81&&dunePassFoot(a.x,a.y);
+}
+function enterDuneBasin(){
+ if(!dunePassNear()||time<duneBasinReturnAt)return false;
+ const who=controlledSibling,v=duneBasinAPI.enter(who,nikoActor(),dunePassFoot);if(!v)return false;
+ duneBasinVisit=state.duneBasinVisit=v;v.exitArmed=false;v.anim=0;
+ if(who==='haigen'){state.autonomy=false;state.resting=false;autoResetNav();}
+ cameraDetached=false;look.x=look.y=0;cameraTouches.clear();pinchDistance=0;release();
+ save();notify('Dunewatch Basin · Follow a cairn trail to the cistern.');
+ return true;
+}
+function restoreDuneBasin(){
+ if(!duneBasinAPI||!duneBasinArt)return;
+ const visit=duneBasinAPI.restore(state.duneBasinVisit);if(!visit){delete state.duneBasinVisit;return;}
+ controlledSibling=visit.who;
+ if(visit.who==='haigen'){state.autonomy=false;state.resting=false;}
+ duneBasinVisit=state.duneBasinVisit=visit;visit.exitArmed=!duneBasinAPI.nearExit(visit);visit.anim=0;
+}
+function leaveDuneBasin(){
+ const v=duneBasinVisit,a=v&&duneBasinAPI.exit(v,dunePassFoot,{x:8950,y:9290});
+ if(!a){notify('The pass is blocked on the far side. Try again from the arch.');return false;}
+ const actor=nikoActor(v.who);Object.assign(actor,a);
+ if(v.who==='inca'){
+  Object.assign(actor,{ready:true,room:null,napping:false,target:null,route:null,moving:false});
+  incaMind().position={...a,room:null};incaMindRestored=true;
+ }else{playerMotion.moving=false;autoResetNav();}
+ duneBasinArt.clear();duneBasinVisit=null;delete state.duneBasinVisit;duneBasinView=null;duneBasinReturnAt=time+1500;
+ cam.x=a.x;cam.y=a.y;cameraDetached=false;look.x=look.y=0;cameraTouches.clear();pinchDistance=0;release();
+ save();notify('Back at the Eastern Dunes.');return true;
+}
+function basinWorkTarget(v=duneBasinVisit){
+ if(!v)return null;
+ const resource=duneBasinAPI.NODES.find(n=>dist(v,n.at)<42);
+ if(resource)return {kind:'resource',noun:resource.name,at:resource.at,id:resource.id};
+ const b=duneBasinAPI.BUILDINGS.find(r=>dist(v,r.door)<45);
+ if(b)return {kind:'building',noun:b.name,at:b.door,id:b.id,more:b.use};
+ return null;
+}
+function duneBasinAction(){
+ const v=duneBasinVisit;
+ if(!v)return dunePassNear()?'Enter Saltglass Pass':null;
+ if(duneBasinAPI.nearExit(v))return 'Return to Eastern Dunes';
+ const t=basinWorkTarget(v);
+ if(t?.id==='water')return 'Drink from cistern';
+ if(t?.id==='resthouse')return 'Rest at Wayfarers’ House';
+ return t?(t.kind==='resource'?'Gather '+(t.id==='reeds'?'reeds':t.id):t.noun):'Dunewatch map';
+}
+function basinMap(){
+ if(!duneBasinVisit)return;
+ const guide=Object.values(duneBasinAPI.LANDMARKS);
+ open('<h2>Dunewatch Basin</h2><p>The northern Windcut Traverse follows cairns along the ridge. The longer southern Leeward Switchback offers more shelter. Both lead to the cistern at Dunewatch.</p>'+
+  '<button id="basinFindHome" class="btn">Show route to the pass</button><h3>Landmarks</h3>'+
+  guide.map(g=>'<p><b>'+safeText(g.name)+'</b> · '+safeText(g.detail)+'</p>').join(''));
+ $('basinFindHome').onclick=()=>{duneBasinVisit.homeHint=true;close();notify('Follow the cairn marker toward Saltglass Pass.');};
+}
+function interactDuneBasin(){
+ const v=duneBasinVisit;
+ if(!v)return dunePassNear()&&enterDuneBasin();
+ if(duneBasinAPI.nearExit(v))return leaveDuneBasin();
+ const t=basinWorkTarget(v);
+ if(!t){basinMap();return true;}
+ if(t.kind==='building'){
+  if(t.id==='resthouse'){v.rest=10000;notify('Resting out of the wind. Steer to get up.');}
+  else open('<h2>'+safeText(t.noun)+'</h2><p>'+safeText(t.more)+'</p>');
+  return true;
+ }
+ const collect=duneBasinAPI.gather(state.dunewatchSupply,t.id,v,Math.floor(state.daytime/180));
+ state.dunewatchSupply=collect.state;
+ if(!collect.gained){notify('Nothing ready here yet. Give it time to recover.');return true;}
+ const who=v.who,needs=nikoValeNeeds(who);
+ if(t.id==='water'){needs.energy=Math.min(100,needs.energy+8);notify('A drink of cool cistern water.');}
+ else if(who==='inca'){
+  const inv=incaMind().inventory;inv[t.id]=(Number(inv[t.id])||0)+collect.gained;notify('Inca gathered '+collect.gained+' '+t.id+'.');
+ }else{
+  if(t.id==='flint')state.minerals.flint+=collect.gained;
+  else if(t.id==='reeds')state.reeds=(Number(state.reeds)||0)+collect.gained;
+  else state.dunewatchSalt=(Number(state.dunewatchSalt)||0)+collect.gained;
+  notify('Haigen gathered '+collect.gained+' '+t.id+'.');
+ }
+ save();return true;
+}
+function updateDuneBasin(dt){
+ const v=duneBasinVisit,pad=controllerMove();checkActions();if(v!==duneBasinVisit||menuOpen())return;
+ const dx=joy.x+pad.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0),dy=joy.y+pad.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);
+ const mag=Math.hypot(dx,dy),speed=Math.min(dt,50)*.156/Math.max(1,mag),before={x:v.x,y:v.y};
+ if(mag>.08){
+  v.rest=0;const p=duneBasinAPI.move(v,dx*speed,dy*speed);v.x=p.x;v.y=p.y;
+  v.dir=trollFacing(dx,dy);v.moving=dist(before,v)>.01;if(v.moving)v.anim=(v.anim||0)+dt;
+  const distance=dist(v,duneBasinAPI.ARCH);
+  if(distance>85)v.exitArmed=true;
+  else if(v.exitArmed&&v.moving&&distance<30){v.exitArmed=false;if(leaveDuneBasin())return;}
+ }else{
+  v.moving=false;
+  if(v.rest){const n=nikoValeNeeds(v.who);v.rest=Math.max(0,v.rest-dt);n.energy=Math.min(100,n.energy+dt*.005);if(!v.rest)save();}
+ }
+ time+=dt;state.daytime+=dt*.00015;
+}
+function drawDunePassScenery(drawables,zoom){
+ if(!duneBasinAPI||cam.x<7700||cam.y<7600)return;
+ const p=duneBasinAPI.PASS;
+ // Only paint dry parts of the proven approach, never move existing collision/scenery.
+ for(let i=1;i<dunePassTrail.length;i++){
+  const [a,b]=dunePassTrail.slice(i-1,i+1),n=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/40);
+  for(let j=1;j<=n;j++){
+   const x=a[0]+(b[0]-a[0])*j/n,y=a[1]+(b[1]-a[1])*j/n;
+   if(Math.abs(x-cam.x)>W/(2*zoom)+60||Math.abs(y-cam.y)>H/(2*zoom)+60)continue;
+   if(!dunePassFoot(x,y))continue;
+   const wide=26+seeded(i*17+j*53)*11;
+   ellipse(x,y,wide,18,'#debc8a2d');
+   if(j%4===0){ctx.fillStyle='#92725690';ctx.fillRect(x+23,y-2,5,3);}
+  }
+ }
+ if(Math.abs(p.x-cam.x)<W/(2*zoom)+150&&Math.abs(p.y-cam.y)<H/(2*zoom)+150)
+  drawables.push({y:p.y,draw:()=>{ctx.save();ctx.translate(p.x,p.y);drawBasinPassMarker();ctx.restore();}});
+}
+function drawBasinPassMarker(){
+ ellipse(0,3,29,8,'#5a493d59');
+ ctx.fillStyle='#4e4138';ctx.fillRect(-25,-35,12,39);ctx.fillRect(13,-35,12,39);ctx.fillRect(-25,-39,50,12);
+ ctx.fillStyle='#a58b67';ctx.fillRect(-25,-39,50,4);ctx.fillRect(-24,-32,3,34);ctx.fillRect(15,-32,3,34);
+ ctx.fillStyle='#cfbd88';ctx.fillRect(-10,-38,20,4);
+}
+function drawDuneBasin(){
+ const v=duneBasinVisit,w=ctx.canvas.width,h=ctx.canvas.height,z=Math.max(w/820,h/715),hw=w/(2*z),hh=h/(2*z);
+ const x=clamp(v.x,hw-35,duneBasinAPI.WIDTH-hw+35),y=clamp(v.y,hh-20,duneBasinAPI.HEIGHT-hh+20);
+ const view={x:x-hw,y:y-hh,w:2*hw,h:2*hh,time};duneBasinView={x,y,z};
+ ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#a9855e';ctx.fillRect(0,0,w,h);ctx.translate(w/2-x*z,h/2-y*z);ctx.scale(z,z);ctx.imageSmoothingEnabled=false;
+ duneBasinArt.drawGround(ctx,view);
+ const arch=duneBasinAPI.ARCH;
+ ctx.save();ctx.translate(arch.x,arch.y);drawBasinPassMarker();ctx.fillStyle='#2f2722';ctx.textAlign='center';ctx.font='bold 15px Georgia';ctx.fillText('TO THE EASTERN DUNES',0,26);ctx.restore();
+ duneBasinArt.drawProps(ctx,view,{depth:'behind',y:v.y});
+ if(v.who==='inca')drawInca(v,v.x,v.y,77);
+ else{ctx.save();ctx.translate(v.x,v.y);ctx.scale(.72,.72);if(!drawApprovedHaigen(0,0,v,false))character(0,0,'boy',v,false);ctx.restore();}
+ duneBasinArt.drawProps(ctx,view,{depth:'front',y:v.y});
+ const point=Object.values(duneBasinAPI.LANDMARKS).find(x=>dist(x,v)<170);
+ if(point){
+  ctx.font='bold 20px Georgia';ctx.textAlign='center';const wide=ctx.measureText(point.name).width+24;
+  ctx.fillStyle='#392a23da';ctx.fillRect(v.x-wide/2,v.y-114,wide,27);ctx.fillStyle='#f2dbad';ctx.fillText(point.name,v.x,v.y-94);
+ }
+ duneBasinArt.drawAtmosphere?.(ctx,view);ctx.restore();
+ if(v.homeHint&&!duneBasinAPI.nearExit(v)){
+  if(!v.hintRoute||time>(v.hintCheck||0)&&v.hintRoute[0]&&dist(v,v.hintRoute[0])>560){
+   v.hintRoute=duneBasinAPI.route(v,arch);v.hintCheck=time+3500;
+  }
+  while(v.hintRoute.length&&dist(v,v.hintRoute[0])<72)v.hintRoute.shift();
+  const at=v.hintRoute[0]||arch,a=Math.atan2(at.y-v.y,at.x-v.x);
+  ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.translate(w/2+Math.cos(a)*w*.33,h*.45+Math.sin(a)*h*.25);ctx.fillStyle='#f3dfb5';
+  ctx.textAlign='center';ctx.font='bold '+Math.max(14,Math.round(w*.028))+'px system-ui';ctx.fillText('Saltglass Pass',0,24);
+  ctx.rotate(a);ctx.beginPath();ctx.moveTo(13,0);ctx.lineTo(-6,6);ctx.lineTo(-6,-6);ctx.closePath();ctx.fill();ctx.restore();
+ }
+ const label=$('regionName');if(label)label.textContent=point?point.name:'Dunewatch Basin';
+}
 function nikoActor(who=controlledSibling){return who==='inca'?incaActor:state;}
 function nikoOutside(){
- return companionOutside()&&!alfheimVisit&&!nikoVisit&&!stockhouseVisit&&!dunesFerryTrip&&!autonomousHomeVisit;
+ return companionOutside()&&!duneBasinVisit&&!alfheimVisit&&!nikoVisit&&!stockhouseVisit&&!dunesFerryTrip&&!autonomousHomeVisit;
 }
 function nikoLand(p){return autoStand(p.x,p.y)&&nicoGround(p.x,p.y);}
 function nikoClearing(a){
@@ -17951,6 +18117,7 @@ function actionButtonState(){
  const tool=state.equipped||'hands',portal=nikoActionLabel();
  if(portal)return {verb:portal,cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  if(dunesFerryTrip)return {verb:'Under sail',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
+ const basin=duneBasinAction();if(basin)return {verb:basin,cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  if(amyDiaryNear()&&!(amyActor.ready&&dist(nikoActor(),amyActor)<46&&!state.familyAmyMeet?.[controlledSibling]))return {verb:'Read Amy’s diary',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  if(mountainInside)return {verb:mountainPrompt()||'Interact',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  const toolDisabled=controlledSibling==='inca'||!!(emberRoom||alfheimVisit||stockhouseVisit||state.skiffAtSea||
@@ -17979,7 +18146,7 @@ function actionButtonState(){
  else if(office)verb=office.verb;else if(verb==='Interact')verb=dunesFerryAction()||saltwickActionVerb()||(incaNearbyInvite()?'Ask Inca':verb);
  return {verb,cue,tool,secondary,toolDisabled,toolReady};
 }
-function interact(){if(nikoInteract())return;if(dunesFerryTrip)return;if(amyDiaryNear()&&!(amyActor.ready&&dist(nikoActor(),amyActor)<46&&!state.familyAmyMeet?.[controlledSibling])&&readAmyDiary())return;if(lakeRescuePickUp())return;if(mountainInside){mountainInteract();return}if(useOfficeDoorAction()||stockhouseVisit)return;if(alfheimVisit){alfheimInspect();return;}if(emberInteract())return;if(incaNearbyInvite()&&actionButtonState().verb==='Ask Inca'&&openIncaInvitation())return;if(controlledSibling==='inca'){if(!incaVisit){if(speakToNico(incaActor))return;if(stoneWithinReach('inca')){runeResearchPanel();return;}if(!beginIncaVisit()&&!inspectSaltwickVillage(incaActor)&&!inspectSaltwickHamlet(incaActor))talkFamilyAmy();}else if(incaVisit.kind==='frosthold')frostholdInteract();return;}const wp=workshopPlan();if(!workshopInside&&!homeInside&&wp.hammer&&!wp.built&&Math.hypot(state.x-wp.x,state.y-wp.y)<65){open('<h2>Workshop restoration</h2><p>Stage '+(wp.repairStage||0)+' of 3 complete.</p><p>Equip the hammer and use it here. Clear debris, then repair the frame (20 wood, 10 stone) and finish (10 wood, 5 stone).</p>');return;}if(!workshopInside&&!homeInside&&!workshopPlan().departed&&dist(state,einar)<65){talkEinar();return;}if(workshopInside){workshopLeave();return;}if(workshopEnter())return;const hearth=shipHearth(landingSite());
+function interact(){if(interactDuneBasin())return;if(nikoInteract())return;if(dunesFerryTrip)return;if(amyDiaryNear()&&!(amyActor.ready&&dist(nikoActor(),amyActor)<46&&!state.familyAmyMeet?.[controlledSibling])&&readAmyDiary())return;if(lakeRescuePickUp())return;if(mountainInside){mountainInteract();return}if(useOfficeDoorAction()||stockhouseVisit)return;if(alfheimVisit){alfheimInspect();return;}if(emberInteract())return;if(incaNearbyInvite()&&actionButtonState().verb==='Ask Inca'&&openIncaInvitation())return;if(controlledSibling==='inca'){if(!incaVisit){if(speakToNico(incaActor))return;if(stoneWithinReach('inca')){runeResearchPanel();return;}if(!beginIncaVisit()&&!inspectSaltwickVillage(incaActor)&&!inspectSaltwickHamlet(incaActor))talkFamilyAmy();}else if(incaVisit.kind==='frosthold')frostholdInteract();return;}const wp=workshopPlan();if(!workshopInside&&!homeInside&&wp.hammer&&!wp.built&&Math.hypot(state.x-wp.x,state.y-wp.y)<65){open('<h2>Workshop restoration</h2><p>Stage '+(wp.repairStage||0)+' of 3 complete.</p><p>Equip the hammer and use it here. Clear debris, then repair the frame (20 wood, 10 stone) and finish (10 wood, 5 stone).</p>');return;}if(!workshopInside&&!homeInside&&!workshopPlan().departed&&dist(state,einar)<65){talkEinar();return;}if(workshopInside){workshopLeave();return;}if(workshopEnter())return;const hearth=shipHearth(landingSite());
  if(hearth&&!homeInside&&!mountainInside&&!trollStumpInside&&dist(state,hearth)<=112){useShipFire(hearth);return}
  if(frostholdInteract())return;if(trollStumpInside){if(!chairAction())leaveTrollRoom();return}if(trollDoorCooldown===0&&trollStumpDoorNear()){enterTrollRoom();return}if(collapseRemaining>0)return;if(talkFamilyAmy())return;
  if(!homeInside&&!visitorRoom&&!worldEditorActive&&!state.skiffAtSea){
@@ -18301,7 +18468,7 @@ function haigenUseRod(){
  startHaigenAction('land',1400);
  notify('🐟 Haigen landed '+qty+' fish!');save();return true;
 }
-function useTool(){if(nikoVisit)return;if(dunesFerryTrip)return;if(mountainInside)return;if(stockhouseVisit)return;if(alfheimVisit)return;if(emberRoom){notify('Tools stay sheathed inside the forge.');return;}if(controlledSibling==='inca')return;if(state.equipped==='hammer'&&workshopPlan().hammer){repairWorkshop();return;}if(state.skiffAtSea||collapseRemaining>0)return;if(state.autonomy)setAutonomy(false);if(window.__krakkle&&window.__krakkle.strike())return;if(window.__swampBosses&&window.__swampBosses.strike())return;if(window.__thrummaw&&window.__thrummaw.useTool&&window.__thrummaw.useTool())return;if(window.__gloamAddon&&window.__gloamAddon.useTool())return;if(state.equipped==='net'){haigenUseNet();return}if(state.equipped==='rod'){haigenUseRod();return}if(hitWildlife()){if(state.equipped!=='hands')startToolSwing(state.equipped);return}if(state.equipped!=='hands'&&state.tools[state.equipped])startToolSwing(state.equipped);if(state.equipped==='pickaxe'&&state.tools.pickaxe){const rock=objects.filter(o=>o.type==='rock'&&!state.removed.includes(o.id)&&!campsiteProtected(o)&&dist(o,state)<130).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(rock){breakBoulder(rock);return}digGround('pickaxe');return}if(state.equipped==='shovel'&&state.tools.shovel){digGround('shovel');return}if(state.equipped==='axe'&&state.tools.axe){const tree=objects.filter(o=>o.type==='tree'&&!campsiteProtected(o)&&!state.removed.includes(o.id)&&near(o,145)).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(tree){soundEffect('chop',tree);const hits=(state.treeHits[tree.id]||0)+1;state.treeHits[tree.id]=hits;if(hits>=3){harvest(tree);mindEvent('gather','tree');delete state.treeHits[tree.id];if(tree.id===runeGuardianId)memory('ᚠ Haigen cleared the guardian tree and uncovered the ancient rune stone!');const base=Date.now()+'-'+tree.id;for(const [i,kind] of ['log','log','twig','leaves'].entries())state.fallen.push({id:base+'-'+i,x:clamp(tree.x+(i-1.5)*23,WORLD_MIN+50,WORLD-50),y:clamp(tree.y+20+(i%2)*25,WORLD_MIN+50,WORLD-50),kind});notify('🌲 TIMBER! Collect logs, twigs and leaves with X.')}else notify('🪓 Chop! '+hits+'/3 hits.');save()}else{soundEffect('swing');notify('🪓 Swing! Move closer to a tree.')}}else if(state.equipped==='torch'&&state.tools.torch){soundEffect('swing');notify('🔦 Haigen raises his torch.')}else notify('✋ Equip a tool using LB/RB or the hotbar.')}let gamepadXHeld=false,gamepadRTHeld=false;let gamepadStartHeld=false,gamepadBHeld=false;
+function useTool(){if(nikoVisit||duneBasinVisit)return;if(dunesFerryTrip)return;if(mountainInside)return;if(stockhouseVisit)return;if(alfheimVisit)return;if(emberRoom){notify('Tools stay sheathed inside the forge.');return;}if(controlledSibling==='inca')return;if(state.equipped==='hammer'&&workshopPlan().hammer){repairWorkshop();return;}if(state.skiffAtSea||collapseRemaining>0)return;if(state.autonomy)setAutonomy(false);if(window.__krakkle&&window.__krakkle.strike())return;if(window.__swampBosses&&window.__swampBosses.strike())return;if(window.__thrummaw&&window.__thrummaw.useTool&&window.__thrummaw.useTool())return;if(window.__gloamAddon&&window.__gloamAddon.useTool())return;if(state.equipped==='net'){haigenUseNet();return}if(state.equipped==='rod'){haigenUseRod();return}if(hitWildlife()){if(state.equipped!=='hands')startToolSwing(state.equipped);return}if(state.equipped!=='hands'&&state.tools[state.equipped])startToolSwing(state.equipped);if(state.equipped==='pickaxe'&&state.tools.pickaxe){const rock=objects.filter(o=>o.type==='rock'&&!state.removed.includes(o.id)&&!campsiteProtected(o)&&dist(o,state)<130).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(rock){breakBoulder(rock);return}digGround('pickaxe');return}if(state.equipped==='shovel'&&state.tools.shovel){digGround('shovel');return}if(state.equipped==='axe'&&state.tools.axe){const tree=objects.filter(o=>o.type==='tree'&&!campsiteProtected(o)&&!state.removed.includes(o.id)&&near(o,145)).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(tree){soundEffect('chop',tree);const hits=(state.treeHits[tree.id]||0)+1;state.treeHits[tree.id]=hits;if(hits>=3){harvest(tree);mindEvent('gather','tree');delete state.treeHits[tree.id];if(tree.id===runeGuardianId)memory('ᚠ Haigen cleared the guardian tree and uncovered the ancient rune stone!');const base=Date.now()+'-'+tree.id;for(const [i,kind] of ['log','log','twig','leaves'].entries())state.fallen.push({id:base+'-'+i,x:clamp(tree.x+(i-1.5)*23,WORLD_MIN+50,WORLD-50),y:clamp(tree.y+20+(i%2)*25,WORLD_MIN+50,WORLD-50),kind});notify('🌲 TIMBER! Collect logs, twigs and leaves with X.')}else notify('🪓 Chop! '+hits+'/3 hits.');save()}else{soundEffect('swing');notify('🪓 Swing! Move closer to a tree.')}}else if(state.equipped==='torch'&&state.tools.torch){soundEffect('swing');notify('🔦 Haigen raises his torch.')}else notify('✋ Equip a tool using LB/RB or the hotbar.')}let gamepadXHeld=false,gamepadRTHeld=false;let gamepadStartHeld=false,gamepadBHeld=false;
 let menuAHeld=false, menuDirection=0, menuRepeatAt=0, menuChoice=null;
 let viewSince=null, viewOpened=false;
 const menuOpen=()=>$('overlay').classList.contains('open');
@@ -18385,7 +18552,7 @@ function checkActions(suppress=false){
 }
 function call(){if(nikoVisit)return;for(let c of companions){c.target={x:clamp(state.x+rand(-60,60),WORLD_MIN+60,WORLD-60),y:clamp(state.y+rand(-60,60),WORLD_MIN+60,WORLD-60)};c.mode='called';c.t=7000}notify('📣 You called Dylan and Skölli! Skölli may take his time...')}let chartSurvey=false;
 function chartActor(){return controlledSibling==='inca'&&incaActor.ready?incaActor:state}
-function chartIndoors(){return nikoVisit||alfheimVisit||emberRoom||frostholdRoom||visitorRoom||homeInside||trollStumpInside||mountainInside||workshopInside||autonomousHomeVisit||worldEditorActive}
+function chartIndoors(){return duneBasinVisit||nikoVisit||alfheimVisit||emberRoom||frostholdRoom||visitorRoom||homeInside||trollStumpInside||mountainInside||workshopInside||autonomousHomeVisit||worldEditorActive}
 function chartCamera(x,y,follow=false){
  if(dunesFerryTrip){$('chartHint').textContent='Finish the crossing before scouting the map.';return;}
  if(chartIndoors()){$('chartHint').textContent='Step outside to scout a spot on the map.';return;}
@@ -18401,7 +18568,7 @@ function chartLabel(g,label,x,y){
  g.strokeStyle='#172d27';g.strokeText(label,x,y);
  g.fillStyle='#fff2c9';g.fillText(label,x,y);
 }
-function showMap(){
+function showMap(){if(duneBasinVisit){basinMap();return;}
  if(nikoVisit){notify('The Midgard chart opens back through the arch.');return;}
  const name=chartActor()===state?'Haigen':'Inca';
  open('<section class="world-chart"><header><h2>Midgard</h2></header><canvas id="worldMap" width="560" height="560" aria-label="Midgard overview. Tap a location to look closer."></canvas><div class="chart-controls"><p id="chartHint">Tap anywhere to look closer. Your character stays put.</p><button class="btn" id="mapReturnBtn" type="button">Back to '+name+'</button><button class="btn" id="mapEmberView" type="button">View Ember Mountain</button></div></section>');
@@ -18972,7 +19139,7 @@ gameCanvas.addEventListener('pointerup',finishEditorPointer,true);
 gameCanvas.addEventListener('pointercancel',finishEditorPointer,true);
 gameCanvas.addEventListener('pointerdown',e=>{
  if(e.pointerType==='mouse'&&e.button!==0)return;
- if(nikoVisit||emberRoom||visitorRoom||trollStumpInside||mountainInside)return;
+ if(nikoVisit||duneBasinVisit||emberRoom||visitorRoom||trollStumpInside||mountainInside)return;
  cameraReleaseAt=-1e9;
  e.preventDefault();
  gameCanvas.setPointerCapture(e.pointerId);
@@ -19117,6 +19284,15 @@ gameCanvas.addEventListener('pointerdown',e=>{
   return;
  }
  if(e.isPrimary===false||e.button!==0||menuOpen()||visitorRoom||trollStumpInside||homeInside||worldEditorActive)return;
+ if(duneBasinVisit){
+  const r=gameCanvas.getBoundingClientRect(),m=duneBasinView,arch=duneBasinAPI.ARCH;
+  if(m){
+   const x=m.x+(e.clientX-r.left-r.width/2)*gameCanvas.width/r.width/m.z;
+   const y=m.y+(e.clientY-r.top-r.height/2)*gameCanvas.height/r.height/m.z;
+   if(Math.abs(x-arch.x)<32&&y>=arch.y-45&&y<=arch.y+12)stumpTapCapture.set(e.pointerId,{x:e.clientX,y:e.clientY,kind:'basin-return'});
+  }
+  return;
+ }
  if(nikoVisit){
   const at=nikoValePointer(e),g=NIKO_VALE.gate,n=nikoValeMageAt();
   const target=nikoVisit.placePlan&&at?'vale-plot':!nikoVisit.watching&&at&&Math.abs(at.x-g.x)<=28&&at.y>=g.y-66&&at.y<=g.y+10?'vale-return':
@@ -19127,6 +19303,9 @@ gameCanvas.addEventListener('pointerdown',e=>{
  const r=gameCanvas.getBoundingClientRect(),z=worldZoom();
  const x=cam.x+((e.clientX-r.left)*W/r.width-W/2)/z,y=cam.y+((e.clientY-r.top)*H/r.height-H/2)/z;
  const gate=nikoExteriorGate();
+ if(dunePassNear()&&Math.abs(x-duneBasinAPI.PASS.x)<38&&y>=duneBasinAPI.PASS.y-45&&y<=duneBasinAPI.PASS.y+12){
+  stumpTapCapture.set(e.pointerId,{x:e.clientX,y:e.clientY,kind:'basin-enter'});return;
+ }
  if(gate&&nikoOutside()&&dist(nikoActor(),gate)<60&&Math.abs(x-gate.x)<40&&y>=gate.y-84&&y<=gate.y+14){stumpTapCapture.set(e.pointerId,{x:e.clientX,y:e.clientY,kind:'midgard-vale'});return;}
  if(nikoTapped(x,y)){stumpTapCapture.set(e.pointerId,{x:e.clientX,y:e.clientY,kind:'niko'});return;}
  if(controlledSibling==='inca')return;
@@ -19145,7 +19324,10 @@ gameCanvas.addEventListener('pointerup',e=>{
  }
  const p=stumpTapCapture.get(e.pointerId);stumpTapCapture.delete(e.pointerId);
  if(!p||Math.hypot(e.clientX-p.x,e.clientY-p.y)>16||visitorRoom||worldEditorActive)return;
- if(p.kind==='vale-plot'){
+ if(p.kind==='basin-enter'){if(!enterDuneBasin())return;}
+ else if(p.kind==='basin-return'){if(!duneBasinVisit||!duneBasinAPI.nearExit(duneBasinVisit)||!leaveDuneBasin())return;}
+ else if(duneBasinVisit)return;
+ else if(p.kind==='vale-plot'){
   const v=nikoVisit,at=nikoValePointer(e);if(!v?.placePlan||!at)return;
   const tile=nikoTileAt(at);
   if(nikoSandboxAPI.chooseProject(nikoSandbox,v.who,v.placePlan,tile)){
@@ -19161,7 +19343,7 @@ gameCanvas.addEventListener('pointerup',e=>{
 gameCanvas.addEventListener('pointercancel',e=>{stumpTapCapture.delete(e.pointerId);mountainTapCapture.delete(e.pointerId);},true);
 const homesteadTap=new Map();
 gameCanvas.addEventListener('pointerdown',e=>{
- if(nikoVisit||mountainInside)return;
+ if(nikoVisit||duneBasinVisit||mountainInside)return;
  const valid=e.isPrimary!==false&&e.button===0&&homesteadTap.size===0;
  for(const p of homesteadTap.values())p.valid=false;
  homesteadTap.set(e.pointerId,{x:e.clientX,y:e.clientY,valid});
@@ -20103,7 +20285,7 @@ function drawAlfheimRoot(ox,oy,iw,ih,visiting){
  }
 }
 function alfheimCapturePointer(e){
- if(nikoVisit||alfheimVisit){e.stopImmediatePropagation();return;}
+ if(nikoVisit||alfheimVisit||duneBasinVisit){e.stopImmediatePropagation();return;}
 }
 
 let controlledSibling='haigen',incaVisit=null;
@@ -20347,7 +20529,7 @@ function updateIncaHud(){
    wrap.append(badge,caption,gold);strip.appendChild(wrap);
   }
   const pick=(who)=>{
-   if(nikoVisit){notify('Return to Midgard to switch siblings.');return;}
+   if(nikoVisit||duneBasinVisit){notify('Return through the arch to switch siblings.');return;}
    if(alfheimVisit){notify('Return to the Great Stump to switch siblings.');return;}
    if(who==='inca'){
     if(!incaActor.ready||emberRoom||homeInside||workshopInside||mountainInside||trollStumpInside||frostholdRoom||visitorRoom||state.raftAfloat||state.skiffAtSea||dunesFerryTrip){notify('Switch characters outdoors on land.');return;}
@@ -20362,7 +20544,7 @@ function updateIncaHud(){
   // Haigen's fallback portrait is a camera locator before the sibling HUD is installed.
   hp.addEventListener('click',e=>{e.stopImmediatePropagation();pick('haigen');},true);
   head.addEventListener('click',()=>pick('inca'));
-  if(nikoVisit||alfheimVisit||incaVisit?.fromAlfheim){const selected=controlledSibling==='inca';hp.setAttribute('aria-pressed',String(!selected));head.setAttribute('aria-pressed',String(selected));hv.hidden=selected;vit.hidden=!selected;}
+  if(nikoVisit||alfheimVisit||duneBasinVisit||incaVisit?.fromAlfheim){const selected=controlledSibling==='inca';hp.setAttribute('aria-pressed',String(!selected));head.setAttribute('aria-pressed',String(selected));hv.hidden=selected;vit.hidden=!selected;}
   else pick('haigen');
  }
  if(performance.now()-incaHudLast<250)return;incaHudLast=performance.now();for(const [id,amount] of [['haigenGoldHud',atelier.purse],['incaGoldHud',m.coins]]){const el=$(id);if(el)el.textContent='🪙 '+Math.max(0,Math.floor(Number(amount)||0));}
@@ -20779,24 +20961,24 @@ function frame(now){
  if(now-lastRavenTick>=200){lastRavenTick=now;ravenTick();}
  const diag=window.__haigenPerfDiag,measure=!!(diag&&diag.enabled),frameStart=measure?performance.now():0,frameGap=measure&&diag.lastFrame?now-diag.lastFrame:0;if(measure)diag.lastFrame=now;
  const dt=resetFrameClock?0:Math.min(Math.max(0,now-last),50);resetFrameClock=false;last=now;
- if(!nikoVisit&&!alfheimVisit&&!emberRoom&&state.resting&&!homeInside&&campDanger(state.x,state.y)){interruptHaigenRest();if(state.autonomy){autoPause=0;autoPlan('danger woke me: escape','escape')}notify('⚠️ Danger nearby! Haigen wakes up.');}
+ if(!duneBasinVisit&&!nikoVisit&&!alfheimVisit&&!emberRoom&&state.resting&&!homeInside&&campDanger(state.x,state.y)){interruptHaigenRest();if(state.autonomy){autoPause=0;autoPlan('danger woke me: escape','escape')}notify('⚠️ Danger nearby! Haigen wakes up.');}
  try{
   const menuWasOpen=menuOpen();
   menuController();
   // A held world button must be released after a menu, even if B closes it this frame.
   if(menuWasOpen||menuOpen())checkActions(true);
-  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;update(dt);if(!nikoVisit)advanceSaltwickNetwork();if(siblingTalk&&siblingTalkSceneBlocked())sharedEncounter(0,incaActor,incaMind());if(workshopInside&&chosenCampCompanion.phase==='following')chosenCampCompanion.dismiss(companionFrame(),companionMovement());if(!nikoVisit&&!alfheimVisit&&!workshopInside){state.residentClock+=Math.min(100,dt);tickInca(dt);if(!frostholdRoom)tickAmy(dt);tickIronside(dt);tickCampRodents(dt);tickWildRabbits(dt);tickBlue(dt);}if(!nikoVisit){tickIronsideTrailClue();campSteps(dt);}if(measure)diag.updateMs+=performance.now()-t}else campActionAudio?.reset();
+  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;update(dt);if(!nikoVisit&&!duneBasinVisit)advanceSaltwickNetwork();if(siblingTalk&&siblingTalkSceneBlocked())sharedEncounter(0,incaActor,incaMind());if(workshopInside&&chosenCampCompanion.phase==='following')chosenCampCompanion.dismiss(companionFrame(),companionMovement());if(!duneBasinVisit&&!nikoVisit&&!alfheimVisit&&!workshopInside){state.residentClock+=Math.min(100,dt);tickInca(dt);if(!frostholdRoom)tickAmy(dt);tickIronside(dt);tickCampRodents(dt);tickWildRabbits(dt);tickBlue(dt);}if(!nikoVisit&&!duneBasinVisit){tickIronsideTrailClue();campSteps(dt);}if(measure)diag.updateMs+=performance.now()-t}else campActionAudio?.reset();
   if(!Number.isFinite(cam.x)||!Number.isFinite(cam.y)){cam.x=Number(state.x)||1250;cam.y=Number(state.y)||1310;}
   let t=measure?performance.now():0;
   worldActionPrompt=null;worldNameBox=null;
-  if(nikoVisit){drawNikoVale();updateIncaHud();}else if(alfheimVisit){drawAlfheim();updateIncaHud();}else if(emberRoom){drawEmberInterior();updateIncaHud();}else{draw();drawMoonlight();updateIncaHud();
+  if(duneBasinVisit){drawDuneBasin();updateIncaHud();}else if(nikoVisit){drawNikoVale();updateIncaHud();}else if(alfheimVisit){drawAlfheim();updateIncaHud();}else if(emberRoom){drawEmberInterior();updateIncaHud();}else{draw();drawMoonlight();updateIncaHud();
   if(visitorRoom==='ship')drawShipRoom();
   else if(visitorRoom==='saltwick')drawSaltwickInterior();
  else if(visitorRoom==='home')drawHomeInteriorScene(true);
   else if(visitorRoom==='stump'||visitorRoom==='vault')drawTrollStumpInterior(true);
   else if(!state.autonomy&&!cameraDetached&&!autonomousHomeVisit){drawHomeInteriorScene();drawTrollStumpInterior()}
   if(mountainInside)drawMountain();if(workshopInside)drawWorkshop();else drawCollisionAudit();}
-  if(!nikoVisit&&!alfheimVisit){drawWorldLandmarkName(dt,now);drawSaltwickConversation();drawWorldActionPrompt(now);}
+  if(!duneBasinVisit&&!nikoVisit&&!alfheimVisit){drawWorldLandmarkName(dt,now);drawSaltwickConversation();drawWorldActionPrompt(now);}
   if(measure)diag.renderMs+=performance.now()-t;
   window.__haigenWorldReady=true;
   const error=$('worldError');if(error&&error.style.display!=='none'){error.style.display='none';lastWorldError='';}
@@ -21346,7 +21528,7 @@ addEventListener('keydown',e=>{if(e.key==='Escape')mobileMenu.open=false;});
 function updateCompactStats(){statsToggle.textContent=`🌲 Haigen · ❤️ ${Math.round(state.health)} · 💤 ${Math.round(state.energy)} · 🍲 ${Math.round(state.hunger)} ▾`;}
 updateCompactStats();setInterval(updateCompactStats,500);
 
-if(!state.nikoVisit&&!alfheimAPI?.restore(state.alfheimVisit)&&!state.alfheimStumpReturn)offlineProgress();devInitialAccess();$('artBtn').textContent=rbEnabled?'🎨 Classic look':'🎨 Rebirth look';renderHotbar();$('modeBtn').textContent=state.autonomy?'🎮 Take control':'🤖 Let Haigen play';$('autoTouchBtn').textContent=$('modeBtn').textContent;// V127 read-only interface bridge. All gameplay, character drawing and old saves remain isolated.
+if(!state.duneBasinVisit&&!state.nikoVisit&&!alfheimAPI?.restore(state.alfheimVisit)&&!state.alfheimStumpReturn)offlineProgress();devInitialAccess();$('artBtn').textContent=rbEnabled?'🎨 Classic look':'🎨 Rebirth look';renderHotbar();$('modeBtn').textContent=state.autonomy?'🎮 Take control':'🤖 Let Haigen play';$('autoTouchBtn').textContent=$('modeBtn').textContent;// V127 read-only interface bridge. All gameplay, character drawing and old saves remain isolated.
  window.__gloamPort={state,objects,woodlandDetails,toolSlots,recipes,craftCategories,beasts,regionalWildlife,ctx,
  snapshot:()=>({time,x:state.x,y:state.y,worldZoom:worldZoom(),cameraX:cam.x,cameraY:cam.y,width:W,height:H,dir:playerMotion.dir,collapsed:collapseRemaining>0}),
  animalAlive,hurtAnimal,takeDamage,notify,memory,save,equipTool,renderHotbar,startHaigenAction,soundEffect,close};
@@ -21369,14 +21551,16 @@ if(!state.nikoVisit&&!alfheimAPI?.restore(state.alfheimVisit)&&!state.alfheimStu
     oldStreamQuestRetired:!!state.story?.oldStreamQuestRetired,
     equipped:state.equipped,wood:state.wood,stone:state.stone,
     berries:Number(state.berries)||0,mushrooms:Number(state.mushrooms)||0,food:Number(state.food)||0,
-    scene:nikoVisit?'vale':'midgard',controlledSibling,
+    scene:duneBasinVisit?'basin':nikoVisit?'vale':'midgard',controlledSibling,
     siblings:{haigen:nikoValeNeedsSnapshot('haigen'),inca:nikoValeNeedsSnapshot('inca')},
+    basin:duneBasinVisit?{x:duneBasinVisit.x,y:duneBasinVisit.y,width:duneBasinAPI.WIDTH,height:duneBasinAPI.HEIGHT,gate:duneBasinAPI.ARCH,status:(Object.values(duneBasinAPI.LANDMARKS).find(p=>dist(p,duneBasinVisit)<180)?.name||'Exploring the basin'),canReturn:duneBasinAPI.nearExit(duneBasinVisit)}:null,
     vale:nikoVisit?{x:nikoVisit.x,y:nikoVisit.y,width:NIKO_VALE.w,height:NIKO_VALE.h,gate:{...NIKO_VALE.gate},status:nikoValeStatus(nikoVisit),canReturn:dist(nikoVisit,NIKO_VALE.gate)<81}:null,
     dylanName:'Dylan',skolliSpecies:'fox'
    };
   },
   terrain:(x,y)=>islandTerrainRGB(x,y),
   valeTerrain:(x,y)=>{const t=nikoTileAt({x,y});return nikoSandboxAPI.landscape(t.x,t.y);},
+  basinTerrain:(x,y)=>{const k=duneBasinAPI.terrain(x,y);return k==='edge'||k==='basalt'?'boundary':k.includes('water')?'water':k==='trail'?'bank':'meadow';},
   actionButtons:actionButtonState,
   portrait:()=>haigenMovementAtlas,
   toolCanvas:id=>haigenToolSprite(id),
@@ -21415,8 +21599,8 @@ function refreshFrogHud(){
 }
 setInterval(refreshFrogHud,300);refreshFrogHud();
  if(new URLSearchParams(location.search).get('resetEncounters')==='1'&&!state.encounterReset451){state.encounterReset451=true;const p=workshopPlan();Object.assign(p,{blueprint:false,hammer:false,built:false,metEinar:false,pouch:false,departed:false,repairStage:0});Object.assign(einar,{x:p.x-64,y:p.y+97,target:null,wait:0,moving:false});state.gloamBoss={hp:180,defeated:false,discovered:false,emerged:false};state.digPatches=(state.digPatches||[]).filter(q=>Math.hypot(q.x-775,q.y-2300)>50);if(state.equipped==='hammer')state.equipped='hands';renderHotbar();save();window.addEventListener('load',()=>{save();},{once:true});}
-placeArtCart();restoreTrollPosition();restoreAlfheimVisit();relocateFarmStructures();try{const moved=JSON.parse((worldLayoutEditingPaused?null:localStorage.getItem(hwRealKey))||'{}')['named:troll-cave'];if(moved&&Number.isFinite(moved.x)&&Number.isFinite(moved.y)&&moved.x>=0&&moved.y>=0&&moved.x<=5000&&moved.y<=5000){trollStumpHome.x=moved.x;trollStumpHome.y=moved.y}}catch(e){}stumpPositionReady=true;restoreNikoVale();
-if(resumeOutdoorLocation&&!nikoVisit&&!alfheimVisit&&!state.alfheimStumpReturn&&!emberRoom&&!workshopInside&&blockedBySolid(state.x,state.y,true)){
+placeArtCart();restoreTrollPosition();restoreAlfheimVisit();relocateFarmStructures();try{const moved=JSON.parse((worldLayoutEditingPaused?null:localStorage.getItem(hwRealKey))||'{}')['named:troll-cave'];if(moved&&Number.isFinite(moved.x)&&Number.isFinite(moved.y)&&moved.x>=0&&moved.y>=0&&moved.x<=5000&&moved.y<=5000){trollStumpHome.x=moved.x;trollStumpHome.y=moved.y}}catch(e){}stumpPositionReady=true;restoreDuneBasin();if(!duneBasinVisit)restoreNikoVale();
+if(resumeOutdoorLocation&&!duneBasinVisit&&!nikoVisit&&!alfheimVisit&&!state.alfheimStumpReturn&&!emberRoom&&!workshopInside&&blockedBySolid(state.x,state.y,true)){
  const at={x:state.x,y:state.y};let corrected=null;
  for(const r of [16,28,46,68,95,128]){
   for(let i=0;i<8;i++){

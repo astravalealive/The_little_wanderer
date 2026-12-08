@@ -43,6 +43,10 @@ on:
       - family-resident-ai.js
       - tests/family-resident-ai.cjs
       - tests/family-resident-live.cjs
+      - dunewatch-basin.js
+      - dunewatch-basin-art.js
+      - tests/dunewatch-basin.cjs
+      - tests/dunewatch-live.cjs
       - tests/live/offscreen-wildlife.cjs
       - tests/live/einar-routine.cjs
       - tests/live/wanderer-market-routine.cjs
@@ -92,6 +96,10 @@ on:
       - family-resident-ai.js
       - tests/family-resident-ai.cjs
       - tests/family-resident-live.cjs
+      - dunewatch-basin.js
+      - dunewatch-basin-art.js
+      - tests/dunewatch-basin.cjs
+      - tests/dunewatch-live.cjs
       - tests/live/offscreen-wildlife.cjs
       - tests/live/einar-routine.cjs
       - tests/live/wanderer-market-routine.cjs
@@ -259,6 +267,8 @@ jobs:
           export GAME_PROFILE_URL=http://127.0.0.1:8771/haigen.html
           node tests/live/eastern-river-mouth.cjs
           node tests/live/eastern-dunes-ferry.cjs
+          node tests/dunewatch-basin.cjs
+          node tests/dunewatch-live.cjs
           node tests/live/haigen-wading.cjs
           node tests/live/haigen-sprite-anchors.cjs
           node tests/live/haigen-walk-motion.cjs

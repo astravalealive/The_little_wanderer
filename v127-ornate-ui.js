@@ -247,10 +247,10 @@ const valeMapPalette={boundary:'#26362c',meadow:'#48694a',bank:'#9a8d62',water:'
 const valeHud=$('v127ValeGuide'),valeVitals=$('v127ValeVitals'),valeMap=$('v127ValeMap');
 const valeStatus=$('v127ValeStatus'),valeReturn=$('v127ValeReturn');
 let valeMapBase=null,valeMapSize='',valeActive=false;
-function paintValeMap(v){
+function paintValeMap(v,terrain=engine.valeTerrain){
  const w=Number(v.width),h=Number(v.height);
  const p=[v.x,v.y].every(Number.isFinite),gate=v.gate;
- const ready=typeof engine.valeTerrain==='function'&&w>0&&h>0&&p&&gate&&[gate.x,gate.y].every(Number.isFinite);
+ const ready=typeof terrain==='function'&&w>0&&h>0&&p&&gate&&[gate.x,gate.y].every(Number.isFinite);
  valeMap.hidden=!ready;
  if(!ready)return;
  const cv=valeMap,g=cv.getContext('2d');
@@ -262,7 +262,7 @@ function paintValeMap(v){
   base.fillStyle=valeMapPalette.boundary;base.fillRect(0,0,cv.width,cv.height);
   for(let i=0;i<64;i++)for(let j=0;j<40;j++){
    const x=(i+.5)*w/64,y=(j+.5)*h/40;
-   base.fillStyle=valeMapPalette[engine.valeTerrain(x,y)]||valeMapPalette.boundary;
+   base.fillStyle=valeMapPalette[terrain(x,y)]||valeMapPalette.boundary;
    base.fillRect(Math.floor(left+i*w*z/64),Math.floor(top+j*h*z/40),Math.ceil(w*z/64)+1,Math.ceil(h*z/40)+1);
   }
   valeMapSize=key;
@@ -292,7 +292,7 @@ function showNeeds(scope,needs,manaMax,verbose=false){
  }
 }
 function refreshValeHud(state){
- const v=state.scene==='vale'?state.vale:null,wasVale=valeActive;
+ const basin=state.scene==='basin',v=basin?state.basin:state.scene==='vale'?state.vale:null,wasVale=valeActive;
  valeActive=!!v;
  if(!v){
   if(wasVale){
@@ -309,20 +309,23 @@ function refreshValeHud(state){
  }
  const who=state.controlledSibling==='inca'?'inca':'haigen',name=who==='inca'?'Inca':'Haigen';
  document.body.classList.add('v127-vale');el.dataset.valeSibling=who;
+ const place=basin?'Dunewatch Basin':'Mothlight Vale';
+ valeHud.setAttribute('aria-label',place);valeHud.querySelector('strong').textContent=place;
+ valeMap.setAttribute('aria-label',place+' overview');
  valeHud.hidden=valeVitals.hidden=false;
  for(const [i,badge] of [...el.querySelectorAll('.v127-sibling-badge > .v127-portrait')].entries()){
   if(badge.disabled)continue;
-  const name=i?'Inca':'Haigen';badge.disabled=true;badge.title=name+' · Mothlight Vale';badge.setAttribute('aria-label',name+' in Mothlight Vale');
+  const name=i?'Inca':'Haigen';badge.disabled=true;badge.title=name+' · '+place;badge.setAttribute('aria-label',name+' in '+place);
  }
- for(const strip of el.querySelectorAll('.v127-sibling-badges'))strip.setAttribute('aria-label','Sibling in Mothlight Vale');
+ for(const strip of el.querySelectorAll('.v127-sibling-badges'))strip.setAttribute('aria-label','Sibling in '+place);
  valeVitals.setAttribute('aria-label',name+'’s needs');
  const stats=state.siblings?.[who]??(who==='haigen'?state:{});
  showNeeds('valeVital',stats,stats.manaMax>0?stats.manaMax:(who==='inca'?100:10),true);
  const status=typeof v.status==='string'&&v.status?v.status:'Exploring';
- const hint=v.canReturn?'Walk or tap through the arch':'Return through the arch';
+ const hint=basin?'Return via Saltglass Pass':v.canReturn?'Walk or tap through the arch':'Return through the arch';
  if(valeStatus.textContent!==status)valeStatus.textContent=status;
  if(valeReturn.textContent!==hint)valeReturn.textContent=hint;
- paintValeMap(v);
+ paintValeMap(v,basin?engine.basinTerrain:engine.valeTerrain);
  return true;
 }
 function tick(){
