@@ -15768,9 +15768,19 @@ function nikoValeGround(x,y,boat=false){
  const p=nikoTileAt({x,y});
  return nikoSandboxAPI.walkable(nikoSandbox,p.x,p.y)||boat&&nikoSandboxAPI.landscape(p.x,p.y)==='water';
 }
-function nikoValeMageAt(){return nikoTileCenter(nikoSandboxAPI?.NIKO||{x:14,y:12});}
+function nikoValeMageAt(){return nikoVisit?.mageVisual||nikoTileCenter(nikoSandbox?.mage||nikoSandboxAPI?.NIKO||{x:14,y:12});}
+function nikoValeMoveMage(v,dt){
+ const to=nikoTileCenter(nikoSandbox.mage);
+ const m=v.mageVisual||(v.mageVisual={...to,dir:'down',anim:0});
+ const dx=to.x-m.x,dy=to.y-m.y,d=Math.hypot(dx,dy);
+ m.moving=d>.55;
+ if(!m.moving)return;
+ const n=Math.min(d,dt*.078);
+ m.dir=trollFacing(dx,dy);m.x+=dx*n/d;m.y+=dy*n/d;m.anim+=dt;
+}
 function nikoValeByMage(v){
- const t=nikoTileAt(v),n=nikoSandboxAPI.NIKO;return !v.boating&&Math.hypot(t.x-n.x,t.y-n.y)<=2;
+ const t=nikoTileAt(v),n=nikoSandbox.mage;
+ return !v.boating&&Math.hypot(t.x-n.x,t.y-n.y)<=2&&dist(v,nikoValeMageAt())<68;
 }
 function nikoValeHearth(){return nikoTileCenter(nikoSandboxAPI?.HEARTH||{x:14,y:14});}
 function nikoValeNeeds(who){return who==='inca'?incaMind().needs:state;}
@@ -15900,7 +15910,7 @@ function nikoValePanel(){
    '<div>'+recipes.map(([id,r])=>'<button class="btn" data-vale-plan="'+id+'">'+safeText(r.name)+'</button>').join(' ')+'</div>':
    '<p class="small">Study woodcraft, ships or Yggdrasil at the Knowledge Stone to learn more plans.</p>')+
   (nearNiko?'<h3>Ask Niko for materials</h3><p class="small">'+(stockText||'Nothing carried yet.')+'</p>'+
-   (nikoSandboxAPI.MATERIALS||[]).map(k=>'<button class="btn" data-vale-material="'+k+'">'+safeText(k)+'</button>').join(' '):'<p class="small">Niko waits by the hearth, east of the arch.</p>')+
+   (nikoSandboxAPI.MATERIALS||[]).map(k=>'<button class="btn" data-vale-material="'+k+'">'+safeText(k)+'</button>').join(' '):'<p class="small">Niko helps with building and stays near the last worksite.</p>')+
   (tasks||'<p>No project started yet.</p>')+
   (nikoSandbox.archivedProjects.length?'<p class="small">'+nikoSandbox.archivedProjects.length+' saved project records are kept apart from playable plans.</p>':'')+
   (nikoValeSaveProtected()?'<p class="small">The original save is protected. Changes made in this session cannot be saved.</p>':''));
@@ -15956,6 +15966,7 @@ function nikoVisitMotion(v,dx,dy,dt){
 function updateNikoVale(dt){
  const v=nikoVisit,pad=controllerMove();checkActions();
  if(v!==nikoVisit||menuOpen())return;
+ nikoValeMoveMage(v,dt);
  const dx=joy.x+pad.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0);
  const dy=joy.y+pad.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);
  const mag=Math.hypot(dx,dy),needs=nikoValeNeeds(v.who);
@@ -15986,8 +15997,8 @@ function updateNikoVale(dt){
   const work=old?old.work:0;
   const used=old?Object.values(old.used).reduce((sum,n)=>sum+n,0):0;
   const stock=Object.values(nikoSandbox.stock[v.who]).reduce((sum,n)=>sum+n,0);
-  const events=nikoSandboxAPI.advance(nikoSandbox,dt,{active:v.who});
-  if(Object.values(nikoSandbox.stock[v.who]).reduce((sum,n)=>sum+n,0)>stock)v.nikoCastUntil=time+800;
+  const events=v.mageVisual?.moving?[]:nikoSandboxAPI.advance(nikoSandbox,dt,{active:v.who,mentor:true});
+  if(Object.values(nikoSandbox.stock[v.who]).reduce((sum,n)=>sum+n,0)>stock)v.nikoCastUntil=time+1180;
   v.moving=false;
   if(old&&(Object.values(old.used).reduce((sum,n)=>sum+n,0)>used||old.work>work)){
    v.workPose=540;v.dir='up';
@@ -16206,8 +16217,8 @@ function drawNikoVale(){
  ctx.fillStyle='#1a322bbb';ctx.fillRect(gate.x-33,gate.y+14,66,14);ctx.fillStyle='#efe6ba';ctx.font='10px Georgia';ctx.textAlign='center';ctx.fillText('TO MIDGARD',gate.x,gate.y+24);
  const list=[{y:gate.y,paint:()=>drawNikoGate(gate.x,gate.y,.7)},{y:mage.y,paint:()=>{
   ctx.save();ctx.translate(mage.x,mage.y);ctx.scale(.82,.82);
-  const dir=trollFacing(v.x-mage.x,v.y-mage.y),cast=time<(v.nikoCastUntil||0);
-  drawNico({...nico,x:0,y:0,dir,ready:true,action:cast?'cast':'idle',elapsed:cast?800-(v.nikoCastUntil-time):time,hoodTime:0,magic:null});ctx.restore();
+  const walking=!!mage.moving,dir=walking?mage.dir:trollFacing(v.x-mage.x,v.y-mage.y),cast=!walking&&time<(v.nikoCastUntil||0);
+  drawNico({...nico,x:0,y:0,dir,ready:true,action:cast?'cast':walking?'walk':'idle',elapsed:cast?1180-(v.nikoCastUntil-time):walking?mage.anim:time,hoodTime:0,magic:null});ctx.restore();
   if(dist(v,mage)<100){ctx.fillStyle='#e8dfad';ctx.textAlign='center';ctx.font='11px Georgia';ctx.fillText('Niko',mage.x,mage.y+10);}
  }},{y:hearth.y,paint:()=>{
   ellipse(hearth.x,hearth.y,26,11,'#322a238e');
@@ -18285,6 +18296,7 @@ function saltwickActionVerb(){
 }
 function actionButtonState(){
  const tool=state.equipped||'hands',portal=nikoActionLabel();
+ if(amyIntroductionAvailable(30))return {verb:'Speak to Amy',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  if(portal)return {verb:portal,cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  if(dunesFerryTrip)return {verb:'Under sail',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  if(ragnhildDiaryNear())return {verb:'Read Ragnhild’s diary',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
@@ -18317,7 +18329,7 @@ function actionButtonState(){
  else if(office)verb=office.verb;else if(verb==='Interact')verb=dunesFerryAction()||saltwickActionVerb()||(incaNearbyInvite()?'Ask Inca':verb);
  return {verb,cue,tool,secondary,toolDisabled,toolReady};
 }
-function interact(){if(readRagnhildDiary())return;if(interactDuneBasin())return;if(nikoInteract())return;if(dunesFerryTrip)return;if(amyDiaryNear()&&!(amyActor.ready&&dist(nikoActor(),amyActor)<46&&!state.familyAmyMeet?.[controlledSibling])&&readAmyDiary())return;if(lakeRescuePickUp())return;if(mountainInside){mountainInteract();return}if(useOfficeDoorAction()||stockhouseVisit)return;if(alfheimVisit){alfheimInspect();return;}if(emberInteract())return;if(incaNearbyInvite()&&actionButtonState().verb==='Ask Inca'&&openIncaInvitation())return;if(controlledSibling==='inca'){if(!incaVisit){if(speakToNico(incaActor))return;if(stoneWithinReach('inca')){runeResearchPanel();return;}if(!beginIncaVisit()&&!inspectSaltwickVillage(incaActor)&&!inspectSaltwickHamlet(incaActor))talkFamilyAmy();}else if(incaVisit.kind==='frosthold')frostholdInteract();return;}const wp=workshopPlan();if(!workshopInside&&!homeInside&&wp.hammer&&!wp.built&&Math.hypot(state.x-wp.x,state.y-wp.y)<65){open('<h2>Workshop restoration</h2><p>Stage '+(wp.repairStage||0)+' of 3 complete.</p><p>Equip the hammer and use it here. Clear debris, then repair the frame (20 wood, 10 stone) and finish (10 wood, 5 stone).</p>');return;}if(!workshopInside&&!homeInside&&!workshopPlan().departed&&dist(state,einar)<65){talkEinar();return;}if(workshopInside){workshopLeave();return;}if(workshopEnter())return;const hearth=shipHearth(landingSite());
+function interact(){if(amyIntroductionAvailable(30)&&talkFamilyAmy())return;if(readRagnhildDiary())return;if(interactDuneBasin())return;if(nikoInteract())return;if(dunesFerryTrip)return;if(amyDiaryNear()&&!(amyActor.ready&&dist(nikoActor(),amyActor)<46&&!state.familyAmyMeet?.[controlledSibling])&&readAmyDiary())return;if(lakeRescuePickUp())return;if(mountainInside){mountainInteract();return}if(useOfficeDoorAction()||stockhouseVisit)return;if(alfheimVisit){alfheimInspect();return;}if(emberInteract())return;if(incaNearbyInvite()&&actionButtonState().verb==='Ask Inca'&&openIncaInvitation())return;if(controlledSibling==='inca'){if(!incaVisit){if(speakToNico(incaActor))return;if(stoneWithinReach('inca')){runeResearchPanel();return;}if(!beginIncaVisit()&&!inspectSaltwickVillage(incaActor)&&!inspectSaltwickHamlet(incaActor))talkFamilyAmy();}else if(incaVisit.kind==='frosthold')frostholdInteract();return;}const wp=workshopPlan();if(!workshopInside&&!homeInside&&wp.hammer&&!wp.built&&Math.hypot(state.x-wp.x,state.y-wp.y)<65){open('<h2>Workshop restoration</h2><p>Stage '+(wp.repairStage||0)+' of 3 complete.</p><p>Equip the hammer and use it here. Clear debris, then repair the frame (20 wood, 10 stone) and finish (10 wood, 5 stone).</p>');return;}if(!workshopInside&&!homeInside&&!workshopPlan().departed&&dist(state,einar)<65){talkEinar();return;}if(workshopInside){workshopLeave();return;}if(workshopEnter())return;const hearth=shipHearth(landingSite());
  if(hearth&&!homeInside&&!mountainInside&&!trollStumpInside&&dist(state,hearth)<=112){useShipFire(hearth);return}
  if(frostholdInteract())return;if(trollStumpInside){if(!chairAction())leaveTrollRoom();return}if(trollDoorCooldown===0&&trollStumpDoorNear()){enterTrollRoom();return}if(collapseRemaining>0)return;if(talkFamilyAmy())return;
  if(!homeInside&&!visitorRoom&&!worldEditorActive&&!state.skiffAtSea){
@@ -20089,12 +20101,15 @@ function readRagnhildDiary(){
   (rows.length?rows.map(e=>'<p>'+safeText(e.line)+'</p>').join(''):'<p>Nothing new from the fold yet.</p>'));
  return true;
 }
-function talkFamilyAmy(){
+function amyIntroductionAvailable(reach=46){
  const who=controlledSibling==='inca'?'inca':'haigen',actor=who==='inca'?incaActor:state;
- if(!amyActor.ready||!Number.isFinite(actor.x)||Math.hypot(actor.x-amyActor.x,actor.y-amyActor.y)>46||
-    chartIndoors()||state.raftAfloat||state.skiffAtSea||incaVisit||collapseRemaining>0)return false;
+ return amyActor.ready&&Number.isFinite(actor.x)&&dist(actor,amyActor)<=reach&&
+   !chartIndoors()&&!state.raftAfloat&&!state.skiffAtSea&&!dunesFerryTrip&&!incaVisit&&collapseRemaining<=0&&state.familyAmyMeet?.[who]!==true;
+}
+function talkFamilyAmy(){
+ if(!amyIntroductionAvailable())return false;
+ const who=controlledSibling==='inca'?'inca':'haigen';
  const met=state.familyAmyMeet&&typeof state.familyAmyMeet==='object'&&!Array.isArray(state.familyAmyMeet)?state.familyAmyMeet:(state.familyAmyMeet={});
- if(met[who]===true)return false;
  const spoken='The old forest won’t come back on its own. Will you help me grow it again? In return, I’ll help you look for your father.';
  met[who]=true;amyTrip.holdUntil=state.residentClock+3000;
  if(who==='inca')incaRemember(incaMind(),'Amy asked me to help regrow the lost forest and promised to help us look for Dad.','story');

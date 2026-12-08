@@ -114,14 +114,17 @@ const saveKey='wandererV127PreviewSave';
       for(let retry=0;retry<4&&!spoken;retry++){
        const walk=await go('amy',21);
        if(!await page.evaluate(()=>openingQA.nearAmy()))continue;
-       await page.locator('#interactBtn').tap();
+       const speak=page.getByRole('button',{name:'Speak to Amy',exact:true});
+       if(!await speak.isVisible())continue;
+       try{await speak.tap({timeout:1800});}
+       catch(e){if(e.name==='TimeoutError')continue;throw e;}
        if(await page.locator('#overlay.open').count()){
         const msg=await modal.innerText();
-        if(/help me grow it again.*help you look for your father/s.test(msg)){spoken=true;console.log('Heard Amy by touch movement and Collect',walk)}
+        if(/help me grow it again.*help you look for your father/s.test(msg)){spoken=true;console.log('Heard Amy by touch movement and Speak to Amy',walk)}
         await page.locator('#closeBtn').tap();
        }
       }
-      assert.ok(spoken,'Amy must offer her actual promise through Collect');
+      assert.ok(spoken,'Amy must offer her actual promise through the named talk action');
      }
      const now=await read();
      assert.equal(now.observed,objective==='strap'||order[0]==='strap');
