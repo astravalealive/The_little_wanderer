@@ -19972,7 +19972,7 @@ const residentRoster={haigen:'haigen',inca:'inca',amy:'amy',ironside:'ironside',
 const residentBook=state.familyResidents=residentAI.load(state.familyResidents,residentRoster);
 state.residentClock=clamp(Number(state.residentClock)||0,0,9e13);
 const amyLodging=state.amyLodging&&typeof state.amyLodging==='object'&&!Array.isArray(state.amyLodging)?state.amyLodging:{};
-state.amyLodging={berries:clamp(Math.floor(Number(amyLodging.berries)||0),0,8),position:null,tended:Array.isArray(amyLodging.tended)?amyLodging.tended.filter(Number.isSafeInteger).slice(-32):[]};
+state.amyLodging={berries:clamp(Math.floor(Number(amyLodging.berries)||0),0,8),position:Number.isFinite(amyLodging.position?.x)&&Number.isFinite(amyLodging.position?.y)?{x:amyLodging.position.x,y:amyLodging.position.y}:null,tended:Array.isArray(amyLodging.tended)?amyLodging.tended.filter(Number.isSafeInteger).slice(-32):[]};
 const amyTrip={clock:0,retry:0,action:null,goal:null,path:null,holdUntil:0,observeAt:0,scoutAfter:0,scoutIndex:0};
 let amyLease=null;
 function amyHome(){
@@ -20036,7 +20036,7 @@ function tickAmy(dt){
  const a=amyActor,timeNow=state.residentClock,home=amyHome();if(!home)return;
  if(!a.ready){
   let old=null;try{old=JSON.parse(localStorage.getItem('haigenAmyPosition')||'null');}catch{}
-  const p=amyLodging.position||old;
+  const p=state.amyLodging.position||old;
   Object.assign(a,p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&amyCanStand(p.x,p.y)?{x:p.x,y:p.y}:home,
    {ready:true,residentRouteKey:'amy'});state.amyLodging.position={x:a.x,y:a.y};
  }
@@ -20047,24 +20047,23 @@ function tickAmy(dt){
  if(amyTrip.observeAt<=timeNow){amyTrip.observeAt=timeNow+3100;amyInspectWood(a);}
  if(dist(a,home)<27&&residentAI.writeDiary(residentBook,'amy',{now:timeNow,atHome:true,home:'amy-lodging',location:home}))save();
  const needs=residentBook.actors.amy.needs,night=nightStrength()>.55,safe=!campDanger(a.x,a.y);
- if(amyTrip.action==='scout'&&(night||!safe||needs.energy<52||needs.food<45||campDanger(amyTrip.goal.x,amyTrip.goal.y))){
+ if(amyTrip.action==='scout'&&(night||!safe||needs.energy<32||needs.health<40||campDanger(amyTrip.goal.x,amyTrip.goal.y))){
   Object.assign(amyTrip,{action:'shelter',goal:home,path:null,completes:0,scoutAfter:timeNow+30000});
  }
  if(!safe&&amyTrip.action!=='shelter'){amyTrip.action='shelter';amyTrip.goal=home;amyTrip.path=null;amyTrip.completes=0;}
  if(!amyTrip.action&&amyTrip.retry<=timeNow){
   const atHome=dist(a,home)<30,berries=state.amyLodging.berries;
   const tend=!night&&amyWorkTarget(a,'tend'),gather=(!night||needs.food<20)&&berries<6&&amyWorkTarget(a,'gather');
-  const scout=safe&&!night&&!tend&&!gather&&timeNow>=amyTrip.scoutAfter&&needs.food>=52&&needs.energy>=58&&needs.health>=78&&
-   (state.familyAmyMeet?.haigen===true||state.familyAmyMeet?.inca===true)&&amyScoutTarget(a,home);
+  const scout=safe&&!night&&!tend&&!gather&&timeNow>=amyTrip.scoutAfter&&needs.energy>=42&&needs.health>=50&&amyScoutTarget(a,home);
   const available=['idle','shelter','rest'];
   if(scout)available.push('scout');
-  if(berries>0)available.push('eat');
+  if(berries>0||state.food>2)available.push('eat');
   if(needs.health<78)available.push('recover');
   if(tend)available.push('tend');
   if(gather)available.push('gather');
   const hasNew=residentBook.actors.amy.memory.some(e=>e.via==='firsthand'&&!residentBook.actors.amy.diary.some(d=>d.tag===e.tag&&d.at===e.at));
   const action=hasNew&&!atHome&&safe&&needs.food>=32&&needs.energy>=40?'shelter':
-   !berries&&gather&&needs.food<33?'gather':residentAI.decide(residentBook,'amy',{now:timeNow,enabled:true,safe,night,location:a,available});
+   !berries&&gather&&needs.food<33?'gather':scout&&needs.energy>=58&&needs.food>=32&&needs.health>=60?'scout':residentAI.decide(residentBook,'amy',{now:timeNow,enabled:true,safe,night,location:a,available});
   Object.assign(amyTrip,{action,goal:action==='tend'?tend:action==='gather'?gather:action==='scout'?scout:home,path:null,completes:0});
   if(action==='scout'){amyTrip.scoutIndex=scout.index+1;amyTrip.scoutAfter=timeNow+30000;}
  }
@@ -20084,7 +20083,7 @@ function tickAmy(dt){
    bag.tended=[...bag.tended,goal.id].slice(-32);amyRecord('tend','done','sapling','woodlandTended',goal);
   }
  }else if(action==='scout'){amyRecord('scout','done','woodland',null,goal);amyInspectWood(a);}
- else if(action==='eat'&&bag.berries>0){bag.berries--;amyRecord('eat','done','berries',null,home,36);}
+ else if(action==='eat'&&(bag.berries>0||state.food>2)){if(bag.berries>0){bag.berries--;amyRecord('eat','done','berries',null,home,36);}else{state.food--;amyRecord('eat','done','camp meal',null,home,50);}}
  else if(['rest','recover'].includes(action))amyRecord(action,'done','hearth',null,home,action==='rest'?43:24);
  else if(['idle','shelter'].includes(action))amyRecord(action,'done','home',null,home);
  if(dist(a,home)<27)residentAI.writeDiary(residentBook,'amy',{now:timeNow,atHome:true,home:'amy-lodging',location:home});
@@ -20097,9 +20096,9 @@ grandArt.walk.src='./assets/grandparents/walk.png';grandArt.rest.src='./assets/g
 function grandEnabled(){return true;}
 const grandStand=(x,y)=>incaLand(x,y)&&!incaDoorAt({x,y})&&campDistance(x,y)<420;
 function grandSites(){
- const used=[];const pick=(base,offsets)=>{const fallbacks=[];for(let radius=110;radius<=330;radius+=35)for(let i=0;i<16;i++){const t=i*Math.PI/8;fallbacks.push([Math.round(Math.cos(t)*radius),Math.round(Math.sin(t)*radius)]);}for(const [dx,dy] of [...offsets,...fallbacks]){const p={x:base.x+dx,y:base.y+dy};if(grandStand(p.x,p.y)&&used.every(q=>dist(q,p)>65)){used.push(p);return p;}}return null;};
- const spots=[[-100,125],[100,160],[-180,170],[170,170],[-230,75],[230,80],[0,250]];
- const kev=pick(cottage,spots),nanny=pick(cottage,spots);
+ const used=[];const pick=(base,offsets,bed=false)=>{const fallbacks=[];for(let radius=110;radius<=330;radius+=35)for(let i=0;i<16;i++){const t=i*Math.PI/8;fallbacks.push([Math.round(Math.cos(t)*radius),Math.round(Math.sin(t)*radius)]);}for(const [dx,dy] of [...offsets,...fallbacks]){const p={x:base.x+dx,y:base.y+dy};if(grandStand(p.x,p.y)&&(!bed||dist(p,firstFire)>175&&(!amyHome()||dist(p,amyHome())>110))&&used.every(q=>dist(q,p)>(bed?165:65))){used.push(p);return p;}}return null;};
+ const spots=[[235,175],[210,300],[0,330],[-210,290],[300,70],[320,190],[-230,75]];
+ const kev=pick(cottage,spots,true),nanny=pick(cottage,spots,true);
  const near=[[-95,34],[95,34],[-80,-82],[80,-82],[0,100]];
  const chair=pick(firstFire,near),cook=pick(firstFire,near);
  const kevSeat=pick(firstFire,[[0,120],[-155,105],[155,115],[-145,-65],[145,-65]]),nannySeat=chair;
@@ -20130,9 +20129,11 @@ function drawGrandFurniture(id,p,kind){
   rect(-33,-47,66,18,'#624023');rect(-30,-47,60,4,'#a97e4d');
   rect(-28,-30,9,29,'#684625');rect(19,-30,9,29,'#684625');rect(-24,-20,48,5,'#624023');
  }else{
-  rect(-79,-31,158,32,'#483827');rect(-75,-33,150,30,'#8b7855');
-  rect(-72,-30,144,25,'#9c8d70');for(let x=-64;x<73;x+=9){rect(x,-29,2,22,'#7a6a52');}
-  rect(-72,-33,31,24,'#c6b18a');rect(-69,-30,25,18,'#dfcba4');rect(-39,-31,7,28,'#5c4b39');rect(59,-31,7,28,'#5c4b39');
+  rect(-85,-82,170,86,'#483827');rect(-81,-79,162,80,'#856f4e');
+  rect(-77,-75,154,72,'#9c8d70');for(let x=-71;x<76;x+=7){rect(x,-73,2,68,'#817051');}
+  rect(-80,-79,51,69,'#bba587');rect(-76,-75,43,61,'#d4c09d');rect(-75,-70,39,51,'#e0cba7');
+  for(let y=-73;y<-3;y+=9){rect(-26,y,100,2,'#b1a184');}
+  rect(-28,-78,5,76,'#66503a');rect(65,-78,6,76,'#66503a');rect(-80,-4,160,3,'#6b5137');
  }
  ctx.restore();
 }
