@@ -13048,7 +13048,7 @@ const visible=sceneryInView(cam.x,cam.y,W/zoom/2+150,H/zoom/2+150).filter(o=>Mat
 drawIronsideTrailClue(zoom,drawables);drawDunesFerrySlips(drawables,zoom);if(!dunesFerryTrip)drawDunesFerry(false);
 drawables.push(...woodlandDeer.filter(a=>Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>worldFaunaDraw('stag',a.x,a.y,a.face<0?'left':'right',a.walking,a.gait*150,2.1,time<a.scaredUntil?'flee':time<a.alertUntil?'alert':a.walking?'walk':'forage')})));
 drawables.push(...regionalWildlife.filter(a=>animalAlive(a)&&Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>drawWildAnimal(a)})));
-drawables.push(...beasts.filter(animalAlive).map(b=>({y:b.y,draw:()=>drawBeast(b)})));for(const t of caveTrolls){if(t.room==='woods'&&Math.abs(t.x-cam.x)<1050&&Math.abs(t.y-cam.y)<800)drawables.push({y:t.y,draw:()=>drawTrollSprite(t.sprite,t.x,t.y,trollSpriteSize,t.dir,t.walking,t.clock)});}const tradingElf=nearbySeedElf();for(const e of elfResidents)if(e.room==='woods'&&Math.abs(e.x-cam.x)<W/(2*zoom)+180&&Math.abs(e.y-cam.y)<H/(2*zoom)+180)drawables.push({y:e.y,draw:()=>drawOutdoorElf(e,e===tradingElf)});drawSaltwickVillage(drawables);drawSaltwickHamlet(drawables);drawSaltwickCarrier(drawables);drawDunePassScenery(drawables,zoom);drawNorthernWild(drawables,zoom);artDrawables(drawables);workshopDrawables(drawables);if(nico.ready)drawables.push({y:nico.y,draw:drawNico});{const diary=amyHome();if(diary&&Math.abs(diary.x-cam.x)<W/(2*zoom)+40&&Math.abs(diary.y-cam.y)<H/(2*zoom)+40)drawables.push({y:diary.y,draw:drawAmyDiary});}{const gate=nikoExteriorGate();if(gate&&Math.abs(gate.x-cam.x)<W/(2*zoom)+96&&Math.abs(gate.y-cam.y)<H/(2*zoom)+96)drawables.push({y:gate.y,draw:()=>drawNikoGate(gate.x,gate.y,1)});}if(wanderer.ready)drawables.push({y:wanderer.y,draw:drawWanderer});drawables.push({y:abandonedTrollStump.y+24,draw:drawAbandonedTrollStump},{y:trollStumpHome.y+24,draw:drawTrollStump});if(state.skiffBerth&&!state.skiffAtSea)drawSkiff();if(incaActor.ready&&!incaActor.room&&Math.abs(incaActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(incaActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:incaActor.y,draw:drawInca});if(amyActor.ready&&Math.abs(amyActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(amyActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:amyActor.y,draw:drawAmy});queueGrandparents(drawables);if(ironsideActor.ready&&Math.abs(ironsideActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(ironsideActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:ironsideActor.y,draw:drawIronside});sacredGroveQueue(drawables);queueEmberDwarves(drawables);queueEmberArch(drawables);
+drawables.push(...beasts.filter(animalAlive).map(b=>({y:b.y,draw:()=>drawBeast(b)})));for(const t of caveTrolls){if(t.room==='woods'&&Math.abs(t.x-cam.x)<1050&&Math.abs(t.y-cam.y)<800)drawables.push({y:t.y,draw:()=>drawTrollSprite(t.sprite,t.x,t.y,trollSpriteSize,t.dir,t.walking,t.clock)});}const tradingElf=nearbySeedElf();for(const e of elfResidents)if(e.room==='woods'&&Math.abs(e.x-cam.x)<W/(2*zoom)+180&&Math.abs(e.y-cam.y)<H/(2*zoom)+180)drawables.push({y:e.y,draw:()=>drawOutdoorElf(e,e===tradingElf)});drawSaltwickVillage(drawables);drawSaltwickHamlet(drawables);drawSaltwickCarrier(drawables);drawDunePassScenery(drawables,zoom);drawNorthernWild(drawables,zoom);artDrawables(drawables);workshopDrawables(drawables);if(nico.ready)drawables.push({y:nico.y,draw:drawNico});{const diary=amyHome();if(diary&&Math.abs(diary.x-cam.x)<W/(2*zoom)+40&&Math.abs(diary.y-cam.y)<H/(2*zoom)+40)drawables.push({y:diary.y,draw:drawAmyDiary});}{const gate=nikoExteriorGate();if(gate&&Math.abs(gate.x-cam.x)<W/(2*zoom)+96&&Math.abs(gate.y-cam.y)<H/(2*zoom)+96)drawables.push({y:gate.y,draw:()=>drawNikoGate(gate.x,gate.y,1)});}if(wanderer.ready)drawables.push({y:wanderer.y,draw:drawWanderer});drawables.push({y:abandonedTrollStump.y+24,draw:drawAbandonedTrollStump},{y:trollStumpHome.y+24,draw:drawTrollStump});if(state.skiffBerth&&!state.skiffAtSea)drawSkiff();if(incaActor.ready&&!incaActor.room&&Math.abs(incaActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(incaActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:incaActor.y,draw:drawInca});if(amyActor.ready&&Math.abs(amyActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(amyActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:amyActor.y,draw:drawAmy});queueGrandparents(drawables);queueBrian(drawables,zoom);if(ironsideActor.ready&&Math.abs(ironsideActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(ironsideActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:ironsideActor.y,draw:drawIronside});sacredGroveQueue(drawables);queueEmberDwarves(drawables);queueEmberArch(drawables);
 drawFrosthold();drawEmberMountain();drawEmberCrossing(drawables);
  const inView=(x,y,pad)=>Math.abs(x-cam.x)<=W/(2*zoom)+pad&&Math.abs(y-cam.y)<=H/(2*zoom)+pad;
  if(foodStore.ready){
@@ -14274,16 +14274,37 @@ function walkEmberDuty(d,mode,dt){
  if(emberDwarfWalk(d,p,dt,group))d.leg+=inwards?1:-1;
  return inwards?d.leg>=emberCrewTrail.length:d.leg<0;
 }
-const emberSupplyTrail=(()=>{
+const emberSupplyRoute=(()=>{
  const road=saltwickTrail.slice(0,14).reverse();
  const fromSaltwick=[{x:1855,y:7440},...road,...roadRoutes[9].slice().reverse().slice(1),
   ...roadRoutes[4].slice().reverse().filter(p=>p.y<=2420).slice(1),...roadRoutes[2].filter(p=>p.x>=2200).slice(1)];
  const crossing=[...ashenBridgeRoutes[1],...ashenBridgeRoutes[0].slice(-1),...ashenBridgeRoutes[2].slice(1)];
  const approach=emberCrewGate.approach.map(a=>emberInteriorAPI.artPoint(...a));
- return emberTrade.supply.route([...fromSaltwick,...crossing,...ashenBridgeRoutes[3].slice(0,4),
-  {x:5340,y:2405},{x:5525,y:2480},...emberRoad.map(([x,y])=>({x,y})),...approach,emberDoorReturn(emberCrewGate)]);
+ const points=[...fromSaltwick,...crossing,...ashenBridgeRoutes[3].slice(0,4),
+  {x:5340,y:2405},{x:5525,y:2480},...emberRoad.map(([x,y])=>({x,y})),...approach,emberDoorReturn(emberCrewGate)];
+ // Einar's relocated workshop clips the original diagonal. Keep the trader
+ // north of its wall until reaching the open ground beyond its eastern edge.
+ const i=points.findIndex(p=>p.x===2890&&p.y===1780);
+ const legacy=emberTrade.supply.route(points);
+ const northCorner={x:2970,y:1800},eastCorner={x:3020,y:1840};
+ if(i<0||points[i+1]?.x!==3200||points[i+1]?.y!==2020)return {trail:legacy,oldSpan:null};
+ const anchor=points[i];
+ const oldSpan=legacy.spans.find(p=>p.a.x===anchor.x&&p.a.y===anchor.y);
+ const newLength=dist(anchor,northCorner)+dist(northCorner,eastCorner)+dist(eastCorner,points[i+1]);
+ points.splice(i+1,0,northCorner,eastCorner);
+ return {trail:emberTrade.supply.route(points),oldSpan,newLength};
 })();
-state.emberSupply=emberTrade.supply.restore(state.emberSupply,emberSupplyTrail);
+const emberSupplyTrail=emberSupplyRoute.trail;
+function restoreEmberSupply(raw){
+ const {oldSpan,newLength}=emberSupplyRoute;
+ if(raw?.routeRevision!==2&&oldSpan&&Number.isFinite(raw?.distance)&&raw.distance>oldSpan.start){
+  const extra=newLength-oldSpan.len;
+  const delta=raw.distance>=oldSpan.end?extra:extra*(raw.distance-oldSpan.start)/oldSpan.len;
+  raw={...raw,distance:raw.distance+delta};
+ }
+ return {...emberTrade.supply.restore(raw,emberSupplyTrail),routeRevision:2};
+}
+state.emberSupply=restoreEmberSupply(state.emberSupply);
 function tickEmberSupply(dt){
  const s=state.emberSupply,market=state.emberTrade;
  if(!saltwickResidents||!market)return;
@@ -21000,6 +21021,72 @@ function talkFamilyAmy(){
  open('<h2>Amy</h2><p>“'+safeText(spoken)+'”</p>');
  return true;
 }
+// Brian uses his own saved camp route. He never takes over either sibling.
+const brianDirs=['down','right','left','up'];
+const brianSpots=[[-134,198],[181,223],[228,62],[80,126],[-253,115],[-204,283],[91,315]];
+const brianActor={x:0,y:0,ready:false,dir:'down',moving:false,steps:0,index:0,wait:0,path:[],residentRouteKey:'brian'};
+let brianAtlas;
+function brianStand(x,y){
+ return campDistance(x,y)<540&&autoStand(x,y)&&!incaDoorAt({x,y})&&
+  state.structures.every(o=>o.kind!=='campfire'||Math.hypot(o.x-x,o.y-y)>55)&&Math.hypot(x-firstFire.x,y-firstFire.y)>55;
+}
+function brianSpot(i){const [x,y]=brianSpots[i];return {x:cottage.x+x,y:cottage.y+y};}
+function saveBrian(){
+ const a=brianActor;
+ state.uncleBrian={x:a.x,y:a.y,dir:a.dir,index:a.index};
+}
+function tickBrian(dt){
+ const a=brianActor;
+ if(!a.ready){
+  const p=state.uncleBrian;
+  const saved=Number.isFinite(p?.x)&&Number.isFinite(p?.y)&&brianStand(p.x,p.y);
+  const start=saved?p:brianSpots.map((_,i)=>brianSpot(i)).find(q=>brianStand(q.x,q.y));
+  if(!start){a.wait+=dt;return;}
+  Object.assign(a,{x:start.x,y:start.y,ready:true,dir:saved&&brianDirs.includes(p.dir)?p.dir:'down',
+   index:saved&&Number.isInteger(p.index)&&p.index>=0&&p.index<brianSpots.length?p.index:0,wait:1800});
+  saveBrian();
+ }
+ dt=Math.max(0,Math.min(50,dt));
+ if(a.wait>0){a.wait-=dt;return;}
+ if(!a.path.length){
+  const i=(a.index+1)%brianSpots.length,goal=brianSpot(i);a.index=i;
+  if(!brianStand(goal.x,goal.y)||dist(a,goal)<38||campDanger(goal.x,goal.y)){a.wait=1100;saveBrian();return;}
+  const path=awakeningRoute(goal,22,a);
+  if(!path.length||dist(path.at(-1),goal)>23||path.some(p=>!brianStand(p.x,p.y))){a.wait=1350;saveBrian();return;}
+  a.path=path;
+ }
+ const p=a.path[0],dx=p.x-a.x,dy=p.y-a.y,d=Math.hypot(dx,dy),n=Math.min(d,dt*.085);
+ const x=d?a.x+dx*n/d:a.x,y=d?a.y+dy*n/d:a.y;
+ if(!brianStand(x,y)){
+  a.path=[];a.moving=false;a.wait=900;return;
+ }
+ if(n>.02){a.x=x;a.y=y;a.moving=true;a.steps=(a.steps+n)%40000;
+  const dir=trollFacing(dx,dy);if(brianDirs.includes(dir))a.dir=dir;
+  saveBrian();
+ }
+ if(d-n<=.02){
+  a.path.shift();
+  if(!a.path.length){a.moving=false;a.wait=1400+(a.index%3)*760;}
+ }
+}
+function queueBrian(drawables,zoom){
+ const a=brianActor;
+ if(!a.ready||Math.abs(a.x-cam.x)>W/(2*zoom)+215||Math.abs(a.y-cam.y)>H/(2*zoom)+215)return;
+ if(!brianAtlas){brianAtlas=new Image();brianAtlas.src='./assets/uncle-brian-camp-v1.png';}
+ if(!brianAtlas.complete||brianAtlas.naturalWidth!==704||brianAtlas.naturalHeight!==624)return;
+ drawables.push({y:a.y,draw(){
+  const phase=a.moving?Math.floor(a.steps/12)%4:0;
+  const row=[0,1,0,2][phase],col=Math.max(0,brianDirs.indexOf(a.dir));
+  ctx.save();ctx.imageSmoothingEnabled=false;
+  ctx.fillStyle='rgba(26,22,19,.23)';ctx.beginPath();ctx.ellipse(a.x,a.y+1,24,6,0,0,Math.PI*2);ctx.fill();
+  ctx.drawImage(brianAtlas,col*176,row*208,176,208,Math.round(a.x-88),Math.round(a.y-198),176,208);
+  if(Math.hypot(cam.x-a.x,cam.y-a.y)<112){
+   ctx.font='bold 13px system-ui';ctx.textAlign='center';ctx.lineWidth=3;ctx.strokeStyle='#282017';ctx.fillStyle='#f6e5bf';
+   ctx.strokeText('Uncle Brian',a.x,a.y-201);ctx.fillText('Uncle Brian',a.x,a.y-201);
+  }
+  ctx.restore();
+ }});
+}
 function drawAmy(){
  const a=amyActor,frames=amyFrames.walk[a.dir],f=(a.moving&&frames?.length?frames[Math.floor(a.anim/155)%frames.length]:null)||amyFrames.idle[a.dir];if(!f)return;
  const h=178,w=amyFrameWidth(f,frames,h),feet=siblingFrameFeet(f.c,f.x,f.y,f.w,f.h),left=siblingGroundedLeft(a.x,w,feet);
@@ -22090,7 +22177,7 @@ function frame(now){
   menuController();
   // A held world button must be released after a menu, even if B closes it this frame.
   if(menuWasOpen||menuOpen())checkActions(true);
-  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;update(dt);if(!nikoVisit&&!duneBasinVisit){advanceSaltwickNetwork();tickNorthernWild(dt);}if(siblingTalk&&siblingTalkSceneBlocked())sharedEncounter(0,incaActor,incaMind());if(workshopInside&&chosenCampCompanion.phase==='following')chosenCampCompanion.dismiss(companionFrame(),companionMovement());if(!duneBasinVisit&&!nikoVisit&&!alfheimVisit&&!workshopInside){state.residentClock+=Math.min(100,dt);tickInca(dt);if(!frostholdRoom){tickAmy(dt);grandparents.tick(dt,state.residentClock);maybeAutonomousDiary('haigen',state);maybeAutonomousDiary('inca',incaActor);}tickIronside(dt);tickCampRodents(dt);tickWildRabbits(dt);tickBlue(dt);}if(!nikoVisit&&!duneBasinVisit){tickIronsideTrailClue();campSteps(dt);}if(measure)diag.updateMs+=performance.now()-t}else campActionAudio?.reset();
+  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;update(dt);if(!nikoVisit&&!duneBasinVisit){advanceSaltwickNetwork();tickNorthernWild(dt);}if(siblingTalk&&siblingTalkSceneBlocked())sharedEncounter(0,incaActor,incaMind());if(workshopInside&&chosenCampCompanion.phase==='following')chosenCampCompanion.dismiss(companionFrame(),companionMovement());if(!duneBasinVisit&&!nikoVisit&&!alfheimVisit&&!workshopInside){state.residentClock+=Math.min(100,dt);tickInca(dt);if(!frostholdRoom){tickAmy(dt);if(campDistance(cam.x,cam.y)<1000&&companionOutside())tickBrian(dt);grandparents.tick(dt,state.residentClock);maybeAutonomousDiary('haigen',state);maybeAutonomousDiary('inca',incaActor);}tickIronside(dt);tickCampRodents(dt);tickWildRabbits(dt);tickBlue(dt);}if(!nikoVisit&&!duneBasinVisit){tickIronsideTrailClue();campSteps(dt);}if(measure)diag.updateMs+=performance.now()-t}else campActionAudio?.reset();
   if(!Number.isFinite(cam.x)||!Number.isFinite(cam.y)){cam.x=Number(state.x)||1250;cam.y=Number(state.y)||1310;}
   let t=measure?performance.now():0;
   worldActionPrompt=null;worldNameBox=null;

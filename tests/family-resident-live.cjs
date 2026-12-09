@@ -38,15 +38,26 @@ try{
   },
   visit(who){
    state.autonomy=false;state.daytime=94;controlledSibling=who;
-   const actor=nikoActor(who),home=amyHome(),wolf=beasts.find(x=>x.kind==='wolf');
-   if(!wolf||!home)throw Error('Missing real actor or home');
+   const actor=nikoActor(who),home=amyHome(),ally=beasts.find(isWolfFang);
+   if(!ally||!home)throw Error('Missing Wolf Fang or home');
    Object.assign(amyActor,{x:home.x+100,y:home.y,ready:true,wait:0});
-   Object.assign(wolf,{x:home.x+235,y:home.y});
-   amyInspectWood(amyActor);
+   const a={x:ally.x,y:ally.y};
+   // Stage a separate wild visitor, not Amy's allied Wolf Fang.
+   const wolf={id:900001,type:'wolf',x:home.x+420,y:home.y};
+   regionalWildlife.push(wolf);
+   let allyWarned;
+   try{
+    Object.assign(ally,{x:home.x+150,y:home.y});
+    const before=residentBook.actors.amy.diary.filter(entry=>entry.tag==='wolfTrail').length;
+    amyInspectWood(amyActor);
+    allyWarned=residentBook.actors.amy.diary.filter(entry=>entry.tag==='wolfTrail').length!==before;
+    Object.assign(wolf,{x:home.x+235,y:home.y});
+    amyInspectWood(amyActor);
+   }finally{Object.assign(ally,a);regionalWildlife.pop();}
    Object.assign(amyActor,home);amyTrip.action=null;amyTrip.retry=state.residentClock+50000;
    Object.assign(actor,{x:home.x-20,y:home.y,ready:true,napping:false,room:null});
    cam.x=actor.x;cam.y=actor.y;state.familyAmyMeet={[who]:true};tickAmy(80);
-   return {home,amy:residentBook.actors.amy.diary,seen:ironsideActor.ready};
+   return {home,allyWarned,amy:residentBook.actors.amy.diary,seen:ironsideActor.ready};
   },
   known(who){return {person:residentBook.actors[who].memory,route:fieldBook(who)};},
   cell(){
@@ -63,7 +74,7 @@ try{
  assert.ok(quiet.noChores&&quiet.scouted&&quiet.away>110&&quiet.stoodDry&&!quiet.nightScout&&quiet.rested&&quiet.atHome&&quiet.food===0,JSON.stringify(quiet));
  console.log('PASS Amy walks without available chores, returns at dusk, consumes no supplies',width,height,quiet);
  const setup=await p.evaluate(w=>residentQA.visit(w),who);
- assert.equal(setup.seen,false);assert.ok(setup.amy.find(x=>x.tag==='wolfTrail'&&x.author==='amy'));
+ assert.equal(setup.seen,false);assert.equal(setup.allyWarned,false,'Amy must not record Wolf Fang as a threat');assert.ok(setup.amy.find(x=>x.tag==='wolfTrail'&&x.author==='amy'));
  await p.getByRole('button',{name:'Read Amy’s diary',exact:true}).tap();
  await p.getByRole('heading',{name:'Amy’s diary',exact:true}).waitFor();
  assert.match(await p.locator('#modalBody').innerText(),/wolf along the woodland trail/);

@@ -13,7 +13,7 @@ assert.equal(url.hostname,'127.0.0.1');
    const response=await r.fetch(),raw=await response.text(),mark=' window.__v127Bridge={';assert.ok(raw.includes(mark));
    await r.fulfill({response,body:raw.replace(mark,`
     const savedEinar={...einarState};
-    const blocker={id:986503,type:'hamlet-well',x:740,y:2260,size:1};
+    const blocker={id:986503,type:'hamlet-well',x:einarOffset.x+740,y:einarOffset.y+2260,size:1};
     const slot=()=>worldEditorData.placed.findIndex(o=>o.id===blocker.id);
     window.einarQA={
      saved:()=>savedEinar,
@@ -24,7 +24,7 @@ assert.equal(url.hostname,'127.0.0.1');
       workshopPlan();state.workshopPlan.metEinar=false;
       this.block(blocked);
       cameraDetached=true;cam.x=2400;cam.y=1100;
-      return {west:!autoStand(780,2258),east:autoStand(915,2245)};
+      return {west:!autoStand(einarOffset.x+780,einarOffset.y+2258),east:autoStand(einarOffset.x+915,einarOffset.y+2245)};
      },
      run(t,n){state.daytime=t;for(let i=0;i<n;i++)tickEinar(50);return this.read();},
      read(){const list=[];workshopDrawables(list);return {routine:{...einarState},visible:list.some(q=>q.draw===drawEinar),
@@ -32,14 +32,14 @@ assert.equal(url.hostname,'127.0.0.1');
      freeze(){pageSuspended=true;save();return {...einarState};},
      near(x=einar.x,y=einar.y){cameraDetached=false;state.autonomy=false;state.resting=false;
       autoDestination=null;joy={x:0,y:0};cam.x=state.x=x;cam.y=state.y=y;controlledSibling='haigen';},
-     dig(){this.near(775,2300);if(!findEinarPouch())throw Error('Existing pouch was not recoverable');}
+     dig(){this.near(EINAR_POUCH_SITE.x,EINAR_POUCH_SITE.y);if(!findEinarPouch())throw Error('Existing pouch was not recoverable');}
     };
    `+mark)});});
   const ready=()=>p.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.einarQA,null,{timeout:50000});
   await p.goto(url.href,{waitUntil:'domcontentloaded'});await ready();
   assert.deepEqual(await p.evaluate(()=>einarQA.seed(42)),{west:false,east:true});
   const clean=await p.evaluate(()=>einarQA.run(42,160));
-  assert.equal(clean.routine.lastSide,'west');assert.equal(clean.visible,false);
+  assert.equal(clean.routine.lastSide,'west',JSON.stringify(clean));assert.equal(clean.visible,false);
   assert.deepEqual(await p.evaluate(()=>einarQA.seed(42,true)),{west:true,east:true});
   const blocked=await p.evaluate(()=>einarQA.run(42,180));
   assert.equal(blocked.routine.blockedSide,'west');assert.equal(blocked.routine.lastSide,'east');assert.equal(blocked.routine.inspections,1);

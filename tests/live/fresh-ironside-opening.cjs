@@ -26,7 +26,11 @@ const saveKey='wandererV127PreviewSave';
      const credit="const gift=c.gift;c.gift=null;c.mode='watching';";
      const receipt="mindEvent('gift',rabbit?'Dylan':'Skölli');";
      assert.equal(js.split(credit).length,2);assert.equal(js.split(receipt).length,2);
-     const audited=js.replace(credit,credit+
+     const chores='grandparents.tick(dt,state.residentClock);';
+     assert.equal(js.split(chores).length,2);
+     const audited=js.replace(chores,'{const b=qaOpeningInventory.map(k=>state[k]||0);'+chores+
+      'qaOpeningInventory.forEach((k,i)=>qaOpeningGifts[i]+=(state[k]||0)-b[i]);}')
+      .replace(credit,credit+
       "const qaBefore=qaOpeningInventory.map(k=>state[k]||0);")
       .replace(receipt,"qaOpeningInventory.forEach((k,i)=>{qaOpeningGifts[i]+=(state[k]||0)-qaBefore[i];});"+receipt);
      // Keep manual control across test-runner delays without changing story or actors.
@@ -133,7 +137,7 @@ const saveKey='wandererV127PreviewSave';
      assert.equal(now.stage,start.stage);assert.equal(now.retired,start.retired);
      assert.equal(now.answer,start.answer);
      assert.deepEqual(now.inventory.map((n,i)=>n-now.gifts[i]),start.inventory.map((n,i)=>n-start.gifts[i]),
-      'only separately recorded companion deliveries may change inventory');
+      'only independently recorded deliveries and grandparents’ chores may change inventory');
     }
     const disk=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),saveKey);
     assert.equal(disk.ironsideTrailClue?.haigen,true);

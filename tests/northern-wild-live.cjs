@@ -19,7 +19,7 @@ assert.equal(url.hostname,'127.0.0.1');
       const w=northernWild;
       return {den:w.den,viable:w.host.checkHabitat(NORTH_PACK),counts:w.prey.census(NORTH_RANGE)[0].counts,
        state:wolfEcologyAPI.snapshot(w.pack),host:w.host.snapshot(),frozen:state.daytime,
-       frogs:frogs.length,greyfang:animalId(beasts.find(x=>x.name==='Greyfang'))};
+       frogs:frogs.length,greyfang:animalId(beasts.find(isWolfFang))};
      },
      observe(){
       if(!northernWild)throw Error('Northern habitat did not start');

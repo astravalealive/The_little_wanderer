@@ -115,7 +115,17 @@ try{for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
  },
  exterior(){return nikoExteriorGate();},
  expire(){const q=nikoOrder;const now=Date.now;try{Date.now=()=>q.expiresAt-1;const before=!!nikoExteriorGate();Date.now=()=>q.expiresAt;const after=!!nikoExteriorGate();tickNikoOrder(0);return {before,after,closed:!nikoOrder};}finally{Date.now=now;}},
- reopen(gate,entry){nikoOrder={phase:'cast',who:controlledSibling,age:800,gate,entry};tickNikoOrder(0);return !!nikoExteriorGate();},
+ reopen(gate,entry,forPrompt=false){
+  if(forPrompt){
+   // The restored arrival may be inside the 26-unit walk-in trigger.
+   // Start in the real prompt ring to test the action button independently.
+   const p=[[40,0],[-40,0],[0,40],[0,-40]].map(([dx,dy])=>({x:gate.x+dx,y:gate.y+dy}))
+    .find(p=>nikoGateUsable(p)&&nikoLand(p));
+   if(!p)throw Error('No safe prompt position around reopened arch');
+   Object.assign(nikoActor(),p);
+  }
+  nikoOrder={phase:'cast',who:controlledSibling,age:800,gate,entry};tickNikoOrder(0);return !!nikoExteriorGate();
+ },
  get(){return {phase:nikoOrder?.phase||null,assist:nikoOrder?.assist??null,gate:nikoOrder?.gate||null,entry:nikoOrder?.entry||null,visit:nikoVisit?{...nikoVisit}:null,npc:{x:nico.x,y:nico.y},a:{x:nikoActor().x,y:nikoActor().y},safe:nikoLand(nikoActor()),error:$('worldError')?.textContent,action:actionButtonState().verb,who:controlledSibling};},
  screen(){const b=gameCanvas.getBoundingClientRect(),v=worldZoom();return {x:b.x+(W/2+(nico.x-cam.x)*v)*b.width/W,y:b.y+(H/2+(nico.y-37-cam.y)*v)*b.height/H};},
  direct(p,ms=60){
@@ -292,8 +302,8 @@ try{for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
  await page.evaluate(gate=>{for(let i=0;i<20;i++)nikoQA.direct(gate);},open.gate);
  assert.equal(await page.evaluate(()=>nikoQA.exterior()),null,'saved anchor does not reopen portal');
  assert.deepEqual(await page.evaluate(o=>{if(!nikoQA.reopen(o.gate,o.entry))throw Error('portal did not reopen');return nikoQA.expire();},open),{before:true,after:false,closed:true});
- assert.ok(await page.evaluate(o=>nikoQA.reopen(o.gate,o.entry),open));
- if(!(await page.evaluate(()=>nikoQA.get())).visit)await page.getByRole('button',{name:'Enter Mothlight Vale',exact:true}).tap();
+ assert.ok(await page.evaluate(o=>nikoQA.reopen(o.gate,o.entry,true),open));
+ await page.getByRole('button',{name:'Enter Mothlight Vale',exact:true}).tap();
  assert.ok((await page.evaluate(()=>nikoQA.get())).visit);
  assert.ok((await page.evaluate(()=>nikoQA.projects())).find(p=>p.id===expected&&p.phase==='complete'));
  if(who==='haigen'){

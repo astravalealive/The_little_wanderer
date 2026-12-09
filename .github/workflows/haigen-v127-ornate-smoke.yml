@@ -55,6 +55,8 @@ on:
       - tests/northern-prey.cjs
       - tests/northern-wild-live.cjs
       - tests/ragnhild-diary.cjs
+      - tests/live/uncle-brian-camp.cjs
+      - assets/uncle-brian-camp-v1.png
       - tests/live/offscreen-wildlife.cjs
       - tests/live/einar-routine.cjs
       - tests/live/wanderer-market-routine.cjs
@@ -116,6 +118,8 @@ on:
       - tests/northern-prey.cjs
       - tests/northern-wild-live.cjs
       - tests/ragnhild-diary.cjs
+      - tests/live/uncle-brian-camp.cjs
+      - assets/uncle-brian-camp-v1.png
       - tests/live/offscreen-wildlife.cjs
       - tests/live/einar-routine.cjs
       - tests/live/wanderer-market-routine.cjs
@@ -350,3 +354,4 @@ jobs:
           node tests/northern-prey.cjs
           node tests/northern-wild-live.cjs
           node tests/ragnhild-diary.cjs
+          node tests/live/uncle-brian-camp.cjs

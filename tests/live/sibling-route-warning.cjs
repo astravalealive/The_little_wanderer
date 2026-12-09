@@ -52,18 +52,34 @@ assert.equal(url.hostname,'127.0.0.1');
      },
      fixture(){
       this.quiet();state.daytime=62;
-      const starts=[[2352,1960],[2464,1848],[2576,2240],[2688,2016],[2968,2016],[2352,1288],[3136,1792],[3136,2128],[3584,2240],[3920,2128],[4200,2408]];
+      const starts=[[2408,1960],[2464,1960],[2408,1848],[2464,1848],[2352,1960],[2464,1848],[2576,2240],[2688,2016],[2968,2016],[2352,1288],[3136,1792],[3136,2128],[3584,2240],[3920,2128],[4200,2408]];
       for(const [x,y] of starts)for(const [dx,dy] of [[560,0],[0,560],[560,112],[112,560]]){
        const origin={x,y},target={x:x+dx,y:y+dy},centre={x:x+dx*.5,y:y+dy*.5};
        if(![origin,target,centre].every(p=>autoStand(p.x,p.y))||dist(centre,cottage)<540)continue;
        state.x=x;state.y=y;awakeningRoutes.clear();
        const path=awakeningRoute(target,45);
        if(!path.length||dist(path.at(-1),target)>46||this.clearance(path,origin,centre)>64)continue;
-       const wolf=[...beasts,...regionalWildlife].find(a=>(a.kind||a.type)==='wolf'&&animalAlive(a));
-       if(!wolf)throw Error('Existing wolf actor unavailable');
-       Object.assign(wolf,centre);
-       Object.assign(incaActor,{x:centre.x-20,y:centre.y,ready:true});
-       controlledSibling='inca';incaTrailChecked=-Infinity;tickInca(32);controlledSibling='haigen';
+       const clue=firstIronsideClue.anchor,radius=firstIronsideClue.radius;
+       if(this.clearance(path,origin,clue)<radius+10)continue;
+       // Preflight both paths against the current map. Nothing from this
+       // temporary planner probe survives into the sibling's real diary.
+       const book=fieldBook('haigen'),previous=book.slice();
+       let warned;
+       try{
+        siblingRouteMemory.observe(book,{...centre,animal:'wolf',place:'the woodland trail'},62);
+        state.daytime=185;awakeningRoutes.clear();
+        warned=awakeningRoute(target,45);
+       }finally{book.splice(0,book.length,...previous);state.daytime=62;awakeningRoutes.clear();}
+       if(!warned.length||dist(warned.at(-1),target)>46||
+          this.clearance(warned,origin,clue)>radius-10||
+          this.clearance(warned,origin,centre)<=this.clearance(path,origin,centre)+38)continue;
+       // Stage a wild visitor. Wolf Fang is an ally and no longer a trail hazard.
+       const wolf={id:900002,type:'wolf',...centre};
+       regionalWildlife.push(wolf);
+       try{
+        Object.assign(incaActor,{x:centre.x-20,y:centre.y,ready:true});
+        controlledSibling='inca';incaTrailChecked=-Infinity;tickInca(32);
+       }finally{controlledSibling='haigen';regionalWildlife.pop();}
        const {hers,his}=this.note();if(hers.length!==1||his.length)throw Error(JSON.stringify({hers,his}));
        // The observation is real. The subsequent camera/reload interval is
        // not part of Inca's outing; use the same dry camp premise in both saves.
