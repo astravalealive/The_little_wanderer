@@ -1669,6 +1669,9 @@ function resumeAtRaftShore(){
 }
 // Named ferry anchors are shared by save resume, navigation, art and interaction.
 const dunesFerryRoute=[[3610,8260],[3620,8240],[3780,8000],[4040,7700],[4330,7600],[4700,7480],[5100,7350],[5400,7220],[5900,7240],[6500,7300],[7100,7390],[7330,7450]];
+// Surveyed inland footpath: avoid the existing shore-side rocks and connect to Saltglass Pass.
+const dunesLandingFootpath=[[7500,7450],[7580,7454],[7690,7470],[7882,7614],[8266,7854],[8326,7835]];
+const dunesLandingBounds={right:Math.max(...dunesLandingFootpath.map(p=>p[0])),bottom:Math.max(...dunesLandingFootpath.map(p=>p[1]))};
 const dunesFerryPorts={saltwick:{x:3500,y:8260,name:'Saltwick',water:dunesFerryRoute[0],face:1},dunes:{x:7500,y:7450,name:'Eastern Dunes',water:dunesFerryRoute.at(-1),face:-1}};
 function resumeAtDunesFerry(){
  const p=dunesFerryPorts[state.dunesFerryBerth];
@@ -18178,18 +18181,20 @@ function tickDunesFerry(dt){
 }
 function drawDunesFerrySlips(drawables,zoom){
  for(const port of Object.values(dunesFerryPorts)){
-  if(Math.abs(port.x-cam.x)>W/(2*zoom)+190||Math.abs(port.y-cam.y)>H/(2*zoom)+100)continue;
   const {x,y,face:k}=port,span=Math.abs(port.water[0]-x)-7;
-  const access=k===1?[[3430,8390],[3430,8310],[3460,8260],[x,y]]:[[x,y],[7580,7454],[7690,7470],[7860,7490],[8000,7490]];
+  const hw=W/(2*zoom),hh=H/(2*zoom),slipVisible=Math.abs(x-cam.x)<=hw+190&&Math.abs(y-cam.y)<=hh+100;
+  if(!slipVisible&&(k===1||cam.x+hw<x-25||cam.x-hw>dunesLandingBounds.right+25||cam.y+hh<y-25||cam.y-hh>dunesLandingBounds.bottom+25))continue;
+  const access=k===1?[[3430,8390],[3430,8310],[3460,8260],[x,y]]:dunesLandingFootpath;
   for(let i=1;i<access.length;i++){
    const [a,b]=access[i-1],[c,d]=access[i],n=Math.ceil(Math.hypot(c-a,d-b)/17);
    for(let j=0;j<n;j++){
     const sx=a+(c-a)*j/n,sy=b+(d-b)*j/n;
-    if(islandDepth(sx,sy)<22)continue;
+    if(k===1?islandDepth(sx,sy)<22:Math.abs(sx-cam.x)>hw+25||Math.abs(sy-cam.y)>hh+15||!dunePassFoot(sx,sy))continue;
     ellipse(sx,sy,17,9,k===1?'#a3896236':'#b490663d');
     ellipse(sx+5,sy+4,4,1,'#80664446');
    }
   }
+  if(!slipVisible)continue;
   ctx.save();ctx.translate(x,y);ctx.scale(k,1);
   ellipse(15,7,43,24,'#67553a38');
   poly([[0,-21],[span,-20],[span+3,17],[-5,21]],'#352c22');

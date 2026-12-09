@@ -14,15 +14,23 @@ assert.equal(url.hostname,'127.0.0.1');
    const response=await r.fetch(),source=await response.text(),mark=' window.__v127Bridge={';
    assert.equal(source.split(mark).length,2);
    await r.fulfill({response,body:source.replace(mark,`
-    window.saltglassRouteQA={check(who){
-     const points=dunePassTrail.map(([x,y])=>({x,y})),first=points[0],a=who==='inca'?incaActor:state;
+    window.saltglassRouteQA={frame(who){
+     const [x,y]=dunesLandingFootpath[3],a=who==='inca'?incaActor:state;
+     Object.assign(a,{x,y});
+     Object.assign(cam,{x,y});cameraDetached=false;focusGameSiblingCamera(a);
+    },check(who){
+     const gap=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+     if(gap(dunesLandingFootpath.at(-1),dunePassTrail[0])!==0)throw Error('Landing route no longer joins Saltglass trail');
+     const points=[...dunesLandingFootpath,...dunePassTrail.slice(1)].map(([x,y])=>({x,y})),first=points[0],a=who==='inca'?incaActor:state;
+     if(gap(dunesLandingFootpath[0],[dunesFerryPorts.dunes.x,dunesFerryPorts.dunes.y])!==0)throw Error('Trail must start at the actual pier');
      controlledSibling=who;state.autonomy=false;state.resting=false;state.daytime=53;
      state.skiffAtSea=false;state.raftAfloat=false;
      Object.assign(a,first,who==='inca'?{ready:true,room:null,target:null,route:null,napping:false}:{});
      Object.assign(cam,first);cameraDetached=false;
      let dryChecks=0,minDepth=Infinity,travel=0,legs=0;
      const clear=(x,y)=>{
-      for(const [dx,dy] of [[0,0],[12,0],[-12,0],[0,12],[0,-12]]){
+      const width=dist({x,y},first)<45?5:12;
+      for(const [dx,dy] of [[0,0],[width,0],[-width,0],[0,width],[0,-width]]){
        dryChecks++;if(!dunePassFoot(x+dx,y+dy))return false;
       }return true;
      };
@@ -48,6 +56,14 @@ assert.equal(url.hostname,'127.0.0.1');
       }}finally{joy.x=joy.y=0;}
       return null;
      };
+     let landed=true;
+     if(who==='haigen'){
+      const {x,y}=dunesFerryPorts.saltwick;
+      Object.assign(state,{x,y,dunesFerryBerth:'saltwick'});
+      landed=dunesFerryInteract()&&dunesFerryTrip?.to==='dunes';
+      for(let i=0;i<450&&dunesFerryTrip;i++)tickDunesFerry(50);
+      landed=landed&&!dunesFerryTrip&&state.dunesFerryBerth==='dunes'&&dist(state,first)<1;
+     }
      const outward=go(points.slice(1));
      const entered=duneBasinVisit?.who===who||(!outward&&dunePassNear()&&enterDuneBasin()&&duneBasinVisit?.who===who);
      if(entered&&!duneBasinAPI.nearExit(duneBasinVisit)){
@@ -61,18 +77,28 @@ assert.equal(url.hostname,'127.0.0.1');
       }
      }
      const leave=entered&&duneBasinAPI.nearExit(duneBasinVisit)&&leaveDuneBasin(),back=leave?go(points.slice(0,-1).reverse()):null;
-     return {outward,entered,leave,back,legs,expected:2*(points.length-1),dryChecks,minDepth,travel,finish:{x:a.x,y:a.y},first};
+     const finish={x:a.x,y:a.y};let sailedHome=true;
+     if(who==='haigen'){
+      sailedHome=dunesFerryInteract()&&dunesFerryTrip?.to==='saltwick';
+      for(let i=0;i<450&&dunesFerryTrip;i++)tickDunesFerry(50);
+      sailedHome=sailedHome&&!dunesFerryTrip&&dist(state,dunesFerryPorts.saltwick)<1;
+     }
+     return {outward,entered,leave,back,landed,sailedHome,legs,expected:2*(points.length-1),dryChecks,minDepth,travel,finish,first};
     }}; `+mark)});
   });
   await page.goto(url.href,{waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.saltglassRouteQA,null,{timeout:70000});
   const result=await page.evaluate(w=>saltglassRouteQA.check(w),who);
-  assert.ok(result.entered&&result.leave&&result.outward===null&&result.back===null&&result.legs===result.expected
-   &&result.dryChecks>900&&result.minDepth>75&&result.travel>3500
+  assert.ok(result.landed&&result.sailedHome&&result.entered&&result.leave&&result.outward===null&&result.back===null&&result.legs===result.expected
+   &&result.dryChecks>1800&&result.minDepth>75&&result.travel>5900
    &&Math.hypot(result.finish.x-result.first.x,result.finish.y-result.first.y)<6,JSON.stringify(result));
   assert.deepEqual(errors,[]);
-  console.log('PASS dry Saltglass Pass approaches in both directions',width,height,who,result);
-  if(process.env.DUNE_AUDIT_SCREEN)await page.screenshot({path:process.env.DUNE_AUDIT_SCREEN+'/'+width+'.png'});
+  console.log('PASS dry ferry landing to Saltglass Pass, with Basin and ferry round trips',width,height,who,result);
+  if(process.env.DUNE_AUDIT_SCREEN){
+   await page.evaluate(w=>saltglassRouteQA.frame(w),who);
+   await page.waitForTimeout(500);
+   await page.screenshot({path:process.env.DUNE_AUDIT_SCREEN+'/'+width+'.png'});
+  }
   await page.close();
  }
  }finally{await browser.close();}
