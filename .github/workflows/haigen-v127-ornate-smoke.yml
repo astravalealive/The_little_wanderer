@@ -15,6 +15,8 @@ on:
       - tests/live/dry-lands-route.cjs
       - tests/live/saltwick-village.cjs
       - tests/live/saltwick-hamlet.cjs
+      - tests/live/saltwick-office.cjs
+      - tests/live/saltwick-exact-taps.cjs
       - tests/live/saltwick-land-route.cjs
       - tests/live/lake-action-polish.cjs
       - saltwick-life.js
@@ -78,6 +80,8 @@ on:
       - tests/live/dry-lands-route.cjs
       - tests/live/saltwick-village.cjs
       - tests/live/saltwick-hamlet.cjs
+      - tests/live/saltwick-office.cjs
+      - tests/live/saltwick-exact-taps.cjs
       - tests/live/saltwick-land-route.cjs
       - tests/live/lake-action-polish.cjs
       - saltwick-life.js
@@ -254,6 +258,8 @@ jobs:
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/dry-lands-route.cjs
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/saltwick-village.cjs
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/saltwick-hamlet.cjs
+          JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/saltwick-office.cjs
+          JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/saltwick-exact-taps.cjs
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/saltwick-land-route.cjs
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/lake-action-polish.cjs
           node tests/live/sibling-route-warning.cjs
