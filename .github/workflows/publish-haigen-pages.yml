@@ -80,7 +80,7 @@ jobs:
           pins={p:q for p,q in re.findall(r'(?:src|href)="\./([^"?]+)(\?v=sha-[a-f0-9]+)"',canonical.decode()) if p in watched}
           assert watched-{'prototypes/niko-sandbox/niko-sandbox.js'} <= pins.keys(), 'Missing a required playable asset pin'
           files=[(p,p+q) for p,q in sorted(pins.items())]
-          files += [(p,p) for p in ('forge-review.html','haigen_beach_gear_sprite_sheet.png','assets/great-lake-ospreys.webp')]
+          files += [(p,p) for p in ('forge-review.html','haigen_beach_gear_sprite_sheet.png','assets/great-lake-ospreys.webp','assets/uncle-brian-camp-v2.png')]
           def check_file(pair):
             path, url=pair
             req=urllib.request.Request(base+url,headers={'Cache-Control':'no-cache'})

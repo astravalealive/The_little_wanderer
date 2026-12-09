@@ -56,7 +56,7 @@ on:
       - tests/northern-wild-live.cjs
       - tests/ragnhild-diary.cjs
       - tests/live/uncle-brian-camp.cjs
-      - assets/uncle-brian-camp-v1.png
+      - assets/uncle-brian-camp-*.png
       - tests/live/offscreen-wildlife.cjs
       - tests/live/einar-routine.cjs
       - tests/live/wanderer-market-routine.cjs
@@ -119,7 +119,7 @@ on:
       - tests/northern-wild-live.cjs
       - tests/ragnhild-diary.cjs
       - tests/live/uncle-brian-camp.cjs
-      - assets/uncle-brian-camp-v1.png
+      - assets/uncle-brian-camp-*.png
       - tests/live/offscreen-wildlife.cjs
       - tests/live/einar-routine.cjs
       - tests/live/wanderer-market-routine.cjs
