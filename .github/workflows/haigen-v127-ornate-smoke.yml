@@ -26,6 +26,7 @@ on:
       - tests/live/sibling-route-warning.cjs
       - tests/live/fresh-ironside-opening.cjs
       - tests/live/eastern-dunes-ferry.cjs
+      - tests/live/dune-pass-foot-route.cjs
       - tests/live/eastern-river-mouth.cjs
       - tests/live/haigen-wading.cjs
       - tests/live/haigen-sprite-anchors.cjs
@@ -92,6 +93,7 @@ on:
       - tests/live/sibling-route-warning.cjs
       - tests/live/fresh-ironside-opening.cjs
       - tests/live/eastern-dunes-ferry.cjs
+      - tests/live/dune-pass-foot-route.cjs
       - tests/live/eastern-river-mouth.cjs
       - tests/live/haigen-wading.cjs
       - tests/live/haigen-sprite-anchors.cjs
@@ -295,6 +297,7 @@ jobs:
           export GAME_PROFILE_URL=http://127.0.0.1:8771/haigen.html
           node tests/live/eastern-river-mouth.cjs
           node tests/live/eastern-dunes-ferry.cjs
+          node tests/live/dune-pass-foot-route.cjs
           node tests/dunewatch-basin.cjs
           node tests/dunewatch-live.cjs
           node tests/live/haigen-wading.cjs

@@ -15657,7 +15657,8 @@ let nikoSandbox=null;
 // Dunewatch is a separate local map. Older Eastern Dunes positions and ferry saves never move.
 const duneBasinAPI=window.HaigenDunewatchBasin,duneBasinArt=window.HaigenDunewatchArt?.create();
 let duneBasinVisit=null,duneBasinReturnAt=0,duneBasinView=null;
-const dunePassTrail=[[8320,7850],[8500,8170],[8872,8420],[8848,8590],[8868,8750],[9040,8900],[9100,9100],[8950,9290],[8990,9500]];
+// Keep the visible footpath on dry ground around the two boulder/cactus clusters.
+const dunePassTrail=[[8326,7835],[8374,7859],[8500,8170],[8872,8420],[8848,8590],[8868,8750],[8964,8894],[9040,8900],[9100,9100],[8950,9290],[8990,9500]];
 function dunePassFoot(x,y){return islandDepth(x,y)>=75&&expandedRegion(x,y)?.id==='eastDunes'&&autoStand(x,y)&&!incaDoorAt({x,y});}
 function dunePassOutside(){
  return duneBasinAPI&&duneBasinArt&&!duneBasinVisit&&!nikoVisit&&!alfheimVisit&&!dunesFerryTrip&&!homeInside&&!workshopInside&&!visitorRoom&&!trollStumpInside&&!mountainInside&&!frostholdRoom&&!stockhouseVisit&&!state.raftAfloat&&!state.skiffAtSea&&!collapseRemaining&&!incaVisit;
