@@ -21179,7 +21179,7 @@ function tickBrian(dt){
 function queueBrian(drawables,zoom){
  const a=brianActor;
  if(!a.ready||Math.abs(a.x-cam.x)>W/(2*zoom)+215||Math.abs(a.y-cam.y)>H/(2*zoom)+215)return;
- if(!brianAtlas){brianAtlas=new Image();brianAtlas.src='./assets/uncle-brian-camp-v2.png';}
+ if(!brianAtlas){brianAtlas=new Image();brianAtlas.src='./assets/uncle-brian-camp-v3.png';}
  if(!brianAtlas.complete||brianAtlas.naturalWidth!==704||brianAtlas.naturalHeight!==1040)return;
  drawables.push({y:a.y,draw(){
   // A full stride uses four real poses. Advance by ground distance rather

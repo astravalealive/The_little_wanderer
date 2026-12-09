@@ -40,6 +40,25 @@ assert.equal(url.hostname,'127.0.0.1');
        return draws;
       }finally{ctx.drawImage=original;Object.assign(a,restore);Object.assign(cam,oldCam);}
      },
+     pixelGait(){
+      const sheet=document.createElement('canvas');sheet.width=704;sheet.height=1040;
+      const pixels=sheet.getContext('2d',{willReadFrequently:true});pixels.drawImage(brianAtlas,0,0);
+      return Array.from({length:4},(_,col)=>{
+       const cell=row=>pixels.getImageData(col*176,row*208,176,208).data;
+       const idle=cell(0),bounds=[];let previous=idle;
+       for(let row=0;row<5;row++){
+        const frame=cell(row);let upperDrift=0,legDifferences=0,top=208,sole=-1;
+        for(let i=0;i<frame.length;i+=4){
+         const y=Math.floor(i/(4*176)),alpha=frame[i+3],other=row>0?previous[i+3]:0;
+         if(alpha){top=Math.min(top,y);sole=Math.max(sole,y);}
+         if(y<117){if(frame[i]!==idle[i]||frame[i+1]!==idle[i+1]||frame[i+2]!==idle[i+2]||alpha!==idle[i+3])upperDrift++;}
+         if(row>0&&y>=137&&alpha!==other)legDifferences++;
+        }
+        bounds.push({top,sole,upperDrift,legDifferences});previous=frame;
+       }
+       return bounds;
+      });
+     },
      run(){let walk=0,stops=0,prior={...brianActor};const dirs=new Set();
       for(let i=0;i<1000;i++){
        tickBrian(50);const a=brianActor,move=dist(a,prior);
@@ -69,6 +88,14 @@ assert.equal(url.hostname,'127.0.0.1');
    const group=frames.slice(dir*6,dir*6+6);
    assert.deepEqual(group.map(f=>f[1]/208),[0,1,2,3,4,1]);
    assert.ok(group.every(f=>f[0]===dir*176&&f[2]===176&&f[3]===208&&f[4]===frames[0][4]&&f[5]===frames[0][5]&&f[6]===176&&f[7]===208),'All gait frames use one boot anchor and adult scale');
+  }
+  const drift=await page.evaluate(()=>brianQA.pixelGait());
+  for(const facing of drift){
+   assert.equal(facing.length,5);
+   for(const row of facing)assert.deepEqual([row.top,row.sole,row.upperDrift],[8,197,0],
+    'Brian keeps the exact approved face, shoulder span, and upper body; canvas size alone is not enough');
+   assert.ok(facing.slice(1).every(row=>row.legDifferences>150),
+    'Each walk frame moves the boots and legs below the unchanged tunic');
   }
   if(process.env.BRIAN_QA_OUT)await page.screenshot({path:process.env.BRIAN_QA_OUT+'/'+width+'.png'});
   const driven=await page.evaluate(()=>brianQA.run());
