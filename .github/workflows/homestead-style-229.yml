@@ -9,6 +9,7 @@ on:
       - tests/live/homestead-style-229.cjs
       - tests/live/first-camp-builds.cjs
       - tests/live/camp-touch-doors.cjs
+      - tests/live/workshop-stump-touch.cjs
       - .github/workflows/homestead-style-229.yml
   pull_request:
     paths:
@@ -19,6 +20,7 @@ on:
       - tests/live/homestead-style-229.cjs
       - tests/live/first-camp-builds.cjs
       - tests/live/camp-touch-doors.cjs
+      - tests/live/workshop-stump-touch.cjs
       - .github/workflows/homestead-style-229.yml
   workflow_dispatch:
 permissions:
@@ -43,3 +45,4 @@ jobs:
           curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8766/haigen.html -o /dev/null
           node tests/live/first-camp-builds.cjs
           GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/camp-touch-doors.cjs
+          GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/workshop-stump-touch.cjs
