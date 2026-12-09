@@ -18917,8 +18917,8 @@ function chartLabel(g,label,x,y){
 function grandCottageMapStatus(){
  const h=grandBook.house,stage=h?.stage||0,c=window.HaigenGrandparents.houseStages[stage];
  if(stage===3)return {label:'Kev & Big Nanny’s cottage',detail:'Finished • tap to view',point:h};
- const missing=c?[state.campClearingDone?'':'clear the camp brush',state.wood<c.wood+4?(c.wood+4-state.wood)+' more wood':'',state.stone<c.stone?(c.stone-state.stone)+' more stone':''].filter(Boolean):[];
- return {label:'Kev & Big Nanny’s cottage',detail:(stage===1?'Stone footings':stage===2?'Timber frame':'Not started')+' • '+(missing.length?'Needs: '+missing.join(', '):'Kev is preparing the next stage'),point:h||null};
+ const missing=c?[grandBook.supplies.wood+Math.max(0,state.wood-4)<c.wood?(c.wood-grandBook.supplies.wood-Math.max(0,state.wood-4))+' more wood':'',grandBook.supplies.stone+state.stone<c.stone?(c.stone-grandBook.supplies.stone-state.stone)+' more stone':''].filter(Boolean):[];
+ return {label:'Kev & Big Nanny’s cottage',detail:(stage===1?'Stone footings':stage===2?'Timber frame':h?'Plot marked out':'Not started')+' • '+(missing.length?'Needs: '+missing.join(', '):'Kev is preparing the next stage'),point:h||null};
 }
 function showMap(){if(duneBasinVisit){basinMap();return;}
  if(nikoVisit){notify('The Midgard chart opens back through the arch.');return;}
@@ -20226,7 +20226,7 @@ function grandHomeCost(){
 }
 function grandHomeCanBuild(){
  const c=grandHomeCost();
- return !!c&&state.campClearingDone&&state.wood>=c.wood+4&&state.stone>=c.stone;
+ return !!c&&grandBook.supplies.wood+Math.max(0,state.wood-4)>=c.wood&&grandBook.supplies.stone+state.stone>=c.stone;
 }
 function grandHomePlotSafe(p){
  const porch={x:p.x,y:p.y+37};
@@ -20241,7 +20241,7 @@ function grandHomePlotSafe(p){
  return true;
 }
 function grandHomeWork(a){
- if(!grandHomeCanBuild())return null;
+ if(grandBook.house?.stage===3)return null;
  if(!grandBook.house&&!grandHomePlot&&time>=grandHomePlotRetry){
   grandHomePlotRetry=time+15000;
   const candidate=[];
@@ -20262,12 +20262,49 @@ function grandHomeWork(a){
  const site=grandBook.house||grandHomePlot;
  if(!site)return null;
  const goal={x:site.x,y:site.y+37};
- return grandStand(goal.x,goal.y)&&!campDanger(goal.x,goal.y)?{site:{x:site.x,y:site.y},goal}:null;
+ if(!grandStand(goal.x,goal.y)||campDanger(goal.x,goal.y))return null;
+ if(!grandBook.house)return {kind:'mark',site:{x:site.x,y:site.y},goal};
+ if(grandHomeCanBuild())return {site:{x:site.x,y:site.y},goal};
+ return grandGatherGoal(a);
+}
+function markGrandHome(site){
+ if(grandBook.house||!site||!grandHomePlotSafe(site))return false;
+ grandBook.house={...site,stage:0};return true;
+}
+function grandGatherGoal(a){
+ const c=grandHomeCost(),stock=grandBook.supplies;
+ if(!c)return null;
+ const wood=stock.wood+Math.max(0,state.wood-4)<c.wood;
+ const candidates=wood?[
+ ...woodlandDetails.filter(o=>looseWoodReady(o)&&!campsiteProtected(o)).map(o=>({o,kind:'log'})),
+ ...objects.filter(o=>['tree','fir','bareTree'].includes(o.type)&&!state.removed.includes(o.id)&&!campsiteProtected(o)).map(o=>({o,kind:'tree'}))
+ ]:[
+ ...state.stoneDrops.map(o=>({o,kind:'piece'})),
+ ...objects.filter(o=>o.type==='rock'&&!state.removed.includes(o.id)&&!campsiteProtected(o)).map(o=>({o,kind:'rock'}))
+ ];
+ for(const r of candidates.filter(r=>campDistance(r.o.x,r.o.y)<1100&&!campDanger(r.o.x,r.o.y)).sort((p,q)=>dist(a,p.o)-dist(a,q.o)).slice(0,35)){
+  for(const [dx,dy] of [[0,65],[65,0],[-65,0],[0,-65],[45,45],[-45,45]]){
+   const goal={x:r.o.x+dx,y:r.o.y+dy};if(!grandStand(goal.x,goal.y)||campDanger(goal.x,goal.y))continue;
+   let clear=true;for(let t=.05;t<=1.01;t+=.05)if(!grandStand(a.x+(goal.x-a.x)*t,a.y+(goal.y-a.y)*t)){clear=false;break;}
+   if(clear)return {kind:'gatherHome',goal,resource:{kind:r.kind,id:r.o.id??r.o.seed}};
+  }
+ }
+ return null;
+}
+function gatherGrandHome(a,r){
+ if(!r||!grandBook.house||grandBook.house.stage===3)return false;
+ const stock=grandBook.supplies;
+ const o=r.kind==='log'?woodlandDetails.find(o=>o.seed===r.id):r.kind==='piece'?state.stoneDrops.find(o=>o.id===r.id):objects.find(o=>o.id===r.id);
+ if(!o||dist(a,o)>85||campDanger(o.x,o.y))return false;
+ if(r.kind==='log'){if(!looseWoodReady(o)||campsiteProtected(o))return false;state.looseWoodTaken[o.seed]=Date.now();stock.wood+=2;}
+ else if(r.kind==='piece'){const i=state.stoneDrops.indexOf(o);if(i<0)return false;stock.stone+=Math.max(1,Number(o.amount)||1);state.stoneDrops.splice(i,1);}
+ else {if(state.removed.includes(o.id)||campsiteProtected(o))return false;state.removed.push(o.id);state.harvestedAt[o.id]=Date.now();if(r.kind==='rock'){delete state.boulderHits[o.id];stock.stone+=3;}else stock.wood+=4;}
+ return true;
 }
 function buildGrandHome(site){
  const c=grandHomeCost(),h=grandBook.house;
  if(!site||!grandHomeCanBuild()||(h?(h.x!==site.x||h.y!==site.y):!grandHomePlotSafe(site)))return false;
- state.wood-=c.wood;state.stone-=c.stone;
+ const w=Math.min(c.wood,grandBook.supplies.wood),st=Math.min(c.stone,grandBook.supplies.stone);grandBook.supplies.wood-=w;grandBook.supplies.stone-=st;state.wood-=c.wood-w;state.stone-=c.stone-st;
  grandBook.house={x:site.x,y:site.y,stage:(h?.stage||0)+1};
  if(grandBook.house.stage===3)notify('Grandad Kev finished their cottage.');
  return true;
@@ -20276,7 +20313,8 @@ function drawGrandHomeBuild(h){
  if(!h)return;
  ctx.save();ctx.translate(h.x,h.y);ctx.imageSmoothingEnabled=false;
  ctx.fillStyle='#30271966';ctx.beginPath();ctx.ellipse(0,3,158,24,0,0,Math.PI*2);ctx.fill();
- for(let i=0;i<13;i++){
+ if(h.stage===0){ctx.strokeStyle='#ad956a';ctx.lineWidth=3;ctx.setLineDash([9,4]);ctx.strokeRect(-145,-62,290,66);ctx.setLineDash([]);}
+ if(h.stage>0)for(let i=0;i<13;i++){
   const x=-155+i*24,z=i%3;
   ctx.fillStyle='#4b453a';ctx.fillRect(x,1-z,23,11+z);
   ctx.fillStyle=z===0?'#837362':'#6f6656';ctx.fillRect(x+1,-z,21,7);
@@ -20292,7 +20330,7 @@ function drawGrandHomeBuild(h){
  ctx.restore();
 }
 function grandEnabled(){return true;}
-const grandStand=(x,y)=>incaLand(x,y)&&!incaDoorAt({x,y})&&(campDistance(x,y)<420||
+const grandStand=(x,y)=>incaLand(x,y)&&!incaDoorAt({x,y})&&(campDistance(x,y)<1180||
  (campDistance(x,y)<590&&[grandBook.house,grandHomePlot].some(p=>p&&Math.hypot(p.x-x,p.y+37-y)<240))||grandBook.house?.stage===3&&campDistance(x,y)<680&&y<cottage.y&&Math.abs(x-cottage.x)<350);
 function grandSites(){
  const used=[];const pick=(base,offsets,sleep=false)=>{const fallbacks=[];for(let radius=110;radius<=330;radius+=20)for(let i=0;i<32;i++){const t=i*Math.PI/16;fallbacks.push([Math.round(Math.cos(t)*radius),Math.round(Math.sin(t)*radius)]);}for(const [dx,dy] of [...offsets,...fallbacks]){const p={x:base.x+dx,y:base.y+dy};if(!grandStand(p.x,p.y)||used.some(q=>dist(q,p)<(sleep?115:65)))continue;if(sleep&&(dist(p,firstFire)<115||dist(p,firstFire)>290||[-85,-45,0,45,85].some(x=>[-55,-20,0,12].some(y=>{const q={x:p.x+x,y:p.y+y};const g=homeExteriorGeometry();return !grandStand(q.x,q.y)||roadDistance(q.x,q.y)<36||Math.abs(q.x-g.doorX)<g.doorHalf+60&&Math.abs(q.y-g.stepY)<95;}))))continue;used.push(p);return p;}return null;};
@@ -20353,7 +20391,7 @@ function drawKevRitualSmoke(){
 const grandHost={
  enabled:grandEnabled,sites:grandSites,stand:grandStand,night:()=>{const phase=(state.daytime%180+180)%180;return phase>=90&&phase<166;},warm:()=>!!campsiteFire()?.lit,canFire:()=>{const f=campsiteFire();return !f?state.wood>=5&&state.stone>=2&&state.twigs>=2:!f.lit&&(fireLoaded(f)||state.wood+(state.woodStorageTier?state.woodStored:0)>=3);},fire:a=>{let f=campsiteFire();if(!f){if(state.wood<5||state.stone<2||state.twigs<2||dist(a,firstFire)>112)return false;state.wood-=2;state.stone-=2;state.twigs-=2;f={...firstFire,kind:'campfire',loaded:false,lit:false,fuel:0};state.structures.push(f);}if(!fireLoaded(f)&&!loadCampfire(f,a))return false;return lightCampfire(f,a);},safe:a=>!campDanger(a.x,a.y),
  child:a=>{const candidates=[state,incaActor].filter(p=>Number.isFinite(p.x)&&!p.room&&grandStand(p.x,p.y)&&dist(a,p)<135);const p=candidates.sort((x,y)=>dist(a,x)-dist(a,y))[0];if(!p)return null;const approach=[{x:p.x-45,y:p.y+18},{x:p.x+45,y:p.y+18},{x:p.x,y:p.y+48}].find(q=>grandStand(q.x,q.y));return approach?{goal:{x:p.x,y:p.y},approach}:null;},
- indoorSleep:grandHomeIndoor,homeWork:grandHomeWork,buildHome:buildGrandHome,
+ indoorSleep:grandHomeIndoor,homeWork:grandHomeWork,buildHome:buildGrandHome,markHome:markGrandHome,gatherHome:gatherGrandHome,
  gardenDay:()=>Math.floor(state.daytime/180),evening:()=>state.daytime%180>=70&&state.daytime%180<90,seedGoal:kevSeedGoal,gardenPlot:kevGardenPlot,
  buySeeds:a=>{if(!wanderer.ready||dist(a,wanderer)>75)return false;wandererMarket.record(wandererReceipt,state.daytime,wanderer,a);if(campDistance(state.x,state.y)<680)notify('Kev bought mysterious moonleaf seeds from the Wanderer for 2 gold.');return true;},
  food:()=>Math.max(0,state.food-2),eat:()=>{if(state.food<=2)return false;state.food--;return true;},
