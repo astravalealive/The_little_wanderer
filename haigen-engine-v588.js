@@ -18402,7 +18402,7 @@ function tapCampfire(x,y){
  return true;
 }
 function installFirstCookset(fire){
- if(controlledSibling!=='haigen'||dist(state,fire)>112||!emberTrade.installCookset(state,fire===campsiteFire(),state.emberTrade))return false;
+ if(state.emberCookset!=='carried'||controlledSibling!=='haigen'||dist(state,fire)>112||!emberTrade.installCookset(state,fire===campsiteFire(),state.emberTrade))return false;
  save();notify('Iron pot and tripod set over the First Clearing hearth.');return true;
 }
 function useCampfire(fire){
