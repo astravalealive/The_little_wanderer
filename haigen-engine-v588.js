@@ -18914,18 +18914,25 @@ function chartLabel(g,label,x,y){
  g.strokeStyle='#172d27';g.strokeText(label,x,y);
  g.fillStyle='#fff2c9';g.fillText(label,x,y);
 }
+function grandCottageMapStatus(){
+ const h=grandBook.house,stage=h?.stage||0,c=window.HaigenGrandparents.houseStages[stage];
+ if(stage===3)return {label:'Kev & Big Nanny’s cottage',detail:'Finished • tap to view',point:h};
+ const missing=c?[state.campClearingDone?'':'clear the camp brush',state.wood<c.wood+4?(c.wood+4-state.wood)+' more wood':'',state.stone<c.stone?(c.stone-state.stone)+' more stone':''].filter(Boolean):[];
+ return {label:'Kev & Big Nanny’s cottage',detail:(stage===1?'Stone footings':stage===2?'Timber frame':'Not started')+' • '+(missing.length?'Needs: '+missing.join(', '):'Kev is preparing the next stage'),point:h||null};
+}
 function showMap(){if(duneBasinVisit){basinMap();return;}
  if(nikoVisit){notify('The Midgard chart opens back through the arch.');return;}
- const name=chartActor()===state?'Haigen':'Inca';
- open('<section class="world-chart"><header><h2>Midgard</h2></header><canvas id="worldMap" width="560" height="560" aria-label="Midgard overview. Tap a location to look closer."></canvas><div class="chart-controls"><p id="chartHint">Tap anywhere to look closer. Your character stays put.</p><button class="btn" id="mapReturnBtn" type="button">Back to '+name+'</button><button class="btn" id="mapEmberView" type="button">View Ember Mountain</button></div></section>');
+ const name=chartActor()===state?'Haigen':'Inca',grand=grandCottageMapStatus();
+ open('<section class="world-chart"><header><h2>Midgard</h2></header><canvas id="worldMap" width="560" height="560" aria-label="Midgard overview. Tap a location to look closer."></canvas><div class="chart-controls"><p id="chartHint">Tap anywhere to look closer. Your character stays put.</p><button class="btn" id="mapReturnBtn" type="button">Back to '+name+'</button><button class="btn" id="mapEmberView" type="button">View Ember Mountain</button><div class="item"><b>'+grand.label+'</b><p>'+safeText(grand.detail)+'</p>'+(grand.point?'<button class="btn" id="mapGrandHome" type="button">View cottage</button>':'')+'</div></div></section>');
  $('mapReturnBtn').onclick=()=>chartCamera(0,0,true);
  $('mapEmberView').onclick=()=>chartCamera(W<H?7100:7285,1900);
+ if(grand.point)$('mapGrandHome').onclick=()=>chartCamera(grand.point.x,grand.point.y-80);
  const canvas=$('worldMap'),g=canvas.getContext('2d'),sc=canvas.width/WORLD_SPAN;const mini=islandOverview();g.drawImage(mini,0,0,560,560);g.save();g.translate(-WORLD_MIN*sc,-WORLD_MIN*sc);
 for(const l of landmarks){g.beginPath();g.ellipse(l.x*sc,l.y*sc,(l.kind==='highlands'?620:510)*sc,(l.kind==='highlands'?400:360)*sc,0,0,Math.PI*2);g.fillStyle=l.kind==='highlands'?'#85928a':l.kind==='marsh'?'#6a9b87':'#51865b';g.fill()}g.beginPath();for(let i=0;i<=96;i++){const a=i*Math.PI*2/96,rad=lakeRadius(a),x=(pond.x+Math.cos(a)*pond.rx*rad)*sc,y=(pond.y+Math.sin(a)*pond.ry*rad)*sc;i?g.lineTo(x,y):g.moveTo(x,y)}g.closePath();g.fillStyle='#448caa';g.fill();
 g.save();g.lineCap='round';g.lineJoin='round';g.beginPath();mountainRiverPoints.forEach((p,i)=>i?g.lineTo(p.x*sc,p.y*sc):g.moveTo(p.x*sc,p.y*sc));g.strokeStyle='#3f9fba';g.lineWidth=Math.max(2,110*sc);g.stroke();g.restore();for(const o of objects){if(o.type!=='tree'||o.x>4200||o.y>4200||islandDepth(o.x,o.y)<25||state.removed.includes(o.id))continue;g.fillStyle='#4d8051';g.fillRect(o.x*sc,o.y*sc,2,2)}for(const [p,label,color] of [[cottage,'CAMP','#f9e6a0'],[ruins,'RUNE','#e5c6f7'],[landmarks[0],'HIGHLANDS','#e7e4d4'],[state.story.oldStreamQuestRetired?null:storyStep().place,'QUEST','#f9bd64']]){if(!p)continue;g.fillStyle=color;g.beginPath();g.arc(p.x*sc,p.y*sc,4,0,Math.PI*2);g.fill();g.font='bold 10px system-ui';if(label==='HIGHLANDS')g.fillText('Stoneback',p.x*sc+7,p.y*sc-6)}for(const b of state.structures){g.fillStyle=b.kind==='campfire'?'#efaa5a':'#fff0bc';g.fillRect(b.x*sc-2,b.y*sc-2,4,4)}for(const bridge of easternBridges){const bx=easternRiverX(bridge.y)*sc,by=bridge.y*sc;g.fillStyle='#dfb678';g.fillRect(bx-7,by-2,14,4)}if(state.skiffBerth){
  const dock=skiffLanding(state.skiffBerth);
  if(dock){g.fillStyle='#172e39';g.fillRect(dock.x*sc-3,dock.y*sc-3,6,6);g.font='bold 9px system-ui';g.fillText('SKIFF',dock.x*sc+5,dock.y*sc-2)}
-}drawSaltwickRouteOnChart(g,sc);drawDunesFerryChart(g,sc);
+}if(grand.point){g.fillStyle='#ffd69a';g.strokeStyle='#38281d';g.lineWidth=1.5;g.beginPath();g.arc(grand.point.x*sc,grand.point.y*sc,4.5,0,Math.PI*2);g.fill();g.stroke();}drawSaltwickRouteOnChart(g,sc);drawDunesFerryChart(g,sc);
  for(const r of expandedRegions){g.textAlign='center';chartLabel(g,r.name,(r.x+r.w*.5)*sc,(r.y+r.h*.5)*sc);g.textAlign='left'}
  for(const [name,x,y,lift] of [['Great Stump',abandonedTrollStump.x,abandonedTrollStump.y,13],['Ember Mountain',7000,1580,8],['Great Lake',pond.x-650,pond.y+550,0]]){
   chartLabel(g,name,x*sc,y*sc+lift);
