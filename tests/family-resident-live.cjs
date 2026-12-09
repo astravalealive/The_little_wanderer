@@ -36,6 +36,41 @@ try{
     return {noChores,away,scouted,nightScout,rested,stoodDry,atHome:dist(home,amyActor)<28,food:bag.berries};
    }finally{bag.berries=stock;state.harvestedAt=stamps;}
   },
+  threatenedLodgings(){
+   const home=amyHome(), book=residentBook.actors.amy, bag=state.amyLodging;
+   const oldStock=state.food,oldBag=bag.berries,stamps={...state.harvestedAt};
+   const boar={id:900043,type:'boar',x:home.x-246,y:home.y};
+   state.daytime=54;state.food=0;bag.berries=0;
+   for(const o of objects)if(o.type==='bush'&&dist(cottage,o)<730)state.harvestedAt[o.id]=Date.now();
+   Object.assign(amyActor,{...home,ready:true,wait:0,residentRouteKey:'amy'});
+   Object.assign(amyTrip,{action:null,goal:null,path:null,retry:0,completes:0,holdUntil:0,scoutAfter:0,scoutIndex:0});
+   Object.assign(book.needs,{food:83,energy:89,health:94});
+   regionalWildlife.push(boar);
+   const wasThreatened=campDanger(home.x,home.y);let closest=dist(boar,amyActor),dry=true,walked=0,reentered=false,escaped=false,escapedAt=null;
+   try{
+    for(let i=0;i<520;i++){
+     const p={x:amyActor.x,y:amyActor.y};
+     state.residentClock+=50;tickAmy(50);
+     walked+=dist(p,amyActor);dry&&=amyCanStand(amyActor.x,amyActor.y);
+     closest=Math.min(closest,dist(boar,amyActor));
+     const danger=campDanger(amyActor.x,amyActor.y);
+     if(escaped&&danger)reentered=true;
+     if(!danger&&!escaped){escaped=true;escapedAt=i;}
+    }
+   }finally{regionalWildlife.pop();}
+   const refuge={x:amyActor.x,y:amyActor.y};
+   const safeRefuge=escaped&&dist(refuge,home)>75&&dist(refuge,boar)>320&&bag.position.x===refuge.x&&bag.position.y===refuge.y;
+   state.daytime=140;
+   let rested=false;
+   for(let i=0;i<640;i++){
+    state.residentClock+=50;tickAmy(50);rested||=amyTrip.action==='rest';
+    dry&&=amyCanStand(amyActor.x,amyActor.y);
+   }
+   const foodPreserved=state.food===0&&bag.berries===0;
+   const atHome=dist(home,amyActor)<28;
+   Object.assign(state,{food:oldStock,harvestedAt:stamps});bag.berries=oldBag;
+   return {wasThreatened,walked,closest,escapedAt,dry,safeRefuge,reentered,atHome,rested,foodPreserved};
+  },
   visit(who){
    state.autonomy=false;state.daytime=94;controlledSibling=who;
    const actor=nikoActor(who),home=amyHome(),ally=beasts.find(isWolfFang);
@@ -65,6 +100,24 @@ try{
    for(let j=0;j<1700;j++){state.residentClock+=50;tickIronside(50);}
    return {hidden:!ironsideActor.ready,cell:ironsideCell,known:!!siblingMemoryAnswer('haigen','Where is Dad?')};
   },
+  seedEstablishedCamp(){
+   frostholdRoom=null;state.resting=false;state.autonomy=false;state.daytime=84*180+54;
+   const home=amyHome();
+   state.amyLodging.position={...home};state.familyAmyMeet={haigen:true,inca:true};
+   Object.assign(residentBook.actors.amy.needs,{food:81,energy:84,health:88});
+   Object.assign(state,{x:home.x-20,y:home.y});
+   for(const row of objects)if(row.type==='bush'&&dist(cottage,row)<670)state.harvestedAt[row.id]=Date.now();
+   const tree=objects.filter(o=>o.type==='tree'&&!campsiteProtected(o)&&dist(home,o)>110&&dist(home,o)<250&&
+    [0,Math.PI/2,Math.PI,Math.PI*1.5].some(angle=>{const p={x:o.x+Math.cos(angle)*75,y:o.y+Math.sin(angle)*75};return amyCanStand(p.x,p.y)&&amyCanStand(p.x,p.y-6);})).sort((a,b)=>dist(home,a)-dist(home,b))[0];
+   if(!tree)throw Error('No real nearby tree for established save');
+   state.removed.push(tree.id);state.harvestedAt[tree.id]=Date.now()-60000;
+   save();return {home,tree:tree.id,plantedAt:state.harvestedAt[tree.id]};
+  },
+  establishedProgress(tree){
+   return {x:amyActor.x,y:amyActor.y,action:amyTrip.action,stamp:state.harvestedAt[tree],
+    tended:state.amyLodging.tended.includes(tree),day:Math.floor(state.daytime/180),
+    dry:amyCanStand(amyActor.x,amyActor.y),step:amyActor.anim};
+  },
   save
  }; `+key)});
  });
@@ -73,11 +126,17 @@ try{
  const quiet=await p.evaluate(()=>residentQA.quietDay());
  assert.ok(quiet.noChores&&quiet.scouted&&quiet.away>110&&quiet.stoodDry&&!quiet.nightScout&&quiet.rested&&quiet.atHome&&quiet.food===0,JSON.stringify(quiet));
  console.log('PASS Amy walks without available chores, returns at dusk, consumes no supplies',width,height,quiet);
+ const refuge=await p.evaluate(()=>residentQA.threatenedLodgings());
+ assert.ok(refuge.wasThreatened&&refuge.walked>75&&refuge.closest>=244&&refuge.escapedAt<65&&refuge.dry&&refuge.safeRefuge&&!refuge.reentered&&refuge.atHome&&refuge.rested&&refuge.foodPreserved,JSON.stringify(refuge));
+ console.log('PASS Amy escapes a threatened lodging on foot and returns to rest after it clears',width,height,refuge);
  const setup=await p.evaluate(w=>residentQA.visit(w),who);
  assert.equal(setup.seen,false);assert.equal(setup.allyWarned,false,'Amy must not record Wolf Fang as a threat');assert.ok(setup.amy.find(x=>x.tag==='wolfTrail'&&x.author==='amy'));
  await p.getByRole('button',{name:'Read Amy’s diary',exact:true}).tap();
  await p.getByRole('heading',{name:'Amy’s diary',exact:true}).waitFor();
  assert.match(await p.locator('#modalBody').innerText(),/wolf along the woodland trail/);
+ await p.getByRole('button',{name:'Talk to Amy',exact:true}).tap();
+ await p.getByRole('heading',{name:'Amy',exact:true}).waitFor();
+ assert.match(await p.locator('#modalBody').innerText(),/young trees around camp/);
  const known=await p.evaluate(w=>residentQA.known(w),who);
  assert.ok(known.person.find(x=>x.author==='amy'&&x.via==='diary'));
  assert.ok(known.route.find(x=>x.source==='amy-diary'&&x.animal==='wolf'));
@@ -87,6 +146,11 @@ try{
  const cell=await p.evaluate(()=>residentQA.cell());
  assert.ok(cell.hidden&&cell.cell.patched&&cell.cell.inspected,JSON.stringify(cell));
  assert.ok(cell.cell.x>=170&&cell.cell.x<=197&&cell.cell.y>=146&&cell.cell.y<=312);
+ const fixture=await p.evaluate(()=>residentQA.seedEstablishedCamp());
+ await p.reload({waitUntil:'domcontentloaded'});await ready();
+ await p.waitForFunction(({tree,home})=>{const a=residentQA.establishedProgress(tree);return a.day===84&&a.dry&&a.step>0&&Math.hypot(a.x-home.x,a.y-home.y)>55;},fixture,{timeout:25000});
+ await p.waitForFunction(({tree,plantedAt})=>{const a=residentQA.establishedProgress(tree);return a.tended&&a.stamp<plantedAt;},fixture,{timeout:25000});
+ console.log('PASS Amy resumes real movement and tends a cut tree after loading an established Day 85 save',width,height,await p.evaluate(({tree})=>residentQA.establishedProgress(tree),fixture));
  assert.deepEqual(errors,[]);
  console.log('PASS physical diary at home, attributed warning after reload, private cell work without premature reveal',width,height,who);
  await p.close();
