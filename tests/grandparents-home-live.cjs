@@ -1,0 +1,31 @@
+const assert=require('node:assert/strict'),{chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
+(async()=>{const b=await chromium.launch({headless:true,args:['--no-sandbox'],executablePath:process.env.CHROMIUM_EXE||'/usr/bin/chromium'});try{
+for(const [width,height] of [[390,844],[1024,768]]){
+ const p=await b.newPage({viewport:{width,height},hasTouch:true,isMobile:true}),errors=[];
+ p.on('pageerror',e=>errors.push(e.message));
+ await p.route('**/haigen-engine-v588.js?*',async r=>{
+  const res=await r.fetch(),s=await res.text(),k=' window.__v127Bridge={';assert.equal(s.split(k).length,2);
+  await r.fulfill({response:res,body:s.replace(k,`window.cottageQA={
+   build(){state.daytime=52;state.campClearingDone=true;state.wood=25;state.stone=8;state.autonomy=false;
+    grandBook.chair=true;grandBook.house=null;grandHomePlot=null;grandHomePlotRetry=0;
+    Object.assign(grandBook.actors.kev,{x:1391,y:1730,energy:99,food:99});
+    Object.assign(grandparents.runtime.kev,{task:null,retry:0});
+    const stages=[];for(let i=0;i<1000;i++){state.residentClock+=100;time+=100;grandparents.tick(100,state.residentClock);
+     const stage=grandBook.house?.stage;if(stage&&!stages.includes(stage))stages.push(stage);if(stage===3)break;}
+    const o=grandHomeObject();let block=false,entry=false,dry=false;
+    if(o){block=blockedBySolid(o.x,o.y-20); dry=incaLand(o.x,o.y+39);cam.x=o.x;cam.y=o.y;draw();
+     state.x=o.x;state.y=o.y+38;entry=visitTappedBuilding(o.x,o.y-25);draw();}
+    return {stages,block,entry,dry,house:grandBook.house,wood:state.wood,stone:state.stone,inside:visitorBuilding?.id,kev:grandBook.actors.kev};},
+   reload(){return {house:grandBook.house,wood:state.wood,stone:state.stone};}
+  };`+k)});
+ });
+ await p.goto('http://127.0.0.1:8765/haigen.html',{waitUntil:'domcontentloaded'});
+ await p.waitForFunction(()=>window.__haigenWorldReady&&window.cottageQA,null,{timeout:65000});
+ const out=await p.evaluate(()=>cottageQA.build());console.log(width,height,JSON.stringify(out));
+ assert.deepEqual(out.stages,[1,2,3]);assert.ok(out.block&&out.dry&&out.entry);assert.equal(out.inside,280019);assert.equal(out.wood,15);assert.equal(out.stone,4);
+ await p.screenshot({path:'/tmp/grandparents-cottage-'+width+'.png'});
+ await p.reload({waitUntil:'domcontentloaded'});await p.waitForFunction(()=>window.__haigenWorldReady&&window.cottageQA,null,{timeout:65000});
+ const loaded=await p.evaluate(()=>cottageQA.reload());assert.deepEqual(loaded.house,out.house);assert.equal(loaded.wood,out.wood);assert.equal(loaded.stone,out.stone);assert.deepEqual(errors,[]);
+ await p.close();
+}
+}finally{await b.close()}})().catch(e=>{console.error(e);process.exitCode=1});

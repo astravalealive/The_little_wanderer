@@ -13374,6 +13374,8 @@ function worldEditorOutline(){
  ctx.setLineDash([]);ctx.restore();
 }
 function worldEditorBuildingBlocks(x,y){
+ const grandHome=grandHomeObject();
+ if(grandHome&&saltwickArt.homeWall(grandHome,x,y))return true;
  const relevant=worldEditorBuiltinBuildings.concat(worldEditorData.placed);
  for(const o of relevant){
   if(worldEditorHidden.has(o.id)||!o.type.startsWith('hamlet-')&&o.type!=='lighthouse')continue;
@@ -14506,6 +14508,8 @@ function update(dt){
 const pace=swim?.115:sea<0?.145-.040*clamp(sea/haigenSeaWadeFloor,0,1):.19;
 state.x=clamp(state.x+dx*dt*pace,WORLD_MIN+50,WORLD-50);state.y=clamp(state.y+dy*dt*pace,WORLD_MIN+50,WORLD-50);state.steps+=dt*.19}if(!rescueMotion&&!homeInside&&!state.skiffAtSea&&!state.raftAfloat){const safePos=resolveSolidMovement(prevPlayerX,prevPlayerY,state.x,state.y,controlledSibling==='haigen');state.x=safePos.x;state.y=safePos.y;}
  if(!visitorRoom&&!stockhouseExitWait&&dy<-.1&&!state.autonomy&&controlledSibling==='haigen'){
+  const o=grandHomeObject();
+  if(o&&Math.abs(state.x-o.x)<17&&state.y<=o.y+13&&state.y>=o.y-1&&prevPlayerY>=o.y+2&&beginStockhouseVisit(o))return;
   for(const g of [saltwickArt?.office,saltwickArt?.stockhouse,saltwickArt?.fisherhouse,saltwickArt?.wrighthouse,saltwickArt?.bakerhouse,saltwickArt?.farmerhouse,saltwickArt?.shepherdhouse,saltwickArt?.sharedBarn,saltwickArt?.loomhouse]){
    if(g&&Math.abs(state.x-g.x)<g.doorHalf-6&&state.y<=g.y+13&&state.y>=g.y-1&&prevPlayerY>=g.y+2&&
      beginStockhouseVisit(worldEditorBuiltinBuildings.find(o=>o.id===g.id&&!worldEditorHidden.has(o.id))))return;
@@ -19529,6 +19533,8 @@ function setVisitorDoorBounds(cx,cy,width,height){
  visitorDoor={x:cx-w/2,y:cy-h/2,w,h};
 }
 function visitTappedBuilding(x,y){
+ const grandHome=grandHomeObject();
+ if(grandHome&&!stockhouseExitWait&&saltwickArt.homeDoorHit(grandHome,x,y))return beginStockhouseVisit(grandHome);
  const ship=landingSite();
  if(ship&&Math.abs(x-ship.x)<320&&y>=ship.y-180&&y<=ship.y+208){
   if(ship.restored){artGallery();return true}
@@ -19680,7 +19686,7 @@ function reportWorldError(error){
 function drawSaltwickInterior(){
  const o=visitorBuilding;if(!o)return;
  const kind=o.type.slice(7),w=ctx.canvas.width,h=ctx.canvas.height;
- const title=(o.id===280010?'Livestock Byre':o.id===280011?'Ragnhild’s Cottage':o.id===280012?'Fisher’s Cottage':o.id===280004?'Boatwright’s Cottage':o.id===280013?'Baker’s Cottage':o.id===24000?'Sigrid’s Farmhouse':o.id===24006?'Saltwick Shared Barn':o.id===24003?'Hallvard’s Cottage':o.id===24005?'Tove’s Loom House':null)||{fisher:'Fisher’s Cottage',bakery:'Saltwick Bakery',inn:'The Sea Lantern Inn',netmaker:'Netmaker’s Workshop',cottage:'Seaside Cottage',market:'Saltwick Market',chandlery:'The Chandlery',harbourmaster:'Harbour Office',well:'Village Well',boathouse:'Boathouse'}[kind]||'Saltwick';
+ const title=(o.id===grandHouseId?'Kev and Nanny’s Cottage':o.id===280010?'Livestock Byre':o.id===280011?'Ragnhild’s Cottage':o.id===280012?'Fisher’s Cottage':o.id===280004?'Boatwright’s Cottage':o.id===280013?'Baker’s Cottage':o.id===24000?'Sigrid’s Farmhouse':o.id===24006?'Saltwick Shared Barn':o.id===24003?'Hallvard’s Cottage':o.id===24005?'Tove’s Loom House':null)||{fisher:'Fisher’s Cottage',bakery:'Saltwick Bakery',inn:'The Sea Lantern Inn',netmaker:'Netmaker’s Workshop',cottage:'Seaside Cottage',market:'Saltwick Market',chandlery:'The Chandlery',harbourmaster:'Harbour Office',well:'Village Well',boathouse:'Boathouse'}[kind]||'Saltwick';
  ctx.save();ctx.setTransform(1,0,0,1,0,0);
  ctx.fillStyle='#18272a';ctx.fillRect(0,0,w,h);
  // Keep the Office's only tap exit above the hotbar on a short wide screen.
@@ -19688,13 +19694,22 @@ function drawSaltwickInterior(){
  const s=Math.min(w*.88,h*(wideOffice?.60:.80)),x=(w-s)/2,
   y=wideOffice?h*.10:(h-s)/2,night=nightStrength()>=.52;
  if(saltwickArt?.homeSpec?.(o)){
-  const homeKind=o.id===280012?'fisher':o.id===280004?'wright':o.id===280013?'baker':o.id===24000?'farmer':o.id===24003?'shepherd':o.id===24005?'loom':'stock';
+  const homeKind=o.id===grandHouseId?'wright':o.id===280012?'fisher':o.id===280004?'wright':o.id===280013?'baker':o.id===24000?'farmer':o.id===24003?'shepherd':o.id===24005?'loom':'stock';
   const h=o.id>=24000&&o.id<=24007?saltwickHamletView():null;
   const resident=o.id===24000?h?.person:o.id===24003?h?.flock?.shepherd:o.id===24005?h?.loom?.weaver:o.id===24006?null:saltwickView()?.people.find(a=>saltwickHomes[a.id]===o.id);
    const liv=resident?.inside?resident:null;
   if(o.id===24006)saltwickArt.barnRoom(ctx,x,y,s,h?.stock.grain??0,h?.flock.wool??0,night);
   else if(o.id===saltwickArt.office.id)saltwickArt.officeRoom(ctx,x,y,s,night);
   else saltwickArt.homeRoom(ctx,x,y,s,liv,time,homeKind,night);
+  if(o.id===grandHouseId){
+   const img=grandArt.rest;
+   if(img.complete&&img.naturalWidth)for(const [row,id,dx] of [[0,'kev',.16],[1,'nanny',.73]]){
+    if(!grandIsIndoors(id))continue;
+    ctx.save();ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(img,576,row*192,192,192,x+s*dx,y+s*.56,s*.20,s*.20);
+    ctx.restore();
+   }
+  }
   if(o.id===24005&&h?.loom)saltwickArt.loomRoomDetails?.(ctx,x,y,s,h.loom,liv?.homeAction==='weaving',time);
   if(liv&&liv.homeAction!=='sleep'){
    ctx.save();ctx.translate(x+s*(liv.homeAction==='supper'?.43:liv.homeAction==='weaving'?.217:.32),y+s*(liv.homeAction==='supper'?.69:liv.homeAction==='weaving'?.63:.60));
@@ -20093,8 +20108,94 @@ function tickAmy(dt){
 const grandBook=state.grandparents=window.HaigenGrandparents.load(state.grandparents);
 const grandArt={walk:new Image(),rest:new Image()};
 grandArt.walk.src='./assets/grandparents/walk.png';grandArt.rest.src='./assets/grandparents/rest.png?v=90';
+
+const grandHouseId=280019;
+function grandHomeObject(){
+ const h=state.grandparents?.house;
+ return h?.stage===3&&Number.isFinite(h.x)&&Number.isFinite(h.y)?{id:280019,type:'hamlet-cottage',x:h.x,y:h.y,size:1}:null;
+}
+function grandHomeIndoor(id){
+ const o=grandHomeObject();
+ return o?{x:o.x+(id==='kev'?-12:12),y:o.y+37}:null;
+}
+function grandIsIndoors(id){
+ const p=grandHomeIndoor(id);
+ return !!p&&grandparents.runtime[id].pose==='rest'&&dist(grandBook.actors[id],p)<11;
+}
+let grandHomePlot=null,grandHomePlotRetry=0;
+function grandHomeCost(){
+ return window.HaigenGrandparents.houseStages[grandBook.house?.stage||0];
+}
+function grandHomeCanBuild(){
+ const c=grandHomeCost();
+ return !!c&&state.campClearingDone&&state.wood>=c.wood+4&&state.stone>=c.stone;
+}
+function grandHomePlotSafe(p){
+ const porch={x:p.x,y:p.y+37};
+ if(campDistance(porch.x,porch.y)>555||campDistance(porch.x,porch.y)<320||dist(p,firstFire)<315||dist(p,cottage)<365)return false;
+ if(!incaLand(porch.x,porch.y)||incaDoorAt(porch)||campDanger(porch.x,porch.y))return false;
+ // Keep the footprint clear of roads, foundations and all existing camp plots, built or not.
+ if(homesteadPlots.some(o=>Math.abs(o.x-p.x)<235&&o.y>p.y-215&&o.y<p.y+115))return false;
+ for(const dx of [-180,-120,-60,0,60,120,180])for(const dy of [-148,-100,-50,0,40]){
+  const x=p.x+dx,y=p.y+dy;
+  if(!incaLand(x,y)||incaDoorAt({x,y})||campRoadDistance(x,y)<42||Math.hypot(x-firstFire.x,y-firstFire.y)<145)return false;
+ }
+ return true;
+}
+function grandHomeWork(a){
+ if(!grandHomeCanBuild())return null;
+ if(!grandBook.house&&!grandHomePlot&&time>=grandHomePlotRetry){
+  grandHomePlotRetry=time+15000;
+  const candidate=[];
+  for(let r=345;r<=535;r+=38)for(let i=0;i<24;i++){
+   const angle=Math.PI*(.96+i/12);
+   candidate.push({x:Math.round(cottage.x+r*Math.cos(angle)),y:Math.round(cottage.y+r*Math.sin(angle))});
+  }
+  candidate.sort((p,q)=>dist(p,a)-dist(q,a));
+  grandHomePlot=candidate.find(p=>{
+   if(!grandHomePlotSafe(p))return false;
+   for(let t=.05;t<=1.01;t+=.05){
+    const x=a.x+(p.x-a.x)*t,y=a.y+(p.y+37-a.y)*t;
+    if(!incaLand(x,y)||incaDoorAt({x,y}))return false;
+   }
+   return true;
+  })||null;
+ }
+ const site=grandBook.house||grandHomePlot;
+ if(!site)return null;
+ const goal={x:site.x,y:site.y+37};
+ return grandStand(goal.x,goal.y)&&!campDanger(goal.x,goal.y)?{site:{x:site.x,y:site.y},goal}:null;
+}
+function buildGrandHome(site){
+ const c=grandHomeCost(),h=grandBook.house;
+ if(!site||!grandHomeCanBuild()||(h?(h.x!==site.x||h.y!==site.y):!grandHomePlotSafe(site)))return false;
+ state.wood-=c.wood;state.stone-=c.stone;
+ grandBook.house={x:site.x,y:site.y,stage:(h?.stage||0)+1};
+ if(grandBook.house.stage===3)notify('Grandad Kev finished their cottage.');
+ return true;
+}
+function drawGrandHomeBuild(h){
+ if(!h)return;
+ ctx.save();ctx.translate(h.x,h.y);ctx.imageSmoothingEnabled=false;
+ ctx.fillStyle='#30271966';ctx.beginPath();ctx.ellipse(0,3,158,24,0,0,Math.PI*2);ctx.fill();
+ for(let i=0;i<13;i++){
+  const x=-155+i*24,z=i%3;
+  ctx.fillStyle='#4b453a';ctx.fillRect(x,1-z,23,11+z);
+  ctx.fillStyle=z===0?'#837362':'#6f6656';ctx.fillRect(x+1,-z,21,7);
+  ctx.fillStyle='#ab9780';ctx.fillRect(x+2,-z,18,2);
+ }
+ if(h.stage>=2){
+  const beam=(x,y,a,b)=>{ctx.strokeStyle='#4b3223';ctx.lineWidth=10;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(a,b);ctx.stroke();ctx.strokeStyle='#a57b4b';ctx.lineWidth=5;ctx.stroke();};
+  for(const x of [-143,-78,77,143]){beam(x,1,x,-80);beam(x,-8,x>0?x-40:x+40,-65);}
+  beam(-151,-80,151,-80);beam(-151,-80,0,-148);beam(0,-148,151,-80);beam(0,-143,0,-80);
+ }else{
+  for(const [x,y] of [[-142,-45],[147,-45],[-142,6],[147,6]]){ctx.fillStyle='#5c432d';ctx.fillRect(x-4,y-19,8,30);ctx.fillStyle='#9c7546';ctx.fillRect(x-2,y-18,3,24);}
+ }
+ ctx.restore();
+}
 function grandEnabled(){return true;}
-const grandStand=(x,y)=>incaLand(x,y)&&!incaDoorAt({x,y})&&campDistance(x,y)<420;
+const grandStand=(x,y)=>incaLand(x,y)&&!incaDoorAt({x,y})&&(campDistance(x,y)<420||
+ (campDistance(x,y)<590&&[grandBook.house,grandHomePlot].some(p=>p&&Math.hypot(p.x-x,p.y+37-y)<240)));
 function grandSites(){
  const used=[];const pick=(base,offsets,sleep=false)=>{const fallbacks=[];for(let radius=110;radius<=330;radius+=35)for(let i=0;i<16;i++){const t=i*Math.PI/8;fallbacks.push([Math.round(Math.cos(t)*radius),Math.round(Math.sin(t)*radius)]);}for(const [dx,dy] of [...offsets,...fallbacks]){const p={x:base.x+dx,y:base.y+dy};if(!grandStand(p.x,p.y)||used.some(q=>dist(q,p)<(sleep?115:65)))continue;if(sleep&&(dist(p,firstFire)<145||[-65,0,65].some(x=>!grandStand(p.x+x,p.y-45)||!grandStand(p.x+x,p.y))))continue;used.push(p);return p;}return null;};
  const near=[[-95,34],[95,34],[-80,-82],[80,-82],[0,100]];
@@ -20108,6 +20209,7 @@ function grandSites(){
 const grandHost={
  enabled:grandEnabled,sites:grandSites,stand:grandStand,night:()=>nightStrength()>.55,safe:a=>!campDanger(a.x,a.y),
  child:a=>{const candidates=[state,incaActor].filter(p=>Number.isFinite(p.x)&&!p.room&&grandStand(p.x,p.y)&&dist(a,p)<135);const p=candidates.sort((x,y)=>dist(a,x)-dist(a,y))[0];if(!p)return null;const approach=[{x:p.x-45,y:p.y+18},{x:p.x+45,y:p.y+18},{x:p.x,y:p.y+48}].find(q=>grandStand(q.x,q.y));return approach?{goal:{x:p.x,y:p.y},approach}:null;},
+ indoorSleep:grandHomeIndoor,homeWork:grandHomeWork,buildHome:buildGrandHome,
  food:()=>Math.max(0,state.food-2),eat:()=>{if(state.food<=2)return false;state.food--;return true;},
  canBuild:()=>state.campClearingDone&&state.wood>=8&&!!campsiteFire(),build:()=>{if(state.wood<8)return false;state.wood-=4;return true;},
  canCook:()=>state.food<4&&!!campsiteFire()?.lit&&!!campMealRecipe(true),cook:()=>cookCampMeal(true),
@@ -20143,15 +20245,22 @@ function drawGrand(id){
  if(r.pose==='rest'){ctx.fillStyle='rgba(24,19,12,.24)';ctx.beginPath();ctx.ellipse(0,-12,sz*.38,sz*.12,0,0,Math.PI*2);ctx.fill();}
  if(r.dir==='left'&&!sitting)ctx.scale(-1,1);
  ctx.drawImage(img,column*192,row*192,192,192,-sz/2,-sz*184/192,sz,sz);
+ if(id==='kev'&&r.task?.kind==='house'&&r.task.elapsed>0){
+  const phase=r.task.elapsed%650,angle=phase<300?-1.16+phase/300*1.58:.42-(phase-300)/350*1.58;
+  ctx.save();ctx.translate(27,-49);ctx.rotate(angle);
+  ctx.fillStyle='#49301f';ctx.fillRect(-2,-3,30,7);ctx.fillStyle='#9b714e';ctx.fillRect(-1,-3,30,3);
+  ctx.fillStyle='#302f2b';ctx.fillRect(23,-12,17,23);ctx.fillStyle='#80776a';ctx.fillRect(25,-12,13,6);ctx.restore();
+ }
  ctx.restore();
 }
 function queueGrandparents(drawables){
  if(!grandEnabled()||!grandparents.sites)return;
- const sites=grandparents.sites;
+ const sites=grandparents.sites,h=grandBook.house;
+ if(h){const o=grandHomeObject();drawables.push({y:h.y+1,draw:()=>o?saltwickArt.building(ctx,o,time):drawGrandHomeBuild(h)});}
  if(sites.kevSeat)drawables.push({y:sites.kevSeat.y-1,draw:()=>drawGrandFurniture('kev',sites.kevSeat,'stool')});
  if(!grandBook.chair&&sites.nannySeat)drawables.push({y:sites.nannySeat.y-1,draw:()=>drawGrandFurniture('nanny',sites.nannySeat,'stool')});
  if(grandBook.chair&&grandBook.chairAt){const p=grandBook.chairAt;drawables.push({y:p.y-1,draw:()=>drawGrandFurniture('nanny',p,'chair')});}
- for(const id of ['kev','nanny']){const a=grandBook.actors[id];if(Number.isFinite(a.x)&&Number.isFinite(a.y))drawables.push({y:a.y,draw:()=>drawGrand(id)});}
+ for(const id of ['kev','nanny']){const a=grandBook.actors[id];if(Number.isFinite(a.x)&&Number.isFinite(a.y)&&!grandIsIndoors(id))drawables.push({y:a.y,draw:()=>drawGrand(id)});}
 }
 const prisonStops={rest:{x:178,y:290},recover:{x:188,y:270},scout:{x:191,y:152},repair:{x:193,y:244},eat:{x:192,y:285},idle:{x:182,y:299}};
 const oldPrison=state.ironsideCell&&typeof state.ironsideCell==='object'?state.ironsideCell:{};
@@ -20708,6 +20817,8 @@ function incaDoorAt(a){
  const stump=abandonedTrollStump;if(near(stump.x,stump.y-stump.height*.30+24,stump.width*.045,28))return {kind:'stump'};
  if(near(trollStumpHome.x,trollStumpHome.y-12,48,60)&&mountainArt.naturalWidth)return {kind:'mountain'};
  const fort=frostholdDoorNear(a.x,a.y);if(fort)return {kind:'frosthold',fort};
+ const grandHome=grandHomeObject();
+ if(grandHome&&near(grandHome.x,grandHome.y+8,23,11))return {kind:'saltwick',town:grandHome};
  const atTownDoor=o=>o.type.startsWith('hamlet-')&&o.id!==280000&&!worldEditorHidden.has(o.id)&&
   (saltwickArt?.homeSpec?.(o)?near(o.x,o.y+8,27,8):near(o.x,o.y+9,34,29));
  const town=worldEditorBuiltinBuildings.find(atTownDoor)||worldEditorData.placed.find(atTownDoor);return town?{kind:'saltwick',town}:null;
