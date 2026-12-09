@@ -20092,7 +20092,7 @@ function tickAmy(dt){
 // Grandparents are residents of First Clearing, including older saves without Amy's introduction flag.
 const grandBook=state.grandparents=window.HaigenGrandparents.load(state.grandparents);
 const grandArt={walk:new Image(),rest:new Image()};
-grandArt.walk.src='./assets/grandparents/walk.png';grandArt.rest.src='./assets/grandparents/rest.png';
+grandArt.walk.src='./assets/grandparents/walk.png';grandArt.rest.src='./assets/grandparents/rest.png?v=90';
 function grandEnabled(){return true;}
 const grandStand=(x,y)=>incaLand(x,y)&&!incaDoorAt({x,y})&&campDistance(x,y)<420;
 function grandSites(){
