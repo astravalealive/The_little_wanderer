@@ -21329,7 +21329,7 @@ function updateIncaHud(){
   // Haigen's fallback portrait is a camera locator before the sibling HUD is installed.
   hp.addEventListener('click',e=>{e.stopImmediatePropagation();pick('haigen');},true);
   head.addEventListener('click',()=>pick('inca'));
-  if(nikoVisit||alfheimVisit||duneBasinVisit||incaVisit?.fromAlfheim){const selected=controlledSibling==='inca';hp.setAttribute('aria-pressed',String(!selected));head.setAttribute('aria-pressed',String(selected));hv.hidden=selected;vit.hidden=!selected;}
+  if(chartSurvey||nikoVisit||alfheimVisit||duneBasinVisit||incaVisit?.fromAlfheim){const selected=controlledSibling==='inca';hp.setAttribute('aria-pressed',String(!selected));head.setAttribute('aria-pressed',String(selected));hv.hidden=selected;vit.hidden=!selected;}
   else pick('haigen');
  }
  if(performance.now()-incaHudLast<250)return;incaHudLast=performance.now();for(const [id,amount] of [['haigenGoldHud',atelier.purse],['incaGoldHud',m.coins]]){const el=$(id);if(el)el.textContent='🪙 '+Math.max(0,Math.floor(Number(amount)||0));}
@@ -22408,5 +22408,10 @@ if(resumeOutdoorLocation&&!duneBasinVisit&&!nikoVisit&&!alfheimVisit&&!state.alf
  }
  state.x=corrected?.x??cottage.x+30;state.y=corrected?.y??cottage.y+155;
  cam.x=state.x;cam.y=state.y;
+}
+// A returning outdoor player sees the family's camp without moving either sibling.
+if(!window.__isolatedForgeReview&&!chartIndoors()&&!dunesFerryTrip&&!state.skiffAtSea&&!state.raftAfloat){
+ cam.x=firstFire.x;cam.y=firstFire.y;look.x=look.y=0;
+ cameraDetached=true;chartSurvey=true;cameraLastPanAt=performance.now();
 }
 requestAnimationFrame(frame);/* Clean Slate: retired one-off destructive survival test. */if(new URLSearchParams(location.search).get('activateHaigen')==='1'&&!state.autonomy){setAutonomy(true,true);}if(!alfheimVisit&&state.returnReport.length)setTimeout(showReturnReport,350);setTimeout(()=>notify(nikoVisit?'Mothlight Vale · Return through the arch':alfheimVisit?'Álfheim · Lightleaf Terrace':emberRoom?'Ember Mountain · '+emberInteriorAPI.area(emberRoom.x,emberRoom.y):!state.campClearingDone?'🏕️ First task: clear 7 brush piles at camp with X Collect.':state.story.oldStreamQuestRetired?'🌲 Welcome back! Explore the Great Lake and the woodland trails.':state.story.stage===0?'🌲 Welcome! Explore the forest and listen for something strange near the pond.':'🌲 Welcome back! 📜 The Silent Pond quest awaits.'),700)})();
