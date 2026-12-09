@@ -14274,16 +14274,37 @@ function walkEmberDuty(d,mode,dt){
  if(emberDwarfWalk(d,p,dt,group))d.leg+=inwards?1:-1;
  return inwards?d.leg>=emberCrewTrail.length:d.leg<0;
 }
-const emberSupplyTrail=(()=>{
+const emberSupplyRoute=(()=>{
  const road=saltwickTrail.slice(0,14).reverse();
  const fromSaltwick=[{x:1855,y:7440},...road,...roadRoutes[9].slice().reverse().slice(1),
   ...roadRoutes[4].slice().reverse().filter(p=>p.y<=2420).slice(1),...roadRoutes[2].filter(p=>p.x>=2200).slice(1)];
  const crossing=[...ashenBridgeRoutes[1],...ashenBridgeRoutes[0].slice(-1),...ashenBridgeRoutes[2].slice(1)];
  const approach=emberCrewGate.approach.map(a=>emberInteriorAPI.artPoint(...a));
- return emberTrade.supply.route([...fromSaltwick,...crossing,...ashenBridgeRoutes[3].slice(0,4),
-  {x:5340,y:2405},{x:5525,y:2480},...emberRoad.map(([x,y])=>({x,y})),...approach,emberDoorReturn(emberCrewGate)]);
+ const points=[...fromSaltwick,...crossing,...ashenBridgeRoutes[3].slice(0,4),
+  {x:5340,y:2405},{x:5525,y:2480},...emberRoad.map(([x,y])=>({x,y})),...approach,emberDoorReturn(emberCrewGate)];
+ // Einar's relocated workshop clips the original diagonal. Keep the trader
+ // north of its wall until reaching the open ground beyond its eastern edge.
+ const i=points.findIndex(p=>p.x===2890&&p.y===1780);
+ const legacy=emberTrade.supply.route(points);
+ const northCorner={x:2970,y:1800},eastCorner={x:3020,y:1840};
+ if(i<0||points[i+1]?.x!==3200||points[i+1]?.y!==2020)return {trail:legacy,oldSpan:null};
+ const anchor=points[i];
+ const oldSpan=legacy.spans.find(p=>p.a.x===anchor.x&&p.a.y===anchor.y);
+ const newLength=dist(anchor,northCorner)+dist(northCorner,eastCorner)+dist(eastCorner,points[i+1]);
+ points.splice(i+1,0,northCorner,eastCorner);
+ return {trail:emberTrade.supply.route(points),oldSpan,newLength};
 })();
-state.emberSupply=emberTrade.supply.restore(state.emberSupply,emberSupplyTrail);
+const emberSupplyTrail=emberSupplyRoute.trail;
+function restoreEmberSupply(raw){
+ const {oldSpan,newLength}=emberSupplyRoute;
+ if(raw?.routeRevision!==2&&oldSpan&&Number.isFinite(raw?.distance)&&raw.distance>oldSpan.start){
+  const extra=newLength-oldSpan.len;
+  const delta=raw.distance>=oldSpan.end?extra:extra*(raw.distance-oldSpan.start)/oldSpan.len;
+  raw={...raw,distance:raw.distance+delta};
+ }
+ return {...emberTrade.supply.restore(raw,emberSupplyTrail),routeRevision:2};
+}
+state.emberSupply=restoreEmberSupply(state.emberSupply);
 function tickEmberSupply(dt){
  const s=state.emberSupply,market=state.emberTrade;
  if(!saltwickResidents||!market)return;
