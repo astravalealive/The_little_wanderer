@@ -15,9 +15,30 @@ assert.equal(url.hostname,'127.0.0.1');
    await r.fulfill({response,body:body.replace(mark,`
     let restoredBrianAtBoot=state.uncleBrian?{...state.uncleBrian}:null;
     window.brianQA={
+     watchCamp(){
+      // A fresh profile can show the wreck instead of camp. Move only the
+      // camera, just as a map visit would; both characters and saves stay put.
+      const target=brianActor.ready?brianActor:cottage;
+      cam.x=target.x;cam.y=target.y;look.x=0;look.y=0;
+      cameraDetached=true;cameraLastPanAt=performance.now();
+     },
      get(){const a=brianActor;
       return {x:a.x,y:a.y,dir:a.dir,moving:a.moving,steps:a.steps,ready:a.ready,clear:brianStand(a.x,a.y),
        atlas:brianAtlas?.naturalHeight||0,held:restoredBrianAtBoot,saved:state.uncleBrian};
+     },
+     poses(){
+      const a=brianActor,restore={moving:a.moving,steps:a.steps,dir:a.dir},oldCam={...cam},original=ctx.drawImage,draws=[];
+      try{
+       cam.x=a.x;cam.y=a.y;
+       ctx.drawImage=function(sprite,sx,sy,sw,sh,x,y,w,h){if(sprite===brianAtlas)draws.push([sx,sy,sw,sh,x,y,w,h]);};
+       for(const dir of brianDirs){
+        a.dir=dir;
+        for(const [moving,steps] of [[false,30],[true,0],[true,16],[true,32],[true,48],[true,64]]){
+         Object.assign(a,{moving,steps});const layer=[];queueBrian(layer,1);layer.forEach(v=>v.draw());
+        }
+       }
+       return draws;
+      }finally{ctx.drawImage=original;Object.assign(a,restore);Object.assign(cam,oldCam);}
      },
      run(){let walk=0,stops=0,prior={...brianActor};const dirs=new Set();
       for(let i=0;i<1000;i++){
@@ -32,10 +53,23 @@ assert.equal(url.hostname,'127.0.0.1');
    `+mark)});
   });
   await page.goto(url.href,{waitUntil:'domcontentloaded'});
-  const ready=()=>page.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.brianQA?.get().atlas===624,null,{timeout:65000});
+  const ready=async()=>{
+   await page.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.brianQA,null,{timeout:65000});
+   await page.evaluate(()=>brianQA.watchCamp());
+   await page.waitForFunction(()=>brianQA.get().ready,null,{timeout:15000});
+   await page.evaluate(()=>brianQA.watchCamp());
+   await page.waitForFunction(()=>brianQA.get().atlas===1040,null,{timeout:15000});
+  };
   await ready();
   await page.waitForFunction(()=>brianQA.get().steps>6&&brianQA.get().moving,null,{timeout:26000});
   const view=await page.evaluate(()=>brianQA.get());assert.ok(view.clear&&view.ready);
+  const frames=await page.evaluate(()=>brianQA.poses());
+  assert.equal(frames.length,24);
+  for(let dir=0;dir<4;dir++){
+   const group=frames.slice(dir*6,dir*6+6);
+   assert.deepEqual(group.map(f=>f[1]/208),[0,1,2,3,4,1]);
+   assert.ok(group.every(f=>f[0]===dir*176&&f[2]===176&&f[3]===208&&f[4]===frames[0][4]&&f[5]===frames[0][5]&&f[6]===176&&f[7]===208),'All gait frames use one boot anchor and adult scale');
+  }
   if(process.env.BRIAN_QA_OUT)await page.screenshot({path:process.env.BRIAN_QA_OUT+'/'+width+'.png'});
   const driven=await page.evaluate(()=>brianQA.run());
   assert.ok(driven.walk>310&&driven.dirs.length>=3,JSON.stringify(driven));
@@ -43,6 +77,8 @@ assert.equal(url.hostname,'127.0.0.1');
   assert.deepEqual(disk,driven.saved);
   await page.reload({waitUntil:'domcontentloaded'});await ready();
   assert.deepEqual(await page.evaluate(()=>brianQA.get().held),disk);
+  const reloaded=await page.evaluate(()=>brianQA.get());
+  await page.waitForFunction(start=>{const a=brianQA.get();return a.clear&&a.moving&&Math.hypot(a.x-start.x,a.y-start.y)>4;},reloaded,{timeout:26000});
   assert.deepEqual(errors,[]);
   console.log('PASS Brian actually walks through camp, alternates directions, stays on safe ground, and reloads one identity',width,height,driven);
   await page.close();

@@ -21072,11 +21072,12 @@ function tickBrian(dt){
 function queueBrian(drawables,zoom){
  const a=brianActor;
  if(!a.ready||Math.abs(a.x-cam.x)>W/(2*zoom)+215||Math.abs(a.y-cam.y)>H/(2*zoom)+215)return;
- if(!brianAtlas){brianAtlas=new Image();brianAtlas.src='./assets/uncle-brian-camp-v1.png';}
- if(!brianAtlas.complete||brianAtlas.naturalWidth!==704||brianAtlas.naturalHeight!==624)return;
+ if(!brianAtlas){brianAtlas=new Image();brianAtlas.src='./assets/uncle-brian-camp-v2.png';}
+ if(!brianAtlas.complete||brianAtlas.naturalWidth!==704||brianAtlas.naturalHeight!==1040)return;
  drawables.push({y:a.y,draw(){
-  const phase=a.moving?Math.floor(a.steps/12)%4:0;
-  const row=[0,1,0,2][phase],col=Math.max(0,brianDirs.indexOf(a.dir));
+  // A full stride uses four real poses. Advance by ground distance rather
+  // than time so waits don't skate and slower frames don't speed his feet up.
+  const row=a.moving?1+Math.floor(a.steps/16)%4:0,col=Math.max(0,brianDirs.indexOf(a.dir));
   ctx.save();ctx.imageSmoothingEnabled=false;
   ctx.fillStyle='rgba(26,22,19,.23)';ctx.beginPath();ctx.ellipse(a.x,a.y+1,24,6,0,0,Math.PI*2);ctx.fill();
   ctx.drawImage(brianAtlas,col*176,row*208,176,208,Math.round(a.x-88),Math.round(a.y-198),176,208);
