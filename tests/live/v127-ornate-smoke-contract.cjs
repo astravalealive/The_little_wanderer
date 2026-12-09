@@ -22,10 +22,11 @@ for(const file of ['haigen-recovery-542.html',...[543,544,545,546,550,551,552,55
  assert.doesNotMatch(html,/<script[^>]+src=|localStorage|location\.search/,file);
 }
 const forge=fs.readFileSync(path.join(root,'forge-review.html'),'utf8');
-for(const asset of ['haigen-engine-v588.js','family-story.js','great-lake-wildlife.js','v127-ornate-ui.css','prototypes/niko-sandbox/niko-sandbox.js']){
- const prefix='./'+asset+'?v=sha-',at=live.indexOf(prefix);
- if(at<0&&asset.includes('prototypes/'))continue;
- assert.ok(at>=0&&forge.includes(live.slice(at,at+prefix.length+12)),'Forge must use canonical pin for '+asset);
+const forgeBody=JSON.parse(forge.match(/id="forgeReviewDocument">([^\n]*)<\/script>/)[1]);
+const stamped=html=>new Map(Array.from(html.matchAll(/(?:src|href)="\.\/([\w./-]+)\?v=sha-([a-f0-9]{12})"/g),m=>[m[1],m[2]]));
+const canonicalPins=stamped(live),forgePins=stamped(forgeBody);
+for(const [asset,pin] of canonicalPins){
+ assert.equal(forgePins.get(asset),pin,'Forge must share canonical dependency and pin: '+asset);
 }
 
 
