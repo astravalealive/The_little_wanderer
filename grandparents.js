@@ -104,7 +104,8 @@ function mealService(book,h){
   return true;}
  return {m,tick,wants,offer,deliver,canCook,cook,request,available,serve};
 }
-function load(raw){const old=raw?.version===1?raw:{},out={version:1,chair:old.chair===true,chairAt:null,house:null,meal:loadMeal(old.meal),actors:{}};
+function loadGarden(raw){const p=raw||{},n=(v,max)=>clamp(Math.floor(Number(v)||0),0,max);return {purse:p.purse===undefined?3:n(p.purse,99),paid:n(p.paid,99),seeds:n(p.seeds,3),bundle:n(p.bundle,3),stage:n(p.stage,4),day:finite(p.day)?Math.max(0,p.day):0,plot:finite(p.plot?.x)&&finite(p.plot?.y)?{x:p.plot.x,y:p.plot.y}:null,lastRitual:Number.isSafeInteger(p.lastRitual)?p.lastRitual:-1};}
+function load(raw){const old=raw?.version===1?raw:{},out={version:1,chair:old.chair===true,chairAt:null,house:null,garden:loadGarden(old.garden),meal:loadMeal(old.meal),actors:{}};
  if(out.chair&&finite(old.chairAt?.x)&&finite(old.chairAt?.y))out.chairAt={x:old.chairAt.x,y:old.chairAt.y};
  const h=old.house;
  if(h&&finite(h.x)&&finite(h.y)&&Number.isInteger(h.stage)&&h.stage>=1&&h.stage<=houseStages.length)out.house={x:h.x,y:h.y,stage:h.stage};
@@ -116,6 +117,9 @@ function create(book,host){const runtime=Object.fromEntries(ids.map(id=>[id,{id,
  function tick(dt,now){if(!host.enabled())return;sites=sites||host.sites();if(!sites)return;dt=clamp(dt,0,100);meal?.tick();
  for(const id of ids){const a=book.actors[id],r=runtime[id],home=sites[id];if(!finite(a.x)||!finite(a.y)||!host.stand(a.x,a.y)){Object.assign(a,home);r.task=null;}
  a.food=clamp(a.food-dt*.000025,0,100);a.energy=clamp(a.energy-dt*.000024,0,100);
+ const garden=book.garden,day=host.gardenDay?.()??0;
+ if(id==='kev'&&garden.stage>0&&garden.stage<3&&day>garden.day){garden.stage=Math.min(3,garden.stage+Math.floor(day-garden.day));garden.day=day;host.save();}
+ if(id==='kev'&&r.task?.kind==='seed'){const goal=host.seedGoal?.(a);if(goal)r.task.goal=goal;else{r.task=null;r.pose='idle';}}
  const night=host.night(),safe=host.safe(a),child=host.child(a),indoor=host.indoorSleep?.(id),warm=host.warm?.()===true,sleepGoal=indoor||(warm?(Object.hasOwn(sites,id+'Sleep')?sites[id+'Sleep']:home):null);
  if(r.task&&(!safe&&r.task.kind!=='shelter'||r.task.kind==='sleep'&&(!night||!sleepGoal||dist(r.task.goal,sleepGoal)>8)||r.task.kind==='wait'&&(!night||sleepGoal)||night&&!['sleep','eat','shelter','fire','wait'].includes(r.task.kind))){r.task=null;r.pose='idle';r.retry=0;}
  if(r.pose==='rest'&&(!night||!sleepGoal))r.pose='idle';
@@ -129,18 +133,26 @@ function create(book,host){const runtime=Object.fromEntries(ids.map(id=>[id,{id,
  else if(night){kind='wait';goal=sites[id+'Seat']||home;}
  else if(id==='kev'&&!book.chair&&host.canBuild()&&sites.chair){kind='build';goal=sites.chair;}
  else if(id==='kev'&&!night&&(homeJob=host.homeWork?.(a))){kind='house';goal=homeJob.goal;}
+ else if(id==='kev'&&book.house?.stage===3&&garden.paid===0&&garden.purse>=2&&(homeJob=host.seedGoal?.(a))){kind='seed';goal=homeJob;homeJob=null;}
+ else if(id==='kev'&&book.house?.stage===3&&garden.seeds>0&&(garden.stage===0||garden.stage===4)&&(homeJob=host.gardenPlot?.())){kind='plant';goal=homeJob;homeJob=null;}
+ else if(id==='kev'&&garden.stage===3&&garden.plot&&garden.bundle<3){kind='harvest';goal=garden.plot;}
+ else if(id==='kev'&&garden.bundle>0&&garden.lastRitual!==day&&warm&&host.evening?.()){kind='ritual';goal=sites.kevSeat||home;}
  else if(id==='nanny'&&(meal?meal.canCook():host.canCook())){kind='cook';goal=sites.stirAt||sites.cook;}
  else if(id==='nanny'&&book.chair&&book.chairAt&&host.stand(book.chairAt.x,book.chairAt.y)){kind=child&&now-a.lastStory>30000?'story':'sit';goal=book.chairAt;}
  else if(id==='kev'&&child&&now-a.lastStory>30000){kind='visit';goal=child.approach||child.goal;}
- else if(id==='kev'){kind='pipe';goal=sites.kevSeat||home;}
+ else if(id==='kev'){kind='carve';goal=sites.kevSeat||home;}
  if(id==='nanny'&&kind!=='cook'&&safe&&!night)meal?.request();
  r.task={kind,goal,elapsed:0};if(homeJob)r.task.site=homeJob.site;r.pose='idle';}
  const t=r.task;if(!t)continue;
  if(dist(a,t.goal)>10){const dx=t.goal.x-a.x,dy=t.goal.y-a.y;r.dir=Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'down':'up';let p=host.step(a,t.goal,dt);if(!p){r.task=null;r.pose='idle';r.retry=now+3000;continue;}Object.assign(a,p);r.pose='walk';r.anim+=dt;continue;}
- Object.assign(a,t.goal);r.pose=({sleep:'rest',sit:'sit',pipe:'pipe',story:'story',dinner:'eat',cook:meal?'stir':'idle'})[t.kind]||'idle';t.elapsed+=dt;
+ Object.assign(a,t.goal);r.pose=({sleep:'rest',sit:'sit',carve:'carve',ritual:'ritual',story:'story',dinner:'eat',cook:meal?'stir':'idle'})[t.kind]||'idle';t.elapsed+=dt;
  if(t.kind==='cook'&&meal){meal.cook(dt);if(meal.m.phase==='ready'){remember(a,'I called everyone for '+meal.m.dish+'.');r.task=null;r.retry=now+500;host.save();}continue;}
- const duration=({sleep:9000,sit:4500,pipe:5000,story:3500,build:4500,house:5000,cook:3500,visit:2000,eat:1800,shelter:3000})[t.kind]||2000;
+ const duration=({sleep:9000,sit:4500,carve:5000,seed:500,plant:1500,harvest:1800,ritual:5500,story:3500,build:4500,house:5000,cook:3500,visit:2000,eat:1800,shelter:3000})[t.kind]||2000;
  if(t.elapsed<duration)continue;
+ if(t.kind==='seed'&&garden.paid===0&&garden.purse>=2&&host.buySeeds?.(a)){garden.purse-=2;garden.paid=2;garden.seeds=3;remember(a,'I bought a mysterious pouch from the travelling trader.');}
+ if(t.kind==='plant'&&garden.seeds>0&&(garden.stage===0||garden.stage===4)){garden.plot={...t.goal};garden.seeds--;garden.stage=1;garden.day=day;remember(a,'I planted the mysterious moonleaf beside our cottage.');}
+ if(t.kind==='harvest'&&garden.stage===3&&garden.bundle<3){garden.bundle++;garden.stage=4;remember(a,'I gathered a bundle of moonleaf.');}
+ if(t.kind==='ritual'&&warm&&garden.bundle>0&&garden.lastRitual!==day){garden.bundle--;garden.lastRitual=day;remember(a,'I enjoyed a quiet evening hearth ritual.');}
  if(t.kind==='build'&&!book.chair&&host.canBuild()&&host.build()){book.chair=true;book.chairAt={...sites.chair};remember(a,'I built Big Nanny a chair beside the hearth.');}
  if(t.kind==='house'&&host.buildHome?.(t.site)){remember(a,houseStages[book.house.stage-1].label);}
  if(t.kind==='cook'&&host.canCook()){const meal=host.cook();if(meal)remember(a,'I cooked '+meal+' for the family.');}
@@ -148,7 +160,7 @@ function create(book,host){const runtime=Object.fromEntries(ids.map(id=>[id,{id,
  if(t.kind==='eat'&&host.eat())a.food=clamp(a.food+40,0,100);
  if(t.kind==='sleep'&&night&&sleepGoal)a.energy=clamp(a.energy+38,0,100);
  if(t.kind==='fire'&&host.canFire?.()&&host.fire?.(a))remember(a,'I prepared a warm fire for the family.');
- if(t.kind==='sit'||t.kind==='pipe')a.energy=clamp(a.energy+12,0,100);
+ if(t.kind==='sit'||t.kind==='carve')a.energy=clamp(a.energy+12,0,100);
  if(t.kind==='story'&&child&&dist(a,child.goal)<65){a.lastStory=now;remember(a,'I spent time telling the children stories at the hearth.');}
  if(t.kind==='visit'&&child&&dist(a,child.goal)<65){a.lastStory=now;remember(a,'I spent time with the children at camp.');}
  r.task=null;r.retry=now+900;host.save();

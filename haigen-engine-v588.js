@@ -20197,8 +20197,9 @@ function tickAmy(dt){
 // Grandparents are residents of First Clearing, including older saves without Amy's introduction flag.
 const grandBook=state.grandparents=window.HaigenGrandparents.load(state.grandparents);
 const grandArt={walk:new Image(),rest:new Image()};
-const nannyCookArt=new Image();nannyCookArt.src='./assets/grandparents/nanny-cook.png?v=1';
-grandArt.walk.src='./assets/grandparents/walk.png';grandArt.rest.src='./assets/grandparents/rest.png?v=90';
+const nannyCookArt=new Image();nannyCookArt.src='./assets/grandparents/nanny-cook.png?v=94';
+grandArt.walk.src='./assets/grandparents/walk.png?v=94';grandArt.rest.src='./assets/grandparents/rest.png?v=94';
+const moonleafArt=new Image();moonleafArt.src='./assets/grandparents/moonleaf.png?v=94';
 const grandHouseId=280019;
 function grandHomeObject(){
  const h=state.grandparents?.house;
@@ -20285,7 +20286,7 @@ function drawGrandHomeBuild(h){
 }
 function grandEnabled(){return true;}
 const grandStand=(x,y)=>incaLand(x,y)&&!incaDoorAt({x,y})&&(campDistance(x,y)<420||
- (campDistance(x,y)<590&&[grandBook.house,grandHomePlot].some(p=>p&&Math.hypot(p.x-x,p.y+37-y)<240)));
+ (campDistance(x,y)<590&&[grandBook.house,grandHomePlot].some(p=>p&&Math.hypot(p.x-x,p.y+37-y)<240))||grandBook.house?.stage===3&&campDistance(x,y)<680&&y<cottage.y&&Math.abs(x-cottage.x)<350);
 function grandSites(){
  const used=[];const pick=(base,offsets,sleep=false)=>{const fallbacks=[];for(let radius=110;radius<=330;radius+=20)for(let i=0;i<32;i++){const t=i*Math.PI/16;fallbacks.push([Math.round(Math.cos(t)*radius),Math.round(Math.sin(t)*radius)]);}for(const [dx,dy] of [...offsets,...fallbacks]){const p={x:base.x+dx,y:base.y+dy};if(!grandStand(p.x,p.y)||used.some(q=>dist(q,p)<(sleep?115:65)))continue;if(sleep&&(dist(p,firstFire)<115||dist(p,firstFire)>290||[-85,-45,0,45,85].some(x=>[-55,-20,0,12].some(y=>{const q={x:p.x+x,y:p.y+y};const g=homeExteriorGeometry();return !grandStand(q.x,q.y)||roadDistance(q.x,q.y)<36||Math.abs(q.x-g.doorX)<g.doorHalf+60&&Math.abs(q.y-g.stepY)<95;}))))continue;used.push(p);return p;}return null;};
  const near=[[-95,34],[95,34],[-80,-82],[80,-82],[0,100]];
@@ -20313,10 +20314,41 @@ function grandStep(a,g,dt){
  if(grandStand(x+dx,y))x+=dx;if(grandStand(x,y+dy))y+=dy;
  if(Math.hypot(x-a.x,y-a.y)<.001){nav.path=[];return null;}return {x,y};
 }
+function kevSeedGoal(a){
+ if(!wanderer.ready||campDanger(wanderer.x,wanderer.y)||campDistance(wanderer.x,wanderer.y)>660)return null;
+ if(dist(a,wanderer)<75)return {x:a.x,y:a.y};
+ return [[0,40],[40,0],[-40,0],[0,-40]].map(([dx,dy])=>({x:wanderer.x+dx,y:wanderer.y+dy})).filter(p=>grandStand(p.x,p.y)&&!campDanger(p.x,p.y)).sort((p,q)=>dist(a,p)-dist(a,q))[0]||null;
+}
+function kevGardenPlot(){
+ if(grandBook.garden.plot)return grandBook.garden.plot;
+ const h=grandBook.house;if(h?.stage!==3)return null;
+ for(const [dx,dy] of [[205,60],[-205,60],[155,125],[-155,125],[75,145],[-75,145]]){
+  const p={x:h.x+dx,y:h.y+dy};
+  if([-24,0,24].every(x=>[-18,0,18].every(y=>grandStand(p.x+x,p.y+y)&&campRoadDistance(p.x+x,p.y+y)>42&&!campDanger(p.x+x,p.y+y))))return p;
+ }return null;
+}
+function drawKevGarden(g){
+ if(!g.plot||!g.stage)return;
+ const p=g.plot;ctx.save();ctx.translate(p.x,p.y);
+ ctx.fillStyle='#60412c';ctx.beginPath();ctx.ellipse(0,0,47,24,0,0,Math.PI*2);ctx.fill();
+ ctx.strokeStyle='#927b4d';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(0,0,47,24,0,0,Math.PI*2);ctx.stroke();
+ if(moonleafArt.complete&&moonleafArt.naturalWidth===768){ctx.imageSmoothingEnabled=false;for(const [x,y] of [[-22,-7],[20,-5],[0,10]])ctx.drawImage(moonleafArt,(g.stage-1)*192,0,192,192,x-28,y-56,56,56);}
+ ctx.restore();
+}
+function drawKevRitualSmoke(){
+ const f=campsiteFire();if(!f?.lit)return;
+ ctx.save();ctx.globalCompositeOperation='source-over';
+ for(let j=0;j<6;j++){const age=(time*.00035+j/6)%1,px=f.x+age*36+Math.sin(age*7+j)*9,py=f.y-20-age*85;
+ ctx.strokeStyle='rgba(186,190,174,'+(.25*Math.sin(Math.PI*age)).toFixed(3)+')';ctx.lineWidth=3+age*4;ctx.lineCap='round';
+ ctx.beginPath();ctx.moveTo(px-7,py+12);ctx.quadraticCurveTo(px+11,py+2,px,py-10);ctx.stroke();}
+ ctx.restore();
+}
 const grandHost={
  enabled:grandEnabled,sites:grandSites,stand:grandStand,night:()=>{const phase=(state.daytime%180+180)%180;return phase>=90&&phase<166;},warm:()=>!!campsiteFire()?.lit,canFire:()=>{const f=campsiteFire();return !f?state.wood>=5&&state.stone>=2&&state.twigs>=2:!f.lit&&(fireLoaded(f)||state.wood+(state.woodStorageTier?state.woodStored:0)>=3);},fire:a=>{let f=campsiteFire();if(!f){if(state.wood<5||state.stone<2||state.twigs<2||dist(a,firstFire)>112)return false;state.wood-=2;state.stone-=2;state.twigs-=2;f={...firstFire,kind:'campfire',loaded:false,lit:false,fuel:0};state.structures.push(f);}if(!fireLoaded(f)&&!loadCampfire(f,a))return false;return lightCampfire(f,a);},safe:a=>!campDanger(a.x,a.y),
  child:a=>{const candidates=[state,incaActor].filter(p=>Number.isFinite(p.x)&&!p.room&&grandStand(p.x,p.y)&&dist(a,p)<135);const p=candidates.sort((x,y)=>dist(a,x)-dist(a,y))[0];if(!p)return null;const approach=[{x:p.x-45,y:p.y+18},{x:p.x+45,y:p.y+18},{x:p.x,y:p.y+48}].find(q=>grandStand(q.x,q.y));return approach?{goal:{x:p.x,y:p.y},approach}:null;},
  indoorSleep:grandHomeIndoor,homeWork:grandHomeWork,buildHome:buildGrandHome,
+ gardenDay:()=>Math.floor(state.daytime/180),evening:()=>state.daytime%180>=70&&state.daytime%180<90,seedGoal:kevSeedGoal,gardenPlot:kevGardenPlot,
+ buySeeds:a=>{if(!wanderer.ready||dist(a,wanderer)>75)return false;wandererMarket.record(wandererReceipt,state.daytime,wanderer,a);if(campDistance(state.x,state.y)<680)notify('Kev bought mysterious moonleaf seeds from the Wanderer for 2 gold.');return true;},
  food:()=>Math.max(0,state.food-2),eat:()=>{if(state.food<=2)return false;state.food--;return true;},
  canBuild:()=>state.campClearingDone&&state.wood>=8&&!!campsiteFire(),build:()=>{if(state.wood<8)return false;state.wood-=4;return true;},
  meals:{daytime:()=>state.daytime,mixes:()=>state.emberCookset==='installed',warm:()=>campsiteFire()?.lit===true,save,
@@ -20460,9 +20492,9 @@ function drawGrand(id){
   ctx.drawImage(nannyCookArt,frame*192,0,192,192,-scale/2,-scale*184/192,scale,scale);
   ctx.restore();return;
  }
- const sitting=spoon||['sit','pipe','story','rest'].includes(r.pose),img=sitting?grandArt.rest:grandArt.walk;if(!img.complete||!img.naturalWidth)return;
+ const sitting=spoon||['sit','carve','ritual','story','rest'].includes(r.pose),img=sitting?grandArt.rest:grandArt.walk;if(!img.complete||!img.naturalWidth)return;
  const row=sitting?(id==='kev'?0:1):(id==='kev'?0:3)+({right:0,left:0,up:1,down:2}[r.dir]??2);
- const column=spoon?1:sitting?({sit:0,pipe:1,story:1,rest:3}[r.pose]??0):r.pose==='walk'?Math.floor(r.anim/165)%4:1;
+ const column=spoon?1:sitting?({sit:0,carve:1,ritual:2,story:1,rest:3}[r.pose]??0):r.pose==='walk'?Math.floor(r.anim/165)%4:1;
  const p=a,sz=id==='kev'?176:166;
  ctx.save();ctx.translate(p.x,p.y);ctx.imageSmoothingEnabled=false;
  if(r.pose==='rest'){ctx.fillStyle='rgba(24,19,12,.24)';ctx.beginPath();ctx.ellipse(0,-12,sz*.38,sz*.12,0,0,Math.PI*2);ctx.fill();}
@@ -20486,7 +20518,7 @@ function drawGrand(id){
 }
 function queueGrandparents(drawables){
  if(!grandEnabled()||!grandparents.sites)return;
- const sites=grandparents.sites,h=grandBook.house,box=nannyBoxPoint();if(box)drawables.push({y:box.y,draw:()=>drawNannyBox(box)});
+ const sites=grandparents.sites,h=grandBook.house,box=nannyBoxPoint(),garden=grandBook.garden;if(garden.plot&&garden.stage)drawables.push({y:garden.plot.y,draw:()=>drawKevGarden(garden)});if(grandparents.runtime.kev.pose==='ritual')drawables.push({y:firstFire.y+3,draw:drawKevRitualSmoke});if(box)drawables.push({y:box.y,draw:()=>drawNannyBox(box)});
  if(h){const o=grandHomeObject();drawables.push({y:h.y+1,draw:()=>o?saltwickArt.building(ctx,o,time):drawGrandHomeBuild(h)});}
  if(sites.kevSeat)drawables.push({y:sites.kevSeat.y-1,draw:()=>drawGrandFurniture('kev',sites.kevSeat,'stool')});
  if(!grandBook.chair&&sites.nannySeat)drawables.push({y:sites.nannySeat.y-1,draw:()=>drawGrandFurniture('nanny',sites.nannySeat,'stool')});
