@@ -20096,12 +20096,13 @@ grandArt.walk.src='./assets/grandparents/walk.png';grandArt.rest.src='./assets/g
 function grandEnabled(){return true;}
 const grandStand=(x,y)=>incaLand(x,y)&&!incaDoorAt({x,y})&&campDistance(x,y)<420;
 function grandSites(){
- const used=[];const pick=(base,offsets,bed=false)=>{const fallbacks=[];for(let radius=110;radius<=330;radius+=35)for(let i=0;i<16;i++){const t=i*Math.PI/8;fallbacks.push([Math.round(Math.cos(t)*radius),Math.round(Math.sin(t)*radius)]);}for(const [dx,dy] of [...offsets,...fallbacks]){const p={x:base.x+dx,y:base.y+dy};if(grandStand(p.x,p.y)&&(!bed||dist(p,firstFire)>175&&(!amyHome()||dist(p,amyHome())>110))&&used.every(q=>dist(q,p)>(bed?165:65))){used.push(p);return p;}}return null;};
- const spots=[[235,175],[210,300],[0,330],[-210,290],[300,70],[320,190],[-230,75]];
- const kev=pick(cottage,spots,true),nanny=pick(cottage,spots,true);
+ const used=[];const pick=(base,offsets,sleep=false)=>{const fallbacks=[];for(let radius=110;radius<=330;radius+=35)for(let i=0;i<16;i++){const t=i*Math.PI/8;fallbacks.push([Math.round(Math.cos(t)*radius),Math.round(Math.sin(t)*radius)]);}for(const [dx,dy] of [...offsets,...fallbacks]){const p={x:base.x+dx,y:base.y+dy};if(!grandStand(p.x,p.y)||used.some(q=>dist(q,p)<(sleep?115:65)))continue;if(sleep&&(dist(p,firstFire)<145||[-65,0,65].some(x=>!grandStand(p.x+x,p.y-45)||!grandStand(p.x+x,p.y))))continue;used.push(p);return p;}return null;};
  const near=[[-95,34],[95,34],[-80,-82],[80,-82],[0,100]];
  const chair=pick(firstFire,near),cook=pick(firstFire,near);
  const kevSeat=pick(firstFire,[[0,120],[-155,105],[155,115],[-145,-65],[145,-65]]),nannySeat=chair;
+ // Natural dry ground near the hearth; no new sleeping furniture.
+ const spots=[[-145,175],[145,175],[0,235],[210,115],[-205,105],[180,245],[-180,245]];
+ const kev=pick(firstFire,spots,true),nanny=pick(firstFire,spots,true);
  if(!kev||!nanny||!chair||!cook)return null;return {kev,nanny,chair,cook,kevSeat,nannySeat};
 }
 const grandHost={
@@ -20117,7 +20118,7 @@ const grandparents=window.HaigenGrandparents.create(grandBook,grandHost);
 function drawGrandFurniture(id,p,kind){
  ctx.save();ctx.translate(p.x,p.y);
  const rect=(x,y,w,h,color)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
- ctx.fillStyle='rgba(32,22,15,.28)';ctx.beginPath();ctx.ellipse(0,-3,kind==='bed'?79:37,kind==='bed'?17:11,0,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='rgba(32,22,15,.28)';ctx.beginPath();ctx.ellipse(0,-3,37,11,0,0,Math.PI*2);ctx.fill();
  if(kind==='chair'){
   rect(-38,-100,76,63,'#362719');rect(-34,-98,68,57,'#815532');
   for(let x=-31;x<33;x+=12){rect(x,-94,8,48,'#9d7044');rect(x+8,-94,2,48,'#49301e');}
@@ -20128,12 +20129,7 @@ function drawGrandFurniture(id,p,kind){
  }else if(kind==='stool'){
   rect(-33,-47,66,18,'#624023');rect(-30,-47,60,4,'#a97e4d');
   rect(-28,-30,9,29,'#684625');rect(19,-30,9,29,'#684625');rect(-24,-20,48,5,'#624023');
- }else{
-  rect(-85,-82,170,86,'#483827');rect(-81,-79,162,80,'#856f4e');
-  rect(-77,-75,154,72,'#9c8d70');for(let x=-71;x<76;x+=7){rect(x,-73,2,68,'#817051');}
-  rect(-80,-79,51,69,'#bba587');rect(-76,-75,43,61,'#d4c09d');rect(-75,-70,39,51,'#e0cba7');
-  for(let y=-73;y<-3;y+=9){rect(-26,y,100,2,'#b1a184');}
-  rect(-28,-78,5,76,'#66503a');rect(65,-78,6,76,'#66503a');rect(-80,-4,160,3,'#6b5137');
+
  }
  ctx.restore();
 }
@@ -20144,6 +20140,7 @@ function drawGrand(id){
  const column=sitting?({sit:0,pipe:1,story:1,rest:3}[r.pose]??0):r.pose==='walk'?Math.floor(r.anim/165)%4:1;
  const p=a,sz=id==='kev'?176:166;
  ctx.save();ctx.translate(p.x,p.y);ctx.imageSmoothingEnabled=false;
+ if(r.pose==='rest'){ctx.fillStyle='rgba(24,19,12,.24)';ctx.beginPath();ctx.ellipse(0,-12,sz*.38,sz*.12,0,0,Math.PI*2);ctx.fill();}
  if(r.dir==='left'&&!sitting)ctx.scale(-1,1);
  ctx.drawImage(img,column*192,row*192,192,192,-sz/2,-sz*184/192,sz,sz);
  ctx.restore();
@@ -20151,7 +20148,6 @@ function drawGrand(id){
 function queueGrandparents(drawables){
  if(!grandEnabled()||!grandparents.sites)return;
  const sites=grandparents.sites;
- for(const id of ['kev','nanny']){const p=sites[id];if(p)drawables.push({y:p.y-1,draw:()=>drawGrandFurniture(id,p,'bed')});}
  if(sites.kevSeat)drawables.push({y:sites.kevSeat.y-1,draw:()=>drawGrandFurniture('kev',sites.kevSeat,'stool')});
  if(!grandBook.chair&&sites.nannySeat)drawables.push({y:sites.nannySeat.y-1,draw:()=>drawGrandFurniture('nanny',sites.nannySeat,'stool')});
  if(grandBook.chair&&grandBook.chairAt){const p=grandBook.chairAt;drawables.push({y:p.y-1,draw:()=>drawGrandFurniture('nanny',p,'chair')});}
