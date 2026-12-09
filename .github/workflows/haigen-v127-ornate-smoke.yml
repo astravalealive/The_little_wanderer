@@ -17,6 +17,7 @@ on:
       - tests/live/saltwick-hamlet.cjs
       - tests/live/saltwick-office.cjs
       - tests/live/saltwick-exact-taps.cjs
+      - tests/live/frosthold-touch-doors.cjs
       - tests/live/saltwick-land-route.cjs
       - tests/live/lake-action-polish.cjs
       - saltwick-life.js
@@ -82,6 +83,7 @@ on:
       - tests/live/saltwick-hamlet.cjs
       - tests/live/saltwick-office.cjs
       - tests/live/saltwick-exact-taps.cjs
+      - tests/live/frosthold-touch-doors.cjs
       - tests/live/saltwick-land-route.cjs
       - tests/live/lake-action-polish.cjs
       - saltwick-life.js
@@ -355,6 +357,7 @@ jobs:
           node tests/live/family-story.cjs
           node tests/family-resident-ai.cjs
           node tests/family-resident-live.cjs
+          node tests/live/frosthold-touch-doors.cjs
           node tests/wolf-ecology.cjs
           node tests/wolf-ecology-host.cjs
           node tests/northern-prey.cjs
