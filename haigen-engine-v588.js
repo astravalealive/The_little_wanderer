@@ -20098,6 +20098,30 @@ function setVisitorDoorBounds(cx,cy,width,height){
  const w=Math.max(54*scale,width),h=Math.max(44*scale,height);
  visitorDoor={x:cx-w/2,y:cy-h/2,w,h};
 }
+// Use the same sill and exact doorway hit shape as the actual authored facade.
+function authoredTownDoorTap(x,y){
+ if(!saltwickArt)return null;
+ const grand=grandHomeObject();
+ const pool=grand?[grand,...worldEditorBuiltinBuildings,...worldEditorData.placed]:[...worldEditorBuiltinBuildings,...worldEditorData.placed];
+ return pool.find(o=>!worldEditorHidden.has(o.id)&&saltwickArt.homeDoorHit(o,x,y))||null;
+}
+function incaTownDoorApproach(o){
+ const a=incaActor,sill={x:o.x,y:o.y+17};
+ if(!a.ready||a.room||dist(a,sill)>100)return false;
+ const n=Math.max(1,Math.ceil(dist(a,sill)/6));
+ for(let i=1;i<=n;i++)if(!incaLand(a.x+(sill.x-a.x)*i/n,a.y+(sill.y-a.y)*i/n))return false;
+ return true;
+}
+function tapAuthoredTownDoor(o){
+ if(!o)return false;
+ if(chartIndoors()||state.raftAfloat||state.skiffAtSea||collapseRemaining)return true;
+ if(controlledSibling==='inca'){
+  if(incaTownDoorApproach(o)&&beginIncaVisit({kind:'saltwick',town:o}))return true;
+ }else if(beginStockhouseVisit(o))return true;
+ if(cameraDetached){visitorRoom='saltwick';visitorBuilding=o;visitorDoor=null;visitorInnerDoor=null;}
+ else notify('Walk up to the doorway to enter.');
+ return true;
+}
 function visitTappedBuilding(x,y){
  const grandHome=grandHomeObject();
  if(grandHome&&!stockhouseExitWait&&saltwickArt.homeDoorHit(grandHome,x,y))return beginStockhouseVisit(grandHome);
@@ -20157,7 +20181,8 @@ gameCanvas.addEventListener('pointerdown',e=>{
   stumpTapCapture.set(e.pointerId,{x:e.clientX,y:e.clientY,kind:'cave'});return;
  }
  if(controlledSibling==='inca')return;
- if(incaNearbyInvite()&&Math.abs(x-incaActor.x)<=36&&y>=incaActor.y-112&&y<=incaActor.y+12){
+ const townDoor=authoredTownDoorTap(x,y);
+ if((!townDoor||dist(state,townDoor)>160)&&incaNearbyInvite()&&Math.abs(x-incaActor.x)<=36&&y>=incaActor.y-112&&y<=incaActor.y+12){
   stumpTapCapture.set(e.pointerId,{x:e.clientX,y:e.clientY,kind:'invite-inca'});return;
  }
  for(const [kind,s] of [['stump',abandonedTrollStump]])if(Math.abs(x-s.x)<=s.width*.55&&y>=s.y-s.height&&y<=s.y+40){stumpTapCapture.set(e.pointerId,{x:e.clientX,y:e.clientY,kind});break}
@@ -20233,12 +20258,13 @@ gameCanvas.addEventListener('pointerup',e=>{
  const wx=cam.x+((e.clientX-bounds.left)*W/bounds.width-W/2)/z;
  const wy=cam.y+((e.clientY-bounds.top)*H/bounds.height-H/2)/z;
  if(tapCampDoor(wx,wy))return;
+ if(tapAuthoredTownDoor(authoredTownDoorTap(wx,wy)))return;
  if(controlledSibling==='inca'){
   if(!incaVisit&&Math.hypot(wx-incaActor.x,wy-incaActor.y)<100){
    const near=incaDoorAt(incaActor);
    if(near?.kind==='home'||(near?.kind==='ship'&&!landingSite()?.restored))return;
-   const office=near?.town;
-   if(!office||office.id!==saltwickArt?.office?.id||saltwickArt.homeDoorHit(office,wx,wy))beginIncaVisit();
+   // Authored facades are handled above; tapping their wall must not enter via the old actor-radius fallback.
+   if(!saltwickArt?.homeSpec?.(near?.town))beginIncaVisit();
   }
   return;
  }
@@ -20270,8 +20296,8 @@ function drawSaltwickInterior(){
  ctx.fillStyle='#18272a';ctx.fillRect(0,0,w,h);
  // Keep the Office's only tap exit above the hotbar on a short wide screen.
  const wideOffice=o.id===saltwickArt?.office?.id&&w/h>1.55;
- const s=Math.min(w*.88,h*(wideOffice?.60:.80)),x=(w-s)/2,
-  y=wideOffice?h*.10:(h-s)/2,night=nightStrength()>=.52;
+ const s=Math.min(w*.88,h*(wideOffice?.60:.80)),doorY=saltwickArt?.homeSpec?.(o)?.925:.94;
+ const [x,y]=campDoorSceneOrigin((w-s)/2,wideOffice?h*.10:(h-s)/2,s,s,.5,doorY),night=nightStrength()>=.52;
  if(saltwickArt?.homeSpec?.(o)){
   const homeKind=o.id===grandHouseId?'grand':o.id===280012?'fisher':o.id===280004?'wright':o.id===280013?'baker':o.id===24000?'farmer':o.id===24003?'shepherd':o.id===24005?'loom':'stock';
   const h=o.id>=24000&&o.id<=24007?saltwickHamletView():null;
@@ -21875,9 +21901,9 @@ function incaDoorAt(a){
   (saltwickArt?.homeSpec?.(o)?near(o.x,o.y+8,27,8):near(o.x,o.y+9,34,29));
  const town=worldEditorBuiltinBuildings.find(atTownDoor)||worldEditorData.placed.find(atTownDoor);return town?{kind:'saltwick',town}:null;
 }
-function beginIncaVisit(){
+function beginIncaVisit(requestedDoor=null){
  if(incaVisit||performance.now()<(incaActor.doorWait||0))return false;
- const door=incaDoorAt(incaActor);if(!door)return false;
+ const door=requestedDoor||incaDoorAt(incaActor);if(!door)return false;
  if(door.kind==='ship'&&landingSite().restored){artGallery();incaActor.doorWait=performance.now()+1200;return true;}
  incaActor.room=null;incaActor.moving=false;incaActor.target=null;incaActor.route=null;
  incaVisit={kind:door.kind,x:.5,y:.83,dir:'up',moving:false,anim:0,entryX:incaActor.x,entryY:incaActor.y};

@@ -105,9 +105,9 @@ fs.mkdirSync(out,{recursive:true});
   assert.deepEqual(await page.evaluate(()=>officeQA.save()),[2466,7812]);
   await page.reload({waitUntil:'domcontentloaded'});await ready();await left();
   const saved=await page.evaluate(()=>officeQA.read());
-  // The existing game resumes ordinary overland saves at the camp; only
-  // shore crossings have a separate start rule. No room coordinates persist.
-  assert.ok(!saved.hero&&saved.outdoor[1]<3000,JSON.stringify(saved));
+  // Current saves preserve the safe outside doorway; temporary room coordinates are never restored.
+  assert.equal(saved.hero,null);
+  assert.deepEqual(saved.outdoor,[2466,7812],'Reload at the original dry exterior, not inside or back at camp');
   assert.deepEqual(errors,[]);
   console.log(profile,terrain.checks+' dry boardwalk probes, real door/roof/wall touches, chart table stop',tableStop,'real movement around chart, walk-in/out, Inca, sane outdoor save, normal reload, skiff clear');
   await page.close();
