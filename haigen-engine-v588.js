@@ -1007,7 +1007,9 @@ function shoreSceneryClearance(o){
  return type==='tree'||type==='fir'?190:type==='bareTree'||type==='palm'?150:type==='rock'?90:type==='bush'||type==='stump'||type==='log'?105:85;
 }
 function habitatClearance(o){return [[2500,2200,450,550],[3712,493,365,430]].some(([x,y,w,h])=>Math.abs(o.x-x)<w&&o.y>y-h&&o.y<y+150)}
-function workshopClearing(o){const dx=o.x-864,dy=o.y-2183;return (Math.abs(dx)<260&&dy>-235&&dy<165)||(Math.abs(dx)<85&&dy>=165&&dy<235);}
+// View coordinates supplied by the world designer; ground anchors account for sprite height.
+const GRAND_LAKESIDE_SITE=Object.freeze({x:852,y:2202}),EINAR_WORKSHOP_SITE=Object.freeze({x:2738,y:2006}),EINAR_POUCH_SITE=Object.freeze({x:2649,y:2123});
+function workshopClearing(o){return [GRAND_LAKESIDE_SITE,EINAR_WORKSHOP_SITE].some(p=>{const dx=o.x-p.x,dy=o.y-p.y;return (Math.abs(dx)<290&&dy>-265&&dy<180)||(Math.abs(dx)<95&&dy>=180&&dy<240);});}
 const abandonedTrollStump={x:3967,y:1887,width:700,height:476};
 function stumpEntranceClear(o){const a=abandonedTrollStump;return ['tree','fir','bareTree','rock'].includes(o.type)&&Math.abs(o.x-a.x)<115&&o.y>a.y-65&&o.y<a.y+250;}
 const sceneryWaterCache=new WeakMap(),saltwickVergeHidden=new Set(),emberInteriorAPI=window.HaigenEmberInterior;
@@ -11681,7 +11683,7 @@ function birdBuildingOverhang(x,y){
   if(covers(woodPlot.x,woodPlot.y+11,w,w*2/3,5))return true;
  }
  if(foodStore?.ready&&covers(foodStore.x,foodStore.y,foodStoreSize.w,foodStoreSize.h))return true;
- if(Math.abs(x-775)<420&&Math.abs(y-2300)<440&&workshopExteriorBlocked(x,y))return true;
+ if(workshopExteriorBlocked(x,y))return true;
  const isHamletRoof=o=>o.type?.startsWith('hamlet-')&&!worldEditorHidden.has(o.id)&&covers(o.x,o.y,185,173,10);
  return worldEditorBuiltinBuildings.some(isHamletRoof)||worldEditorData.placed.some(isHamletRoof);
 }
@@ -16481,11 +16483,12 @@ const abandonedWorkshopArt=new Image();abandonedWorkshopArt.src='./assets/worksh
 const einarArt=new Image();einarArt.src='./assets/einar_sprites.png';
 const einarBrain=window.HaigenEinarRoutine;
 const einarState=state.einarRoutine=einarBrain.restore(state.einarRoutine);
-const einar={x:einarState.x,y:einarState.y,dir:einarState.dir,clock:0,moving:false};
+const einarOffset={x:EINAR_WORKSHOP_SITE.x-864,y:EINAR_WORKSHOP_SITE.y-2183};
+const einar={x:einarState.x+einarOffset.x,y:einarState.y+einarOffset.y,dir:einarState.dir,clock:0,moving:false};
 function tickEinar(dt){
  if(workshopPlan().departed){einar.moving=false;return;}
- einar.moving=einarBrain.tick(einarState,state.daytime,dt,autoStand);
- einar.x=einarState.x;einar.y=einarState.y;einar.dir=einarState.dir;
+ einar.moving=einarBrain.tick(einarState,state.daytime,dt,(x,y)=>autoStand(x+einarOffset.x,y+einarOffset.y));
+ einar.x=einarState.x+einarOffset.x;einar.y=einarState.y+einarOffset.y;einar.dir=einarState.dir;
  if(einar.moving)einar.clock=(einar.clock+Math.min(dt,50))%900;
 }
 function drawEinar(){if(!einarArt.naturalWidth)return;const scaleX=einarArt.naturalWidth/1536,scaleY=einarArt.naturalHeight/1024;const row=einar.dir;const centers=[375,532,690,847,1005,1160];const idleCenters=[530,690,855,1025];const bounds=[[256,449],[449,628],[628,826],[826,1020]];const frame=einar.moving?Math.floor(einar.clock/150)%6:0;const cx=einar.moving?centers[frame]:idleCenters[row];const [top,bottom]=einar.moving?bounds[row]:[0,256];const sw=einar.moving?154:150,sh=bottom-top,dh=135,dw=sw/sh*dh;ctx.drawImage(einarArt,(cx-sw/2)*scaleX,top*scaleY,sw*scaleX,sh*scaleY,einar.x-dw/2,einar.y-dh,dw,dh);}
@@ -16513,8 +16516,8 @@ function workshopPlan(){
  const raw=state.workshopPlan;
  if(raw&&raw===checkedWorkshopPlan)return raw;
  const p=raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{};
- if(!Number.isFinite(p.x))p.x=864;
- if(!Number.isFinite(p.y))p.y=2183;
+ p.x=EINAR_WORKSHOP_SITE.x;
+ p.y=EINAR_WORKSHOP_SITE.y;
  const stage=Number(p.repairStage);
  const validStage=Number.isInteger(stage)&&stage>=0&&stage<=3?stage:0;
  const handedOver=p.built===true||(p.hammer===true&&p.blueprint===true)||
@@ -18374,7 +18377,7 @@ function useShipFire(f){
  if(f.lit){notify('The longship hearth is burning.');return}
  if(!tendFire(f,state))notify('Need 3 wood in the wood store.');
 }
-function findEinarPouch(){const p=workshopPlan();if(!p.metEinar||p.pouch||p.departed||Math.hypot(state.x-775,state.y-2300)>45)return false;p.pouch=true;recordDigPatch(state.x,state.y);memory('I found Astrid’s leather pouch, with her ring and a lock of hair.');notify('Found Astrid’s keepsake. Return it to Einar.');save();return true;}
+function findEinarPouch(){const p=workshopPlan();if(!p.metEinar||p.pouch||p.departed||Math.hypot(state.x-EINAR_POUCH_SITE.x,state.y-EINAR_POUCH_SITE.y)>45)return false;p.pouch=true;recordDigPatch(state.x,state.y);memory('I found Astrid’s leather pouch, with her ring and a lock of hair.');notify('Found Astrid’s keepsake. Return it to Einar.');save();return true;}
 function einarRoutineNote(){const line=einarBrain.line(einarState,state.daytime);return line?'<p>'+line+'</p>':'';}
 function talkEinar(){const p=workshopPlan();if(p.pouch&&!p.departed){p.blueprint=true;p.hammer=true;p.departed=true;renderHotbar();memory('Einar entrusted me with his workshop, hammer and plans.');open('<h2>Einar</h2><p>You found her. Thank you, lad. Take my hammer and plans. The workshop is yours. Give it a new life.</p>');save();return;}p.metEinar=true;open('<h2>Einar, the carpenter</h2><p>My workshop has been cold since Astrid passed. I lost her little leather pouch in the soft ground southwest of the workshop. I cannot leave without it. Would you look for it?</p>'+einarRoutineNote());save();}
 function repairWorkshop(){const p=workshopPlan();if(p.built||!p.hammer||!p.blueprint||workshopInside||homeInside||visitorRoom||mountainInside||trollStumpInside||frostholdRoom||Math.hypot(state.x-p.x,state.y-p.y)>100){notify('Approach the workshop to repair it.');return;}const stage=p.repairStage||0;const costs=[[0,0],[20,10],[10,5]],names=['Debris cleared','Framework and roof repaired','Workshop restored'];const [wood,stone]=costs[stage];if(availableCampWood()<wood||state.stone<stone){notify('Repairs require '+wood+' wood and '+stone+' stone.');return;}spendCampWood(wood);state.stone-=stone;p.repairStage=stage+1;startToolSwing('hammer');soundEffect('chop');if(p.repairStage===3){p.built=true;memory('I restored Einar’s workshop.');}notify(names[stage]);save();}
@@ -20234,39 +20237,16 @@ function grandOverlapsKitchenGarden(p){
  return Math.abs(p.x-gardenPlot.x)<340+205+55&&p.y+80>gardenPlot.y-200-55&&p.y-190<gardenPlot.y+200+55;
 }
 function grandHomePlotSafe(p){
+ if(p.x!==GRAND_LAKESIDE_SITE.x||p.y!==GRAND_LAKESIDE_SITE.y||grandOverlapsKitchenGarden(p))return false;
  const porch={x:p.x,y:p.y+37};
- if(campDistance(porch.x,porch.y)>940||campDistance(porch.x,porch.y)<320||dist(p,firstFire)<405||dist(p,cottage)<420)return false;
- if(!incaLand(porch.x,porch.y)||incaDoorAt(porch)||campDanger(porch.x,porch.y))return false;
- // Keep the footprint clear of roads, foundations and all existing camp plots, built or not.
- if(grandOverlapsKitchenGarden(p)||homesteadPlots.some(o=>Math.abs(o.x-p.x)<280&&o.y>p.y-235&&o.y<p.y+150))return false;
- if([artCart,artSeat,foodStore,...state.structures].some(o=>Math.abs(o.x-p.x)<250&&o.y>p.y-230&&o.y<p.y+100))return false;
- for(const dx of [-180,-120,-60,0,60,120,180])for(const dy of [-148,-100,-50,0,40]){
-  const x=p.x+dx,y=p.y+dy;
-  if(!incaLand(x,y)||incaDoorAt({x,y})||campRoadDistance(x,y)<42||Math.hypot(x-firstFire.x,y-firstFire.y)<145)return false;
- }
- return true;
+ return incaLand(porch.x,porch.y)&&!incaDoorAt(porch)&&[-100,0,100].every(dx=>incaLand(p.x+dx,p.y+10));
 }
-function findGrandHomePlot(a){
- const candidate=[];
- for(let r=385;r<=900;r+=35)for(let i=0;i<48;i++){
-  const angle=Math.PI*(.96+i/24);
-  candidate.push({x:Math.round(cottage.x+r*Math.cos(angle)),y:Math.round(cottage.y+r*Math.sin(angle))});
- }
- candidate.sort((p,q)=>dist(p,a)-dist(q,a));
- const safe=candidate.filter(grandHomePlotSafe);
- return safe.find(p=>{
-  for(let t=.05;t<=1.01;t+=.05){
-   const x=a.x+(p.x-a.x)*t,y=a.y+(p.y+37-a.y)*t;
-   if(!incaLand(x,y)||incaDoorAt({x,y}))return false;
-  }
-  return true;
- })||safe.slice(0,12).find(p=>awakeningRoute({x:p.x,y:p.y+37},6,{...a,residentRouteKey:'grand'}).length)||null;
-}
+function findGrandHomePlot(a){return grandHomePlotSafe(GRAND_LAKESIDE_SITE)?{...GRAND_LAKESIDE_SITE}:null;}
 let grandRelocationChecked=false,grandRelocateRetry=0;
 function repairGrandHomePlot(){
  if(grandRelocationChecked||time<grandRelocateRetry)return;
  const old=grandBook.house;
- if(!old||!grandOverlapsKitchenGarden(old)){grandRelocationChecked=true;return;}
+ if(!old||old.x===GRAND_LAKESIDE_SITE.x&&old.y===GRAND_LAKESIDE_SITE.y){grandRelocationChecked=true;return;}
  // Temporarily remove the old collision before validating a replacement.
  grandBook.house=null;
  const site=findGrandHomePlot(firstFire);
@@ -21668,6 +21648,7 @@ const rabbitBurrowArt=new Image();rabbitBurrowArt.src='rabbit_burrows_atlas.png'
 const rabbitPredatorHunger=new WeakMap();
 let burrowTrailPixels=null;
 function burrowOffTrail(x,y){
+ if([GRAND_LAKESIDE_SITE,EINAR_WORKSHOP_SITE].some(p=>Math.abs(x-p.x)<310&&y>p.y-270&&y<p.y+160))return false;
  if(!paintedTrailsReady)return false;
  if(!burrowTrailPixels){const c=document.createElement('canvas');c.width=c.height=2600;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(paintedTrails,0,0);burrowTrailPixels=g.getImageData(0,0,2600,2600).data;}
  for(let dx=-48;dx<=48;dx+=12)for(let dy=-48;dy<=48;dy+=12){const px=Math.round((x+dx)/3),py=Math.round((y+dy)/3);if(px>=0&&py>=0&&px<2600&&py<2600&&burrowTrailPixels[(py*2600+px)*4+3]>85)return false;}
@@ -22476,7 +22457,7 @@ function refreshFrogHud(){
  lastFrogReleaseReady=ready;
 }
 setInterval(refreshFrogHud,300);refreshFrogHud();
- if(new URLSearchParams(location.search).get('resetEncounters')==='1'&&!state.encounterReset451){state.encounterReset451=true;const p=workshopPlan();Object.assign(p,{blueprint:false,hammer:false,built:false,metEinar:false,pouch:false,departed:false,repairStage:0});Object.assign(einar,{x:p.x-64,y:p.y+97,target:null,wait:0,moving:false});state.gloamBoss={hp:180,defeated:false,discovered:false,emerged:false};state.digPatches=(state.digPatches||[]).filter(q=>Math.hypot(q.x-775,q.y-2300)>50);if(state.equipped==='hammer')state.equipped='hands';renderHotbar();save();window.addEventListener('load',()=>{save();},{once:true});}
+ if(new URLSearchParams(location.search).get('resetEncounters')==='1'&&!state.encounterReset451){state.encounterReset451=true;const p=workshopPlan();Object.assign(p,{blueprint:false,hammer:false,built:false,metEinar:false,pouch:false,departed:false,repairStage:0});Object.assign(einar,{x:p.x-64,y:p.y+97,target:null,wait:0,moving:false});state.gloamBoss={hp:180,defeated:false,discovered:false,emerged:false};state.digPatches=(state.digPatches||[]).filter(q=>Math.hypot(q.x-EINAR_POUCH_SITE.x,q.y-EINAR_POUCH_SITE.y)>50);if(state.equipped==='hammer')state.equipped='hands';renderHotbar();save();window.addEventListener('load',()=>{save();},{once:true});}
 placeArtCart();restoreTrollPosition();restoreAlfheimVisit();relocateFarmStructures();try{const moved=JSON.parse((worldLayoutEditingPaused?null:localStorage.getItem(hwRealKey))||'{}')['named:troll-cave'];if(moved&&Number.isFinite(moved.x)&&Number.isFinite(moved.y)&&moved.x>=0&&moved.y>=0&&moved.x<=5000&&moved.y<=5000){trollStumpHome.x=moved.x;trollStumpHome.y=moved.y}}catch(e){}stumpPositionReady=true;restoreNorthernWild();restoreDuneBasin();if(!duneBasinVisit)restoreNikoVale();
 if(resumeOutdoorLocation&&!duneBasinVisit&&!nikoVisit&&!alfheimVisit&&!state.alfheimStumpReturn&&!emberRoom&&!workshopInside&&blockedBySolid(state.x,state.y,true)){
  const at={x:state.x,y:state.y};let corrected=null;
