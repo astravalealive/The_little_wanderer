@@ -42,6 +42,26 @@ const saveKey='wandererV127PreviewSave';
       // Observation plus waypoint planning only: no save, actor or story state is set.
       const qaOpeningInventory=['wood','stone','food','berries','fish','twigs'];
       const qaOpeningGifts=qaOpeningInventory.map(()=>0);
+      // Retain bounded diagnostics only. The inventory assertion below still
+      // rejects every unexplained delta, including a single unaccounted berry.
+      const qaBerryHistory=[];
+      let qaBerryValue=state.berries;
+      Object.defineProperty(state,'berries',{enumerable:true,configurable:true,get(){return qaBerryValue;},set(next){
+       if(next!==qaBerryValue){
+        qaBerryHistory.push({from:qaBerryValue,to:next,autonomy:state.autonomy,
+         source:String(new Error().stack||'').split('\\n').slice(2,5).map(line=>line.trim())});
+        if(qaBerryHistory.length>24)qaBerryHistory.shift();
+       }
+       qaBerryValue=next;
+      }});
+      const qaInteractHistory=[];
+      const qaInteract=document.getElementById('interactBtn');
+      for(const type of ['pointerdown','click'])qaInteract.addEventListener(type,()=>{
+       qaInteractHistory.push({type,label:qaInteract.getAttribute('aria-label'),
+        amyDistance:Math.round(dist(state,amyActor)),eligible:amyIntroductionAvailable(30)});
+       if(qaInteractHistory.length>12)qaInteractHistory.shift();
+      },true);
+
       window.openingQA={
        read:()=>({x:state.x,y:state.y,day:Math.floor(state.daytime/180)+1,stage:state.story.stage,
         retired:state.story.oldStreamQuestRetired,autonomy:state.autonomy,
@@ -53,6 +73,7 @@ const saveKey='wandererV127PreviewSave';
         inventory:qaOpeningInventory.map(k=>state[k]||0),gifts:[...qaOpeningGifts],
         answer:siblingMemoryAnswer('haigen','Where is Dad?')}),
        route:(dest,reach)=>awakeningRoute(dest,reach),
+       diagnostics:()=>({berries:qaBerryHistory,interactions:qaInteractHistory}),
        nearAmy:()=>Math.hypot(state.x-amyActor.x,state.y-amyActor.y)<=25&&!chartIndoors()
       };
      `+mark)});
@@ -136,8 +157,13 @@ const saveKey='wandererV127PreviewSave';
      assert.ok(!now.incaMet&&!now.warned,'no inferred meeting or required learned warning');
      assert.equal(now.stage,start.stage);assert.equal(now.retired,start.retired);
      assert.equal(now.answer,start.answer);
-     assert.deepEqual(now.inventory.map((n,i)=>n-now.gifts[i]),start.inventory.map((n,i)=>n-start.gifts[i]),
-      'only independently recorded deliveries and grandparents’ chores may change inventory');
+     const accounted=now.inventory.map((n,i)=>n-now.gifts[i]);
+     const baseline=start.inventory.map((n,i)=>n-start.gifts[i]);
+     const mismatch=accounted.some((n,i)=>n!==baseline[i]);
+     const diagnostics=mismatch?await page.evaluate(()=>openingQA.diagnostics()):null;
+     assert.deepEqual(accounted,baseline,
+      'only independently recorded deliveries and grandparents’ chores may change inventory'+
+      (diagnostics?' '+JSON.stringify({objective,order,diagnostics}):''));
     }
     const disk=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),saveKey);
     assert.equal(disk.ironsideTrailClue?.haigen,true);
