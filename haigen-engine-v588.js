@@ -15297,8 +15297,10 @@ function placeArtCart(){
 // Niko’s invitation and the separate build-world visit never replace the Midgard map.
 let nikoOrder=null,nikoVisit=null,nikoVisitReady=false,nikoValeArt=null,nikoValeTrees=0;
 const NIKO_VALE={get w(){return (nikoSandboxAPI?.WIDTH||26)*24+36;},get h(){return (nikoSandboxAPI?.HEIGHT||18)*24+38;},gate:{x:102,y:247}};
-let nikoReturnDelay=0,nikoValeView=null;
-function nikoExteriorGate(){return nikoOrder?.phase==='open'?nikoOrder.gate:!nikoOrder&&nikoSandbox?.portal?.anchor||null;}
+let nikoValeView=null;
+const NIKO_PORTAL_LIFETIME=60000;
+// The saved Vale anchor is return-location metadata, not an open exterior portal.
+function nikoExteriorGate(){return nikoOrder?.phase==='open'&&Date.now()<nikoOrder.expiresAt?nikoOrder.gate:null;}
 function nikoGateUsable(g){return g&&nikoLand(g)&&!incaDoorAt(g)&&!campDanger(g.x,g.y);}
 const nikoSandboxAPI=window.HaigenNikoSandbox;
 const nikoTopics=['wood','ships','yggdrasil'];
@@ -15657,7 +15659,7 @@ function nikoDryLine(a,b){
 }
 function askNikoFollow(){
  const a=nikoActor();
- if(nikoOrder?.phase==='open'){notify('Niko’s portal is already open.');return;}
+ if(nikoExteriorGate()){notify('Niko’s portal is already open.');return;}
  if(!nikoOutside()||!nico.ready||dist(nico,a)>=106||!nikoLand(a))return;
  if(controlledSibling==='haigen'&&state.autonomy)setAutonomy(false);
  if(controlledSibling==='haigen')state.resting=false;
@@ -15719,9 +15721,10 @@ function tickNikoOrder(dt){
  q.age+=dt;nico.elapsed+=dt;
  const a=nikoActor(q.who);
  if(q.phase==='open'){
+  if(!nikoExteriorGate()){stopNikoOrder('Niko’s portal has closed.');return false;}
   if(nikoOutside()&&(controlledSibling==='inca'||!state.autonomy)&&dist(nikoActor(),q.gate)<26&&enterNikoVale())return true;
   q.probe=(q.probe||0)+dt;
-  if(q.probe>500){q.probe=0;if(q.age>180000||!nikoClearPad(q.gate)){stopNikoOrder();return false;}}
+  if(q.probe>500){q.probe=0;if(!nikoClearPad(q.gate)){stopNikoOrder();return false;}}
   return false;
  }
  q.risk=(q.risk||0)+dt;
@@ -15734,8 +15737,8 @@ function tickNikoOrder(dt){
   if(dist(a,q.gate)>104){stopNikoOrder('Niko lowered his staff. Stay in the clearing while he casts.');return false;}
   if(q.age>=800){
    if(!nikoClearPad(q.gate)||campDanger(q.gate.x,q.gate.y)){stopNikoOrder('Niko cannot open the gate here.');return false;}
-   Object.assign(q,{phase:'open',age:0,entry:{x:a.x,y:a.y},probe:0});
-   nico.magic=null;nicoAction('idle');notify('Mothlight Vale · Walk into the arch.');
+   Object.assign(q,{phase:'open',age:0,expiresAt:Date.now()+NIKO_PORTAL_LIFETIME,entry:{x:a.x,y:a.y},probe:0});
+   nico.magic=null;nicoAction('idle');notify('Mothlight Vale · Walk into the arch within one minute.');
   }
   return true;
  }
@@ -15828,7 +15831,7 @@ function leaveNikoVale(){
   incaMind().position={...p,room:null};incaMindRestored=true;
  }else{playerMotion.moving=false;autoResetNav();}
  nikoSandbox.arrivals[v.who]=null;nikoSandbox.credit=0;
- cam.x=p.x;cam.y=p.y;nikoVisit=null;nikoValeView=null;nikoReturnDelay=1400;release();
+ cam.x=p.x;cam.y=p.y;nikoVisit=null;nikoValeView=null;release();
  cameraDetached=false;look.x=look.y=0;cameraTouches.clear();pinchDistance=0;
  save();notify(near?'Haigen’s Woodlands · Midgard':'The arch found another dry landing in Midgard.');
  return true;
@@ -16718,13 +16721,6 @@ function updateNico(dt){
 
  if(!nico.ready&&!placeNico())return;
  if(tickNikoOrder(dt))return;
- const gate=!nikoOrder&&nikoExteriorGate(),a=nikoActor();
- nikoReturnDelay=Math.max(0,nikoReturnDelay-dt);
- if(gate&&!nikoReturnDelay&&nikoOutside()&&(controlledSibling==='inca'||!state.autonomy)&&dist(a,gate)<25&&nikoGateUsable(gate)){
-  // Re-enter only on movement; loading or landing directly beside the arch must not bounce.
-  const pad=controllerMove(),moving=Math.hypot(joy.x+pad.x,joy.y+pad.y)>.08||keys.a||keys.d||keys.w||keys.s||keys.ArrowLeft||keys.ArrowRight||keys.ArrowUp||keys.ArrowDown;
-  if(moving&&enterNikoVale())return;
- }
  dt=wildlifeBudget(nico,dt,nico.action==='cast'||nico.action==='wave'||!!nico.hoodTime);
  if(!dt)return;
  const distance=homeInside||trollStumpInside?Infinity:dist(nico,state);
