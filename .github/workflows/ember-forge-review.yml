@@ -9,6 +9,7 @@ on:
       - 'ember-vault-backdrop.webp'
       - 'tests/live/ember-vault-review.cjs'
       - 'tests/live/ember-exterior-crossing.cjs'
+      - 'tests/live/door-sibling-parity.cjs'
       - 'ember-commons-review.js'
       - 'ember-rooms-fittings.webp'
       - 'ember-chamber-architecture.webp'
@@ -53,5 +54,6 @@ jobs:
           EMBER_CHAMBERS_QA=1 node tests/live/ember-exterior-crossing.cjs
           node tests/live/ember-pantry-review.cjs
           node tests/live/ember-interior.cjs
+          node tests/live/door-sibling-parity.cjs
           node tests/live/ember-trade.cjs
           node tests/live/ember-supply.cjs
