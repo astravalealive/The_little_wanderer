@@ -8,6 +8,16 @@ updateWoodlandDeer(frameDt);
   if(!dt)continue;
   const step=dt/1000;
   const pd=dist(state,a);
+  if(time<(a.residentRepelledUntil||0)&&a.guardRetreat){
+   a.windupMs=0;a.lungeMs=0;
+   const q=a.guardRetreat,dx=q.x-a.x,dy=q.y-a.y,d=Math.hypot(dx,dy);
+   if(d>4){
+    const hop=Math.min(d,dt*.16),p=wildlifeLandMove(a,a.x+dx/d*hop,a.y+dy/d*hop);
+    a.walking=Math.hypot(p.x-a.x,p.y-a.y)>.01;a.heading=wildlifeFacing(p.x-a.x,p.y-a.y,a.heading);
+    a.x=p.x;a.y=p.y;a.gait+=dt*.014;
+   }else a.walking=false;
+   continue;
+  }
   a.attackCooldown=Math.max(0,(a.attackCooldown||0)-dt);
   const hostile=hostileTypes.has(a.type);
   const campSafe=Math.hypot(a.x-cottage.x,a.y-cottage.y)<safeRadius+65;

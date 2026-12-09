@@ -7,6 +7,7 @@
  const bakerhouseArt=make('./assets/saltwick-wide-baker.webp?v=sha-c007b6151201');
  const farmerhouseArt=make('./assets/saltwick-wide-farm.webp?v=sha-6db57782cf2e');
  const sharedBarnArt=make('./assets/saltwick-wide-barn.webp?v=sha-284ea0ff9f34');
+ const grandhouseArt=make('./assets/grandparents/cottage-home.webp?v=101');
  const shepherdhouseArt=make('./assets/saltwick-wide-shepherd.webp?v=sha-10370832bd73');
  const loomhouseArt=make('./assets/saltwick-wide-loom.webp?v=sha-1bde014031e2');
  const officeArt=make('./assets/saltwick-harbour-office.webp?v=sha-086b92849bbd');
@@ -50,7 +51,7 @@
  const loomhouse=Object.freeze({id:24005,...root.HaigenSaltwickLife.hamlet.homes[24005],w:461,h:214,ax:232,ay:203,doorHalf:47,doorHeight:114,wallLeft:205,wallRight:201,depth:70});
  // Office coordinates follow the permanent Saltwick ID, not the art centre.
  const office=Object.freeze({id:280007,x:2466,y:7774,w:318,h:218,ax:180,ay:213,doorHalf:32,doorHeight:108,wallLeft:165,wallRight:122,depth:79});
- const grandhouse=Object.freeze({id:280019,w:367,h:172,ax:183,ay:174,doorHalf:23,doorHeight:93,wallLeft:164,wallRight:164,depth:52});
+ const grandhouse=Object.freeze({id:280019,w:680,h:345,ax:340,ay:340,doorHalf:43,doorHeight:124,wallLeft:307,wallRight:307,depth:84});
  const homeSpec=o=>o?.id===grandhouse.id?grandhouse:o?.id===office.id?office:o?.id===loomhouse.id?loomhouse:o?.id===sharedBarn.id?sharedBarn:o?.id===shepherdhouse.id?shepherdhouse:o?.id===farmerhouse.id?farmerhouse:o?.id===stockhouse.id?stockhouse:o?.id===fisherhouse.id?fisherhouse:o?.id===wrighthouse.id?wrighthouse:o?.id===bakerhouse.id?bakerhouse:null;
  const isStockhouse=o=>o?.id===stockhouse.id;
  const homeDoorHit=(o,x,y)=>{
@@ -99,10 +100,10 @@
   const spec=homeSpec(o);
   if(!spec)return false;
   if(spec===grandhouse){
-   if(!ready(shepherdhouseArt,shepherdhouse.w,shepherdhouse.h))return false;
+   if(!ready(grandhouseArt,spec.w,spec.h))return false;
    homeApron(g,o);groundContact(g,o.x,o.y,spec.w,.85);
    g.save();g.imageSmoothingEnabled=false;
-   g.drawImage(shepherdhouseArt.image,Math.round(o.x-spec.ax),Math.round(o.y-spec.ay),spec.w,spec.h);
+   g.drawImage(grandhouseArt.image,Math.round(o.x-spec.ax),Math.round(o.y-spec.ay),spec.w,spec.h);
    g.restore();return true;
   }
   const asset=spec===office?officeArt:spec===loomhouse?loomhouseArt:spec===sharedBarn?sharedBarnArt:spec===shepherdhouse?shepherdhouseArt:
@@ -132,7 +133,7 @@
  let homeShell=null,homeShellKind=null;
  function paintHomeShell(canvas,kind,night){
   const g=canvas.getContext('2d'),x=0,y=0,s=canvas.width;
-  const isFisher=kind==='fisher',isWright=kind==='wright',isBaker=kind==='baker',isFarmer=kind==='farmer',isShepherd=kind==='shepherd',isWeaver=kind==='loom';
+  const isFisher=kind==='fisher',isGrand=kind==='grand',isWright=kind==='wright',isBaker=kind==='baker',isFarmer=kind==='farmer',isShepherd=kind==='shepherd',isWeaver=kind==='loom';
   const q=(a,b,w,h,c)=>r(g,Math.round(a*s),Math.round(b*s),Math.max(1,Math.round(w*s)),Math.max(1,Math.round(h*s)),c);
   // Architectural finishes describe the household. Keep the furniture and
   // walkable plan in the same places, including the player’s door and hearth.
@@ -306,7 +307,7 @@
   g.save();g.imageSmoothingEnabled=false;g.drawImage(officeInterior,x,y,s,s);g.restore();
  }
  function homeRoom(g,x,y,s,person,clock,kind='stock',night=false){
-  const isFisher=kind==='fisher',isWright=kind==='wright',isBaker=kind==='baker',isFarmer=kind==='farmer',isShepherd=kind==='shepherd',isWeaver=kind==='loom';
+  const isFisher=kind==='fisher',isGrand=kind==='grand',isWright=kind==='wright',isBaker=kind==='baker',isFarmer=kind==='farmer',isShepherd=kind==='shepherd',isWeaver=kind==='loom';
   const q=(a,b,w,h,c)=>r(g,x+a*s,y+b*s,w*s,h*s,c);
   const e=(a,b,rx,ry,c)=>oval(g,x+a*s,y+b*s,rx*s,ry*s,c);
   roomShell(g,x,y,s,kind,night);
@@ -321,6 +322,7 @@
   };
   // Wall benches, a sleeping platform with blanket, storage chest, household work table.
   board(.121,.322,.13,.318);board(.72,.334,.151,.29);
+  if(isGrand){q(.128,.374,.112,.239,'#816149');q(.133,.535,.102,.006,'#c1aa83');q(.139,.349,.09,.04,'#c2b697');}
   q(.73,.374,.13,.239,isShepherd?'#655b75':isFarmer?'#857342':isFisher?'#4c6970':isWright?'#77594a':isBaker?'#8b5d61':'#5e6753');q(.735,.535,.116,.006,'#a2a08b');
   for(let n=0;n<10;n++)q(.735+n*.012,.587,.003,.018,'#b0a68a');
   q(.739,.349,.10,.04,'#bcb197');

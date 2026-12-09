@@ -1009,7 +1009,7 @@ function shoreSceneryClearance(o){
 function habitatClearance(o){return [[2500,2200,450,550],[3712,493,365,430]].some(([x,y,w,h])=>Math.abs(o.x-x)<w&&o.y>y-h&&o.y<y+150)}
 // View coordinates supplied by the world designer; ground anchors account for sprite height.
 const GRAND_LAKESIDE_SITE=Object.freeze({x:852,y:2202}),EINAR_WORKSHOP_SITE=Object.freeze({x:2738,y:2006}),EINAR_POUCH_SITE=Object.freeze({x:2649,y:2123});
-function workshopClearing(o){return [GRAND_LAKESIDE_SITE,EINAR_WORKSHOP_SITE].some(p=>{const dx=o.x-p.x,dy=o.y-p.y;return (Math.abs(dx)<290&&dy>-265&&dy<180)||(Math.abs(dx)<95&&dy>=180&&dy<240);});}
+function workshopClearing(o){return [GRAND_LAKESIDE_SITE,EINAR_WORKSHOP_SITE].some(p=>{const dx=o.x-p.x,dy=o.y-p.y;return (Math.abs(dx)<(p===GRAND_LAKESIDE_SITE?365:290)&&dy>-(p===GRAND_LAKESIDE_SITE?345:265)&&dy<180)||(Math.abs(dx)<95&&dy>=180&&dy<240);});}
 const abandonedTrollStump={x:3967,y:1887,width:700,height:476};
 function stumpEntranceClear(o){const a=abandonedTrollStump;return ['tree','fir','bareTree','rock'].includes(o.type)&&Math.abs(o.x-a.x)<115&&o.y>a.y-65&&o.y<a.y+250;}
 const sceneryWaterCache=new WeakMap(),saltwickVergeHidden=new Set(),emberInteriorAPI=window.HaigenEmberInterior;
@@ -2129,16 +2129,18 @@ function drawChickenNest(){
   drawChick132(x,y,age,i);
  }
 }
-const companions=[{name:'Dylan',kind:'rabbit',x:state.x+65,y:state.y+25,target:null,t:0,mode:'wandering'},{name:'Skölli',kind:'fox',x:1780,y:1660,target:null,t:0,mode:'exploring'}];// Territorial wildlife lives beyond the campsite's protected clearing.
+const companions=[{name:'Dylan',kind:'rabbit',campAlly:true,x:state.x+65,y:state.y+25,target:null,t:0,mode:'wandering'},{name:'Skölli',kind:'fox',campAlly:true,x:1780,y:1660,target:null,t:0,mode:'exploring'}];// Territorial wildlife lives beyond the campsite's protected clearing.
 const safeRadius=355;
 const wildlifeCampRadius=850;
 function wildlifeCampStep(a,x,y,r=wildlifeCampRadius){const before=campDistance(a.x,a.y),after=campDistance(x,y);return after>=r||(before<r&&after>before);}
 function deerThreat(a){const humans=[state];if(incaActor.ready&&!incaActor.room&&!incaVisit)humans.push(incaActor);if(!workshopPlan().departed)humans.push(einar);return humans.sort((p,q)=>dist(a,p)-dist(a,q))[0];}
 function deerEscape(a,r){const angle=Math.atan2(a.y-cottage.y,a.x-cottage.x);for(const offset of [0,.35,-.35,.7,-.7,1.1,-1.1]){const x=cottage.x+Math.cos(angle+offset)*(r+130),y=cottage.y+Math.sin(angle+offset)*(r+130);if(rbWoodland(x,y)&&!blockedBySolid(x,y))return {x,y};}return {x:a.homeX,y:a.homeY};}
 const beasts=[
- {kind:'wolf',name:'Greyfang',homeX:2550,homeY:900,x:2550,y:900,angle:1.2,t:1800,mode:'patrol',cooldown:0,anim:0},
- {kind:'boar',name:'Bristleback',homeX:2935,homeY:2049,x:2935,y:2049,angle:2.5,t:2600,mode:'rooting',cooldown:0,anim:0}
+ {kind:'wolf',identity:'greyfang',name:'Wolf Fang',campAlly:true,homeX:2550,homeY:900,x:2550,y:900,angle:1.2,t:1800,mode:'patrol',cooldown:0,anim:0},
+ {kind:'boar',name:'Bristleback',homeX:EINAR_WORKSHOP_SITE.x-120,homeY:EINAR_WORKSHOP_SITE.y+113,x:EINAR_WORKSHOP_SITE.x-120,y:EINAR_WORKSHOP_SITE.y+113,angle:2.5,t:2600,mode:'rooting',cooldown:0,anim:0}
 ];
+function isWolfFang(a){return a?.identity==='greyfang';}
+const wolfFangSave=state.wolfFang=(()=>{const p=state.wolfFang;return p&&Number.isFinite(p.x)&&Number.isFinite(p.y)?{x:p.x,y:p.y}:{x:null,y:null};})();
 // Non-graphic wildlife encounters. Save-compatible HP, drops, poison and rescue.
 state.wildlifeHp=state.wildlifeHp&&typeof state.wildlifeHp==='object'?state.wildlifeHp:{};
 state.defeatedWildlife=state.defeatedWildlife&&typeof state.defeatedWildlife==='object'?state.defeatedWildlife:{};
@@ -2155,12 +2157,20 @@ if(state.rescuePending)state.health=0;
 const wildlifeHealth={wolf:7,boar:8,bison:9,stag:5,goat:5,fox:4,hare:2,snake:3,scorpion:2,lizard:2,rat:2,crab:2,turtle:5,otter:4,raven:2,gull:2,heron:3,frog:2,watcher:4,ashCreeper:4,scuttleback:4};
 const wildlifeMeat={wolf:3,boar:5,bison:6,stag:4,goat:3,fox:2,hare:1,snake:1,scorpion:0,lizard:1,rat:0,crab:1,turtle:2,otter:2,raven:1,gull:1,heron:2,frog:0,watcher:0,ashCreeper:0,scuttleback:0};
 const hostileTypes=new Set(['wolf','boar','snake','scorpion']);
+function isBristleback(a){return a.kind==='boar'&&a.name==='Bristleback';}
+function bristlebackStreamDuty(){return state.story?.stage===4&&!state.story.oldStreamQuestRetired;}
+// Shared camp faction: actor identity/role, never inferred from species.
+function campAnimalAlly(a){return !!a&&(a.campAlly===true||isBristleback(a));}
+function animalMayTarget(attacker,target,{resident=false}={}){
+ return !!attacker&&!!target&&attacker!==target&&!(campAnimalAlly(attacker)&&(resident||campAnimalAlly(target)));
+}
+function hostileWildlife(a){return !campAnimalAlly(a)&&hostileTypes.has(a.kind||a.type);}
 function animalId(a){return a.kind?'beast:'+a.kind:'wild:'+a.id}
 function animalAlive(a){
  const id=animalId(a),dead=Number(state.defeatedWildlife[id])||0;
  if(!dead)return true;
  // The Silent Pond quest can always summon Bristleback, even if previously defeated.
- if(a.kind==='boar'&&state.story?.stage===4){delete state.defeatedWildlife[id];delete state.wildlifeHp[id];return true}
+ if(isBristleback(a)&&bristlebackStreamDuty()){delete state.defeatedWildlife[id];delete state.wildlifeHp[id];return true}
  if(Date.now()-dead>=600000){delete state.defeatedWildlife[id];delete state.wildlifeHp[id];return true}
  return false;
 }
@@ -2175,7 +2185,7 @@ function dropMeat(a){
 }
 function hurtAnimal(a,damage){
  if(!animalAlive(a))return false;
- if(a.kind==='boar'&&state.story?.stage===4){notify('🐗 Bristleback is helping with the stream quest.');return false}
+ if(campAnimalAlly(a)){notify((a.name||'This animal')+' is a friend of the camp.');return false}
  const id=animalId(a),hp=Math.max(0,animalHp(a)-damage);soundEffect('hit',a);soundEffect('animal',a);
  mindEvent('defend',a.kind||a.type);
  if(hp>0){
@@ -2193,7 +2203,7 @@ function hitWildlife(){
  const equipped=state.equipped;
  if(!['hands','axe','pickaxe'].includes(equipped))return false;
  const reach=equipped==='hands'?65:92;
- const targets=[...beasts,...regionalWildlife].filter(a=>animalAlive(a)&&dist(a,state)<reach).sort((a,b)=>dist(a,state)-dist(b,state));
+ const targets=[...beasts,...regionalWildlife].filter(a=>!campAnimalAlly(a)&&animalAlive(a)&&dist(a,state)<reach).sort((a,b)=>dist(a,state)-dist(b,state));
  if(!targets.length)return false;
  return hurtAnimal(targets[0],equipped==='axe'?3:equipped==='pickaxe'?2:1);
 }
@@ -2328,7 +2338,7 @@ function moveBeast(b,tx,ty,dt,speed){
  }
  b.dir=wildlifeFacing(p.x-b.x,p.y-b.y,b.dir);b.x=p.x;b.y=p.y;
 }
-function takeDamage(amount,name,venom=false,attacker=null){if(collapseRemaining>0||time-state.lastHitAt<1500)return false;state.lastHitAt=time;damageFlashUntil=time+1050;startHaigenShock(attacker);mindEvent('hurt',name);state.health=Math.max(0,state.health-amount);soundEffect('hurt');notify('💥 '+name+' lunged! -'+amount+' health');if(venom)applyPoison();if(state.health<=0)rescueHaigen();save();return true}
+function takeDamage(amount,name,venom=false,attacker=null){if(attacker&&!animalMayTarget(attacker,state,{resident:true}))return false;if(collapseRemaining>0||time-state.lastHitAt<1500)return false;state.lastHitAt=time;damageFlashUntil=time+1050;startHaigenShock(attacker);mindEvent('hurt',name);state.health=Math.max(0,state.health-amount);soundEffect('hurt');notify('💥 '+name+' lunged! -'+amount+' health');if(venom)applyPoison();if(state.health<=0)rescueHaigen();save();return true}
 function eatFood(){normalizeFoodInventory();if(state.hunger>=100){notify('🍲 Haigen is already full!');return}let gain=0;if(state.food>0){state.food--;gain=42}else if(state.eggs>=2){state.eggs-=2;gain=24}else if(state.vegetables>=2){state.vegetables-=2;gain=22}else if(state.berries>=3){state.berries-=3;gain=16}else{notify('🥕 Gather berries, eggs or vegetables, or prepare a meal.');return}state.hunger=Math.min(100,state.hunger+gain);startHaigenAction('eat',820);notify('🍲 Tummy filled! +'+gain+' hunger.');save()}
 function healSelf(){if(curePoison())return true;if(state.poisonMs>0&&state.potions<=0)return false;if(state.health>=100){notify('❤️ No healing needed.');return false}if(state.potions>0){state.potions--;state.health=Math.min(100,state.health+45);startHaigenAction('medicine',880);notify('🌿 Applied woodland salve! +45 health.');save();return true}notify('🌿 Make a woodland salve at the cooking station to treat injuries.');return false}
 function toggleRest(){if(!state.resting&&campDanger(state.x,state.y)){notify('⚠️ Enemies nearby! Find somewhere safe before sleeping.');return}if(state.resting){state.resting=false;notify('🌤️ Haigen wakes up. Apparently the ground is still there.');save();return}if(state.campTier>=2?!homeInside:dist(state,cottage)>125){notify('💤 Return to your home to sleep.');return}state.resting=true;mindEvent('rest');state.autonomy=false;autoDestination=null;notify('💤 Haigen settles down at home.');save()}
@@ -2370,6 +2380,144 @@ function updateGreyfangPatrol(b,dt){
  }
  b.mode='patrol';moveBeast(b,p.x,p.y,dt,.065);
 }
+// The named boar is the same world actor used by the optional old stream quest.
+function bristlebackGround(x,y){
+ const w=workshopPlan();
+ return autoStand(x,y)&&!(Math.abs(x-w.x)<239&&y>w.y-190&&y<w.y+18);
+}
+function moveBristleback(b,goal,dt,speed){
+ const d=dist(b,goal);
+ if(d<3)return false;
+ const step=Math.min(d,dt*speed,11),angle=Math.atan2(goal.y-b.y,goal.x-b.x);
+ for(const turn of [0,.65,-.65,1.25,-1.25]){
+  const x=b.x+Math.cos(angle+turn)*step,y=b.y+Math.sin(angle+turn)*step;
+  if(!bristlebackGround(x,y))continue;
+  b.dir=wildlifeFacing(x-b.x,y-b.y,b.dir);b.x=x;b.y=y;return true;
+ }
+ return false;
+}
+function bristlebackThreat(b,post){
+ let best=null,d=238;
+ for(const group of [beasts,regionalWildlife])for(const a of group){
+  if(!hostileWildlife(a)||!animalAlive(a)||a.residentRepelledUntil>time||a.bristleRepelledUntil>time||dist(a,post)>315)continue;
+  const gap=dist(a,b);
+  if(gap<d){best=a;d=gap;}
+ }
+ return best;
+}
+function bristlebackRepel(threat,post){
+ // No fake kills, player combat credit, inventory, health or ecology changes.
+ threat.windupMs=0;threat.lungeMs=0;
+ if(threat.kind){
+  threat.residentRepelledUntil=time+6500;
+  threat.cooldown=Math.max(threat.cooldown||0,6500);threat.mode='retreating';
+ }else{
+  threat.bristleRepelledUntil=time+6500;threat.attackCooldown=Math.max(threat.attackCooldown||0,6500);
+  const dx=threat.x-post.x,dy=threat.y-post.y,d=Math.hypot(dx,dy)||1;
+  const p=regionalLandPoint(threat,threat.x+dx/d*175,threat.y+dy/d*175);
+  threat.targetX=p.x;threat.targetY=p.y;threat.pause=0;threat.scaredUntil=time+2400;
+ }
+}
+function tickBristleback(b,dt){
+ const w=workshopPlan();
+ const perches=[[-120,113],[129,114],[-198,96],[195,91],[55,126]];
+ if(!b.yard||!bristlebackGround(b.yard.x,b.yard.y))b.yard=perches.map(([x,y])=>({x:w.x+x,y:w.y+y})).find(p=>bristlebackGround(p.x,p.y));
+ const post=b.yard;
+ if(!post){b.mode='rooting';return;}
+ b.homeX=post.x;b.homeY=post.y;
+ if(!b.settled){Object.assign(b,post);b.settled=true;}
+ if(!w.departed){
+  const goal=[{x:einar.x-48,y:einar.y+26},{x:einar.x+52,y:einar.y+24},post]
+   .find(p=>dist(p,post)<270&&bristlebackGround(p.x,p.y));
+  b.mode=dist(b,goal)>46&&moveBristleback(b,goal,dt,.105)?'patrol':'rooting';
+  return;
+ }
+ const yardCentre={x:w.x,y:w.y+108},threat=bristlebackThreat(b,yardCentre);
+ if(threat&&dist(b,yardCentre)<335&&!b.cooldown){
+  b.mode='charging';
+  if(dist(b,threat)>54)moveBristleback(b,threat,dt,.19);
+  if(dist(b,threat)<=54){
+   bristlebackRepel(threat,yardCentre);b.cooldown=3500;
+   if(dist(state,b)<380)notify('🐗 Bristleback drove a threat away from the workshop.');
+  }
+  return;
+ }
+ if(!b.guardGoal||b.t<=0||!bristlebackGround(b.guardGoal.x,b.guardGoal.y)){
+  b.guardStep=((b.guardStep||0)+1)%perches.length;b.t=5200;
+  const [dx,dy]=perches[b.guardStep],next={x:w.x+dx,y:w.y+dy};
+  b.guardGoal=bristlebackGround(next.x,next.y)?next:post;
+ }
+ const goal=b.cooldown||dist(b,yardCentre)>300?post:b.guardGoal;
+ b.mode=dist(b,goal)>19&&moveBristleback(b,goal,dt,.072)?'patrol':'rooting';
+}
+function wolfFangLand(x,y){
+ return Number.isFinite(x)&&Number.isFinite(y)&&islandDepth(x,y)>65&&walkingLakeLevel(x,y)>1.045&&!wildlifeLandBlocked(x,y);
+}
+function wolfFangStep(b,target,dt,speed){
+ let goal=target;
+ if(!wildlifeLandStep(b,target.x,target.y)){
+  if(!b.routeGoal||dist(b.routeGoal,target)>65){b.routeGoal={...target};b.route=[];b.routeAt=0;}
+  while(b.route?.length&&dist(b,b.route[0])<8)b.route.shift();
+  if(!b.route?.length&&time>=(b.routeAt||0)){
+   b.route=awakeningRoute(target,24,{x:b.x,y:b.y,residentRouteKey:'wolf-fang'});b.routeAt=time+1100;
+  }
+  if(!b.route?.length)return false;
+  goal=b.route[0];
+ }
+ const dx=goal.x-b.x,dy=goal.y-b.y,d=Math.hypot(dx,dy);
+ if(d<2)return false;
+ const step=Math.min(d,dt*speed),p=wildlifeLandMove(b,b.x+dx/d*step,b.y+dy/d*step);
+ if(!wolfFangLand(p.x,p.y)||dist(b,p)<.005){b.route=[];return false;}
+ b.dir=wildlifeFacing(p.x-b.x,p.y-b.y,b.dir);b.x=p.x;b.y=p.y;
+ wolfFangSave.x=b.x;wolfFangSave.y=b.y;return true;
+}
+function wolfFangSide(a,b){
+ const offset={right:[-85,39],left:[85,39],up:[52,88],down:[-74,-72]}[a.dir]||[-73,48];
+ const options=[offset,[-74,49],[74,49],[0,90],[0,-90],[-90,0],[90,0]];
+ return options.map(([x,y])=>({x:a.x+x,y:a.y+y})).find(p=>wolfFangLand(p.x,p.y))||null;
+}
+function updateWolfFang(b,dt){
+ if(!amyActor.ready){b.mode='watching';return;}
+ const amy=amyActor;
+ if(!b.companionReady){
+  const p=wolfFangLand(wolfFangSave.x,wolfFangSave.y)?wolfFangSave:wolfFangSide(amy,b);
+  if(!p)return;
+  b.x=p.x;b.y=p.y;b.companionReady=true;wolfFangSave.x=p.x;wolfFangSave.y=p.y;
+ }
+ b.windupMs=0;b.lungeMs=0;
+ const outside=!homeInside&&!visitorRoom&&!mountainInside&&!trollStumpInside&&!emberRoom&&!workshopInside&&!frostholdRoom&&!state.skiffAtSea&&!state.raftAfloat;
+ const family=[amy,...(outside?[state]:[]),...(incaActor.ready&&!incaActor.room&&!incaVisit?[incaActor]:[]),
+  ...(typeof grandBook==='undefined'?[]:Object.values(grandBook.actors))].filter(p=>Number.isFinite(p.x)&&dist(p,b)<355);
+ if(time>=(b.guardScanAt||0)){
+  b.guardScanAt=time+200;
+  let best=null,score=Infinity;
+  for(const e of regionalWildlife){
+   if(!hostileWildlife(e)||!animalAlive(e)||e.residentRepelledUntil>time)continue;
+   const gap=dist(e,b);
+   if(gap>270||dist(e,amy)>385||!family.some(p=>dist(e,p)<=135))continue;
+   const rank=gap+(dist(e,amy)<=135?-32:0);
+   if(rank<score){score=rank;best=e;}
+  }
+  b.guardTarget=best;
+ }
+ const e=b.guardTarget;
+ if(e&&b.cooldown===0&&animalAlive(e)&&!(e.residentRepelledUntil>time)){
+  if(dist(e,b)<51){
+   const person=family.reduce((a,p)=>dist(p,e)<dist(a,e)?p:a,amy),dx=e.x-person.x,dy=e.y-person.y;
+   let angle=Math.atan2(dy,dx);if(Math.abs(dx)+Math.abs(dy)<1)angle=Math.atan2(e.y-b.y,e.x-b.x);
+   const point=[0,.55,-.55,1.1,-1.1,2.0,-2.0,Math.PI].map(off=>({x:e.x+Math.cos(angle+off)*152,y:e.y+Math.sin(angle+off)*152}))
+    .find(p=>wolfFangLand(p.x,p.y)&&wildlifeLandStep(e,p.x,p.y));
+   e.residentRepelledUntil=time+8500;e.guardRetreat=point||{x:e.x,y:e.y};e.attackCooldown=Math.max(e.attackCooldown||0,8500);
+   e.windupMs=0;e.lungeMs=0;e.pause=0;b.mode='confronting';b.cooldown=1400;b.guardTarget=null;
+   if(outside&&dist(state,b)<420&&time>=(b.guardNoteAt||0)){b.guardNoteAt=time+10000;notify('Wolf Fang drove off the '+e.type+'.');}
+   return;
+  }
+  if(wolfFangStep(b,e,dt,.20)){b.mode='guardianCharge';return;}
+ }
+ const p=wolfFangSide(amy,b);
+ if(p&&dist(p,b)>26&&wolfFangStep(b,p,dt,dist(amy,b)>170?.18:.113)){b.mode='following';return;}
+ b.mode='watching';b.dir=wildlifeFacing(amy.x-b.x,amy.y-b.y,b.dir);
+}
 function updateBeasts(dt){
  dangerWarningCooldown=Math.max(0,dangerWarningCooldown-dt);
  const dylan=companions[0];
@@ -2377,8 +2525,9 @@ function updateBeasts(dt){
  for(const b of beasts){
   if(!animalAlive(b))continue;
   b.anim+=dt;b.t-=dt;b.cooldown=Math.max(0,b.cooldown-dt);
+  if(isWolfFang(b)){updateWolfFang(b,dt);continue;}
   // Preserve Bristleback's original story escort and non-hostile quest dialogue.
-  if(b.kind==='boar'&&state.story?.stage===4&&state.story.boarHelp){
+  if(isBristleback(b)&&bristlebackStreamDuty()&&state.story.boarHelp){
    const spot={x:storyPlaces.blockage.x+65,y:storyPlaces.blockage.y+7};
    if(dist(b,spot)>28){b.mode='helping';moveBeast(b,spot.x,spot.y,dt,.18)}
    else{
@@ -2392,9 +2541,10 @@ function updateBeasts(dt){
    }
    continue;
   }
-  if(b.kind==='boar'&&state.story?.stage===4&&!state.story.boarHelp){
-   b.mode='watching';b.t=Math.max(b.t,1700);b.cooldown=30000;continue;
+  if(isBristleback(b)){
+   tickBristleback(b,dt);continue;
   }
+  if(!hostileWildlife(b))continue;
   if(skolli&&(dist(b,state)<235||(b.kind==='wolf'&&dist(b,dylan)<235))&&dist(skolli,b)<85&&time>(b.skolliRepelledUntil||0)){
    b.skolliRepelledUntil=time+6500;b.cooldown=6500;b.windupMs=0;b.lungeMs=0;b.mode='retreating';
    skolli.mode='defending';skolli.target={x:b.x,y:b.y};skolli.t=1100;
@@ -2413,7 +2563,7 @@ function updateBeasts(dt){
   if(b.kind==='wolf'){
    const preyDistance=dist(b,dylan);
    const preyOutsideCamp=campDistance(dylan.x,dylan.y)>wildlifeCampRadius+100;
-   if(preyOutsideCamp&&preyDistance<310&&b.cooldown===0){
+   if(animalMayTarget(b,dylan)&&preyOutsideCamp&&preyDistance<310&&b.cooldown===0){
     b.windupMs=0;b.lungeMs=0;b.mode='chasingRabbit';
     b.rabbitChaseMs=(b.rabbitChaseMs||0)+dt;
     dylan.fleeUntil=time+1600;dylan.fleePredator={x:b.x,y:b.y};
@@ -3003,8 +3153,8 @@ greyfangAtlas.src='./assets/greyfang_approved_original_atlas.png?v=381';
 function drawGreyfangAtlas(b){
  if(!greyfangAtlasReady)return false;
  const dir=b.dir||'right',row=({right:0,left:1,down:2,up:3})[dir]??0;
- const run=b.mode==='chasingRabbit'||b.mode==='charging';
- const walk=b.mode==='patrol'||b.mode==='retreating';
+ const run=b.mode==='chasingRabbit'||b.mode==='charging'||b.mode==='guardianCharge';
+ const walk=b.mode==='patrol'||b.mode==='retreating'||b.mode==='following';
  const alert=b.mode==='watching'||b.mode==='confronting'||b.windupMs>0;
  const lunge=b.lungeMs>0;
  // Approved original PNG: 8 columns x 4 rows, 105 x 105 px per cell.
@@ -3019,9 +3169,9 @@ function drawGreyfangAtlas(b){
 window.__greyfangAtlasStatus=()=>({ready:greyfangAtlasReady,source:'greyfang_approved_original_atlas.png',directions:4,poses:8,totalFrames:32,lastFrame:window.__greyfangAtlasFrame||null});
 
 function drawBeast(b){
- if(b.kind==='wolf'&&b.name==='Greyfang'&&drawGreyfangAtlas(b)){
+ if(isWolfFang(b)&&drawGreyfangAtlas(b)){
   ctx.save();ctx.textAlign='center';ctx.font='bold 12px system-ui';ctx.fillStyle='#fff0ce';
-  if(b.windupMs>0||b.mode==='confronting')ctx.fillText('!',b.x,b.y-114);
+  if(b.windupMs>0||b.mode==='confronting'||b.mode==='guardianCharge')ctx.fillText('!',b.x,b.y-114);
   if(animalHp(b)<(wildlifeHealth[b.kind]||7)){
    ctx.fillStyle='#263b33';ctx.fillRect(b.x-27,b.y-112,54,7);
    ctx.fillStyle='#de9774';ctx.fillRect(b.x-26,b.y-111,52*animalHp(b)/(wildlifeHealth[b.kind]||7),5);
@@ -3030,7 +3180,7 @@ function drawBeast(b){
  }
 
  if(illustratedFaunaReady&&['wolf','boar'].includes(b.kind)){
-  const moving=['patrol','retreating','confronting','charging'].includes(b.mode);
+  const moving=['patrol','retreating','confronting','charging','helping'].includes(b.mode);
   drawIllustratedFauna(b.kind,b.x,b.y,b.dir||'right',moving,b.anim,1.4,b.windupMs>0?'windup':b.mode==='charging'?'charge':b.mode==='confronting'?'alert':b.mode==='retreating'?'flee':b.mode==='rooting'?'forage':b.mode==='patrol'?'walk':'rest');
   // Keep the old damage and alert readouts without returning to generic art.
   ctx.save();ctx.textAlign='center';ctx.font='bold 12px system-ui';ctx.fillStyle='#fff0ce';
@@ -3043,7 +3193,7 @@ function drawBeast(b){
   ctx.restore();return;
  }
  if(rbEnabled&&rbWoodland(b.x,b.y)&&(b.kind==='wolf'||b.kind==='boar')){
-  const moving=['patrol','retreating','confronting','charging'].includes(b.mode);
+  const moving=['patrol','retreating','confronting','charging','helping'].includes(b.mode);
   rbDrawCreature(b.kind,b.x,b.y,b.dir||'right',moving,b.anim,2.15);return;
  }
  // Shared directional animal silhouettes: torso, head and eye point the same way.
@@ -3405,7 +3555,7 @@ function mindTargetScore(o){
  if(state.health>80&&state.energy>55&&state.hunger>60&&haigenMind.curiosity>68&&d>180&&d<1100&&haigenMind.actions%4===0)score-=Math.min(210,d*.25);
  const threats=[...beasts,...regionalWildlife];
  for(const a of threats){
-  if(!((a.kind==='wolf'||a.kind==='boar'&&state.story?.stage!==4)||hostileTypes.has(a.type))||!animalAlive(a))continue;
+  if(!hostileWildlife(a)||!animalAlive(a))continue;
   const gap=dist(o,a);
   if(gap<190)score+=(190-gap)*(haigenMind.courage<55?5:2);
  }
@@ -3414,7 +3564,7 @@ function mindTargetScore(o){
 function mindRetreat(dt){
  if(state.resting||state.health<25)return false;
  const danger=[...beasts,...regionalWildlife].filter(a=>
-  ((a.kind==='wolf'||a.kind==='boar'&&state.story?.stage!==4)||hostileTypes.has(a.type))&&animalAlive(a)&&dist(a,state)<155);
+  hostileWildlife(a)&&animalAlive(a)&&dist(a,state)<155);
  if(!danger.length)return false;
  const a=danger.sort((x,y)=>dist(x,state)-dist(y,state))[0],d=Math.max(1,dist(a,state));
  const learned=(Number(haigenMind.habits.dangers[expandedRegion(state.x,state.y)?.id||'woodland'])||0)>0;
@@ -3626,7 +3776,7 @@ function incaNoticeTrailHazard(a){
  let seen=null,nearest=210;
  for(const group of [beasts,regionalWildlife])for(const animal of group){
   const kind=animal.kind||animal.type;
-  if((kind!=='wolf'&&kind!=='boar')||(animal.kind==='boar'&&state.story?.stage===4))continue;
+  if((kind!=='wolf'&&kind!=='boar')||!hostileWildlife(animal))continue;
   const d=dist(animal,a);
   if(d>=nearest||!animalAlive(animal))continue;
   seen=animal;nearest=d;
@@ -4321,6 +4471,63 @@ function finishInstruction(message){
  state.playerInstruction=null;autoDestination=null;autoResetNav();autoPause=1600;
  think(message,4600,true);notify('💬 '+message);save();
 }
+// Nanny asks locally; only an eligible autonomous resident may volunteer a purse.
+function nannyRequestsCookset(a){
+ if(state.familyCooksetRequest||state.emberCookset||state.emberTrade?.cooksetSold||!campsiteFire()||
+    !Number.isFinite(a.x)||campDanger(a.x,a.y)||dist(a,state)>240||homeInside||emberRoom||visitorRoom)return false;
+ state.familyCooksetRequest={at:state.residentClock,retry:0};
+ notify('Big Nanny: Could someone ask the Ember dwarves for an iron pot and tripod?');
+ save();return true;
+}
+function volunteerCookset(){
+ const r=state.familyCooksetRequest,nanny=grandBook.actors.nanny;
+ if(!r||state.emberCookset==='installed'||state.residentClock<(r.retry||0)||!state.autonomy||
+    controlledSibling!=='haigen'||state.playerInstruction||state.resting||state.autoFreeJob||autoDestination||learnedJourney||
+    homeInside||visitorRoom||emberRoom||state.skiffAtSea||state.raftAfloat||state.divineGoals?.haigen?.action||
+    siblingExpedition||chosenCampCompanion.phase!=='idle'||!campsiteFire()||dist(state,nanny)>250||
+    campDanger(state.x,state.y)||state.energy<70||state.health<80||state.hunger<70||nightStrength()>.35)return false;
+ const returning=state.emberCookset==='carried';
+ if(!returning&&(state.emberTrade?.cooksetSold||atelier.purse<emberTrade.COOKSET_PRICE))return false;
+ const trail=cooksetTrail(returning);
+ let leg=0;for(let i=1;i<trail.length;i++)if(dist(state,trail[i])<dist(state,trail[leg]))leg=i;
+ state.playerInstruction={type:'ember-cookset',family:true,returning,leg,label:'Help Big Nanny with the iron pot'};
+ livingMemory(returning?'I offered to set up the cooking pot for Big Nanny.':'I offered to buy Big Nanny an iron pot from the Ember dwarves.');
+ save();return true;
+}
+function finishFamilyCookset(goal,message){
+ if(state.familyCooksetRequest)state.familyCooksetRequest.retry=state.residentClock+90000;
+ finishInstruction(message);
+}
+const familyCooksetWalk=[[638,721],[765,566],[902,552],[955,506]];
+function familyCooksetInterior(r,dt){
+ const goal=state.playerInstruction;
+ if(!goal?.family||!goal.inside||r.guest||r.gate!=='great'||controlledSibling!=='haigen')return false;
+ const returning=goal.inside==='leave';
+ const path=returning?[...familyCooksetWalk.slice().reverse(),[638,785]]:familyCooksetWalk;
+ const i=Math.min(path.length-1,Math.max(0,Math.floor(Number(goal.roomLeg)||0))),[x,y]=path[i];
+ const d=Math.hypot(x-r.x,y-r.y);
+ if(d>1){
+  const k=Math.min(d,Math.min(dt,50)*.22)/d,dx=(x-r.x)*k,dy=(y-r.y)*k,next=emberInteriorAPI.move(r,dx,dy);
+  r.moving=Math.hypot(r.x-next.x,r.y-next.y)>.03;
+  if(!r.moving){finishFamilyCookset(goal,'I cannot reach the forge counter from here.');return false;}
+  r.dir=Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'down':'up';
+  Object.assign(r,next);r.anim+=dt;Object.assign(state.emberVisit,{x:r.x,y:r.y});return true;
+ }
+ if(i<path.length-1){goal.roomLeg=i+1;save();return true;}
+ if(!returning){
+  if(!canUseEmberTrade()){finishFamilyCookset(goal,'I could not reach the Ore Tally.');return true;}
+  const ledger=state.emberTrade??=emberTrade.clean(null);
+  ledger.active=true;
+  if(emberTrade.buyCookset(ledger,state,atelier)){
+   livingMemory('The Ember dwarves sold me an iron pot and tripod for '+emberTrade.COOKSET_PRICE+' gold.');
+   goal.returning=true;
+  }else goal.unavailable=true;
+  goal.inside='leave';goal.roomLeg=0;save();return true;
+ }
+ if(!emberLeave(emberInteriorAPI.gates.great))return true;
+ if(goal.unavailable){setAutonomy(true,true);finishFamilyCookset(goal,'I could not buy the pot at the forge today.');return true;}
+ delete goal.inside;delete goal.roomLeg;goal.leg=0;setAutonomy(true,true);return true;
+}
 function orderCooksetJourney(){
  if(controlledSibling!=='haigen'||emberRoom||visitorRoom||homeInside||workshopInside||mountainInside||trollStumpInside||frostholdRoom||alfheimVisit||nikoVisit||duneBasinVisit||state.skiffAtSea||state.raftAfloat||dunesFerryTrip){
   notify('Start the journey when Haigen is outside and on foot.');return;
@@ -4351,7 +4558,7 @@ function cooksetJourneyTick(goal,dt){
  const i=Math.min(trail.length-1,Math.max(0,Math.floor(Number(goal.leg)||0))),p=trail[i],reach=i===trail.length-1?18:36;
  const target={...p,id:'cookset-journey'};
  const key=target.id+':'+Math.round(p.x/56)+':'+Math.round(p.y/56);
- const end=(message)=>{setAutonomy(false,true);finishInstruction(message);};
+ const end=(message)=>{if(goal.family)finishFamilyCookset(goal,message);else{setAutonomy(false,true);finishInstruction(message);}};
  if((blockedAutoGoals.get(key)||0)>time){end('I could not find a safe path. Take over here, or ask me to try from a clear trail.');return true;}
  autoPlan(goal.returning?'carry the iron pot back to First Clearing':'follow the road to the Ember dwarves','cookset-journey');
  if(!autoTravel(target,dt,reach,.15))return true;
@@ -4359,6 +4566,10 @@ function cooksetJourneyTick(goal,dt){
  if(goal.returning){
   const f=campsiteFire();
   end(f&&installFirstCookset(f)?'The new pot is set up at First Clearing.':'I brought the set home. The hearth still needs to be set up.');
+ }else if(goal.family){
+  const g=emberInteriorAPI.nearGate(state.x,state.y);
+  if(g?.id!=='great'){end('I could not reach the Great Gate.');return true;}
+  if(emberEnter(g)){goal.inside='buy';goal.roomLeg=0;save();}
  }else end('I reached the Great Gate. Enter, then trade at the Ore Tally.');
  return true;
 }
@@ -4651,7 +4862,7 @@ function campDanger(x,y){
  const crab=window.__krakkle?.snapshot?.();
  const crabThreat=!!(crab&&crab.phase&&crab.phase!=='hidden'&&crab.phase!=='defeated'&&Number.isFinite(crab.x)&&Math.hypot(x-crab.x,y-crab.y)<440);
  const threatening=a=>animalAlive(a)&&
- ((a.kind==='wolf'||a.kind==='boar'&&state.story?.stage!==4)||hostileTypes.has(a.type))&&
+ hostileWildlife(a)&&
  Math.hypot(x-a.x,y-a.y)<320;
  return bossThreat||crabThreat||beasts.some(threatening)||regionalWildlife.some(threatening)
  ||(spectorsActive()&&objects.some(o=>o.type==='specter'&&Math.hypot(x-(ghostBehaviour.get(o.id)?.x??o.x),y-(ghostBehaviour.get(o.id)?.y??o.y))<320));
@@ -5491,7 +5702,7 @@ function autoEquipForWork(){
 function autoDefendSelf(){
  if(!state.autonomy||state.resting||state.health<30||time<autoDefenseNextAt)return false;
  const threat=[...beasts,...regionalWildlife].filter(a=>
-  ((a.kind==='wolf'||a.kind==='boar')||hostileTypes.has(a.type))&&animalAlive(a)&&dist(a,state)<88)
+  hostileWildlife(a)&&animalAlive(a)&&dist(a,state)<88)
   .sort((a,b)=>dist(a,state)-dist(b,state))[0];
  if(!threat)return false;
  const weapon=state.tools.axe?'axe':state.tools.pickaxe?'pickaxe':'hands';
@@ -5776,6 +5987,8 @@ function autonomousTick(dt){
   }else autoPlan(sleepMore?'sleep until dawn':'rest until recovered','resting');
   return;
  }
+ if(capacity&&state.playerInstruction?.family&&state.playerInstruction.type==='ember-cookset'&&instructionTick(dt))return;
+ if(capacity&&volunteerCookset())return;
  if(!state.skiffAtSea&&!state.raftAfloat&&!haigenNightCommitment()&&(!learnedJourney&&!autoDestination||autoJobId==='nanny-meal')&&dinnerWalk('haigen',state,dt))return;
  if(dark>=.60&&capacity){
   if(state.playerInstruction&&instructionTick(dt))return;
@@ -8174,11 +8387,19 @@ function drawIronCookset(s){
  if(s.lit){ctx.strokeStyle='rgba(230,211,185,.35)';ctx.lineWidth=2;for(let i=0;i<2;i++){const k=Math.sin(time*.008+i*2);ctx.beginPath();ctx.moveTo(i*8-4,-67);ctx.quadraticCurveTo(7*k+i*6-4,-75,i*8-6,-82);ctx.stroke();}}
  ctx.restore();
 }
+function campfireArtOpacity(f){
+ // Keep the hearth in correct depth order without hiding someone who walks behind it.
+ const behind=a=>a&&Number.isFinite(a.x)&&Math.abs(a.x-f.x)<57&&a.y>=f.y-66&&a.y<f.y+1;
+ return (behind(state)&&!homeInside&&!visitorRoom&&!state.skiffAtSea||
+  incaActor.ready&&!incaActor.room&&behind(incaActor)||
+  amyActor.ready&&!amyActor.room&&behind(amyActor)||
+  ['kev','nanny'].some(id=>!grandIsIndoors(id)&&behind(grandBook.actors[id]))) ? .58 : 1;
+}
 function drawLayeredCampfire(s){
  const [stone,wood,burning]=campfireArt;
  if(!campfireArt.every(i=>i.complete&&i.naturalWidth))return false;
- const x=s.x,y=s.y,scale=.5;
- ctx.save();ctx.imageSmoothingEnabled=false;
+ const x=s.x,y=s.y;
+ ctx.save();ctx.globalAlpha*=campfireArtOpacity(s);ctx.imageSmoothingEnabled=false;
  ctx.drawImage(stone,x-45,y-74.5,90,74.5);
  if(s.lit===true){const frame=Math.floor(performance.now()/120)%8;ctx.drawImage(burning,frame*106,0,106,116,x-26.5,y-83,53,58);}
  else if(fireLoaded(s))ctx.drawImage(wood,x-25,y-61,50,36);
@@ -14280,7 +14501,11 @@ function updateEmberInterior(dt){
  const dx=joy.x+pad.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0);
  const dy=joy.y+pad.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);
  const m=Math.hypot(dx,dy),r=emberRoom;
- if(m<.08){r.moving=false;return;}
+ if(m<.08){if(familyCooksetInterior(r,dt))return;r.moving=false;return;}
+ if(state.playerInstruction?.family&&state.playerInstruction.inside){
+  if(state.familyCooksetRequest)state.familyCooksetRequest.retry=state.residentClock+90000;
+  state.playerInstruction=null;save();
+ }
  const step=Math.min(dt,50)*.22/Math.max(1,m);
  const next=emberInteriorAPI.move(r,dx*step,dy*step);
  const exit=emberInteriorAPI.steppedOut(r.x,r.y,next.x,next.y);
@@ -14707,13 +14932,13 @@ window.__haigenMotionQA={
 for(const c of companions){if(c===rescuePassenger()){c.x=state.x;c.y=state.y;c.moving=false;continue;}const oldX=c.x,oldY=c.y;c.t-=dt;c.anim=(c.anim||0)+dt;const rabbit=c.kind==='rabbit',distance=dist(c,state);
 // V319: Skölli keeps watch at the runestone, but rushes to Haigen when danger approaches.
 if(!rabbit){
- const threat=beasts.find(b=>animalAlive(b)&&(dist(b,state)<255||(b.kind==='wolf'&&dist(b,companions[0])<215))&&b.mode!=='retreating')||
-  (!c.gift&&c.mode!=='called'&&c.mode!=='delivering'&&c.mode!=='returning'&&beasts.find(b=>animalAlive(b)&&b.mode!=='retreating'&&dist(b,c)<220));
+ const threat=beasts.find(b=>animalAlive(b)&&hostileWildlife(b)&&(dist(b,state)<255||(b.kind==='wolf'&&dist(b,companions[0])<215))&&b.mode!=='retreating')||
+  (!c.gift&&c.mode!=='called'&&c.mode!=='delivering'&&c.mode!=='returning'&&beasts.find(b=>animalAlive(b)&&hostileWildlife(b)&&b.mode!=='retreating'&&dist(b,c)<220));
  if(threat){c.threatWatchUntil=0;c.gift=null;c.mode='defending';c.target={x:threat.x,y:threat.y};c.t=900}
  else if(c.mode==='defending'){c.mode='watching';c.target=null;c.t=rand(1000,2000);c.threatWatchUntil=time+c.t}
  else if(!c.gift&&c.mode!=='called'&&c.mode!=='delivering'&&c.mode!=='returning'&&time>=(c.threatWatchUntil||0)&&dist(c,ruins)>160){c.mode='returning';c.target={x:ruins.x+38,y:ruins.y+42};c.t=6000}
  else if(!c.gift&&c.mode==='returning'&&dist(c,ruins)<80){
-  const safeToWatch=!beasts.some(b=>animalAlive(b)&&b.mode!=='retreating'&&dist(b,c)<220);
+  const safeToWatch=!beasts.some(b=>animalAlive(b)&&hostileWildlife(b)&&b.mode!=='retreating'&&dist(b,c)<220);
   c.mode=safeToWatch&&Math.random()<.35?'watching':'resting';c.target=null;c.t=c.mode==='watching'?rand(1800,3600):rand(3200,8000)
  }
 }
@@ -14754,7 +14979,7 @@ const roll=Math.random();c.target=null;
 if(rabbit&&roll<.42){if(c.avoidForageUntil&&time>=c.avoidForageUntil){c.avoidForageTarget=null;c.avoidForageUntil=0}const foods=nearby.filter(o=>o.type==='flower'||o.type==='bush');const alternatives=foods.filter(o=>!(c.avoidForageTarget&&o.x===c.avoidForageTarget.x&&o.y+22===c.avoidForageTarget.y));const candidates=alternatives.length?alternatives:foods;const food=candidates.length?candidates[Math.floor(Math.random()*candidates.length)]:null;if(food){c.mode='foraging';c.target={x:food.x,y:food.y+22};c.t=12000;c.nextForagePauseAt=time+rand(2500,5000)}}
 else if(!rabbit&&roll<.16&&dist(c,ruins)<110){const tx=ruins.x+rand(-75,75),ty=ruins.y+rand(-75,75);if(lakeLevel(tx,ty)>=.76&&![.25,.5,.75,1].some(t=>blockedBySolid(c.x+(tx-c.x)*t,c.y+(ty-c.y)*t)||lakeLevel(c.x+(tx-c.x)*t,c.y+(ty-c.y)*t)<.76)){c.mode='investigating';c.target={x:tx,y:ty};c.patrolTarget=c.target;c.patrolStallMs=0;c.t=5000}}
 else if(!rabbit&&roll<.35){const prey=choose(['bush','mushroom']);if(prey){c.mode='stalking';c.target={x:prey.x+rand(-25,25),y:prey.y+rand(-15,15)};c.t=12000}}
-if(!c.target){if(roll<.28&&(rabbit||!beasts.some(b=>animalAlive(b)&&b.mode!=='retreating'&&dist(b,c)<220))){c.mode='resting';c.t=rand(2800,6500)}
+if(!c.target){if(roll<.28&&(rabbit||!beasts.some(b=>animalAlive(b)&&hostileWildlife(b)&&b.mode!=='retreating'&&dist(b,c)<220))){c.mode='resting';c.t=rand(2800,6500)}
 else if(roll<.53){c.mode='watching';c.t=rand(2800,5200)}
 else if(roll<.77){c.mode='sniffing';c.t=rand(2400,4600)}
 else{c.mode='investigating';c.target={x:clamp(c.x+rand(-110,110),WORLD_MIN+60,WORLD-60),y:clamp(c.y+rand(-95,95),WORLD_MIN+60,WORLD-60)};c.t=5000}}}
@@ -14846,7 +15071,7 @@ function storyStep(){
  if(state.story.oldStreamQuestRetired)return {title:'The Great Lake',objective:'Explore the lake and its wildlife. A future river will flow from the icy mountains.',place:{x:pond.x,y:pond.y}};
  if(state.story.stage===4&&!state.story.boarHelp){
   const boar=beasts.find(b=>b.kind==='boar');
-  return {title:'A friend with tremendous shoulders',objective:'Find Bristleback in Mossfen Marsh and ask him to help move the roots. Press Collect nearby.',place:{x:boar.x,y:boar.y}};
+  return {title:'A friend with tremendous shoulders',objective:'Find Bristleback near Einar’s workshop and ask him to help move the roots. Press Collect nearby.',place:{x:boar.x,y:boar.y}};
  }
  if(state.story.stage===4&&state.story.boarHelp&&!state.story.boarArrived)
   return {title:'Bristleback is coming!',objective:'Return to the blocked stream and meet Bristleback there.',place:storyPlaces.blockage};
@@ -16706,7 +16931,7 @@ function nicoThink(dt){
  if(!nico.spellWait&&m.mana>=20){
  const hurt=nearby.find(k=>k.needs.health>0&&k.needs.health<75);
  if(hurt){hurt.needs.health=Math.min(100,hurt.needs.health+18);return cast(hurt.actor,20,'#8ee9ad','Healing '+hurt.name)}
- const threat=[...beasts,...regionalWildlife].find(a=>animalAlive(a)&&(a.kind==='wolf'||a.kind==='boar'&&state.story?.stage!==4||hostileTypes.has(a.type))&&dist(nico,a)<180&&(dist(nico,a)<90||nearby.some(k=>dist(k.actor,a)<110)));
+ const threat=[...beasts,...regionalWildlife].find(a=>animalAlive(a)&&hostileWildlife(a)&&dist(nico,a)<180&&(dist(nico,a)<90||nearby.some(k=>dist(k.actor,a)<110)));
  if(threat&&m.mana>=28){const id=animalId(threat),hp=Math.max(0,animalHp(threat)-3);if(hp){state.wildlifeHp[id]=hp;threat.hitFlash=time+240;}else{state.defeatedWildlife[id]=Date.now();delete state.wildlifeHp[id];if(threat.kind){threat.mode='retreating';threat.cooldown=0}dropMeat(threat)}return cast(threat,28,'#b7a1ff','Protecting the woodland')}
  if(state.gardenTier&&dist(nico,gardenPlot)<Math.max(200,farmDimensions().w*.65)&&m.mana>=25&&Date.now()>(m.growthAt||0)){
  const now=Date.now();let changed=false;for(const crop of gardenCrops)for(const slot of state.gardenSlots[crop]||[]){if(slot?.ready>now+60000){slot.ready-=Math.min(300000,(slot.ready-now)*.15);changed=true}}
@@ -17027,7 +17252,7 @@ function updateFoodinis(dt){for(const f of caveFoodinis()){if(f.hopLeft>0){const
 // V545: peaceful resident defence, no damage or loot.
 function residentDefence(t,dt,isTroll){
  if(t.room!=='woods')return false;
- const threat=beasts.find(b=>animalAlive(b)&&!(b.kind==='boar'&&state.story?.stage===4)&&dist(b,t)<(isTroll?115:155));
+ const threat=beasts.find(b=>animalAlive(b)&&hostileWildlife(b)&&dist(b,t)<(isTroll?115:155));
  if(!threat)return false;
  const dx=t.x-threat.x,dy=t.y-threat.y,angle=Math.atan2(dy,dx);
  if(isTroll&&dist(t,threat)<95){
@@ -18402,7 +18627,7 @@ function tapCampfire(x,y){
 }
 function installFirstCookset(fire){
  if(state.emberCookset!=='carried'||controlledSibling!=='haigen'||dist(state,fire)>112||!emberTrade.installCookset(state,fire===campsiteFire(),state.emberTrade))return false;
- save();notify('Iron pot and tripod set over the First Clearing hearth.');return true;
+ delete state.familyCooksetRequest;save();notify('Iron pot and tripod set over the First Clearing hearth.');return true;
 }
 function useCampfire(fire){
  if(installFirstCookset(fire))return;
@@ -19771,7 +19996,7 @@ function drawSaltwickInterior(){
  const s=Math.min(w*.88,h*(wideOffice?.60:.80)),x=(w-s)/2,
   y=wideOffice?h*.10:(h-s)/2,night=nightStrength()>=.52;
  if(saltwickArt?.homeSpec?.(o)){
-  const homeKind=o.id===grandHouseId?'wright':o.id===280012?'fisher':o.id===280004?'wright':o.id===280013?'baker':o.id===24000?'farmer':o.id===24003?'shepherd':o.id===24005?'loom':'stock';
+  const homeKind=o.id===grandHouseId?'grand':o.id===280012?'fisher':o.id===280004?'wright':o.id===280013?'baker':o.id===24000?'farmer':o.id===24003?'shepherd':o.id===24005?'loom':'stock';
   const h=o.id>=24000&&o.id<=24007?saltwickHamletView():null;
   const resident=o.id===24000?h?.person:o.id===24003?h?.flock?.shepherd:o.id===24005?h?.loom?.weaver:o.id===24006?null:saltwickView()?.people.find(a=>saltwickHomes[a.id]===o.id);
    const liv=resident?.inside?resident:null;
@@ -19780,10 +20005,10 @@ function drawSaltwickInterior(){
   else saltwickArt.homeRoom(ctx,x,y,s,liv,time,homeKind,night);
   if(o.id===grandHouseId){
    const img=grandArt.rest;
-   if(img.complete&&img.naturalWidth)for(const [row,id,dx] of [[0,'kev',.27],[1,'nanny',.54]]){
+   if(img.complete&&img.naturalWidth)for(const [row,id,dx] of [[0,'kev',.10],[1,'nanny',.69]]){
     if(!grandIsIndoors(id))continue;
     ctx.save();ctx.imageSmoothingEnabled=false;
-    ctx.drawImage(img,576,row*192,192,192,x+s*dx,y+s*.56,s*.20,s*.20);
+    ctx.drawImage(img,576,row*192,192,192,x+s*dx,y+s*.40,s*.18,s*.18);
     ctx.restore();
    }
   }
@@ -20098,7 +20323,7 @@ function amyWalk(goal,dt){
 function amyInspectWood(a){
  let best=null,limit=195;
  for(const herd of [beasts,regionalWildlife])for(const row of herd){
-  if((row.kind||row.type)!=='wolf'||!animalAlive(row)||dist(row,a)>=limit)continue;
+  if((row.kind||row.type)!=='wolf'||!hostileWildlife(row)||!animalAlive(row)||dist(row,a)>=limit)continue;
   best=row;limit=dist(row,a);
  }
  if(best)amyRecord('scout','observed','wolf','wolfTrail',best);
@@ -20207,6 +20432,7 @@ function tickAmy(dt){
 // Grandparents are residents of First Clearing, including older saves without Amy's introduction flag.
 const grandBook=state.grandparents=window.HaigenGrandparents.load(state.grandparents);
 const grandArt={walk:new Image(),rest:new Image()};
+const nannyChairArt=new Image();nannyChairArt.src='./assets/grandparents/nanny-carved-chair.png';
 const nannyCookArt=new Image();nannyCookArt.src='./assets/grandparents/nanny-cook.png?v=94';
 grandArt.walk.src='./assets/grandparents/walk.png?v=94';grandArt.rest.src='./assets/grandparents/rest.png?v=94';
 const moonleafArt=new Image();moonleafArt.src='./assets/grandparents/moonleaf.png?v=94';
@@ -20239,7 +20465,7 @@ function grandOverlapsKitchenGarden(p){
 function grandHomePlotSafe(p){
  if(p.x!==GRAND_LAKESIDE_SITE.x||p.y!==GRAND_LAKESIDE_SITE.y||grandOverlapsKitchenGarden(p))return false;
  const porch={x:p.x,y:p.y+37};
- return incaLand(porch.x,porch.y)&&!incaDoorAt(porch)&&[-100,0,100].every(dx=>incaLand(p.x+dx,p.y+10));
+ return incaLand(porch.x,porch.y)&&!incaDoorAt(porch)&&[-260,-130,0,130,260].every(dx=>incaLand(p.x+dx,p.y+10));
 }
 function findGrandHomePlot(a){return grandHomePlotSafe(GRAND_LAKESIDE_SITE)?{...GRAND_LAKESIDE_SITE}:null;}
 let grandRelocationChecked=false,grandRelocateRetry=0;
@@ -20254,7 +20480,6 @@ function repairGrandHomePlot(){
  if(!site){grandRelocateRetry=time+15000;return;}
  const dx=site.x-old.x,dy=site.y-old.y;
  grandBook.house={...old,...site};
- if(grandBook.garden.plot){const p=grandBook.garden.plot;grandBook.garden.plot={x:p.x+dx,y:p.y+dy};}
  for(const id of ['kev','nanny']){
   const a=grandBook.actors[id],r=grandparents.runtime[id];
   if(dist(a,{x:old.x,y:old.y+37})<35&&r.pose==='rest'){a.x+=dx;a.y+=dy;}
@@ -20320,7 +20545,7 @@ function buildGrandHome(site){
 function drawGrandHomeBuild(h){
  if(!h)return;
  if(grandConstructionArt.complete&&grandConstructionArt.naturalWidth===1200){
-  ctx.save();ctx.imageSmoothingEnabled=true;ctx.drawImage(grandConstructionArt,h.stage*400,0,400,280,h.x-200,h.y-230,400,280);ctx.restore();return;
+  ctx.save();ctx.imageSmoothingEnabled=true;ctx.drawImage(grandConstructionArt,h.stage*400,0,400,280,h.x-340,h.y-315,680,365);ctx.restore();return;
  }
  ctx.save();ctx.translate(h.x,h.y);ctx.imageSmoothingEnabled=false;
  ctx.fillStyle='#30271966';ctx.beginPath();ctx.ellipse(0,3,158,24,0,0,Math.PI*2);ctx.fill();
@@ -20340,19 +20565,43 @@ function drawGrandHomeBuild(h){
  }
  ctx.restore();
 }
-function grandEnabled(){repairGrandHomePlot();return true;}
+function grandEnabled(){repairGrandHomePlot();repairKevGardenPlot();return true;}
 const grandStand=(x,y)=>incaLand(x,y)&&!incaDoorAt({x,y})&&(campDistance(x,y)<1180||
  (campDistance(x,y)<590&&[grandBook.house,grandHomePlot].some(p=>p&&Math.hypot(p.x-x,p.y+37-y)<240))||grandBook.house?.stage===3&&campDistance(x,y)<680&&y<cottage.y&&Math.abs(x-cottage.x)<350);
 function grandSites(){
  const used=[];const pick=(base,offsets,sleep=false)=>{const fallbacks=[];for(let radius=110;radius<=330;radius+=20)for(let i=0;i<32;i++){const t=i*Math.PI/16;fallbacks.push([Math.round(Math.cos(t)*radius),Math.round(Math.sin(t)*radius)]);}for(const [dx,dy] of [...offsets,...fallbacks]){const p={x:base.x+dx,y:base.y+dy};if(!grandStand(p.x,p.y)||used.some(q=>dist(q,p)<(sleep?115:65)))continue;if(sleep&&(dist(p,firstFire)<115||dist(p,firstFire)>290||[-85,-45,0,45,85].some(x=>[-55,-20,0,12].some(y=>{const q={x:p.x+x,y:p.y+y};const g=homeExteriorGeometry();return !grandStand(q.x,q.y)||roadDistance(q.x,q.y)<36||Math.abs(q.x-g.doorX)<g.doorHalf+60&&Math.abs(q.y-g.stepY)<95;}))))continue;used.push(p);return p;}return null;};
- const near=[[-95,34],[95,34],[-80,-82],[80,-82],[0,100]];
- const chair=pick(firstFire,near),cook=pick(firstFire,near);const fireWork=[cook,chair,...near.map(([x,y])=>({x:firstFire.x+x,y:firstFire.y+y}))].find(p=>p&&dist(p,firstFire)<=105&&grandStand(p.x,p.y))||null;
- const kevSeat=pick(firstFire,[[0,120],[-155,105],[155,115],[-145,-65],[145,-65]]),nannySeat=chair;
+ const hearthPoint=([x,y])=>({x:firstFire.x+x,y:firstFire.y+y});
+ const front=p=>p&&p.y>=firstFire.y+14&&grandStand(p.x,p.y);
+ const clearChair=p=>front(p)&&Math.abs(p.x-firstFire.x)>=125&&p.y>=firstFire.y+62&&
+  p.y<=firstFire.y+160&&dist(p,firstFire)<=250&&
+  [-45,0,45].every(dx=>grandStand(p.x+dx,p.y)&&roadDistance(p.x+dx,p.y)>=22);
+ const oldChair=grandBook.chairAt;
+ const chair=(clearChair(oldChair)?oldChair:null)||
+  [[-143,73],[143,73],[-151,94],[151,94],[-165,103],[165,103],[-175,121],[175,121],[-192,138],[192,138]]
+   .map(hearthPoint).find(clearChair)||null;
+ if(chair)used.push(chair);
+ const cook=[[82,31],[-82,31],[78,42],[-78,42],[52,59],[-52,59],[38,73],[-38,73],[0,82]]
+   .map(hearthPoint).find(p=>front(p)&&used.every(q=>dist(p,q)>=63))||null;
+ if(cook)used.push(cook);
+ const fireWork=cook;
+ const kevSeat=pick(firstFire,[[132,102],[-132,102],[172,77],[-172,77],[68,135],[-68,135],[0,135]]),nannySeat=chair;
  // Natural dry ground near the hearth; no new sleeping furniture.
  const spots=[[-145,175],[145,175],[0,235],[210,115],[-205,105],[-190,115],[190,115],[-125,145],[125,145],[0,180]];
  const kev=pick(firstFire,spots,true),nanny=pick(firstFire,spots,true);
- const stirAt=[[-58,-7],[58,-7],[-65,-8],[65,-8]].map(([x,y])=>({x:firstFire.x+x,y:firstFire.y+y})).find(q=>grandStand(q.x,q.y)&&used.every(p=>dist(p,q)>47));
- if(!chair||!cook)return null;return {kev:kev||kevSeat||chair,nanny:nanny||chair,chair,cook,fireWork,stirAt,kevSeat,nannySeat,kevSleep:kev,nannySleep:nanny};
+ const stirAt=cook;
+ const dinnerSeats={};
+ for(const [id,offsets] of Object.entries({
+  haigen:[[0,115],[46,127],[-46,127]],
+  inca:[[109,140],[-109,140],[55,170],[-55,170]],
+  amy:[[-115,155],[115,155],[-86,185],[86,185],[58,204],[-58,204],[0,205],[115,212],[-115,212]]
+ })){
+  const p=offsets.map(hearthPoint).find(p=>front(p)&&used.every(q=>dist(p,q)>=56));
+  if(p){dinnerSeats[id]=p;used.push(p);}
+ }
+ if(!chair||!cook)return null;
+ // A built chair moves as-is; no new payment, object, or change to its history.
+ if(grandBook.chair&&(!oldChair||dist(oldChair,chair)>1)){grandBook.chairAt={...chair};save();}
+ return {kev:kev||kevSeat||chair,nanny:nanny||chair,chair,cook,fireWork,stirAt,kevSeat,nannySeat,dinnerSeats,kevSleep:kev,nannySleep:nanny};
 }
 const grandNavigation=new WeakMap();
 function grandStep(a,g,dt){
@@ -20375,13 +20624,36 @@ function kevSeedGoal(a){
  if(dist(a,wanderer)<75)return {x:a.x,y:a.y};
  return [[0,40],[40,0],[-40,0],[0,-40]].map(([dx,dy])=>({x:wanderer.x+dx,y:wanderer.y+dy})).filter(p=>grandStand(p.x,p.y)&&!campDanger(p.x,p.y)).sort((p,q)=>dist(a,p)-dist(a,q))[0]||null;
 }
+// A small front-yard bed, to one side of the cottage approach. Reserve the
+// full crop bed and its walking edge instead of checking only the centre.
+const kevGardenOffsets=[[155,122],[-155,122],[205,112],[-205,112],[260,113],[-260,113],[205,151],[-205,151],[150,168],[-150,168],[282,151],[-282,151]];
+function kevGardenPlotFits(h,p){
+ if(!h||!p||Math.abs(p.x-h.x)<138||Math.abs(p.x-h.x)>300||p.y-h.y<98||p.y-h.y>176)return false;
+ return [-54,0,54].every(dx=>[-30,0,30].every(dy=>{
+  const x=p.x+dx,y=p.y+dy;
+  return grandStand(x,y)&&campRoadDistance(x,y)>35&&dist({x,y},gardenPlot)>225;
+ }));
+}
 function kevGardenPlot(){
- if(grandBook.garden.plot)return grandBook.garden.plot;
  const h=grandBook.house;if(h?.stage!==3)return null;
- for(const [dx,dy] of [[205,60],[-205,60],[155,125],[-155,125],[75,145],[-75,145]]){
-  const p={x:h.x+dx,y:h.y+dy};
-  if([-24,0,24].every(x=>[-18,0,18].every(y=>grandStand(p.x+x,p.y+y)&&campRoadDistance(p.x+x,p.y+y)>42&&!campDanger(p.x+x,p.y+y))))return p;
- }return null;
+ const old=grandBook.garden.plot;
+ if(kevGardenPlotFits(h,old))return campDanger(old.x,old.y)?null:old;
+ return kevGardenOffsets.map(([x,y])=>({x:h.x+x,y:h.y+y})).find(p=>kevGardenPlotFits(h,p)&&!campDanger(p.x,p.y))||null;
+}
+let kevGardenVerified='',kevGardenRetry=0;
+function repairKevGardenPlot(){
+ const h=grandBook.house,g=grandBook.garden;
+ if(h?.stage!==3||!g.plot)return;
+ const key=[h.x,h.y,g.plot.x,g.plot.y].join(',');
+ if(kevGardenVerified===key||time<kevGardenRetry)return;
+ if(kevGardenPlotFits(h,g.plot)){kevGardenVerified=key;return;}
+ const p=kevGardenPlot();
+ if(!p){kevGardenRetry=time+12000;return;}
+ g.plot={...p};
+ const r=grandparents.runtime.kev;
+ if(['plant','harvest'].includes(r.task?.kind)){r.task=null;r.retry=0;r.pose='idle';}
+ kevGardenVerified=[h.x,h.y,p.x,p.y].join(',');
+ save(); // Move the location only: never recreate a paid seed or reset growth.
 }
 function drawKevGarden(g){
  if(!g.plot||!g.stage)return;
@@ -20412,6 +20684,7 @@ const grandHost={
  buySeeds:a=>{if(!wanderer.ready||dist(a,wanderer)>75)return false;wandererMarket.record(wandererReceipt,state.daytime,wanderer,a);if(campDistance(state.x,state.y)<680)notify('Kev bought mysterious moonleaf seeds from the Wanderer for 2 gold.');return true;},
  food:()=>Math.max(0,state.food-2),eat:()=>{if(state.food<=2)return false;state.food--;return true;},
  canBuild:()=>state.campClearingDone&&state.wood>=8&&!!campsiteFire(),build:()=>{if(state.wood<8)return false;state.wood-=4;return true;},
+ requestCookset:nannyRequestsCookset,
  meals:{daytime:()=>state.daytime,mixes:()=>state.emberCookset==='installed',warm:()=>campsiteFire()?.lit===true,save,
   say:line=>{if(campDistance(state.x,state.y)<650)notify(line);},
   leftovers:n=>{state.food+=n;},
@@ -20431,7 +20704,7 @@ const dinnerRoute={};
 let nannyShooUntil=0;
 function dinnerSpot(id){
  const sites=grandparents.sites;if(!sites)return null;
- const p=id==='amy'?sites.chair:id==='inca'?sites.kevSeat:sites.fireWork||sites.cook;
+ const p=sites.dinnerSeats[id]||sites.cook;
  return p&&grandStand(p.x,p.y)?p:null;
 }
 function dinnerOutside(a){
@@ -20528,7 +20801,10 @@ function drawGrandFurniture(id,p,kind){
  ctx.save();ctx.translate(p.x,p.y);
  const rect=(x,y,w,h,color)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
  ctx.fillStyle='rgba(32,22,15,.28)';ctx.beginPath();ctx.ellipse(0,-3,37,11,0,0,Math.PI*2);ctx.fill();
- if(kind==='chair'){
+ if(kind==='chair'&&nannyChairArt.complete&&nannyChairArt.naturalWidth>0){
+  const h=139,w=h*nannyChairArt.naturalWidth/nannyChairArt.naturalHeight;
+  ctx.imageSmoothingEnabled=false;ctx.drawImage(nannyChairArt,-w/2,-h,w,h);
+ }else if(kind==='chair'){
   rect(-38,-100,76,63,'#362719');rect(-34,-98,68,57,'#815532');
   for(let x=-31;x<33;x+=12){rect(x,-94,8,48,'#9d7044');rect(x+8,-94,2,48,'#49301e');}
   rect(-42,-104,84,10,'#52361f');rect(-39,-104,78,3,'#c49863');
@@ -21455,7 +21731,7 @@ function drawMoonlight(){
  ctx.restore();
 }
 
-const bluePet={x:0,y:0,ready:false,dir:2,walk:false,phase:0,hunger:35,wait:0,goal:null,prey:null,stuck:0};
+const bluePet={campAlly:true,x:0,y:0,ready:false,dir:2,walk:false,phase:0,hunger:35,wait:0,goal:null,prey:null,stuck:0};
 const blueWalk=new Image(),blueSit=new Image(),blueRun=new Image();blueRun.src='blue_run_atlas.png';
 blueWalk.src='blue_walk_atlas.png';blueSit.src='blue_sit_atlas.png';
 const blueHunt=new Image(),rodentAtlas=new Image();blueHunt.src='blue_hunt_atlas.png';rodentAtlas.src='camp_rodents_atlas.png';
@@ -21659,7 +21935,7 @@ function tickWildRabbits(dt){
  if(!wildRabbits.length){for(let i=0;i<12;i++){const a=i*2.399;for(let j=0;j<160;j++){const t=a+j*.618,r=380+i*65+(j%8)*90,x=gardenPlot.x+Math.cos(t)*r,y=gardenPlot.y+Math.sin(t)*r;if(rbWoodland(x,y)&&!wildlifeLandBlocked(x,y)&&autoStand(x,y)&&burrowOffTrail(x,y)&&wildRabbits.every(p=>Math.hypot(p.homeX-x,p.homeY-y)>180)){wildRabbits.push({kind:'wildRabbit',burrowIndex:i,x,y,homeX:x,homeY:y,phase:i*300,dir:'down',nextRaid:time+30000+i*35000});break;}}}}
  const predators=[...beasts,...regionalWildlife,...companions.filter(c=>c.kind==='fox')].filter(a=>['wolf','fox'].includes(a.kind||a.type)&&(companions.includes(a)||animalAlive(a)));
  for(const a of predators){let h=rabbitPredatorHunger.get(a)||{food:55};h.food=Math.min(100,h.food+dt*.00065);rabbitPredatorHunger.set(a,h);if(h.food<65)continue;
- const prey=wildRabbits.filter(p=>!p.dead&&!(p.burrowUntil>time)&&dist(a,p)<220).sort((p,q)=>dist(a,p)-dist(a,q))[0];if(!prey)continue;
+ const prey=wildRabbits.filter(p=>animalMayTarget(a,p)&&!p.dead&&!(p.burrowUntil>time)&&dist(a,p)<220).sort((p,q)=>dist(a,p)-dist(a,q))[0];if(!prey)continue;
  if(dist(a,prey)<22){prey.dead=true;prey.rebreedAt=time+180000+Math.random()*180000;prey.raid=null;h.food=0;continue;}
  const angle=Math.atan2(prey.y-a.y,prey.x-a.x),v=dt*.15;for(const off of [0,.6,-.6]){const x=a.x+Math.cos(angle+off)*v,y=a.y+Math.sin(angle+off)*v;if((companions.includes(a)||wildlifeLandStep(a,x,y))&&autoStand(x,y)){a.x=x;a.y=y;a.moving=true;a.mode='chasing';break;}}
  }
@@ -21667,7 +21943,7 @@ function tickWildRabbits(dt){
  if(p.dead){const mate=wildRabbits.find(q=>q!==p&&!q.dead&&Math.hypot(q.homeX-p.homeX,q.homeY-p.homeY)<850&&!(q.nextLitter>time));if(time>p.rebreedAt&&mate){mate.nextLitter=time+240000;p.dead=false;p.x=p.homeX;p.y=p.homeY;p.burrowUntil=time+45000;p.juvenileUntil=time+240000;p.goal=null;p.nextRaid=time+240000;}continue;}
  if(p.burrowUntil>time){p.moving=false;continue;}
  if(p.burrowUntil){p.burrowUntil=0;p.goal=null;}
- const danger=(bluePet.ready&&!bluePet.sheltered&&dist(p,bluePet)<145)||predators.some(a=>rabbitPredatorHunger.get(a)?.food>=65&&dist(a,p)<150);
+ const danger=(bluePet.ready&&!bluePet.sheltered&&dist(p,bluePet)<145)||predators.some(a=>animalMayTarget(a,p)&&rabbitPredatorHunger.get(a)?.food>=65&&dist(a,p)<150);
  if(danger){p.fleeUntil=time+6500;p.raid=null;p.goal={x:p.homeX,y:p.homeY};p.nextRaid=time+60000+Math.random()*90000;}
  if(!p.raid&&!(p.fleeUntil>time)&&time>p.nextRaid&&state.gardenTier&&dist(p,gardenPlot)<850){
  const ripe=[];for(const crop of gardenCrops)for(let k=0;k<gardenCapacity();k++)if(gardenCropRipe(crop,k))ripe.push({crop,k,goal:farmCropPoint(crop,k)});
@@ -21709,7 +21985,7 @@ function tickBlue(dt){
  }
  const rain=(state.weather?.rain||0)>.2;
  const warmFire=state.structures.filter(f=>f.kind==='campfire'&&f.lit).sort((a,c)=>dist(a,b)-dist(c,b))[0];
- const pest=!rain&&!(b.recoverUntil>time)?[...campRodents].filter(p=>!(p.hiddenUntil>time)&&dist(p,b)<380&&!(b.avoid&&b.avoid.until>time&&dist(p,b.avoid)<90)).sort((a,c)=>dist(a,b)-dist(c,b))[0]:null;
+ const pest=!rain&&!(b.recoverUntil>time)?[...campRodents].filter(p=>animalMayTarget(b,p)&&!(p.hiddenUntil>time)&&dist(p,b)<380&&!(b.avoid&&b.avoid.until>time&&dist(p,b.avoid)<90)).sort((a,c)=>dist(a,b)-dist(c,b))[0]:null;
  if(!b.fireRestUntil&&warmFire&&!rain)b.fireRestUntil=time+18000;
  if(!warmFire||rain)b.fireRestUntil=0;
  if(warmFire&&!rain&&time>b.fireRestUntil+22000)b.fireRestUntil=time+18000+Math.random()*12000;
@@ -21738,12 +22014,12 @@ function tickBlue(dt){
  if(!comfort)b.comfortTarget=false;
  const sleepers=[state,incaActor,amyActor,ironsideActor].filter(a=>a&&(a===state?state.resting:a.ready&&a.resting));
  const fire=state.structures.filter(f=>f.kind==='campfire'&&f.lit).sort((a,c)=>dist(a,b)-dist(c,b))[0];
- if(b.prey&&(b.prey.hiddenUntil>time||dist(b,b.prey)>420||time>b.huntUntil)){b.prey=null;b.goal=null;}
+ if(b.prey&&(!animalMayTarget(b,b.prey)||b.prey.hiddenUntil>time||dist(b,b.prey)>420||time>b.huntUntil)){b.prey=null;b.goal=null;}
  if(!b.goal||b.stuck>650){
  b.comfortTarget=false;
  b.stuck=0;b.prey=null;
  const pool=[...campRodents.map(a=>[a,a.kind]),...birds.filter(a=>a.air<.12).map(a=>[a,'bird'])];
- const prey=pool.filter(([a])=>!(a.hiddenUntil>time)&&dist(a,b)<330).sort((a,c)=>dist(a[0],b)-dist(c[0],b))[0];
+ const prey=pool.filter(([a])=>animalMayTarget(b,a)&&!(a.hiddenUntil>time)&&dist(a,b)<330).sort((a,c)=>dist(a[0],b)-dist(c[0],b))[0];
  if(prey&&!(b.recoverUntil>time)&&!(b.avoid&&b.avoid.until>time&&dist(prey[0],b.avoid)<90)&&Math.random()<(b.hunger>35?.85:.5)){b.prey=prey[0];b.preyKind=prey[1];b.goal=b.prey;b.huntUntil=time+8500;}
  else if(sleepers.length&&Math.random()<.75){const a=sleepers[0];b.goal={x:a.x+30,y:a.y+18};}
  else if(fire&&Math.random()<.55)b.goal={x:fire.x+55,y:fire.y+35};

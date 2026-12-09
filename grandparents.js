@@ -122,6 +122,7 @@ function create(book,host){const runtime=Object.fromEntries(ids.map(id=>[id,{id,
  if(id==='kev'&&garden.stage>0&&garden.stage<3&&day>garden.day){garden.stage=Math.min(3,garden.stage+Math.floor(day-garden.day));garden.day=day;host.save();}
  if(id==='kev'&&r.task?.kind==='seed'){const goal=host.seedGoal?.(a);if(goal)r.task.goal=goal;else{r.task=null;r.pose='idle';}}
  const night=host.night(),safe=host.safe(a),child=host.child(a),indoor=host.indoorSleep?.(id),warm=host.warm?.()===true,sleepGoal=indoor||(warm?(Object.hasOwn(sites,id+'Sleep')?sites[id+'Sleep']:home):null);
+ if(id==='nanny'&&safe&&!night&&r.pose!=='rest')host.requestCookset?.(a);
  const social=night&&safe&&warm&&a.energy>42&&r.pose!=='rest'&&host.gathering?.(id,a)===true;
  if(r.task&&(!safe&&r.task.kind!=='shelter'||r.task.kind==='sleep'&&(!night||social||!sleepGoal||dist(r.task.goal,sleepGoal)>8)||r.task.kind==='wait'&&(!night||sleepGoal)||night&&!['sleep','eat','shelter','fire','wait'].includes(r.task.kind)&&!(social&&['social','story','visit','sit','dinner','cook','ritual','carve'].includes(r.task.kind))||r.task.kind==='social'&&!social)){r.task=null;r.pose='idle';r.retry=0;}
  if(r.pose==='rest'&&(!night||!sleepGoal))r.pose='idle';
