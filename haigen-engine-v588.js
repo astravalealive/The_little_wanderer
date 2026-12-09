@@ -12764,7 +12764,7 @@ const visible=sceneryInView(cam.x,cam.y,W/zoom/2+150,H/zoom/2+150).filter(o=>Mat
 drawIronsideTrailClue(zoom,drawables);drawDunesFerrySlips(drawables,zoom);if(!dunesFerryTrip)drawDunesFerry(false);
 drawables.push(...woodlandDeer.filter(a=>Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>worldFaunaDraw('stag',a.x,a.y,a.face<0?'left':'right',a.walking,a.gait*150,2.1,time<a.scaredUntil?'flee':time<a.alertUntil?'alert':a.walking?'walk':'forage')})));
 drawables.push(...regionalWildlife.filter(a=>animalAlive(a)&&Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>drawWildAnimal(a)})));
-drawables.push(...beasts.filter(animalAlive).map(b=>({y:b.y,draw:()=>drawBeast(b)})));for(const t of caveTrolls){if(t.room==='woods'&&Math.abs(t.x-cam.x)<1050&&Math.abs(t.y-cam.y)<800)drawables.push({y:t.y,draw:()=>drawTrollSprite(t.sprite,t.x,t.y,trollSpriteSize,t.dir,t.walking,t.clock)});}const tradingElf=nearbySeedElf();for(const e of elfResidents)if(e.room==='woods'&&Math.abs(e.x-cam.x)<W/(2*zoom)+180&&Math.abs(e.y-cam.y)<H/(2*zoom)+180)drawables.push({y:e.y,draw:()=>drawOutdoorElf(e,e===tradingElf)});drawSaltwickVillage(drawables);drawSaltwickHamlet(drawables);drawSaltwickCarrier(drawables);drawDunePassScenery(drawables,zoom);drawNorthernWild(drawables,zoom);artDrawables(drawables);workshopDrawables(drawables);if(nico.ready)drawables.push({y:nico.y,draw:drawNico});{const diary=amyHome();if(diary&&Math.abs(diary.x-cam.x)<W/(2*zoom)+40&&Math.abs(diary.y-cam.y)<H/(2*zoom)+40)drawables.push({y:diary.y,draw:drawAmyDiary});}{const gate=nikoExteriorGate();if(gate&&Math.abs(gate.x-cam.x)<W/(2*zoom)+96&&Math.abs(gate.y-cam.y)<H/(2*zoom)+96)drawables.push({y:gate.y,draw:()=>drawNikoGate(gate.x,gate.y,1)});}if(wanderer.ready)drawables.push({y:wanderer.y,draw:drawWanderer});drawables.push({y:abandonedTrollStump.y+24,draw:drawAbandonedTrollStump},{y:trollStumpHome.y+24,draw:drawTrollStump});if(state.skiffBerth&&!state.skiffAtSea)drawSkiff();if(incaActor.ready&&!incaActor.room&&Math.abs(incaActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(incaActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:incaActor.y,draw:drawInca});if(amyActor.ready&&Math.abs(amyActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(amyActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:amyActor.y,draw:drawAmy});if(ironsideActor.ready&&Math.abs(ironsideActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(ironsideActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:ironsideActor.y,draw:drawIronside});sacredGroveQueue(drawables);queueEmberDwarves(drawables);queueEmberArch(drawables);
+drawables.push(...beasts.filter(animalAlive).map(b=>({y:b.y,draw:()=>drawBeast(b)})));for(const t of caveTrolls){if(t.room==='woods'&&Math.abs(t.x-cam.x)<1050&&Math.abs(t.y-cam.y)<800)drawables.push({y:t.y,draw:()=>drawTrollSprite(t.sprite,t.x,t.y,trollSpriteSize,t.dir,t.walking,t.clock)});}const tradingElf=nearbySeedElf();for(const e of elfResidents)if(e.room==='woods'&&Math.abs(e.x-cam.x)<W/(2*zoom)+180&&Math.abs(e.y-cam.y)<H/(2*zoom)+180)drawables.push({y:e.y,draw:()=>drawOutdoorElf(e,e===tradingElf)});drawSaltwickVillage(drawables);drawSaltwickHamlet(drawables);drawSaltwickCarrier(drawables);drawDunePassScenery(drawables,zoom);drawNorthernWild(drawables,zoom);artDrawables(drawables);workshopDrawables(drawables);if(nico.ready)drawables.push({y:nico.y,draw:drawNico});{const diary=amyHome();if(diary&&Math.abs(diary.x-cam.x)<W/(2*zoom)+40&&Math.abs(diary.y-cam.y)<H/(2*zoom)+40)drawables.push({y:diary.y,draw:drawAmyDiary});}{const gate=nikoExteriorGate();if(gate&&Math.abs(gate.x-cam.x)<W/(2*zoom)+96&&Math.abs(gate.y-cam.y)<H/(2*zoom)+96)drawables.push({y:gate.y,draw:()=>drawNikoGate(gate.x,gate.y,1)});}if(wanderer.ready)drawables.push({y:wanderer.y,draw:drawWanderer});drawables.push({y:abandonedTrollStump.y+24,draw:drawAbandonedTrollStump},{y:trollStumpHome.y+24,draw:drawTrollStump});if(state.skiffBerth&&!state.skiffAtSea)drawSkiff();if(incaActor.ready&&!incaActor.room&&Math.abs(incaActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(incaActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:incaActor.y,draw:drawInca});if(amyActor.ready&&Math.abs(amyActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(amyActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:amyActor.y,draw:drawAmy});queueGrandparents(drawables);if(ironsideActor.ready&&Math.abs(ironsideActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(ironsideActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:ironsideActor.y,draw:drawIronside});sacredGroveQueue(drawables);queueEmberDwarves(drawables);queueEmberArch(drawables);
 drawFrosthold();drawEmberMountain();drawEmberCrossing(drawables);
  const inView=(x,y,pad)=>Math.abs(x-cam.x)<=W/(2*zoom)+pad&&Math.abs(y-cam.y)<=H/(2*zoom)+pad;
  if(foodStore.ready){
@@ -20090,6 +20090,72 @@ function tickAmy(dt){
  if(dist(a,home)<27)residentAI.writeDiary(residentBook,'amy',{now:timeNow,atHome:true,home:'amy-lodging',location:home});
  Object.assign(amyTrip,{action:null,goal:null,path:null,retry:timeNow+1500});save();
 }
+// Grandparents join the established camp after Amy's first introduction.
+const grandBook=state.grandparents=window.HaigenGrandparents.load(state.grandparents);
+const grandArt={walk:new Image(),rest:new Image()};
+grandArt.walk.src='./assets/grandparents/walk.png';grandArt.rest.src='./assets/grandparents/rest.png';
+function grandEnabled(){return state.campClearingDone&&(state.familyAmyMeet?.haigen===true||state.familyAmyMeet?.inca===true);}
+const grandStand=(x,y)=>incaLand(x,y)&&!incaDoorAt({x,y})&&campDistance(x,y)<420;
+function grandSites(){
+ const used=[];const pick=(base,offsets)=>{for(const [dx,dy] of offsets){const p={x:base.x+dx,y:base.y+dy};if(grandStand(p.x,p.y)&&used.every(q=>dist(q,p)>65)){used.push(p);return p;}}return null;};
+ const spots=[[-100,125],[100,160],[-180,170],[170,170],[-230,75],[230,80],[0,250]];
+ const kev=pick(cottage,spots),nanny=pick(cottage,spots);
+ const near=[[-95,34],[95,34],[-80,-82],[80,-82],[0,100]];
+ const chair=pick(firstFire,near),cook=pick(firstFire,near);
+ const kevSeat=pick(firstFire,[[0,120],[-155,105],[155,115],[-145,-65],[145,-65]]),nannySeat=chair;
+ if(!kev||!nanny||!chair||!cook)return null;return {kev,nanny,chair,cook,kevSeat,nannySeat};
+}
+const grandHost={
+ enabled:grandEnabled,sites:grandSites,stand:grandStand,night:()=>nightStrength()>.55,safe:a=>!campDanger(a.x,a.y),
+ child:a=>{const candidates=[state,incaActor].filter(p=>Number.isFinite(p.x)&&!p.room&&grandStand(p.x,p.y)&&dist(a,p)<135);const p=candidates.sort((x,y)=>dist(a,x)-dist(a,y))[0];if(!p)return null;const approach=[{x:p.x-45,y:p.y+18},{x:p.x+45,y:p.y+18},{x:p.x,y:p.y+48}].find(q=>grandStand(q.x,q.y));return approach?{goal:{x:p.x,y:p.y},approach}:null;},
+ food:()=>Math.max(0,state.food-2),eat:()=>{if(state.food<=2)return false;state.food--;return true;},
+ canBuild:()=>state.wood>=8&&!!campsiteFire(),build:()=>{if(state.wood<8)return false;state.wood-=4;return true;},
+ canCook:()=>state.food<4&&!!campsiteFire()?.lit&&!!campMealRecipe(true),cook:()=>cookCampMeal(true),
+ step:(a,g,dt)=>{const d=dist(a,g);if(!d)return {x:a.x,y:a.y};const k=Math.min(d,dt*.06)/d,dx=(g.x-a.x)*k,dy=(g.y-a.y)*k;let x=a.x,y=a.y;if(grandStand(x+dx,y))x+=dx;if(grandStand(x,y+dy))y+=dy;return Math.hypot(x-a.x,y-a.y)>.001?{x,y}:null;},
+ save
+};
+const grandparents=window.HaigenGrandparents.create(grandBook,grandHost);
+function drawGrandFurniture(id,p,kind){
+ ctx.save();ctx.translate(p.x,p.y);
+ const rect=(x,y,w,h,color)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
+ ctx.fillStyle='rgba(32,22,15,.28)';ctx.beginPath();ctx.ellipse(0,-3,kind==='bed'?79:37,kind==='bed'?17:11,0,0,Math.PI*2);ctx.fill();
+ if(kind==='chair'){
+  rect(-38,-100,76,63,'#362719');rect(-34,-98,68,57,'#815532');
+  for(let x=-31;x<33;x+=12){rect(x,-94,8,48,'#9d7044');rect(x+8,-94,2,48,'#49301e');}
+  rect(-42,-104,84,10,'#52361f');rect(-39,-104,78,3,'#c49863');
+  rect(-41,-49,82,16,'#624121');rect(-38,-49,76,4,'#b2814e');
+  rect(-38,-33,10,31,'#51351f');rect(28,-33,10,31,'#51351f');
+  rect(-45,-59,10,28,'#80512c');rect(35,-59,10,28,'#80512c');rect(-47,-62,15,6,'#b28657');rect(32,-62,15,6,'#b28657');
+ }else if(kind==='stool'){
+  rect(-33,-47,66,18,'#624023');rect(-30,-47,60,4,'#a97e4d');
+  rect(-28,-30,9,29,'#684625');rect(19,-30,9,29,'#684625');rect(-24,-20,48,5,'#624023');
+ }else{
+  rect(-79,-31,158,32,'#483827');rect(-75,-33,150,30,'#8b7855');
+  rect(-72,-30,144,25,'#9c8d70');for(let x=-64;x<73;x+=9){rect(x,-29,2,22,'#7a6a52');}
+  rect(-72,-33,31,24,'#c6b18a');rect(-69,-30,25,18,'#dfcba4');rect(-39,-31,7,28,'#5c4b39');rect(59,-31,7,28,'#5c4b39');
+ }
+ ctx.restore();
+}
+function drawGrand(id){
+ const a=grandBook.actors[id],r=grandparents.runtime[id];if(!Number.isFinite(a.x)||!Number.isFinite(a.y))return;
+ const sitting=['sit','pipe','story','rest'].includes(r.pose),img=sitting?grandArt.rest:grandArt.walk;if(!img.complete||!img.naturalWidth)return;
+ const row=sitting?(id==='kev'?0:1):(id==='kev'?0:3)+({right:0,left:0,up:1,down:2}[r.dir]??2);
+ const column=sitting?({sit:0,pipe:1,story:1,rest:3}[r.pose]??0):r.pose==='walk'?Math.floor(r.anim/165)%4:1;
+ const p=a,sz=id==='kev'?176:166;
+ ctx.save();ctx.translate(p.x,p.y);ctx.imageSmoothingEnabled=false;
+ if(r.dir==='left'&&!sitting)ctx.scale(-1,1);
+ ctx.drawImage(img,column*192,row*192,192,192,-sz/2,-sz*184/192,sz,sz);
+ ctx.restore();
+}
+function queueGrandparents(drawables){
+ if(!grandEnabled()||!grandparents.sites)return;
+ const sites=grandparents.sites;
+ for(const id of ['kev','nanny']){const p=sites[id];if(p)drawables.push({y:p.y-1,draw:()=>drawGrandFurniture(id,p,'bed')});}
+ if(sites.kevSeat)drawables.push({y:sites.kevSeat.y-1,draw:()=>drawGrandFurniture('kev',sites.kevSeat,'stool')});
+ if(!grandBook.chair&&sites.nannySeat)drawables.push({y:sites.nannySeat.y-1,draw:()=>drawGrandFurniture('nanny',sites.nannySeat,'stool')});
+ if(grandBook.chair&&grandBook.chairAt){const p=grandBook.chairAt;drawables.push({y:p.y-1,draw:()=>drawGrandFurniture('nanny',p,'chair')});}
+ for(const id of ['kev','nanny']){const a=grandBook.actors[id];if(Number.isFinite(a.x)&&Number.isFinite(a.y))drawables.push({y:a.y,draw:()=>drawGrand(id)});}
+}
 const prisonStops={rest:{x:178,y:290},recover:{x:188,y:270},scout:{x:191,y:152},repair:{x:193,y:244},eat:{x:192,y:285},idle:{x:182,y:299}};
 const oldPrison=state.ironsideCell&&typeof state.ironsideCell==='object'?state.ironsideCell:{};
 const ironsideCell=state.ironsideCell={
@@ -21314,7 +21380,7 @@ function frame(now){
   menuController();
   // A held world button must be released after a menu, even if B closes it this frame.
   if(menuWasOpen||menuOpen())checkActions(true);
-  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;update(dt);if(!nikoVisit&&!duneBasinVisit){advanceSaltwickNetwork();tickNorthernWild(dt);}if(siblingTalk&&siblingTalkSceneBlocked())sharedEncounter(0,incaActor,incaMind());if(workshopInside&&chosenCampCompanion.phase==='following')chosenCampCompanion.dismiss(companionFrame(),companionMovement());if(!duneBasinVisit&&!nikoVisit&&!alfheimVisit&&!workshopInside){state.residentClock+=Math.min(100,dt);tickInca(dt);if(!frostholdRoom){tickAmy(dt);maybeAutonomousDiary('haigen',state);maybeAutonomousDiary('inca',incaActor);}tickIronside(dt);tickCampRodents(dt);tickWildRabbits(dt);tickBlue(dt);}if(!nikoVisit&&!duneBasinVisit){tickIronsideTrailClue();campSteps(dt);}if(measure)diag.updateMs+=performance.now()-t}else campActionAudio?.reset();
+  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;update(dt);if(!nikoVisit&&!duneBasinVisit){advanceSaltwickNetwork();tickNorthernWild(dt);}if(siblingTalk&&siblingTalkSceneBlocked())sharedEncounter(0,incaActor,incaMind());if(workshopInside&&chosenCampCompanion.phase==='following')chosenCampCompanion.dismiss(companionFrame(),companionMovement());if(!duneBasinVisit&&!nikoVisit&&!alfheimVisit&&!workshopInside){state.residentClock+=Math.min(100,dt);tickInca(dt);if(!frostholdRoom){tickAmy(dt);grandparents.tick(dt,state.residentClock);maybeAutonomousDiary('haigen',state);maybeAutonomousDiary('inca',incaActor);}tickIronside(dt);tickCampRodents(dt);tickWildRabbits(dt);tickBlue(dt);}if(!nikoVisit&&!duneBasinVisit){tickIronsideTrailClue();campSteps(dt);}if(measure)diag.updateMs+=performance.now()-t}else campActionAudio?.reset();
   if(!Number.isFinite(cam.x)||!Number.isFinite(cam.y)){cam.x=Number(state.x)||1250;cam.y=Number(state.y)||1310;}
   let t=measure?performance.now():0;
   worldActionPrompt=null;worldNameBox=null;
