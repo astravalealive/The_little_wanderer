@@ -27,8 +27,17 @@ assert.equal(url.hostname,'127.0.0.1');
       state.emberTrade=emberTrade.clean({version:1,active:true,hinges:1,gold:0});
       atelier.purse=4;
       if(!emberTrade.buy(state.emberTrade,state,atelier))throw Error('No starting player sale');
-      state.emberSupply=emberTrade.supply.restore(null,emberSupplyTrail);
+      state.emberSupply=restoreEmberSupply(null);
       saltwickResidents.stock.fish=12;emberCrew.provisions=0;
+     },
+     legacy(){
+      const {oldSpan,newLength}=emberSupplyRoute;
+      const input={version:1,kind:'return',distance:oldSpan.start+oldSpan.len*.5,cargo:2,
+       sellerGold:8,delivered:4,failed:1,nextDay:17};
+      const before={...input};
+      const now=restoreEmberSupply(input),again=restoreEmberSupply(now);
+      const pose=emberTrade.supply.pose(now,emberSupplyTrail);
+      return {before,input,now,again,expected:oldSpan.start+newLength*.5,dry:autoStand(pose.x,pose.y)};
      },
      drive(n,stopAt=''){
       let timber=false,lava=false;
@@ -59,9 +68,14 @@ assert.equal(url.hostname,'127.0.0.1');
    `+mark)});});
   const ready=()=>page.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.emberSupplyQA,undefined,{timeout:55000});
   await page.goto(url.href,{waitUntil:'domcontentloaded'});await ready();
+  const legacy=await page.evaluate(()=>emberSupplyQA.legacy());
+  assert.deepEqual(legacy.before,legacy.input,'migration must not mutate the old record');
+  assert.deepEqual(legacy.now,legacy.again,'migration only once');
+  assert.ok(legacy.dry&&Math.abs(legacy.now.distance-legacy.expected)<.001,JSON.stringify(legacy));
+  for(const key of ['kind','cargo','sellerGold','delivered','failed','nextDay'])assert.equal(legacy.now[key],legacy.input[key]);
   await page.evaluate(()=>emberSupplyQA.setup());
   const mid=await page.evaluate(()=>emberSupplyQA.drive(2200,'timber'));
-  assert.equal(mid.timber,true);assert.equal(mid.supply.kind,'outbound');assert.equal(mid.supply.cargo,2);
+  assert.equal(mid.timber,true,JSON.stringify(mid));assert.equal(mid.supply.kind,'outbound');assert.equal(mid.supply.cargo,2);
   assert.equal(mid.market.gold,4);assert.equal(mid.fish,10);assert.equal(mid.supply.delivered,0);
   assert.equal(await page.evaluate(()=>emberSupplyQA.figure()),1,'actual painter queues one courier');
   const saved=await page.evaluate(()=>emberSupplyQA.pause());

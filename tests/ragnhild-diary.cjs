@@ -29,11 +29,14 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8789/haigen.ht
     },
     learned(who){return residentBook.actors[who].memory.find(e=>e.author==='ragnhild'&&e.via==='diary');},
     autonomousRead(){
-     const home=amyHome(),wolf=beasts.find(a=>a.kind==='wolf');
-     if(!home||!wolf)throw Error('No real observation actors');
+     const home=amyHome();
+     if(!home)throw Error('No Amy home');
      controlledSibling='haigen';state.daytime=60;state.residentClock+=30000;state.familyAmyMeet={haigen:true};
      Object.assign(amyActor,{x:home.x+150,y:home.y,ready:true,wait:0});
-     Object.assign(wolf,{x:home.x+260,y:home.y});amyInspectWood(amyActor);Object.assign(wolf,{x:home.x+620,y:home.y});Object.assign(amyActor,home);
+     // Wolf Fang is friendly. Stage a distinct wild visitor for the real sighting.
+     regionalWildlife.push({id:900003,type:'wolf',x:home.x+260,y:home.y});
+     try{amyInspectWood(amyActor);}finally{regionalWildlife.pop();}
+     Object.assign(amyActor,home);
      state.residentClock+=1500;amyTrip.action=null;amyTrip.retry=state.residentClock+80000;
      tickAmy(50);
      Object.assign(state,{x:home.x-6,y:home.y,health:100,energy:95,hunger:95,resting:false,autonomy:true,playerInstruction:null});
