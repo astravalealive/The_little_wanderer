@@ -1,0 +1,138 @@
+/* Touch only the cottage doorway or the wreck's real steps, with the right owner. */
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
+const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8801/haigen.html');
+assert.equal(url.hostname,'127.0.0.1');const out=process.env.CAMP_DOOR_QA_OUT;
+if(out)fs.mkdirSync(out,{recursive:true});
+(async()=>{
+ const b=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});
+ try{
+ for(const [width,height,tiers] of (process.env.FIRST_ONLY?[[390,844,[2]]]:[[390,844,[2,5]],[844,390,[3,4]],[1024,768,[5]]]).filter(([w])=>!process.env.CAMP_TOUCH_WIDTH||w===Number(process.env.CAMP_TOUCH_WIDTH))){
+  const p=await b.newPage({viewport:{width,height},isMobile:true,hasTouch:true,deviceScaleFactor:3}),errors=[];
+  p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>{if(m.type()==='error'&&m.text().includes('Haigen world rendering error'))errors.push(m.text());});
+  await p.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
+  await p.route('**/haigen-engine-v588.js?*',async r=>{
+   const response=await r.fetch(),raw=await response.text(),mark=' window.__v127Bridge={';assert.ok(raw.includes(mark));
+   await r.fulfill({response,body:raw.replace(mark,`
+    let campTapBefore=null,campTapReport=null;
+    const doorPair=()=>({h:[state.x,state.y],i:[incaActor.x,incaActor.y]});
+    gameCanvas.addEventListener('pointerup',()=>{campTapBefore=doorPair();},true);
+    gameCanvas.addEventListener('pointerup',()=>{campTapReport={before:campTapBefore,after:doorPair()};});
+    window.campDoorQA={
+     pointerPair(){return campTapReport;},
+     shot(x,y){
+      const r=gameCanvas.getBoundingClientRect(),z=worldZoom();
+      return [r.left+(W/2+(x-cam.x)*z)*r.width/W,r.top+(H/2+(y-cam.y)*z)*r.height/H];
+     },
+     point(kind,part){
+      if(part==='exit'){
+       const r=gameCanvas.getBoundingClientRect(),d=visitorDoor;
+       if(!d)return null;
+       return [r.left+(d.x+d.w/2)*r.width/gameCanvas.width,r.top+(d.y+d.h/2)*r.height/gameCanvas.height];
+      }
+      if(kind==='home'){
+       const g=homeExteriorGeometry();
+       return part==='roof'?this.shot(g.doorX+10,g.doorTop-23):this.shot(g.doorX,(g.doorTop+g.stepY)/2);
+      }
+      const s=landingSite();
+      return part==='roof'?this.shot(s.x-110,s.y+107):this.shot(s.x-11,s.y+173);
+     },
+     snapshot(){
+      return {tier:state.campTier,who:controlledSibling,room:visitorRoom,physical:campDoorRoom?{...campDoorRoom}:null,
+       queued:campDoorWalk?.who||null,save:state.campDoorVisit||null,h:[state.x,state.y],i:[incaActor.x,incaActor.y],
+       haigenOnDry:incaLand(state.x,state.y),incaOnDry:incaLand(incaActor.x,incaActor.y),
+       overlay:$('overlay').classList.contains('open'),toast:$('toast').textContent};
+     },
+     setup(kind,who,tier,mode='near'){
+      if(campDoorRoom)finishCampDoor();
+      if(incaVisit)finishIncaVisit();homeInside=false;visitorRoom=null;campDoorWalk=null;campDoorReadyAt=0;
+      if($('overlay').classList.contains('open'))close();
+      state.campTier=tier;housePreviewTier=0;state.daytime=48;state.autonomy=false;state.resting=false;controlledSibling=who;
+      const door=campDoorAdapters().find(d=>d.id===kind);if(!door)throw Error('Missing camp door '+kind);
+      const foot=campDoorFoot(door);if(!foot)throw Error('No safe apron '+kind);
+      const est={x:foot.x,y:foot.y+96},off=[[400,410],[434,360],[350,495],[360,320],[590,390],[-480,400]]
+       .map(([x,y])=>({x:cottage.x+x,y:cottage.y+y})).find(p=>incaLand(p.x,p.y)&&dist(p,foot)>430);
+      if(!off)throw Error('No dry other-sibling fixture');
+      const a=mode==='far'?off:mode==='walk'?est:foot;
+      if(!incaLand(a.x,a.y)||mode==='walk'&&!campDoorDryLine(a,foot))throw Error('Unexpected fixture terrain '+JSON.stringify({mode,a,foot}));
+      Object.assign(state,who==='haigen'?a:off);
+      Object.assign(incaActor,who==='inca'?a:off,{ready:true,room:null,napping:false,moving:false});
+      incaMind().position={x:incaActor.x,y:incaActor.y,room:null};incaMindRestored=true;
+      state.forgottenLanding.restored=false;
+      // Pan the survey to open art, not to a position coincident with the landscape stick.
+      Object.assign(cam,mode==='far'?{x:door.feet.x+(W/H>1.45?155:-70),y:door.feet.y-91}:a);
+      cameraDetached=mode==='far';chartSurvey=mode==='far';cameraLastPanAt=performance.now();
+      return this.snapshot();
+     },
+     persist(){save();},
+     artReady(){return !!(cleanHouseArt[2]?.naturalWidth&&cleanHouseArt[3]?.naturalWidth&&cleanHouseArt[4]?.naturalWidth&&cleanHouseArt[5]?.naturalWidth&&landingWreck.naturalWidth);}
+    };
+   `+mark)});
+  });
+  await p.goto(url.href,{waitUntil:'domcontentloaded'});
+  const ready=()=>p.waitForFunction(()=>window.__haigenWorldReady&&window.campDoorQA?.artReady()&&window.__v127UIReady,undefined,{timeout:60000});
+  await ready();
+  const snap=()=>p.evaluate(()=>campDoorQA.snapshot()),still=(a,b,who)=>{
+   if(who==='inca')assert.deepEqual(a.h,b.h,'Haigen stays outside and is not teleported');
+  },checkPointerPair=async who=>{
+   const {before,after}=await p.evaluate(()=>campDoorQA.pointerPair()),other=who==='inca'?'h':'i';
+   assert.deepEqual(before[other],after[other],'Door touch must not move the other sibling');
+  };
+  const tap=async(kind,part)=>{
+   if(part==='exit')await p.waitForFunction(kind=>campDoorQA.point(kind,'exit'),kind);
+   const pos=await p.evaluate(([kind,part])=>campDoorQA.point(kind,part),[kind,part]);
+   const hit=await p.evaluate(([x,y])=>document.elementFromPoint(x,y)?.id,pos);
+   assert.equal(hit,'game',JSON.stringify({width,kind,part,pos,hit}));await p.touchscreen.tap(...pos);
+  };
+  for(const tier of tiers)for(const who of ['haigen','inca']){
+   const before=await p.evaluate(([who,tier])=>campDoorQA.setup('home',who,tier),[who,tier]);
+   await tap('home','roof');assert.equal((await snap()).physical,null,'Roof is not a doorway');
+   const actual=await p.evaluate(([who,tier])=>campDoorQA.setup('home',who,tier),[who,tier]);
+   await tap('home','door');
+   const entered=await snap();assert.equal(entered.physical?.who,who,JSON.stringify({width,tier,who,entered}));
+   assert.equal(entered.physical?.kind,'home');await checkPointerPair(who);still(actual,entered,who);
+   if(out&&tier===tiers[0])await p.screenshot({path:path.join(out,who+'-home-'+width+'.png')});
+   if(tier===tiers[0]){
+    await p.reload({waitUntil:'domcontentloaded'});await ready();const reload=await snap();
+    assert.equal(reload.physical?.who,who);assert.equal(reload.physical?.kind,'home');still(entered,reload,who,'reload');
+   }
+   await tap('home','exit');const exit=await snap();assert.equal(exit.physical,null);assert.equal(exit.save,null);await checkPointerPair(who);
+   assert.equal(exit[who==='inca'?'incaOnDry':'haigenOnDry'],true);still(entered,exit,who,'exit');
+  }
+  for(const who of ['haigen','inca']){
+   const initial=await p.evaluate(who=>campDoorQA.setup('ship',who,2),who);
+   await tap('ship','roof');assert.equal((await snap()).physical,null,'Hull is not a doorway');
+   await tap('ship','door');const entered=await snap();
+   assert.equal(entered.physical?.who,who,JSON.stringify({width,who,entered}));assert.equal(entered.physical?.kind,'ship');await checkPointerPair(who);still(initial,entered,who);
+   if(out)await p.screenshot({path:path.join(out,who+'-ship-'+width+'.png')});
+   if(who==='inca'){
+    await p.keyboard.down('ArrowUp');
+    await p.waitForFunction(()=>campDoorQA.snapshot().physical?.y<.76,undefined,{timeout:5000});
+    await p.keyboard.up('ArrowUp');
+    await tap('ship','exit');assert.ok((await snap()).physical,'A distant inside step is not a warp exit');
+    await p.evaluate(()=>campDoorQA.persist());
+   }
+   await p.reload({waitUntil:'domcontentloaded'});await ready();const reload=await snap();
+   assert.equal(reload.who,who);assert.equal(reload.physical?.kind,'ship');still(entered,reload,who,'reload');
+   if(who==='inca'){
+    assert.ok(reload.physical?.y<.76,'The walked interior position is saved');
+    await p.keyboard.down('ArrowDown');
+    await p.waitForFunction(()=>campDoorQA.snapshot().physical?.y>=.80,undefined,{timeout:5000});
+    await p.keyboard.up('ArrowDown');
+   }
+   await tap('ship','exit');const exited=await snap();assert.equal(exited.physical,null);assert.equal(exited.save,null);await checkPointerPair(who);still(entered,exited,who,'exit');
+  }
+  const walk=await p.evaluate(()=>campDoorQA.setup('ship','inca',2,'walk'));
+  await tap('ship','door');const queued=await snap();assert.equal(queued.queued,'inca',JSON.stringify(queued));assert.equal(queued.physical,null);
+  await p.waitForFunction(()=>campDoorQA.snapshot().physical?.who==='inca',undefined,{timeout:7000});
+  const walked=await snap();assert.ok(walk.i[1]-walked.i[1]>70);still(walk,walked,'inca');
+  const far=await p.evaluate(()=>campDoorQA.setup('home','haigen',2,'far'));
+  await tap('home','door');const view=await snap();assert.equal(view.room,'home');assert.equal(view.physical,null);assert.deepEqual(view.h,far.h);
+  await tap('home','exit');assert.equal((await snap()).room,null);
+  assert.deepEqual(errors,[]);
+  console.log('PASS exact touch, own occupant/return, safe walk, camera-only survey and reload',width,height,tiers);
+  await p.close();
+ }
+ }finally{await b.close();}
+})().catch(e=>{console.error(e);process.exitCode=1});

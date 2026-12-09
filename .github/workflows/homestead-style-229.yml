@@ -8,6 +8,7 @@ on:
       - haigen-version.json
       - tests/live/homestead-style-229.cjs
       - tests/live/first-camp-builds.cjs
+      - tests/live/camp-touch-doors.cjs
       - .github/workflows/homestead-style-229.yml
   pull_request:
     paths:
@@ -17,6 +18,7 @@ on:
       - haigen-version.json
       - tests/live/homestead-style-229.cjs
       - tests/live/first-camp-builds.cjs
+      - tests/live/camp-touch-doors.cjs
       - .github/workflows/homestead-style-229.yml
   workflow_dispatch:
 permissions:
@@ -30,7 +32,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install --no-save playwright-core@1.56.1
+      - run: npm install --no-save playwright-core@1.56.1 jszip@3.10.1
       - run: node tests/live/homestead-style-229.cjs
       - name: Fresh-save camp progression
         run: |
@@ -40,3 +42,4 @@ jobs:
           trap 'kill "$server"' EXIT
           curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8766/haigen.html -o /dev/null
           node tests/live/first-camp-builds.cjs
+          GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/camp-touch-doors.cjs
