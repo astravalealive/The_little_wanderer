@@ -4,7 +4,7 @@
  else root.HaigenEmberTrade=api;
 })(typeof window!=='undefined'?window:globalThis,()=>{
  'use strict';
- const HINGE_PRICE=4,RATION_PRICE=2,STOCK_LIMIT=3,PANTRY_LIMIT=24,CRAFT_MS=7600,MAX=1000000000;
+ const COOKSET_PRICE=4,HINGE_PRICE=4,RATION_PRICE=2,STOCK_LIMIT=3,PANTRY_LIMIT=24,CRAFT_MS=7600,MAX=1000000000;
  const int=(n,cap=MAX)=>Number.isSafeInteger(n)&&n>=0&&n<=cap;
  const safe=(n,cap=MAX)=>Number.isFinite(n)?Math.max(0,Math.min(cap,Math.floor(n))):0;
  function clean(raw){
@@ -12,7 +12,7 @@
   const job=r.active===true&&r.reserved===true;
   return {version:1,active:r.active===true,gold:safe(r.gold),hinges:safe(r.hinges,job?STOCK_LIMIT-1:STOCK_LIMIT),
    reserved:job,elapsed:job?safe(r.elapsed,CRAFT_MS-1):0,
-   crafted:safe(r.crafted),sold:safe(r.sold),rationsBought:safe(r.rationsBought)};
+   crafted:safe(r.crafted),sold:safe(r.sold),rationsBought:safe(r.rationsBought),cooksetSold:r.cooksetSold===true};
  }
  function wants(l,work){
   return !!(l?.active&&work&&(l.reserved||(l.hinges<STOCK_LIMIT&&work.bars>0)));
@@ -38,6 +38,17 @@
   const owned=playerHinges(player);
   return !!(l?.active&&l.hinges>0&&int(l.hinges,STOCK_LIMIT)&&int(l.gold,MAX-HINGE_PRICE)&&
    int(wallet?.purse)&&wallet.purse>=HINGE_PRICE&&int(owned,MAX-1));
+ }
+ function canBuyCookset(l,player,wallet){
+  return !!(l?.active&&l.cooksetSold!==true&&!player?.emberCookset&&int(l.gold,MAX-COOKSET_PRICE)&&int(wallet?.purse)&&wallet.purse>=COOKSET_PRICE);
+ }
+ function buyCookset(l,player,wallet){
+  if(!canBuyCookset(l,player,wallet))return false;
+  wallet.purse-=COOKSET_PRICE;l.gold+=COOKSET_PRICE;l.cooksetSold=true;player.emberCookset='carried';return true;
+ }
+ function installCookset(player,atFirstFire,l){
+  if(!atFirstFire||player?.emberCookset!=='carried'||l?.cooksetSold!==true)return false;
+  player.emberCookset='installed';return true;
  }
  function canSell(l,player,wallet,crew){
   return !!(l?.active&&int(l.gold)&&l.gold>=RATION_PRICE&&int(player?.food)&&player.food>0&&
@@ -136,5 +147,5 @@
   return '';
  }
  const supply=Object.freeze({route,restore:restoreSupply,tick:runSupply,pose:suppliesAt,caption:supplyCaption});
- return {supply,HINGE_PRICE,RATION_PRICE,STOCK_LIMIT,PANTRY_LIMIT,CRAFT_MS,clean,wants,beforeNextCharge,tick,canBuy,canSell,buy,sell,playerHinges};
+ return {supply,COOKSET_PRICE,canBuyCookset,buyCookset,installCookset,HINGE_PRICE,RATION_PRICE,STOCK_LIMIT,PANTRY_LIMIT,CRAFT_MS,clean,wants,beforeNextCharge,tick,canBuy,canSell,buy,sell,playerHinges};
 });

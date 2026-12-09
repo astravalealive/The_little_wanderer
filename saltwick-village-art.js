@@ -50,7 +50,8 @@
  const loomhouse=Object.freeze({id:24005,...root.HaigenSaltwickLife.hamlet.homes[24005],w:461,h:214,ax:232,ay:203,doorHalf:47,doorHeight:114,wallLeft:205,wallRight:201,depth:70});
  // Office coordinates follow the permanent Saltwick ID, not the art centre.
  const office=Object.freeze({id:280007,x:2466,y:7774,w:318,h:218,ax:180,ay:213,doorHalf:32,doorHeight:108,wallLeft:165,wallRight:122,depth:79});
- const homeSpec=o=>o?.id===office.id?office:o?.id===loomhouse.id?loomhouse:o?.id===sharedBarn.id?sharedBarn:o?.id===shepherdhouse.id?shepherdhouse:o?.id===farmerhouse.id?farmerhouse:o?.id===stockhouse.id?stockhouse:o?.id===fisherhouse.id?fisherhouse:o?.id===wrighthouse.id?wrighthouse:o?.id===bakerhouse.id?bakerhouse:null;
+ const grandhouse=Object.freeze({id:280019,w:367,h:172,ax:183,ay:174,doorHalf:23,doorHeight:93,wallLeft:164,wallRight:164,depth:52});
+ const homeSpec=o=>o?.id===grandhouse.id?grandhouse:o?.id===office.id?office:o?.id===loomhouse.id?loomhouse:o?.id===sharedBarn.id?sharedBarn:o?.id===shepherdhouse.id?shepherdhouse:o?.id===farmerhouse.id?farmerhouse:o?.id===stockhouse.id?stockhouse:o?.id===fisherhouse.id?fisherhouse:o?.id===wrighthouse.id?wrighthouse:o?.id===bakerhouse.id?bakerhouse:null;
  const isStockhouse=o=>o?.id===stockhouse.id;
  const homeDoorHit=(o,x,y)=>{
   const g=homeSpec(o);return !!g&&Math.abs(x-o.x)<=g.doorHalf&&y>=o.y-g.doorHeight&&y<=o.y+14;
@@ -97,6 +98,13 @@
  function paintStockhouse(g,o){
   const spec=homeSpec(o);
   if(!spec)return false;
+  if(spec===grandhouse){
+   if(!ready(shepherdhouseArt,shepherdhouse.w,shepherdhouse.h))return false;
+   homeApron(g,o);groundContact(g,o.x,o.y,spec.w,.85);
+   g.save();g.imageSmoothingEnabled=false;
+   g.drawImage(shepherdhouseArt.image,Math.round(o.x-spec.ax),Math.round(o.y-spec.ay),spec.w,spec.h);
+   g.restore();return true;
+  }
   const asset=spec===office?officeArt:spec===loomhouse?loomhouseArt:spec===sharedBarn?sharedBarnArt:spec===shepherdhouse?shepherdhouseArt:
     spec===farmerhouse?farmerhouseArt:spec===fisherhouse?fisherhouseArt:spec===wrighthouse?wrighthouseArt:
     spec===bakerhouse?bakerhouseArt:stockhouseArt;

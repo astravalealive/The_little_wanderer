@@ -2,44 +2,158 @@
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.HaigenGrandparents=api;})(globalThis,function(){
 'use strict';
 const ids=['kev','nanny'],finite=Number.isFinite,clamp=(x,l,h)=>Math.max(l,Math.min(h,x)),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const houseStages=Object.freeze([
+ Object.freeze({wood:2,stone:2,label:'I laid the stone footings for our cottage.'}),
+ Object.freeze({wood:4,stone:0,label:'I raised the timber frame for our cottage.'}),
+ Object.freeze({wood:4,stone:2,label:'I finished our cottage. We can sleep inside now.'})
+]);
 const defaults={kev:{food:85,energy:88},nanny:{food:87,energy:83}};
-function load(raw){const old=raw?.version===1?raw:{},out={version:1,chair:old.chair===true,chairAt:null,actors:{}};
+// A real serving ledger; shared backpack meals remain independent.
+const diners=['haigen','inca','amy','kev','nanny'], mealNames=['breakfast','supper'], ingredientKeys=['vegetables','eggs','mushrooms','berries','rawMeat','fish'];
+const baseTaste={
+ haigen:{berries:2,fish:1,vegetables:-1},inca:{berries:2,mushrooms:1,rawMeat:-2},
+ amy:{vegetables:2,mushrooms:2,eggs:1},kev:{rawMeat:2,fish:2,berries:-1},
+ nanny:{vegetables:2,eggs:1,fish:1}
+};
+const foodNames={berries:'berries',vegetables:'vegetables',eggs:'eggs',mushrooms:'mushrooms',fish:'fish',rawMeat:'meat'};
+function loadTastes(raw){
+ return Object.fromEntries(diners.map(id=>[id,Object.fromEntries(ingredientKeys.flatMap(k=>{
+  const v=raw?.[id]?.[k],count=clamp(Math.floor(Number(v?.count)||0),0,99);
+  return count?[[k,{count,score:clamp(Number(v?.score)||0,-2,2)}]]:[];
+ }))]));
+}
+function selectMix(stash,tastes){
+ const minimum={vegetables:2,mushrooms:2,fish:1,eggs:1,rawMeat:1,berries:3};
+ const ready=ingredientKeys.filter(k=>stash[k]>=minimum[k]);
+ let best=null,rank=-Infinity;
+ for(let i=0;i<ready.length;i++)for(let j=i+1;j<ready.length;j++){
+  const pair=[ready[i],ready[j]],berry=pair.includes('berries'),fish=pair.includes('fish'),meat=pair.includes('rawMeat');
+  const consent=diners.reduce((sum,id)=>sum+pair.reduce((n,k)=>n+(tastes?.[id]?.[k]?.score||0),0),0);
+  const score=consent+(berry&&(fish||meat)?-1:1);
+  if(score<=rank)continue;
+  rank=score;best={uses:pair.map(key=>({source:stash,key,count:minimum[key]})),
+   label:berry&&fish?'The Fish That Fell in the Jam':berry&&meat?'Jam and a Leg':berry?'What the Brambles Left Us':
+    fish&&pair.includes('eggs')?'The Fish and the Hen':pair.includes('mushrooms')?'What the Woods Gave Us':'Nanny’s Two-Things Stew'};
+ }
+ return best;
+}
+function loadMeal(raw){
+ const p=raw&&typeof raw==='object'?raw:{};
+ return {slot:Number.isSafeInteger(p.slot)&&p.slot>=0?p.slot:-1,
+  phase:['waiting','cooking','ready'].includes(p.phase)?p.phase:'waiting',
+  portions:clamp(Math.floor(Number(p.portions)||0),0,6),stash:Object.fromEntries(ingredientKeys.map(k=>[k,clamp(Math.floor(Number(p.stash?.[k])||0),0,24)])),
+  served:Array.isArray(p.served)?[...new Set(p.served.filter(id=>diners.includes(id)))]:[],
+  left:clamp(Number(p.left)||0,0,7000),
+  dish:typeof p.dish==='string'?p.dish.slice(0,70):'',requested:p.requested===true,
+  ingredients:Array.isArray(p.ingredients)?[...new Set(p.ingredients.filter(k=>ingredientKeys.includes(k)))]:[],
+  tastes:loadTastes(p.tastes),feedback:Array.isArray(p.feedback)?p.feedback.filter(e=>diners.includes(e?.id)&&typeof e?.text==='string').slice(-12).map(e=>({id:e.id,text:e.text.slice(0,120)})):[],
+  contributions:Array.isArray(p.contributions)?p.contributions.filter(e=>diners.includes(e?.id)&&ingredientKeys.includes(e?.key)&&Number.isSafeInteger(e?.count)&&e.count>0&&e.count<=24).slice(-12):[]};
+}
+function mealWindow(daytime){
+ if(!finite(daytime)||daytime<0)return null;
+ const day=Math.floor(daytime/180),p=daytime%180,index=p>=18&&p<38?0:p>=64&&p<88?1:-1;
+ return index<0?null:{slot:day*2+index,name:mealNames[index]};
+}
+function mealService(book,h){
+ const m=book.meal;
+ const window=()=>mealWindow(h.daytime());
+ const active=()=>{const w=window();return !!w&&w.slot===m.slot;};
+ function tick(){
+  const w=window();
+  if(!w||w.slot<=m.slot||m.phase==='cooking')return;
+  if(m.phase==='ready'&&m.portions>0)h.leftovers(m.portions);
+  Object.assign(m,{slot:w.slot,phase:'waiting',portions:0,served:[],left:0,dish:'',ingredients:[],requested:false});h.save();
+ }
+ function wants(){return m.phase==='cooking'||active()&&m.phase==='waiting';}
+ function offer(id,key){return m.phase!=='cooking'&&ingredientKeys.includes(key)&&m.stash[key]<24&&diners.includes(id);}
+ function deliver(id,key,source,max=6){
+  const count=offer(id,key)?Math.min(24-m.stash[key],Math.floor(Number(source?.[key])||0),max):0;
+  if(count<=0)return 0;source[key]-=count;m.stash[key]+=count;m.contributions=[...m.contributions,{id,key,count}].slice(-12);h.save();return count;
+ }
+ function recipe(){return h.mixes?.()?selectMix(m.stash,m.tastes)||h.recipe(m.stash):h.recipe(m.stash);}
+ function canCook(){return wants()&&h.warm()&&(m.phase==='cooking'||!!recipe());}
+ function request(){if(active()&&m.phase==='waiting'&&!m.requested&&!recipe()){m.requested=true;h.say('Big Nanny: Bring me some berries, eggs or vegetables for '+window().name+'.');h.save();}}
+ function cook(dt){
+  if(!canCook())return;
+  if(m.phase==='waiting'){
+   let count=0,label=null;const ingredients=new Set();
+   for(let i=0;i<2;i++){
+    const r=recipe();if(!r||label&&label!==r.label)break;
+    for(const use of r.uses||[r]){use.source[use.key]-=use.count;ingredients.add(use.key);}
+    count+=3;label=label||r.label;
+   }
+   Object.assign(m,{phase:'cooking',portions:count,left:7000,dish:label||'camp food',ingredients:[...ingredients]});h.save();
+  }
+  m.left=Math.max(0,m.left-dt);
+  if(m.left>0)return;
+  m.phase='ready';h.say('Big Nanny: '+(m.slot%2===0?'Breakfast':'Supper')+' is ready! Help yourselves.');h.save();
+ }
+ function available(id){return m.phase==='ready'&&m.portions>0&&diners.includes(id)&&!m.served.includes(id);}
+ function serve(id){if(!available(id))return false;m.portions--;m.served.push(id);
+  if(m.ingredients.length){
+   let best=m.ingredients[0],worst=best,sum=0;
+   for(const k of m.ingredients){
+    const score=baseTaste[id][k]??0,old=m.tastes[id][k];
+    m.tastes[id][k]={count:Math.min(99,(old?.count||0)+1),score:old?(old.score*old.count+score)/(old.count+1):score};
+    if(score>(baseTaste[id][best]??0))best=k;if(score<(baseTaste[id][worst]??0))worst=k;sum+=score;
+   }
+   const low=(baseTaste[id][worst]??0)<0,high=(baseTaste[id][best]??0)>0;
+   const text=low&&high?'Loved the '+foodNames[best]+', but I’d leave out the '+foodNames[worst]+'.':low?'I’m not keen on the '+foodNames[worst]+' in this one.':sum>0?'More '+foodNames[best]+' next time, please!':'That filled a corner. I’d try it again.';
+   m.feedback=[...m.feedback,{id,text}].slice(-12);
+  }
+  return true;}
+ return {m,tick,wants,offer,deliver,canCook,cook,request,available,serve};
+}
+function load(raw){const old=raw?.version===1?raw:{},out={version:1,chair:old.chair===true,chairAt:null,house:null,meal:loadMeal(old.meal),actors:{}};
  if(out.chair&&finite(old.chairAt?.x)&&finite(old.chairAt?.y))out.chairAt={x:old.chairAt.x,y:old.chairAt.y};
+ const h=old.house;
+ if(h&&finite(h.x)&&finite(h.y)&&Number.isInteger(h.stage)&&h.stage>=1&&h.stage<=houseStages.length)out.house={x:h.x,y:h.y,stage:h.stage};
  for(const id of ids){const p=old.actors?.[id]||{},d=defaults[id];out.actors[id]={x:finite(p.x)?p.x:null,y:finite(p.y)?p.y:null,food:finite(p.food)?clamp(p.food,0,100):d.food,energy:finite(p.energy)?clamp(p.energy,0,100):d.energy,memories:Array.isArray(p.memories)?p.memories.filter(v=>typeof v==='string').slice(-16):[],lastStory:finite(p.lastStory)?p.lastStory:0};}
  return out;
 }
-function create(book,host){const runtime=Object.fromEntries(ids.map(id=>[id,{id,dir:'down',anim:0,pose:'idle',task:null,retry:0}]));let sites=null;
+function create(book,host){const runtime=Object.fromEntries(ids.map(id=>[id,{id,dir:'down',anim:0,pose:'idle',task:null,retry:0}]));let sites=null;const meal=host.meals?mealService(book,host.meals):null;
  const remember=(a,text)=>{if(a.memories.at(-1)!==text)a.memories=[...a.memories,text].slice(-16);};
- function tick(dt,now){if(!host.enabled())return;sites=sites||host.sites();if(!sites)return;dt=clamp(dt,0,100);
+ function tick(dt,now){if(!host.enabled())return;sites=sites||host.sites();if(!sites)return;dt=clamp(dt,0,100);meal?.tick();
  for(const id of ids){const a=book.actors[id],r=runtime[id],home=sites[id];if(!finite(a.x)||!finite(a.y)||!host.stand(a.x,a.y)){Object.assign(a,home);r.task=null;}
  a.food=clamp(a.food-dt*.000025,0,100);a.energy=clamp(a.energy-dt*.000024,0,100);
- const night=host.night(),safe=host.safe(a),child=host.child(a);
- if(r.task&&(!safe&&r.task.kind!=='shelter'||night&&!['sleep','eat','shelter'].includes(r.task.kind))){r.task=null;r.retry=0;}
- if(!r.task&&now>=r.retry){let kind='sit',goal=sites[id+'Seat']||home;
+ const night=host.night(),safe=host.safe(a),child=host.child(a),indoor=host.indoorSleep?.(id),warm=host.warm?.()===true,sleepGoal=indoor||(warm?(Object.hasOwn(sites,id+'Sleep')?sites[id+'Sleep']:home):null);
+ if(r.task&&(!safe&&r.task.kind!=='shelter'||r.task.kind==='sleep'&&(!night||!sleepGoal||dist(r.task.goal,sleepGoal)>8)||r.task.kind==='wait'&&(!night||sleepGoal)||night&&!['sleep','eat','shelter','fire','wait'].includes(r.task.kind))){r.task=null;r.pose='idle';r.retry=0;}
+ if(r.pose==='rest'&&(!night||!sleepGoal))r.pose='idle';
+ if(r.task?.kind==='cook'&&meal&&!meal.canCook()){r.task=null;r.pose='idle';r.retry=0;}
+ if(!r.task&&now>=r.retry){let kind='sit',goal=sites[id+'Seat']||home,homeJob;
  if(!safe){kind='shelter';goal=home;}
+ else if(!night&&a.food<94&&meal?.available(id)){kind='dinner';goal=sites[id==='nanny'?'cook':'kevSeat']||sites.cook;}
  else if(a.food<48&&host.food()>0){kind='eat';goal=home;}
- else if(night||a.energy<32){kind='sleep';goal=home;}
+ else if(night&&sleepGoal){kind='sleep';goal=sleepGoal;}
+ else if((night||id==='nanny')&&!warm&&host.canFire?.()&&(sites.fireWork||sites.cook)){kind='fire';goal=sites.fireWork||sites.cook;}
+ else if(night){kind='wait';goal=sites[id+'Seat']||home;}
  else if(id==='kev'&&!book.chair&&host.canBuild()&&sites.chair){kind='build';goal=sites.chair;}
- else if(id==='nanny'&&host.canCook()){kind='cook';goal=sites.cook;}
+ else if(id==='kev'&&!night&&(homeJob=host.homeWork?.(a))){kind='house';goal=homeJob.goal;}
+ else if(id==='nanny'&&(meal?meal.canCook():host.canCook())){kind='cook';goal=sites.stirAt||sites.cook;}
  else if(id==='nanny'&&book.chair&&book.chairAt&&host.stand(book.chairAt.x,book.chairAt.y)){kind=child&&now-a.lastStory>30000?'story':'sit';goal=book.chairAt;}
  else if(id==='kev'&&child&&now-a.lastStory>30000){kind='visit';goal=child.approach||child.goal;}
  else if(id==='kev'){kind='pipe';goal=sites.kevSeat||home;}
- r.task={kind,goal,elapsed:0};r.pose='idle';}
+ if(id==='nanny'&&kind!=='cook'&&safe&&!night)meal?.request();
+ r.task={kind,goal,elapsed:0};if(homeJob)r.task.site=homeJob.site;r.pose='idle';}
  const t=r.task;if(!t)continue;
  if(dist(a,t.goal)>10){const dx=t.goal.x-a.x,dy=t.goal.y-a.y;r.dir=Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'down':'up';let p=host.step(a,t.goal,dt);if(!p){r.task=null;r.pose='idle';r.retry=now+3000;continue;}Object.assign(a,p);r.pose='walk';r.anim+=dt;continue;}
- Object.assign(a,t.goal);r.pose=({sleep:'rest',sit:'sit',pipe:'pipe',story:'story'})[t.kind]||'idle';t.elapsed+=dt;
- const duration=({sleep:9000,sit:4500,pipe:5000,story:3500,build:4500,cook:3500,visit:2000,eat:1800,shelter:3000})[t.kind]||2000;
+ Object.assign(a,t.goal);r.pose=({sleep:'rest',sit:'sit',pipe:'pipe',story:'story',dinner:'eat',cook:meal?'stir':'idle'})[t.kind]||'idle';t.elapsed+=dt;
+ if(t.kind==='cook'&&meal){meal.cook(dt);if(meal.m.phase==='ready'){remember(a,'I called everyone for '+meal.m.dish+'.');r.task=null;r.retry=now+500;host.save();}continue;}
+ const duration=({sleep:9000,sit:4500,pipe:5000,story:3500,build:4500,house:5000,cook:3500,visit:2000,eat:1800,shelter:3000})[t.kind]||2000;
  if(t.elapsed<duration)continue;
  if(t.kind==='build'&&!book.chair&&host.canBuild()&&host.build()){book.chair=true;book.chairAt={...sites.chair};remember(a,'I built Big Nanny a chair beside the hearth.');}
+ if(t.kind==='house'&&host.buildHome?.(t.site)){remember(a,houseStages[book.house.stage-1].label);}
  if(t.kind==='cook'&&host.canCook()){const meal=host.cook();if(meal)remember(a,'I cooked '+meal+' for the family.');}
+ if(t.kind==='dinner'&&meal?.serve(id))a.food=clamp(a.food+32,0,100);
  if(t.kind==='eat'&&host.eat())a.food=clamp(a.food+40,0,100);
- if(t.kind==='sleep')a.energy=clamp(a.energy+38,0,100);
+ if(t.kind==='sleep'&&night&&sleepGoal)a.energy=clamp(a.energy+38,0,100);
+ if(t.kind==='fire'&&host.canFire?.()&&host.fire?.(a))remember(a,'I prepared a warm fire for the family.');
  if(t.kind==='sit'||t.kind==='pipe')a.energy=clamp(a.energy+12,0,100);
  if(t.kind==='story'&&child&&dist(a,child.goal)<65){a.lastStory=now;remember(a,'I spent time telling the children stories at the hearth.');}
  if(t.kind==='visit'&&child&&dist(a,child.goal)<65){a.lastStory=now;remember(a,'I spent time with the children at camp.');}
  r.task=null;r.retry=now+900;host.save();
  }}
- return {tick,book,runtime,get sites(){return sites}};
+ return {tick,book,runtime,meal,get sites(){return sites}};
 }
-return {load,create,ids};
+return {load,loadMeal,mealWindow,mealService,foodNames,selectMix,create,ids,houseStages};
 });

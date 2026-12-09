@@ -1,0 +1,2 @@
+const a=require('node:assert/strict'),T=require('../ember-trade');
+const l=T.clean({version:1,active:true,gold:0}),p={},w={purse:3};a.equal(T.buyCookset(l,p,w),false);w.purse=4;a.ok(T.buyCookset(l,p,w));a.equal(w.purse,0);a.equal(l.gold,4);a.equal(p.emberCookset,'carried');a.equal(T.buyCookset(l,p,w),false);a.equal(T.installCookset(p,false,l),false);a.ok(T.installCookset(p,true,T.clean(l)));a.equal(p.emberCookset,'installed');a.equal(T.installCookset(p,true,l),false);console.log('PASS finite cookset trade and installation');

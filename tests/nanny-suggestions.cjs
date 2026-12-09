@@ -1,0 +1,18 @@
+const assert=require('node:assert/strict'),G=require('../grandparents');
+let clock=9;
+const pantry={fish:2,berries:7},events=[];
+const h={daytime:()=>clock,mixes:()=>true,warm:()=>true,recipe:()=>null,save(){},say:v=>events.push(v),leftovers(){}};
+let b=G.load(),m=G.mealService(b,h);
+assert.equal(m.deliver('haigen','berries',pantry,3),3);
+assert.equal(m.deliver('inca','fish',pantry,1),1);
+clock=23;m.tick();m.cook(50);
+assert.equal(m.m.dish,'The Fish That Fell in the Jam');
+assert.deepEqual(m.m.stash.fish,0);assert.deepEqual(m.m.stash.berries,0);
+assert.equal(m.deliver('haigen','berries',pantry,3),0);
+m.cook(6950);assert.equal(m.serve('haigen'),true);assert.equal(m.serve('kev'),true);
+assert.equal(m.m.tastes.haigen.berries.score,2);assert.equal(m.m.tastes.kev.berries.score,-1);
+assert.match(m.m.feedback.at(-1).text,/leave out the berries/);
+const reload=G.load(JSON.parse(JSON.stringify(b)));
+assert.equal(reload.meal.tastes.kev.berries.score,-1);assert.equal(reload.meal.tastes.amy.berries,undefined);
+assert.deepEqual(pantry,{fish:1,berries:4});assert.equal(events.length,1);
+console.log('PASS pre-meal suggestion stock, mixed dish name, cooking lock, differing opinions and preference persistence');

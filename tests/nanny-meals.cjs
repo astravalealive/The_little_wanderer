@@ -1,0 +1,17 @@
+const assert=require('node:assert/strict');
+const G=require('../grandparents');
+let daytime=5,warm=true,save=0,left=0;
+const news=[],pot={berries:0},pantry={berries:7};
+const host={daytime:()=>daytime,warm:()=>warm,save:()=>save++,say:v=>news.push(v),leftovers:n=>left+=n,recipe:stash=>[stash,pot].find(v=>v.berries>=6)?{source:[stash,pot].find(v=>v.berries>=6),key:'berries',count:6,label:'berry meal'}:null};
+let state=G.load(),m=G.mealService(state,host);
+m.tick();assert.equal(m.wants(),false);assert.equal(m.serve('inca'),false);
+daytime=20;m.tick();m.request();m.request();assert.equal(news.length,1);
+assert.equal(m.deliver('amy','berries',pantry),6);assert.equal(pantry.berries,1);
+warm=false;assert.equal(m.canCook(),false);m.cook(9000);assert.equal(m.m.stash.berries,6);
+warm=true;m.cook(2000);assert.equal(m.m.phase,'cooking');assert.equal(m.m.stash.berries,0);assert.equal(m.serve('haigen'),false);
+const saved=JSON.parse(JSON.stringify(state));state=G.load(saved);m=G.mealService(state,host);
+m.cook(5000);assert.equal(m.m.phase,'ready');assert.equal(news.length,2);assert.equal(m.serve('haigen'),true);
+assert.equal(m.serve('haigen'),false);assert.equal(m.serve('inca'),true);assert.equal(m.m.portions,1);
+daytime=70;m.tick();assert.equal(left,1);assert.equal(m.serve('amy'),false);
+assert.ok(save>=6);
+console.log('PASS timed request, actual ingredient delivery, cold fire rejection, cooking reload, one serving per diner, leftovers conserved');
