@@ -20207,6 +20207,7 @@ const grandArt={walk:new Image(),rest:new Image()};
 const nannyCookArt=new Image();nannyCookArt.src='./assets/grandparents/nanny-cook.png?v=94';
 grandArt.walk.src='./assets/grandparents/walk.png?v=94';grandArt.rest.src='./assets/grandparents/rest.png?v=94';
 const moonleafArt=new Image();moonleafArt.src='./assets/grandparents/moonleaf.png?v=94';
+const grandConstructionArt=new Image();grandConstructionArt.src='./assets/grandparents/cottage-construction.webp?v=99';
 const grandHouseId=280019;
 function grandHomeObject(){
  const h=state.grandparents?.house;
@@ -20228,36 +20229,63 @@ function grandHomeCanBuild(){
  const c=grandHomeCost();
  return !!c&&grandBook.supplies.wood+Math.max(0,state.wood-4)>=c.wood&&grandBook.supplies.stone+state.stone>=c.stone;
 }
+// Reserve the maximum future kitchen-garden footprint, even if it is not yet built.
+function grandOverlapsKitchenGarden(p){
+ return Math.abs(p.x-gardenPlot.x)<340+205+55&&p.y+80>gardenPlot.y-200-55&&p.y-190<gardenPlot.y+200+55;
+}
 function grandHomePlotSafe(p){
  const porch={x:p.x,y:p.y+37};
- if(campDistance(porch.x,porch.y)>555||campDistance(porch.x,porch.y)<320||dist(p,firstFire)<315||dist(p,cottage)<365)return false;
+ if(campDistance(porch.x,porch.y)>940||campDistance(porch.x,porch.y)<320||dist(p,firstFire)<405||dist(p,cottage)<420)return false;
  if(!incaLand(porch.x,porch.y)||incaDoorAt(porch)||campDanger(porch.x,porch.y))return false;
  // Keep the footprint clear of roads, foundations and all existing camp plots, built or not.
- if(homesteadPlots.some(o=>Math.abs(o.x-p.x)<235&&o.y>p.y-215&&o.y<p.y+115))return false;
+ if(grandOverlapsKitchenGarden(p)||homesteadPlots.some(o=>Math.abs(o.x-p.x)<280&&o.y>p.y-235&&o.y<p.y+150))return false;
+ if([artCart,artSeat,foodStore,...state.structures].some(o=>Math.abs(o.x-p.x)<250&&o.y>p.y-230&&o.y<p.y+100))return false;
  for(const dx of [-180,-120,-60,0,60,120,180])for(const dy of [-148,-100,-50,0,40]){
   const x=p.x+dx,y=p.y+dy;
   if(!incaLand(x,y)||incaDoorAt({x,y})||campRoadDistance(x,y)<42||Math.hypot(x-firstFire.x,y-firstFire.y)<145)return false;
  }
  return true;
 }
-function grandHomeWork(a){
- if(grandBook.house?.stage===3)return null;
- if(!grandBook.house&&!grandHomePlot&&time>=grandHomePlotRetry){
-  grandHomePlotRetry=time+15000;
-  const candidate=[];
-  for(let r=345;r<=535;r+=38)for(let i=0;i<24;i++){
-   const angle=Math.PI*(.96+i/12);
-   candidate.push({x:Math.round(cottage.x+r*Math.cos(angle)),y:Math.round(cottage.y+r*Math.sin(angle))});
+function findGrandHomePlot(a){
+ const candidate=[];
+ for(let r=385;r<=900;r+=35)for(let i=0;i<48;i++){
+  const angle=Math.PI*(.96+i/24);
+  candidate.push({x:Math.round(cottage.x+r*Math.cos(angle)),y:Math.round(cottage.y+r*Math.sin(angle))});
+ }
+ candidate.sort((p,q)=>dist(p,a)-dist(q,a));
+ const safe=candidate.filter(grandHomePlotSafe);
+ return safe.find(p=>{
+  for(let t=.05;t<=1.01;t+=.05){
+   const x=a.x+(p.x-a.x)*t,y=a.y+(p.y+37-a.y)*t;
+   if(!incaLand(x,y)||incaDoorAt({x,y}))return false;
   }
-  candidate.sort((p,q)=>dist(p,a)-dist(q,a));
-  grandHomePlot=candidate.find(p=>{
-   if(!grandHomePlotSafe(p))return false;
-   for(let t=.05;t<=1.01;t+=.05){
-    const x=a.x+(p.x-a.x)*t,y=a.y+(p.y+37-a.y)*t;
-    if(!incaLand(x,y)||incaDoorAt({x,y}))return false;
-   }
-   return true;
-  })||null;
+  return true;
+ })||safe.slice(0,12).find(p=>awakeningRoute({x:p.x,y:p.y+37},6,{...a,residentRouteKey:'grand'}).length)||null;
+}
+let grandRelocationChecked=false,grandRelocateRetry=0;
+function repairGrandHomePlot(){
+ if(grandRelocationChecked||time<grandRelocateRetry)return;
+ const old=grandBook.house;
+ if(!old||!grandOverlapsKitchenGarden(old)){grandRelocationChecked=true;return;}
+ // Temporarily remove the old collision before validating a replacement.
+ grandBook.house=null;
+ const site=findGrandHomePlot(firstFire);
+ grandBook.house=old;
+ if(!site){grandRelocateRetry=time+15000;return;}
+ const dx=site.x-old.x,dy=site.y-old.y;
+ grandBook.house={...old,...site};
+ if(grandBook.garden.plot){const p=grandBook.garden.plot;grandBook.garden.plot={x:p.x+dx,y:p.y+dy};}
+ for(const id of ['kev','nanny']){
+  const a=grandBook.actors[id],r=grandparents.runtime[id];
+  if(dist(a,{x:old.x,y:old.y+37})<35&&r.pose==='rest'){a.x+=dx;a.y+=dy;}
+  r.task=null;r.retry=0;r.pose='idle';
+ }
+ grandRelocationChecked=true;grandHomePlot=null;save();
+}
+function grandHomeWork(a){
+ if(grandBook.house?.stage===3||grandBook.house&&grandOverlapsKitchenGarden(grandBook.house))return null;
+ if(!grandBook.house&&!grandHomePlot&&time>=grandHomePlotRetry){
+  grandHomePlotRetry=time+15000;grandHomePlot=findGrandHomePlot(a);
  }
  const site=grandBook.house||grandHomePlot;
  if(!site)return null;
@@ -20311,6 +20339,9 @@ function buildGrandHome(site){
 }
 function drawGrandHomeBuild(h){
  if(!h)return;
+ if(grandConstructionArt.complete&&grandConstructionArt.naturalWidth===1200){
+  ctx.save();ctx.imageSmoothingEnabled=true;ctx.drawImage(grandConstructionArt,h.stage*400,0,400,280,h.x-200,h.y-230,400,280);ctx.restore();return;
+ }
  ctx.save();ctx.translate(h.x,h.y);ctx.imageSmoothingEnabled=false;
  ctx.fillStyle='#30271966';ctx.beginPath();ctx.ellipse(0,3,158,24,0,0,Math.PI*2);ctx.fill();
  if(h.stage===0){ctx.strokeStyle='#ad956a';ctx.lineWidth=3;ctx.setLineDash([9,4]);ctx.strokeRect(-145,-62,290,66);ctx.setLineDash([]);}
@@ -20329,7 +20360,7 @@ function drawGrandHomeBuild(h){
  }
  ctx.restore();
 }
-function grandEnabled(){return true;}
+function grandEnabled(){repairGrandHomePlot();return true;}
 const grandStand=(x,y)=>incaLand(x,y)&&!incaDoorAt({x,y})&&(campDistance(x,y)<1180||
  (campDistance(x,y)<590&&[grandBook.house,grandHomePlot].some(p=>p&&Math.hypot(p.x-x,p.y+37-y)<240))||grandBook.house?.stage===3&&campDistance(x,y)<680&&y<cottage.y&&Math.abs(x-cottage.x)<350);
 function grandSites(){
@@ -20569,7 +20600,7 @@ function drawGrand(id){
 function queueGrandparents(drawables){
  if(!grandEnabled()||!grandparents.sites)return;
  const sites=grandparents.sites,h=grandBook.house,box=nannyBoxPoint(),garden=grandBook.garden;if(garden.plot&&garden.stage)drawables.push({y:garden.plot.y,draw:()=>drawKevGarden(garden)});if(grandparents.runtime.kev.pose==='ritual')drawables.push({y:firstFire.y+3,draw:drawKevRitualSmoke});if(box)drawables.push({y:box.y,draw:()=>drawNannyBox(box)});
- if(h){const o=grandHomeObject();drawables.push({y:h.y+1,draw:()=>o?saltwickArt.building(ctx,o,time):drawGrandHomeBuild(h)});}
+ if(h&&!grandOverlapsKitchenGarden(h)){const o=grandHomeObject();drawables.push({y:h.y+1,draw:()=>o?saltwickArt.building(ctx,o,time):drawGrandHomeBuild(h)});}
  if(sites.kevSeat)drawables.push({y:sites.kevSeat.y-1,draw:()=>drawGrandFurniture('kev',sites.kevSeat,'stool')});
  if(!grandBook.chair&&sites.nannySeat)drawables.push({y:sites.nannySeat.y-1,draw:()=>drawGrandFurniture('nanny',sites.nannySeat,'stool')});
  if(grandBook.chair&&grandBook.chairAt){const p=grandBook.chairAt;drawables.push({y:p.y-1,draw:()=>drawGrandFurniture('nanny',p,'chair')});}
