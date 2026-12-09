@@ -20391,6 +20391,11 @@ function drawKevRitualSmoke(){
 const grandHost={
  enabled:grandEnabled,sites:grandSites,stand:grandStand,night:()=>{const phase=(state.daytime%180+180)%180;return phase>=90&&phase<166;},warm:()=>!!campsiteFire()?.lit,canFire:()=>{const f=campsiteFire();return !f?state.wood>=5&&state.stone>=2&&state.twigs>=2:!f.lit&&(fireLoaded(f)||state.wood+(state.woodStorageTier?state.woodStored:0)>=3);},fire:a=>{let f=campsiteFire();if(!f){if(state.wood<5||state.stone<2||state.twigs<2||dist(a,firstFire)>112)return false;state.wood-=2;state.stone-=2;state.twigs-=2;f={...firstFire,kind:'campfire',loaded:false,lit:false,fuel:0};state.structures.push(f);}if(!fireLoaded(f)&&!loadCampfire(f,a))return false;return lightCampfire(f,a);},safe:a=>!campDanger(a.x,a.y),
  child:a=>{const candidates=[state,incaActor].filter(p=>Number.isFinite(p.x)&&!p.room&&grandStand(p.x,p.y)&&dist(a,p)<135);const p=candidates.sort((x,y)=>dist(a,x)-dist(a,y))[0];if(!p)return null;const approach=[{x:p.x-45,y:p.y+18},{x:p.x+45,y:p.y+18},{x:p.x,y:p.y+48}].find(q=>grandStand(q.x,q.y));return approach?{goal:{x:p.x,y:p.y},approach}:null;},
+ gathering:(id,a)=>{
+  const f=campsiteFire();if(!f?.lit||dist(a,f)>320)return false;
+  const awake=[state,incaActor,amyActor].filter((p,i)=>p&&(i===0?!state.resting&&!homeInside&&!mountainInside&&!visitorRoom:!!p.ready&&!p.room&&!p.napping&&!p.nightRest)&&!campDanger(p.x,p.y)&&dist(p,f)<175);
+  return awake.length>=2||awake.length>=1&&!!siblingTalk||awake.length>=1&&grandBook.meal.phase==='ready'&&grandBook.meal.portions>0;
+ },
  indoorSleep:grandHomeIndoor,homeWork:grandHomeWork,buildHome:buildGrandHome,markHome:markGrandHome,gatherHome:gatherGrandHome,
  gardenDay:()=>Math.floor(state.daytime/180),evening:()=>state.daytime%180>=70&&state.daytime%180<90,seedGoal:kevSeedGoal,gardenPlot:kevGardenPlot,
  buySeeds:a=>{if(!wanderer.ready||dist(a,wanderer)>75)return false;wandererMarket.record(wandererReceipt,state.daytime,wanderer,a);if(campDistance(state.x,state.y)<680)notify('Kev bought mysterious moonleaf seeds from the Wanderer for 2 gold.');return true;},
