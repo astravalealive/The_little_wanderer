@@ -12,8 +12,8 @@ assert.equal(url.hostname,'127.0.0.1');
   await p.route('**/haigen-engine-v588.js?*',async r=>{
    const response=await r.fetch(),s=await response.text(),mark=' window.__v127Bridge={';
    assert.equal(s.split(mark).length,2);
-   const body=s.replace('rebirthFootContacts.push({...material,x:px,y:py,ux,uy,side:sign,born:now});',
-    'rebirthFootContacts.push({...material,x:px,y:py,ux,uy,side:sign,born:now});window.wetStepEvents?.push({...rebirthFootContacts.at(-1)});');
+   const body=s.replace("rebirthFootContacts.push({...material,x:px,y:py,ux,uy,side:sign,born:now,shape:spec?.shape||'boot',size:spec?.size||1});",
+    "rebirthFootContacts.push({...material,x:px,y:py,ux,uy,side:sign,born:now,shape:spec?.shape||'boot',size:spec?.size||1});if(actor===state){rebirthFootContacts.at(-1).qaPlayer=true;window.wetStepEvents?.push({...rebirthFootContacts.at(-1)});}");
    assert.notEqual(body,s);
    await r.fulfill({response,body:body.replace(mark,`
     window.wetStepEvents=[];
@@ -44,12 +44,12 @@ assert.equal(url.hostname,'127.0.0.1');
      },
      read(){
       return {x:state.x,y:state.y,time,moving:playerMotion.moving,level:walkingLakeLevel(state.x,state.y),
-       effects:rebirthFootContacts.map(p=>[p.kind,p.born]),events:window.wetStepEvents.map(p=>[p.kind,p.x,p.y,p.side,p.born,rebirthFootSurface(p.x,p.y)?.kind]),
+       effects:rebirthFootContacts.filter(p=>p.qaPlayer).map(p=>[p.kind,p.born]),events:window.wetStepEvents.map(p=>[p.kind,p.x,p.y,p.side,p.born,rebirthFootSurface(p.x,p.y)?.kind]),
        hasSaveFields:Object.keys(state).some(k=>k.startsWith('rebirthFoot')),tracks:rebirthFootTracks};
      },
      pixels(){
       const w=gameCanvas.width,h=gameCanvas.height;
-      const p=rebirthFootContacts.find(x=>x.kind==='splash');
+      const p=rebirthFootContacts.find(x=>x.qaPlayer&&x.kind==='splash');
       if(!p)return [0,0];
       const before=time;time=p.born+140;
       try{return [false,true].map(front=>{
@@ -105,7 +105,7 @@ assert.equal(url.hostname,'127.0.0.1');
   assert.ok(!final.hasSaveFields);
   await p.waitForFunction(()=>!wetStepQA.read().moving);
   const total=(await read()).events.length;
-  await p.waitForFunction(()=>wetStepQA.read().effects.length===0,null,{timeout:6000});
+  await p.waitForFunction(()=>wetStepQA.read().effects.length===0,null,{timeout:36000});
   assert.equal((await read()).events.length,total,'no idle splashes');
   await p.reload({waitUntil:'domcontentloaded'});await ready();
   assert.deepEqual((await read()).effects,[],'marks are never persisted');
