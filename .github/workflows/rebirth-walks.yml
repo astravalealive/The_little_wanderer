@@ -1,7 +1,7 @@
 name: Rebirth grandparent walk checks
 on:
   push:
-    branches: [operation-rebirth, release-rebirth-117, release-woodland-118, main]
+    branches: [operation-rebirth, release-rebirth-117, release-woodland-118, release-woodland-rain-119, main]
     paths:
       - 'haigen*.html'
       - 'haigen-engine-v*.js'
@@ -17,6 +17,7 @@ on:
       - 'tests/live/rebirth-wet-steps.cjs'
       - 'tests/live/rebirth-default-opening.cjs'
       - 'tests/live/rebirth-loose-leaves.cjs'
+      - 'tests/live/rebirth-rain.cjs'
       - 'tests/live/journal-story-honesty.cjs'
       - '.github/workflows/rebirth-walks.yml'
 permissions:
@@ -73,3 +74,4 @@ jobs:
           node tests/live/journal-story-honesty.cjs
           node tests/live/rebirth-default-opening.cjs
           node tests/live/rebirth-loose-leaves.cjs
+          node tests/live/rebirth-rain.cjs
