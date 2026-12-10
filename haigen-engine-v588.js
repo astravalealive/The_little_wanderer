@@ -13216,6 +13216,8 @@ function drawGreatLakeWildlife(zoom){
 // Rebirth-only fixed woodland swath. Ground is surveyed once during authoring;
 // grass is presentation only and never adds obstacles or saved world state.
 const rebirthMeadowRoots=[[1179,1506,23],[1193,1504,21],[1197,1515,20],[1154,1493,20],[1195,1493,23],[1191,1482,22],[1219,1493,20],[1222,1528,17],[1233,1529,15],[1234,1512,18],[1177,1477,21],[1222,1512,15],[1166,1490,17],[1224,1503,20],[1210,1501,19],[1150,1481,19],[1223,1482,13],[1148,1552,19],[1136,1482,13],[1207,1479,15],[1003,1299,24],[998,1311,26],[1012,1299,28],[986,1302,27],[1010,1288,27],[982,1321,23],[961,1299,18],[1025,1313,19],[955,1310,20],[1004,1285,22],[1024,1290,24],[956,1287,16],[1039,1290,17],[1017,1310,26],[1017,1275,18],[1014,1337,20],[1003,1278,26],[974,1336,21],[986,1266,18],[1042,1280,21],[834,1104,29],[869,1094,24],[849,1084,21],[813,1104,25],[849,1098,24],[863,1096,24],[799,1106,17],[818,1084,22],[789,1081,14],[889,1080,18],[829,1094,26],[785,1109,18],[918,1081,18],[861,1088,24],[773,1094,14],[831,1085,19],[805,1097,20],[792,1099,18],[778,1083,19]];
+rebirthMeadowRoots.push(...[[1247,1546,17],[1197,1601,25],[1282,1565,18],[1216,1616,24],[1234,1614,23],[1185,1591,25],[1267,1558,28],[1245,1621,15],[1193,1582,20],[1292,1578,25],[1198,1612,14],[1236,1539,23],[1030,1386,18],[1038,1417,28],[1123,1402,15],[1059,1361,27],[1048,1371,29],[1123,1415,25],[1026,1407,14],[1034,1398,24],[1033,1372,17],[1110,1417,17],[1077,1355,17],[1116,1429,27],[931,1258,24],[918,1192,17],[860,1216,15],[868,1247,21],[953,1211,16],[887,1262,15],[953,1232,20],[889,1191,14],[878,1201,26],[953,1245,24],[905,1260,19],[856,1237,25],[816,1039,20],[758,1063,18],[851,1058,14],[787,1038,29],[776,1048,22],[754,1084,27],[836,1051,29],[762,1075,24],[761,1049,16],[861,1071,15],[800,1043,30],[767,1105,16],[885,879,16],[920,898,25],[920,919,29],[856,878,15],[920,932,23],[823,924,14],[905,891,14],[930,911,20],[869,883,30],[836,945,24],[874,872,27],[913,908,15]]);
+const rebirthLooseLeafCentres=[[1250,1581],[1091,1397],[921,1227],[819,1074],[846,910]];
 const rebirthMeadowPalette=['#476743','#64824d','#938e52'];
 let rebirthMeadowTufts=null,rebirthMeadowLast=null;
 function rebirthMeadowVisible(zoom){
@@ -13255,6 +13257,91 @@ function rebirthMeadowStep(zoom,now){
   p.wind=reduced?0:rebirthMeadowWind(p.x,p.y,now);
  }
  return true;
+}
+// Loose leaves sit on the trail until a moving actor crosses them. An
+// individual leaf skitters once, settles at its new spot, and never enters
+// collision, the collection ledger or the save.
+let rebirthLooseLeafPockets=null;
+const rebirthLooseLeafTracks=[{},{},{}];
+function rebirthLeafGround(x,y){
+ return drySceneryGround(x,y,14)&&autoStand(x,y)&&lakeLevel(x,y)>1.008;
+}
+function rebirthBuildLooseLeaves(){
+ return rebirthLooseLeafCentres.map(([x,y],j)=>{
+  const leaves=[];
+  for(let i=0;i<28&&leaves.length<9;i++){
+   const k=8020+127*j+8*i,a=i*2.399963,r=4+Math.sqrt(i/27)*22;
+   const lx=x+Math.cos(a)*r,ly=y+Math.sin(a)*r*.85;
+   if(!rebirthLeafGround(lx,ly))continue;
+   leaves.push({x:lx,y:ly,rootX:lx,rootY:ly,width:7+seeded(k+1)*6,
+    turn:seeded(k+3)*Math.PI*2,variant:Math.floor(seeded(k+5)*53),key:k,flight:null,last:-3000});
+  }
+  return {x,y,leaves,visible:false};
+ });
+}
+function rebirthLooseLeafAdvance(zoom,now){
+ if(!rebirthMeadowVisible(zoom)||!woodlandLeafSprites.length){
+  for(const track of rebirthLooseLeafTracks)track.at=null;
+  return false;
+ }
+ rebirthLooseLeafPockets||=rebirthBuildLooseLeaves();
+ const ex=W/(zoom*2)+58,ey=H/(zoom*2)+59,reduce=haigenReducedMotion?.matches;
+ for(const p of rebirthLooseLeafPockets){
+  p.visible=Math.abs(p.x-cam.x)<ex&&Math.abs(p.y-cam.y)<ey;
+  for(const l of p.leaves)if(l.flight&&now-l.flight.at>=l.flight.life){
+   l.x=l.flight.toX;l.y=l.flight.toY;l.turn=l.flight.turn;l.flight=null;
+  }
+ }
+ const actors=[
+  [state,playerMotion.moving&&!state.raftAfloat&&!state.skiffAtSea&&!dunesFerryTrip],
+  [incaActor,incaActor.ready&&incaActor.moving&&!incaVisit],
+  [amyActor,amyActor.ready&&amyActor.moving]
+ ];
+ for(let i=0;i<actors.length;i++){
+  const [a,moving]=actors[i],track=rebirthLooseLeafTracks[i];
+  if(!rebirthMeadowActor(a)){track.at=null;continue;}
+  if(track.at===now)continue;
+  const dx=a.x-track.x,dy=a.y-track.y,len=Math.hypot(dx,dy),previous=track.at;
+  const oldX=track.x,oldY=track.y;
+  track.x=a.x;track.y=a.y;track.at=now;
+  if(reduce||!moving||previous==null||now-previous>210||len<1.4||len>57)continue;
+  const ux=dx/len,uy=dy/len;
+  for(const p of rebirthLooseLeafPockets){
+   if(!p.visible||Math.abs(p.x-a.x)>69||Math.abs(p.y-a.y)>69)continue;
+   for(const l of p.leaves){
+    if(l.flight||now-l.last<490)continue;
+    const along=clamp(((l.x-oldX)*dx+(l.y-oldY)*dy)/(len*len),0,1);
+    const originX=oldX+along*dx,originY=oldY+along*dy;
+    if(Math.hypot(l.x-originX,l.y-originY)>15)continue;
+    const handed=(l.x-originX)*(-uy)+(l.y-originY)*ux<0?-1:1;
+    const side=handed*(9+seeded(l.key+9)*17),push=6+seeded(l.key+6)*15;
+    let tx=l.x+ux*push-uy*side,ty=l.y+uy*push+ux*side;
+    if(Math.hypot(tx-l.rootX,ty-l.rootY)>48){tx=(tx+l.rootX)*.5;ty=(ty+l.rootY)*.5;}
+    if(!rebirthLeafGround(tx,ty)){tx=(tx+l.x)*.5;ty=(ty+l.y)*.5;}
+    if(!rebirthLeafGround(tx,ty)){tx=l.x;ty=l.y;}
+    l.flight={at:now,life:330+seeded(l.key+8)*260,toX:tx,toY:ty,turn:l.turn+handed*(.6+seeded(l.key+7)*2.1)};
+    l.last=now;
+   }
+  }
+ }
+ return rebirthLooseLeafPockets.some(p=>p.visible);
+}
+function drawRebirthLooseLeaves(air){
+ ctx.save();ctx.imageSmoothingEnabled=true;const base=ctx.globalAlpha;
+ for(const p of rebirthLooseLeafPockets){
+  if(!p.visible)continue;
+  for(const l of p.leaves){
+   const f=l.flight;if(!!f!==air)continue;
+   const art=woodlandLeafSprites[l.variant%woodlandLeafSprites.length];
+   const w=l.width,h=w*art.height/art.width*.80;
+   if(!f){ctx.globalAlpha=base*.84;ctx.drawImage(art,l.x-w/2,l.y-h/2,w,h);continue;}
+   const u=clamp((time-f.at)/f.life,0,1),t=1-Math.pow(1-u,2);
+   const x=l.x+(f.toX-l.x)*t,y=l.y+(f.toY-l.y)*t-Math.sin(u*Math.PI)*(5+l.width*.48);
+   ctx.save();ctx.translate(x,y);ctx.rotate(l.turn+(f.turn-l.turn)*t);
+   ctx.globalAlpha=base*.94;ctx.drawImage(art,-w/2,-h/2,w,h*(.7+.3*Math.cos(u*8)**2));ctx.restore();
+  }
+ }
+ ctx.restore();
 }
 // Transient Rebirth foot contacts; the renderer only reads actor movement.
 const rebirthFootContacts=[],rebirthFootTracks=[{},{}];
@@ -13812,8 +13899,9 @@ drawFrosthold();drawEmberMountain();drawEmberCrossing(drawables);
  if(inView(ironsideBanner.x,ironsideBanner.y,200))drawables.push({y:ironsideBanner.y,draw:drawIronsideBanner});
  const sunbreak=rebirthWoodlandMode&&planRebirthSunbreaks(zoom,nightMix);if(sunbreak)drawRebirthSunbreaks(false);
  const wetSteps=rebirthWoodlandMode&&stepRebirthFootContacts(time);if(wetSteps)drawRebirthFootContacts(zoom,false);
+ const leafScatter=rebirthWoodlandMode&&rebirthLooseLeafAdvance(zoom,time);if(leafScatter)drawRebirthLooseLeaves(false);
  const meadow=rebirthWoodlandMode&&rebirthMeadowStep(zoom,time);if(meadow)drawRebirthMeadow(false);
- drawables.sort((a,b)=>a.y-b.y).forEach(o=>o.draw());if(meadow)drawRebirthMeadow(true);if(wetSteps)drawRebirthFootContacts(zoom,true);if(sunbreak)drawRebirthSunbreaks(true);drawFrostholdForeground();worldEditorOutline();if(!state.skiffAtSea)drawPaddleSplash();if(window.__gloamAddon)window.__gloamAddon.drawEffects();drawStoryMarker();drawWardenOmen();drawRain();drawToolSwing();updateHaigenSpeech();updateIncaSpeech();const darkness=nightStrength();if(darkness>.005){
+ drawables.sort((a,b)=>a.y-b.y).forEach(o=>o.draw());if(meadow)drawRebirthMeadow(true);if(wetSteps)drawRebirthFootContacts(zoom,true);if(leafScatter)drawRebirthLooseLeaves(true);if(sunbreak)drawRebirthSunbreaks(true);drawFrostholdForeground();worldEditorOutline();if(!state.skiffAtSea)drawPaddleSplash();if(window.__gloamAddon)window.__gloamAddon.drawEffects();drawStoryMarker();drawWardenOmen();drawRain();drawToolSwing();updateHaigenSpeech();updateIncaSpeech();const darkness=nightStrength();if(darkness>.005){
  // Night is now painted into the landscape itself: no purple fog/filter.
  // A very light midnight tint preserves individual object colours and bright flowers.
  const viewX=cam.x-W/zoom,viewY=cam.y-H/zoom,viewW=W/zoom*2,viewH=H/zoom*2;

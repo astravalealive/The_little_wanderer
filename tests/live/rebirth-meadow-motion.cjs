@@ -49,7 +49,7 @@ for(const [width,height,mode] of [[390,844,'wind'],[844,390,'wind'],[1024,768,'w
  if(mode!=='classic')await page.waitForFunction(()=>meadowQA.sample().motion?.[4],undefined,{timeout:12000});
  const before=await sample();await page.waitForTimeout(550);const idle=await sample();
  if(mode==='classic'){assert.equal(idle.count,0,'Classic never instantiates meadow');await page.close();console.log('PASS Classic unchanged by meadow');continue;}
- assert.ok(idle.count<=60);assert.equal(idle.motion[1],0);
+ assert.ok(idle.count>=110&&idle.count<=120);assert.equal(idle.motion[1],0);
  if(mode==='reduce')assert.equal(idle.motion[0],0);else assert.ok(Math.abs(idle.motion[0]-before.motion[0])>.025,'spatial breeze moves idle tufts');
  const joy=await page.locator('#joy').boundingBox(),j={x:joy.x+joy.width/2,y:joy.y+joy.height/2,r:joy.width*.37};
  const cdp=await page.context().newCDPSession(page),touch=(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:x===undefined?[]:[{x,y,id:1}]});
