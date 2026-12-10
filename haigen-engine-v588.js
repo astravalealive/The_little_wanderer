@@ -992,6 +992,104 @@ function rebirthCanopyShade(visible){
  }
  ctx.restore();
 }
+// Woodland volume lights: authored on dry parts of the existing Clearing to
+// Forgotten Landing trail. Three soft passes, no navigation or save state.
+const rebirthSunbreaks=[
+ {x:1177,y:1490,extentX:175,extentY:118,reach:226,seed:73},
+ {x:835,y:1155,extentX:190,extentY:122,reach:269,seed:194},
+ {x:789,y:1005,extentX:164,extentY:103,reach:212,seed:311}
+];
+let rebirthSunbreakRay=null,rebirthSunbreakDryClip=null;
+const rebirthSunbreakVisible=[];
+function bakeSunbreakGround(p){
+ const c=document.createElement('canvas');c.width=98;c.height=68;
+ const g=c.getContext('2d'),w=c.width,h=c.height;
+ g.save();g.translate(w/2,h/2);g.rotate(-.29);g.scale(w*.48,h*.39);
+ const r=g.createRadialGradient(-.19,-.08,.09,0,0,1.18);
+ for(const [t,a] of [[0,.46],[.29,.37],[.59,.24],[.84,.085],[1,0]])r.addColorStop(t,'rgba(248,215,139,'+a+')');
+ g.fillStyle=r;g.fillRect(-1.4,-1.5,2.8,3);g.restore();
+ // Branch-shaped pockets interrupt the light and keep the ground texture legible.
+ g.globalCompositeOperation='destination-out';
+ for(let n=0;n<6;n++){
+  const k=p.seed+n*11,u=seeded(k+1),v=seeded(k+2);
+  g.save();g.translate(w*(.16+.71*u),h*(.23+.57*v));g.rotate(-.49+v*.4);g.scale(7+u*10,3.4+v*5.2);
+  const gap=g.createRadialGradient(0,0,.04,0,0,1);
+  gap.addColorStop(0,'rgba(0,0,0,.68)');gap.addColorStop(1,'rgba(0,0,0,0)');
+  g.fillStyle=gap;g.fillRect(-1,-1,2,2);g.restore();
+ }
+ return c;
+}
+function bakeSunbreakRay(){
+ const c=document.createElement('canvas');c.width=96;c.height=128;
+ const g=c.getContext('2d'),img=g.createImageData(c.width,c.height);
+ for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++){
+  const v=(y+.5)/c.height,u=(x+.5)/c.width;
+  const edge=.065+.125*v,centre=.24+.51*v;
+  const light=(where,span)=>1-coastSmooth(.02,1,Math.abs(u-where)/span);
+  const shafts=light(centre,edge)*.78+light(centre-.10-.045*v,edge*.58)*.36+light(centre+.102,edge*.41)*.31;
+  const air=coastSmooth(.03,.26,v)*(1-coastSmooth(.56,.99,v));
+  const i=(y*c.width+x)*4;
+  img.data[i]=251;img.data[i+1]=224;img.data[i+2]=158;
+  img.data[i+3]=64*shafts*air;
+ }
+ g.putImageData(img,0,0);return c;
+}
+function planRebirthSunbreaks(zoom,night){
+ rebirthSunbreakVisible.length=0;
+ if(!rebirthWoodlandMode||night>.97)return false;
+ const daylight=(1-coastSmooth(.02,.97,night))*(state.weather?.mode==='rain'?.20:1);
+ const halfX=W/(2*zoom),halfY=H/(2*zoom),still=haigenReducedMotion?.matches;
+ for(const p of rebirthSunbreaks){
+  if(Math.abs(p.x-cam.x)>halfX+p.extentX||p.y+p.extentY<cam.y-halfY||p.y-p.reach>cam.y+halfY)continue;
+  p.light=daylight*(still?.91:.91+.07*Math.sin(time*.00062+p.seed));
+  p.still=still;
+  if(!p.ground)p.ground=bakeSunbreakGround(p);
+  rebirthSunbreakVisible.push(p);
+ }
+ return rebirthSunbreakVisible.length>0;
+}
+function drawRebirthSunbreaks(above){
+ if(!rebirthSunbreakVisible.length)return;
+ ctx.save();ctx.imageSmoothingEnabled=true;
+ if(above)rebirthSunbreakRay||=bakeSunbreakRay();
+ else {
+  // Reuse the authored lake contour with a small landward overlap so the
+  // soft spot never lights the shoreline seam. This is a paint clip only.
+  if(!rebirthSunbreakDryClip){
+   const rim=new Path2D();lakeShape(1.055,rim);
+   const dry=new Path2D();dry.rect(-7000,-7000,16000,16000);dry.addPath(rim);
+   rebirthSunbreakDryClip=dry;
+  }
+  ctx.clip(rebirthSunbreakDryClip,'evenodd');
+ }
+ for(const p of rebirthSunbreakVisible){
+  ctx.globalAlpha=p.light;
+  if(!above){
+   ctx.drawImage(p.ground,p.x-p.extentX,p.y-p.extentY,p.extentX*2,p.extentY*2);
+   continue;
+  }
+  // If a sibling crosses the light, lower the mist over their sprite.
+  // Ground colour remains to sell the fact that they entered the light.
+  const crosses=a=>a&&Math.abs(a.x-p.x)<89&&a.y>p.y-p.reach*.60&&a.y<p.y+45;
+  if(crosses(state)||incaActor.ready&&crosses(incaActor))ctx.globalAlpha*=.60;
+  ctx.drawImage(rebirthSunbreakRay,p.x-p.extentX*1.15,p.y-p.reach,p.extentX*1.67,p.reach+27);
+  if(p.still)continue;
+  ctx.globalAlpha*=.60;
+  ctx.fillStyle='#fae1ae';
+  ctx.beginPath();
+  for(let i=0;i<12;i++){
+   const k=p.seed+i*7,phase=(time*.00009+seeded(k+3))%1;
+   const drift=(seeded(k+4)-.50)*55;
+   const x=p.x-p.extentX*.73+p.extentX*.69*phase+drift+Math.sin(time*.0012+i)*3;
+   const y=p.y-p.reach*.77+phase*p.reach*.74;
+   const radius=(.67+seeded(k+6)*.86)*Math.sin(phase*Math.PI);
+   if(radius<.1)continue;
+   ctx.moveTo(x+radius,y);ctx.arc(x,y,radius,0,Math.PI*2);
+  }
+  ctx.fill();
+ }
+ ctx.restore();
+}
 function drawWoodlandArtChunk(ix,iy){
  if(!woodlandFloorTile)return;
  const key=ix+','+iy;let cv=woodlandArtCache.get(key);
@@ -13624,8 +13722,9 @@ drawFrosthold();drawEmberMountain();drawEmberCrossing(drawables);
  }
  if(bluePet.ready&&inView(bluePet.x,bluePet.y,100))drawables.push({y:bluePet.y,draw:drawBlue});
  if(inView(ironsideBanner.x,ironsideBanner.y,200))drawables.push({y:ironsideBanner.y,draw:drawIronsideBanner});
+ const sunbreak=rebirthWoodlandMode&&planRebirthSunbreaks(zoom,nightMix);if(sunbreak)drawRebirthSunbreaks(false);
  const meadow=rebirthWoodlandMode&&rebirthMeadowStep(zoom,time);if(meadow)drawRebirthMeadow(false);
- drawables.sort((a,b)=>a.y-b.y).forEach(o=>o.draw());if(meadow)drawRebirthMeadow(true);drawFrostholdForeground();worldEditorOutline();if(!state.skiffAtSea)drawPaddleSplash();if(window.__gloamAddon)window.__gloamAddon.drawEffects();drawStoryMarker();drawWardenOmen();drawRain();drawToolSwing();updateHaigenSpeech();updateIncaSpeech();const darkness=nightStrength();if(darkness>.005){
+ drawables.sort((a,b)=>a.y-b.y).forEach(o=>o.draw());if(meadow)drawRebirthMeadow(true);if(sunbreak)drawRebirthSunbreaks(true);drawFrostholdForeground();worldEditorOutline();if(!state.skiffAtSea)drawPaddleSplash();if(window.__gloamAddon)window.__gloamAddon.drawEffects();drawStoryMarker();drawWardenOmen();drawRain();drawToolSwing();updateHaigenSpeech();updateIncaSpeech();const darkness=nightStrength();if(darkness>.005){
  // Night is now painted into the landscape itself: no purple fog/filter.
  // A very light midnight tint preserves individual object colours and bright flowers.
  const viewX=cam.x-W/zoom,viewY=cam.y-H/zoom,viewW=W/zoom*2,viewH=H/zoom*2;

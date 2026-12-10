@@ -13,6 +13,7 @@ on:
       - 'tests/live/rebirth-meadow-motion.cjs'
       - 'tests/live/rebirth-crown-motion.cjs'
       - 'tests/live/rebirth-rush-reflections.cjs'
+      - 'tests/live/rebirth-sunbreak.cjs'
       - '.github/workflows/rebirth-walks.yml'
 permissions:
   contents: read
@@ -63,3 +64,4 @@ jobs:
           node tests/live/rebirth-meadow-motion.cjs
           node tests/live/rebirth-crown-motion.cjs
           node tests/live/rebirth-rush-reflections.cjs
+          node tests/live/rebirth-sunbreak.cjs
