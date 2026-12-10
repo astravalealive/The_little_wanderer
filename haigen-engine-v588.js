@@ -78,8 +78,9 @@ const expandedRegions=[
  {id:'eastDunes',name:'Eastern Dunes',x:7450,y:4850,w:3000,h:4750,color:'#dcba7d',animals:['🦂','🦎','🐍']}
 ];
 // The ground and wardrobe sample the same gently curved biome borders.
+const biomeWarpX=220,biomeWarpYBase=180,biomeWarpYFine=75;
 function biomePosition(x,y){
- return {x:x+220*Math.sin(y/1200),y:y+180*Math.sin(x/950)+75*Math.sin(x/420)};
+ return {x:x+biomeWarpX*Math.sin(y/1200),y:y+biomeWarpYBase*Math.sin(x/950)+biomeWarpYFine*Math.sin(x/420)};
 }
 function biomeMargin(r,p){
  return Math.min(p.x-r.x,r.x+r.w-p.x,p.y-r.y,r.y+r.h-p.y);
@@ -559,14 +560,15 @@ function emberCrossingDeck(x,y){
  const b=emberLavaCrossing;
  return x>=b.left&&x<=b.right&&Math.abs(y-b.y)<=b.half;
 }
-function islandTerrainRGB(x,y){
+function islandTerrainRGB(x,y,regionIndices=null){
  // Job 233: ~12% calmer base woodland green (LTTP-readable field, not vivid soup).
  let red=138,green=168,blue=108,snow=0,waste=0,desert=0,downs=0,coast=0,dunes=0,rainforest=0,cover=0;
- const p=biomePosition(x,y),clearing=woodlandClearingPaint(x,y);
+ const regions=regionIndices?.length??biomePalette.length;
+ const p=regions?biomePosition(x,y):null,clearing=regions?woodlandClearingPaint(x,y):0;
  // First gameplay region has visual priority in the overlap, but its
  // coverage is continuous. Only the palette moves; regions do not.
- for(let i=biomePalette.length-1;i>=0;i--){
-  const r=biomePalette[i],gate=r.id==='desert'?coastSmooth(5770,5850,x):1;
+ for(let j=regions-1;j>=0;j--){
+  const i=regionIndices?regionIndices[j]:j,r=biomePalette[i],gate=r.id==='desert'?coastSmooth(5770,5850,x):1;
   const w=terrainBlend(r,x,y,p,i)*gate*(1-clearing);
   if(w<=0)continue;
   const grain=floorRelief(x,y,r.id);
@@ -973,13 +975,25 @@ function drawWoodlandArtChunk(ix,iy){
  }
  ctx.drawImage(cv,ix*512,iy*512,512,512);
 }
+// The authored biome warp is bounded by ±220 x and ±255 y world units.
+function groundChunkPalette(ix,iy){
+ const x=ix*islandChunkSize,y=iy*islandChunkSize,right=x+islandChunkSize,bottom=y+islandChunkSize;
+ const active=[],warpY=biomeWarpYBase+biomeWarpYFine;
+ for(let i=0;i<biomePalette.length;i++){
+  const r=biomePalette[i],ripple=floorProfiles[r.id][4]+41;
+  if(right+biomeWarpX+ripple<r.x||x-biomeWarpX-ripple>r.x+r.w||bottom+warpY+ripple<r.y||y-warpY-ripple>r.y+r.h)continue;
+  active.push(i); // retain original source index and blend order
+ }
+ return active;
+}
 function islandChunk(ix,iy){
  const key=ix+','+iy;
  if(islandCache.has(key)){const c=islandCache.get(key);islandCache.delete(key);islandCache.set(key,c);return c}
  const c=document.createElement('canvas');c.width=c.height=islandResolution;
  const g=c.getContext('2d'),pixels=g.createImageData(islandResolution,islandResolution);let i=0;
+ const indices=rebirthWoodlandMode?groundChunkPalette(ix,iy):null;
  for(let y=0;y<islandResolution;y++)for(let x=0;x<islandResolution;x++){
-  const rgb=islandTerrainRGB((ix+(x+.5)/islandResolution)*islandChunkSize,(iy+(y+.5)/islandResolution)*islandChunkSize);
+  const rgb=islandTerrainRGB((ix+(x+.5)/islandResolution)*islandChunkSize,(iy+(y+.5)/islandResolution)*islandChunkSize,indices);
   pixels.data[i++]=Math.max(0,Math.min(255,rgb[0]));pixels.data[i++]=Math.max(0,Math.min(255,rgb[1]));
   pixels.data[i++]=Math.max(0,Math.min(255,rgb[2]));pixels.data[i++]=255;
  }
