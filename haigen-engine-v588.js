@@ -858,6 +858,38 @@ function rebirthMaterialArt(source,x,y,material){
  else setTimeout(bake,45);
  return source;
 }
+// Clothing alone borrows the woodland shadow colours; faces, hair, pose geometry and boots' world anchors stay original.
+const rebirthApparelCache=new WeakMap();
+function rebirthGradeCloth(data,w,h){
+ for(let y=Math.floor(h*.48);y<h;y++)for(let x=0;x<w;x++){
+  const i=(y*w+x)*4;if(!data[i+3])continue;
+  const r=data[i],g=data[i+1],b=data[i+2],l=r*.23+g*.64+b*.13;
+  const fabric=coastSmooth(24,58,l)*(1-coastSmooth(124,170,l));
+  const pigment=1-coastSmooth(18,75,Math.max(r,g,b)-Math.min(r,g,b));
+  const warmAccent=1-coastSmooth(17,51,r-g)*coastSmooth(32,76,r-b);
+  const edge=coastSmooth(.48,.63,y/h);
+  const amount=fabric*pigment*warmAccent*edge;
+  data[i]=r-9*amount;data[i+1]=g+7*amount;data[i+2]=b+11*amount;
+ }
+}
+function rebirthDrawApparel(source,sx,sy,sw,sh,dx,dy,dw,dh,x,y){
+ if(!rebirthWoodlandMode||rebirthWoodlandWeight(x,y)<.32||!sw||!sh){ctx.drawImage(source,sx,sy,sw,sh,dx,dy,dw,dh);return;}
+ let cache=rebirthApparelCache.get(source);
+ if(!cache){cache=new Map();rebirthApparelCache.set(source,cache);}
+ const key=sx+','+sy+','+sw+','+sh;let canvas=cache.get(key);
+ if(!canvas)try{
+  // Work on a copy of the same frame. Never pass the graded copy to anchor/fit code.
+  canvas=document.createElement('canvas');canvas.width=Math.ceil(sw);canvas.height=Math.ceil(sh);
+  const g=canvas.getContext('2d',{willReadFrequently:true});g.imageSmoothingEnabled=false;
+  g.drawImage(source,sx,sy,sw,sh,0,0,canvas.width,canvas.height);
+  const im=g.getImageData(0,0,canvas.width,canvas.height);
+  rebirthGradeCloth(im.data,canvas.width,canvas.height);g.putImageData(im,0,0);
+  if(cache.size>=40)cache.delete(cache.keys().next().value);
+  cache.set(key,canvas);
+ }catch(_){canvas=null;}
+ if(canvas)ctx.drawImage(canvas,dx,dy,dw,dh);
+ else ctx.drawImage(source,sx,sy,sw,sh,dx,dy,dw,dh);
+}
 function rebirthBuildingContact(x,y,w,h){
  if(!rebirthWoodlandMode)return;
  const fade=rebirthWoodlandWeight(x,y);if(fade<.09)return;
@@ -10800,7 +10832,7 @@ function drawHaigenLevelOne(x,y,actor,status,deepWater){
  if(!outfitGather&&alternateGrip&&dir==='up')haigenDrawPixelTool(status.equip,dir,frame,status.action,toolScale,gripLeft,gripTop,true);
  if(fishingArt&&dir==='up')rod();
  if(outfitGather)drawOutfitGather(sprite,left,top,w,h,dir,bend);
- else ctx.drawImage(sprite,left,top,w,h);
+ else rebirthDrawApparel(sprite,0,0,sprite.width,sprite.height,left,top,w,h,x,y);
  if(fishingArt&&dir!=='up')rod();
  if(!outfitGather&&alternateGrip&&dir!=='up')haigenDrawPixelTool(status.equip,dir,frame,status.action,toolScale,gripLeft,gripTop,true);
  ctx.restore();
@@ -21789,7 +21821,7 @@ function queueBrian(drawables,zoom){
   const row=a.moving?1+Math.floor(a.steps/16)%4:0,col=Math.max(0,brianDirs.indexOf(a.dir));
   ctx.save();ctx.imageSmoothingEnabled=false;
   ctx.fillStyle='rgba(26,22,19,.23)';ctx.beginPath();ctx.ellipse(a.x,a.y+1,24,6,0,0,Math.PI*2);ctx.fill();
-  ctx.drawImage(brianAtlas,col*176,row*208,176,208,Math.round(a.x-88),Math.round(a.y-198),176,208);
+  rebirthDrawApparel(brianAtlas,col*176,row*208,176,208,Math.round(a.x-88),Math.round(a.y-198),176,208,a.x,a.y);
   if(Math.hypot(cam.x-a.x,cam.y-a.y)<112){
    ctx.font='bold 13px system-ui';ctx.textAlign='center';ctx.lineWidth=3;ctx.strokeStyle='#282017';ctx.fillStyle='#f6e5bf';
    ctx.strokeText('Uncle Brian',a.x,a.y-201);ctx.fillText('Uncle Brian',a.x,a.y-201);
@@ -21801,7 +21833,7 @@ function drawAmy(){
  const a=amyActor,frames=amyFrames.walk[a.dir],f=(a.moving&&frames?.length?frames[Math.floor(a.anim/155)%frames.length]:null)||amyFrames.idle[a.dir];if(!f)return;
  const h=178,w=amyFrameWidth(f,frames,h),feet=siblingFrameFeet(f.c,f.x,f.y,f.w,f.h),left=siblingGroundedLeft(a.x,w,feet);
  ctx.save();ctx.imageSmoothingEnabled=false;
- drawSiblingContacts(left,a.y-h,w,h,feet);ctx.drawImage(f.c,f.x,f.y,f.w,f.h,left,a.y-h,w,h);
+ drawSiblingContacts(left,a.y-h,w,h,feet);rebirthDrawApparel(f.c,f.x,f.y,f.w,f.h,left,a.y-h,w,h,a.x,a.y);
  ctx.restore();
 }
 const incaActor={x:0,y:0,homeX:0,homeY:0,dir:'down',moving:false,anim:0,wait:0,target:null,ready:false};
@@ -22517,7 +22549,7 @@ function drawInca(a=incaActor,x=a.x,y=a.y+7,h=127.5){
 
  const frames=incaFrames.walk[a.dir],f=(a.moving&&frames?.length?frames[Math.floor(a.anim/145)%frames.length]:null)||incaFrames.idle[a.dir];if(!f)return;
  const w=h*f.w/f.h,feet=siblingFrameFeet(f.c,f.x,f.y,f.w,f.h),left=siblingGroundedLeft(x,w,feet);
- ctx.save();ctx.imageSmoothingEnabled=false;drawSiblingContacts(left,y-h,w,h,feet);ctx.drawImage(f.c,f.x,f.y,f.w,f.h,left,y-h,w,h);ctx.restore();
+ ctx.save();ctx.imageSmoothingEnabled=false;drawSiblingContacts(left,y-h,w,h,feet);rebirthDrawApparel(f.c,f.x,f.y,f.w,f.h,left,y-h,w,h,x,y);ctx.restore();
 }
 
 const collisionAudit={enabled:new URLSearchParams(location.search).get('collision')==='1',last:0,canvas:null,key:''};

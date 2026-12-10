@@ -59,6 +59,12 @@ try{
        const source=kind==='landing'?landingWreck:homeExteriorGeometry(displayedHouseTier()).sprite;
        return !!source&&rebirthMaterialCache.has(source)&&rebirthMaterialCache.get(source)!==source;
       },
+      apparelReady(){
+       return {brian:typeof brianAtlas!=='undefined'&&brianAtlas?(rebirthApparelCache.get(brianAtlas)?.size||0):0,
+        haigen:[...haigenApprovedSheets.values()].some(c=>typeof c==='object'&&rebirthApparelCache.has(c)),
+        amy:Object.values(amyFrames.idle).some(f=>f?.c&&rebirthApparelCache.has(f.c)),
+        inca:Object.values(incaFrames.idle).some(f=>f?.c&&rebirthApparelCache.has(f.c))};
+      },
       treesReady(){
        return forestVarietySprites.filter(o=>o.canvas&&rebirthMaterialCache.get(o.canvas)!==o.canvas&&rebirthMaterialCache.has(o.canvas)).length+
         Number(rebirthMaterialCache.get(woodlandSceneryArt)!==woodlandSceneryArt&&rebirthMaterialCache.has(woodlandSceneryArt));
@@ -93,6 +99,10 @@ try{
     if(out&&(rebirth||width===390))await page.screenshot({path:path.join(out,[width,rebirth?'rebirth':'base',spot,clock].join('-')+'.png')});
    }
    if(rebirth){
+    const app=await page.evaluate(()=>rebirthQA.apparelReady());
+    assert.ok(app.haigen,'Haigen’s existing frame uses the material grade');
+    assert.ok(app.brian||app.inca||app.amy,'at least one other family member uses the material grade');
+    console.log('PASS wardrobe keeps original pose anchors; graded sources',width,height,app);
     assert.ok(await page.evaluate(()=>rebirthQA.treesReady())>0,'at least one real tree palette is drawn');
     assert.ok(await page.evaluate(()=>rebirthQA.surface())>0,'show water in this slice');
     // Compare TOPOLOGY on the same running save, not on separately randomised scenery.

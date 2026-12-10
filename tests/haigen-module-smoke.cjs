@@ -592,6 +592,23 @@ console.log('Longship rest checks passed: stable frame alignment, clear of the h
  assert.ok(moss[8]-moss[9]>130&&timber[8]-timber[9]>130,'keep saturated family colour accents');
 }
 console.log('Rebirth materials: alpha, edge pixels, mint-to-moss foliage and wood accents passed.');
+{
+ const smooth=(a,b,n)=>{const t=Math.max(0,Math.min(1,(n-a)/(b-a)));return t*t*(3-2*t);},
+  actor=vm.createContext({coastSmooth:smooth});
+ vm.runInContext(sourceRange('function rebirthGradeCloth(', 'function rebirthDrawApparel('),actor);
+ const original=new Uint8ClampedArray(4*8*8);
+ for(let i=0;i<original.length;i+=4)original.set([73,66,59,225],i);
+ original.set([184,62,47,173],(8*7+4)*4);
+ const a=new Uint8ClampedArray(original);
+ actor.rebirthGradeCloth(a,8,8);
+ assert.deepEqual(a.slice(0,8*4*4),original.slice(0,8*4*4),'head band remains byte-exact');
+ for(let i=3;i<a.length;i+=4)assert.equal(a[i],original[i],'shape and antialiased alpha untouched');
+ assert.deepEqual(a.slice(-16,-12),original.slice(-16,-12),'strong red insignia unchanged');
+ assert.ok(a.at(-4)<original.at(-4)&&a.at(-2)>original.at(-2),'lower armour takes the same cool shadow');
+ assert.deepEqual(a.slice(-8,-4),a.slice(-4),'identical cloth yields identical colour across horizontal frame movement');
+}
+console.log('Rebirth apparel: exact head pixels, silhouettes and consistent armour hue passed.');
+
 
 
 {
