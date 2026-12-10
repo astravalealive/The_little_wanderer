@@ -838,6 +838,27 @@ function rebirthGradePixels(pixels,w,h,material){
   pixels[i]=r+(rr-r)*mix;pixels[i+1]=g+(gg-g)*mix;pixels[i+2]=b+(bb-b)*mix;
  }
 }
+// Crown light follows the same northwest light as the ground shade. Work on the
+// transparent artwork itself: no overlays on roots, rocks, characters or empty pixels.
+function rebirthCrownLight(data,w,h,atlas){
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const i=(y*w+x)*4;
+  if(!data[i+3])continue;
+  const col=Math.floor(x/192),row=Math.floor(y/192);
+  if(atlas&&(row===1&&col!==2))continue; // atlas rocks; leave untouched
+  const u=atlas?(x%192)/191:x/Math.max(1,w-1);
+  const v=atlas?(y%192)/191:y/Math.max(1,h-1);
+  if(v>=.64)continue; // exact lower trunk and baseline
+  const r=data[i],g=data[i+1],b=data[i+2],l=r*.23+g*.64+b*.13;
+  const leaf=coastSmooth(6,32,g-b)*(1-coastSmooth(1,29,r-g));
+  const holdInk=coastSmooth(25,64,l)*(1-coastSmooth(174,222,l));
+  const crown=leaf*holdInk*(1-coastSmooth(.42,.64,v));
+  if(!crown)continue;
+  const top=1-coastSmooth(.24,.76,u*.7+v*.46);
+  const lit=crown*top,shade=crown*(1-top);
+  data[i]=r+31*lit-18*shade;data[i+1]=g+20*lit-8*shade;data[i+2]=b+2*lit+11*shade;
+ }
+}
 function rebirthMaterialArt(source,x,y,material){
  if(!source||!rebirthWoodlandMode||rebirthWoodlandWeight(x,y)<.32)return source;
  const hit=rebirthMaterialCache.get(source);if(hit)return hit;
@@ -852,6 +873,7 @@ function rebirthMaterialArt(source,x,y,material){
    const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(source,0,0,c.width,c.height);
    const image=g.getImageData(0,0,c.width,c.height);
    rebirthGradePixels(image.data,c.width,c.height,material==='atlas'?'foliage':material);
+   if(material==='foliage'||material==='atlas')rebirthCrownLight(image.data,c.width,c.height,material==='atlas');
    g.putImageData(image,0,0);rebirthMaterialCache.set(source,c);
   }catch(_){rebirthMaterialCache.set(source,source);}
   finally{rebirthMaterialPending--;rebirthMaterialQueue.delete(source);}
@@ -901,7 +923,41 @@ function rebirthBuildingContact(x,y,w,h){
  ellipse(x+w*.014,y-2,w*.28,h*.035,'#182c292c');
  ctx.restore();
 }
-let rebirthShadeStamp=null;
+let rebirthShadeStamp=null,rebirthDappleStamp=null;
+const rebirthPathLightCache=new WeakMap();
+function rebirthPathLightAt(o){
+ const old=rebirthPathLightCache.get(o);
+ if(old&&old.x===o.x&&old.y===o.y)return old.light;
+ let best=Infinity,light=null;
+ for(const route of roadRoutes)for(let i=1;i<route.length;i++){
+  const a=route[i-1],b=route[i],dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy;
+  if(!len)continue;
+  const t=Math.max(0,Math.min(1,((o.x-a.x)*dx+(o.y-a.y)*dy)/len));
+  const x=a.x+t*dx,y=a.y+t*dy,d=(o.x-x)**2+(o.y-y)**2;
+  if(d>=best)continue;
+  best=d;light={x:x+(o.x-x)*.16,y:y+(o.y-y)*.16};
+ }
+ // Restrict the irregular flecks to openings near the marked trail, never a shore,
+ // doorway or new landmark. A small dry buffer keeps the full stamp on land.
+ if(best<48**2||best>180**2||!light||rebirthWoodlandWeight(light.x,light.y)<.32||
+    [0,1,2,3,4].some(i=>{
+      const x=light.x+[-35,35,-35,35,0][i],y=light.y+[-20,-20,20,20,0][i];
+      return lakeLevel(x,y)<1.075||islandDepth(x,y)<88;
+    }))light=null;
+ rebirthPathLightCache.set(o,{x:o.x,y:o.y,light});return light;
+}
+function makeRebirthDapple(){
+ const cv=document.createElement('canvas');cv.width=70;cv.height=40;
+ const g=cv.getContext('2d');
+ for(const [x,y,w,h,opacity] of [[19,21,17,7,.24],[36,14,17,8,.30],[50,23,15,8,.25],
+       [31,27,11,5,.24],[57,13,7,4,.25],[43,31,7,4,.25]]){
+  g.save();g.translate(x,y);g.rotate(-.24);g.scale(w,h);
+  const r=g.createRadialGradient(0,0,.18,0,0,1);
+  r.addColorStop(0,'rgba(242,205,129,'+opacity+')');r.addColorStop(.56,'rgba(228,197,115,'+opacity*.76+')');
+  r.addColorStop(1,'rgba(217,184,105,0)');g.fillStyle=r;g.fillRect(-1,-1,2,2);g.restore();
+ }
+ return cv;
+}
 function rebirthCanopyShade(visible){
  if(!rebirthWoodlandMode||rebirthWoodlandDistance(cam.x,cam.y)>1550)return;
  if(!rebirthShadeStamp){
@@ -910,7 +966,7 @@ function rebirthCanopyShade(visible){
   r.addColorStop(0,'rgba(17,43,39,.60)');r.addColorStop(.53,'rgba(20,47,40,.44)');
   r.addColorStop(1,'rgba(23,47,43,0)');g.fillStyle=r;g.fillRect(0,0,64,64);rebirthShadeStamp=cv;
  }
- let n=0;const night=nightStrength();
+ let n=0;const night=nightStrength(),day=coastSmooth(.18,.58,1-night)*(state.weather?.mode==='rain'?.26:1),speckles=[];
  ctx.save();ctx.imageSmoothingEnabled=true;
  for(const o of visible){
   if(n>=36)break;
@@ -922,6 +978,17 @@ function rebirthCanopyShade(visible){
   const w=(104+b*63)*k,h=(61+b*35)*k;
   ctx.drawImage(rebirthShadeStamp,o.x+(b*43-38)*k,o.y-18*k,w,h);
   n++;
+  if(day>0&&fade>.32&&speckles.length<10&&o.type!=='bareTree'){
+   const light=rebirthPathLightAt(o);
+   if(light&&!campsiteProtected(light)&&!speckles.some(p=>Math.abs(p.x-light.x)<75&&Math.abs(p.y-light.y)<42))speckles.push(light);
+  }
+ }
+ if(speckles.length){
+  rebirthDappleStamp||=makeRebirthDapple();
+  for(const p of speckles){
+   ctx.globalAlpha=day*.95*rebirthWoodlandWeight(p.x,p.y);
+   ctx.drawImage(rebirthDappleStamp,p.x-35,p.y-20,70,40);
+  }
  }
  ctx.restore();
 }
@@ -4335,7 +4402,8 @@ function drawRebirthLandingPath(ctx,p,lookout){
  const bounds=rebirthRenderBounds(ctx,4);if(!bounds)return false;
  const key=[p.x,p.y,lookout.x,lookout.y].join(',');
  if(rebirthLandingStamps?.key!==key){
-  const ordered=[],colours=['#8a755438','#a18b6655','#b49a7166','#c0a67b55'];
+  // Pale worn clay through the middle, quieter earth on the shoulders.
+  const ordered=[],colours=['#86745238','#a58d6655','#bca77a66','#cdb78c55'];
   for(let i=0;i<=100;i++){
    const q=landingPath(p,i/100);
    for(let j=0;j<9;j++){
