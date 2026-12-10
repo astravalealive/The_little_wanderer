@@ -15954,7 +15954,7 @@ function woodlandOpeningHint(){
  const who=controlledSibling==='inca'?'inca':'haigen';
  if(state.familyAmyMeet?.[who]!==true)return {title:'Find Dad',line:'Talk to Amy in the woodland. Ask her about finding Dad.'};
  if(!firstIronsideClue.has(state.ironsideTrailClue,who))return {title:'Look for a trail',line:'Amy promised to help find Dad. Look for anything he might have left behind on the woodland trail.'};
- return {title:'The torn pack strap',line:'You found a strap from Dad’s pack. There’s more to learn; you can keep exploring or return to the wreck.'};
+ return {title:'Dad’s trail',line:'You found a strap from Dad’s pack. There’s more to learn; you can keep exploring or return to the wreck.'};
 }
 // Discovery / Story journal chapter line must match live retired vs active quest state.
 function chapterJournalBlurb(){
