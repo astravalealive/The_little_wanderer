@@ -14,6 +14,7 @@ on:
       - 'tests/live/rebirth-crown-motion.cjs'
       - 'tests/live/rebirth-rush-reflections.cjs'
       - 'tests/live/rebirth-sunbreak.cjs'
+      - 'tests/live/rebirth-wet-steps.cjs'
       - '.github/workflows/rebirth-walks.yml'
 permissions:
   contents: read
@@ -65,3 +66,4 @@ jobs:
           node tests/live/rebirth-crown-motion.cjs
           node tests/live/rebirth-rush-reflections.cjs
           node tests/live/rebirth-sunbreak.cjs
+          node tests/live/rebirth-wet-steps.cjs

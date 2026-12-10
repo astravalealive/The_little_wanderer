@@ -11319,7 +11319,7 @@ function drawHaigenWading(x,y,lake,sea){
  ctx.beginPath();ctx.ellipse(x,y+3,half,6+amount*3,0,0,Math.PI*2);ctx.fill();
  ctx.strokeStyle='rgba(214,244,234,'+(.46+amount*.16)+')';ctx.lineWidth=1.5;
  ctx.beginPath();ctx.ellipse(x,y+2,half+3+wobble,7+amount*3,0,0,Math.PI*2);ctx.stroke();
- if(playerMotion.moving){
+ if(playerMotion.moving&&!(rebirthWoodlandMode&&lake<1&&rebirthWoodlandWeight(x,y)>.22)){
   ctx.strokeStyle='#cceee574';
   const spread=2+3*(1+Math.sin(phase));
   ctx.beginPath();ctx.ellipse(x,y+3,half+8+spread,8+spread,0,.21,Math.PI*.81);ctx.stroke();
@@ -13255,6 +13255,93 @@ function rebirthMeadowStep(zoom,now){
  }
  return true;
 }
+// Transient Rebirth foot contacts; the renderer only reads actor movement.
+const rebirthFootContacts=[],rebirthFootTracks=[{},{}];
+const rebirthMudLife=2550,rebirthSplashLife=570;
+function rebirthFootSurface(x,y){
+ if(rebirthWoodlandWeight(x,y)<.22||onJetty(x,y)||onLakeIsland(x,y))return null;
+ const lake=walkingLakeLevel(x,y);
+ if(lake<1&&haigenLakeBasinLevel(x,y,lake)>=lakeDeepArt.edge)return {kind:'splash',depth:clamp((1-lake)*3.2,0,1)};
+ if(lake<1||islandDepth(x,y)<86)return null;
+ if(lake<1.18||((state.weather.wetness||0)>.43&&lake<1.34&&roadDistance(x,y)<42))return {kind:'mud',depth:1};
+ return null;
+}
+function rebirthFootTrack(track,actor,moving,stride,now){
+ const x=actor.x,y=actor.y;
+ if(!Number.isFinite(x)||!Number.isFinite(y)){track.sample=false;return;}
+ if(!track.sample||!moving||now-track.at>165||now<track.at){
+  Object.assign(track,{x,y,at:now,sample:true,left:stride});return;
+ }
+ if(now===track.at)return; // screenshots and extra paint calls are not footfalls
+ const dx=x-track.x,dy=y-track.y,d=Math.hypot(dx,dy);
+ if(d>61){Object.assign(track,{x,y,at:now,left:stride});return;} // door, exit, teleport or snap
+ const ux=d>0?dx/d:0,uy=d>0?dy/d:0;
+ for(let n=0,foot=track.left;foot<=d&&n<3;n++,foot+=stride){
+  const sign=track.side===1?-1:1;track.side=sign;
+  const px=track.x+ux*foot-uy*sign*5.2,py=track.y+uy*foot+ux*sign*4.3;
+  const material=rebirthFootSurface(px,py);
+  if(!material)continue;
+  if(rebirthFootContacts.length>=36)rebirthFootContacts.shift();
+  rebirthFootContacts.push({...material,x:px,y:py,ux,uy,side:sign,born:now});
+ }
+ track.left=((track.left-d-1e-6)%stride+stride)%stride+1e-6;
+ track.x=x;track.y=y;track.at=now;
+}
+function stepRebirthFootContacts(now){
+ let kept=0;
+ for(const p of rebirthFootContacts){
+  if(now-p.born<(p.kind==='mud'?rebirthMudLife:rebirthSplashLife))rebirthFootContacts[kept++]=p;
+ }
+ rebirthFootContacts.length=kept;
+ const haigen=playerMotion.moving&&!state.resting&&!state.raftAfloat&&!state.skiffAtSea&&!dunesFerryTrip&&collapseRemaining<=0;
+ rebirthFootTrack(rebirthFootTracks[0],state,haigen,24,now);
+ const inca=incaActor.ready&&!incaActor.room&&!incaVisit&&incaActor.moving;
+ rebirthFootTrack(rebirthFootTracks[1],incaActor,inca,23,now);
+ return kept>0||rebirthFootContacts.length>0;
+}
+function drawRebirthFootContacts(zoom,front){
+ if(!rebirthFootContacts.length)return;
+ const wx=W/(zoom*2)+48,wy=H/(zoom*2)+48,still=haigenReducedMotion?.matches;
+ ctx.save();
+ const base=ctx.globalAlpha;
+ for(const p of rebirthFootContacts){
+  if(Math.abs(p.x-cam.x)>wx||Math.abs(p.y-cam.y)>wy)continue;
+  const age=time-p.born;
+  if(age<0)continue;
+  if(p.kind==='mud'){
+   if(front||age>=rebirthMudLife)continue;
+   ctx.save();ctx.translate(p.x,p.y);ctx.scale(1,.72);ctx.rotate(Math.atan2(p.uy,p.ux)+Math.PI*.5);
+   ctx.globalAlpha=base*.58*(1-coastSmooth(340,rebirthMudLife,age));
+   ctx.fillStyle='#372a21';
+   ctx.beginPath();ctx.ellipse(0,-2.2,3.8,5.4,p.side*.12,0,Math.PI*2);
+   ctx.ellipse(p.side*.55,4.25,2.75,2.55,0,0,Math.PI*2);ctx.fill();
+   ctx.globalAlpha*=.56;ctx.fillStyle='#b19367';
+   ctx.fillRect(-2.7,-3.5,5.4,.85);ctx.fillRect(-1.9,3.1,3.8,.68);
+   ctx.restore();continue;
+  }
+  if(age>=rebirthSplashLife)continue;
+  const t=age/rebirthSplashLife,spread=still?.28:1-Math.pow(1-t,2);
+  if(!front){
+   ctx.globalAlpha=base*(1-t)*(.41+p.depth*.24);
+   ctx.strokeStyle='#c9eade';ctx.lineWidth=1.45;
+   const r=4+spread*(15+9*p.depth);
+   ctx.beginPath();ctx.ellipse(p.x,p.y,r,r*.40,0,.25,Math.PI*1.78);ctx.stroke();
+  }else if(!still&&t<.70){
+   const f=t/.70,drift=7+f*(14+p.depth*9),lift=Math.sin(Math.PI*f)*(5+p.depth*12);
+   ctx.globalAlpha=base*(1-f)*.78;ctx.fillStyle='#d4eee6';
+   ctx.beginPath();
+   for(let k=0;k<5;k++){
+    const side=(k-2)*.49,edge=(k%2===0?1.05:.72);
+    const x=p.x+(-p.ux*.63-p.uy*side)*drift*edge;
+    const y=p.y+(-p.uy*.39+p.ux*side*.42)*drift*edge-lift*edge;
+    const r=(1-f*.65)*(1.28+p.depth*.74)*(k%2===0?1:.72);
+    ctx.moveTo(x+r,y);ctx.ellipse(x,y,r,r*.66,0,0,Math.PI*2);
+   }
+   ctx.fill();
+  }
+ }
+ ctx.restore();
+}
 function drawRebirthMeadow(front){
  if(!rebirthMeadowTufts)return;
  ctx.save();
@@ -13723,8 +13810,9 @@ drawFrosthold();drawEmberMountain();drawEmberCrossing(drawables);
  if(bluePet.ready&&inView(bluePet.x,bluePet.y,100))drawables.push({y:bluePet.y,draw:drawBlue});
  if(inView(ironsideBanner.x,ironsideBanner.y,200))drawables.push({y:ironsideBanner.y,draw:drawIronsideBanner});
  const sunbreak=rebirthWoodlandMode&&planRebirthSunbreaks(zoom,nightMix);if(sunbreak)drawRebirthSunbreaks(false);
+ const wetSteps=rebirthWoodlandMode&&stepRebirthFootContacts(time);if(wetSteps)drawRebirthFootContacts(zoom,false);
  const meadow=rebirthWoodlandMode&&rebirthMeadowStep(zoom,time);if(meadow)drawRebirthMeadow(false);
- drawables.sort((a,b)=>a.y-b.y).forEach(o=>o.draw());if(meadow)drawRebirthMeadow(true);if(sunbreak)drawRebirthSunbreaks(true);drawFrostholdForeground();worldEditorOutline();if(!state.skiffAtSea)drawPaddleSplash();if(window.__gloamAddon)window.__gloamAddon.drawEffects();drawStoryMarker();drawWardenOmen();drawRain();drawToolSwing();updateHaigenSpeech();updateIncaSpeech();const darkness=nightStrength();if(darkness>.005){
+ drawables.sort((a,b)=>a.y-b.y).forEach(o=>o.draw());if(meadow)drawRebirthMeadow(true);if(wetSteps)drawRebirthFootContacts(zoom,true);if(sunbreak)drawRebirthSunbreaks(true);drawFrostholdForeground();worldEditorOutline();if(!state.skiffAtSea)drawPaddleSplash();if(window.__gloamAddon)window.__gloamAddon.drawEffects();drawStoryMarker();drawWardenOmen();drawRain();drawToolSwing();updateHaigenSpeech();updateIncaSpeech();const darkness=nightStrength();if(darkness>.005){
  // Night is now painted into the landscape itself: no purple fog/filter.
  // A very light midnight tint preserves individual object colours and bright flowers.
  const viewX=cam.x-W/zoom,viewY=cam.y-H/zoom,viewW=W/zoom*2,viewH=H/zoom*2;
