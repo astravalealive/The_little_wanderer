@@ -554,8 +554,10 @@ console.log('Camp prop checks passed: muted timber, preserved transparency and s
  const calls=[],sc=vm.createContext({incaActor:{room:'ship'},incaVisit:null,
   incaRestArt:{naturalWidth:1774,naturalHeight:240},
   performance:{now:()=>670},shipHearth:()=>null,campfireArt:[null,{},{}],fireLoaded:()=>false,
-  ctx:{save:noop,restore:noop,drawImage:(...a)=>calls.push(a)}});
- vm.runInContext(sourceRange('function incaLyingPlacement','function drawShipRoom'),sc);
+  ellipse:noop,poly:noop,landingWreck:{naturalWidth:1522},
+  ctx:{save:noop,restore:noop,translate:noop,scale:noop,transform:noop,fillRect:noop,drawImage:(...a)=>calls.push(a)}});
+ vm.runInContext(sourceRange('const longshipStages=','function landingWork(dt){')+
+  sourceRange('function incaLyingPlacement','function drawShipRoom'),sc);
  for(const bounds of [[0,0,700,420],[80,60,1060,636]]){
   const [left,top,w,h]=bounds;
   for(let i=0;i<4;i++){
@@ -569,6 +571,10 @@ console.log('Camp prop checks passed: muted timber, preserved transparency and s
  sc.drawShipContents({},0,0,700,420);assert.equal(calls.length,1,'sleeper renders even when the hearth is absent');
  sc.incaVisit={kind:'ship'};sc.drawShipContents({},0,0,700,420);assert.equal(calls.length,1,'no duplicate sleeper while controlling Inca inside');
  sc.incaVisit=null;sc.incaActor.room='home';sc.drawShipContents({},0,0,700,420);assert.equal(calls.length,1,'not drawn if she sleeps at home');
+ assert.equal(sc.longshipStage({restored:true}),3,'legacy restored ship stays completed');
+ assert.equal(sc.longshipStage({repairStage:99}),0,'invalid partial stage does not unlock the gallery');
+ sc.drawShipContents({repairStage:1},0,0,700,420);assert.equal(calls.length,3,'braced hull renders two textured ribs');
+ sc.drawShipContents({repairStage:2},0,0,700,420);assert.equal(calls.length,8,'patched hull adds three textured strakes');
 }
 console.log('Longship rest checks passed: stable frame alignment, clear of the hearth, no duplicate actor.');
 
