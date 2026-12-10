@@ -1,0 +1,6 @@
+# Operation Rebirth: woodland materials
+The existing trees, camp home tiers and Forgotten Landing longboat share a restrained moss-and-cedar colour palette when the woodland render mode is enabled. Cooler foliage and wood shadows share one lighting direction; warm highlights and strong textile accents are kept. Existing house and hull artwork is anchored to the same steps, with a narrow ground-contact shadow.
+
+This is a render pass, not an asset replacement. Tree frame bounds, anchors, transparency, sway, landmarks, decorations, the real entrances, saved progress and collision remain in place. Classic is still the default. Original sources are reused; there are no new downloaded assets. Rebirth grades one artwork item at a time into a cached canvas, and falls back to the existing original if a bake cannot complete.
+
+Use a separate localhost profile with `haigen.html?rebirth=woodland`; never use a production save as a preview fixture. The existing woodland browser test checks real material bakes, the same 676 collision/ground points per layout, and the longboat approach, doorway, reload and exit. Native iPhone/iPad performance is unverified. The full visual pass still needs a harmonised character treatment and owner approval before any merge or deployment.

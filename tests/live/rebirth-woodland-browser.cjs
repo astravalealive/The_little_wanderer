@@ -54,6 +54,15 @@ try{
         out.push([Number(lakeLevel(x,y).toFixed(4)),Number(islandDepth(x,y).toFixed(2)),Number(incaLand(x,y)),Number(autoStand(x,y))]);
        return out;
       },
+      materialReady(kind){
+       if(!rebirthWoodlandMode)return true;
+       const source=kind==='landing'?landingWreck:homeExteriorGeometry(displayedHouseTier()).sprite;
+       return !!source&&rebirthMaterialCache.has(source)&&rebirthMaterialCache.get(source)!==source;
+      },
+      treesReady(){
+       return forestVarietySprites.filter(o=>o.canvas&&rebirthMaterialCache.get(o.canvas)!==o.canvas&&rebirthMaterialCache.has(o.canvas)).length+
+        Number(rebirthMaterialCache.get(woodlandSceneryArt)!==woodlandSceneryArt&&rebirthMaterialCache.has(woodlandSceneryArt));
+      },
       switchMode(enabled){rebirthWoodlandMode=enabled;woodlandArtCache.clear();draw();},
       surface(){
        let n=0;for(const p of draw.fishSurfaceLight||[])if(rebirthWoodlandWeight(p.x,p.y)>.25&&!onLakeIsland(p.x,p.y))n++;
@@ -80,9 +89,11 @@ try{
    for(const [spot,clock] of [['camp',55],['camp',120],['landing',55],['shore',55],['shore',120]]){
     const place=await page.evaluate(([s,t])=>rebirthQA.place(s,t),[spot,clock]);assert.equal(place.length,3);
     await page.waitForTimeout(550);
+    if(rebirth&&(spot==='camp'||spot==='landing'))await page.waitForFunction(spot=>rebirthQA.materialReady(spot),spot,{timeout:16000});
     if(out&&(rebirth||width===390))await page.screenshot({path:path.join(out,[width,rebirth?'rebirth':'base',spot,clock].join('-')+'.png')});
    }
    if(rebirth){
+    assert.ok(await page.evaluate(()=>rebirthQA.treesReady())>0,'at least one real tree palette is drawn');
     assert.ok(await page.evaluate(()=>rebirthQA.surface())>0,'show water in this slice');
     // Compare TOPOLOGY on the same running save, not on separately randomised scenery.
     const same=await page.evaluate(()=>{const a=rebirthQA.topology();rebirthQA.switchMode(false);const b=rebirthQA.topology();rebirthQA.switchMode(true);return [a,b,rebirthQA.topology()];});

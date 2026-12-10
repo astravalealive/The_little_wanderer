@@ -810,6 +810,63 @@ function paintRebirthUnderstory(g,x0,y0,size){
  }
  c.putImageData(im,0,0);g.drawImage(cv,x0,y0,size,size);
 }
+// Original woodland assets share a material palette and light direction in Rebirth.
+const rebirthMaterialCache=new WeakMap();
+const rebirthMaterialQueue=new WeakMap();
+let rebirthMaterialPending=0;
+function rebirthGradePixels(pixels,w,h,material){
+ const tree=material==='foliage';
+ for(let y=0,i=0;y<h;y++)for(let x=0;x<w;x++,i+=4){
+  if(!pixels[i+3])continue;
+  const r=pixels[i],g=pixels[i+1],b=pixels[i+2],l=(r*.23+g*.64+b*.13)/255;
+  const foliage=coastSmooth(1,34,g-b)*(1-coastSmooth(7,46,r-g));
+  const wood=coastSmooth(7,48,r-b)*coastSmooth(0,34,r-g);
+  const neutral=(1-coastSmooth(7,42,Math.max(r,g,b)-Math.min(r,g,b)));
+  const natural=tree?foliage*.86+wood*.45+neutral*.20:wood*.73+neutral*.36+foliage*.32;
+  // Preserve near-black anchors, very pale birch bark, and strong textile/banner accents.
+  const vivid=coastSmooth(28,63,r-g)*coastSmooth(86,170,r-b);
+  const ink=coastSmooth(.025,.13,l)*(1-.35*coastSmooth(.73,.98,l));
+  const mix=natural*ink*(1-vivid*.78);
+  const topLeft=(1-x/Math.max(1,w-1))*.55+(1-y/Math.max(1,h-1))*.45;
+  const light=(topLeft-.5)*16;
+  const gr=foliage/(foliage+wood+neutral+.001);
+  const rr=20+203*l+light+(4-52*l-light*.15)*gr;
+  const gg=31+174*l+light*.77+(14-7*l+light*.23)*gr;
+  const bb=32+151*l+light*.47+(9-29*l+light*.25)*gr;
+  pixels[i]=r+(rr-r)*mix;pixels[i+1]=g+(gg-g)*mix;pixels[i+2]=b+(bb-b)*mix;
+ }
+}
+function rebirthMaterialArt(source,x,y,material){
+ if(!source||!rebirthWoodlandMode||rebirthWoodlandWeight(x,y)<.32)return source;
+ const hit=rebirthMaterialCache.get(source);if(hit)return hit;
+ const sw=source.naturalWidth||source.width,sh=source.naturalHeight||source.height;
+ if(!sw||!sh||rebirthMaterialQueue.has(source)||rebirthMaterialPending>=1)return source;
+ rebirthMaterialPending++;rebirthMaterialQueue.set(source,true);
+ const bake=()=>{
+  try{
+   // Cap large building bakes, but retain valid atlas source coordinates when slicing.
+   const scale=material==='atlas'?1:Math.min(1,(material==='foliage'?384:768)/Math.max(sw,sh));
+   const c=document.createElement('canvas');c.width=Math.max(1,Math.round(sw*scale));c.height=Math.max(1,Math.round(sh*scale));
+   const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(source,0,0,c.width,c.height);
+   const image=g.getImageData(0,0,c.width,c.height);
+   rebirthGradePixels(image.data,c.width,c.height,material==='atlas'?'foliage':material);
+   g.putImageData(image,0,0);rebirthMaterialCache.set(source,c);
+  }catch(_){rebirthMaterialCache.set(source,source);}
+  finally{rebirthMaterialPending--;rebirthMaterialQueue.delete(source);}
+ };
+ if(typeof requestIdleCallback==='function')requestIdleCallback(bake,{timeout:1800});
+ else setTimeout(bake,45);
+ return source;
+}
+function rebirthBuildingContact(x,y,w,h){
+ if(!rebirthWoodlandMode)return;
+ const fade=rebirthWoodlandWeight(x,y);if(fade<.09)return;
+ // Ground contact sits behind the original art, not on the doorway's collision mask.
+ ctx.save();ctx.globalAlpha*=fade;
+ ellipse(x+w*.035,y-3,w*.37,h*.060,'#30453b24');
+ ellipse(x+w*.014,y-2,w*.28,h*.035,'#182c292c');
+ ctx.restore();
+}
 let rebirthShadeStamp=null;
 function rebirthCanopyShade(visible){
  if(!rebirthWoodlandMode||rebirthWoodlandDistance(cam.x,cam.y)>1550)return;
@@ -4238,7 +4295,7 @@ function finishSharedHome(){
  state.structures=state.structures.filter(q=>!campStages.some(t=>t.kind===q.kind));
  housePreviewTier=0;
 }
-function drawLanding(){const p=landingSite();if(!p)return;const a=p.restored?landingHall:landingWreck;if(a.complete&&a.naturalWidth)ctx.drawImage(a,p.x-350,p.y+195-700*a.naturalHeight/a.naturalWidth,700,700*a.naturalHeight/a.naturalWidth);
+function drawLanding(){const p=landingSite();if(!p)return;const a=p.restored?landingHall:landingWreck;if(a.complete&&a.naturalWidth){const h=700*a.naturalHeight/a.naturalWidth;rebirthBuildingContact(p.x,p.y+195,700,h);ctx.drawImage(rebirthMaterialArt(a,p.x,p.y,'timber'),p.x-350,p.y+195-h,700,h);}
  if(!p.restored&&a.naturalWidth){
   const h=700*a.naturalHeight/a.naturalWidth;
   drawShipContents(p,p.x-350,p.y+195-h,700,h);
@@ -8213,7 +8270,7 @@ function drawHollowEyes(o,i,x,y,w,h){
  }
  ctx.restore();
 }
-function drawForestVariety(o){const i=forestVarietyIndex(o);if(i<0)return false;const c=forestVarietySprites[i].canvas;if(!c)return false;const h=136*(o.size||1)*(.88+seeded(o.id*37+5)*.27),w=h*c.width/c.height;ctx.save();ctx.globalAlpha*=foliageVisibility(o);ctx.imageSmoothingEnabled=true;ellipse(o.x,o.y+2,w*.13,h*.022,'#292a2728');ctx.drawImage(c,o.x-w/2,o.y-h+4,w,h);drawHollowEyes(o,i,o.x-w/2,o.y-h+4,w,h);ctx.restore();return true;}
+function drawForestVariety(o){const i=forestVarietyIndex(o);if(i<0)return false;const c=forestVarietySprites[i].canvas;if(!c)return false;const h=136*(o.size||1)*(.88+seeded(o.id*37+5)*.27),w=h*c.width/c.height;ctx.save();ctx.globalAlpha*=foliageVisibility(o);ctx.imageSmoothingEnabled=true;ellipse(o.x,o.y+2,w*.13,h*.022,'#292a2728');ctx.drawImage(rebirthMaterialArt(c,o.x,o.y,'foliage'),o.x-w/2,o.y-h+4,w,h);drawHollowEyes(o,i,o.x-w/2,o.y-h+4,w,h);ctx.restore();return true;}
 const saplingAtlas=new Image(),saplingFrames=[];
 saplingAtlas.onload=()=>{const w=saplingAtlas.naturalWidth,h=saplingAtlas.naturalHeight;
  for(let row=0;row<3;row++)for(let col=0;col<4;col++){
@@ -8258,20 +8315,21 @@ function drawWoodlandArtwork(o){
  }
  ellipse(o.x,o.y+2,size*(type==='rock'?.32:.22),size*.055,'#292a2748');
  // Job 18: move only the upper foliage pixels; keep the lower trunk and roots fixed.
+ const art=rebirthMaterialArt(woodlandSceneryArt,o.x,o.y,'atlas');
  const sx=cell%3*192,sy=Math.floor(cell/3)*192,top=o.y-size+4;
  if(rbWoodland(o.x,o.y)&&(type==='tree'||type==='fir')){
   const gust=Math.max(0,Math.sin(time*.00018+o.x*.085+o.y*.065));
   const sway=Math.sin(time*.00065+o.x*.017+o.y*.023+seeded(o.id*29)*6.28)*(.25+gust*.75);
   const canopyH=124;
-  ctx.drawImage(woodlandSceneryArt,sx,sy+canopyH,192,192-canopyH,o.x-size/2,top+size*canopyH/192,size,size*(192-canopyH)/192);
+  ctx.drawImage(art,sx,sy+canopyH,192,192-canopyH,o.x-size/2,top+size*canopyH/192,size,size*(192-canopyH)/192);
   ctx.save();
   // Job 19: overlap the canopy crop by 3 source pixels, then restore a fixed seam strip.
   const seam=3,seamY=top+size*(canopyH-seam)/192;
   ctx.beginPath();ctx.rect(o.x-size/2-3,top-3,size+6,size*canopyH/192+3);ctx.clip();
-  ctx.drawImage(woodlandSceneryArt,sx,sy,192,canopyH,o.x-size/2+sway,top,size,size*canopyH/192);
-  ctx.drawImage(woodlandSceneryArt,sx,sy+canopyH-seam,192,seam,o.x-size/2,seamY,size,size*seam/192);
+  ctx.drawImage(art,sx,sy,192,canopyH,o.x-size/2+sway,top,size,size*canopyH/192);
+  ctx.drawImage(art,sx,sy+canopyH-seam,192,seam,o.x-size/2,seamY,size,size*seam/192);
   ctx.restore();
- }else ctx.drawImage(woodlandSceneryArt,sx,sy,192,192,o.x-size/2,top,size,size);
+ }else ctx.drawImage(art,sx,sy,192,192,o.x-size/2,top,size,size);
  if(type==='rock'&&state.boulderHits[o.id]){
   ctx.strokeStyle='#332f2a';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(o.x-size*.08,o.y-size*.26);
   ctx.lineTo(o.x+2,o.y-size*.18);ctx.lineTo(o.x-3,o.y-size*.08);ctx.stroke();
@@ -9746,10 +9804,11 @@ function homeDoorHit(x,y,g=homeExteriorGeometry()){
 }
 function drawCampHome(){
  const tier=displayedHouseTier();if(state.campTier<1&&!housePreviewTier)return;
- const {sprite,w,h,x,top}=homeExteriorGeometry(tier);
+ const {sprite,w,h,x,top,stepY}=homeExteriorGeometry(tier);
  if(!sprite?.complete||!sprite.naturalWidth)return;
+ rebirthBuildingContact(x,stepY,w,h);
  ctx.save();ctx.imageSmoothingEnabled=false;
- ctx.drawImage(sprite,Math.round(x-w/2),Math.round(top),w,h);
+ ctx.drawImage(rebirthMaterialArt(sprite,x,stepY,'timber'),Math.round(x-w/2),Math.round(top),w,h);
  ctx.restore();
 }
 let toolSwing=null;
@@ -22377,7 +22436,7 @@ function drawShipRoom(){
  const cw=ctx.canvas.width,ch=ctx.canvas.height,w=Math.min(cw*.96,ch*1.42),h=w*912/1522;
  const [left,top]=campDoorSceneOrigin((cw-w)/2,(ch-h)/2,w,h,.50,.95);
  ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#17221d';ctx.fillRect(0,0,cw,ch);
- if(landingWreck.naturalWidth)ctx.drawImage(landingWreck,left,top,w,h);
+ if(landingWreck.naturalWidth)ctx.drawImage(rebirthMaterialArt(landingWreck,p.x,p.y,'timber'),left,top,w,h);
  drawShipContents(p,left,top,w,h);
  shipFireHit={x:left+w*.65,y:top+h*.69,rx:w*.10,ry:h*.17};
  shipRepairHit={x:left+w*longshipRepairSpot.x,y:top+h*longshipRepairSpot.y,rx:w*.082,ry:h*.115};
