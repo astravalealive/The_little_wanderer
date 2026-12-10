@@ -9422,12 +9422,38 @@ function drawVikingFarm(){
 const farmFrameCache=new Map();function cleanFarmFrame(row,col,sx,sy,sw,sh){const key=row+':'+col;if(farmFrameCache.has(key))return farmFrameCache.get(key);const cv=document.createElement('canvas');cv.width=Math.ceil(sw);cv.height=Math.ceil(sh);const g=cv.getContext('2d',{willReadFrequently:true});g.drawImage(vikingCropAtlas,sx,sy,sw,sh,0,0,cv.width,cv.height);const im=g.getImageData(0,0,cv.width,cv.height),p=im.data;for(let i=0;i<p.length;i+=4)if(Math.max(p[i],p[i+1],p[i+2])<22)p[i+3]=0;g.putImageData(im,0,0);farmFrameCache.set(key,cv);return cv;}
 const vikingCropAtlas=new Image();vikingCropAtlas.src='a_clean_transparent_background_like_sprite_sheet.png';
 const vikingFarmImages=Array.from({length:5},(_,i)=>{const img=new Image();img.src='viking_farm_'+(i+1)+'.png';return img});
+// Survey pegs on bare ground. No change to authored plot locations or tap radii.
+function drawRebirthPlotMarker(p){
+ const x=p.x,y=p.y,jetty=p.kind==='jetty',hx=jetty?42:69,top=jetty?17:46,bottom=jetty?11:44;
+ const nearby=controlledSibling==='inca'?incaActor:state;
+ const proximity=nearby&&Math.hypot(nearby.x-x,nearby.y-y)<170;
+ ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
+ ctx.strokeStyle='#2f3024b8';ctx.lineWidth=3.25;
+ for(const ox of [-hx,hx])for(const oy of [-top,bottom]){
+  const px=x+ox,py=y+oy,sx=ox<0?1:-1,sy=oy<0?1:-1,k=jetty?9:14;
+  ctx.beginPath();ctx.moveTo(px,py+k*sy);ctx.lineTo(px,py);ctx.lineTo(px+k*sx,py);ctx.stroke();
+  ctx.save();
+  ctx.strokeStyle=proximity?'#d8ba80e0':'#b19c6db0';ctx.lineWidth=1.4;
+  ctx.beginPath();ctx.moveTo(px,py+k*sy);ctx.lineTo(px,py);ctx.lineTo(px+k*sx,py);ctx.stroke();
+  ellipse(px+1,py+3,5,2.4,'#292f2680');
+  ctx.fillStyle='#4b392a';ctx.fillRect(px-2.3,py-10,4.6,12);
+  ctx.fillStyle='#a4865e';ctx.fillRect(px-1.4,py-10,1.8,10);
+  ctx.fillStyle=proximity?'#dfca92':'#c1a779';ctx.fillRect(px-2.3,py-9,4.6,1.7);
+  ctx.restore();
+ }
+ ctx.restore();
+}
 function drawHomesteadPlotGround(p){
  if(Math.abs(p.x-cam.x)>950||Math.abs(p.y-cam.y)>750)return;
  const tier=homesteadTier(p),x=p.x,y=p.y;
  if(p.kind==='garden'||((p.kind==='woodstore'||p.kind==='coop')&&tier))return;
  if(tier&&p.kind==='jetty'){
   worldDrawDock(p);
+  return;
+ }
+ if(!tier&&rebirthWoodlandMode&&rebirthWoodlandWeight(x,y)>.32){
+  drawRebirthPlotMarker(p);
+  offerWorldAction(p,61,state.lifeProject?.kind===p.kind?'Work site: '+p.name:p.name+' · Build',170);
   return;
  }
  ctx.save();
