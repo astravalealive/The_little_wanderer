@@ -1,0 +1,73 @@
+name: Rebirth grandparent walk checks
+on:
+  push:
+    branches: [operation-rebirth, release-rebirth-117, main]
+    paths:
+      - 'haigen*.html'
+      - 'haigen-engine-v*.js'
+      - 'haigen-version.json'
+      - 'grandparents.js'
+      - 'assets/grandparents/**'
+      - 'tests/live/rebirth-*-walk.cjs'
+      - 'tests/live/rebirth-nanny-chair.cjs'
+      - 'tests/live/rebirth-meadow-motion.cjs'
+      - 'tests/live/rebirth-crown-motion.cjs'
+      - 'tests/live/rebirth-rush-reflections.cjs'
+      - 'tests/live/rebirth-sunbreak.cjs'
+      - 'tests/live/rebirth-wet-steps.cjs'
+      - 'tests/live/rebirth-default-opening.cjs'
+      - 'tests/live/journal-story-honesty.cjs'
+      - '.github/workflows/rebirth-walks.yml'
+permissions:
+  contents: read
+jobs:
+  grandparent-walks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Browser dependencies
+        run: npm install --no-save playwright-core@1.56.1 jszip@3.10.1
+      - name: Kev and Big Nanny walk at phone and tablet sizes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8925 --bind 127.0.0.1 >/tmp/rebirth-walks-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          export REBIRTH_QA_URL=http://127.0.0.1:8925/haigen.html
+          curl -fsS --retry 5 --retry-connrefused "$REBIRTH_QA_URL" -o /dev/null
+          node tests/live/rebirth-kev-side-walk.cjs
+          node tests/live/rebirth-nanny-side-walk.cjs
+          node tests/live/rebirth-nanny-chair.cjs
+          node tests/live/rebirth-kev-front-walk.cjs
+          node tests/live/rebirth-kev-back-walk.cjs
+          node tests/live/rebirth-nanny-front-walk.cjs
+  woodland-motion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright-core@1.56.1 jszip@3.10.1
+      - name: Grass, tree crowns and shallow-water reflections on real game entry
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8934 --bind 127.0.0.1 >/tmp/rebirth-motion-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          export REBIRTH_QA_URL=http://127.0.0.1:8934/haigen.html
+          curl -fsS --retry 5 --retry-connrefused "$REBIRTH_QA_URL" -o /dev/null
+          node tests/live/rebirth-meadow-motion.cjs
+          node tests/live/rebirth-crown-motion.cjs
+          node tests/live/rebirth-rush-reflections.cjs
+          node tests/live/rebirth-sunbreak.cjs
+          node tests/live/rebirth-wet-steps.cjs
+          node tests/live/journal-story-honesty.cjs
+          node tests/live/rebirth-default-opening.cjs

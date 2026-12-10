@@ -577,6 +577,39 @@ console.log('Camp prop checks passed: muted timber, preserved transparency and s
  sc.drawShipContents({repairStage:2},0,0,700,420);assert.equal(calls.length,8,'patched hull adds three textured strakes');
 }
 console.log('Longship rest checks passed: stable frame alignment, clear of the hearth, no duplicate actor.');
+{
+ const smooth=(a,b,n)=>{const t=Math.max(0,Math.min(1,(n-a)/(b-a)));return t*t*(3-2*t);},
+  material=vm.createContext({coastSmooth:smooth});
+ vm.runInContext(sourceRange('function rebirthGradePixels(', 'function rebirthMaterialArt('),material);
+ const sample=[171,174,65,255,185,125,72,160,210,41,35,255,83,65,29,0];
+ const moss=new Uint8ClampedArray(sample),timber=new Uint8ClampedArray(sample);
+ material.rebirthGradePixels(moss,2,2,'foliage');material.rebirthGradePixels(timber,2,2,'timber');
+ assert.deepEqual([moss[3],moss[7],moss[11],moss[15]],[255,160,255,0],'identical alpha and silhouette');
+ assert.deepEqual([timber[3],timber[7],timber[11],timber[15]],[255,160,255,0]);
+ assert.deepEqual(Array.from(moss.slice(12)),sample.slice(12),'transparent edge untouched');
+ assert.ok(moss[0]<sample[0]&&moss[2]>sample[2],'leaf yellows shift toward quieter moss');
+ assert.ok(timber[4]<sample[4]&&timber[6]>sample[6],'timber keeps form with cooler shadows');
+ assert.ok(moss[8]-moss[9]>130&&timber[8]-timber[9]>130,'keep saturated family colour accents');
+}
+console.log('Rebirth materials: alpha, edge pixels, mint-to-moss foliage and wood accents passed.');
+{
+ const smooth=(a,b,n)=>{const t=Math.max(0,Math.min(1,(n-a)/(b-a)));return t*t*(3-2*t);},
+  actor=vm.createContext({coastSmooth:smooth});
+ vm.runInContext(sourceRange('function rebirthGradeCloth(', 'function rebirthDrawApparel('),actor);
+ const original=new Uint8ClampedArray(4*8*8);
+ for(let i=0;i<original.length;i+=4)original.set([73,66,59,225],i);
+ original.set([184,62,47,173],(8*7+4)*4);
+ const a=new Uint8ClampedArray(original);
+ actor.rebirthGradeCloth(a,8,8);
+ assert.deepEqual(a.slice(0,8*4*4),original.slice(0,8*4*4),'head band remains byte-exact');
+ for(let i=3;i<a.length;i+=4)assert.equal(a[i],original[i],'shape and antialiased alpha untouched');
+ assert.deepEqual(a.slice(-16,-12),original.slice(-16,-12),'strong red insignia unchanged');
+ assert.ok(a.at(-4)<original.at(-4)&&a.at(-2)>original.at(-2),'lower armour takes the same cool shadow');
+ assert.deepEqual(a.slice(-8,-4),a.slice(-4),'identical cloth yields identical colour across horizontal frame movement');
+}
+console.log('Rebirth apparel: exact head pixels, silhouettes and consistent armour hue passed.');
+
+
 
 {
  const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),a={x:0,y:0},f={x:5,y:5,lit:true};

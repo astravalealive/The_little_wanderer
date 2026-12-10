@@ -2,7 +2,7 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const root=path.join(__dirname,'../..');
-const source=fs.readFileSync(path.join(root,'haigen.html'),'utf8');
+const source=fs.readFileSync(path.join(root,'haigen-engine-v588.js'),'utf8');
 const ornate=fs.readFileSync(path.join(root,'v127-ornate-ui.js'),'utf8');
 
 assert.match(source,/function chapterJournalBlurb\(\)\{/,'chapterJournalBlurb helper required');
@@ -30,10 +30,10 @@ assert.doesNotMatch(
 );
 
 assert.match(source,/oldStreamQuestRetired\?'🌲 Welcome back! Explore the Great Lake and the woodland trails\.'/,'welcome toast must prefer Great Lake when retired');
-const welcome=source.match(/setTimeout\(\(\)=>notify\(([^)]+)\)/);
-assert(welcome,'welcome notify call missing');
-assert.match(welcome[1],/oldStreamQuestRetired\?/);
-assert.ok(welcome[1].indexOf('oldStreamQuestRetired')<welcome[1].indexOf('Silent Pond quest awaits'),'Silent Pond awaits must only remain as non-retired fallback');
+const welcome=source.split('setTimeout(()=>notify(nikoVisit?').at(-1);
+assert.ok(welcome.includes('woodlandOpeningHint()?.line'));
+assert.match(welcome,/oldStreamQuestRetired\?/);
+assert.ok(welcome.indexOf('oldStreamQuestRetired')<welcome.indexOf('Silent Pond quest awaits'),'Silent Pond awaits must only remain as non-retired fallback');
 
 assert.match(source,/\[state\.story\.oldStreamQuestRetired\?null:storyStep\(\)\.place,'QUEST'/,'map must not paint QUEST marker while retired');
 assert.match(source,/oldStreamQuestRetired:!!state\.story\?\.oldStreamQuestRetired/,'v127 bridge must expose oldStreamQuestRetired');
@@ -68,5 +68,18 @@ const active=script.runInNewContext(sandbox);
 assert.equal(active.step.title,'Dylan notices something');
 assert.match(active.blurb,/Current chapter/);
 assert.doesNotMatch(active.blurb,/between chapters/i);
+
+sandbox.state={daytime:15,story:{oldStreamQuestRetired:true,stage:6},familyAmyMeet:{haigen:false},ironsideTrailClue:{}};
+sandbox.rebirthWoodlandMode=true;sandbox.controlledSibling='haigen';
+sandbox.firstIronsideClue={has:(data,who)=>data[who]===true};
+assert.match(script.runInNewContext(sandbox).blurb,/Talk to Amy/);
+sandbox.state.familyAmyMeet.haigen=true;
+assert.match(script.runInNewContext(sandbox).blurb,/Look for anything/);
+sandbox.state.ironsideTrailClue.haigen=true;
+assert.match(script.runInNewContext(sandbox).blurb,/You found a strap/);
+sandbox.controlledSibling='inca';
+assert.match(script.runInNewContext(sandbox).blurb,/Talk to Amy/);
+sandbox.state.daytime=200;
+assert.match(script.runInNewContext(sandbox).blurb,/between chapters/);
 
 console.log('PASS journal-story-honesty: retired Silent Pond never presented as active objective');

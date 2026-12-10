@@ -1,0 +1,9 @@
+# Rebirth: woodland wind and reactive undergrowth
+
+The first environmental motion pass is limited to the existing Woodland playtest. Three small dry patches on the trail near the lake use short turf and taller grass, in muted moss, leaf green and seed gold. There is no uniform grass carpet. A survey checked the original road distance, visible painted-trail alpha and water/solid geometry before placing fixed roots. No grass is added to the path centre, shoreline water or doorway. There are no new collision objects, ecology interactions, inventory entries or save fields.
+
+A pair of travelling spatial waves bends grass tips while the world idles. Near Haigen, Inca or Amy, the grass compresses and leans sideways away from the character's feet; then resumes the ambient wind as they leave. The world draws most grass behind characters, with only nearby grass layering over their boots when it is in front. The effect has a strict 60-tuft cap, viewport culling, and batches up to three colour paths in each of two depth passes. It does not create per-blade timers or canvas buffers.
+
+Tree crowns follow the same breeze with a small delay. The upper foliage shears gently around an anchored edge, while trunks, roots, contact shadows and eyes stay in place. Existing tree art and lighting remain. The new motion runs only in Rebirth and respects the browser's reduced-motion preference. Classic retains its original draw path and does not instantiate this meadow.
+
+The real game browser fixtures check seeded placement, day idle wind, touch movement through tall grass, response and recovery, Classic and reduced motion, and fixed lower tree pixels in a Canvas sample. Test timings for grass are limited to the instrumented JavaScript section, not device FPS, raster time or native Safari. The public game and its saves are not part of the test.

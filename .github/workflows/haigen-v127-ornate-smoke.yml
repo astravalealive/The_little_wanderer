@@ -262,6 +262,29 @@ jobs:
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/dry-lands-route.cjs
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/saltwick-village.cjs
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/saltwick-hamlet.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: haigen-v127-gameplay-screens
+          path: /tmp/v127-game-*.png
+  browser-story-and-travel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Browser dependency
+        run: npm install --no-save playwright-core@1.56.1 jszip@3.10.1 pngjs@7.0.0
+      - name: Saltwick touch, lake travel, story and wildlife at tablet zoom
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8766 --bind 127.0.0.1 >/tmp/haigen-prompt-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8766/haigen.html -o /dev/null
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/saltwick-office.cjs
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/saltwick-exact-taps.cjs
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/saltwick-land-route.cjs
@@ -271,11 +294,6 @@ jobs:
           node tests/live/offscreen-wildlife.cjs
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/einar-routine.cjs
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/wanderer-market-routine.cjs
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: haigen-v127-gameplay-screens
-          path: /tmp/v127-game-*.png
   ferry-browser:
     runs-on: ubuntu-latest
     timeout-minutes: 13

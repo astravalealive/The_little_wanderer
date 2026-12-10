@@ -1,0 +1,5 @@
+# Rebirth: Kev’s rear-facing walk
+
+Kev now uses a new four-frame strip when walking north through the Rebirth woodland, completing the walking coverage for all four headings. The olive coat, rear cape, flat cap and wrapped boots match his established game costume. A shared scale puts every cap at y=27 and every visible sole at y=182 in the 192×192 source cells. The planted boot alternates left, left passing, right, right passing, with no pale rim. The draw box and ground pivot are unchanged at 176 world units. The existing rear strip remains the fallback until the new asset has loaded. Idle, seated, building and rest poses remain separate and unchanged, as do Classic and the other three headings.
+
+The dedicated Chromium fixture takes Kev over a dry northbound route in the actual game, observes all four image frames and checks that the fixed render dimensions, source row and anchor do not drift. It joins the Rebirth-only grandparent checks, which still run front and side walks and Big Nanny’s separate chair transition. This is not a native Safari test.

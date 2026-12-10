@@ -1,0 +1,9 @@
+# Rebirth woodland: living canopy and path light
+
+On the optional woodland renderer, original tree crowns now pick up warm northwest light and cool shaded facets. The grade follows each individual 192-pixel atlas cell, not the whole sheet, and leaves the lower trunk, roots, rock cells and alpha identical to the preceding Rebirth grade. Other forest art, actor frames, layout and atlas placements stay intact.
+
+Small baked groups of light appear near the marked trail only when an existing visible tree is close to that trail. The renderer checks for dry ground across the spot, does not paint them over a protected clearing, fades them at dusk and reduces their intensity in rain. They are drawn under characters and scenery, not as obstacles or interactions. The existing Forgotten Landing trail keeps its original stamps, geometry and visibility; its middle tones are now lighter and warmer. Classic visuals are unaffected.
+
+The crown contract checks 221,184 synthetic atlas pixels for exact alpha, rock and root preservation and cell-local light consistency. The browser fixture uses the real wooded path at (980,1000). Chromium screenshots and tests cover afternoon vs. night, classic vs. Rebirth, and both 390×844 and 1024×768 layouts. The route fixture checks the new draw calls stay bounded and their corners/centre are dry. The game fixture touches the real wreck steps, walks into the room, reloads and exits onto dry land; it also compares 676 samples of terrain and walkability with Rebirth enabled and disabled on the same save. No native iPhone or iPad Safari result is claimed.
+
+Use a disposable localhost checkout with the project’s Chromium/Playwright setup. Run `node tests/rebirth-crown-contract.cjs` and set `REBIRTH_QA_URL` to its canonical entry for `node tests/live/rebirth-canopy-browser.cjs` (optionally set `REBIRTH_QA_OUT` to capture screens). This is a branch-only visual pass, not an approved release.
