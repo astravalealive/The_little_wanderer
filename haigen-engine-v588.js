@@ -1855,6 +1855,53 @@ function* buildLakeDepthWash(bounds){
  }
  g.putImageData(image,0,0);return c;
 }
+// Rebirth water pigments sit below the original soft bank and aquatic actors.
+const rebirthLakeGlazeBounds={left:32,top:-196,right:2508,bottom:2584};
+let rebirthLakeGlazeJob=null,rebirthLakeGlazeCanvas=null,rebirthLakeGlazeBorn=0;
+function rebirthLakePigment(x,y,rim){
+ const w=rebirthWoodlandWeight(x,y);
+ if(w<=0)return null;
+ const dx=(x-pond.x)/pond.rx,dy=(y-pond.y)/pond.ry;
+ const t=(Math.atan2(dy,dx)+Math.PI*2)%(Math.PI*2)*rim.length/(Math.PI*2);
+ const i=Math.floor(t),f=t-i,a=rim[i],b=rim[(i+1)%rim.length];
+ const rad=(o)=>Math.hypot((o.x-pond.x)/pond.rx,(o.y-pond.y)/pond.ry);
+ const r=rad(a)*(1-f)+rad(b)*f,depth=Math.hypot(dx,dy)/r;
+ if(depth>1.085)return null; // interpolation gutter; final silhouette is the exact existing path
+ const weave=Math.sin(x*.008+y*.018)*.55+Math.sin(x*.017-y*.027)*.25+Math.cos(x*.029+y*.041)*.20;
+ const mirror=.5+.5*Math.sin(x*.0039-y*.0107+Math.sin(x*.006)*1.1);
+ // No contour stripe: the broad transition moves gradually from teal to olive silt.
+ const shallow=coastSmooth(.68,.997,depth+(mirror-.5)*.085);
+ const sheen=(.4+.6*shallow)*(weave*.62+mirror*.64-.34);
+ return [42+38*shallow+14*sheen,92+34*shallow+18*sheen,103+5*shallow+18*sheen,Math.round((.69+.075*mirror)*w*255)];
+}
+function* buildRebirthLakeGlaze(rim){
+ const B=rebirthLakeGlazeBounds,c=document.createElement('canvas');
+ const w=c.width=125,h=c.height=140,g=c.getContext('2d'),img=g.createImageData(w,h);
+ for(let j=0;j<h;j++){
+  const y=B.top+(j+.5)*(B.bottom-B.top)/h;
+  for(let i=0;i<w;i++){
+   const x=B.left+(i+.5)*(B.right-B.left)/w,p=rebirthLakePigment(x,y,rim);
+   if(p)img.data.set(p,(j*w+i)*4);
+  }
+  if(j%7===6)yield;
+ }
+ g.putImageData(img,0,0);return c;
+}
+function drawRebirthLakeGlaze(zoom){
+ if(!rebirthWoodlandMode||!lakeBankArt||rebirthWoodlandDistance(cam.x,cam.y)>910+Math.hypot(W,H)/(2*zoom))return;
+ if(!rebirthLakeGlazeCanvas){
+  if(lakeBankArt.bakedThisFrame)return; // do not put row work on top of cold bank baking
+  if(!rebirthLakeGlazeJob)rebirthLakeGlazeJob=buildRebirthLakeGlaze(lakeBankArt.rim);
+  const part=rebirthLakeGlazeJob.next();
+  if(!part.done)return;
+  rebirthLakeGlazeCanvas=part.value;rebirthLakeGlazeJob=null;rebirthLakeGlazeBorn=time;
+ }
+ const b=rebirthLakeGlazeBounds;
+ ctx.save();ctx.clip();ctx.imageSmoothingEnabled=true;
+ ctx.globalAlpha*=coastSmooth(0,480,time-rebirthLakeGlazeBorn);
+ ctx.drawImage(rebirthLakeGlazeCanvas,b.left,b.top,b.right-b.left,b.bottom-b.top);
+ ctx.restore();
+}
 function drawLakeDepthWash(zoom){
  const a=lakeBankArt;
  if(!a)return;
@@ -12960,7 +13007,7 @@ function draw(){if(frostholdRoom){drawFrostholdRoom();return}ensureWorldLocator(
  const nightMix=0;ctx.fillStyle=mixColour('#7f9f64','#283c65',nightMix);ctx.fillRect(cam.x-W/(2*zoom)-120,cam.y-H/(2*zoom)-120,W/zoom+240,H/zoom+240);drawExpandedTerrain(nightMix);drawFenDetail(nightMix);overhaulBiomeFloor(nightMix);drawEmberGround();ctx.save();/* V154: do not clip actors and shoreline to obsolete original-island outline; expanded coast lies beyond it. *//* Woodland floor now baked into continuous terrain; retire cell overlays. */if(!woodlandFloorTile)drawHomesteadStyleLock(nightMix);if(!draw.groundPatchLayout){draw.groundPatchLayout=Array.from({length:410},(_,i)=>({x:WORLD_MIN+seeded(i+950)*WORLD_SPAN,y:WORLD_MIN+seeded(i+1200)*WORLD_SPAN,rx:30+seeded(i+800)*90,ry:18+seeded(i+700)*65,shade:i%2}))}for(const p of draw.groundPatchLayout){if(Math.abs(p.x-cam.x)>1100||Math.abs(p.y-cam.y)>850||expandedRegion(p.x,p.y)||!expandedRegion(p.x,p.y))continue;ellipse(p.x,p.y,p.rx,p.ry,mixColour(p.shade?'#8bb06c':'#648c58',p.shade?'#2f4658':'#39547c',nightMix)+'66')}for(const l of landmarks){if(Math.abs(l.x-cam.x)>1300||Math.abs(l.y-cam.y)>1000||(woodlandFloorTile&&rbWoodland(l.x,l.y)))continue;ctx.save();ctx.translate(l.x,l.y);ctx.scale(l.kind==='highlands'?620:510,l.kind==='highlands'?400:360);
 const tint=ctx.createRadialGradient(0,0,.04,0,0,1),shade=l.kind==='highlands'?'#829480':l.kind==='marsh'?'#6e9d83':'#5b9564';
 tint.addColorStop(0,shade+'cc');tint.addColorStop(.67,shade+'77');tint.addColorStop(1,shade+'00');
-ctx.fillStyle=tint;ctx.fillRect(-1,-1,2,2);ctx.restore();for(const p of l.detailOffsets){const px=l.x+p.x,py=l.y+p.y;if(!expandedRegion(px,py))continue;if(l.kind==='highlands'){poly([[px-42,py+20],[px,py-62],[px+44,py+20]],p.shape?'#a6aaa0':'#c1bdb0')}else if(l.kind==='marsh'){ellipse(px,py,32,14,p.shade?'#80b9a4':'#507f6b')}else{ellipse(px,py-28,32,42,p.shade?'#477c4e':'#396a49')}}ctx.fillStyle='#f5e5b5';ctx.font='bold 20px system-ui';ctx.textAlign='center';ctx.fillText(l.name,l.x,l.y-285)}sacredGrovePath();path();drawSaltwickGround();sacredGroveGround();drawWetGround();drawEasternIslandLandmarks();if(window.__gloamAddon)window.__gloamAddon.drawGround();if(window.__thrummaw)window.__thrummaw.ground();if(window.__krakkle)window.__krakkle.draw();if(window.__swampBosses)window.__swampBosses.draw();drawCampDecor();drawDigPatches();drawMountainRiver(nightMix);lakeShape();ctx.fillStyle=mixColour('#69b6bd','#446b91',nightMix);ctx.fill();drawLakeBank(zoom);drawLakeDepthWash(zoom);
+ctx.fillStyle=tint;ctx.fillRect(-1,-1,2,2);ctx.restore();for(const p of l.detailOffsets){const px=l.x+p.x,py=l.y+p.y;if(!expandedRegion(px,py))continue;if(l.kind==='highlands'){poly([[px-42,py+20],[px,py-62],[px+44,py+20]],p.shape?'#a6aaa0':'#c1bdb0')}else if(l.kind==='marsh'){ellipse(px,py,32,14,p.shade?'#80b9a4':'#507f6b')}else{ellipse(px,py-28,32,42,p.shade?'#477c4e':'#396a49')}}ctx.fillStyle='#f5e5b5';ctx.font='bold 20px system-ui';ctx.textAlign='center';ctx.fillText(l.name,l.x,l.y-285)}sacredGrovePath();path();drawSaltwickGround();sacredGroveGround();drawWetGround();drawEasternIslandLandmarks();if(window.__gloamAddon)window.__gloamAddon.drawGround();if(window.__thrummaw)window.__thrummaw.ground();if(window.__krakkle)window.__krakkle.draw();if(window.__swampBosses)window.__swampBosses.draw();drawCampDecor();drawDigPatches();drawMountainRiver(nightMix);lakeShape();ctx.fillStyle=mixColour('#69b6bd','#446b91',nightMix);ctx.fill();drawRebirthLakeGlaze(zoom);drawLakeBank(zoom);drawLakeDepthWash(zoom);
 // V282: soft rounded river entry, avoiding the old sharp triangular fan.
 ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
 const mouth=mountainRiverPoints.slice(-8);
