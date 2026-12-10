@@ -37,3 +37,4 @@ jobs:
           node tests/live/rebirth-nanny-side-walk.cjs
           node tests/live/rebirth-nanny-chair.cjs
           node tests/live/rebirth-kev-front-walk.cjs
+          node tests/live/rebirth-kev-back-walk.cjs
