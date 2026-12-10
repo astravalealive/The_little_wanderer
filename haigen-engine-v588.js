@@ -4316,7 +4316,32 @@ function landingPath(p,t){const l=state.haigenLookout||p;return {x:p.x+(l.x-140-
 function landingClear(o){const p=landingSite();if(!p)return false;if(Math.abs(o.x-p.x)<390&&Math.abs(o.y-p.y)<275)return true;for(let t=0;t<=1;t+=.1){const q=landingPath(p,t);if(Math.hypot(o.x-q.x,o.y-q.y)<65)return true}return false}
 function landingBlocked(x,y){const p=landingSite();return !!p&&Math.abs(x-p.x)<365&&y>p.y-310&&y<p.y+210}
 const landingWreck=new Image(),landingHall=new Image();landingWreck.src='./assets/hall-of-visions-wreck.png';landingHall.src='./assets/hall-of-visions-base.png';
-function drawLandingPath(){const p=landingSite();if(!p)return;ctx.save();for(let i=0;i<=100;i++){const q=landingPath(p,i/100);for(let j=0;j<9;j++){const n=seeded(i*91+j*17+613),m=seeded(i*73+j*31+82);ctx.fillStyle=['#8a755438','#a18b6655','#b49a7166','#c0a67b55'][j%4];const x=q.x+(n-.5)*42,y=q.y+(m-.5)*24;ctx.fillRect(Math.round(x/3)*3,Math.round(y/3)*3,5+n*9,4+m*7)}}ctx.restore()}
+let rebirthLandingStamps=null;
+function drawRebirthLandingPath(ctx,p,lookout){
+ const bounds=rebirthRenderBounds(ctx,4);if(!bounds)return false;
+ const key=[p.x,p.y,lookout.x,lookout.y].join(',');
+ if(rebirthLandingStamps?.key!==key){
+  const ordered=[],colours=['#8a755438','#a18b6655','#b49a7166','#c0a67b55'];
+  for(let i=0;i<=100;i++){
+   const q=landingPath(p,i/100);
+   for(let j=0;j<9;j++){
+    const n=seeded(i*91+j*17+613),m=seeded(i*73+j*31+82),shade=j%4;
+    ordered.push([Math.round((q.x+(n-.5)*42)/3)*3,Math.round((q.y+(m-.5)*24)/3)*3,5+n*9,4+m*7,shade]);
+   }
+  }
+  rebirthLandingStamps={key,ordered,colours};
+ }
+ const {ordered,colours}=rebirthLandingStamps;let shade=-1;
+ ctx.save();
+ // Retain author paint order so overlapping translucent marks are unchanged.
+ for(const [x,y,w,h,n] of ordered){
+  if(x+w<bounds.x0||x>bounds.x1||y+h<bounds.y0||y>bounds.y1)continue;
+  if(shade!==n){shade=n;ctx.fillStyle=colours[n];}
+  ctx.fillRect(x,y,w,h);
+ }
+ ctx.restore();return true;
+}
+function drawLandingPath(){const p=landingSite();if(!p)return;if(rebirthWoodlandMode&&drawRebirthLandingPath(ctx,p,state.haigenLookout||p))return;ctx.save();for(let i=0;i<=100;i++){const q=landingPath(p,i/100);for(let j=0;j<9;j++){const n=seeded(i*91+j*17+613),m=seeded(i*73+j*31+82);ctx.fillStyle=['#8a755438','#a18b6655','#b49a7166','#c0a67b55'][j%4];const x=q.x+(n-.5)*42,y=q.y+(m-.5)*24;ctx.fillRect(Math.round(x/3)*3,Math.round(y/3)*3,5+n*9,4+m*7)}}ctx.restore()}
 function shipEntrance(p){return {x:p.x,y:p.y+232}}
 function shipHearth(p){
  if(!p||p.restored)return null;
@@ -7035,12 +7060,25 @@ function drawWoodlandPathEdges(){
  }
  ctx.restore();
 }
+// Inverse viewport bounds include the camera's real world transform, including offsets.
+function rebirthRenderBounds(g,pad=0){
+ const t=g.getTransform();
+ if(![t.a,t.d,t.e,t.f].every(Number.isFinite)||t.a<=0||t.d<=0||t.b||t.c)return null;
+ return {x0:-t.e/t.a-pad,y0:-t.f/t.d-pad,x1:(g.canvas.width-t.e)/t.a+pad,y1:(g.canvas.height-t.f)/t.d+pad};
+}
+function rebirthTrailImage(g,image,crop){
+ if(!crop||rebirthWoodlandDistance((crop.x0+crop.x1)/2,(crop.y0+crop.y1)/2)>1100){g.drawImage(image,0,0,7800,7800);return;}
+ // Keep exact integer source boundaries and the original 3× world mapping.
+ const x=Math.max(0,Math.floor(crop.x0/3)),y=Math.max(0,Math.floor(crop.y0/3));
+ const w=Math.min(2600,Math.ceil(crop.x1/3))-x,h=Math.min(2600,Math.ceil(crop.y1/3))-y;
+ if(w>0&&h>0)g.drawImage(image,x,y,w,h,x*3,y*3,w*3,h*3);
+}
 function path(){
  if(paintedTrailsReady){
   ctx.save();ctx.imageSmoothingEnabled=false;ctx.beginPath();ctx.rect(0,0,7800,7800);
   if(groveTrailTile)ctx.rect(1835,475,800,760);
   for(const cut of ashenTrailCuts)ctx.rect(...cut);
-  ctx.clip('evenodd');ctx.drawImage(paintedTrails,0,0,7800,7800);ctx.restore();
+  ctx.clip('evenodd');rebirthTrailImage(ctx,paintedTrails,rebirthWoodlandMode?rebirthRenderBounds(ctx,12):null);ctx.restore();
  }
  drawAshenBridgeTrail();
 }
