@@ -1523,6 +1523,21 @@ function drawFrogNursery(){
 }
 function updateFrogLifecycle(){return window.HaigenUpdateFrogLifecycle({state,frogs,nearestLakeReeds,time,seeded});}
 
+// The bed coordinates and water shape are immutable. Cache the static,
+ // presentation-only fragments in Rebirth without changing their paint order.
+let rebirthHabitatBeds=null,rebirthHabitatEast=null;
+function cachedRebirthHabitatBed(p,z,colony){
+ const cached=rebirthHabitatBeds[z];
+ if(cached)return cached;
+ const values=new Float64Array(colony*3);
+ for(let n=0;n<colony;n++){
+  const a=z*2.4+n*2.399963,rad=5+Math.sqrt(n/colony)*42,i=n*3;
+  const px=p.x+Math.cos(a)*rad,py=p.y+Math.sin(a)*rad*.67;
+  values[i]=px;values[i+1]=py;values[i+2]=safeLakeShallows(px,py)?1:0;
+ }
+ rebirthHabitatBeds[z]=values;
+ return values;
+}
 function drawLakeHabitat(){
  // A small grassy island in the widened western basin.
  ctx.save();ctx.translate(lakeIsland.x,lakeIsland.y);
@@ -1531,13 +1546,19 @@ function drawLakeHabitat(){
  ellipse(-20,-8,18,9,'#53804d');ellipse(34,14,12,7,'#4b7c46');ctx.restore();
  // V268: sheltered reed sanctuary, with broad clusters of rushes, cattails and lilies.
  // Deterministic positions keep the vegetation stable between frames.
+ if(rebirthWoodlandMode&&!rebirthHabitatBeds)rebirthHabitatBeds=new Array(lakeReedBeds.length);
  for(let z=0;z<lakeReedBeds.length;z++){
-  const p=lakeReedBeds[z];
-  const colony=z%4===0?12:9;
+  const p=lakeReedBeds[z],colony=z%4===0?12:9;
+  const values=rebirthWoodlandMode?cachedRebirthHabitatBed(p,z,colony):null;
   for(let n=0;n<colony;n++){
-   const a=z*2.4+n*2.399963,rad=5+Math.sqrt(n/colony)*42;
-   const px=p.x+Math.cos(a)*rad,py=p.y+Math.sin(a)*rad*.67;
-   if(!safeLakeShallows(px,py))continue;
+   let px,py;
+   if(values){
+    const i=n*3;if(!values[i+2])continue;px=values[i];py=values[i+1];
+   }else{
+    const a=z*2.4+n*2.399963,rad=5+Math.sqrt(n/colony)*42;
+    px=p.x+Math.cos(a)*rad;py=p.y+Math.sin(a)*rad*.67;
+    if(!safeLakeShallows(px,py))continue;
+   }
    const lily=n%4===0||n%7===0;
    if(lily){
     ellipse(px,py,10+(n%4)*2,5+(n%3),'#4c9259');
@@ -1559,8 +1580,14 @@ function drawLakeHabitat(){
  }
  // Continuous eastern bank fringe: reeds, rushes and occasional cattails.
  // Deterministic variation prevents visible repeated blocks or gaps.
+ if(rebirthWoodlandMode&&!rebirthHabitatEast){
+  rebirthHabitatEast=new Uint8Array(eastReedSamples.length);
+  for(let n=0;n<eastReedSamples.length;n++){
+   const p=eastReedSamples[n];rebirthHabitatEast[n]=safeLakeShallows(p.x,p.y)?1:0;
+  }
+ }
  for(let n=0;n<eastReedSamples.length;n++){
-  const p=eastReedSamples[n];if(!safeLakeShallows(p.x,p.y))continue;
+  const p=eastReedSamples[n];if(!(rebirthWoodlandMode?rebirthHabitatEast[n]:safeLakeShallows(p.x,p.y)))continue;
   const h=20+(n*13%21),sway=Math.sin(n*2.1)*6;
   ctx.strokeStyle=n%4===0?'#8caf61':n%3===0?'#648e4c':'#3f784a';
   ctx.lineWidth=2.2+(n%3)*.45;ctx.lineCap='round';
