@@ -12,6 +12,7 @@ on:
       - 'tests/live/rebirth-nanny-chair.cjs'
       - 'tests/live/rebirth-meadow-motion.cjs'
       - 'tests/live/rebirth-crown-motion.cjs'
+      - 'tests/live/rebirth-rush-reflections.cjs'
       - '.github/workflows/rebirth-walks.yml'
 permissions:
   contents: read
@@ -50,7 +51,7 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --no-save playwright-core@1.56.1 jszip@3.10.1
-      - name: Rooted grass and tree crowns on real game entry
+      - name: Grass, tree crowns and shallow-water reflections on real game entry
         shell: bash
         run: |
           set -euo pipefail
@@ -61,3 +62,4 @@ jobs:
           curl -fsS --retry 5 --retry-connrefused "$REBIRTH_QA_URL" -o /dev/null
           node tests/live/rebirth-meadow-motion.cjs
           node tests/live/rebirth-crown-motion.cjs
+          node tests/live/rebirth-rush-reflections.cjs
