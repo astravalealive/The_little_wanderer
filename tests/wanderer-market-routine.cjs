@@ -2,6 +2,8 @@
 const A=require('node:assert/strict'), R=require('../wanderer-market-routine');
 let m=R.restore();
 A.equal(R.stop(m,48),'stall');A.equal(R.stop(m,90),'lane');A.equal(R.stop(m,162),'rest');
+A.equal(R.stop(m,170.99),'rest');A.equal(R.stop(m,171),'stall');
+A.equal(R.stop(m,179.9),'stall');A.equal(R.stop(m,180.1),'stall');A.equal(R.stop(m,186),'stall');
 const t={ready:true,...R.stops.stall},p={x:t.x,y:t.y+8};
 A.equal(R.record(m,48,{...t,ready:false},p),false);
 A.equal(R.record(m,48,t,{x:t.x+101,y:t.y}),false);

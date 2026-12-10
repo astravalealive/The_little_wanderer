@@ -30,6 +30,25 @@ assert.equal(url.hostname,'127.0.0.1');
      run(t,n){state.daytime=t;let max=0;for(let i=0;i<n;i++){
       const x=wanderer.x,y=wanderer.y;updateWanderer(50);max=Math.max(max,Math.hypot(wanderer.x-x,wanderer.y-y));
      }return {...this.read(),max};},
+     dawn(){
+      const oldX=cam.x,oldY=cam.y;
+      cam.x=artCart.x;cam.y=artCart.y+58;
+      let current=this.run(170,1),counts=[];
+      for(const t of [171,179.9,180.1,186]){
+       const prev=current.point;
+       current=this.run(t,t===171?1:360);
+       const original=ctx.drawImage;let trader=0,stall=0;
+       ctx.drawImage=function(source,...args){
+        if(source===wandererArt)trader++;
+        if(source===artProps&&args[0]===55)stall++;
+        return original.call(this,source,...args);
+       };
+       try{draw();}finally{ctx.drawImage=original;}
+       counts.push({t,trader,stall,point:current.point,max:current.max,allDry:current.allDry,delta:Math.hypot(current.point[0]-prev[0],current.point[1]-prev[1])});
+      }
+      cam.x=oldX;cam.y=oldY;
+      return counts;
+     },
      money(n){atelier.purse=n;},
      freeze(){pageSuspended=true;save();return this.read();}
     };
@@ -49,6 +68,13 @@ assert.equal(url.hostname,'127.0.0.1');
   assert.equal(ordinary.receipt.site,''); 
   const night=await p.evaluate(()=>wandererQA.run(160,700));
   assert.ok(Math.hypot(night.point[0]-1305,night.point[1]-990)<3);
+  await p.waitForFunction(()=>window.__haigenTrailsReady);
+  const dawn=await p.evaluate(()=>wandererQA.dawn());
+  assert.ok(dawn.every(r=>r.trader>0&&r.stall>0&&r.allDry&&r.max<8),JSON.stringify(dawn));
+  assert.ok(dawn[0].delta>0&&dawn[0].delta<8,'leaves his rest spot at dawn in real steps');
+  assert.ok(dawn.slice(1).every(r=>Math.hypot(r.point[0]-1410,r.point[1]-930)<3),'reaches his morning stall and keeps it through daylight');
+  console.log('Dawn visibility and route:',JSON.stringify(dawn));
+
 
   await p.evaluate(()=>{wandererQA.seed(42,1470,970);wandererQA.run(42,360)});
   await visit();

@@ -23,8 +23,9 @@
  function stop(s,t){
   if(!Number.isFinite(t)||t<0)return 'stall';
   const phase=t%180;
-  if(phase<30||phase>=144)return 'rest';
-  if(phase<77)return 'stall';
+  // At 171 the dawn fade is halfway; the market walk begins before day rollover.
+  if(phase>=144&&phase<171)return 'rest';
+  if(phase>=171||phase<77)return 'stall';
   return remembered(s,t)||'lane';
  }
  function record(s,t,trader,customer){
