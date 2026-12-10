@@ -21825,6 +21825,16 @@ function rebirthNannySideWalk(id,r,p,defaultArt,row){
  }
  return rebirthNannySideArt.naturalWidth===768&&rebirthNannySideArt.naturalHeight===192?rebirthNannySideArt:defaultArt;
 }
+let rebirthKevFrontArt=null;
+function rebirthKevFrontWalk(id,r,p,defaultArt,row){
+ if(!rebirthWoodlandMode||id!=='kev'||row!==2||r.pose!=='walk'||r.dir!=='down'||
+    rebirthWoodlandWeight(p.x,p.y)<.32)return defaultArt;
+ if(!rebirthKevFrontArt){
+  rebirthKevFrontArt=new Image();rebirthKevFrontArt.decoding='async';
+  rebirthKevFrontArt.src='./assets/grandparents/kev-rebirth-front-walk.png?v=sha-903c3e0ee8d9';
+ }
+ return rebirthKevFrontArt.naturalWidth===768&&rebirthKevFrontArt.naturalHeight===192?rebirthKevFrontArt:defaultArt;
+}
 function drawGrand(id){
  const a=grandBook.actors[id],r=grandparents.runtime[id];if(!Number.isFinite(a.x)||!Number.isFinite(a.y))return;
  const spoon=id==='nanny'&&(r.pose==='stir'||state.residentClock<nannyShooUntil),gesturing=spoon&&state.residentClock<nannyShooUntil;
@@ -21843,7 +21853,7 @@ function drawGrand(id){
  ctx.save();ctx.translate(p.x,p.y);ctx.imageSmoothingEnabled=false;
  if(r.pose==='rest'){ctx.fillStyle='rgba(24,19,12,.24)';ctx.beginPath();ctx.ellipse(0,-12,sz*.38,sz*.12,0,0,Math.PI*2);ctx.fill();}
  if(r.dir==='left'&&!sitting)ctx.scale(-1,1);
- const walkArt=id==='nanny'?rebirthNannySideWalk(id,r,p,img,row):rebirthKevSideWalk(id,r,p,img,row);
+ const walkArt=id==='nanny'?rebirthNannySideWalk(id,r,p,img,row):r.dir==='down'?rebirthKevFrontWalk(id,r,p,img,row):rebirthKevSideWalk(id,r,p,img,row);
  ctx.drawImage(walkArt,column*192,walkArt===img?row*192:0,192,192,-sz/2,-sz*184/192,sz,sz);
  if(spoon){
   const phase=state.residentClock*(gesturing?.021:.008),pot=campsiteFire();

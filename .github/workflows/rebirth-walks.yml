@@ -9,6 +9,7 @@ on:
       - 'grandparents.js'
       - 'assets/grandparents/**'
       - 'tests/live/rebirth-*-walk.cjs'
+      - 'tests/live/rebirth-nanny-chair.cjs'
       - '.github/workflows/rebirth-walks.yml'
 permissions:
   contents: read
@@ -34,3 +35,5 @@ jobs:
           curl -fsS --retry 5 --retry-connrefused "$REBIRTH_QA_URL" -o /dev/null
           node tests/live/rebirth-kev-side-walk.cjs
           node tests/live/rebirth-nanny-side-walk.cjs
+          node tests/live/rebirth-nanny-chair.cjs
+          node tests/live/rebirth-kev-front-walk.cjs

@@ -1,0 +1,5 @@
+# Rebirth: Kev's front-facing walk
+
+Kev's new four-frame atlas plays only while walking south in the Rebirth woodland. The frames follow the approved portrait and the established game costume, alternate the planted boot, and keep the existing 176 world-unit draw size and shared pivot. The source is normalized with one scale into 192×192 cells. Visible caps and sole lines differ by at most one pixel between the cells; white or saturated fringe is excluded. The new atlas loads only when relevant and falls back to the existing front row until ready. Left/right, north, idle, rest, Big Nanny and Classic retain their prior behavior.
+
+The browser fixture checks real on-foot travel, all four actual image frames, dry footing, no horizontal movement on the straight test route, the 176-unit draw box, and unchanged anchor offset. A separate fixture covers Big Nanny's real walk to the carved chair. Both use fresh test browser contexts at phone portrait, phone landscape and tablet sizes; native Safari and personal saves are not part of these checks.
