@@ -4185,7 +4185,60 @@ function drawLanding(){const p=landingSite();if(!p)return;const a=p.restored?lan
   drawShipContents(p,p.x-350,p.y+195-h,700,h);
  }
 }
-function landingWork(dt){const p=landingSite();if(!p||p.restored||state.hunger<75||state.energy<75||state.health<80||state.wood<60||state.stone<15)return false;autoPlan('restore the boat that brought me here','landing-repair');if(!autoTravel({x:p.x,y:p.y+225,id:'landing-entrance'},dt,30))return true;state.wood-=60;state.stone-=15;p.restored=true;delete p.hearth;finishSharedHome();livingMemory('Inca and I now have our own beds at home. Our restored ship is the Hall of Visions for our artwork.');save();return true}
+const longshipStages=[
+ {name:'Brace the ribs',done:'The ribs are braced',wood:20,stone:5},
+ {name:'Patch the hull',done:'The hull is patched',wood:25,stone:5},
+ {name:'Finish the hall',done:'The Hall of Visions is ready',wood:15,stone:5}
+];
+const longshipRepairSpot={x:.35,y:.75};
+function longshipStage(p){
+ return p?.restored?longshipStages.length:
+  Number.isInteger(p?.repairStage)&&p.repairStage>=0&&p.repairStage<longshipStages.length?p.repairStage:0;
+}
+function advanceLongship(p,expected,manual=false){
+ if(!p||p.restored||longshipStage(p)!==expected)return false;
+ const step=longshipStages[expected];
+ if(!step||!(state.wood>=step.wood&&state.stone>=step.stone))return false;
+ state.wood-=step.wood;state.stone-=step.stone;
+ p.repairStage=expected+1;p.lastRepairTime=state.daytime;
+ if(p.repairStage===longshipStages.length){
+  p.restored=true;delete p.hearth;finishSharedHome();
+  livingMemory('Inca and I now have our own beds at home. Our restored ship is the Hall of Visions for our artwork.');
+  if(manual){finishCampDoor();}else{save();}
+ }else save();
+ notify(step.done+'.');return true;
+}
+function landingWork(dt){
+ const p=landingSite(),stage=longshipStage(p),step=longshipStages[stage];
+ if(!p||!step||incaVisit?.kind==='ship'||state.hunger<75||state.energy<75||state.health<80||
+  !(state.wood>=(stage===0?60:step.wood)&&state.stone>=(stage===0?15:step.stone))||
+  (Number.isFinite(p.lastRepairTime)&&state.daytime>=p.lastRepairTime&&state.daytime-p.lastRepairTime<1.5))return false;
+ autoPlan(step.name.toLowerCase()+' on the longboat','landing-repair');
+ if(!autoTravel({...shipEntrance(p),id:'landing-entrance'},dt,30))return true;
+ return advanceLongship(p,stage);
+}
+function longshipRepairNear(){
+ const v=campDoorRoom;
+ return v?.kind==='ship'&&dist(v,longshipRepairSpot)<.12;
+}
+function openLongshipRepair(){
+ const p=landingSite(),stage=longshipStage(p),step=longshipStages[stage],v=campDoorRoom;
+ if(v?.kind!=='ship'||!step)return false;
+ if(!longshipRepairNear()){notify('Walk over to the bracing timbers on the left.');return true;}
+ const affordable=state.wood>=step.wood&&state.stone>=step.stone;
+ open('<h2>Longboat restoration</h2><p>Stage '+(stage+1)+' of '+longshipStages.length+
+  ' · '+step.name+'</p><p>Needs '+step.wood+' wood and '+step.stone+
+  ' stone from the carried supplies.</p><p>Carrying '+state.wood+' wood and '+state.stone+
+  ' stone.</p>'+(affordable?'<button type="button" class="btn" id="longshipStageApply">'+step.name+'</button>':
+   '<p>Bring the missing supplies and return to the workbench.</p>'));
+ const button=$('longshipStageApply');
+ if(button)button.onclick=()=>{
+  if(campDoorRoom!==v||!longshipRepairNear()||longshipStage(p)!==stage)return;
+  $('overlay').classList.remove('open');
+  if(!advanceLongship(p,stage,true))notify('Not enough supplies for this stage.');
+ };
+ return true;
+}
 
 const lookoutTowerArt=new Image();
 lookoutTowerArt.src='./A9964C61-7114-4277-A835-3C3A4A72E343.png';
@@ -15573,12 +15626,12 @@ function paintHaigen(){
  ctx.fillStyle='#e9d5a5';ctx.fillRect(x+34,y-59+dab*3,3,4);
  ctx.restore();
 }
-function artGallery(selected){
- open('<h2>Haigen’s painting cart</h2><p>Coin purse · '+atelier.purse+' gold</p><div id="artWorks"></div>');
+function artGallery(selected,hall=false){
+ open('<h2>'+(hall?'Hall of Visions':'Haigen’s painting cart')+'</h2><p>Coin purse · '+atelier.purse+' gold</p><div id="artWorks"></div>');
  const box=$('artWorks');
- if(!atelier.works.length){box.textContent='The display ledge is empty. Haigen paints at the stool beside the cart when he has time to himself.';return}
+ if(!atelier.works.length){box.textContent=hall?'The restored hall is ready for Haigen’s first painting.':'The display ledge is empty. Haigen paints at the stool beside the cart when he has time to himself.';return}
  if(selected){
-  const back=document.createElement('button');back.className='btn';back.textContent='‹ All paintings';back.onclick=()=>artGallery();box.before(back);
+  const back=document.createElement('button');back.className='btn';back.textContent='‹ All paintings';back.onclick=()=>artGallery(null,hall);box.before(back);
  }
  const items=selected?[selected]:atelier.works.slice().reverse();
  box.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px';
@@ -15587,7 +15640,7 @@ function artGallery(selected){
   const pic=document.createElement('canvas');pic.width=144;pic.height=100;pic.getContext('2d').drawImage(artPicture(w),0,0);pic.style.cssText='width:100%;image-rendering:pixelated';
   const title=document.createElement('strong');title.textContent=w.title;
   const meta=document.createElement('small');meta.textContent='Day '+w.day+' · '+(w.buyer?'Bought by '+w.buyer:w.price+' gold');
-  b.append(pic,title,meta);b.onclick=()=>artGallery(selected?null:w);box.append(b);
+  b.append(pic,title,meta);b.onclick=()=>artGallery(selected?null:w,hall);box.append(b);
  }
 }
 const nicoTales=[
@@ -18919,7 +18972,7 @@ function saltwickActionVerb(){
  return target?{oven:'Check bakehouse',fold:'Check fold',person:'Check work',tally:'Village tally'}[target.kind]:null;
 }
 function actionButtonState(){
- if(campDoorRoom){const name=campDoorRoom.kind==='ship'?'longship':'cottage',verb=campDoorCanExit()?'Leave '+name:campDoorRoom.kind==='ship'?'Tend hearth':'Find the door';return {verb,cue:'hands',tool:'hands',secondary:'Put tools away',toolDisabled:true,toolReady:false};}
+ if(campDoorRoom){const name=campDoorRoom.kind==='ship'?'longship':'cottage',verb=campDoorCanExit()?'Leave '+name:campDoorRoom.kind==='ship'?(longshipRepairNear()?'Restore longboat':'Tend hearth'):'Find the door';return {verb,cue:'hands',tool:'hands',secondary:'Put tools away',toolDisabled:true,toolReady:false};}
  const tool=state.equipped||'hands',portal=nikoActionLabel(),mealVerb=nannyMealVerb()||(nannyBoxNear()?'Check Nanny’s suggestion box':null);
  if(mealVerb)return {verb:mealVerb,cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  if(amyIntroductionAvailable(30))return {verb:'Speak to Amy',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
@@ -18956,7 +19009,7 @@ function actionButtonState(){
  else if(office)verb=office.verb;else if(verb==='Interact')verb=dunesFerryAction()||saltwickActionVerb()||(incaNearbyInvite()?'Ask Inca':verb);
  return {verb,cue,tool,secondary,toolDisabled,toolReady};
 }
-function interact(){if(workshopSurvey){workshopLeave();return;}if(campDoorRoom){if(campDoorCanExit())finishCampDoor();else if(!campDoorUseHearth())notify('Walk back to the doorway.');return;}if(interactNannyMeal()||openNannyBox())return;if(amyIntroductionAvailable(30)&&talkFamilyAmy())return;if(readRagnhildDiary())return;if(interactDuneBasin())return;if(nikoInteract())return;if(dunesFerryTrip)return;if(amyDiaryNear()&&!(amyActor.ready&&dist(nikoActor(),amyActor)<46&&!state.familyAmyMeet?.[controlledSibling])&&readAmyDiary())return;if(talkAmyAgain())return;if(lakeRescuePickUp())return;if(mountainInside){mountainInteract();return}if(useOfficeDoorAction()||stockhouseVisit)return;if(alfheimVisit){alfheimInspect();return;}if(emberInteract())return;if(incaNearbyInvite()&&actionButtonState().verb==='Ask Inca'&&openIncaInvitation())return;if(controlledSibling==='inca'){if(!incaVisit){if(speakToNico(incaActor))return;if(stoneWithinReach('inca')){runeResearchPanel();return;}if(!beginIncaVisit()&&!inspectSaltwickVillage(incaActor)&&!inspectSaltwickHamlet(incaActor))talkFamilyAmy();}else if(incaVisit.kind==='frosthold')frostholdInteract();return;}const wp=workshopPlan();if(!workshopInside&&!homeInside&&wp.hammer&&!wp.built&&Math.hypot(state.x-wp.x,state.y-wp.y)<65){open('<h2>Workshop restoration</h2><p>Stage '+(wp.repairStage||0)+' of 3 complete.</p><p>Equip the hammer and use it here. Clear debris, then repair the frame (20 wood, 10 stone) and finish (10 wood, 5 stone).</p>');return;}if(!workshopInside&&!homeInside&&!workshopPlan().departed&&dist(state,einar)<65){talkEinar();return;}if(workshopInside){workshopLeave();return;}if(workshopEnter())return;const hearth=shipHearth(landingSite());
+function interact(){if(workshopSurvey){workshopLeave();return;}if(campDoorRoom){if(campDoorCanExit())finishCampDoor();else if(!(longshipRepairNear()&&openLongshipRepair())&&!campDoorUseHearth())notify('Walk back to the doorway.');return;}if(interactNannyMeal()||openNannyBox())return;if(amyIntroductionAvailable(30)&&talkFamilyAmy())return;if(readRagnhildDiary())return;if(interactDuneBasin())return;if(nikoInteract())return;if(dunesFerryTrip)return;if(amyDiaryNear()&&!(amyActor.ready&&dist(nikoActor(),amyActor)<46&&!state.familyAmyMeet?.[controlledSibling])&&readAmyDiary())return;if(talkAmyAgain())return;if(lakeRescuePickUp())return;if(mountainInside){mountainInteract();return}if(useOfficeDoorAction()||stockhouseVisit)return;if(alfheimVisit){alfheimInspect();return;}if(emberInteract())return;if(incaNearbyInvite()&&actionButtonState().verb==='Ask Inca'&&openIncaInvitation())return;if(controlledSibling==='inca'){if(!incaVisit){if(speakToNico(incaActor))return;if(stoneWithinReach('inca')){runeResearchPanel();return;}if(!beginIncaVisit()&&!inspectSaltwickVillage(incaActor)&&!inspectSaltwickHamlet(incaActor))talkFamilyAmy();}else if(incaVisit.kind==='frosthold')frostholdInteract();return;}const wp=workshopPlan();if(!workshopInside&&!homeInside&&wp.hammer&&!wp.built&&Math.hypot(state.x-wp.x,state.y-wp.y)<65){open('<h2>Workshop restoration</h2><p>Stage '+(wp.repairStage||0)+' of 3 complete.</p><p>Equip the hammer and use it here. Clear debris, then repair the frame (20 wood, 10 stone) and finish (10 wood, 5 stone).</p>');return;}if(!workshopInside&&!homeInside&&!workshopPlan().departed&&dist(state,einar)<65){talkEinar();return;}if(workshopInside){workshopLeave();return;}if(workshopEnter())return;const hearth=shipHearth(landingSite());
  if(hearth&&!homeInside&&!mountainInside&&!trollStumpInside&&dist(state,hearth)<=112){useShipFire(hearth);return}
  if(frostholdInteract())return;if(trollStumpInside){if(!chairAction())leaveTrollRoom();return}if(trollDoorCooldown===0&&trollStumpDoorNear()){enterTrollRoom();return}if(collapseRemaining>0)return;if(talkFamilyAmy())return;
  if(!homeInside&&!visitorRoom&&!worldEditorActive&&!state.skiffAtSea){
@@ -20259,7 +20312,7 @@ function visitTappedBuilding(x,y){
  const grandHome=grandHomeObject();
  if(grandHome&&!stockhouseExitWait&&saltwickArt.homeDoorHit(grandHome,x,y))return beginStockhouseVisit(grandHome);
  const ship=landingSite();
- if(ship?.restored&&Math.abs(x-ship.x)<320&&y>=ship.y-180&&y<=ship.y+208){artGallery();return true;}
+ if(ship?.restored&&Math.abs(x-ship.x)<320&&y>=ship.y-180&&y<=ship.y+208){artGallery(null,true);return true;}
  const tier=displayedHouseTier();
  const g=homeExteriorGeometry(tier);
  const house=(state.campTier>0||housePreviewTier>0)&&(caveContains(homeSilhouette(tier),(x-g.x)/g.w+.5,(y-g.top)/g.h)||(Math.abs(x-g.x)<g.w*.46&&y>g.top+g.h*.16&&y<g.baseY+g.h*.08));
@@ -20377,7 +20430,8 @@ gameCanvas.addEventListener('pointerup',e=>{
    if(visitorRoom==='vault'){visitorRoom='stump';if(incaVisit)Object.assign(incaVisit,{x:.51,y:.28});}else if(stockhouseVisit){finishStockhouseVisit();}else if(incaVisit){finishIncaVisit();}else{visitorRoom=null}visitorDoor=null;visitorInnerDoor=null;return}
   if(visitorRoom==='ship'){
    const p=landingSite(),f=shipHearth(p);
-   if(!f){finishIncaVisit();visitorRoom=null;artGallery();return}
+   if(!f){finishIncaVisit();visitorRoom=null;artGallery(null,true);return}
+   if(campDoorRoom&&shipRepairHit&&Math.hypot((x-shipRepairHit.x)/shipRepairHit.rx,(y-shipRepairHit.y)/shipRepairHit.ry)<1){openLongshipRepair();return;}
    if(shipFireHit&&Math.hypot((x-shipFireHit.x)/shipFireHit.rx,(y-shipFireHit.y)/shipFireHit.ry)<1){
     if(!campDoorRoom)useShipFire(f);
     else campDoorUseHearth();
@@ -22041,7 +22095,7 @@ function incaDoorAt(a){
 function beginIncaVisit(requestedDoor=null){
  if(incaVisit||performance.now()<(incaActor.doorWait||0))return false;
  const door=requestedDoor||incaDoorAt(incaActor);if(!door)return false;
- if(door.kind==='ship'&&landingSite().restored){artGallery();incaActor.doorWait=performance.now()+1200;return true;}
+ if(door.kind==='ship'&&landingSite().restored){artGallery(null,true);incaActor.doorWait=performance.now()+1200;return true;}
  incaActor.room=null;incaActor.moving=false;incaActor.target=null;incaActor.route=null;
  incaVisit={kind:door.kind,x:.5,y:.83,dir:'up',moving:false,anim:0,entryX:incaActor.x,entryY:incaActor.y};
  if(door.kind==='workshop'){workshopInside=true;Object.assign(workshopPlayer,{x:760,y:840,dir:'up',moving:false,steps:0});}
@@ -22198,7 +22252,7 @@ function drawIncaShipRest(left,top,w,h){
  ctx.save();ctx.imageSmoothingEnabled=false;
  ctx.drawImage(incaRestArt,...incaShipRestPlacement(incaRestArt,frame,left,top,w,h));ctx.restore();
 }
-let shipFireHit=null;
+let shipFireHit=null,shipRepairHit=null;
 function drawShipContents(p,left,top,w,h){
  const f=shipHearth(p);
  // Match the stone ring already painted into the wreck.
@@ -22210,20 +22264,56 @@ function drawShipContents(p,left,top,w,h){
   const dw=w*.115,dh=dw*sh/sw;
   ctx.drawImage(img,frame*sw,0,sw,sh,cx-dw/2,cy+h*.045-dh,dw,dh);
  }
+ const stage=longshipStage(p),dx=left+w*longshipRepairSpot.x,dy=top+h*longshipRepairSpot.y;
+ if(stage&&landingWreck.naturalWidth){
+  // Dress the broken port strakes with timber sampled from the existing hull artwork.
+  ctx.save();ctx.translate(left,top);ctx.scale(w/1522,h/912);ctx.imageSmoothingEnabled=false;
+  if(stage>=2)for(const [x,y,len,rise] of [[486,353,164,21],[508,394,153,24],[530,432,121,20]]){
+   ctx.save();ctx.transform(1,-rise/len,0,1,x,y);
+   ctx.fillStyle='#392316';ctx.fillRect(2,3,len,29);
+   ctx.drawImage(landingWreck,73,251,157,47,0,0,len,25);
+   ctx.fillStyle='#c8955f';ctx.fillRect(0,0,len,3);
+   for(const a of [8,len-12]){ctx.fillStyle='#453325';ctx.fillRect(a,10,4,5);}
+   ctx.restore();
+  }
+  for(const [x,y,lean,len] of [[531,592,62,223],[661,596,52,206]]){
+   ctx.save();ctx.transform(1,0,-lean/len,1,x+lean,y-len);
+   ctx.fillStyle='#402819';ctx.fillRect(3,2,31,len);
+   ctx.drawImage(landingWreck,799,367,18,142,0,0,26,len);
+   ctx.fillStyle='#c79763';ctx.fillRect(0,0,4,len);
+   ctx.fillStyle='#59402b';ctx.fillRect(20,0,6,len);
+   for(const y of [12,len-13]){ctx.fillStyle='#342820';ctx.fillRect(11,y,5,6);}
+   ctx.restore();
+  }
+  ctx.restore();
+ }
+ // Small illustrated assembly on the port side, sized to the existing floor art.
+ ctx.save();ctx.translate(dx,dy);ctx.scale(w/700,w/700);
+ ellipse(0,3,27,10,'#211a16a0');
+ for(let i=0;i<3+stage;i++){
+  const x=-23+i*3,y=-4-i*3;poly([[x,y],[x+29,y-6],[x+35,y-1],[x+6,y+7]],i%2?'#98704b':'#ad8457');
+  ctx.fillStyle='#5d422d';ctx.fillRect(x+7,y+2,17,1);
+ }
+ for(let i=0;i<stage;i++){
+  const x=-15+i*22;poly([[x,4],[x+5,3],[x+1,-20],[x-3,-19]],'#c59a63');
+  ctx.fillStyle='#463729';ctx.fillRect(x-1,-14,4,3);
+ }
+ ctx.restore();
  drawIncaShipRest(left,top,w,h);
 
 }
 function drawShipRoom(){
- const p=landingSite();if(!p||p.restored){if(campDoorRoom)finishCampDoor();else finishIncaVisit();visitorRoom=null;if(p?.restored)artGallery();return}
+ const p=landingSite();if(!p||p.restored){if(campDoorRoom)finishCampDoor();else finishIncaVisit();visitorRoom=null;if(p?.restored)artGallery(null,true);return}
  const cw=ctx.canvas.width,ch=ctx.canvas.height,w=Math.min(cw*.96,ch*1.42),h=w*912/1522;
  const [left,top]=campDoorSceneOrigin((cw-w)/2,(ch-h)/2,w,h,.50,.95);
  ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#17221d';ctx.fillRect(0,0,cw,ch);
  if(landingWreck.naturalWidth)ctx.drawImage(landingWreck,left,top,w,h);
  drawShipContents(p,left,top,w,h);
  shipFireHit={x:left+w*.65,y:top+h*.69,rx:w*.10,ry:h*.17};
+ shipRepairHit={x:left+w*longshipRepairSpot.x,y:top+h*longshipRepairSpot.y,rx:w*.082,ry:h*.115};
  ctx.textAlign='center';ctx.fillStyle='#f3d9a1';ctx.font='bold '+Math.max(15,ch*.032)+'px Georgia';
- ctx.fillText('Inca’s Longship',cw/2,Math.max(22,top-8));
- ctx.font=Math.max(12,ch*.023)+'px Georgia';ctx.fillText('Tap the hearth to tend it · Tap the steps to leave',cw/2,Math.min(ch-7,top+h+21));
+ ctx.fillText('Inca’s Longship · '+longshipStage(p)+' / 3 repairs',cw/2,Math.max(22,top-8));
+ ctx.font=Math.max(12,ch*.023)+'px Georgia';ctx.fillText('Timbers: repair · Hearth: tend · Steps: leave',cw/2,Math.min(ch-7,top+h+21));
  drawCampDoorPlayer(left,top,w,h);setVisitorDoorBounds(left+w*.50,top+h*.95,w*.24,h*.14);ctx.restore();
 }
 
