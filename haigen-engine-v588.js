@@ -12514,6 +12514,7 @@ function updateIncaSpeech(){
  const haigen=$('haigenSpeech');
  if(haigen&&haigen.style.visibility==='visible'&&Math.abs(x-parseFloat(haigen.style.left))<190&&Math.abs(y-parseFloat(haigen.style.top))<75)y-=65;
  if(y<145){x=clamp(px+(px<W/2?115:-115),pad,W-pad);y=clamp(py-20,145,H-110);}
+ [x,y]=rebirthLandscapeSpeech(el,a,px,py,z,x,y);
  el.style.left=Math.round(x)+'px';el.style.top=Math.round(y)+'px';el.style.visibility='visible';
 }
 function updateHaigenSpeech(){
@@ -12543,6 +12544,7 @@ function updateHaigenSpeech(){
  }else{
   sy=clamp(sy,topSafe+12,H-bottomSafe);
  }
+ [sx,sy]=rebirthLandscapeSpeech(el,state,px,py,zoom,sx,sy);
  el.style.left=Math.round(sx)+'px';
  el.style.top=Math.round(sy)+'px';
  el.style.visibility='visible';
@@ -15555,7 +15557,7 @@ if(!draggingCamera&&!cameraHolding&&!cameraDetached&&!cameraViewBlocked){
  const portraitLift=presentationPortraitFraming()?Math.min(110,H*.075)/zoom:0;
  const focusActor=controlledSibling==='inca'&&incaActor.ready?incaActor:state;
   const focusX=focusActor.x+look.x;
-  const focusY=focusActor.y+look.y-portraitLift;
+  const focusY=focusActor.y+look.y-portraitLift+rebirthLandscapeLift(focusActor,zoom,zoneY);
  const targetX=clamp(focusX-clamp(focusX-cam.x,-zoneX,zoneX),WORLD_MIN,WORLD);
  const targetY=clamp(focusY-clamp(focusY-cam.y,-zoneY,zoneY),WORLD_MIN,WORLD);
  cam.x+=(targetX-cam.x)*follow;
@@ -22719,6 +22721,44 @@ function drawShipRoom(){
 }
 
 
+// Read the existing touch dock sparingly; never move it or alter its hit areas.
+let rebirthDockSample={w:0,h:0,at:-Infinity,top:Infinity};
+function rebirthLandscapeStrength(actor){
+ if(!rebirthWoodlandMode||W<=H||W>960||H>480||
+    !document.body.classList.contains('v127-steer-centre'))return 0;
+ return coastSmooth(.28,.57,rebirthWoodlandWeight(actor.x,actor.y));
+}
+function rebirthLandscapeLift(actor,zoom,zoneY){
+ if(rightStickFollowing)return 0;
+ const strength=rebirthLandscapeStrength(actor);
+ if(!strength)return 0;
+ const now=performance.now(),sample=rebirthDockSample;
+ if(sample.w!==W||sample.h!==H||now-sample.at>420){
+  const dock=$('joy')?.getBoundingClientRect(),root=gameCanvas.getBoundingClientRect();
+  const top=dock?.height>0&&root.height>0?(dock.top-root.top)*H/root.height:Infinity;
+  rebirthDockSample={w:W,h:H,at:now,top};
+ }
+ const clearance=H/2-rebirthDockSample.top+13;
+ if(clearance<=0)return 0;
+ return Math.min(clearance+zoneY*zoom,84,H*.24)*strength/zoom;
+}
+
+const rebirthSpeechSizes=new WeakMap();
+function rebirthLandscapeSpeech(el,actor,px,py,z,x,y){
+ if(!rebirthLandscapeStrength(actor))return [x,y];
+ const msg=el.textContent,old=rebirthSpeechSizes.get(el);
+ let size=old;
+ if(!old||old.msg!==msg||old.w!==W||old.h!==H){
+  size={msg,w:W,h:H,width:el.offsetWidth,height:el.offsetHeight};
+  rebirthSpeechSizes.set(el,size);
+ }
+ if(!size.width||!size.height)return [x,y];
+ const half=size.width/2,pad=half+13,player=clamp(29*z+11,27,58);
+ const left=px-half-player,right=px+half+player;
+ const list=(px<=W/2?[right,left]:[left,right]).filter(q=>q>=pad&&q<=W-pad);
+ if(!list.length)return [x,clamp(Math.min(y,py-120*z-15),size.height+12,H-105)];
+ return [list[0],clamp(py-8,size.height+16,H-115)];
+}
 function focusGameSiblingCamera(actor){
  for(const id of cameraTouches.keys())if(gameCanvas.hasPointerCapture(id))gameCanvas.releasePointerCapture(id);
  cameraTouches.clear();pinchDistance=0;
