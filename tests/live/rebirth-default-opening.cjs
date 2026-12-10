@@ -12,9 +12,10 @@ assert.equal(base.hostname,'127.0.0.1');
    await p.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
    if(old)await p.addInitScript(()=>{
     const k='wandererV127PreviewSave';
-    if(!localStorage.getItem(k))localStorage.setItem(k,JSON.stringify({worldLayout:3000,daytime:370,wood:42,stone:8,structures:[],memories:['The family reached the Great Lake.']}));
+    if(!localStorage.getItem(k))localStorage.setItem(k,JSON.stringify({worldLayout:3000,daytime:370,wood:42,stone:8,devKitEnabled:false,devKitWelcomeGranted:true,structures:[],memories:['The family reached the Great Lake.']}));
    });
    const address=new URL(base);address.searchParams.delete('rebirth');
+   if(width===390)address.pathname='/';
    await p.goto(address.href,{waitUntil:'domcontentloaded'});
    const ready=()=>p.waitForFunction(()=>window.__haigenWorldReady&&window.__haigenTrailsReady&&window.__v127UIReady&&window.__v127Bridge?.snapshot(),null,{timeout:65000});
    await ready();
