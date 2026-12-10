@@ -1737,24 +1737,129 @@ function mountainRiverDistance(x,y){
  }
  return best-width;
 }
-const mountainRiverBanks=mountainRiverPoints.slice(0,-4);
+// A single river surface follows the collision course. Paint soft, broken
+// banks and a shallow mixing plume rather than stacking rigid ribbons on top
+// of the lake. The artwork reads the same course; it never changes any masks.
+const mountainRiverArtPad=38,mountainRiverArtStep=3.4;
+let mountainRiverArt=null,mountainRiverSoftPreview=null,mountainRiverArtJob=null;
+function* buildMountainRiverArt(step=mountainRiverArtStep){
+ const m=mountainRiverBounds,pad=mountainRiverArtPad;
+ const left=m.left-pad,top=m.top-pad;
+ const w=Math.ceil((m.right-m.left+pad*2)/step),h=Math.ceil((m.bottom-m.top+pad*2)/step);
+ const c=document.createElement('canvas');c.width=w;c.height=h;
+ const g=c.getContext('2d'),im=g.createImageData(w,h),rgba=im.data;
+ const course=mountainRiverPoints.slice(1).map((b,i)=>{
+  const a=mountainRiverPoints[i],dx=b.x-a.x,dy=b.y-a.y;
+  const r=Math.max(a.w,b.w)+pad;
+  return {a,b,dx,dy,inv:1/(dx*dx+dy*dy),l:Math.min(a.x,b.x)-r,r:Math.max(a.x,b.x)+r,t:a.y-r,bottom:b.y+r};
+ });
+ const radii=Array.from({length:576},(_,i)=>lakeRadius(i*Math.PI*2/576));
+ const lip=mountainRiverMouth.y;
+ for(let j=0;j<h;j++){
+  const y=top+(j+.5)*step,row=course.filter(s=>y>=s.t&&y<=s.bottom);
+  if(!row.length)continue;
+  const i0=Math.max(0,Math.floor((Math.min(...row.map(s=>s.l))-left)/step));
+  const i1=Math.min(w,Math.ceil((Math.max(...row.map(s=>s.r))-left)/step));
+  for(let i=i0;i<i1;i++){
+   const x=left+(i+.5)*step;
+   let nearest=Infinity,width=0;
+   for(const s of row){
+    if(x<s.l||x>s.r)continue;
+    const u=x-s.a.x,v=y-s.a.y,t=clamp((u*s.dx+v*s.dy)*s.inv,0,1);
+    const ox=u-s.dx*t,oy=v-s.dy*t,d=ox*ox+oy*oy;
+    if(d<nearest){nearest=d;width=s.a.w+(s.b.w-s.a.w)*t;}
+   }
+   const dist=Math.sqrt(nearest),bank=dist-width;
+   if(bank>pad-3)continue;
+   let lake=1.3;
+   if(y>lip-565){
+    const dx=(x-pond.x)/pond.rx,dy=(y-pond.y)/pond.ry;
+    const f=(Math.atan2(dy,dx)/Math.PI/2+1)*radii.length;
+    const n=Math.floor(f),u=f-n;
+    lake=Math.hypot(dx,dy)/(radii[n%radii.length]*(1-u)+radii[(n+1)%radii.length]*u);
+   }
+   // Coverage follows the true channel. The small, translucent damp bank
+   // feathers into the existing ground on land and disappears in the lake.
+   const texture=shoreNoise(x,y,12),silt=shoreNoise(x+201,y+117,57);
+   const disturbed=coastSmooth(lip-690,lip-140,y);
+   const naturalBank=bank+(silt-.5)*(8+disturbed*17)+(texture-.5)*4;
+   const water=1-coastSmooth(-7-disturbed*10,4+disturbed*4,naturalBank);
+   const grain=(texture-.5)*5+(silt-.5)*4;
+   const edge=coastSmooth(.22,1,dist/Math.max(1,width))*.92;
+   const melt=coastSmooth(.872,1.012,lake);
+   // By the time the plume begins to disappear its pigment already
+   // matches the lake surface, rather than revealing a diagonal colour seam.
+   const mixing=1-coastSmooth(.928,1.039,lake);
+   const earth=(1-coastSmooth(0,12+silt*22,naturalBank))*(1-water)*coastSmooth(.986,1.04,lake)*(.33+silt*.22);
+   const a=water*melt+earth;
+   if(a<.004)continue;
+   const waterShare=water*melt/a;
+   const spread=coastSmooth(lip-250,lip+210,y);
+   const wr=(48+edge*52+grain+spread*6)*(1-mixing)+(103+grain*.46)*mixing;
+   const wg=(114+edge*44+grain+spread*11)*(1-mixing)+(179+grain*.55)*mixing;
+   const wb=(131+edge*23+grain*.65+spread*12)*(1-mixing)+(186+grain*.48)*mixing;
+   const k=(j*w+i)*4;
+   rgba[k]=wr*waterShare+(104+grain)* (1-waterShare);
+   rgba[k+1]=wg*waterShare+(100+grain)* (1-waterShare);
+   rgba[k+2]=wb*waterShare+(68+grain*.7)* (1-waterShare);
+   rgba[k+3]=a*255;
+  }
+  if(j%10===9)yield;
+ }
+ g.putImageData(im,0,0);
+ return {c,left,top,width:w*step,height:h*step};
+}
+// Spread the one-off texture bake across short slices. A cold visit sees the
+// same uninterrupted water at lower detail while the fine surface finishes.
+function warmMountainRiverArt(){
+ if(mountainRiverArt)return;
+ if(!mountainRiverArtJob)mountainRiverArtJob=buildMountainRiverArt();
+ const t=performance.now();
+ do{
+  const next=mountainRiverArtJob.next();
+  if(next.done){
+   mountainRiverArt=next.value;mountainRiverSoftPreview=null;mountainRiverArtJob=null;return;
+  }
+ }while(performance.now()-t<4);
+ setTimeout(warmMountainRiverArt,18);
+}
+setTimeout(warmMountainRiverArt,120);
 function drawMountainRiver(nightMix,overview=false){
- const z=worldZoom(),m=mountainRiverBounds;
- if(!overview&&(cam.x+W/(2*z)<m.left-60||cam.x-W/(2*z)>m.right+60||cam.y+H/(2*z)<m.top-60||cam.y-H/(2*z)>m.bottom+60))return;
- ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
- ctx.fillStyle=mixColour('#72845f','#4e6171',nightMix);channelRibbon(mountainRiverBanks,'bank-soft',p=>p.w+25);
- ctx.fillStyle=mixColour('#9c9a77','#626c71',nightMix);channelRibbon(mountainRiverBanks,'bank-stone',p=>p.w+13);
- ctx.fillStyle=mixColour('#75a7a6','#506b83',nightMix);channelRibbon(mountainRiverPoints,'water-shoal',p=>p.w);
- ctx.fillStyle=mixColour('#4d8d9d','#3d627e',nightMix);channelRibbon(mountainRiverPoints,'water-mid',p=>p.w*.72);
- ctx.fillStyle=mixColour('#346c84','#344f70',nightMix);channelRibbon(mountainRiverPoints,'water-core',p=>p.w*.4);
- ctx.strokeStyle='#c3dfdb';ctx.globalAlpha=.42;ctx.lineWidth=2;
- // Short flow marks follow the current instead of drawing a repeating stripe down the channel.
- for(let i=1;i<mountainRiverPoints.length-4;i+=2){
-  const a=mountainRiverPoints[i],b=mountainRiverPoints[i+1],u=(time*.00038+i*.31)%1;
-  const dx=b.x-a.x,dy=b.y-a.y,offset=Math.sin(i*1.7)*a.w*.54;
-  const x=a.x+dx*u+offset,y=a.y+dy*u;
-  if(x<m.left||y<m.top)continue;
-  ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+dx*.28,y+dy*.28);ctx.stroke();
+ const z=worldZoom(),m=mountainRiverBounds,pad=mountainRiverArtPad,hw=W/(2*z),hh=H/(2*z);
+ if(!overview&&(cam.x+hw<m.left-pad||cam.x-hw>m.right+pad||cam.y+hh<m.top-pad||cam.y-hh>m.bottom+pad))return;
+ if(!mountainRiverArt&&!mountainRiverSoftPreview){
+  const preview=buildMountainRiverArt(10.6);
+  let result;
+  do{result=preview.next();}while(!result.done);
+  mountainRiverSoftPreview=result.value;
+ }
+ const art=mountainRiverArt||mountainRiverSoftPreview;
+ ctx.save();ctx.imageSmoothingEnabled=true;
+ ctx.drawImage(art.c,art.left,art.top,art.width,art.height);
+ if(!overview&&!haigenReducedMotion?.matches){
+  ctx.lineCap='round';ctx.lineWidth=1.35;
+  const end=mountainRiverPoints.length-1;
+  for(let i=1;i<end;i++){
+   const a=mountainRiverPoints[i],b=mountainRiverPoints[i+1];
+   if(a.y<cam.y-hh-100||a.y>cam.y+hh+100)continue;
+   const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy),nx=dy/len,ny=-dx/len;
+   // Stagger separated glints along the actual meander; open, wider curves
+   // near the mouth disperse rather than ending in another drawn bar.
+   const near=i>end-8,n=near?3:2;
+   for(let j=0;j<n;j++){
+    const seed=i*31+j*7,u=(time*(.00019+seeded(seed)*.00007)+seeded(seed+882))%1;
+    const side=(j-(n-1)/2)*.45+(seeded(seed+90)-.5)*.34;
+    const offset=side*(a.w+(b.w-a.w)*u)*.78;
+    const x=a.x+dx*u+nx*offset,y=a.y+dy*u+ny*offset;
+    if(x<cam.x-hw-35||x>cam.x+hw+35)continue;
+    const taper=Math.sin(u*Math.PI),length=7+seeded(seed+15)*(near?27:20);
+    const alpha=(near?.21:.27)*taper*(i===end-1?1-u:1);
+    ctx.strokeStyle='rgba(184,224,216,'+(alpha*(1-nightMix*.55))+')';
+    ctx.beginPath();ctx.moveTo(x,y);
+    ctx.quadraticCurveTo(x+dx/len*length*.45+nx*3,y+dy/len*length*.45+ny*3,x+dx/len*length,y+dy/len*length);
+    ctx.stroke();
+   }
+  }
  }
  ctx.restore();
 }
@@ -2466,7 +2571,6 @@ function updateRooster(dt){
  const r=roosterMotion,day=Math.floor(state.daytime/180),phase=((state.daytime%180)+180)%180;
  if(phase>=18&&phase<43&&r.lastCrowDay!==day){
   r.lastCrowDay=day;r.crowUntil=time+2600;
-  notify('🐓 Cock-a-doodle-doo! A new morning in the woodlands!');
   // Route the morning crow through the game's user-unlocked, muteable audio bus.
   soundEffect('rooster');
  }
@@ -3716,10 +3820,30 @@ function worldToastDuration(message){
  // Allow time to find the notice, then about 185 words per minute.
  return clamp(1250+Math.max(words*325,copy.length*34),3000,11000);
 }
+function layoutWorldToast(){
+ const toast=$('toast');
+ if(!document.body.classList.contains('v127-rpg')||!toast.classList.contains('show'))return;
+ let bottom=0;
+ for(const hud of document.querySelectorAll('#v127Root .v127-period,#v127Root .v127-sibling-hud')){
+  const bounds=hud.getBoundingClientRect();
+  if(bounds.width&&bounds.height&&getComputedStyle(hud).visibility!=='hidden')bottom=Math.max(bottom,bounds.bottom);
+ }
+ if(bottom)toast.style.setProperty('--world-toast-top',Math.ceil(bottom+6)+'px');
+ toast.style.removeProperty('--world-toast-width');
+ if(innerWidth>600&&innerWidth>innerHeight&&innerHeight<=550){
+  const stick=$('joy').getBoundingClientRect(), left=toast.getBoundingClientRect().left;
+  const available=Math.floor(stick.left-left-8);
+  if(stick.width&&stick.height&&available>=130)toast.style.setProperty('--world-toast-width',available+'px');
+ }
+}
+addEventListener('resize',layoutWorldToast);
 function notify(s){
- const toast=$('toast');toast.textContent=s;clearTimeout(toastTimer);
+ const toast=$('toast');
+ // Keep repeat notices from hiding the world for longer; do not alter their callers' effects.
+ if(toast.classList.contains('show')&&toast.textContent===s&&!uiPanelOpen())return;
+ toast.textContent=s;clearTimeout(toastTimer);
  if(uiPanelOpen()){toast.classList.remove('show');return}
- toast.classList.add('show');
+ toast.classList.add('show');layoutWorldToast();
  toastTimer=setTimeout(()=>toast.classList.remove('show'),worldToastDuration(s));
 }function memory(s){if(!state.memories.includes(s)){state.memories.unshift(s);state.memories=state.memories.slice(0,80);notify('📖 '+s)}}const toolSlots=[{id:'hands',icon:'✋',name:'Hands'},{id:'hammer',icon:'🔨',name:'Hammer'},{id:'axe',icon:'🪓',name:'Axe'},{id:'torch',icon:'🔦',name:'Torch'},{id:'shovel',icon:'🥄',name:'Shovel'},{id:'pickaxe',icon:'⛏️',name:'Pickaxe'},{id:'rod',icon:'🎣',name:'Rod'},{id:'net',icon:'🦋',name:'Net'}];function availableTools(){return toolSlots.filter(t=>t.id==='hands'||(t.id==='hammer'?workshopPlan().hammer:t.id==='rod'?state.fishingRod:state.tools[t.id]>0))}function equipTool(id){if(!availableTools().some(t=>t.id===id))return;state.equipped=id;renderHotbar();save()}function cycleTool(direction){const list=availableTools();const i=list.findIndex(t=>t.id===state.equipped);equipTool(list[(i+direction+list.length)%list.length].id)}function renderHotbar(){const bar=$('hotbar');if(!bar)return;bar.innerHTML=toolSlots.map((t,i)=>{const owned=t.id==='hands'||(t.id==='hammer'?workshopPlan().hammer:t.id==='rod'?state.fishingRod:state.tools[t.id]>0);return `<button class="slot ${state.equipped===t.id?'selected':''}" data-equip="${t.id}" ${owned?'':'disabled'} aria-label="Equip ${t.name}"><span class="rpg-index">${i+1}</span>${window.__v127ToolIcon?window.__v127ToolIcon(t.id):t.icon}<small>${t.name}</small></button>`}).join('');bar.querySelectorAll('[data-equip]').forEach(b=>{b.addEventListener('pointerdown',e=>{e.preventDefault();equipTool(b.dataset.equip)});b.addEventListener('click',()=>equipTool(b.dataset.equip))})}let shoulderLeft=false,shoulderRight=false;function checkShoulders(){const p=getGameplayPad();const left=!!(p&&p.buttons&&p.buttons[4]&&p.buttons[4].pressed),right=!!(p&&p.buttons&&p.buttons[5]&&p.buttons[5].pressed);if(left&&!shoulderLeft)cycleTool(-1);if(right&&!shoulderRight)cycleTool(1);shoulderLeft=left;shoulderRight=right}
 function beginSkiffCrossing(){
@@ -4042,13 +4166,17 @@ function haigenLifeRecord(text,type){
   if(!prior||prior.text!==line){
    state.haigenLetters.push({id:now+'-'+state.haigenLetters.length,text:line,type,at:now,read:false,reply:''});
    haigenRavenBadge();
-   if(typeof notify==='function')notify('🐦‍⬛ A raven has brought a note from Haigen!');
+   // The saved letter, journal entry and unread badge are the notification.
   }
  }
 }
 function haigenRavenBadge(){
  const btn=document.getElementById('ravenPostBtn');
- if(btn){const unread=state.haigenLetters.filter(e=>!e.read).length;btn.textContent='🐦‍⬛ Raven Post'+(unread?' ('+unread+')':'');}
+ const unread=state.haigenLetters.filter(e=>!e.read).length;
+ const label='🐦‍⬛ Raven Post'+(unread?' ('+unread+')':'');
+ if(btn)btn.textContent=label;
+ const menu=document.querySelector('#v127Settings [data-action="ravenPostBtn"]');
+ if(menu)menu.textContent=label;
 }
 function haigenRavenPost(){
  const letters=state.haigenLetters.slice().reverse();
@@ -4082,6 +4210,7 @@ ravenPostBtn.id='ravenPostBtn';ravenPostBtn.className='btn';
 ravenPostBtn.style.cssText='position:fixed;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 65px);z-index:9;font-size:12px;padding:7px;max-width:46vw';
 ravenPostBtn.onclick=haigenRavenPost;document.body.appendChild(ravenPostBtn);
 haigenOfflineLetters();haigenRavenBadge();
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',haigenRavenBadge,{once:true});
 addEventListener('pagehide',()=>{state.haigenLastVisit=Date.now();save()});
 
 
@@ -6686,7 +6815,7 @@ function showReturnReport(){
   const lines=state.returnReport.slice();state.returnReport=[];save();
   open('<h2>🌅 Welcome back!</h2><p><b>Haigen has been busy while you were away.</b></p>'+lines.map(t=>'<p>'+t+'</p>').join('')+'<p>He is ready to adventure together again.</p>');
 }
-function setAutonomy(enabled,keepInstruction=false){
+function setAutonomy(enabled,keepInstruction=false,announce=true){
   if(enabled&&(nikoVisit||duneBasinVisit)){notify('Return through the arch before handing back control.');return;}
   if(enabled&&alfheimVisit){notify('Return to the Great Stump before handing back control.');return;}
   if(enabled&&emberRoom){notify('Leave the mountain before handing back control.');return;}
@@ -6695,7 +6824,7 @@ function setAutonomy(enabled,keepInstruction=false){
   if(!enabled||!keepInstruction){haigenNightVentureUntil=0;haigenNightCampUntil=0;}
   state.autonomy=enabled;haigenMind.controlSwitches++;independentAgenda.remaining=0;autoDestination=null;autoWaypoint=null;autoResetNav();autoJobId='';autoPause=enabled?700:0;if(enabled){nextThoughtAt=0;think('I am Haigen, exploring Haigen\'s World. Alfather made this game, and I can learn its paths, but I cannot change its rules.',4700,true);if(!haigenMind.awakeningIntroduced){haigenMind.awakeningIntroduced=true;mindWrite('I know I am a character in Haigen\'s World. Alfather created this game. I can explore, remember and choose what to do, but I cannot change the game itself.','memory')}}else {autoBubbleTimer=0;idleTime=0;}
   $('modeBtn').textContent=enabled?'🎮 Take control':'🤖 Let Haigen play';$('autoTouchBtn').textContent=enabled?'🎮 Take control':'🤖 Let Haigen play';
-  notify(enabled?'🌲 Haigen is exploring on his own.':'🎮 You are in control!');
+  if(announce)notify(enabled?'🌲 Haigen is exploring on his own.':'🎮 You are in control!');
   save();
 }
 // Roads connect the camp to actual destinations, rather than ending in the woods.
@@ -12598,10 +12727,8 @@ function updateWeather(dt){
   w.elapsed=0;
   if(w.mode==='clear'){
    w.mode='rain';w.until=36000+Math.random()*38000;
-   notify('🌧️ Rain is pattering through the woods!');
   }else{
    w.mode='clear';w.until=120000+Math.random()*135000;
-   notify('🌤️ The rain has stopped. Everything smells fresh.');
   }
  }
  const target=w.mode==='rain'?1:0;
@@ -13662,13 +13789,8 @@ function draw(){if(frostholdRoom){drawFrostholdRoom();return}ensureWorldLocator(
  const nightMix=0;ctx.fillStyle=mixColour('#7f9f64','#283c65',nightMix);ctx.fillRect(cam.x-W/(2*zoom)-120,cam.y-H/(2*zoom)-120,W/zoom+240,H/zoom+240);drawExpandedTerrain(nightMix);drawFenDetail(nightMix);overhaulBiomeFloor(nightMix);drawEmberGround();ctx.save();/* V154: do not clip actors and shoreline to obsolete original-island outline; expanded coast lies beyond it. *//* Woodland floor now baked into continuous terrain; retire cell overlays. */if(!woodlandFloorTile)drawHomesteadStyleLock(nightMix);if(!draw.groundPatchLayout){draw.groundPatchLayout=Array.from({length:410},(_,i)=>({x:WORLD_MIN+seeded(i+950)*WORLD_SPAN,y:WORLD_MIN+seeded(i+1200)*WORLD_SPAN,rx:30+seeded(i+800)*90,ry:18+seeded(i+700)*65,shade:i%2}))}for(const p of draw.groundPatchLayout){if(Math.abs(p.x-cam.x)>1100||Math.abs(p.y-cam.y)>850||expandedRegion(p.x,p.y)||!expandedRegion(p.x,p.y))continue;ellipse(p.x,p.y,p.rx,p.ry,mixColour(p.shade?'#8bb06c':'#648c58',p.shade?'#2f4658':'#39547c',nightMix)+'66')}for(const l of landmarks){if(Math.abs(l.x-cam.x)>1300||Math.abs(l.y-cam.y)>1000||(woodlandFloorTile&&rbWoodland(l.x,l.y)))continue;ctx.save();ctx.translate(l.x,l.y);ctx.scale(l.kind==='highlands'?620:510,l.kind==='highlands'?400:360);
 const tint=ctx.createRadialGradient(0,0,.04,0,0,1),shade=l.kind==='highlands'?'#829480':l.kind==='marsh'?'#6e9d83':'#5b9564';
 tint.addColorStop(0,shade+'cc');tint.addColorStop(.67,shade+'77');tint.addColorStop(1,shade+'00');
-ctx.fillStyle=tint;ctx.fillRect(-1,-1,2,2);ctx.restore();for(const p of l.detailOffsets){const px=l.x+p.x,py=l.y+p.y;if(!expandedRegion(px,py))continue;if(l.kind==='highlands'){poly([[px-42,py+20],[px,py-62],[px+44,py+20]],p.shape?'#a6aaa0':'#c1bdb0')}else if(l.kind==='marsh'){ellipse(px,py,32,14,p.shade?'#80b9a4':'#507f6b')}else{ellipse(px,py-28,32,42,p.shade?'#477c4e':'#396a49')}}ctx.fillStyle='#f5e5b5';ctx.font='bold 20px system-ui';ctx.textAlign='center';ctx.fillText(l.name,l.x,l.y-285)}sacredGrovePath();path();drawSaltwickGround();sacredGroveGround();drawWetGround();drawEasternIslandLandmarks();if(window.__gloamAddon)window.__gloamAddon.drawGround();if(window.__thrummaw)window.__thrummaw.ground();if(window.__krakkle)window.__krakkle.draw();if(window.__swampBosses)window.__swampBosses.draw();drawCampDecor();drawDigPatches();drawMountainRiver(nightMix);lakeShape();ctx.fillStyle=mixColour('#69b6bd','#446b91',nightMix);ctx.fill();drawRebirthLakeGlaze(zoom);drawLakeBank(zoom);drawLakeDepthWash(zoom);drawRebirthRushReflections(zoom,nightMix);
-// V282: soft rounded river entry, avoiding the old sharp triangular fan.
-ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
-const mouth=mountainRiverPoints.slice(-8);
-ctx.beginPath();mouth.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));
-ctx.strokeStyle=mixColour('#398eaa','#37577c',nightMix);ctx.lineWidth=150;ctx.stroke();
-ctx.restore();
+ctx.fillStyle=tint;ctx.fillRect(-1,-1,2,2);ctx.restore();for(const p of l.detailOffsets){const px=l.x+p.x,py=l.y+p.y;if(!expandedRegion(px,py))continue;if(l.kind==='highlands'){poly([[px-42,py+20],[px,py-62],[px+44,py+20]],p.shape?'#a6aaa0':'#c1bdb0')}else if(l.kind==='marsh'){ellipse(px,py,32,14,p.shade?'#80b9a4':'#507f6b')}else{ellipse(px,py-28,32,42,p.shade?'#477c4e':'#396a49')}}ctx.fillStyle='#f5e5b5';ctx.font='bold 20px system-ui';ctx.textAlign='center';ctx.fillText(l.name,l.x,l.y-285)}sacredGrovePath();path();drawSaltwickGround();sacredGroveGround();drawWetGround();drawEasternIslandLandmarks();if(window.__gloamAddon)window.__gloamAddon.drawGround();if(window.__thrummaw)window.__thrummaw.ground();if(window.__krakkle)window.__krakkle.draw();if(window.__swampBosses)window.__swampBosses.draw();drawCampDecor();drawDigPatches();lakeShape();ctx.fillStyle=mixColour('#69b6bd','#446b91',nightMix);ctx.fill();drawRebirthLakeGlaze(zoom);drawLakeBank(zoom);drawLakeDepthWash(zoom);drawRebirthRushReflections(zoom,nightMix);
+drawMountainRiver(nightMix);
 // V290: persistent schooling fish. Positions and headings are advanced incrementally;
 // no trigonometric location resets, teleports, or edge-based pop-in/pop-out.
 // Nordic 16-bit fish art. School membership persists; individual swim positions remain runtime-only.
@@ -15957,7 +16079,7 @@ function update(dt){
  if(state.autonomy&&state.resting&&!homeInside&&state.campTier>1&&homeExteriorBlocked(state.x,state.y,true)){
   interruptHaigenRest();
  }
- const prevPlayerX=state.x,prevPlayerY=state.y;time+=dt;stepHaigenKnock(dt);state.daytime+=dt*.00015;const pad=controllerMove();checkShoulders();checkActions();if(dunesFerryTrip)return;const pads=navigator.getGamepads?Array.from(navigator.getGamepads()||[]):[];const connected=pads.filter(p=>p&&p.connected);const debug=$('padDebug');if(debug){const active=connected[0];debug.textContent=active?'🎮 Connected · stick '+pad.x.toFixed(2)+', '+pad.y.toFixed(2)+' · AI '+(state.autonomy?'ON':'OFF'):'🎮 No controller detected · AI '+(state.autonomy?'ON':'OFF')}const playerInput=controlledSibling!=='inca'&&(Math.hypot(pad.x,pad.y)>0.38||Math.hypot(joy.x,joy.y)>0.12||!!(keys.d||keys.a||keys.w||keys.s||keys.ArrowRight||keys.ArrowLeft||keys.ArrowUp||keys.ArrowDown));if(playerInput){idleTime=0}else if(!state.skiffAtSea&&!state.raftAfloat&&!state.autonomy&&!state.resting){idleTime+=dt;if(idleTime>15000&&!nikoOrder){idleTime=0;setAutonomy(true);notify('🌲 Haigen has resumed his own adventures.')}}if(state.resting&&playerInput){state.resting=false;notify('🌤️ Haigen wakes up!')}if(state.autonomy&&playerInput){setAutonomy(false);idleTime=0;}tickLakeRescuePassenger();const rescueMotion=!(haigenKnock&&haigenKnock.remaining>0)&&lakeRescueAuto(dt,playerInput);if(!rescueMotion&&!state.raftAfloat&&state.autonomy&&!(haigenKnock&&haigenKnock.remaining>0)){autonomousTick(dt)}let dx=joy.x+pad.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0),dy=joy.y+pad.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);if(controlledSibling==='inca'){dx=0;dy=0;}else [dx,dy]=nikoGuideVector('haigen',dx,dy);let mag=Math.hypot(dx,dy);if(rescueMotion){}else if(state.raftAfloat){raftMove(dt,dx,dy)}else if(raftWalkBoard(dx,dy)){}else if(state.skiffAtSea){skiffMove(dt,dx,dy)}else if(!state.autonomy&&!state.resting&&!(haigenKnock&&haigenKnock.remaining>0)&&mag>.05){state.activity=Math.min(100,state.activity+dt*.002);state.fun=Math.min(100,state.fun+dt*.0005);dx/=Math.max(1,mag);dy/=Math.max(1,mag);const swim=walkingLakeLevel(state.x,state.y)<.82,sea=islandDepth(state.x,state.y);
+ const prevPlayerX=state.x,prevPlayerY=state.y;time+=dt;stepHaigenKnock(dt);state.daytime+=dt*.00015;const pad=controllerMove();checkShoulders();checkActions();if(dunesFerryTrip)return;const pads=navigator.getGamepads?Array.from(navigator.getGamepads()||[]):[];const connected=pads.filter(p=>p&&p.connected);const debug=$('padDebug');if(debug){const active=connected[0];debug.textContent=active?'🎮 Connected · stick '+pad.x.toFixed(2)+', '+pad.y.toFixed(2)+' · AI '+(state.autonomy?'ON':'OFF'):'🎮 No controller detected · AI '+(state.autonomy?'ON':'OFF')}const playerInput=controlledSibling!=='inca'&&(Math.hypot(pad.x,pad.y)>0.38||Math.hypot(joy.x,joy.y)>0.12||!!(keys.d||keys.a||keys.w||keys.s||keys.ArrowRight||keys.ArrowLeft||keys.ArrowUp||keys.ArrowDown));if(playerInput){idleTime=0}else if(!state.skiffAtSea&&!state.raftAfloat&&!state.autonomy&&!state.resting){idleTime+=dt;if(idleTime>15000&&!nikoOrder){idleTime=0;setAutonomy(true,false,false)}}if(state.resting&&playerInput){state.resting=false;notify('🌤️ Haigen wakes up!')}if(state.autonomy&&playerInput){setAutonomy(false);idleTime=0;}tickLakeRescuePassenger();const rescueMotion=!(haigenKnock&&haigenKnock.remaining>0)&&lakeRescueAuto(dt,playerInput);if(!rescueMotion&&!state.raftAfloat&&state.autonomy&&!(haigenKnock&&haigenKnock.remaining>0)){autonomousTick(dt)}let dx=joy.x+pad.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0),dy=joy.y+pad.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);if(controlledSibling==='inca'){dx=0;dy=0;}else [dx,dy]=nikoGuideVector('haigen',dx,dy);let mag=Math.hypot(dx,dy);if(rescueMotion){}else if(state.raftAfloat){raftMove(dt,dx,dy)}else if(raftWalkBoard(dx,dy)){}else if(state.skiffAtSea){skiffMove(dt,dx,dy)}else if(!state.autonomy&&!state.resting&&!(haigenKnock&&haigenKnock.remaining>0)&&mag>.05){state.activity=Math.min(100,state.activity+dt*.002);state.fun=Math.min(100,state.fun+dt*.0005);dx/=Math.max(1,mag);dy/=Math.max(1,mag);const swim=walkingLakeLevel(state.x,state.y)<.82,sea=islandDepth(state.x,state.y);
 const pace=swim?.115:sea<0?.145-.040*clamp(sea/haigenSeaWadeFloor,0,1):.19;
 state.x=clamp(state.x+dx*dt*pace,WORLD_MIN+50,WORLD-50);state.y=clamp(state.y+dy*dt*pace,WORLD_MIN+50,WORLD-50);state.steps+=dt*.19}if(!rescueMotion&&!homeInside&&!state.skiffAtSea&&!state.raftAfloat){const safePos=resolveSolidMovement(prevPlayerX,prevPlayerY,state.x,state.y,controlledSibling==='haigen');state.x=safePos.x;state.y=safePos.y;}
  if(!visitorRoom&&!stockhouseExitWait&&dy<-.1&&!state.autonomy&&controlledSibling==='haigen'){
@@ -21673,7 +21795,7 @@ function refreshControllerIndicator(){
  const pad=pads.find(p=>p&&p.connected);
  controllerIndicator.textContent=pad?'🎮 Controller connected':'🎮 Controller not detected';
  controllerIndicator.title=pad?(pad.id||'Controller detected'):'Check Bluetooth pairing, then press a controller button';
- controllerIndicator.hidden=!(pad||showCoordinateReadout);
+ controllerIndicator.hidden=!pad;
  controllerIndicator.style.display=controllerIndicator.hidden?'none':'';
  const existing=document.getElementById('padDebug');
  if(existing)existing.textContent=pad?'🎮 Connected: '+(pad.id||'Gamepad'):'🎮 No controller detected';

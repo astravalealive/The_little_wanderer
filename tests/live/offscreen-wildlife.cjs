@@ -29,7 +29,7 @@ assert.equal(url.hostname,'127.0.0.1','instrument only a disposable local game')
    js=replace(js,'wildlifeUpdateDebt.set(a,0);return near?Math.min(elapsed,50):elapsed;',
     'wildlifeUpdateDebt.set(a,0);const step=near?Math.min(elapsed,50):elapsed; window.offscreenQA?.sample(a,step);return step;');
    js=replace(js,' const flying=b.air>.04,landing',' window.offscreenQA?.rendered(b);\n const flying=b.air>.04,landing');
-   js=replace(js,"draw:()=>worldFaunaDraw('stag',a.x,a.y,a.face<0?", "draw:()=>window.offscreenQA?.rendered(a)||worldFaunaDraw('stag',a.x,a.y,a.face<0?");
+   js=replace(js,"draw:()=>{worldFaunaDraw('stag',a.x,a.y,a.face<0?", "draw:()=>{window.offscreenQA?.rendered(a);worldFaunaDraw('stag',a.x,a.y,a.face<0?");
    const mark=' window.__v127Bridge={';
    js=replace(js,mark,`
     window.offscreenQA={

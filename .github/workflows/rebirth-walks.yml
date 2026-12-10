@@ -1,7 +1,7 @@
 name: Rebirth grandparent walk checks
 on:
   push:
-    branches: [operation-rebirth, release-rebirth-117, release-woodland-118, release-woodland-rain-119, release-rain-tracks-120, main]
+    branches: [operation-rebirth, release-rebirth-117, release-woodland-118, release-woodland-rain-119, release-rain-tracks-120, release-river-mouth-121, main]
     paths:
       - 'haigen*.html'
       - 'haigen-engine-v*.js'
@@ -18,6 +18,8 @@ on:
       - 'tests/live/rebirth-default-opening.cjs'
       - 'tests/live/rebirth-loose-leaves.cjs'
       - 'tests/live/rebirth-rain.cjs'
+      - 'tests/live/rebirth-river-mouth.cjs'
+      - 'tests/live/rebirth-quiet-notices.cjs'
       - 'tests/live/journal-story-honesty.cjs'
       - '.github/workflows/rebirth-walks.yml'
 permissions:
@@ -75,3 +77,25 @@ jobs:
           node tests/live/rebirth-default-opening.cjs
           node tests/live/rebirth-loose-leaves.cjs
           node tests/live/rebirth-rain.cjs
+  river-and-notices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright-core@1.56.1 jszip@3.10.1
+      - name: Confirm the river joins the lake and notices clear the controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8936 --bind 127.0.0.1 >/tmp/rebirth-river-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          export REBIRTH_QA_URL=http://127.0.0.1:8936/haigen.html
+          export GAME_PROFILE_URL="$REBIRTH_QA_URL"
+          curl -fsS --retry 5 --retry-connrefused "$REBIRTH_QA_URL" -o /dev/null
+          node tests/live/rebirth-river-mouth.cjs
+          node tests/live/rebirth-quiet-notices.cjs
+          node tests/live/readable-prompt.cjs
