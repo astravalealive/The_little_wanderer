@@ -34,7 +34,7 @@ assert.equal(base.hostname,'127.0.0.1');
     const save=await p.evaluate(()=>JSON.parse(localStorage.getItem('wandererV127PreviewSave')));
     assert.equal(save.wood,42);assert.equal(save.stone,8);assert.ok(save.memories.includes('The family reached the Great Lake.'));
    }
-   const hit=await joy.boundingBox();assert.ok(Math.abs(hit.x+hit.width*.5-width*.5)<5,'joystick remains centred');
+   const hit=await joy.boundingBox();assert.ok(old?hit.x<30:Math.abs(hit.x+hit.width*.5-width*.5)<5,'existing tablet and centred phone controls are unchanged');
    const cdp=await p.context().newCDPSession(p);
    const x=hit.x+hit.width/2,y=hit.y+hit.height/2;
    const touch=(type,u,v)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:u===undefined?[]:[{x:u,y:v,id:1}]});
