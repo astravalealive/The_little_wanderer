@@ -50,7 +50,15 @@ for(const [width,height,mode] of [[390,844,'wind'],[844,390,'wind'],[1024,768,'w
  const before=await sample();await page.waitForTimeout(550);const idle=await sample();
  if(mode==='classic'){assert.equal(idle.count,0,'Classic never instantiates meadow');await page.close();console.log('PASS Classic unchanged by meadow');continue;}
  assert.ok(idle.count>=110&&idle.count<=120);assert.equal(idle.motion[1],0);
- if(mode==='reduce')assert.equal(idle.motion[0],0);else assert.ok(Math.abs(idle.motion[0]-before.motion[0])>.025,'spatial breeze moves idle tufts');
+ if(mode==='reduce')assert.equal(idle.motion[0],0);
+ else {
+  // A sine wave can revisit the starting value at one fixed wall-clock
+  // offset. Keep the same displacement gate and sample across live frames.
+  await page.waitForFunction(initial=>{
+   const s=meadowQA.sample();
+   return s.motion?.[4]&&Math.abs(s.motion[0]-initial)>.025;
+  },before.motion[0],{timeout:3200}).catch(()=>assert.fail('spatial breeze moves idle tufts'));
+ }
  const joy=await page.locator('#joy').boundingBox(),j={x:joy.x+joy.width/2,y:joy.y+joy.height/2,r:joy.width*.37};
  const cdp=await page.context().newCDPSession(page),touch=(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:x===undefined?[]:[{x,y,id:1}]});
  await touch('touchStart',j.x,j.y);
