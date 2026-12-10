@@ -13351,6 +13351,15 @@ const rebirthRainHollows=[
  [1237,1582,33,15,0],[1073,1391,37,18,1],[907,1227,30,16,2],
  [807,1070,35,16,3],[864,918,29,14,4]
 ];
+// Different low spots collect in different shapes: a fork, a bent rut,
+// a wide shallow pool, two joined basins, and an off-centre wash.
+const rebirthRainContours=[
+ 'M -1,.24 Q -.98,-.26 -.63,-.43 Q -.36,-.54 -.82,-.87 Q -.64,-1 -.22,-.71 Q .03,-.52 .19,-.69 Q .47,-.96 .73,-.81 Q 1.01,-.67 .84,-.42 Q .65,-.17 .91,-.05 Q 1.13,.18 .91,.38 Q .69,.54 .39,.44 Q .09,.31 -.04,.59 Q -.30,1 -.61,.81 Q -.72,.72 -.69,.55 Q -.71,.40 -1,.24 Z',
+ 'M -.91,.53 Q -.92,.30 -.61,.06 Q -.28,-.14 -.36,-.40 Q -.43,-.90 -.15,-.93 Q .16,-.92 .13,-.65 Q .10,-.34 .48,-.47 Q .92,-.58 .98,-.25 Q 1,.06 .57,.13 Q .25,.19 .10,.56 Q -.17,.92 -.57,.83 Q -.86,.78 -.91,.53 Z',
+ 'M -1,.04 Q -.91,-.31 -.66,-.29 Q -.57,-.28 -.57,-.60 Q -.46,-1.01 -.14,-.89 Q .16,-.81 .28,-.61 Q .38,-.40 .69,-.54 Q .95,-.59 1,-.35 Q 1.07,-.15 .82,.14 Q .66,.33 .80,.56 Q .77,.80 .48,.81 Q .14,.82 -.07,.64 Q -.22,.54 -.40,.74 Q -.61,.96 -.77,.76 Q -.86,.55 -.76,.37 Q -.68,.25 -1,.04 Z',
+ 'M -.96,-.49 Q -.88,-.82 -.59,-.84 Q -.31,-.89 -.15,-.52 Q .01,-.14 .27,-.30 Q .51,-.51 .77,-.29 Q 1.04,-.10 .97,.26 Q .90,.54 .59,.67 Q .27,.84 .04,.54 Q -.12,.33 -.30,.47 Q -.54,.67 -.73,.51 Q -.92,.35 -.75,.12 Q -.59,-.11 -.88,-.27 Z',
+ 'M -.96,.07 Q -1.08,-.19 -.73,-.45 Q -.49,-.64 -.30,-.55 Q -.05,-.40 .09,-.69 Q .27,-.94 .47,-.81 Q .66,-.66 .63,-.34 Q .59,-.16 .81,-.02 Q 1.03,.14 .97,.38 Q .82,.69 .54,.60 Q .27,.53 .15,.73 Q -.05,.94 -.26,.81 Q -.50,.64 -.38,.45 Q -.28,.23 -.54,.20 Q -.79,.23 -.96,.07 Z'
+].map(d=>new Path2D(d));
 function rebirthPuddleRise(w=state.weather){
  // The shortest storm lasts 36s. Its last few seconds and the first
  // moment after clearing match at full size, with no abrupt size jump.
@@ -13370,19 +13379,31 @@ function drawRebirthRainGround(zoom){
   if(Math.abs(x-cam.x)>W/(2*zoom)+rx+12||Math.abs(y-cam.y)>H/(2*zoom)+ry+12)continue;
   const m=rebirthPuddleSize(p,fill);if(m<.015)continue;
   const r=rx*Math.sqrt(m),h=ry*Math.sqrt(m),a=coastSmooth(.01,.34,m);
+  const contour=rebirthRainContours[seed];
   ctx.save();ctx.translate(x,y);ctx.scale(r,h);
-  ctx.beginPath();ctx.moveTo(-1,.03);
-  ctx.bezierCurveTo(-.91,-.63,-.5,-1.13,.03,-.77);
-  ctx.bezierCurveTo(.48,-.87,1.08,-.44,.98,.15);
-  ctx.bezierCurveTo(1.07,.66,.42,1.01,.02,.82);
-  ctx.bezierCurveTo(-.57,1.08,-1.05,.54,-1,.03);ctx.closePath();
-  ctx.globalAlpha=base*.83*a;ctx.fillStyle='#524c3d';ctx.fill();
-  ctx.clip();
-  const tint=ctx.createLinearGradient(0,-1,0,1);
-  tint.addColorStop(0,'#95aba1');tint.addColorStop(.45,'#607f7b');tint.addColorStop(1,'#404f47');
-  ctx.globalAlpha=base*.91*a;ctx.fillStyle=tint;ctx.fillRect(-1,-1,2,2);
-  ctx.globalAlpha=base*.24*a;ctx.fillStyle='#c3d6be';
-  ctx.beginPath();ctx.ellipse(-.28,-.44,.49,.10,-.13,0,Math.PI*2);ctx.fill();
+  ctx.save();ctx.scale(1.11,1.18);
+  ctx.globalAlpha=base*.46*a;ctx.fillStyle='#403f2a';ctx.fill(contour);ctx.restore();
+  ctx.globalAlpha=base*.88*a;ctx.fillStyle='#4b4936';ctx.fill(contour);
+  ctx.save();ctx.clip(contour);
+  const tint=ctx.createLinearGradient(-.24,-.88,.23,.89);
+  tint.addColorStop(0,'#9aa694');tint.addColorStop(.39,'#6c867e');tint.addColorStop(.76,'#4e665c');tint.addColorStop(1,'#504d39');
+  ctx.globalAlpha=base*.89*a;ctx.fillStyle=tint;ctx.fillRect(-1.1,-1.1,2.2,2.2);
+  // Broken sky glints over darker shallow silt, not a drawn white outline.
+  ctx.globalAlpha=base*.27*a;ctx.fillStyle='#d7dbbb';
+  ctx.beginPath();ctx.moveTo(-.83,-.31);ctx.lineTo(-.31,-.44);ctx.lineTo(.08,-.4);ctx.lineTo(.42,-.55);
+  ctx.lineTo(.60,-.55);ctx.lineTo(.09,-.29);ctx.lineTo(-.42,-.32);ctx.lineTo(-.67,-.21);ctx.closePath();ctx.fill();
+  ctx.globalAlpha=base*.24*a;ctx.fillStyle='#282d21';
+  ctx.beginPath();ctx.moveTo(-1,.50);ctx.quadraticCurveTo(-.44,.32,-.04,.55);
+  ctx.quadraticCurveTo(.29,.71,1,.38);ctx.lineTo(1,1);ctx.lineTo(-1,1);ctx.closePath();ctx.fill();
+  ctx.restore();
+  ctx.globalAlpha=base*.40*a;ctx.strokeStyle='#4d4e38';ctx.lineWidth=.06;ctx.stroke(contour);
+  // Sparse, anchored grains soften the dirt seam as the edge retreats.
+  for(let i=0;i<8;i++){
+   const k=730+seed*37+i*19,ang=seeded(k)*Math.PI*2;
+   const px=Math.cos(ang)*(1.06+seeded(k+1)*.08),py=Math.sin(ang)*(.84+seeded(k+2)*.16);
+   ctx.globalAlpha=base*(.13+seeded(k+4)*.22)*a;ctx.fillStyle=i%2?'#514936':'#a09565';
+   ctx.fillRect(px,py,.017+seeded(k+3)*.030,.042);
+  }
   ctx.restore();
   if(!still&&state.weather.rain>.18&&m>.1){
    for(let i=0;i<2;i++){
