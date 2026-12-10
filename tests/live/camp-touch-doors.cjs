@@ -26,8 +26,8 @@ if(out)fs.mkdirSync(out,{recursive:true});
       return [r.left+(W/2+(x-cam.x)*z)*r.width/W,r.top+(H/2+(y-cam.y)*z)*r.height/H];
      },
      point(kind,part){
-      if(part==='exit'){
-       const r=gameCanvas.getBoundingClientRect(),d=visitorDoor;
+      if(part==='exit'||part==='repair'){
+       const r=gameCanvas.getBoundingClientRect(),d=part==='exit'?visitorDoor:shipRepairHit&&{x:shipRepairHit.x,y:shipRepairHit.y,w:0,h:0};
        if(!d)return null;
        return [r.left+(d.x+d.w/2)*r.width/gameCanvas.width,r.top+(d.y+d.h/2)*r.height/gameCanvas.height];
       }
@@ -49,6 +49,7 @@ if(out)fs.mkdirSync(out,{recursive:true});
       if(incaVisit)finishIncaVisit();homeInside=false;visitorRoom=null;campDoorWalk=null;campDoorReadyAt=0;
       if($('overlay').classList.contains('open'))close();
       state.campTier=tier;housePreviewTier=0;state.daytime=48;state.autonomy=false;state.resting=false;controlledSibling=who;
+      if(kind==='ship')landingSite().restored=false;
       const door=campDoorAdapters().find(d=>d.id===kind);if(!door)throw Error('Missing camp door '+kind);
       const foot=campDoorFoot(door);if(!foot)throw Error('No safe apron '+kind);
       const est={x:foot.x,y:foot.y+96},off=[[400,410],[434,360],[350,495],[360,320],[590,390],[-480,400]]
@@ -66,6 +67,24 @@ if(out)fs.mkdirSync(out,{recursive:true});
       return this.snapshot();
      },
      persist(){save();},
+     stock(wood,stone){Object.assign(state,{wood,stone});},
+     repair(){const ship=landingSite();return {stage:longshipStage(ship),restored:ship.restored,fire:ship.hearth?.loaded,wood:state.wood,stone:state.stone,tier:state.campTier,r:campDoorRoom?.who||null,out:!campDoorRoom&&incaLand(nikoActor().x,nikoActor().y)};},
+     hallView(){const p=landingSite();Object.assign(cam,{x:p.x,y:p.y+230});cameraLastPanAt=performance.now();cameraDetached=true;},
+     testAuto(){
+      const ship=landingSite(),pos=campDoorFoot(campDoorAdapters().find(d=>d.id==='ship'));
+      Object.assign(state,pos,{wood:60,stone:15,health:100,energy:100,hunger:100,daytime:53});
+      delete ship.repairStage;delete ship.lastRepairTime;
+      const steps=[];
+      for(let i=0;i<3;i++){
+       const old=longshipStage(ship);landingWork(32);
+       steps.push({before:old,after:longshipStage(ship),wood:state.wood,stone:state.stone});
+       if(i<2){
+        if(landingWork(32)||longshipStage(ship)!==old+1)throw Error('Autonomy skipped a repair stage');
+        state.daytime+=1.6;
+       }
+      }
+      return {steps,snapshot:this.repair()};
+     },
      artReady(){return !!(cleanHouseArt[2]?.naturalWidth&&cleanHouseArt[3]?.naturalWidth&&cleanHouseArt[4]?.naturalWidth&&cleanHouseArt[5]?.naturalWidth&&landingWreck.naturalWidth);}
     };
    `+mark)});
@@ -80,7 +99,7 @@ if(out)fs.mkdirSync(out,{recursive:true});
    assert.deepEqual(before[other],after[other],'Door touch must not move the other sibling');
   };
   const tap=async(kind,part)=>{
-   if(part==='exit')await p.waitForFunction(kind=>campDoorQA.point(kind,'exit'),kind);
+   if(part==='exit'||part==='repair')await p.waitForFunction(([kind,part])=>campDoorQA.point(kind,part),[kind,part]);
    const pos=await p.evaluate(([kind,part])=>campDoorQA.point(kind,part),[kind,part]);
    const hit=await p.evaluate(([x,y])=>document.elementFromPoint(x,y)?.id,pos);
    assert.equal(hit,'game',JSON.stringify({width,kind,part,pos,hit}));await p.touchscreen.tap(...pos);
@@ -130,6 +149,55 @@ if(out)fs.mkdirSync(out,{recursive:true});
   const far=await p.evaluate(()=>campDoorQA.setup('home','haigen',2,'far'));
   await tap('home','door');const view=await snap();assert.equal(view.room,'home');assert.equal(view.physical,null);assert.deepEqual(view.h,far.h);
   await tap('home','exit');assert.equal((await snap()).room,null);
+  if(!process.env.CAMP_DOOR_NO_REPAIR){
+   const who=width===390?'haigen':'inca';
+   await p.evaluate(w=>{campDoorQA.setup('ship',w,1);campDoorQA.stock(19,15);},who);
+   await tap('ship','door');
+   const stats=()=>p.evaluate(()=>campDoorQA.repair());
+   assert.equal((await stats()).r,who);
+   await tap('ship','repair');
+   assert.equal((await snap()).overlay,false,'Cannot repair from the stairs');
+   await p.keyboard.down('ArrowLeft');
+   await p.waitForFunction(()=>campDoorQA.snapshot().physical?.x<.39);
+   await p.keyboard.up('ArrowLeft');
+   await p.keyboard.down('ArrowUp');
+   await p.waitForFunction(()=>campDoorQA.snapshot().physical?.y<.79);
+   await p.keyboard.up('ArrowUp');
+   await tap('ship','repair');
+   await p.getByRole('heading',{name:'Longboat restoration'}).waitFor();
+   assert.equal(await p.getByRole('button',{name:'Brace the ribs',exact:true}).count(),0);
+   assert.equal((await stats()).wood,19);assert.equal((await stats()).stage,0);
+   await p.evaluate(()=>{document.getElementById('overlay').classList.remove('open');campDoorQA.stock(60,15);});
+   const otherBefore=await snap();
+   const names=['Brace the ribs','Patch the hull','Finish the hall'];
+   const materials=[[40,10],[15,5],[0,0]];
+   for(let i=0;i<names.length;i++){
+    await tap('ship','repair');
+    await p.getByRole('button',{name:names[i],exact:true}).tap();
+    const q=await stats();assert.equal(q.stage,i+1);assert.deepEqual([q.wood,q.stone],materials[i]);
+    if(i<2){assert.equal(q.r,who);assert.equal(q.fire,true);assert.equal(q.tier,1);}
+    else{assert.equal(q.r,null);assert.equal(q.tier,2);assert.equal(q.restored,true);assert.equal(q.out,true);}
+    if(i===0){
+     if(out)await p.screenshot({path:path.join(out,'wreck-braced-'+width+'.png')});
+     await p.reload({waitUntil:'domcontentloaded'});await ready();
+     const reload=await stats();assert.equal(reload.stage,1);assert.equal(reload.r,who);
+     assert.deepEqual([reload.wood,reload.stone],materials[i]);
+    }
+   }
+   if(who==='inca')assert.deepEqual((await snap()).h,otherBefore.h);
+   await p.reload({waitUntil:'domcontentloaded'});await ready();
+   const end=await stats();assert.equal(end.stage,3);assert.equal(end.restored,true);
+   assert.deepEqual([end.wood,end.stone],materials[2]);
+   await p.evaluate(()=>campDoorQA.hallView());
+   await tap('ship','door');
+   await p.getByRole('heading',{name:'Hall of Visions',exact:true}).waitFor();
+   if(width===390){
+    const auto=await p.evaluate(()=>{campDoorQA.setup('ship','haigen',1);return campDoorQA.testAuto();});
+    assert.deepEqual(auto.steps,[{before:0,after:1,wood:40,stone:10},{before:1,after:2,wood:15,stone:5},{before:2,after:3,wood:0,stone:0}]);
+    assert.equal(auto.snapshot.restored,true);
+   }
+   console.log('PASS all three longboat repairs, short stock, hearth, exact material cost, reload and dry completed exit',width,height,who);
+  }
   assert.deepEqual(errors,[]);
   console.log('PASS exact touch, own occupant/return, safe walk, camera-only survey and reload',width,height,tiers);
   await p.close();
