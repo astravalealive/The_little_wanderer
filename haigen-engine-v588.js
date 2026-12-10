@@ -21709,6 +21709,51 @@ function drawNannyBox(p){
  ctx.fillStyle='#302018';ctx.fillRect(-9,-22,18,4);ctx.restore();
 }
 
+// Rebirth artwork only: original seat height, foot plane and actor sort remain fixed.
+const rebirthStoolCanvases=new Map();
+function rebirthCarvedStool(id){
+ const key=id==='nanny'?'nanny':'kev',cached=rebirthStoolCanvases.get(key);
+ if(cached)return cached;
+ const c=document.createElement('canvas');c.width=74;c.height=50;
+ const g=c.getContext('2d');g.translate(37,49);
+ const warm=key==='nanny',grain=warm?'#d0a270':'#ae825a',rim=warm?'#e5bc85':'#c8a276';
+ const face=warm?'#a77b4d':'#8c6345',end=warm?'#79512f':'#664631';
+ const dark='#392b24',ink='#282420';
+ const shape=(points,fill,stroke=null)=>{
+  g.beginPath();points.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();
+  g.fillStyle=fill;g.fill();if(stroke){g.strokeStyle=stroke;g.lineJoin='round';g.lineWidth=1;g.stroke();}
+ };
+ const line=(points,colour,w=1)=>{
+  g.beginPath();points.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));
+  g.strokeStyle=colour;g.lineWidth=w;g.lineJoin='round';g.lineCap='round';g.stroke();
+ };
+ shape([[-25,-36],[-18,-36],[-18,-11],[-26,-10]],dark,ink);
+ shape([[16,-36],[24,-36],[26,-11],[17,-11]],dark,ink);
+ shape([[-24,-21],[24,-23],[23,-16],[-24,-14]],end,ink);
+ line([[-21,-19],[-4,-19],[18,-21]],grain);
+ shape([[-29,-36],[-19,-34],[-19,-4],[-26,-1],[-32,-5]],end,ink);
+ shape([[19,-35],[27,-36],[31,-4],[27,-1],[20,-3]],dark,ink);
+ shape([[20,-33],[25,-34],[27,-4],[21,-4]],face);
+ line([[-29,-31],[-27,-21],[-29,-5]],grain);line([[23,-31],[24,-16],[25,-6]],grain);
+ // Hewn seat: lit top, worn front edge, dark end grain.
+ shape([[-33,-40],[-27,-47],[24,-47],[33,-42],[31,-29],[-32,-29]],dark,ink);
+ shape([[-31,-40],[-25,-46],[23,-46],[31,-42],[27,-38],[-31,-38]],face);
+ shape([[-32,-39],[26,-39],[26,-29],[-32,-29]],end);
+ shape([[26,-39],[32,-41],[31,-30],[26,-29]],dark);
+ line([[-25,-45],[-7,-45],[7,-44],[22,-45]],rim);
+ line([[-31,-39],[-7,-39],[10,-40],[26,-39]],grain);
+ line([[-24,-42],[-14,-43],[-2,-42],[9,-43],[18,-42]],grain);
+ line([[10,-42],[14,-41],[23,-43]],end);
+ for(const x of [-21,17]){g.fillStyle=dark;g.fillRect(x,-35,3,3);g.fillStyle=grain;g.fillRect(x,-35,1,1);}
+ if(warm)for(const x of [-10,0,10]){
+  line([[x-2,-34],[x,-36],[x+2,-34],[x,-32],[x-2,-34]],dark);
+  line([[x-1,-33],[x,-32],[x+1,-33]],grain);
+ }else{
+  line([[-10,-34],[-2,-35],[7,-34],[11,-34]],grain);
+  line([[-9,-32],[0,-33],[9,-32]],dark);
+ }
+ rebirthStoolCanvases.set(key,c);return c;
+}
 function drawGrandFurniture(id,p,kind){
  ctx.save();ctx.translate(p.x,p.y);
  const rect=(x,y,w,h,color)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
@@ -21723,6 +21768,8 @@ function drawGrandFurniture(id,p,kind){
   rect(-41,-49,82,16,'#624121');rect(-38,-49,76,4,'#b2814e');
   rect(-38,-33,10,31,'#51351f');rect(28,-33,10,31,'#51351f');
   rect(-45,-59,10,28,'#80512c');rect(35,-59,10,28,'#80512c');rect(-47,-62,15,6,'#b28657');rect(32,-62,15,6,'#b28657');
+ }else if(kind==='stool'&&rebirthWoodlandMode&&rebirthWoodlandWeight(p.x,p.y)>.32){
+  ctx.imageSmoothingEnabled=false;ctx.drawImage(rebirthCarvedStool(id),-37,-49);
  }else if(kind==='stool'){
   rect(-33,-47,66,18,'#624023');rect(-30,-47,60,4,'#a97e4d');
   rect(-28,-30,9,29,'#684625');rect(19,-30,9,29,'#684625');rect(-24,-20,48,5,'#624023');
