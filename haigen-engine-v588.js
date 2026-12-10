@@ -1789,7 +1789,7 @@ function* buildMountainRiverArt(step=mountainRiverArtStep){
    const melt=coastSmooth(.872,1.012,lake);
    // By the time the plume begins to disappear its pigment already
    // matches the lake surface, rather than revealing a diagonal colour seam.
-   const mixing=1-coastSmooth(.928,1.039,lake);
+   const mixing=Math.max(1-coastSmooth(.928,1.039,lake),coastSmooth(lip-100,lip+235,y)*.98);
    const earth=(1-coastSmooth(0,12+silt*22,naturalBank))*(1-water)*coastSmooth(.986,1.04,lake)*(.33+silt*.22);
    const a=water*melt+earth;
    if(a<.004)continue;
