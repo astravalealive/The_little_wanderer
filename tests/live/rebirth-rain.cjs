@@ -81,7 +81,7 @@ assert.equal(url.hostname,'127.0.0.1');
        for(const [key,spec] of Object.entries({paw:rebirthPaw,hoof:rebirthHoof,toe:rebirthGroundBird,web:rebirthWebbed})){
         let best=[];
         for(let j=0;j<15;j++){
-         const a=rebirthRainHollows[j%5],angle=j*.49,dx=Math.cos(angle)*7,dy=Math.sin(angle)*7,trail={};
+         const a=rebirthRainHollows[j%5],angle=j*.49,dx=Math.cos(angle)*8,dy=Math.sin(angle)*8,trail={};
          for(let i=0;i<=39;i++){
           const px=a[0]+(i-4)*dx,py=a[1]+(i-4)*dy;
           if(!dry(px,py))break;
