@@ -8469,7 +8469,26 @@ function drawHollowEyes(o,i,x,y,w,h){
  }
  ctx.restore();
 }
-function drawForestVariety(o){const i=forestVarietyIndex(o);if(i<0)return false;const c=forestVarietySprites[i].canvas;if(!c)return false;const h=136*(o.size||1)*(.88+seeded(o.id*37+5)*.27),w=h*c.width/c.height;ctx.save();ctx.globalAlpha*=foliageVisibility(o);ctx.imageSmoothingEnabled=true;ellipse(o.x,o.y+2,w*.13,h*.022,'#292a2728');ctx.drawImage(rebirthMaterialArt(c,o.x,o.y,'foliage'),o.x-w/2,o.y-h+4,w,h);drawHollowEyes(o,i,o.x-w/2,o.y-h+4,w,h);ctx.restore();return true;}
+// Visual-only crown deformation. One extra image draw for moving crowns,
+ // with no new bitmap, readback or simulation state. The shared edge has zero
+ // displacement, so lower bark, hollow eyes and ground contact remain fixed.
+function rebirthCrownSway(x,y,h){
+ if(!rebirthWoodlandMode)return null;
+ const fade=rebirthWoodlandWeight(x,y);
+ if(fade<.18)return null;
+ if(haigenReducedMotion?.matches)return 0;
+ const breeze=Math.sin(time*.00155+x*.010+y*.006-.36)*.73
+  +Math.sin(time*.00072+y*.009-x*.004-.20)*.27;
+ return breeze*Math.min(4.2,h*.025)*coastSmooth(.18,.65,fade);
+}
+function drawRebirthBentCrown(art,sx,sy,sw,sh,x,y,w,h,sway,fraction){
+ const split=Math.round(sh*fraction),cut=h*split/sh,seam=y+cut,k=-sway/cut;
+ ctx.drawImage(art,sx,sy+split,sw,sh-split,x,seam,w,h-cut);
+ ctx.save();ctx.transform(1,0,k,1,-k*seam,0);
+ ctx.drawImage(art,sx,sy,sw,split,x,y,w,cut);
+ ctx.restore();
+}
+function drawForestVariety(o){const i=forestVarietyIndex(o);if(i<0)return false;const c=forestVarietySprites[i].canvas;if(!c)return false;const h=136*(o.size||1)*(.88+seeded(o.id*37+5)*.27),w=h*c.width/c.height;ctx.save();ctx.globalAlpha*=foliageVisibility(o);ctx.imageSmoothingEnabled=true;ellipse(o.x,o.y+2,w*.13,h*.022,'#292a2728');const art=rebirthMaterialArt(c,o.x,o.y,'foliage'),sway=rebirthCrownSway(o.x,o.y,h);if(Math.abs(sway)>.1)drawRebirthBentCrown(art,0,0,art.width,art.height,o.x-w/2,o.y-h+4,w,h,sway,.48);else ctx.drawImage(art,o.x-w/2,o.y-h+4,w,h);drawHollowEyes(o,i,o.x-w/2,o.y-h+4,w,h);ctx.restore();return true;}
 const saplingAtlas=new Image(),saplingFrames=[];
 saplingAtlas.onload=()=>{const w=saplingAtlas.naturalWidth,h=saplingAtlas.naturalHeight;
  for(let row=0;row<3;row++)for(let col=0;col<4;col++){
@@ -8516,7 +8535,12 @@ function drawWoodlandArtwork(o){
  // Job 18: move only the upper foliage pixels; keep the lower trunk and roots fixed.
  const art=rebirthMaterialArt(woodlandSceneryArt,o.x,o.y,'atlas');
  const sx=cell%3*192,sy=Math.floor(cell/3)*192,top=o.y-size+4;
- if(rbWoodland(o.x,o.y)&&(type==='tree'||type==='fir')){
+ const swayingTree=rbWoodland(o.x,o.y)&&(type==='tree'||type==='fir');
+ const newSway=swayingTree?rebirthCrownSway(o.x,o.y,size):null;
+ if(newSway!==null){
+  if(Math.abs(newSway)>.1)drawRebirthBentCrown(art,sx,sy,192,192,o.x-size/2,top,size,size,newSway,.60);
+  else ctx.drawImage(art,sx,sy,192,192,o.x-size/2,top,size,size);
+ }else if(swayingTree){
   const gust=Math.max(0,Math.sin(time*.00018+o.x*.085+o.y*.065));
   const sway=Math.sin(time*.00065+o.x*.017+o.y*.023+seeded(o.id*29)*6.28)*(.25+gust*.75);
   const canopyH=124;
@@ -13030,6 +13054,71 @@ function drawGreatLakeWildlife(zoom){
   if(visible(a,90))lakeWildlifeArt.swimming(ctx,a,'otter',time);
  }else lakeOtter.idle();
 }
+// Rebirth-only fixed woodland swath. Ground is surveyed once during authoring;
+// grass is presentation only and never adds obstacles or saved world state.
+const rebirthMeadowRoots=[[1179,1506,23],[1193,1504,21],[1197,1515,20],[1154,1493,20],[1195,1493,23],[1191,1482,22],[1219,1493,20],[1222,1528,17],[1233,1529,15],[1234,1512,18],[1177,1477,21],[1222,1512,15],[1166,1490,17],[1224,1503,20],[1210,1501,19],[1150,1481,19],[1223,1482,13],[1148,1552,19],[1136,1482,13],[1207,1479,15],[1003,1299,24],[998,1311,26],[1012,1299,28],[986,1302,27],[1010,1288,27],[982,1321,23],[961,1299,18],[1025,1313,19],[955,1310,20],[1004,1285,22],[1024,1290,24],[956,1287,16],[1039,1290,17],[1017,1310,26],[1017,1275,18],[1014,1337,20],[1003,1278,26],[974,1336,21],[986,1266,18],[1042,1280,21],[834,1104,29],[869,1094,24],[849,1084,21],[813,1104,25],[849,1098,24],[863,1096,24],[799,1106,17],[818,1084,22],[789,1081,14],[889,1080,18],[829,1094,26],[785,1109,18],[918,1081,18],[861,1088,24],[773,1094,14],[831,1085,19],[805,1097,20],[792,1099,18],[778,1083,19]];
+const rebirthMeadowPalette=['#476743','#64824d','#938e52'];
+let rebirthMeadowTufts=null,rebirthMeadowLast=null;
+function rebirthMeadowVisible(zoom){
+ if(!rebirthWoodlandMode||cameraDetached&&chartSurvey)return false;
+ return Math.abs(cam.x-1040)<W/(2*zoom)+380&&Math.abs(cam.y-1320)<H/(2*zoom)+390;
+}
+function rebirthMeadowWind(x,y,now){
+ return Math.sin(now*.00155+x*.010+y*.006)*.72+Math.sin(now*.00072+y*.009-x*.004)*.28;
+}
+function rebirthMeadowActor(a){
+ return a&&Number.isFinite(a.x)&&Number.isFinite(a.y)&&!a.room&&!a.resting&&!a.napping&&!a.nightRest;
+}
+function rebirthMeadowStep(zoom,now){
+ if(!rebirthMeadowVisible(zoom)){rebirthMeadowLast=null;return false;}
+ const reduced=!!haigenReducedMotion?.matches;
+ if(!rebirthMeadowTufts)rebirthMeadowTufts=rebirthMeadowRoots.map(([x,y,h],i)=>({x,y,h,
+  angle:(seeded(i+7331)-.5)*7,width:2+2*seeded(i+7341),pressure:0,splay:0,front:false,visible:false,wind:0}));
+ const dt=rebirthMeadowLast===null?0:Math.max(0,Math.min(60,now-rebirthMeadowLast));rebirthMeadowLast=now;
+ const ease=1-Math.exp(-dt/170),padX=W/(2*zoom)+36,padY=H/(2*zoom)+44;
+ const walkHaigen=!state.raftAfloat&&!state.skiffAtSea&&!dunesFerryTrip&&rebirthMeadowActor(state);
+ const walkInca=incaActor?.ready&&rebirthMeadowActor(incaActor),walkAmy=amyActor?.ready&&rebirthMeadowActor(amyActor);
+ const people=[walkHaigen?state:null,walkInca?incaActor:null,walkAmy?amyActor:null];
+ for(const p of rebirthMeadowTufts){
+  p.visible=Math.abs(p.x-cam.x)<padX&&Math.abs(p.y-cam.y)<padY;
+  if(!p.visible){p.pressure=p.splay=0;continue;}
+  let push=0,side=0,front=false;
+  for(const a of people){
+   if(!a)continue;
+   const dx=p.x-a.x,dy=p.y-a.y;
+   if(Math.abs(dx)>35||Math.abs(dy)>33)continue;
+   const d=Math.sqrt(dx*dx+dy*dy),force=Math.max(0,1-d/36);
+   if(force>push){push=force;side=(dx<0?-1:1)*force;front=dy>=-1&&dy<26;}
+  }
+  p.front=front&&!reduced;
+  p.pressure=reduced?0:p.pressure+(push-p.pressure)*ease;
+  p.splay=reduced?0:p.splay+(side-p.splay)*ease;
+  p.wind=reduced?0:rebirthMeadowWind(p.x,p.y,now);
+ }
+ return true;
+}
+function drawRebirthMeadow(front){
+ if(!rebirthMeadowTufts)return;
+ ctx.save();
+ for(let j=0;j<3;j++){
+  ctx.beginPath();let painted=false;
+  for(const p of rebirthMeadowTufts){
+   if(!p.visible||p.front!==front)continue;
+   const scale=j===0?1:j===1?.79:.58;
+   if(j===2&&p.h<15)continue; // short turf has no seed heads
+   const x=p.x+(j-1)*p.width*.85,y=p.y+(j%2)*2;
+   const h=p.h*scale*(1-p.pressure*.29),w=p.width*(j===0?1:.64);
+   const bend=p.angle+(j-1)*3+p.wind*h*.15+p.splay*h*.65;
+   ctx.moveTo(x-w,y);
+   ctx.quadraticCurveTo(x+bend*.18-w*.55,y-h*.57,x+bend,y-h);
+   ctx.quadraticCurveTo(x+bend*.27+w*.55,y-h*.55,x+w,y);
+   ctx.closePath();painted=true;
+  }
+  if(painted){ctx.fillStyle=rebirthMeadowPalette[j];ctx.fill();}
+ }
+ ctx.restore();
+}
+
 function draw(){if(frostholdRoom){drawFrostholdRoom();return}ensureWorldLocator();const energyHud=$('energyMeter');if(energyHud)energyHud.textContent='💤 Energy '+Math.ceil(state.energy)+'/100'+(state.resting?' · Resting':'');const questHud=$('campQuestHud');if(questHud)questHud.textContent=state.campClearingDone?'🏕️ Campsite secure ✓':'🏕️ Clear campsite '+state.campClearingPicked.length+'/'+campDebris.length+' · X Collect brush';const homeHud=$('homesteadHud');if(homeHud)homeHud.textContent='🪵 '+state.wood+'/'+woodCarryLimit+' · 📦 '+state.woodStored+'/'+woodStoreLimit()+' · 🪨 '+state.stone+' · 🥚 '+state.eggs+' · 🐟 '+state.fish+' · 🥩 '+state.rawMeat+' · 🥕 '+state.vegetables+' · 🩵 '+state.medicinalMushrooms+' · 🧪 '+state.antidotes;const restButton=$('restBtn');if(restButton)restButton.textContent=state.resting?'🌤️ Wake up':'💤 Rest';const dayHud=$('day');if(dayHud)dayHud.title=state.weather?.mode==='rain'?'Rain falling over Haigen’s world':'Clear weather';const hungerHud=$('hungerMeter');if(hungerHud){hungerHud.textContent='🍲 Hunger '+Math.ceil(state.hunger)+'/100';hungerHud.style.color=state.hunger<=20?'#ff9990':state.hunger<=45?'#ffd47b':'#f3d18b'}const hp=$('lifeMeter'),fill=$('lifeFill');if(hp&&fill){hp.firstChild.textContent='❤️ Health '+Math.ceil(state.health)+'/100'+(state.poisonMs>0?' · 🟢 POISONED':'')+(collapseRemaining>0?' · 💤 RESCUE':'');hp.setAttribute('aria-valuenow',String(Math.ceil(state.health)));fill.style.width=state.health+'%';fill.style.background=state.health>60?'#73c977':state.health>30?'#e9bd59':'#e35c55'}ctx.clearRect(0,0,W,H);const zoom=worldZoom();ctx.save();ctx.translate(W/2,H/2);ctx.scale(zoom,zoom);ctx.translate(-cam.x,-cam.y);
  if(cameraZoom<.18){drawWideCamera(zoom);ctx.restore();$('haigenSpeech').style.visibility='hidden';return}
  const nightMix=0;ctx.fillStyle=mixColour('#7f9f64','#283c65',nightMix);ctx.fillRect(cam.x-W/(2*zoom)-120,cam.y-H/(2*zoom)-120,W/zoom+240,H/zoom+240);drawExpandedTerrain(nightMix);drawFenDetail(nightMix);overhaulBiomeFloor(nightMix);drawEmberGround();ctx.save();/* V154: do not clip actors and shoreline to obsolete original-island outline; expanded coast lies beyond it. *//* Woodland floor now baked into continuous terrain; retire cell overlays. */if(!woodlandFloorTile)drawHomesteadStyleLock(nightMix);if(!draw.groundPatchLayout){draw.groundPatchLayout=Array.from({length:410},(_,i)=>({x:WORLD_MIN+seeded(i+950)*WORLD_SPAN,y:WORLD_MIN+seeded(i+1200)*WORLD_SPAN,rx:30+seeded(i+800)*90,ry:18+seeded(i+700)*65,shade:i%2}))}for(const p of draw.groundPatchLayout){if(Math.abs(p.x-cam.x)>1100||Math.abs(p.y-cam.y)>850||expandedRegion(p.x,p.y)||!expandedRegion(p.x,p.y))continue;ellipse(p.x,p.y,p.rx,p.ry,mixColour(p.shade?'#8bb06c':'#648c58',p.shade?'#2f4658':'#39547c',nightMix)+'66')}for(const l of landmarks){if(Math.abs(l.x-cam.x)>1300||Math.abs(l.y-cam.y)>1000||(woodlandFloorTile&&rbWoodland(l.x,l.y)))continue;ctx.save();ctx.translate(l.x,l.y);ctx.scale(l.kind==='highlands'?620:510,l.kind==='highlands'?400:360);
@@ -13475,7 +13564,8 @@ drawFrosthold();drawEmberMountain();drawEmberCrossing(drawables);
  }
  if(bluePet.ready&&inView(bluePet.x,bluePet.y,100))drawables.push({y:bluePet.y,draw:drawBlue});
  if(inView(ironsideBanner.x,ironsideBanner.y,200))drawables.push({y:ironsideBanner.y,draw:drawIronsideBanner});
- drawables.sort((a,b)=>a.y-b.y).forEach(o=>o.draw());drawFrostholdForeground();worldEditorOutline();if(!state.skiffAtSea)drawPaddleSplash();if(window.__gloamAddon)window.__gloamAddon.drawEffects();drawStoryMarker();drawWardenOmen();drawRain();drawToolSwing();updateHaigenSpeech();updateIncaSpeech();const darkness=nightStrength();if(darkness>.005){
+ const meadow=rebirthWoodlandMode&&rebirthMeadowStep(zoom,time);if(meadow)drawRebirthMeadow(false);
+ drawables.sort((a,b)=>a.y-b.y).forEach(o=>o.draw());if(meadow)drawRebirthMeadow(true);drawFrostholdForeground();worldEditorOutline();if(!state.skiffAtSea)drawPaddleSplash();if(window.__gloamAddon)window.__gloamAddon.drawEffects();drawStoryMarker();drawWardenOmen();drawRain();drawToolSwing();updateHaigenSpeech();updateIncaSpeech();const darkness=nightStrength();if(darkness>.005){
  // Night is now painted into the landscape itself: no purple fog/filter.
  // A very light midnight tint preserves individual object colours and bright flowers.
  const viewX=cam.x-W/zoom,viewY=cam.y-H/zoom,viewW=W/zoom*2,viewH=H/zoom*2;
