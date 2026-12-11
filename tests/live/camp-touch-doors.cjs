@@ -15,12 +15,28 @@ if(out)fs.mkdirSync(out,{recursive:true});
   await p.route('**/haigen-engine-v588.js?*',async r=>{
    const response=await r.fetch(),raw=await response.text(),mark=' window.__v127Bridge={';assert.ok(raw.includes(mark));
    await r.fulfill({response,body:raw.replace(mark,`
-    let campTapBefore=null,campTapReport=null;
+    let campTapBefore=null,campTapReport=null,campTouchPoint=null;
+    gameCanvas.addEventListener('pointerdown',e=>{
+     const r=gameCanvas.getBoundingClientRect(),z=worldZoom();
+     const x=cam.x+((e.clientX-r.left)*W/r.width-W/2)/z;
+     const y=cam.y+((e.clientY-r.top)*H/r.height-H/2)/z;
+     const door=campDoorAdapters().find(d=>d.hit(x,y));
+     campTouchPoint={x,y,door:door?.id||null};
+    },true);
     const doorPair=()=>({h:[state.x,state.y],i:[incaActor.x,incaActor.y]});
     gameCanvas.addEventListener('pointerup',()=>{campTapBefore=doorPair();},true);
     gameCanvas.addEventListener('pointerup',()=>{campTapReport={before:campTapBefore,after:doorPair()};});
     window.campDoorQA={
      pointerPair(){return campTapReport;},
+     touchPoint(){return campTouchPoint;},
+     expected(kind,part){
+      if(kind==='home'){
+       const g=homeExteriorGeometry();
+       return part==='roof'?{x:g.doorX+10,y:g.doorTop-23}:{x:g.doorX,y:(g.doorTop+g.stepY)/2};
+      }
+      const s=landingSite();
+      return part==='roof'?{x:s.x-110,y:s.y+107}:{x:s.x-11,y:s.y+173};
+     },
      shot(x,y){
       const r=gameCanvas.getBoundingClientRect(),z=worldZoom();
       return [r.left+(W/2+(x-cam.x)*z)*r.width/W,r.top+(H/2+(y-cam.y)*z)*r.height/H];
@@ -31,12 +47,8 @@ if(out)fs.mkdirSync(out,{recursive:true});
        if(!d)return null;
        return [r.left+(d.x+d.w/2)*r.width/gameCanvas.width,r.top+(d.y+d.h/2)*r.height/gameCanvas.height];
       }
-      if(kind==='home'){
-       const g=homeExteriorGeometry();
-       return part==='roof'?this.shot(g.doorX+10,g.doorTop-23):this.shot(g.doorX,(g.doorTop+g.stepY)/2);
-      }
-      const s=landingSite();
-      return part==='roof'?this.shot(s.x-110,s.y+107):this.shot(s.x-11,s.y+173);
+      const {x,y}=this.expected(kind,part);
+      return this.shot(x,y);
      },
      snapshot(){
       return {tier:state.campTier,who:controlledSibling,room:visitorRoom,physical:campDoorRoom?{...campDoorRoom}:null,
@@ -63,7 +75,10 @@ if(out)fs.mkdirSync(out,{recursive:true});
       state.forgottenLanding.restored=false;
       // Pan the survey to open art, not to a position coincident with the landscape stick.
       Object.assign(cam,mode==='far'?{x:door.feet.x+(W/H>1.45?155:-70),y:door.feet.y-91}:a);
-      cameraDetached=mode==='far';chartSurvey=mode==='far';cameraLastPanAt=performance.now();
+      // Hold recentering after fixture placement until the next real pointerdown.
+      // That handler releases the hold normally and owns the camera during touch.
+      cameraDetached=mode==='far';chartSurvey=mode==='far';
+      cameraReleaseAt=Infinity;cameraLastPanAt=performance.now();
       return this.snapshot();
      },
      persist(){save();},
@@ -109,7 +124,18 @@ if(out)fs.mkdirSync(out,{recursive:true});
    if(part==='exit'||part==='repair')await p.waitForFunction(([kind,part])=>campDoorQA.point(kind,part),[kind,part]);
    const pos=await p.evaluate(([kind,part])=>campDoorQA.point(kind,part),[kind,part]);
    const hit=await p.evaluate(([x,y])=>document.elementFromPoint(x,y)?.id,pos);
-   assert.equal(hit,'game',JSON.stringify({width,kind,part,pos,hit}));await p.touchscreen.tap(...pos);
+   assert.equal(hit,'game',JSON.stringify({width,kind,part,pos,hit}));
+   const exterior=kind==='home'&&(part==='roof'||part==='door');
+   const intended=exterior&&await p.evaluate(([kind,part])=>campDoorQA.expected(kind,part),[kind,part]);
+   if(exterior&&process.env.CAMP_DOOR_TAP_DELAY)await p.waitForTimeout(+process.env.CAMP_DOOR_TAP_DELAY);
+   await p.touchscreen.tap(...pos);
+   if(exterior){
+    const reached=await p.evaluate(()=>campDoorQA.touchPoint());
+    const evidence=JSON.stringify({width,kind,part,intended,reached});
+    if(process.env.CAMP_DOOR_TAP_DELAY)console.log('Camp physical hit',evidence);
+    assert.ok(reached&&Math.hypot(reached.x-intended.x,reached.y-intended.y)<4,'Touch missed its framed pixel: '+evidence);
+    assert.equal(reached.door,part==='door'?'home':null,'Doorway classification at actual event: '+evidence);
+   }
   };
   for(const tier of tiers)for(const who of ['haigen','inca']){
    const before=await p.evaluate(([who,tier])=>campDoorQA.setup('home',who,tier),[who,tier]);
