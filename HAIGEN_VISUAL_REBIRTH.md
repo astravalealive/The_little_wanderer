@@ -122,3 +122,8 @@ An original top-down woodland fantasy with 16-bit-era readability, restrained co
 ### Public Patch 125: living river mouth
 - The northwest inlet now has planted rush pockets, irregular pebbles, broken reflections and continuous current lines that spread and slow into the lake. The plants and reflected tips share the same wind signal. Older lake-edge colour is hidden underneath the inlet and the new shade dissolves farther into the lake.
 - This pass reads the existing course and water geometry; it does not move playable banks, change fishable water, alter wildlife or add saved fields. Reflections stay at validated water samples, the shore pockets are depth-sorted with actors, and reduced motion keeps plants and reflections steady.
+
+### Public Patch 126: Frosthold’s south approach
+- A lantern-lined stone road joins the real bridge. The road borrows the existing bridge stone and feathers into the snow; lantern flames hold still under reduced motion. Frosthold’s Gatehouse now carries blue banners and light from the south doorway.
+- The exterior bridge leads to the courtyard. Either sibling can tap the bridge and walk through the gate; following that route no longer forces a Gatehouse visit. Nearby named doors can be approached on foot by tapping them. The Midgard map’s South Gate shortcut scouts only and never moves the player.
+- Keep, dungeon, ledger and story requirements are unchanged; no saved fields or new entry permissions.

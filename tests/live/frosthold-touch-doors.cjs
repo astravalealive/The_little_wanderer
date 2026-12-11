@@ -24,7 +24,7 @@ assert.equal(url.hostname,'127.0.0.1');
      pair:()=>({down:pairAtDown,up:pairAtUp,after:pairAfter}),
      sills:{keep:[768,255,709,254],hall:[500,370,454,365],barracks:[1030,372,984,371],gatehouse:[768,788,699,788]},
      start(id,who,remote=false){
-      incaVisit=null;frostholdRoom=null;frostholdEntryCooldown=0;controlledSibling=who;cameraDetached=remote===true;chartSurvey=remote===true;
+      incaVisit=null;frostholdRoom=null;frostApproach=null;frostholdEntryCooldown=0;controlledSibling=who;cameraDetached=remote===true;chartSurvey=remote===true;
       const d=frostholdArtDoors.find(d=>d.id===id),a=who==='inca'?incaActor:state;
       const spot={x:d.returnX,y:d.returnY+12};
       Object.assign(incaActor,{x:500,y:740,ready:true,room:null,doorWait:0,moving:false});
@@ -33,6 +33,26 @@ assert.equal(url.hostname,'127.0.0.1');
       const [u,v]=this.sills[id],target=frostholdWorld(u,v);
       Object.assign(cam,{x:target.x,y:target.y+20});
       return {spot,dry:incaLand(spot.x,spot.y)&&incaLand(d.returnX,d.returnY)};
+     },
+     through(who){
+      this.start('gatehouse',who);
+      const a=who==='inca'?incaActor:state,from=frostholdWorld(770,1041);
+      Object.assign(a,from);if(who==='inca')incaMind().position={...from,room:null};
+      focusGameSiblingCamera(a);
+      const p=frostholdWorld(768,683);
+      return {from,p,dry:incaLand(a.x,a.y)&&campDoorDryLine(a,p),other:who==='inca'?[state.x,state.y]:[incaActor.x,incaActor.y]};
+     },
+     routeProbe(){
+      let n=0,bad=[];
+      for(let v=1024;v<=1352;v+=8)for(const du of [-17,0,17]){
+       const p=frostholdWorld(frostholdRoadCentre(v)+du,v);n++;
+       if(!incaLand(p.x,p.y))bad.push([v,du]);
+      }
+      return {n,bad};
+     },
+     approach(){
+      const a=controlledSibling==='inca'?incaActor:state,p=frostholdPixel(a.x,a.y);
+      return {p,walking:!!frostApproach,inside:frostholdRoom?.id||null,other:controlledSibling==='inca'?[state.x,state.y]:[incaActor.x,incaActor.y]};
      },
      local(x,y){Object.assign(frostholdRoom,{x,y});},
      ledger:()=>[frostholdLedgerHas('haigen'),frostholdLedgerHas('inca')],
@@ -52,7 +72,7 @@ assert.equal(url.hostname,'127.0.0.1');
        const view=frostholdScreenView();
        x=view.left+part[0]*view.z;y=view.top+part[1]*view.z;
       }else{
-       const [u,v,du,dv]=this.sills[id],q=part==='door'?frostholdWorld(u,v):frostholdWorld(du,dv),z=worldZoom();
+       const [u,v,du,dv]=id==='outer'?[768,962,696,963]:this.sills[id],q=part==='door'?frostholdWorld(u,v):frostholdWorld(du,dv),z=worldZoom();
        x=W/2+(q.x-cam.x)*z;y=H/2+(q.y-cam.y)*z;
       }
       return [r.left+x*r.width/W,r.top+y*r.height/H];
@@ -68,6 +88,18 @@ assert.equal(url.hostname,'127.0.0.1');
    assert.equal(element,'game',JSON.stringify({id,part,x,y,element}));
    await p.touchscreen.tap(x,y);
   };
+  const road=await p.evaluate(()=>frostTouch.routeProbe());assert.ok(road.n>90&&!road.bad.length,JSON.stringify(road));
+  for(const who of ['haigen','inca']){
+   const staged=await p.evaluate(w=>frostTouch.through(w),who);assert.ok(staged.dry,JSON.stringify(staged));
+   await tap('outer','door');
+   const first=await p.evaluate(()=>frostTouch.approach());assert.ok(first.walking&&!first.inside&&first.p.v>1000,JSON.stringify(first));
+   await p.waitForFunction(()=>{const s=frostTouch.approach();return !s.walking&&s.p.v<690;},null,{timeout:20000});
+   const end=await p.evaluate(()=>frostTouch.approach());assert.equal(end.inside,null);assert.deepEqual(end.other,staged.other);
+   console.log('PASS visible bridge to courtyard, no forced Gatehouse entry',width,height,who,end.p);
+  }
+  await p.locator('#v127Root .v127-mini-overview').tap();
+  await p.getByRole('button',{name:'View Frosthold South Gate'}).tap();
+  assert.deepEqual(await room(),['outside',null,'inca'],'Map view never opens or travels inside');
   for(const who of ['haigen','inca'])for(const id of ['keep','hall','barracks','gatehouse']){
    const expected=[id,who==='inca'?'frosthold':null,who],outside=['outside',null,who];
    assert.ok((await p.evaluate(([id,who])=>frostTouch.start(id,who),[id,who])).dry,id);

@@ -13488,6 +13488,15 @@ function sceneryInView(x,y,halfW,halfH){
 const worldNameFade={id:null,opacity:0};
 let worldNameHud=[],worldNameHudAt=-1000,worldNameHudSize='';
 let worldActionPrompt=null,worldNameBox=null;
+function offerFrostholdApproachPrompt(){
+ if(frostApproach||frostholdRoom||chartSurvey)return;
+ const actor=controlledSibling==='inca'?incaActor:state;
+ const p=frostholdPixel(actor.x,actor.y);
+ if(p.v<846||p.v>1190||Math.abs(p.u-768)>164)return;
+ const mark=frostholdWorld(768,972);
+ const distance=dist(actor,mark);
+ if(!worldActionPrompt||distance<worldActionPrompt.distance)worldActionPrompt={point:mark,lift:49,text:'Frosthold · South Gate',distance,actor};
+}
 function offerWorldAction(point,lift,text,radius){
  if(controlledSibling==='inca')return;
  const distance=dist(state,point);
@@ -13504,7 +13513,7 @@ function drawWorldActionPrompt(now){
  const {point,lift,text}=action,z=worldZoom();
  const x=W/2+(point.x-cam.x)*z,y=H/2+(point.y-cam.y)*z;
  if(x<0||x>W||y<0||y>H)return;
- const actorX=W/2+(state.x-cam.x)*z,actorY=H/2+(state.y-cam.y)*z;
+ const actor=action.actor||state,actorX=W/2+(actor.x-cam.x)*z,actorY=H/2+(actor.y-cam.y)*z;
  const obstacles=[...getWorldNameHud(now),{left:actorX-22*z,right:actorX+22*z,top:actorY-76*z,bottom:actorY+5}];
  if(worldNameBox)obstacles.push(worldNameBox);
  ctx.save();ctx.setTransform(gameCanvas.width/W,0,0,gameCanvas.height/H,0,0);
@@ -15512,13 +15521,19 @@ const frostholdArt=new Image();frostholdArt.src='./frosthold-exterior.png';
 function frostholdBounds(){return {x:-2160,y:-6500,w:4320,h:2880}}
 function frostholdPixel(x,y){const b=frostholdBounds();return {u:(x-b.x)*1536/b.w,v:(y-b.y)*1024/b.h}}
 function frostholdWorld(u,v){const b=frostholdBounds();return {x:b.x+u*b.w/1536,y:b.y+v*b.h/1024}}
-function frostholdSceneryClear(o){const {u,v}=frostholdPixel(o.x,o.y);return u>-35&&u<1571&&v>-35&&v<1059||Math.abs(u-768)<90&&v>=1024&&v<1190}
+function frostholdRoadLimit(){return 1365;}
+function frostholdRoadCentre(v){return 768+18*coastSmooth(1060,1250,v)-39*coastSmooth(1180,frostholdRoadLimit(),v);}
+function frostholdSceneryClear(o){
+ const {u,v}=frostholdPixel(o.x,o.y);
+ return u>-35&&u<1571&&v>-35&&v<1059||
+  v>=1024&&v<frostholdRoadLimit()&&Math.abs(u-frostholdRoadCentre(v))<60;
+}
 function frostholdArtReady(){return frostholdArt.complete&&frostholdArt.naturalWidth>0}
 function frostholdWalls(){
  const {x,y,w,h,gate}=frosthold,l=x-w/2,t=y-h/2,b=y+h/2;
  return [[l,t,w,48],[l,t,48,h],[l+w-48,t,48,h],[l,b-48,w/2-gate/2,48],[x+gate/2,b-48,w/2-gate/2,48],[x-180,t+110,360,190]];
 }
-function drawFrostholdForeground(){if(!frostholdArtReady())return;const b=frostholdBounds(),p=frostholdPixel(state.x,state.y);ctx.save();ctx.beginPath();let mask=false;for(const [u,v,w,h,depth] of [[55,500,145,350,850],[1330,500,150,350,850],[195,710,405,160,870],[940,710,390,160,870],[600,655,95,195,850],[840,655,100,195,850],[695,700,145,80,820]]){if(p.v>=depth||p.v<v-70||p.u<u-50||p.u>u+w+50)continue;const q=frostholdWorld(u,v);ctx.rect(q.x,q.y,w*b.w/1536,h*b.h/1024);mask=true}if(mask){ctx.clip();ctx.drawImage(frostholdArt,b.x,b.y,b.w,b.h)}ctx.restore()}
+function drawFrostholdForeground(){if(!frostholdArtReady())return;const b=frostholdBounds(),actor=controlledSibling==='inca'&&incaActor.ready?incaActor:state,p=frostholdPixel(actor.x,actor.y);ctx.save();ctx.beginPath();let mask=false;for(const [u,v,w,h,depth] of [[55,500,145,350,850],[1330,500,150,350,850],[195,710,405,160,870],[940,710,390,160,870],[600,655,95,195,850],[840,655,100,195,850],[695,700,145,80,820]]){if(p.v>=depth||p.v<v-70||p.u<u-50||p.u>u+w+50)continue;const q=frostholdWorld(u,v);ctx.rect(q.x,q.y,w*b.w/1536,h*b.h/1024);mask=true}if(mask){ctx.clip();ctx.drawImage(frostholdArt,b.x,b.y,b.w,b.h)}ctx.restore()}
 const frostholdArtSolids=[[0,0,1536,210],[0,210,200,660],[1330,210,206,660],[0,870,670,154],[866,870,670,154],[195,720,400,155],[940,720,390,155],[600,655,95,195],[840,655,100,195],[450,210,250,75],[835,210,255,75],[375,440,70,100],[1090,440,70,100],[210,550,130,135],[1190,550,135,135],[470,485,100,70],[965,485,100,70]];
 function frostholdBlocked(x,y){if(frostholdArtReady()){const {u,v}=frostholdPixel(x,y);return ((u-767.5)/86)**2+((v-582.5)/46)**2<1||frostholdArtSolids.some(([a,b,w,h])=>u>a-4&&u<a+w+4&&v>b-4&&v<b+h+4)}return frostholdWalls().some(([a,b,w,h])=>x>a-10&&x<a+w+10&&y>b-10&&y<b+h+10)}
 // Shared doorway metadata for subsequent interior transitions.
@@ -15535,23 +15550,84 @@ function frostholdDoorHit(x,y){
  const {u,v}=frostholdPixel(x,y),hit=frostholdTapSills.find(([,l,t,r,b])=>u>=l&&u<=r&&v>=t&&v<=b);
  return hit?frostholdArtDoors.find(d=>d.id===hit[0]):null;
 }
-function tapFrostholdExterior(x,y){
- const d=frostholdDoorHit(x,y);if(!d||chartIndoors())return false;
- // Chart surveying never creates an occupant; a player may tap again from the courtyard.
- if(cameraDetached||chartSurvey)return true;
- const who=controlledSibling,a=who==='inca'?incaActor:state,feet={x:d.returnX,y:d.returnY};
- if(incaVisit||state.raftAfloat||state.skiffAtSea||dunesFerryTrip||collapseRemaining||
-    frostholdEntryCooldown>0||(who==='inca'&&(!a.ready||a.room||performance.now()<(a.doorWait||0))))return true;
- if(dist(a,feet)>93||!incaLand(a.x,a.y)||!incaLand(feet.x,feet.y)||!campDoorDryLine(a,feet)){
-  notify('Walk closer to the '+frostholdRooms[d.id].name+' entrance.');return true;
- }
+const frostholdSouthGate={id:'south-gate',...frostholdWorld(768,683)};
+let frostApproach=null;
+function frostholdDryStep(a,b){
+ return campDoorDryLine(a,b)&&frostholdSceneryClear(b);
+}
+function frostholdEnterAtSill(d,who,a){
+ if(!incaLand(a.x,a.y))return false;
  if(who==='inca'){
   Object.assign(a,{napping:false,moving:false,target:null,route:null});
   incaMind().position={x:a.x,y:a.y,room:null};
   incaVisit={kind:'frosthold',touch:true,x:.5,y:.83,dir:'up',moving:false,anim:0,entryX:a.x,entryY:a.y};
- }else{setAutonomy(false);state.resting=false;}
+ }else{setAutonomy(false,true,false);state.resting=false;playerMotion.moving=false;}
  frostholdRoom={id:d.id,x:240,y:340};releaseMovement();idleTime=0;
  notify('Frosthold: '+frostholdRooms[d.id].name);return true;
+}
+function frostholdReachDoor(d){
+ const who=controlledSibling,a=who==='inca'?incaActor:state,gate=d.id==='south-gate';
+ const target=gate?frostholdSouthGate:{x:d.returnX,y:d.returnY};
+ if(incaVisit||state.raftAfloat||state.skiffAtSea||dunesFerryTrip||collapseRemaining||
+    !gate&&frostholdEntryCooldown>0||(who==='inca'&&(!a.ready||a.room||performance.now()<(a.doorWait||0))))return true;
+ if(!incaLand(a.x,a.y)||!incaLand(target.x,target.y))return true;
+ const range=dist(a,target);
+ if(!gate&&range<=93&&campDoorDryLine(a,target)){
+  frostApproach=null;return frostholdEnterAtSill(d,who,a);
+ }
+ if(range>(gate?1320:960)){
+  notify(gate?'Follow the lanterns to Frosthold’s south gate.':'Walk nearer to the '+frostholdRooms[d.id].name+' entrance.');return true;
+ }
+ const stage=frostholdWorld(768,1040),fromRoad=frostholdPixel(a.x,a.y).v>=1026;
+ const waypoints=gate&&fromRoad&&dist(a,stage)>15?[stage,target]:[target];
+ const route=[];let prev=a;
+ for(const p of waypoints){
+  if(!frostholdDryStep(prev,p)){
+   const leg=awakeningRoute(p,14,{x:prev.x,y:prev.y,residentRouteKey:'frosthold-approach'});
+   if(!leg.length||dist(leg.at(-1),p)>18||!leg.every((q,i)=>frostholdDryStep(i?leg[i-1]:prev,q))||!frostholdDryStep(leg.at(-1),p)){
+    notify('The approach is blocked. Try the lantern-lined south road.');return true;
+   }
+   route.push(...leg);
+  }
+  route.push(p);prev=p;
+ }
+ frostApproach={who,door:d,route,gate};
+ if(who==='haigen'){setAutonomy(false,true,false);state.resting=false;}
+ releaseMovement();focusGameSiblingCamera(a);idleTime=0;return true;
+}
+function tapFrostholdExterior(x,y){
+ if(chartIndoors())return false;
+ const {u,v}=frostholdPixel(x,y),d=frostholdDoorHit(x,y)||
+  (frostholdArtReady()&&u>=713&&u<=823&&v>=866&&v<=1020?frostholdSouthGate:null);
+ if(!d)return false;
+ // Looking on the world chart remains camera-only, not a travel command.
+ if(cameraDetached||chartSurvey)return true;
+ return frostholdReachDoor(d);
+}
+function tickFrostholdApproach(dt){
+ const q=frostApproach;if(!q)return false;
+ const p=controllerMove(),a=q.who==='inca'?incaActor:state;
+ const manual=Math.hypot(p.x,p.y)>.26||Math.hypot(joy.x,joy.y)>.12||
+  keys.d||keys.a||keys.w||keys.s||keys.ArrowRight||keys.ArrowLeft||keys.ArrowUp||keys.ArrowDown;
+ if(chartIndoors()||cameraDetached||chartSurvey||controlledSibling!==q.who||collapseRemaining||manual){
+  frostApproach=null;return false;
+ }
+ while(q.route.length&&dist(a,q.route[0])<3)q.route.shift();
+ if(!q.route.length){
+  frostApproach=null;
+  if(q.who==='inca')a.moving=false;else playerMotion.moving=false;
+  if(q.gate){notify('Frosthold courtyard');save();return true;}
+  return frostholdEnterAtSill(q.door,q.who,a);
+ }
+ const pick=q.route[0],d=dist(a,pick),step=Math.min(d,Math.min(dt,50)*.20);
+ const dx=(pick.x-a.x)*step/d,dy=(pick.y-a.y)*step/d;
+ const ox=a.x,oy=a.y,x=ox+dx,y=oy+dy;
+ if(!incaLand(x,y)){frostApproach=null;notify('The approach is blocked. Try the south road.');return false;}
+ if(q.who==='inca'){
+  Object.assign(a,{x,y,moving:true,dir:trollFacing(dx,dy),anim:a.anim+dt});
+  incaMind().position={x,y,room:null};
+ }else{Object.assign(a,{x,y});trackMotion(playerMotion,ox,oy,x,y,dt);}
+ idleTime=0;return true;
 }
 function frostholdDoorNear(x,y){return (frostholdArtReady()?frostholdArtDoors:frostholdDoors).find(d=>Math.hypot(x-d.x,y-d.y)<(frostholdArtReady()?85:35))||null}
 function frostholdFoundationChecks(){
@@ -16332,7 +16408,69 @@ function emberTap(e){
   e.preventDefault();e.stopImmediatePropagation();
  }
 }
-function drawFrosthold(){if(frostholdArtReady()){const b=frostholdBounds();ctx.drawImage(frostholdArt,b.x,b.y,b.w,b.h);return}
+let frostholdApproachArt=null;
+function paintFrostholdApproach(){
+ const c=document.createElement('canvas');c.width=260;c.height=366;
+ const g=c.getContext('2d'),road=g.createImageData(c.width,c.height),rgba=road.data;
+ // Extend the actual bridge material. A mirrored y coordinate keeps the
+ // original stone seams aligned at the join, then the road narrows in snow.
+ const source=document.createElement('canvas');source.width=168;source.height=108;
+ const raster=source.getContext('2d',{willReadFrequently:true});
+ raster.drawImage(frostholdArt,684,916,168,108,0,0,168,108);
+ const stone=raster.getImageData(0,0,168,108).data,snow=[207,222,228];
+ for(let j=0;j<c.height;j++){
+  const v=1004+j,length=Math.max(0,v-1023),fold=length%214,sy=107-Math.abs(fold<=107?fold:214-fold);
+  const centre=frostholdRoadCentre(v),width=80-29*coastSmooth(1024,1120,v)-19*coastSmooth(1140,1365,v);
+  const fade=1-coastSmooth(1238,1370,v);
+  for(let i=0;i<c.width;i++){
+   const u=i+635,dx=u-centre;
+   const ripple=(shoreNoise(u*1.7,v*1.5,15)-.5)*(5+8*coastSmooth(1030,1150,v));
+   const edge=Math.abs(dx)+ripple-width;
+   if(edge>12)continue;
+   const alpha=fade*(1-coastSmooth(-13,12,edge));if(alpha<.006)continue;
+   const tx=clamp(Math.round(84+dx/width*76),0,167),si=(Math.floor(sy)*168+tx)*4;
+   const frozen=.08+.29*coastSmooth(1050,1370,v)+.35*coastSmooth(-24,12,edge);
+   const idx=(j*c.width+i)*4;
+   for(let k=0;k<3;k++)rgba[idx+k]=stone[si+k]*(1-frozen)+snow[k]*frozen;
+   rgba[idx+3]=alpha*255;
+  }
+ }
+ g.putImageData(road,0,0);return c;
+}
+const frostholdLanternSource=[[677,827],[883,827],[708,1034],[828,1034],[724,1134],[835,1134],[706,1239],[827,1239],[642,661],[895,661],[696,409],[840,409]];
+function drawFrostholdLanterns(){
+ const z=worldZoom(),nx=W/(2*z)+110,ny=H/(2*z)+110;
+ const reduced=haigenReducedMotion?.matches,light=nightStrength();
+ for(const [i,[u,v]] of frostholdLanternSource.entries()){
+  const p=frostholdWorld(u,v);if(Math.abs(p.x-cam.x)>nx||Math.abs(p.y-cam.y)>ny)continue;
+  const outside=v>1024;
+  if(outside){
+   ctx.fillStyle='#23374770';ctx.beginPath();ctx.ellipse(p.x+3,p.y+4,14,4.5,-.09,0,Math.PI*2);ctx.fill();
+   ctx.fillStyle='#697987';ctx.fillRect(p.x-7,p.y-36,14,38);
+   ctx.fillStyle='#344c61';ctx.fillRect(p.x+4,p.y-31,3,29);
+   ctx.fillStyle='#9babb5';ctx.fillRect(p.x-7,p.y-34,4,27);
+   ctx.fillStyle='#d2e3e9';ctx.fillRect(p.x-8,p.y-39,16,4);
+   ctx.fillStyle='#2b3036';ctx.fillRect(p.x-10,p.y-44,20,5);
+  }
+  const y=p.y-(outside?47:10),pulse=reduced?0:Math.sin(time*.006+i*1.83)*.15+Math.sin(time*.012+i)*.09;
+  ctx.save();ctx.globalCompositeOperation='screen';
+  const radius=22+light*49+(outside?7:0)+pulse*8;
+  const g=ctx.createRadialGradient(p.x,y,1,p.x,y,radius);
+  g.addColorStop(0,'rgba(255,175,74,'+(.20+light*.21+pulse*.12)+')');g.addColorStop(1,'rgba(255,155,50,0)');
+  ctx.fillStyle=g;ctx.fillRect(p.x-radius,y-radius,radius*2,radius*2);ctx.restore();
+  ctx.fillStyle='#db873b';ctx.beginPath();ctx.ellipse(p.x,y,3.8,6.9+pulse*4,.18,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#ffefbd';ctx.beginPath();ctx.ellipse(p.x-.4,y+1.2,1.8,4+pulse*3,.15,0,Math.PI*2);ctx.fill();
+ }
+}
+function drawFrosthold(){if(frostholdArtReady()){
+ const b=frostholdBounds(),z=worldZoom(),hw=W/(2*z),hh=H/(2*z);
+ if(cam.x+hw<b.x-60||cam.x-hw>b.x+b.w+60||cam.y+hh<b.y-60||cam.y-hh>frostholdWorld(768,frostholdRoadLimit()).y+120)return;
+ const p=frostholdWorld(635,1004);
+ if(!frostholdApproachArt)frostholdApproachArt=paintFrostholdApproach();
+ ctx.drawImage(frostholdApproachArt,p.x,p.y,260*b.w/1536,366*b.h/1024);
+ ctx.drawImage(frostholdArt,b.x,b.y,b.w,b.h);
+ drawFrostholdLanterns();offerFrostholdApproachPrompt();return;
+}
  const {x,y,w,h}=frosthold,l=x-w/2,t=y-h/2,b=y+h/2;
  if(Math.abs(cam.x-x)>w/2+W/worldZoom()||Math.abs(cam.y-y)>h/2+H/worldZoom())return;
  ctx.save();
@@ -16492,7 +16630,7 @@ function update(dt){
  if(workshopPreview&&!workshopPreviewClosed&&workshopArt.complete&&workshopArt.naturalWidth){workshopInside=true;updateWorkshop(dt);return;}
  for(const f of state.structures)if(f.kind==='campfire')tickFire(f,dt);
  tickFire(shipHearth(landingSite()),dt);
- fishRoastTick(dt);if(frostholdRoom){updateFrostholdRoom(dt);return}frostholdEntryCooldown=Math.max(0,frostholdEntryCooldown-dt);if(controlledSibling==='haigen'&&!frostholdEntryCooldown&&!state.autonomy&&!cameraDetached&&!chartSurvey&&frostholdArtReady()){if(frostholdArtDoors.some(d=>Math.hypot(state.x-d.x,state.y-d.y)<24)&&frostholdInteract())return;}updateRooster(dt);if(state.mothlightMs>0)state.mothlightMs=Math.max(0,state.mothlightMs-dt);paintingNow=false;updateCaveResidents(dt);updatePeacefulElves(dt);if(trollDoorCooldown>0)trollDoorCooldown=Math.max(0,trollDoorCooldown-dt);if(mountainInside){updateMountain(dt);return}if(controlledSibling==='haigen'&&trollDoorCooldown===0&&!state.autonomy&&!homeInside&&!visitorRoom&&Math.hypot(state.x-trollStumpHome.x,state.y-trollStumpHome.y+12)<75){enterMountain();if(mountainInside)return}if(trollStumpInside){updateNico(dt);state.daytime+=dt*.00015;const pad=controllerMove();checkShoulders();checkActions();if(!trollStumpInside)return;if(supperElapsed){tickSupper(dt);return}let dx=joy.x+pad.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0),dy=joy.y+pad.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);const mag=Math.hypot(dx,dy);trollRoomPlayer.moving=mag>.08;if(mag>.08){dx/=Math.max(1,mag);dy/=Math.max(1,mag);const nx=trollRoomPlayer.x+dx*dt*.00019,ny=trollRoomPlayer.y+dy*dt*.00019;if(trollRoomWalkable(nx,trollRoomPlayer.y))trollRoomPlayer.x=nx;if(trollRoomWalkable(trollRoomPlayer.x,ny))trollRoomPlayer.y=ny;trollRoomPlayer.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');trollRoomPlayer.steps+=dt;if(!inTreasureCave&&dx<-.1&&!alfheimRootWait&&beginAlfheim('haigen'))return;if(inTreasureCave){
+ fishRoastTick(dt);if(frostholdRoom){updateFrostholdRoom(dt);return}frostholdEntryCooldown=Math.max(0,frostholdEntryCooldown-dt);if(frostApproach&&tickFrostholdApproach(dt)){time+=dt;state.daytime+=dt*.00015;return;}if(controlledSibling==='haigen'&&!frostholdEntryCooldown&&!state.autonomy&&!cameraDetached&&!chartSurvey&&frostholdArtReady()){if(frostholdArtDoors.some(d=>d.id!=='gatehouse'&&Math.hypot(state.x-d.x,state.y-d.y)<24)&&frostholdInteract())return;}updateRooster(dt);if(state.mothlightMs>0)state.mothlightMs=Math.max(0,state.mothlightMs-dt);paintingNow=false;updateCaveResidents(dt);updatePeacefulElves(dt);if(trollDoorCooldown>0)trollDoorCooldown=Math.max(0,trollDoorCooldown-dt);if(mountainInside){updateMountain(dt);return}if(controlledSibling==='haigen'&&trollDoorCooldown===0&&!state.autonomy&&!homeInside&&!visitorRoom&&Math.hypot(state.x-trollStumpHome.x,state.y-trollStumpHome.y+12)<75){enterMountain();if(mountainInside)return}if(trollStumpInside){updateNico(dt);state.daytime+=dt*.00015;const pad=controllerMove();checkShoulders();checkActions();if(!trollStumpInside)return;if(supperElapsed){tickSupper(dt);return}let dx=joy.x+pad.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0),dy=joy.y+pad.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);const mag=Math.hypot(dx,dy);trollRoomPlayer.moving=mag>.08;if(mag>.08){dx/=Math.max(1,mag);dy/=Math.max(1,mag);const nx=trollRoomPlayer.x+dx*dt*.00019,ny=trollRoomPlayer.y+dy*dt*.00019;if(trollRoomWalkable(nx,trollRoomPlayer.y))trollRoomPlayer.x=nx;if(trollRoomWalkable(trollRoomPlayer.x,ny))trollRoomPlayer.y=ny;trollRoomPlayer.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');trollRoomPlayer.steps+=dt;if(!inTreasureCave&&dx<-.1&&!alfheimRootWait&&beginAlfheim('haigen'))return;if(inTreasureCave){
  if(dy>0&&trollRoomPlayer.y>=.94)leaveTrollRoom();
 }else if(dy<0&&trollRoomPlayer.y<=.23){
  changeTrollChamber(true);
@@ -20361,9 +20499,8 @@ function frostholdInteract(){
  return leaveFrostholdRoom();
  }
  if(homeInside||visitorRoom||trollStumpInside||mountainInside||worldEditorActive||collapseRemaining>0)return false;
- const d=frostholdDoorNear(state.x,state.y);if(!d||frostholdEntryCooldown>0)return false;
- state.autonomy=false;cameraDetached=false;state.x=d.returnX;state.y=d.returnY;cam.x=state.x;cam.y=state.y;
- frostholdRoom={id:d.id,x:240,y:340};notify('Frosthold: '+frostholdRooms[d.id].name);return true;
+ const d=frostholdDoorNear(state.x,state.y);if(!d||frostholdEntryCooldown>0||cameraDetached||chartSurvey)return false;
+ return frostholdReachDoor(d);
 }
 function frostholdRoomClear(id,x,y){if((frostholdInteriorLinks[id]||[]).some(d=>Math.hypot(x-d.x,y-d.y)<22))return true;if(Math.abs(x-240)<=30&&y>=330&&y<=368)return true;return x>=32&&x<=448&&y>=44&&y<=368&&!frostholdRooms[id].furniture.some(([a,b,w,h])=>x>a-8&&x<a+w+8&&y>b-8&&y<b+h+8)}
 function updateFrostholdRoom(dt){frostholdClock+=dt;
@@ -20416,6 +20553,26 @@ function drawFrostholdKeep(){
  }
  ctx.restore();
 }
+function drawFrostholdGatehouseDetails(){
+ // Room-only paint: keep the existing furniture footprint and south sill.
+ ctx.save();
+ ctx.fillStyle='#2a394c';ctx.beginPath();ctx.moveTo(208,42);ctx.lineTo(208,13);ctx.quadraticCurveTo(208,0,240,0);ctx.quadraticCurveTo(272,0,272,13);ctx.lineTo(272,42);ctx.closePath();ctx.fill();
+ for(const x of [217,231,245,259]){
+  ctx.fillStyle='#6e9cbd';ctx.fillRect(x,14,5,22);ctx.fillStyle='#b2d5e9';ctx.fillRect(x,14,1.2,20);
+ }
+ for(const x of [89,391]){
+  ctx.fillStyle='#34495b';ctx.fillRect(x-13,43,26,12);
+  ctx.fillStyle='#284e70';ctx.beginPath();ctx.moveTo(x-13,48);ctx.lineTo(x+13,48);ctx.lineTo(x+12,91);
+  ctx.lineTo(x,99);ctx.lineTo(x-12,91);ctx.closePath();ctx.fill();
+  ctx.strokeStyle='#bad0e2';ctx.lineWidth=1.3;
+  ctx.beginPath();ctx.moveTo(x,59);ctx.lineTo(x,83);ctx.moveTo(x-7,67);ctx.lineTo(x+7,75);ctx.moveTo(x+7,67);ctx.lineTo(x-7,75);ctx.stroke();
+ }
+ const frost=ctx.createLinearGradient(240,266,240,369);
+ frost.addColorStop(0,'#b3ccdb00');frost.addColorStop(1,'#c2e0ee70');ctx.fillStyle=frost;
+ ctx.beginPath();ctx.moveTo(206,369);ctx.lineTo(274,369);ctx.lineTo(259,277);ctx.lineTo(221,277);ctx.closePath();ctx.fill();
+ ctx.strokeStyle='#3a506491';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(206,365);ctx.lineTo(274,365);ctx.stroke();
+ ctx.restore();
+}
 function drawFrostholdRoom(){
  if(frostholdRoom.id==='keep'){drawFrostholdKeep();return;}
  const {z,left,top}=frostholdScreenView();ctx.save();ctx.clearRect(0,0,W,H);ctx.fillStyle='#18232e';ctx.fillRect(0,0,W,H);ctx.translate(left,top);ctx.scale(z,z);
@@ -20426,7 +20583,8 @@ function drawFrostholdRoom(){
  for(const [a,b,w,h,c] of frostholdRooms[frostholdRoom.id].furniture){ctx.fillStyle='#34444b';ctx.fillRect(a+4,b+5,w,h);ctx.fillStyle=c;ctx.fillRect(a,b,w,h);ctx.fillStyle='#ad9274';ctx.fillRect(a,b,w,5)}
  for(const d of frostholdInteriorLinks[frostholdRoom.id]||[]){ctx.fillStyle='#27333d';ctx.fillRect(d.x-18,d.y-12,36,24);ctx.fillStyle='#c9b18a';ctx.font='10px system-ui';ctx.textAlign='center';ctx.fillText(frostholdRooms[d.id].name,d.x,d.y+23)}
  for(let x=48;x<448;x+=48){ctx.fillStyle='#b5cbd4';ctx.fillRect(x,36,24,4);ctx.fillStyle='#334b5c';ctx.fillRect(x+10,40,4,8)}ctx.fillStyle='#b68a58';ctx.fillRect(216,368,48,16);
- ctx.fillStyle='#f3e5c8';ctx.font='bold 14px system-ui';ctx.textAlign='center';ctx.fillText('Frosthold · '+frostholdRooms[frostholdRoom.id].name,240,28);ctx.fillText('X: Enter doorway / leave at south exit',240,395);
+ ctx.fillStyle='#f3e5c8';ctx.font='bold 14px system-ui';ctx.textAlign='center';if(chamber==='gatehouse')drawFrostholdGatehouseDetails();
+ ctx.fillStyle='#f3e5c8';ctx.font='bold 14px system-ui';ctx.textAlign='center';ctx.fillText('Frosthold · '+frostholdRooms[frostholdRoom.id].name,240,28);ctx.fillText(frostholdRoom.parent?'South doorway: go back':'South doorway: outside',240,395);
  for(const n of frostholdResidents.filter(n=>n.room===frostholdRoom.id)){const p=frostholdResidentPosition(n);ctx.fillStyle='#455a70';ctx.fillRect(p.x-8,p.y-17,16,19);ctx.fillStyle='#b6c5cf';ctx.fillRect(p.x-7,p.y-25,14,9);ctx.fillStyle='#f3e5c8';ctx.font='10px system-ui';ctx.textAlign='center';ctx.fillText(n.name,p.x,p.y-30)}
  ctx.save();ctx.translate(frostholdRoom.x,frostholdRoom.y);ctx.scale(.65,.65);if(incaVisit?.kind==='frosthold')drawInca(frostholdRoom,0,0,127.5);else if(!drawApprovedHaigen(0,0,frostholdRoom,false))character(0,0,'boy',frostholdRoom,false);ctx.restore();
  for(const x of [42,438])for(const y of [55,300]){const g=ctx.createRadialGradient(x,y,2,x,y,65);g.addColorStop(0,'rgba(255,195,110,.35)');g.addColorStop(1,'rgba(255,195,110,0)');ctx.fillStyle=g;ctx.fillRect(x-65,y-65,130,130);ctx.fillStyle='#ffc27a';ctx.fillRect(x-2,y-5,4,9)}
@@ -20989,9 +21147,10 @@ function grandCottageMapStatus(){
 function showMap(){if(duneBasinVisit){basinMap();return;}
  if(nikoVisit){notify('The Midgard chart opens back through the arch.');return;}
  const name=chartActor()===state?'Haigen':'Inca',grand=grandCottageMapStatus();
- open('<section class="world-chart"><header><h2>Midgard</h2></header><canvas id="worldMap" width="560" height="560" aria-label="Midgard overview. Tap a location to look closer."></canvas><div class="chart-controls"><p id="chartHint">Tap anywhere to look closer. Your character stays put.</p><button class="btn" id="mapReturnBtn" type="button">Back to '+name+'</button><button class="btn" id="mapEmberView" type="button">View Ember Mountain</button><div class="item"><b>'+grand.label+'</b><p>'+safeText(grand.detail)+'</p>'+(grand.point?'<button class="btn" id="mapGrandHome" type="button">View cottage</button>':'')+'</div></div></section>');
+ open('<section class="world-chart"><header><h2>Midgard</h2></header><canvas id="worldMap" width="560" height="560" aria-label="Midgard overview. Tap a location to look closer."></canvas><div class="chart-controls"><p id="chartHint">Tap anywhere to look closer. Your character stays put.</p><button class="btn" id="mapReturnBtn" type="button">Back to '+name+'</button><button class="btn" id="mapEmberView" type="button">View Ember Mountain</button><button class="btn" id="mapFrostholdView" type="button">View Frosthold South Gate</button><div class="item"><b>'+grand.label+'</b><p>'+safeText(grand.detail)+'</p>'+(grand.point?'<button class="btn" id="mapGrandHome" type="button">View cottage</button>':'')+'</div></div></section>');
  $('mapReturnBtn').onclick=()=>chartCamera(0,0,true);
  $('mapEmberView').onclick=()=>chartCamera(W<H?7100:7285,1900);
+ $('mapFrostholdView').onclick=()=>{const p=frostholdWorld(768,915);chartCamera(p.x,p.y);};
  if(grand.point)$('mapGrandHome').onclick=()=>chartCamera(grand.point.x,grand.point.y-80);
  const canvas=$('worldMap'),g=canvas.getContext('2d'),sc=canvas.width/WORLD_SPAN;const mini=islandOverview();g.drawImage(mini,0,0,560,560);g.save();g.translate(-WORLD_MIN*sc,-WORLD_MIN*sc);
 for(const l of landmarks){g.beginPath();g.ellipse(l.x*sc,l.y*sc,(l.kind==='highlands'?620:510)*sc,(l.kind==='highlands'?400:360)*sc,0,0,Math.PI*2);g.fillStyle=l.kind==='highlands'?'#85928a':l.kind==='marsh'?'#6a9b87':'#51865b';g.fill()}g.beginPath();for(let i=0;i<=96;i++){const a=i*Math.PI*2/96,rad=lakeRadius(a),x=(pond.x+Math.cos(a)*pond.rx*rad)*sc,y=(pond.y+Math.sin(a)*pond.ry*rad)*sc;i?g.lineTo(x,y):g.moveTo(x,y)}g.closePath();g.fillStyle='#448caa';g.fill();
@@ -21000,7 +21159,7 @@ g.save();g.lineCap='round';g.lineJoin='round';g.beginPath();mountainRiverPoints.
  if(dock){g.fillStyle='#172e39';g.fillRect(dock.x*sc-3,dock.y*sc-3,6,6);g.font='bold 9px system-ui';g.fillText('SKIFF',dock.x*sc+5,dock.y*sc-2)}
 }if(grand.point){g.fillStyle='#ffd69a';g.strokeStyle='#38281d';g.lineWidth=1.5;g.beginPath();g.arc(grand.point.x*sc,grand.point.y*sc,4.5,0,Math.PI*2);g.fill();g.stroke();}drawSaltwickRouteOnChart(g,sc);drawDunesFerryChart(g,sc);
  for(const r of expandedRegions){g.textAlign='center';chartLabel(g,r.name,(r.x+r.w*.5)*sc,(r.y+r.h*.5)*sc);g.textAlign='left'}
- for(const [name,x,y,lift] of [['Great Stump',abandonedTrollStump.x,abandonedTrollStump.y,13],['Ember Mountain',7000,1580,8],['Great Lake',pond.x-650,pond.y+550,0]]){
+ for(const [name,x,y,lift] of [['Great Stump',abandonedTrollStump.x,abandonedTrollStump.y,13],['Ember Mountain',7000,1580,8],['Great Lake',pond.x-650,pond.y+550,0],['Frosthold',frosthold.x,frosthold.y-80,0]]){
   chartLabel(g,name,x*sc,y*sc+lift);
  }
  g.restore();
@@ -23841,7 +24000,7 @@ function drawIncaVisit(left,top,w,h){
 }
 
 function tickInca(dt){
- if(emberDoorWalk?.who==='inca'||emberRoom?.who==='inca'||campDoorWalk?.who==='inca'||campDoorRoom?.who==='inca')return;
+ if(emberDoorWalk?.who==='inca'||emberRoom?.who==='inca'||campDoorWalk?.who==='inca'||campDoorRoom?.who==='inca'||frostApproach?.who==='inca')return;
  const a=incaActor;
  incaNoticeTrailHazard(a);
  const dark=nightStrength();
@@ -23852,9 +24011,9 @@ function tickInca(dt){
  if(incaVisit){if(visitorRoom)tickIncaVisit(dx,dy,dt);return;}
  if(mag>.08){
   a.napping=false;a.napGoal=null;a.room=null;const scale=Math.min(50,dt)*.19/Math.max(1,mag);
-  if(dy<-.1&&beginIncaVisit())return;
+  if(dy<-.1&&incaDoorAt(a)?.fort?.id!=='gatehouse'&&beginIncaVisit())return;
   moveIncaOutside(dx*scale,dy*scale,dt,true);
-  if(dy<-.1&&beginIncaVisit())return;
+  if(dy<-.1&&incaDoorAt(a)?.fort?.id!=='gatehouse'&&beginIncaVisit())return;
  }
  const m=incaMind();m.position={x:a.x,y:a.y,room:a.room||null};m.needs.hunger=Math.max(0,m.needs.hunger-dt*.00004025);m.needs.energy=sleepCycle.applyEnergy(m.needs.energy,dt,nightStrength(),{inca:true,active:mag>.08});return;}
  if(incaThink(dt,a))return;
