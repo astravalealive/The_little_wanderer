@@ -15631,7 +15631,75 @@ const frostholdArt=new Image();
 frostholdArt.addEventListener('error',()=>{frostholdArt.src='./frosthold-exterior.png'},{once:true});
 frostholdArt.src='./frosthold-exterior-rebirth.webp?v=sha-f4462ed1cfff';
 let frostholdSnowJob=null,frostholdSnowArt=null;
-const frostholdSnowPad=72;
+const frostholdSnowPad=104;
+// Registered source-pixel silhouettes from complete objects in the same
+// painting. Sample the texture separately so the ground mask never cuts it.
+const frostholdFirShape=[
+ [1421,57],[1424,64],[1426,70],[1431,75],[1431,80],[1428,82],[1435,87],
+ [1441,93],[1437,95],[1434,92],[1435,98],[1442,105],[1449,112],
+ [1444,118],[1440,118],[1449,127],[1452,133],[1448,136],[1457,143],
+ [1453,146],[1448,145],[1446,148],[1440,147],[1437,149],[1431,148],
+ [1428,149],[1429,153],[1433,156],[1428,160],[1418,160],[1409,157],
+ [1411,155],[1415,150],[1415,147],[1409,146],[1400,149],[1398,147],
+ [1394,146],[1392,143],[1387,145],[1383,142],[1385,139],[1382,137],
+ [1387,130],[1399,121],[1394,123],[1393,121],[1400,113],[1395,114],
+ [1393,111],[1399,105],[1407,99],[1410,95],[1404,96],[1402,93],
+ [1405,87],[1410,83],[1408,81],[1411,76],[1416,71],[1417,66]
+];
+const frostholdFirSites=[
+ [58,61,.80,-1],[186,64,1.18,1],[260,22,.73,-1],
+ [1296,41,.95,-1],[1490,48,.90,1],[1504,152,.83,-1],
+ [26,151,.72,1],[12,354,.73,-1],[1526,611,.70,1]
+];
+const frostholdFlagSites=[[636,60,555],[901,77,951]];
+function frostholdFittingCutout(g,points){
+ g.beginPath();
+ for(let i=0;i<points.length;i++){
+  const [x,y]=points[i],next=points[(i+1)%points.length];
+  if(i===0){const last=points.at(-1);g.moveTo((last[0]+x)/2,(last[1]+y)/2);}
+  g.quadraticCurveTo(x,y,(x+next[0])/2,(y+next[1])/2);
+ }
+ g.closePath();g.clip();
+}
+function paintFrostholdFittings(g){
+ const pad=frostholdSnowPad;g.save();g.translate(pad,pad);
+ for(const [u,v,scale,mirror] of frostholdFirSites){
+  g.save();g.translate(u,v);g.scale(scale*mirror,scale);
+  // Keep the shadow very close to the feet: these are cliff-top firs,
+  // not some more walkable scenery placed on the approach.
+  const shadow=g.createRadialGradient(3,0,1,3,0,31);
+  shadow.addColorStop(0,'rgba(53,60,83,.59)');shadow.addColorStop(1,'rgba(37,52,63,0)');
+  g.save();g.translate(3,1);g.scale(1,.38);g.fillStyle=shadow;g.fillRect(-31,-32,66,64);g.restore();
+  g.translate(-1420,-158);
+  frostholdFittingCutout(g,frostholdFirShape);
+  g.drawImage(frostholdArt,1380,54,80,108,1380,54,80,108);
+  g.restore();
+ }
+ for(const [u,foot] of frostholdFlagSites){
+  g.save();g.translate(u,foot);g.scale(1,1.20);g.translate(-498,-112);
+  frostholdFittingCutout(g,[[497,31],[500,31],[505,37],[503,42],[505,45],
+   [520,48],[529,56],[545,58],[556,64],[556,70],[539,68],[525,73],
+   [507,65],[502,62],[501,114],[495,114],[494,43],[493,37]]);
+  g.drawImage(frostholdArt,492,30,67,85,492,30,67,85);
+  g.restore();
+ }
+ g.restore();
+}
+function eraseFrostholdOldFittings(g){
+ const pad=frostholdSnowPad,cliff=document.createElement('canvas');cliff.width=75;cliff.height=48;
+ const c=cliff.getContext('2d');
+ // Feather the sampling seam into the surrounding rock before applying the
+ // ground mask. Keep the exact roof below the selected cloth patches.
+ for(const [u,foot,source] of frostholdFlagSites){
+  c.clearRect(0,0,75,48);c.globalCompositeOperation='source-over';
+  c.drawImage(frostholdArt,source,0,75,48,0,0,75,48);
+  c.globalCompositeOperation='destination-in';
+  const grad=c.createRadialGradient(33,12,6,33,12,41);
+  grad.addColorStop(0,'#fff');grad.addColorStop(.73,'#fff');grad.addColorStop(1,'#fff0');
+  c.fillStyle=grad;c.fillRect(0,0,75,48);
+  g.drawImage(cliff,pad+u-10,pad);
+ }
+}
 // Keep the art and gameplay in the original registration; sculpt only the
 // perimeter. The flags, gate, stone bridge and main castle stay in place.
 function frostholdEdgeWaver(k,s){
@@ -15685,8 +15753,10 @@ function* bakeFrostholdSnowArt(){
  }
  mg.putImageData(silhouette,0,0);sg.putImageData(apron,0,0);
  const g=c.getContext('2d');g.imageSmoothingEnabled=true;
- g.drawImage(frostholdArt,pad,pad);g.globalCompositeOperation='destination-in';g.drawImage(mask,0,0,c.width,c.height);
+ g.drawImage(frostholdArt,pad,pad);eraseFrostholdOldFittings(g);
+ g.globalCompositeOperation='destination-in';g.drawImage(mask,0,0,c.width,c.height);
  g.globalCompositeOperation='destination-over';g.drawImage(snow,0,0,c.width,c.height);
+ g.globalCompositeOperation='source-over';paintFrostholdFittings(g);
  return c;
 }
 function paintFrostholdExterior(b,foreground=false){
@@ -16656,7 +16726,8 @@ function drawFrostholdLanterns(){
 }
 function drawFrosthold(){if(frostholdArtReady()){
  const b=frostholdBounds(),z=worldZoom(),hw=W/(2*z),hh=H/(2*z);
- if(cam.x+hw<b.x-60||cam.x-hw>b.x+b.w+60||cam.y+hh<b.y-60||cam.y-hh>frostholdWorld(768,frostholdRoadLimit()).y+120)return;
+ const overscan=frostholdArt.src.includes('frosthold-exterior-rebirth.webp')?frostholdSnowPad*b.w/1536:60;
+ if(cam.x+hw<b.x-overscan||cam.x-hw>b.x+b.w+overscan||cam.y+hh<b.y-overscan||cam.y-hh>frostholdWorld(768,frostholdRoadLimit()).y+120)return;
  const p=frostholdWorld(635,1004);
  if(!frostholdApproachArt)frostholdApproachArt=paintFrostholdApproach();
  ctx.save();ctx.imageSmoothingEnabled=true;
