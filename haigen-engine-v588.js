@@ -1637,7 +1637,14 @@ function cachedRebirthHabitatBed(p,z,colony){
  rebirthHabitatBeds[z]=values;
  return values;
 }
+let rebirthLastEastReed=-1,rebirthHasEastCattail=false;
 function drawLakeHabitat(){
+ // A colony can extend at most 64 world units sideways and 80 vertically.
+ // Keep a conservative margin for strokes and antialiasing; only skip
+ // pixels outside the camera, not habitat sites or any ecology work.
+ const re=rebirthWoodlandMode,z=re?worldZoom():1;
+ const hw=W/(2*z)+96,hh=H/(2*z)+96;
+ const outside=re?(p)=>Math.abs(p.x-cam.x)>hw||Math.abs(p.y-cam.y)>hh:null;
  // A small grassy island in the widened western basin.
  ctx.save();ctx.translate(lakeIsland.x,lakeIsland.y);
  ctx.beginPath();for(let n=0;n<=36;n++){const a=n*Math.PI*2/36,r=1+.07*Math.sin(5*a)+.045*Math.cos(9*a);const x=Math.cos(a)*lakeIsland.rx*r,y=Math.sin(a)*lakeIsland.ry*r;n?ctx.lineTo(x,y):ctx.moveTo(x,y)}ctx.closePath();
@@ -1648,6 +1655,7 @@ function drawLakeHabitat(){
  if(rebirthWoodlandMode&&!rebirthHabitatBeds)rebirthHabitatBeds=new Array(lakeReedBeds.length);
  for(let z=0;z<lakeReedBeds.length;z++){
   const p=lakeReedBeds[z],colony=z%4===0?12:9;
+  if(outside?.(p))continue;
   const values=rebirthWoodlandMode?cachedRebirthHabitatBed(p,z,colony):null;
   for(let n=0;n<colony;n++){
    let px,py;
@@ -1682,16 +1690,25 @@ function drawLakeHabitat(){
  if(rebirthWoodlandMode&&!rebirthHabitatEast){
   rebirthHabitatEast=new Uint8Array(eastReedSamples.length);
   for(let n=0;n<eastReedSamples.length;n++){
-   const p=eastReedSamples[n];rebirthHabitatEast[n]=safeLakeShallows(p.x,p.y)?1:0;
+   const p=eastReedSamples[n];
+   if(safeLakeShallows(p.x,p.y)){rebirthHabitatEast[n]=1;rebirthLastEastReed=n;if(n%11===0)rebirthHasEastCattail=true;}
   }
  }
  for(let n=0;n<eastReedSamples.length;n++){
-  const p=eastReedSamples[n];if(!(rebirthWoodlandMode?rebirthHabitatEast[n]:safeLakeShallows(p.x,p.y)))continue;
+  const p=eastReedSamples[n];
+  if(outside?.(p)||!(re?rebirthHabitatEast[n]:safeLakeShallows(p.x,p.y)))continue;
   const h=20+(n*13%21),sway=Math.sin(n*2.1)*6;
   ctx.strokeStyle=n%4===0?'#8caf61':n%3===0?'#648e4c':'#3f784a';
   ctx.lineWidth=2.2+(n%3)*.45;ctx.lineCap='round';
   ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.quadraticCurveTo(p.x+sway*.3,p.y-h*.6,p.x+sway,p.y-h);ctx.stroke();
   if(n%11===0){ellipse(p.x+sway,p.y-h,2.8,7,'#66513b')}
+ }
+ if(re&&rebirthLastEastReed>=0){
+  // Preserve the previous paint state for all subsequent world layers.
+  const n=rebirthLastEastReed;
+  ctx.strokeStyle=n%4===0?'#8caf61':n%3===0?'#648e4c':'#3f784a';
+  ctx.lineWidth=2.2+(n%3)*.45;ctx.lineCap='round';
+  if(rebirthHasEastCattail)ctx.fillStyle='#66513b';
  }
 }
 // V274: permanent mountain-fed river connecting Frostbound Highlands to the Great Lake.
