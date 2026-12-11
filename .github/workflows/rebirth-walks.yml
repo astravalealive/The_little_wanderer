@@ -1,7 +1,7 @@
 name: Rebirth grandparent walk checks
 on:
   push:
-    branches: [operation-rebirth, release-rebirth-117, release-woodland-118, release-woodland-rain-119, release-rain-tracks-120, release-river-mouth-121, main]
+    branches: [operation-rebirth, release-rebirth-117, release-woodland-118, release-woodland-rain-119, release-rain-tracks-120, release-river-mouth-121, release-family-wading-122, main]
     paths:
       - 'haigen*.html'
       - 'haigen-engine-v*.js'
@@ -20,6 +20,7 @@ on:
       - 'tests/live/rebirth-rain.cjs'
       - 'tests/live/rebirth-river-mouth.cjs'
       - 'tests/live/rebirth-quiet-notices.cjs'
+      - 'tests/live/family-wading.cjs'
       - 'tests/live/journal-story-honesty.cjs'
       - '.github/workflows/rebirth-walks.yml'
 permissions:
@@ -79,7 +80,7 @@ jobs:
           node tests/live/rebirth-rain.cjs
   river-and-notices:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -99,3 +100,4 @@ jobs:
           node tests/live/rebirth-river-mouth.cjs
           node tests/live/rebirth-quiet-notices.cjs
           node tests/live/readable-prompt.cjs
+          node tests/live/family-wading.cjs

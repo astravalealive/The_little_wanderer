@@ -108,3 +108,9 @@ An original top-down woodland fantasy with 16-bit-era readability, restrained co
 - Avoid unauthorised WinLu assets. Any purchased third-party asset must have a recorded licence and attribution as required.
 - Prefer cached atlases/patterns over per-frame offscreen rendering. iPad Safari must stay responsive with the main map and wildlife visible.
 - Retain an instant Classic fallback until the new renderer passes iPad playtesting.
+
+### Public Patch 122: shared shallows
+- The mountain-river surface and the existing Great Lake/coast depth give water contact a common source. Haigen no longer uses the dry outfit or torch glow while wading through the river plume.
+- Inca can enter the shallows by touch/controller and when accompanying Haigen. Her directional art and anchors are unchanged; an indigo ford outfit, submerged feet, and real stride splashes replace the dry pose. The dry outfit returns on land, and wet tracks fade behind her.
+- Adventure Menu → Family outing lets a nearby, available Amy, Brian, Kev, or Big Nanny walk to a verified lake approach, change into their respective ford clothes, wade, and return. Work, meals, shelter, indoor movement and normal wildlife are not scheduled through the ford. The optional outing saves the adult at their safe departure point if interrupted by a reload.
+- Deep water still needs a boat. The family sharing wading code does not grant deep swimming or make dry navigation use water as a shortcut.

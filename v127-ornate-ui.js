@@ -68,6 +68,7 @@ el.innerHTML=[
  '<button data-action="cookBtn">🍲 Cook</button>',
  '<button data-action="mailBtn">✉️ Notes</button>',
  '<button data-action="callBtn">🦊 Friends</button>',
+ '<button data-action="familyFordBtn">🫧 Family outing</button>',
  '<button data-action="haigenTalkBtn">💬 Talk to Haigen</button>',
  '<button data-action="ravenPostBtn">🐦‍⬛ Raven Post</button>',
  '<button data-action="haigenLookoutBtn">🌲 Lookout</button>',

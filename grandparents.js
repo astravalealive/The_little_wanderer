@@ -116,7 +116,7 @@ function load(raw){const old=raw?.version===1?raw:{},out={version:1,chair:old.ch
 function create(book,host){const runtime=Object.fromEntries(ids.map(id=>[id,{id,dir:'down',anim:0,pose:'idle',task:null,retry:0}]));let sites=null;const meal=host.meals?mealService(book,host.meals):null;
  const remember=(a,text)=>{if(a.memories.at(-1)!==text)a.memories=[...a.memories,text].slice(-16);};
  function tick(dt,now){if(!host.enabled())return;sites=sites||host.sites();if(!sites)return;dt=clamp(dt,0,100);meal?.tick();
- for(const id of ids){const a=book.actors[id],r=runtime[id],home=sites[id];if(!finite(a.x)||!finite(a.y)||!host.stand(a.x,a.y)){Object.assign(a,home);r.task=null;}
+ for(const id of ids){const a=book.actors[id],r=runtime[id],home=sites[id];if(host.shoreOuting?.(id,dt))continue;if(!finite(a.x)||!finite(a.y)||!host.stand(a.x,a.y)){Object.assign(a,home);r.task=null;}
  a.food=clamp(a.food-dt*.000025,0,100);a.energy=clamp(a.energy-dt*.000024,0,100);
  const garden=book.garden,day=host.gardenDay?.()??0;
  if(id==='kev'&&garden.stage>0&&garden.stage<3&&day>garden.day){garden.stage=Math.min(3,garden.stage+Math.floor(day-garden.day));garden.day=day;host.save();}
