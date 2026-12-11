@@ -1,0 +1,4 @@
+# Rebirth east shore materials
+The existing cached shore tiles now feather moss into wet ochre gravel and dark grey-green silt along the northeastern approach to camp. Small pockets of exposed shingle use the actual shore tangent, side and normals. The change fades at both ends and stays clear of the existing frog nursery/jetty. There are no object additions or new live draw passes, and collision, water depth, boats, reed habitats and saves are unchanged. Classic is unchanged.
+
+Reproduction: use the existing shore/raft browser playtests and compare against the previous engine with BASE_ENGINE and tests/live/rebirth-east-bank-material.cjs. The evidence fixture samples painted east-edge tiles, protected shore material, active collision and fishable water. Native Safari and the whole-frame budget remain separate verification work.

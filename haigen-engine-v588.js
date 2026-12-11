@@ -2117,6 +2117,23 @@ function buildLakeBankArt(){
    seeds.push({x:px,y:py,nx,ny,w,h,water,tone:Math.floor(seeded(4590+k)*3)});
   }
  }
+ // Small etched shingle pockets on the eastern shoreline, not additional
+ // scenery. Root them to this same shoreline and don't touch nursery beds.
+ if(rebirthWoodlandMode)for(let i=0;i<count;i++){
+  const a=rim[i],b=rim[(i+1)%count],y=(a.y+b.y)*.5;
+  const gain=rebirthEastShoreWeight(y,(a.nx+b.nx)*.5);
+  if(gain<.4||shoreNoise(a.x,a.y-22,79)<.43)continue;
+  for(let j=0;j<5;j++){
+   const k=22010+i*31+j*11,f=.12+seeded(k)*.76;
+   const x=a.x+(b.x-a.x)*f,py=a.y+(b.y-a.y)*f;
+   const wet=j===1||j===4,d=(wet?-1:1)*(3+seeded(k+2)*(wet?7:18));
+   const px=x+a.nx*d,qy=py+a.ny*d;
+   if(rebirthEastShoreWeight(qy,a.nx)<.3||(lakeLevel(px,qy)<1)!==wet)continue;
+   const large=!wet&&j===0;
+   seeds.push({x:px,y:qy,nx:a.nx,ny:a.ny,w:(large?6.6:2.1)+seeded(k+5)*4.5,h:(large?3.6:1.3)+seeded(k+7)*2.0,
+    water:wet,tone:Math.floor(seeded(k+3)*3),shingle:true});
+  }
+ }
  // Coarse shoreline tiles are drawn on demand. Soft stages are baked once,
  // then every frame only composites a handful of half-resolution textures.
  const span=shoreTileSpan,keys=new Map();
@@ -2135,7 +2152,8 @@ function buildLakeBankArt(){
   const tx=Math.floor(seed.x/span),ty=Math.floor(seed.y/span);
   for(let x=tx-1;x<=tx+1;x++)for(let y=ty-1;y<=ty+1;y++){
    const cell=keys.get(x+','+y);
-   if(cell&&seed.x>=x*span-10&&seed.x<=(x+1)*span+10&&seed.y>=y*span-10&&seed.y<=(y+1)*span+10)cell.pts.push(seed);
+   const margin=seed.shingle?18:10;
+   if(cell&&seed.x>=x*span-margin&&seed.x<=(x+1)*span+margin&&seed.y>=y*span-margin&&seed.y<=(y+1)*span+margin)cell.pts.push(seed);
   }
  }
  return {seeds,rim,keys,tiles:new Map(),widths:rim.map(({earth,water})=>[earth,water])};
@@ -2151,6 +2169,10 @@ function shoreNoise(x,y,size){
  const i=Math.floor(x),j=Math.floor(y),u=shoreEase(x-i),v=shoreEase(y-j);
  const a=shoreHash(i,j),b=shoreHash(i,j+1),c=a+(shoreHash(i+1,j)-a)*u,d=b+(shoreHash(i+1,j+1)-b)*u;
  return c+(d-c)*v;
+}
+function rebirthEastShoreWeight(y,nx){
+ // Material fades out upstream and before the camp jetty / nursery.
+ return shoreEase((y-674)/174)*(1-shoreEase((y-1450)/132))*shoreEase((nx-.33)/.39);
 }
 function paintLakeBankTile(tx,ty,spec){
  const span=shoreTileSpan,px=shoreTileResolution,ds=px/span,size=px+2,step=1/ds;
@@ -2174,17 +2196,23 @@ function paintLakeBankTile(tx,ty,spec){
    if(!near)continue;
    const signed=Math.sqrt(dist2)*(cross<0?-1:1);
    const {p,q}=near,grain=shoreNoise(x,y,8),patch=shoreNoise(x+439,y-187,31);
-   const earth=(p.earth+(q.earth-p.earth)*along)*(.71+.56*patch),water=p.water+(q.water-p.water)*along;
+   const east=rebirthWoodlandMode&&y>674&&y<1582?rebirthEastShoreWeight(y,near.dy*Math.sqrt(near.inv)):0;
+   const pocket=east?shoreEase((shoreNoise(x+167,y-87,72)-.24)/.59):0;
+   const earth=(p.earth+(q.earth-p.earth)*along)*(.71+.56*patch)*(1+east*(pocket-.48)*.52);
+   const water=p.water+(q.water-p.water)*along;
    const dry=shoreEase((signed+3.5)/6.5),landFade=1-shoreEase(Math.max(0,signed)/earth);
    const wetFade=1-shoreEase(Math.max(0,-signed)/(water*(1.2+patch*.95)));
-   const a=(.59*landFade*dry+.30*wetFade*(1-dry))*(.67+patch*.36+grain*.20);
+   // Interrupted rather than a uniform gold outline: darker saturated gravel
+   // at the contact line, green-grey silt beneath the shallows, a damp moss edge.
+   const seam=east*(1-shoreEase(Math.abs(signed)/(16+15*pocket)))*(.24+.76*pocket);
+   const a=(.59*landFade*dry+.30*wetFade*(1-dry))*(.67+patch*.36+grain*.20)+seam*.26;
    if(a<.003)continue;
-   // Damp earth, ochre grit, then muted green-tinted silt into open water.
    const silt=shoreEase(Math.max(0,-signed)/(water*1.25)),sand=shoreEase(Math.max(0,signed)/earth);
+   const moss=east*dry*sand*(.43+.57*pocket);
    const texture=(grain-.5)*16+(patch-.5)*12,idx=(iy*size+ix)*4;
-   rgba[idx]=107+dry*12+sand*17+silt*10+texture;
-   rgba[idx+1]=115-dry*32+sand*17+silt*22+texture*.83;
-   rgba[idx+2]=91-dry*38+sand*12+silt*18+texture*.52;
+   rgba[idx]=107+dry*12+sand*17+silt*10+texture-seam*(18+dry*11)-moss*20;
+   rgba[idx+1]=115-dry*32+sand*17+silt*22+texture*.83-seam*(9+dry*3)+moss*5;
+   rgba[idx+2]=91-dry*38+sand*12+silt*18+texture*.52-seam*(2+dry*13)-moss*3;
    rgba[idx+3]=a*255;
   }
  }
@@ -2193,11 +2221,17 @@ function paintLakeBankTile(tx,ty,spec){
  const earthDetail=['#bc9b61','#736244','#a99362'],waterDetail=['#ada778','#83a69a','#648e74'];
  for(const v of details){
   g.save();g.translate(v.x,v.y);g.rotate(Math.atan2(-v.nx,v.ny));
-  g.globalAlpha=v.water?.32:.42;g.fillStyle=(v.water?waterDetail:earthDetail)[v.tone];
+  if(v.shingle){
+   g.globalAlpha=v.water?.30:.46;g.fillStyle=v.water?'#31534d':'#40392c';
+   g.beginPath();g.ellipse(1,1,v.w,v.h,0,0,Math.PI*2);g.fill();
+  }
+  g.globalAlpha=v.shingle?(v.water?.46:.73):v.water?.32:.42;
+  g.fillStyle=(v.shingle?(v.water?['#8da49a','#61847a','#6a968a']:['#ae9d77','#6d6a53','#929175']):v.water?waterDetail:earthDetail)[v.tone];
   g.beginPath();g.moveTo(-v.w*.9,0);g.lineTo(-v.w*.3,-v.h*.75);g.lineTo(v.w*.7,-v.h*.5);
   g.lineTo(v.w*.83,v.h*.16);g.lineTo(v.w*.2,v.h*.71);g.lineTo(-v.w*.65,v.h*.43);g.closePath();g.fill();
   if(v.w>4&&v.tone!==1){
-   g.globalAlpha=.22;g.fillRect(-v.w*.36,-v.h*.45,v.w*.7,1.5);
+   if(v.shingle)g.fillStyle=v.water?'#a8b8aa':'#cbb891';
+   g.globalAlpha=v.shingle?.40:.22;g.fillRect(-v.w*.36,-v.h*.45,v.w*.7,1.5);
    g.globalAlpha=.18;g.fillRect(v.w+1,v.h*.3,2,1.5);
   }
   g.restore();
