@@ -8951,6 +8951,11 @@ function drawSpeciesButterfly(c,pose){
  const im=butterflySpeciesAtlas;if(!im.complete||!im.naturalWidth)return false;
  const row=Math.min(4,Math.floor(seeded(c.phase+37)*5)),col=butterflyWings(time,c.phase,pose.perched);
  const f=butterflyFrame(row,col,im.naturalWidth,im.naturalHeight);
+ // Bound the rotated sprite around its thorax (not its ground/flower anchor).
+ // The Manhattan radius encloses every bank angle; two world units cover edge sampling.
+ const zoom=worldZoom(),radius=Math.max(Math.abs(f.dx),Math.abs(f.dx+f.w*f.sx))+
+  Math.max(Math.abs(f.dy),Math.abs(f.dy+f.h*f.sy))+2;
+ if(Math.abs(pose.x-cam.x)>W/(2*zoom)+radius||Math.abs(pose.y-cam.y)>H/(2*zoom)+radius)return true;
  ctx.save();ctx.translate(pose.x,pose.y);ctx.rotate(pose.bank);ctx.imageSmoothingEnabled=true;
  ctx.drawImage(im,f.x,f.y,f.w,f.h,f.dx,f.dy,f.w*f.sx,f.h*f.sy);ctx.restore();return true;
 }
