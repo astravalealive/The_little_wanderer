@@ -22,7 +22,8 @@ const hook=`
     const p=i/4,x=p%a.width,y=Math.floor(p/a.width);
     if(one[i]!==two[i]||one[i+1]!==two[i+1]||one[i+2]!==two[i+2]){
      if(x>=467&&x<815&&y>=146&&y<234)lava++;
-     if(x<467||x>815||y<67||y>234)outside++;
+     const sluice=x>=467&&x<815&&y>=146&&y<234,heat=x>=246&&x<314&&y>=111&&y<179,duct=x>=345&&x<466&&y>=200&&y<=207;
+     if(!sluice&&!heat&&!duct)outside++;
     }
     if(still[i]!==still2[i]||still[i+1]!==still2[i+1]||still[i+2]!==still2[i+2])motionReduction++;
    }
@@ -43,7 +44,7 @@ const hook=`
   await p.goto(u.href,{waitUntil:'domcontentloaded'});
   await p.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.emberPaintQA,null,{timeout:65000});
   assert.equal(requests.length,0,'no interior art request while outside');
-  for(const [key,name,x,y] of [['gate','Gatehall',638,480],['forge','Great Forge',642,318],['ore','Ore Stores',1000,523],['stone','Stonecutters’ Hall',247,610],['rest','Pilgrims’ Rest',470,919],['mess','Mess Hall',1089,760],['beds','Bunkroom',1070,1001]]){
+  for(const [key,name,x,y] of [['gate','Gatehall',638,480],['forge','Great Forge',642,318],['furnace','Great Forge',343,249],['ore','Ore Stores',1000,523],['stone','Stonecutters’ Hall',247,610],['rest','Pilgrims’ Rest',470,919],['mess','Mess Hall',1089,760],['beds','Bunkroom',1070,1001]]){
    const s=await p.evaluate(([x,y])=>emberPaintQA.jump(x,y),[x,y]);assert.equal(s.scene,name);assert.equal(s.isolated,false);
    if(!process.env.OLD)await p.waitForFunction(()=>emberPaintQA.status().art&&emberPaintQA.status().frames>2,null,{timeout:10000});
    await p.waitForTimeout(100);

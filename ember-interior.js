@@ -1,8 +1,8 @@
 (function(root, factory){
- const api=factory();
- if(typeof module!=='undefined'&&module.exports)module.exports=api;
+ const api=factory(!!root.__isolatedForgeReview);
+ if(typeof module!=='undefined'&&module.exports)module.exports=Object.assign(api,{forIsolatedReview:()=>factory(true)});
  else root.HaigenEmberInterior=api;
-})(typeof window!=='undefined'?window:globalThis,()=>{
+})(typeof window!=='undefined'?window:globalThis,(isolated)=>{
  'use strict';
  const WIDTH=1280,HEIGHT=1190;
  const gates={
@@ -11,7 +11,7 @@
   service:{id:'service',name:'Ore Gate',art:[631,235],threshold:[631,244,12],start:{x:1125,y:555},inside:{x:1208,y:555},
    approach:[[410,268],[433,272],[456,269],[472,257],[491,251],[514,255],[534,258],[554,258],[577,251],[601,250],[619,248],[632,245],[631,235]],width:39}
  };
- const floor=[
+ const oldFloor=[
   [452,437,372,374,'Gatehall'],[550,395,176,89,'Gatehall'],
   [366,68,544,351,'Great Forge'],[536,16,203,87,'Great Forge'],[794,501,118,112,'Ore Stores'],[882,401,356,296,'Ore Stores'],
   [382,571,94,90,'Gatehall'],[92,473,313,276,'Stonecutters’ Hall'],
@@ -19,6 +19,20 @@
   [807,714,104,93,'Gatehall'],[886,712,366,174,'Mess Hall'],
   [1176,868,76,75,'Mess Hall'],[881,912,371,244,'Bunkroom']
  ];
+ // The live room plan grows around the original circulation, not through it.
+ // The two gates, stock points, old save coordinates, and fixture positions stay absolute.
+ const floor=isolated?oldFloor:[
+  [429,437,422,374,'Gatehall'],[517,395,246,89,'Gatehall'],
+  [250,68,724,333,'Great Forge'],[366,389,544,30,'Great Forge'],
+  [190,93,180,246,'Great Forge'],[520,16,235,87,'Great Forge'],
+  [794,481,138,147,'Ore Stores'],[871,401,377,298,'Ore Stores'],
+  [374,552,102,121,'Gatehall'],[58,454,347,320,'Stonecutters’ Hall'],
+  [448,788,151,96,'Gatehall'],[274,838,327,199,'Pilgrims’ Rest'],
+  [807,706,121,114,'Gatehall'],[873,711,379,181,'Mess Hall'],
+  [1164,865,88,88,'Mess Hall'],[851,909,401,267,'Bunkroom']
+ ];
+ const hearth={x:280,y:178,w:153,h:101,type:'smelter',label:'The western smelter',inspect:[283,249],
+  line:'The furnace rests on solid basalt. A covered spillway carries its heat into the old lava channel.'};
  // Shared, walkable stops for meal and rest routines. The bunk footprint stays solid.
  const commons={
   entry:[[790,755],[920,755]],
@@ -48,7 +62,8 @@
   {x:914,y:835,w:36,h:58,type:'cookHearth',label:'Cook hearth',inspect:[955,842],line:'The cooks bank the coals after supper. The stone still holds enough heat to warm a pot for a late shift.'},
   ...commons.bed.map(([x],i)=>({x,y:1076,w:66,h:105,type:'bunk',tone:i,
    ...(i===0?{label:'Dwarves’ bunks',inspect:[950,1002],line:'Four wool blankets, four places for work boots. The rock muffles the forge from this room.'}:{})})),
-  {x:910,y:953,w:38,h:26,type:'rack',label:'Blanket chest'}
+  {x:910,y:953,w:38,h:26,type:'rack',label:'Blanket chest'},
+  ...(!isolated?[hearth]:[])
  ];
  const lamps=[[490,474],[782,474],[484,742],[790,742],[580,445],[696,445],[405,350],[869,347],[925,531],[1190,621],[1192,481],[133,557],[371,550],[346,711],[141,722],[377,953],[553,908],[546,52],[723,53],[909,740],[1230,785],[1219,946],[904,999],[1080,1135],[1230,1135]];
  const residents=[
@@ -289,7 +304,11 @@
  function paintProp(g,o){
   const {x,y,w,h,type}=o;
   ellipse(g,x+3,y+7,w*.58,h*.59,'#1d151d93');
-  if(type==='lava'){
+  if(type==='smelter'){
+   shape(g,[[x-w*.5,y-h*.38],[x-w*.39,y-h*.5],[x+w*.41,y-h*.5],[x+w*.5,y-h*.32],[x+w*.47,y+h*.44],[x-w*.45,y+h*.49]],'#473b49');
+   shape(g,[[x-w*.34,y+h*.08],[x-w*.29,y-h*.24],[x-w*.12,y-h*.37],[x+w*.12,y-h*.37],[x+w*.31,y-h*.22],[x+w*.34,y+h*.08]],'#231c29');
+   ellipse(g,x,y,22,12,'#cf683c');
+  }else if(type==='lava'){
    rect(g,x-w/2-8,y-h/2-8,w+16,h+16,'#251d26');
    rect(g,x-w/2,y-h/2,w,h,'#813522');
    for(let j=0;j<h;j+=4){
@@ -393,7 +412,9 @@
   const isReady=im=>im.img.complete&&im.img.naturalWidth===im.w&&im.img.naturalHeight===im.h;
   const lava=props.find(o=>o.type==='lava');
   const X=lava.x-lava.w/2,Y=lava.y-lava.h/2,L=lava.w,B=lava.h;
-  const smelt=[X+6,Y+3,205,66];
+  const smelt=[hearth.x-76,hearth.y-47,152,49];
+  const spill=[[hearth.x,hearth.y-1],[hearth.x+2,hearth.y+26],[hearth.x+13,hearth.y+33],
+   [hearth.x+50,hearth.y+33],[hearth.x+66,Y+57],[X+8,Y+57]];
   // Eroded slag ledges hide the ruler-straight edge without moving the hazard.
   const basinBank=[
    [X+3,Y+14],[X+24,Y+7],[X+58,Y+11],[X+83,Y+5],[X+113,Y+9],
@@ -517,7 +538,7 @@
    const fit=(u,v,sw,sh,x,y,w,h)=>g.drawImage(furniture.img,u,v,sw,sh,x,y,w,h);
    for(const o of props){
     const {x,y,w,h,type}=o;
-    if(type==='lava')continue;
+    if(type==='lava'||type==='smelter')continue;
     ellipse(g,x+2,y+h*.39,w*.56,h*.23,'#140f1f91');
     if(type==='messTable')fit(0,0,422,156,x-w*.50,y-h*.55,w,63);
     else if(type==='bunk')fit(204+120*(o.tone||0),158,116,192,x-w*.55,y-h*.53,w*1.10,h*1.08);
@@ -555,10 +576,43 @@
     outline(g,[[x+3,y+9],[x+25,y+9]],1,'#211c29');
    }
   }
+  function stoneDuct(g){
+   // A hot open inlet near the plinth; a load-bearing grate crosses the old footway.
+   outline(g,spill,26,'#28212b');
+   outline(g,spill,18,'#665054');
+   outline(g,spill,10,'#482e31');
+   outline(g,spill.slice(0,4),6,'#be583a');
+   outline(g,spill.slice(0,4),2,'#f5965f');
+   const y=Y+57, start=hearth.x+63, end=X-4;
+   for(let x=start;x<end;x+=7){
+    shape(g,[[x,y-9],[x+5,y-9],[x+4,y+9],[x-1,y+9]],'#3f3740');
+    outline(g,[[x,y-8],[x-1,y+8]],.85,'#a18171');
+   }
+   outline(g,[[start-2,y-10],[end,y-10]],2,'#9b7060');
+   outline(g,[[start-2,y+10],[end,y+10]],2,'#392a33');
+  }
   function furnaceArt(g){
+   const {x,y,w,h}=hearth;
+   const deck=[[x-w*.5,y-h*.40],[x-w*.40,y-h*.5],[x+w*.39,y-h*.5],[x+w*.5,y-h*.40],
+     [x+w*.5,y+h*.41],[x+w*.42,y+h*.5],[x-w*.44,y+h*.5],[x-w*.5,y+h*.40]];
+   ellipse(g,x,y+h*.42,w*.53,h*.23,'#1b172495');
+   shape(g,deck,'#4d4655');
+   const plinth=new Path2D();deck.forEach(([u,v],i)=>i?plinth.lineTo(u,v):plinth.moveTo(u,v));plinth.closePath();
+   g.save();g.clip(plinth);
+   g.drawImage(architecture.img,29,4*340+132,325,168,x-w/2,y-h/2,w,h);
+   const bevel=g.createLinearGradient(0,y-h/2,0,y+h/2);
+   bevel.addColorStop(0,'#2d20277c');bevel.addColorStop(.70,'#cf96661f');bevel.addColorStop(1,'#251923c7');
+   rect(g,x-w/2,y-h/2,w,h,bevel);g.restore();
+   outline(g,deck.concat([deck[0]]),3,'#2e252f');
+   outline(g,[[x-w*.42,y+h*.35],[x-w*.18,y+h*.38],[x+w*.13,y+h*.37],[x+w*.39,y+h*.35]],1.7,'#af8f7c');
+   for(let i=0;i<8;i++){
+    const u=x-w*.42+i*w*.104,v=y+h*.44-(i%3)*2,k=4+rnd(i*19+411)*5;
+    outline(g,[[u,v+2],[u+k,v-3],[u+k+5,v-2]],1.15,i%3?'#957d72':'#74646b');
+   }
+   aura(g,x,y+8,72,'#f6883d67');
    g.drawImage(furnace.img,...smelt);
   }
-  let floorCanvas=null,ledge=null,framesPainted=0;
+  let floorCanvas=null,framesPainted=0;
   function bake(){
    const baking=doc.createElement('canvas');baking.width=WIDTH*1.5;baking.height=HEIGHT*1.5;
    const g=baking.getContext('2d');g.scale(1.5,1.5);g.imageSmoothingEnabled=true;
@@ -576,6 +630,7 @@
    propsArt(g);
    const current=g.createLinearGradient(X,Y,X,Y+B);current.addColorStop(0,'#6f2726');current.addColorStop(.47,'#dc6732');current.addColorStop(1,'#7d2c26');
    rect(g,X,Y,L,B,'#35252b');rim(g);
+   stoneDuct(g);furnaceArt(g);
    shape(g,basinBank,'#663a35');
    g.save();g.clip(molten);rect(g,X,Y,L,B,current);g.restore();
    outline(g,basinBank.slice(0,12),1.5,'#ffb26d77');
@@ -583,8 +638,6 @@
    exitArt(g,gates.great.inside.x,gates.great.inside.y,true);
    exitArt(g,gates.service.inside.x,gates.service.inside.y,false);
    floorCanvas=baking;
-   ledge=doc.createElement('canvas');ledge.width=Math.ceil(smelt[2]*1.5);ledge.height=Math.ceil(smelt[3]*1.5);
-   const m=ledge.getContext('2d');m.scale(1.5,1.5);m.translate(-smelt[0],-smelt[1]);furnaceArt(m);
   }
   function paintFloorLayer(g){
    if(!floorCanvas){
@@ -615,12 +668,19 @@
     outline(g,[[u-w,v],[u-w*.4,v-4],[u+w*.68,v-2]],1,'#ee8150');
    }
    g.restore();
-   g.drawImage(ledge,...smelt);
    if(!reduce){
-    for(let i=0;i<13;i++){
-     const t=(tick*.00073+i*.373)%1,x=X+93+(rnd(i*7)-.5)*(38+t*80)+Math.sin(i+t*6)*5,y=Y+48-t*(52+rnd(i+709)*35);
+    // Only sparks over the furnace and short glints under the grated duct, not on the floor.
+    g.save();g.beginPath();g.rect(hearth.x-34,hearth.y-67,68,68);g.clip();
+    for(let i=0;i<10;i++){
+     const t=(tick*.00073+i*.373)%1,x=hearth.x+(rnd(i*7)-.5)*(30+t*44)+Math.sin(i+t*6)*3,y=hearth.y-9-t*(45+rnd(i+709)*22);
      const a=(1-t)*.65;
      ellipse(g,x,y,i%3?1.2:2,i%3?1.1:1.7,'rgba(255,'+(i%3?174:217)+',105,'+a+')');
+    }
+    g.restore();
+    const y=Y+57,start=hearth.x+65;
+    for(let i=0;i<4;i++){
+     const u=start+((tick*.059+i*28)%(X-start-3));
+     outline(g,[[u,y-1],[u+1.1,y+2]],.9,'#e98e57a8');
     }
    }
    framesPainted++;

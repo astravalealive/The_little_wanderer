@@ -22,6 +22,7 @@ on:
       - 'tests/live/ember-pantry-review.cjs'
       - 'tests/live/ember-supply.cjs'
       - 'tests/live/ember-live-art.cjs'
+      - 'tests/ember-layout.cjs'
       - '.github/workflows/ember-forge-review.yml'
   workflow_dispatch:
 permissions:
@@ -55,6 +56,7 @@ jobs:
           EMBER_CHAMBERS_QA=1 node tests/live/ember-exterior-crossing.cjs
           node tests/live/ember-pantry-review.cjs
           node tests/live/ember-interior.cjs
+          node tests/ember-layout.cjs
           node tests/live/ember-live-art.cjs
           node tests/live/door-sibling-parity.cjs
           node tests/live/ember-trade.cjs
