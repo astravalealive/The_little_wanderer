@@ -11,6 +11,15 @@
   service:{id:'service',name:'Ore Gate',art:[631,235],threshold:[631,244,12],start:{x:1125,y:555},inside:{x:1208,y:555},
    approach:[[410,268],[433,272],[456,269],[472,257],[491,251],[514,255],[534,258],[554,258],[577,251],[601,250],[619,248],[632,245],[631,235]],width:39}
  };
+ // The live bridge uses the review's established deck and overlooks. The independent
+ // Forge review still builds its own original map and never sees these additions.
+ const vaultW=1940;
+ const vaultDecks=[
+  [946,303,102,86,'Magma Vault'],[1014,303,745,86,'Magma Vault'],
+  [1736,126,153,503,'Magma Vault'],[1500,493,254,91,'Far Overlook'],
+  [1755,79,120,64,'Far Overlook']
+ ];
+ const vaultStandards=[[1067,313],[1146,379],[1284,313],[1438,379],[1554,313],[1859,153],[1869,378],[1851,603],[1538,571]];
  const oldFloor=[
   [452,437,372,374,'Gatehall'],[550,395,176,89,'Gatehall'],
   [366,68,544,351,'Great Forge'],[536,16,203,87,'Great Forge'],[794,501,118,112,'Ore Stores'],[882,401,356,296,'Ore Stores'],
@@ -29,7 +38,7 @@
   [374,552,102,121,'Gatehall'],[58,454,347,320,'Stonecutters’ Hall'],
   [448,788,151,96,'Gatehall'],[274,838,327,199,'Pilgrims’ Rest'],
   [807,706,121,114,'Gatehall'],[873,711,379,181,'Mess Hall'],
-  [1164,865,88,88,'Mess Hall'],[851,909,401,267,'Bunkroom']
+  [1164,865,88,88,'Mess Hall'],[851,909,401,267,'Bunkroom'],...vaultDecks
  ];
  const hearth={x:280,y:178,w:153,h:101,type:'smelter',label:'The western smelter',inspect:[283,249],
   line:'The furnace rests on solid basalt. A covered spillway carries its heat into the old lava channel.'};
@@ -77,10 +86,12 @@
  function solid(x,y,fixtures){
   if(props.some(p=>Math.abs(x-p.x)<p.w/2&&Math.abs(y-p.y)<p.h/2))return true;
   // The oval foot of each upright torch is solid; its shadow/light are not.
-  return fixtures&&lamps.some(([a,b])=>{
-   const dx=x-a,dy=y-(b+1);
+  const insideFoot=(a,b)=>{
+   const dx=x-a,dy=y-b;
    return Math.abs(dx)<8&&Math.abs(dy)<5&&dx*dx/64+dy*dy/25<1;
-  });
+  };
+  return fixtures&&(lamps.some(([a,b])=>insideFoot(a,b+1))||
+   (!isolated&&x>=1040&&vaultStandards.some(([a,b])=>insideFoot(a,b+8))));
  }
  function walkable(x,y,r=9,fixtures=!isolated){
   return [[0,0],[-r,0],[r,0],[0,-r],[0,r],[-r*.7,-r*.7],[r*.7,r*.7]].every(([dx,dy])=>area(x+dx,y+dy)&&!solid(x+dx,y+dy,fixtures));
@@ -214,7 +225,17 @@
   const feet=fitY+y*z;
   const panY=fitY+clamp(feet,safeFeet,floorFeet)-feet;
   const projectedX=fitX+x*z,side=Math.min(width*.22,64);
-  return {x:fitX+clamp(projectedX,side,width-side)-projectedX,y:panY,z,labelTop};
+  const normal={x:fitX+clamp(projectedX,side,width-side)-projectedX,y:panY,z,labelTop};
+  if(isolated)return normal;
+  const ease=(a,b,n)=>{const k=clamp((n-a)/(b-a),0,1);return k*k*(3-2*k);};
+  const into=ease(930,1290,x)*(1-ease(632,710,y));
+  if(into<=0)return normal;
+  // A smooth pull-back and short look-ahead expose the cavern below the span.
+  const far=ease(1450,1740,x),lean=(width>height?120:127)*(1-far*.70);
+  const scale=z*(1-into*(width>height?.23:.14));
+  const vx=Math.min(92,Math.max(width-vaultW*scale,width*.50-(x+lean*into)*scale));
+  const vy=Math.max(height*.34-y*scale,height*(width>height?.42:.47)-y*scale-70);
+  return {x:normal.x+(vx-normal.x)*into,y:normal.y+(vy-normal.y)*into,z:scale,labelTop};
  }
  function inspectLabel(v,width,height,x,y,textWidth){
   const pad=Math.min(width/2,Math.min(textWidth,width-24)/2+12);
@@ -515,7 +536,7 @@
    }
    g.save();g.clip(notFloor);
    for(const [x,y,w,h,id] of floor){
-    if(w<180||h<120)continue;
+    if(!materials[id]||w<180||h<120)continue;
     const band=Math.min(68,Math.floor(w*.21)),row=materials[id].r;
     g.drawImage(architecture.img,0,row*340+1,680,103,x,y-band,w,band);
     const top=g.createLinearGradient(0,y-band,0,y-band+22);
@@ -732,5 +753,158 @@
   }
   return {paintFloorLayer,paintMotion,ready:()=>!!floorCanvas,frameCount:()=>framesPainted};
  }
- return {WIDTH,HEIGHT,gates,floor,props,lamps,residents,commons,createLiveArt,area,walkable,resumePoint,move,target,artPoint,approachDistance,nearGate,paintFloor,screenGate,trailAt,exteriorSolid,artPixel,foreground,paintOreTrail,crossing,atApron,canTapExit,steppedOut,view,inspectLabel};
+ function createVaultArt(doc,ImageCtor){
+ if(isolated)return null;
+ const decks=vaultDecks,measure={x:1032,y:0,w:908,h:766};
+ const art=new ImageCtor();art.decoding='async';art.src='./ember-vault-backdrop.webp?v=sha-cb2ebd4703fc';
+ const R=(g,x,y,w,h,color)=>{g.fillStyle=color;g.fillRect(x,y,w,h);};
+ const P=(g,points,color)=>{g.beginPath();points.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fillStyle=color;g.fill();};
+ const L=(g,points,w,color)=>{g.beginPath();points.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.lineWidth=w;g.strokeStyle=color;g.stroke();};
+ const rand=i=>{const n=Math.sin(i*31.127+8.01)*24757.49;return n-Math.floor(n);};
+ const ease=(a,b,x)=>{const k=Math.min(1,Math.max(0,(x-a)/(b-a)));return k*k*(3-2*k);};
+ function halo(g,x,y,r,a,b){
+  const f=g.createRadialGradient(x,y,5,x,y,r);f.addColorStop(0,a);f.addColorStop(1,b);
+  R(g,x-r,y-r,r*2,r*2,f);
+ }
+ const vaultClip=new Path2D(),floorClip=new Path2D();
+ // Do not touch the bytes of the existing Ore Stores and living-quarters painting.
+ vaultClip.rect(1032,0,908,401);vaultClip.rect(1249,401,691,365);
+ for(const [x,y,w,h] of decks)floorClip.rect(x,y,w,h);
+ function fallback(g){
+  R(g,1032,0,908,766,'#181521');
+  for(let j=0;j<14;j++){
+   const x=1030+j*68,q=40+rand(j*7)*67,y=rand(j*17)*80;
+   P(g,[[x,y],[x+q*.62,y-11],[x+q,y+20],[x+q,y+500],[x+q*.54,y+575],[x,y+524]],['#352c3b','#2d2534','#43313c','#2b2635'][j%4]);
+   L(g,[[x+5,y+20],[x+12,y+78],[x+8,y+441]],2,'#79605a58');
+  }
+  P(g,[[1147,258],[1310,253],[1531,208],[1828,276],[1940,365],[1940,748],[1290,756],[1255,624]],'#9d3222');
+  P(g,[[1274,308],[1460,255],[1624,242],[1918,333],[1940,420],[1940,637],[1691,680],[1308,615]],'#d14d24');
+  for(const [x,y,w] of [[1367,119,23],[1504,64,43],[1750,135,28]]){
+   P(g,[[x,y],[x+w,y-7],[x+w+5,y+290],[x+8,y+310]],'#dc582b');
+   L(g,[[x+w*.28,y],[x+w*.5,y+130],[x+w*.44,y+230],[x+w*.58,y+289]],w*.38,'#ff9c46');
+  }
+ }
+ function abyss(g){
+  g.save();g.clip(vaultClip);
+  R(g,1032,0,908,766,'#151321');
+  if(art.complete&&art.naturalWidth){
+    g.imageSmoothingEnabled=false;g.drawImage(art,measure.x,measure.y,measure.w,measure.h);
+  }else fallback(g);
+  const edge=g.createLinearGradient(1032,0,1278,0);
+  edge.addColorStop(0,'#17131de8');edge.addColorStop(.47,'#26182476');edge.addColorStop(1,'#23162200');
+  R(g,1032,0,246,766,edge);
+  const low=g.createLinearGradient(0,635,0,766);
+  low.addColorStop(0,'#1a151b00');low.addColorStop(1,'#1a151b');
+  R(g,1032,635,908,131,low);
+  g.restore();
+ }
+ function cobble(g,x,y,w,h,k){
+  P(g,[[x,y+4],[x+5,y],[x+w-7,y+1],[x+w-2,y+4],[x+w,y+h-6],[x+w-6,y+h],[x+4,y+h],[x+1,y+h-4]],
+   ['#585560','#61565c','#555461','#57515a','#605760','#554d59'][k%6]);
+  L(g,[[x+3,y+4],[x+7,y+2],[x+w-9,y+2]],1.3,'#cfbba760');
+  L(g,[[x+5,y+h-2],[x+w-8,y+h-2],[x+w-3,y+h-7]],2,'#22202dbc');
+  for(let j=0;j<10;j++){
+   const u=x+7+rand(k+j*23)*(w-14),v=y+4+rand(k+j*31)*Math.max(2,h-10);
+   R(g,Math.floor(u),Math.floor(v),j%5===0?4:1,1,j%3?'#29253650':'#b3978456');
+  }
+ }
+ function realEdge(g,side,run,level,length){
+  for(let n=0;n<length;n+=12){
+   const x=side?level:run+n,y=side?run+n:level;
+   const out=side?!area(x+.7,y+5)||!area(x-.7,y+5)
+     :!area(x+5,y+.7)||!area(x+5,y-.7);
+   if(!out)continue;
+   if(side){
+    R(g,x-5,y,10,11,'#302532');R(g,x-5,y,2,10,'#a2836d');R(g,x+3,y+1,2,9,'#4a3d45');
+   }else{
+    R(g,x,y-4,11,9,'#302632');R(g,x,y-4,11,2,'#a2836d');R(g,x,y+4,11,2,'#2b202d');
+   }
+  }
+ }
+ function standard(g,x,y){
+  halo(g,x,y+4,49,'#e9924144','#ef7a2800');
+  P(g,[[x-11,y+2],[x+11,y+2],[x+15,y+10],[x+10,y+17],[x-9,y+17]],'#211b2bdd');
+  P(g,[[x-7,y+8],[x-7,y-16],[x-11,y-22],[x+11,y-22],[x+8,y-16],[x+8,y+8]],'#4d3841');
+  R(g,x-7,y-18,14,3,'#a57955');R(g,x-5,y-25,10,6,'#252132');
+  P(g,[[x-4,y-24],[x-2,y-29],[x+1,y-34],[x+4,y-28],[x+4,y-24]],'#e98938');
+  R(g,x-1,y-29,3,6,'#ffc472');
+ }
+ function stoneDeck(g){
+  // Painted side-faces give each real deck thickness above the abyss.
+  for(const [x,y,w,h] of decks){
+   if(x<1014)continue;
+   g.save();
+   const safeFace=new Path2D();safeFace.rect(946,-245,994,646);safeFace.rect(1249,401,691,470);
+   g.clip(safeFace);
+   const b=y+h;
+   P(g,[[x,b-3],[x+w,b-3],[x+w,b+19],[x+w-15,b+30],[x+14,b+30],[x,b+19]],'#2d2332');
+   for(let u=x+5;u<x+w-7;u+=28)L(g,[[u,b+1],[u+4,b+12],[u+4,b+26]],2,'#6d494f');
+   L(g,[[x+5,b+4],[x+w-6,b+3]],3,'#8f594e9c');g.restore();
+  }
+  g.save();g.clip(floorClip);
+  R(g,946,79,943,551,'#28232f');
+  for(let y=76,row=0;y<634;y+=23,row++){
+   for(let x=932-row%2*27,i=0;x<1895;i++){
+    const k=11+row*221+i*17,w=44+Math.floor(rand(k)*37);
+    cobble(g,x,y,w-2,20,k);
+    x+=w;
+   }
+  }
+  for(const [x,y,r] of [[1072,333,91],[1374,347,173],[1762,334,149],[1673,551,80],[1770,110,80]])
+   halo(g,x,y,r,'#e9a35c60','#eb7a2400');
+  // Overlapping rectangles intentionally share one flat stone surface. A worn centre
+  // seam and small copper studs show the bridge without creating navigational clutter.
+  for(let x=1043;x<1750;x+=22)for(const y of [320,374]){
+   R(g,x,y,5,3,'#a88a6b');R(g,x,y,2,1,'#d3b798');
+  }
+  for(let y=156;y<605;y+=21)for(const x of [1757,1868]){
+   R(g,x,y,4,3,'#aa8660');R(g,x+1,y,2,1,'#d3a47a');
+  }
+  g.restore();
+  for(const [x,y,w,h] of decks){
+   realEdge(g,false,x,y,w);realEdge(g,false,x,y+h,w);
+   realEdge(g,true,y,x,h);realEdge(g,true,y,x+w,h);
+  }
+  for(const [x,y] of vaultStandards)standard(g,x,y);
+ }
+
+  let canvas=null, loaded=false;
+  function backdropReady(){return art.complete&&art.naturalWidth===1040;}
+  function bake(){
+   const c=doc.createElement('canvas');c.width=994;c.height=1011;
+   const g=c.getContext('2d');g.translate(-946,245);
+   if(backdropReady()){
+    g.imageSmoothingEnabled=true;
+    g.drawImage(art,0,0,art.naturalWidth,46,1032,-245,908,245);
+    const roof=g.createLinearGradient(0,-245,0,0);
+    roof.addColorStop(0,'#151322');roof.addColorStop(1,'#15132200');
+    R(g,1032,-245,908,245,roof);
+   }
+   abyss(g);stoneDeck(g);
+   // Copper survey dial on the distant landing, clear of the turning lane.
+   const x=1601,y=544;
+   halo(g,x,y,52,'#da9d5654','#c8702400');
+   P(g,[[x-20,y],[x,y-13],[x+20,y],[x,y+13]],'#6d5147');
+   L(g,[[x-20,y],[x,y-13],[x+20,y],[x,y+13],[x-20,y]],1.5,'#b88d63');
+   L(g,[[x,y-8],[x,y+8]],1.5,'#b88d63');L(g,[[x-12,y],[x+12,y]],1.5,'#b88d63');
+   canvas=c;loaded=backdropReady();
+  }
+  function paint(g,clock,reduced){
+   if(!canvas||(!loaded&&backdropReady()))bake();
+   g.save();g.imageSmoothingEnabled=false;g.drawImage(canvas,946,-245);
+   if(!reduced){
+    g.clip(vaultClip);
+    for(let i=0;i<40;i++){
+     const u=(clock*.00019+rand(i*12+41))%1;
+     const x=1092+rand(i*17+1)*823+Math.sin(u*7+i)*11,y=657-rand(i*3+62)*313-u*(120+rand(i*19)*125);
+     if(area(x,y)||area(x,y+7))continue;
+     g.globalAlpha=Math.sin(u*Math.PI)*(.22+rand(i*41)*.55);
+     R(g,x|0,y|0,i%7===0?3:1,i%7===0?2:1,i%4?'#ffc26c':'#fd7040');
+    }
+   }
+   g.restore();
+  }
+  return {paint,backdropReady};
+ }
+ return {WIDTH:isolated?WIDTH:vaultW,HEIGHT,gates,floor,props,lamps,residents,commons,createLiveArt,createVaultArt,area,walkable,resumePoint,move,target,artPoint,approachDistance,nearGate,paintFloor,screenGate,trailAt,exteriorSolid,artPixel,foreground,paintOreTrail,crossing,atApron,canTapExit,steppedOut,view,inspectLabel};
 });

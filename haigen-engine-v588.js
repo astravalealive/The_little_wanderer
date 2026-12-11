@@ -16626,6 +16626,7 @@ function emberView(){
  }
  return view;
 }
+let emberVaultArt=null;
 function drawEmberInterior(){
  const room=emberRoom,scene=emberInteriorAPI,v=emberView();
  if(!emberFloorCanvas){
@@ -16637,6 +16638,12 @@ function drawEmberInterior(){
  const repainted=emberLiveArt?.paintFloorLayer(ctx);
  if(repainted)emberLiveArt.paintMotion(ctx,emberClock,!!haigenReducedMotion?.matches);
  else{ctx.imageSmoothingEnabled=false;ctx.drawImage(emberFloorCanvas,0,0);}
+ // Keep the extended vault backdrop lazy, like the room plates. The camera
+ // can reveal it while panning without displacing either actor.
+ if(!window.__isolatedForgeReview&&(W-v.x)/v.z>=946&&-v.y/v.z<766&&(H-v.y)/v.z>-245){
+  emberVaultArt||=scene.createVaultArt(document,Image);
+  emberVaultArt.paint(ctx,emberClock,!!haigenReducedMotion?.matches);
+ }
  if(scene.paintFlow)scene.paintFlow(ctx,emberClock);
  for(let i=0;!repainted&&i<19;i++){
   const t=(emberClock*.0008+i*.381)%1,x=473+seeded(i*71)*333+8*Math.sin(t*5+i),y=184-t*(28+seeded(i)*24);
