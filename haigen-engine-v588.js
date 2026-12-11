@@ -1786,7 +1786,9 @@ function* buildMountainRiverArt(step=mountainRiverArtStep){
    const water=1-coastSmooth(-7-disturbed*10,4+disturbed*4,naturalBank);
    const grain=(texture-.5)*5+(silt-.5)*4;
    const edge=coastSmooth(.22,1,dist/Math.max(1,width))*.92;
-   const melt=coastSmooth(.872,1.012,lake);
+   // Cover the old lake rim under the flowing channel fully; dissolve
+   // farther into the lake instead of exposing two intersecting waterlines.
+   const melt=coastSmooth(.836,.974,lake);
    // By the time the plume begins to disappear its pigment already
    // matches the lake surface, rather than revealing a diagonal colour seam.
    const mixing=Math.max(1-coastSmooth(.928,1.039,lake),coastSmooth(lip-100,lip+235,y)*.98);
@@ -1824,6 +1826,183 @@ function warmMountainRiverArt(){
  setTimeout(warmMountainRiverArt,18);
 }
 setTimeout(warmMountainRiverArt,120);
+// Rebirth inlet: a read-only presentation layer derived from the actual
+// river course and lake shelf. No actor, shoreline or fishable-water state.
+let rebirthInletArt=null;
+function inletWater(x,y){
+ return (lakeLevel(x,y)<.988||mountainRiverDistance(x,y)<-12)&&!onLakeIsland(x,y)&&!onJetty(x,y);
+}
+function buildRebirthInlet(){
+ const points=mountainRiverPoints.slice(-20),steps=[],pockets=[];
+ let total=0;
+ for(let i=1;i<points.length;i++){
+  const a=points[i-1],b=points[i],dx=b.x-a.x,dy=b.y-a.y,l=Math.hypot(dx,dy);
+  if(!l)continue;
+  steps.push({a,b,dx,dy,l,at:total,nx:dy/l,ny:-dx/l});
+  total+=l;
+ }
+ function course(d){
+  d=clamp(d,0,total-.01);
+  let i=0,j=steps.length-1;
+  while(i<j){const m=(i+j+1)>>1;if(steps[m].at<=d)i=m;else j=m-1;}
+  const r=steps[i],u=(d-r.at)/r.l;
+  return {x:r.a.x+r.dx*u,y:r.a.y+r.dy*u,w:r.a.w+(r.b.w-r.a.w)*u,nx:r.nx,ny:r.ny};
+ }
+ const lip=mountainRiverMouth;
+ // Probe several quiet bends. Each pocket straddles actual dry and wet
+ // samples, so a hand-drawn shore never creates phantom collision.
+ for(let k=0;k<22;k++){
+  const y=lip.y-630+k*50+seeded(3510+k)*20,r=steps.find(q=>y>=q.a.y&&y<=q.b.y);
+  if(y>lip.y+405)break;
+  const t=r?clamp((y-r.a.y)/r.dy,0,1):1;
+  const base=r?r.a.x+r.dx*t:lip.x+125;
+  for(const side of [-1,1]){
+   const seed=3600+k*23+(side===1?8:0);
+   if(seeded(seed)<.24)continue;
+   let edge=null;
+   for(let o=12;o<=690;o+=8){
+    const x=base+side*o;
+    if(!inletWater(x,y)&&inletWater(x-side*13,y)){edge=x;break;}
+   }
+   if(edge===null||islandDepth(edge,y)<150||blockedBySolid(edge+side*4,y,true))continue;
+   // Small non-repeating silhouettes: slim rushes, long blades and ochre
+   // heads; stony pockets alternate with deliberately bare stretches.
+   const strands=[],stones=[],reach=seeded(seed+1);
+   for(let j=0;j<7+Math.floor(reach*6);j++){
+    const yy=y+(seeded(seed+j*17)-.5)*(19+reach*16);
+    const xx=edge+side*(seeded(seed+j*9+4)*13-6);
+    if(islandDepth(xx,yy)<150||blockedBySolid(xx,yy,true)||inletWater(xx-side*42,yy)===false)continue;
+    const h=12+seeded(seed+j*17+6)*24,lean=(seeded(seed+j*17+7)-.46)*h*.47;
+    const ref=[];
+    for(let n=1;n<=5;n++){
+     const u=n/5,rx=xx-side*(4+u*h*.48),ry=yy+u*h*.61;
+     if(!inletWater(rx,ry))break;
+     ref.push([rx,ry]);
+    }
+    strands.push({x:xx,y:yy,h,lean,seed:seed+j*17,head:j%4===0,ref});
+   }
+   for(let j=0;j<4+Math.floor(reach*4);j++){
+    const xx=edge+side*(seeded(seed+j*19+5)*24-5),yy=y+(seeded(seed+j*13+8)-.5)*43;
+    if(blockedBySolid(xx,yy,true))continue;
+    stones.push({x:xx,y:yy,r:2.5+seeded(seed+j*13+13)*5.1,v:seeded(seed+j*7+8)});
+   }
+   if(strands.length>=3)pockets.push({x:edge,y,side,seed,strands,stones});
+  }
+ }
+ const lengths=[];
+ for(let d=0;d<total;d+=9)lengths.push(course(d));
+ return {pockets,points:lengths,total};
+}
+function visibleRebirthInlet(zoom,pad=75){
+ const lip=mountainRiverMouth,hw=W/(2*zoom)+pad,hh=H/(2*zoom)+pad;
+ return Math.abs(cam.x-lip.x)<hw+745&&cam.y+hh>lip.y-1050&&cam.y-hh<lip.y+470;
+}
+function inletArt(){return rebirthInletArt||(rebirthInletArt=buildRebirthInlet());}
+function inletFlowPoint(art,d,lane,drift){
+ const f=clamp(d/9,0,art.points.length-1.001),i=Math.floor(f),u=f-i;
+ const a=art.points[i],b=art.points[i+1],w=a.w+(b.w-a.w)*u;
+ const ox=a.nx+(b.nx-a.nx)*u,oy=a.ny+(b.ny-a.ny)*u;
+ // The side lanes open out as the channel meets the lake.
+ const spread=lane*w*(.56+.33*coastSmooth(art.total-370,art.total-20,d))+drift;
+ return {x:a.x+(b.x-a.x)*u+spread*ox,y:a.y+(b.y-a.y)*u+spread*oy};
+}
+function drawRebirthInletCurrent(zoom){
+ if(!visibleRebirthInlet(zoom)||haigenReducedMotion?.matches)return;
+ const art=inletArt(),len=art.total-31,hw=W/(2*zoom)+70,hh=H/(2*zoom)+70;
+ const glint=new Path2D(),shade=new Path2D(),soft=new Path2D();
+ for(let i=0;i<64;i++){
+  const seed=4710+i*37;
+  const phase=((time*(.021+seeded(seed)*.018)+len*seeded(seed+1))%len+len)%len;
+  // A simple monotone time warp slows the last part of the flow.
+  const q=phase/len,d=len*(1-Math.pow(1-q,1.55));
+  if(d<17||d>len-8)continue;
+  const fan=coastSmooth(len-430,len-95,d),lane=(seeded(seed+3)-.5)*1.47;
+  const drift=Math.sin(time*.0011+seed*.7)*(.9+fan*4.2);
+  const p=inletFlowPoint(art,d,lane,drift);
+  if(Math.abs(p.x-cam.x)>hw||Math.abs(p.y-cam.y)>hh||!inletWater(p.x,p.y))continue;
+  const span=(10+seeded(seed+6)*26)*(1-fan*.48);
+  const m=inletFlowPoint(art,d+span*.47,lane,drift+fan*2.5),b=inletFlowPoint(art,d+span,lane,drift+fan*3.5);
+  if(!inletWater(m.x,m.y)||!inletWater(b.x,b.y))continue;
+  const line=i%4===0?shade:i%3===0?glint:soft;
+  line.moveTo(p.x,p.y);line.quadraticCurveTo(m.x,m.y,b.x,b.y);
+ }
+ const light=1-nightStrength()*.57;
+ ctx.save();ctx.lineCap='round';ctx.globalAlpha*=light;
+ ctx.strokeStyle='#21586540';ctx.lineWidth=2.1;ctx.stroke(shade);
+ ctx.strokeStyle='#abd8ce58';ctx.lineWidth=1.35;ctx.stroke(soft);
+ ctx.strokeStyle='#daeed986';ctx.lineWidth=1.2;ctx.stroke(glint);
+ ctx.restore();
+}
+function inletWind(p){
+ if(haigenReducedMotion?.matches)return 0;
+ const gust=Math.sin(time*.00135-p.y*.012+p.x*.011)*.62+Math.sin(time*.0024+p.seed*.078)*.38;
+ return 1.6+gust*(2.4+(state.weather.rain||0)*3.2);
+}
+function drawRebirthInletReflections(zoom){
+ if(!rebirthWoodlandMode||!visibleRebirthInlet(zoom))return;
+ const art=inletArt(),hw=W/(2*zoom)+44,hh=H/(2*zoom)+44;
+ const umber=new Path2D(),green=new Path2D();
+ for(const b of art.pockets){
+  if(Math.abs(b.x-cam.x)>hw||Math.abs(b.y-cam.y)>hh)continue;
+  for(const p of b.strands){
+   if(p.ref.length<2)continue;
+   const wind=inletWind(p);let prior=null;
+   for(let i=0;i<p.ref.length;i++){
+    const [x,y]=p.ref[i],u=(i+1)/5;
+    const sway=wind*u*.22;
+    const q=[x+sway,y];
+    if(prior&&inletWater(q[0],q[1])){
+     const path=i<3?umber:green;
+     path.moveTo(...prior);path.quadraticCurveTo((prior[0]+q[0])*.5+.7,(prior[1]+q[1])*.5,q[0],q[1]);
+    }
+    prior=q;
+   }
+  }
+ }
+ ctx.save();ctx.globalAlpha*=1-nightStrength()*.49;ctx.lineCap='round';
+ ctx.lineWidth=2.45;ctx.strokeStyle='#1d4d4666';ctx.stroke(umber);
+ ctx.lineWidth=1.6;ctx.strokeStyle='#34585543';ctx.stroke(green);
+ ctx.restore();
+}
+function drawRebirthInletPocket(b){
+ ctx.save();
+ for(const s of b.stones){
+  const {x,y,r,v}=s;ctx.fillStyle='#26382c54';
+  ctx.beginPath();ctx.ellipse(x+1,y+1,r*1.13,r*.55,-.15,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle=v>.56?'#827d64':'#626b5a';
+  ctx.beginPath();ctx.moveTo(x-r,y);ctx.lineTo(x-r*.61,y-r*.49);ctx.lineTo(x+r*.03,y-r*.65);
+  ctx.lineTo(x+r*.76,y-r*.23);ctx.lineTo(x+r,y+r*.19);ctx.lineTo(x+r*.51,y+r*.48);
+  ctx.lineTo(x-r*.47,y+r*.40);ctx.closePath();ctx.fill();
+  ctx.strokeStyle='#c0b5979c';ctx.lineWidth=1.1;ctx.beginPath();
+  ctx.moveTo(x-r*.69,y-r*.08);ctx.lineTo(x-r*.36,y-r*.40);ctx.lineTo(x+r*.13,y-r*.46);ctx.stroke();
+ }
+ for(const p of b.strands){
+  const {x,y,h,lean}=p,dx=lean+inletWind(p),branch=(p.seed%3===0?-1:1);
+  // Every blade keeps its root contact; wind changes the tips, not the mat.
+  ctx.fillStyle='#29372552';ctx.beginPath();ctx.ellipse(x+1,y+1,4.3,1.9,0,0,Math.PI*2);ctx.fill();
+  ctx.lineWidth=p.head?1.6:2;ctx.strokeStyle=p.seed%3===0?'#536949':'#687b46';ctx.lineCap='round';
+  ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(x+dx*.13,y-h*.56,x+dx,y-h);ctx.stroke();
+  ctx.fillStyle=p.seed%3===0?'#657848':'#899758';
+  for(const t of [.37,.57]){
+   const px=x+dx*t*t,py=y-h*t,d=branch*(6+t*h*.29)+dx*.36;
+   ctx.beginPath();ctx.moveTo(px,py);ctx.quadraticCurveTo(px+d*.25,py-h*.28,px+d,py-h*.30);
+   ctx.quadraticCurveTo(px+d*.50,py-h*.16,px,py);ctx.fill();
+  }
+  if(p.head){
+   ctx.fillStyle='#614b35';ctx.beginPath();ctx.ellipse(x+dx,y-h+.9,1.85,3.6,-Math.atan2(dx,h)*.65,0,Math.PI*2);ctx.fill();
+   ctx.fillStyle='#c5a776';ctx.fillRect(x+dx-.55,y-h-1.9,1.1,1.15);
+  }
+ }
+ ctx.restore();
+}
+function queueRebirthInlet(zoom,list){
+ if(!rebirthWoodlandMode||!visibleRebirthInlet(zoom))return;
+ const hw=W/(2*zoom)+43,hh=H/(2*zoom)+53;
+ for(const b of inletArt().pockets)if(Math.abs(b.x-cam.x)<hw&&Math.abs(b.y-cam.y)<hh){
+  list.push({y:b.y+5,draw:()=>drawRebirthInletPocket(b)});
+ }
+}
+
 function drawMountainRiver(nightMix,overview=false){
  const z=worldZoom(),m=mountainRiverBounds,pad=mountainRiverArtPad,hw=W/(2*z),hh=H/(2*z);
  if(!overview&&(cam.x+hw<m.left-pad||cam.x-hw>m.right+pad||cam.y+hh<m.top-pad||cam.y-hh>m.bottom+pad))return;
@@ -1836,7 +2015,8 @@ function drawMountainRiver(nightMix,overview=false){
  const art=mountainRiverArt||mountainRiverSoftPreview;
  ctx.save();ctx.imageSmoothingEnabled=true;
  ctx.drawImage(art.c,art.left,art.top,art.width,art.height);
- if(!overview&&!haigenReducedMotion?.matches){
+ if(!overview&&rebirthWoodlandMode)drawRebirthInletCurrent(z);
+ if(!overview&&(!rebirthWoodlandMode||!visibleRebirthInlet(z))&&!haigenReducedMotion?.matches){
   ctx.lineCap='round';ctx.lineWidth=1.35;
   const end=mountainRiverPoints.length-1;
   for(let i=1;i<end;i++){
@@ -14135,7 +14315,7 @@ if(lakeWaterVisible){
 }
 drawLakeFish();
 if(lakeWaterVisible){drawFishNursery();drawLakeSurfaceLight();ctx.restore();}
-drawGreatLakeWildlife(zoom);drawLilyBeds(zoom);drawFishingFloat();drawLakeHabitat();drawFrogNursery();drawPondMist(nightMix);
+drawRebirthInletReflections(zoom);drawGreatLakeWildlife(zoom);drawLilyBeds(zoom);drawFishingFloat();drawLakeHabitat();drawFrogNursery();drawPondMist(nightMix);
 drawOspreyFamily();
 if(Math.abs(lakeDepthPoint.x-cam.x)<W/(2*zoom)+480&&Math.abs(lakeDepthPoint.y-cam.y)<H/(2*zoom)+480){
  const nearRaft=state.raftAfloat&&dist(state,lakeDepthPoint)<lakeDepthAPI.levels.approach+65;
@@ -14469,6 +14649,7 @@ drawFrosthold();drawEmberMountain();drawEmberCrossing(drawables);
  const wetSteps=rebirthWoodlandMode&&rebirthRainOutdoor()&&stepRebirthFootContacts(time);if(wetSteps)drawRebirthFootContacts(zoom,false);
  const leafScatter=rebirthWoodlandMode&&rebirthLooseLeafAdvance(zoom,time);if(leafScatter)drawRebirthLooseLeaves(false);
  const meadow=rebirthWoodlandMode&&rebirthMeadowStep(zoom,time);if(meadow)drawRebirthMeadow(false);
+ queueRebirthInlet(zoom,drawables);
  drawables.sort((a,b)=>a.y-b.y).forEach(o=>o.draw());if(meadow)drawRebirthMeadow(true);if(wetSteps)drawRebirthFootContacts(zoom,true);if(leafScatter)drawRebirthLooseLeaves(true);if(sunbreak)drawRebirthSunbreaks(true);drawFrostholdForeground();worldEditorOutline();if(!state.skiffAtSea)drawPaddleSplash();if(window.__gloamAddon)window.__gloamAddon.drawEffects();drawStoryMarker();drawWardenOmen();drawRain();drawToolSwing();updateHaigenSpeech();updateIncaSpeech();const darkness=nightStrength();if(darkness>.005){
  // Night is now painted into the landscape itself: no purple fog/filter.
  // A very light midnight tint preserves individual object colours and bright flowers.

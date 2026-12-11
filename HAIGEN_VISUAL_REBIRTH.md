@@ -118,3 +118,7 @@ An original top-down woodland fantasy with 16-bit-era readability, restrained co
 ### Public Patch 123: snow trails
 - The Frostbound Highlands retain alternating boot prints and the different impressions left by hooves, paws and ground birds. The prints are tied to movement and a sufficiently snowy surface, not emitted by idle cycles.
 - Each print stays crisp for approximately 23 seconds of play, then fades to nothing by 48 seconds in ordinary conditions. Trails are visual, with a separate bounded budget that favours player prints without consuming the mud/puddle budget. The save format, wildlife counts and collision masks do not change.
+
+### Public Patch 125: living river mouth
+- The northwest inlet now has planted rush pockets, irregular pebbles, broken reflections and continuous current lines that spread and slow into the lake. The plants and reflected tips share the same wind signal. Older lake-edge colour is hidden underneath the inlet and the new shade dissolves farther into the lake.
+- This pass reads the existing course and water geometry; it does not move playable banks, change fishable water, alter wildlife or add saved fields. Reflections stay at validated water samples, the shore pockets are depth-sorted with actors, and reduced motion keeps plants and reflections steady.

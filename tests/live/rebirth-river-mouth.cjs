@@ -60,6 +60,29 @@ const url=new URL(process.env.REBIRTH_QA_URL||'http://127.0.0.1:9007/haigen.html
       });
       return {width:c.width,height:c.height,bakeMs,longestSlice,riverBakes,ups,near,wet:sample(mid.x,mid.y)[3],dry:sample(mid.x+mid.w+55,mid.y)[3]};
      },
+     inlet(){
+      const art=inletArt(),list=[],saved=time;
+      queueRebirthInlet(worldZoom(),list);
+      const evaluate=(effect,t)=>{
+       time=t;
+       ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,gameCanvas.width,gameCanvas.height);
+       const z=worldZoom();ctx.translate(W/2,H/2);ctx.scale(z,z);ctx.translate(-cam.x,-cam.y);
+       try{if(effect==='flow')drawRebirthInletCurrent(z);
+        else if(effect==='reflection')drawRebirthInletReflections(z);
+        else list.forEach(v=>v.draw());
+       }finally{ctx.restore();}
+       const pixels=ctx.getImageData(0,0,gameCanvas.width,gameCanvas.height).data;
+       let count=0,check=0;
+       for(let i=3;i<pixels.length;i+=4)if(pixels[i]){count++;check=(Math.imul(check,31)+i+pixels[i])|0;}
+       return {count,check};
+      };
+      try{
+       const original=Array.from({length:12},(_,n)=>inletFlowPoint(art,art.total*.63+n*28,.48,0));
+       return {pockets:art.pockets.length,visible:list.length,total:art.total,water:art.pockets.flatMap(b=>b.strands.flatMap(p=>p.ref)).every(([x,y])=>inletWater(x,y)),
+        motion:['flow','reflection','reeds'].map(e=>[e,[evaluate(e,4200),evaluate(e,6720)]]),
+        forward:original.at(-1).y-original[0].y,points:art.points.length};
+      }finally{time=saved;}
+     },
      motion(){
       const t=time,old=mountainRiverArt;
       try{
@@ -92,6 +115,14 @@ const url=new URL(process.env.REBIRTH_QA_URL||'http://127.0.0.1:9007/haigen.html
    assert.ok(art.near.some(x=>x.a>=225)&&art.near.some(x=>x.a>30&&x.a<215)&&art.near.some(x=>x.level<.86&&x.a<25),JSON.stringify(art.near));
    assert.ok(art.width*art.height<550000);assert.equal(art.riverBakes,1);
    assert.equal(motion[0]!==motion[1],mode!=='reduced',JSON.stringify(motion));
+   const inlet=await p.evaluate(()=>riverQA.inlet()),pics=Object.fromEntries(inlet.motion),moving=mode!=='reduced';
+   assert.ok(inlet.pockets>=15&&inlet.pockets<=44&&inlet.visible>=3&&inlet.points<=180&&inlet.water&&inlet.forward>170,JSON.stringify(inlet));
+   assert.ok(pics.reeds[0].count>230&&pics.reflection[0].count>40,JSON.stringify(inlet));
+   assert.equal(pics.reeds[0].check!==pics.reeds[1].check,moving,JSON.stringify(inlet));
+   assert.equal(pics.reflection[0].check!==pics.reflection[1].check,moving,JSON.stringify(inlet));
+   assert.equal(pics.flow[0].count>40,moving,JSON.stringify(inlet));
+   assert.equal(pics.flow[0].check!==pics.flow[1].check,moving,JSON.stringify(inlet));
+   console.log('inlet layers',mode,JSON.stringify(inlet));
    if(mode==='portrait'&&process.env.RIVER_OUT_GEO)fs.writeFileSync(process.env.RIVER_OUT_GEO,JSON.stringify(await p.evaluate(()=>riverQA.geometry())));
    console.log('river entry and flow',mode,JSON.stringify({view,width:art.width,height:art.height,bakeMs:Math.round(art.bakeMs),longestSlice:Math.round(art.longestSlice),near:art.near.map(x=>x.a),motion:motion[0]!==motion[1]}));
   }
