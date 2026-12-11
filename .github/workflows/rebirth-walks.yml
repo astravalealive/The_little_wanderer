@@ -1,7 +1,7 @@
 name: Rebirth grandparent walk checks
 on:
   push:
-    branches: [operation-rebirth, release-rebirth-117, release-woodland-118, release-woodland-rain-119, release-rain-tracks-120, release-river-mouth-121, release-family-wading-122, release-snow-tracks-123, main]
+    branches: [operation-rebirth, release-rebirth-117, release-woodland-118, release-woodland-rain-119, release-rain-tracks-120, release-river-mouth-121, release-family-wading-122, release-snow-tracks-123, dot/rebirth-rain-ci-131, main]
     paths:
       - 'haigen*.html'
       - 'haigen-engine-v*.js'
@@ -78,6 +78,24 @@ jobs:
           node tests/live/journal-story-honesty.cjs
           node tests/live/rebirth-default-opening.cjs
           node tests/live/rebirth-loose-leaves.cjs
+  woodland-rain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright-core@1.56.1 jszip@3.10.1
+      - name: Rain, wet crowns and footsteps on all touch layouts
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8938 --bind 127.0.0.1 >/tmp/rebirth-rain-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          export REBIRTH_QA_URL=http://127.0.0.1:8938/haigen.html
+          curl -fsS --retry 5 --retry-connrefused "$REBIRTH_QA_URL" -o /dev/null
           node tests/live/rebirth-rain.cjs
   river-and-notices:
     runs-on: ubuntu-latest
