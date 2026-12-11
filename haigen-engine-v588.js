@@ -13158,6 +13158,63 @@ function drawPondMist(night){
  }
  ctx.restore();
 }
+// Twilight air over the open eastern basin, below the actor and boat layers.
+const twilightLakeAir={x:-320,y:660,w:1100,h:824};
+let twilightLakeAirJob=null,twilightLakeAirArt=null;
+function* bakeTwilightLakeAir(rim){
+ const b=twilightLakeAir,c=document.createElement('canvas');
+ const width=c.width=176,height=c.height=132,g=c.getContext('2d'),img=g.createImageData(width,height),data=img.data;
+ const radii=rim.map(p=>Math.hypot((p.x-pond.x)/pond.rx,(p.y-pond.y)/pond.ry));
+ // Unequal, sloping strands of vapour share a wind direction but break up at
+ // different scales. The open-water taper is baked, leaving room for drift.
+ const drifts=[[-185,842,380,38,.57],[153,1000,560,67,1],
+  [309,1174,390,53,.85],[100,1310,480,46,.68],[395,1390,300,30,.46]];
+ for(let j=0;j<height;j++){
+  const y=b.y+(j+.5)*b.h/height;
+  for(let i=0;i<width;i++){
+   const x=b.x+(i+.5)*b.w/width,dx=(x-pond.x)/pond.rx,dy=(y-pond.y)/pond.ry;
+   const f=(Math.atan2(dy,dx)+2*Math.PI)%(2*Math.PI)*radii.length/(2*Math.PI),k=Math.floor(f);
+   const depth=Math.hypot(dx,dy)/(radii[k]+(radii[(k+1)%radii.length]-radii[k])*(f-k));
+   const water=1-coastSmooth(.79,.927,depth);
+   if(water<=0)continue;
+   const warp=shoreNoise(x,y*2.6,154),grain=shoreNoise(x+243,y*3.3-91,92);
+   let density=0;
+   for(const [cx,cy,len,height,opacity] of drifts){
+    const u=(x-cx)/len;if(Math.abs(u)>=1)continue;
+    const v=(y-cy-31*u-45*(warp-.5))/height;
+    density+=Math.exp(-2.1*v*v)*(1-coastSmooth(.12,1,Math.abs(u)))*opacity;
+   }
+   const edge=coastSmooth(0,70,x-b.x)*coastSmooth(0,86,b.x+b.w-x)*coastSmooth(0,74,y-b.y)*coastSmooth(0,76,b.y+b.h-y);
+   const a=Math.min(1,density)*water*edge*coastSmooth(.04,.87,grain*.65+warp*.35);
+   if(a<=.004)continue;
+   const n=(j*width+i)*4;
+   data[n]=170+grain*51;data[n+1]=200+grain*27;data[n+2]=213+warp*19;data[n+3]=a*255;
+  }
+  if(j%8===7)yield;
+ }
+ g.putImageData(img,0,0);return c;
+}
+function drawTwilightLakeAir(zoom){
+ if(!rebirthWoodlandMode||!lakeBankArt)return;
+ const n=nightStrength(),phase=(state.daytime%180+180)%180;
+ // Follow the lighting transition, not the neutral ground-pass nightMix.
+ const opacity=Math.sin(Math.PI*n)*(phase>=162?.33:.26)*(1-.82*(state.weather.rain||0));
+ if(opacity<.004)return;
+ const b=twilightLakeAir,hx=W/(2*zoom)+32,hy=H/(2*zoom)+12;
+ if(cam.x+hx<b.x||cam.x-hx>b.x+b.w||cam.y+hy<b.y||cam.y-hy>b.y+b.h)return;
+ if(!twilightLakeAirArt){
+  if(lakeBankArt.bakedThisFrame)return;
+  if(!twilightLakeAirJob)twilightLakeAirJob=bakeTwilightLakeAir(lakeBankArt.rim);
+  const next=twilightLakeAirJob.next();if(!next.done)return;
+  twilightLakeAirArt={canvas:next.value,born:time};twilightLakeAirJob=null;
+ }
+ const reduced=haigenReducedMotion?.matches;
+ const drift=reduced?0:Math.sin(time*.00045)*23+Math.sin(time*.00019)*8;
+ const lift=reduced?0:Math.sin(time*.00052+1.4)*5;
+ ctx.save();ctx.imageSmoothingEnabled=true;
+ ctx.globalAlpha*=opacity*(reduced?1:coastSmooth(0,650,time-twilightLakeAirArt.born));
+ ctx.drawImage(twilightLakeAirArt.canvas,b.x+drift,b.y+lift,b.w,b.h);ctx.restore();
+}
 function drawRain(){
  const strength=state.weather.rain;
  if(strength<.025)return;
@@ -14375,7 +14432,7 @@ if(lakeWaterVisible){
 }
 drawLakeFish();
 if(lakeWaterVisible){drawFishNursery();drawLakeSurfaceLight();ctx.restore();}
-drawRebirthInletReflections(zoom);drawGreatLakeWildlife(zoom);drawLilyBeds(zoom);drawFishingFloat();drawLakeHabitat();drawFrogNursery();drawPondMist(nightMix);
+drawRebirthInletReflections(zoom);drawTwilightLakeAir(zoom);drawGreatLakeWildlife(zoom);drawLilyBeds(zoom);drawFishingFloat();drawLakeHabitat();drawFrogNursery();drawPondMist(nightMix);
 drawOspreyFamily();
 if(Math.abs(lakeDepthPoint.x-cam.x)<W/(2*zoom)+480&&Math.abs(lakeDepthPoint.y-cam.y)<H/(2*zoom)+480){
  const nearRaft=state.raftAfloat&&dist(state,lakeDepthPoint)<lakeDepthAPI.levels.approach+65;
