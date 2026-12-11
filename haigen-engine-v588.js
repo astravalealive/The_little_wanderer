@@ -13811,6 +13811,13 @@ function rebirthMeadowWind(x,y,now){
 function rebirthMeadowActor(a){
  return a&&Number.isFinite(a.x)&&Number.isFinite(a.y)&&!a.room&&!a.resting&&!a.napping&&!a.nightRest;
 }
+// Shared outdoor-foot eligibility; use existing poses, never issue a move.
+function rebirthResidentFoliageWalk(id){
+ if(id==='brian')return brianActor.ready&&brianActor.moving&&rebirthMeadowActor(brianActor)?brianActor:null;
+ if(!grandparents.sites||grandparents.runtime[id].pose!=='walk')return null;
+ const a=grandBook.actors[id];
+ return rebirthMeadowActor(a)?a:null;
+}
 function rebirthMeadowStep(zoom,now){
  if(!rebirthMeadowVisible(zoom)){rebirthMeadowLast=null;return false;}
  const reduced=!!haigenReducedMotion?.matches;
@@ -13820,7 +13827,8 @@ function rebirthMeadowStep(zoom,now){
  const ease=1-Math.exp(-dt/170),padX=W/(2*zoom)+36,padY=H/(2*zoom)+44;
  const walkHaigen=!state.raftAfloat&&!state.skiffAtSea&&!dunesFerryTrip&&rebirthMeadowActor(state);
  const walkInca=incaActor?.ready&&rebirthMeadowActor(incaActor),walkAmy=amyActor?.ready&&rebirthMeadowActor(amyActor);
- const people=[walkHaigen?state:null,walkInca?incaActor:null,walkAmy?amyActor:null];
+ const people=[walkHaigen?state:null,walkInca?incaActor:null,walkAmy?amyActor:null,
+  rebirthResidentFoliageWalk('brian'),rebirthResidentFoliageWalk('kev'),rebirthResidentFoliageWalk('nanny')];
  for(const p of rebirthMeadowTufts){
   p.visible=Math.abs(p.x-cam.x)<padX&&Math.abs(p.y-cam.y)<padY;
   if(!p.visible){p.pressure=p.splay=0;continue;}
@@ -13843,7 +13851,7 @@ function rebirthMeadowStep(zoom,now){
 // individual leaf skitters once, settles at its new spot, and never enters
 // collision, the collection ledger or the save.
 let rebirthLooseLeafPockets=null;
-const rebirthLooseLeafTracks=[{},{},{}];
+const rebirthLooseLeafTracks=[{},{},{},{},{},{}];
 function rebirthLeafGround(x,y){
  return drySceneryGround(x,y,14)&&autoStand(x,y)&&lakeLevel(x,y)>1.008;
 }
@@ -13876,7 +13884,10 @@ function rebirthLooseLeafAdvance(zoom,now){
  const actors=[
   [state,playerMotion.moving&&!state.raftAfloat&&!state.skiffAtSea&&!dunesFerryTrip],
   [incaActor,incaActor.ready&&incaActor.moving&&!incaVisit],
-  [amyActor,amyActor.ready&&amyActor.moving]
+  [amyActor,amyActor.ready&&amyActor.moving],
+  [rebirthResidentFoliageWalk('brian'),true],
+  [rebirthResidentFoliageWalk('kev'),true],
+  [rebirthResidentFoliageWalk('nanny'),true]
  ];
  for(let i=0;i<actors.length;i++){
   const [a,moving]=actors[i],track=rebirthLooseLeafTracks[i];
