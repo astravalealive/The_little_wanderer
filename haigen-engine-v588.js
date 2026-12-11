@@ -15517,7 +15517,13 @@ function easternRiverWalkBlocked(x,y){
 }
 // Frosthold phase 1: fixed world-space footprint; no save schema changes.
 const frosthold={x:0,y:-4800,w:960,h:760,gate:100};
-const frostholdArt=new Image();frostholdArt.src='./frosthold-exterior.png';
+const frostholdArt=new Image();
+frostholdArt.addEventListener('error',()=>{frostholdArt.src='./frosthold-exterior.png'},{once:true});
+frostholdArt.src='./frosthold-exterior-rebirth.webp?v=sha-f4462ed1cfff';
+function paintFrostholdExterior(b){
+ ctx.save();ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+ ctx.drawImage(frostholdArt,b.x,b.y,b.w,b.h);ctx.restore();
+}
 function frostholdBounds(){return {x:-2160,y:-6500,w:4320,h:2880}}
 function frostholdPixel(x,y){const b=frostholdBounds();return {u:(x-b.x)*1536/b.w,v:(y-b.y)*1024/b.h}}
 function frostholdWorld(u,v){const b=frostholdBounds();return {x:b.x+u*b.w/1536,y:b.y+v*b.h/1024}}
@@ -15533,7 +15539,7 @@ function frostholdWalls(){
  const {x,y,w,h,gate}=frosthold,l=x-w/2,t=y-h/2,b=y+h/2;
  return [[l,t,w,48],[l,t,48,h],[l+w-48,t,48,h],[l,b-48,w/2-gate/2,48],[x+gate/2,b-48,w/2-gate/2,48],[x-180,t+110,360,190]];
 }
-function drawFrostholdForeground(){if(!frostholdArtReady())return;const b=frostholdBounds(),actor=controlledSibling==='inca'&&incaActor.ready?incaActor:state,p=frostholdPixel(actor.x,actor.y);ctx.save();ctx.beginPath();let mask=false;for(const [u,v,w,h,depth] of [[55,500,145,350,850],[1330,500,150,350,850],[195,710,405,160,870],[940,710,390,160,870],[600,655,95,195,850],[840,655,100,195,850],[695,700,145,80,820]]){if(p.v>=depth||p.v<v-70||p.u<u-50||p.u>u+w+50)continue;const q=frostholdWorld(u,v);ctx.rect(q.x,q.y,w*b.w/1536,h*b.h/1024);mask=true}if(mask){ctx.clip();ctx.drawImage(frostholdArt,b.x,b.y,b.w,b.h)}ctx.restore()}
+function drawFrostholdForeground(){if(!frostholdArtReady())return;const b=frostholdBounds(),actor=controlledSibling==='inca'&&incaActor.ready?incaActor:state,p=frostholdPixel(actor.x,actor.y);ctx.save();ctx.beginPath();let mask=false;for(const [u,v,w,h,depth] of [[55,500,145,350,850],[1330,500,150,350,850],[195,710,405,160,870],[940,710,390,160,870],[600,655,95,195,850],[840,655,100,195,850],[695,700,145,80,820]]){if(p.v>=depth||p.v<v-70||p.u<u-50||p.u>u+w+50)continue;const q=frostholdWorld(u,v);ctx.rect(q.x,q.y,w*b.w/1536,h*b.h/1024);mask=true}if(mask){ctx.clip();paintFrostholdExterior(b)}ctx.restore()}
 const frostholdArtSolids=[[0,0,1536,210],[0,210,200,660],[1330,210,206,660],[0,870,670,154],[866,870,670,154],[195,720,400,155],[940,720,390,155],[600,655,95,195],[840,655,100,195],[450,210,250,75],[835,210,255,75],[375,440,70,100],[1090,440,70,100],[210,550,130,135],[1190,550,135,135],[470,485,100,70],[965,485,100,70]];
 function frostholdBlocked(x,y){if(frostholdArtReady()){const {u,v}=frostholdPixel(x,y);return ((u-767.5)/86)**2+((v-582.5)/46)**2<1||frostholdArtSolids.some(([a,b,w,h])=>u>a-4&&u<a+w+4&&v>b-4&&v<b+h+4)}return frostholdWalls().some(([a,b,w,h])=>x>a-10&&x<a+w+10&&y>b-10&&y<b+h+10)}
 // Shared doorway metadata for subsequent interior transitions.
@@ -16410,26 +16416,28 @@ function emberTap(e){
 }
 let frostholdApproachArt=null;
 function paintFrostholdApproach(){
- const c=document.createElement('canvas');c.width=260;c.height=366;
+ const c=document.createElement('canvas'),scale=2;c.width=260*scale;c.height=366*scale;
  const g=c.getContext('2d'),road=g.createImageData(c.width,c.height),rgba=road.data;
  // Extend the actual bridge material. A mirrored y coordinate keeps the
  // original stone seams aligned at the join, then the road narrows in snow.
- const source=document.createElement('canvas');source.width=168;source.height=108;
+ const source=document.createElement('canvas'),sw=168*scale,sh=108*scale;
+ source.width=sw;source.height=sh;
  const raster=source.getContext('2d',{willReadFrequently:true});
- raster.drawImage(frostholdArt,684,916,168,108,0,0,168,108);
- const stone=raster.getImageData(0,0,168,108).data,snow=[207,222,228];
+ raster.imageSmoothingEnabled=true;raster.imageSmoothingQuality='high';
+ raster.drawImage(frostholdArt,684,916,168,108,0,0,sw,sh);
+ const stone=raster.getImageData(0,0,sw,sh).data,snow=[207,222,228];
  for(let j=0;j<c.height;j++){
-  const v=1004+j,length=Math.max(0,v-1023),fold=length%214,sy=107-Math.abs(fold<=107?fold:214-fold);
+  const v=1004+j/scale,length=Math.max(0,v-1023),fold=length%214,sy=107-Math.abs(fold<=107?fold:214-fold);
   const centre=frostholdRoadCentre(v),width=80-29*coastSmooth(1024,1120,v)-19*coastSmooth(1140,1365,v);
   const fade=1-coastSmooth(1238,1370,v);
   for(let i=0;i<c.width;i++){
-   const u=i+635,dx=u-centre;
+   const u=i/scale+635,dx=u-centre;
    const ripple=(shoreNoise(u*1.7,v*1.5,15)-.5)*(5+8*coastSmooth(1030,1150,v));
    const edge=Math.abs(dx)+ripple-width;
    if(edge>12)continue;
    const alpha=fade*(1-coastSmooth(-13,12,edge));if(alpha<.006)continue;
-   const tx=clamp(Math.round(84+dx/width*76),0,167),si=(Math.floor(sy)*168+tx)*4;
-   const frozen=.08+.29*coastSmooth(1050,1370,v)+.35*coastSmooth(-24,12,edge);
+   const tx=clamp(Math.round((84+dx*(1+(76/width-1)*coastSmooth(1023,1065,v)))*scale),0,sw-1),si=(Math.round(sy*scale)*sw+tx)*4;
+   const frozen=.08*coastSmooth(1023,1060,v)+.29*coastSmooth(1050,1370,v)+.35*coastSmooth(-24,12,edge);
    const idx=(j*c.width+i)*4;
    for(let k=0;k<3;k++)rgba[idx+k]=stone[si+k]*(1-frozen)+snow[k]*frozen;
    rgba[idx+3]=alpha*255;
@@ -16438,10 +16446,13 @@ function paintFrostholdApproach(){
  g.putImageData(road,0,0);return c;
 }
 const frostholdLanternSource=[[677,827],[883,827],[708,1034],[828,1034],[724,1134],[835,1134],[706,1239],[827,1239],[642,661],[895,661],[696,409],[840,409]];
+const frostholdRepaintLanternSource=[[660,813],[879,813],...frostholdLanternSource.slice(2,8),[634,635],[906,635],[704,427],[837,427]];
 function drawFrostholdLanterns(){
  const z=worldZoom(),nx=W/(2*z)+110,ny=H/(2*z)+110;
  const reduced=haigenReducedMotion?.matches,light=nightStrength();
- for(const [i,[u,v]] of frostholdLanternSource.entries()){
+ const repainted=frostholdArt.src.includes('frosthold-exterior-rebirth.webp');
+ const lights=repainted?frostholdRepaintLanternSource:frostholdLanternSource;
+ for(const [i,[u,v]] of lights.entries()){
   const p=frostholdWorld(u,v);if(Math.abs(p.x-cam.x)>nx||Math.abs(p.y-cam.y)>ny)continue;
   const outside=v>1024;
   if(outside){
@@ -16458,6 +16469,8 @@ function drawFrostholdLanterns(){
   const g=ctx.createRadialGradient(p.x,y,1,p.x,y,radius);
   g.addColorStop(0,'rgba(255,175,74,'+(.20+light*.21+pulse*.12)+')');g.addColorStop(1,'rgba(255,155,50,0)');
   ctx.fillStyle=g;ctx.fillRect(p.x-radius,y-radius,radius*2,radius*2);ctx.restore();
+  // In the new painting the flames are already shaped into their bowls.
+  if(repainted&&!outside)continue;
   ctx.fillStyle='#db873b';ctx.beginPath();ctx.ellipse(p.x,y,3.8,6.9+pulse*4,.18,0,Math.PI*2);ctx.fill();
   ctx.fillStyle='#ffefbd';ctx.beginPath();ctx.ellipse(p.x-.4,y+1.2,1.8,4+pulse*3,.15,0,Math.PI*2);ctx.fill();
  }
@@ -16467,8 +16480,9 @@ function drawFrosthold(){if(frostholdArtReady()){
  if(cam.x+hw<b.x-60||cam.x-hw>b.x+b.w+60||cam.y+hh<b.y-60||cam.y-hh>frostholdWorld(768,frostholdRoadLimit()).y+120)return;
  const p=frostholdWorld(635,1004);
  if(!frostholdApproachArt)frostholdApproachArt=paintFrostholdApproach();
- ctx.drawImage(frostholdApproachArt,p.x,p.y,260*b.w/1536,366*b.h/1024);
- ctx.drawImage(frostholdArt,b.x,b.y,b.w,b.h);
+ ctx.save();ctx.imageSmoothingEnabled=true;
+ ctx.drawImage(frostholdApproachArt,p.x,p.y,260*b.w/1536,366*b.h/1024);ctx.restore();
+ paintFrostholdExterior(b);
  drawFrostholdLanterns();offerFrostholdApproachPrompt();return;
 }
  const {x,y,w,h}=frosthold,l=x-w/2,t=y-h/2,b=y+h/2;

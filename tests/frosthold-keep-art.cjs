@@ -16,3 +16,15 @@ K.paint(ctx);A.ok(paths>190&&pixels>1400&&pixels<4500);
 A.equal(K.width,480);A.equal(K.height,400);
 for(const [w,h] of [[844,390],[1024,768],[390,844],[568,320]])A.ok(K.view(w,h).bottom<h-90);
 console.log('Frosthold Keep: informative door focus, three real links and exit, bounded deterministic art and original room scale.');
+
+// The repainted exterior is a pinned, compact texture on the original map grid.
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const fromRoot=f=>fs.readFileSync(path.join(__dirname,'..',f));
+const file='frosthold-exterior-rebirth.webp',webp=fromRoot(file);
+A.equal(webp.toString('ascii',0,4),'RIFF');
+A.equal(webp.toString('ascii',8,16),'WEBPVP8X');
+A.equal(1+webp.readUIntLE(24,3),1536);
+A.equal(1+webp.readUIntLE(27,3),1024);
+A.ok(webp.length<660*1024,'Mobile texture transfer budget');
+const pin=crypto.createHash('sha256').update(webp).digest('hex').slice(0,12);
+A.ok(fromRoot('haigen-engine-v588.js').includes(file+'?v=sha-'+pin),'Castle texture is content pinned');
