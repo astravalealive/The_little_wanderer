@@ -18,7 +18,11 @@ assert.equal(url.hostname,'127.0.0.1');
     saltwickArt.building=(g,o)=>{const ok=house(g,o);if(ok&&o.id===24000)houseDraws++;return ok;};
     window.hamletQA={
      stage(t,x,y){state.daytime=t;state.autonomy=false;state.resting=false;state.hunger=state.energy=state.health=100;controlledSibling='haigen';
-      state.x=cam.x=x;state.y=cam.y=y;cameraDetached=true;cameraLastPanAt=performance.now();},
+      state.x=cam.x=x;state.y=cam.y=y;cameraDetached=true;cameraLastPanAt=performance.now();
+      // Apply each synthetic clock checkpoint even if no frame runs between CDP commands.
+      // The shipping simulation intentionally limits catch-up to one game day.
+      advanceSaltwickNetwork();},
+     pauseRendering(paused){pageSuspended=paused;},
      geometry(id){return saltwickArt.homeSpec({id});},
      read(){return {v:saltwickHamletView(),growerDraws,houseDraws,drawnSack,room:visitorBuilding?.id,x:state.x,y:state.y,haigen:stockhouseVisit,coast:saltwickResidents.stock.grain,bread:saltwickResidents.stock.bread};},
      screen(dx,dy,id=24000){const o=saltwickArt.homeSpec({id}),b=gameCanvas.getBoundingClientRect(),z=worldZoom();
@@ -104,8 +108,15 @@ assert.equal(url.hostname,'127.0.0.1');
   await stage(660,1205,5994);
   assert.equal((await read()).v.loom.yarn,0);assert.equal((await read()).v.loom.cloth,1);
   await p.locator('#interactBtn').tap();assert.match(await p.locator('#modalBody').textContent(),/Finished cloth: 1/);await p.locator('#closeBtn').tap();
-  // Use a naturally harvested second crop with no injected barn stock.
-  for(const t of [835,1010,1185,1277])await stage(t,900,6400);
+  // Use a naturally harvested crop with no stock injection. Hold the frame
+  // loop during clock jumps so this also exercises slow or skipped browser frames.
+  await p.evaluate(()=>hamletQA.pauseRendering(true));
+  try{
+   for(const t of [835,1010,1185])await stage(t,900,6400);
+   assert.equal((await read()).v.stock.seed,0,'The next sowing used the last three seeds');
+   await stage(1277,900,6400);
+   assert.equal((await read()).v.stock.seed,3,'Reserve three seeds from the second harvest');
+  }finally{await p.evaluate(()=>hamletQA.pauseRendering(false));}
   assert.equal((await read()).v.stock.grain,10);
   assert.equal((await read()).v.supply.cargo,0);
   await stage(1300,1490,6540);

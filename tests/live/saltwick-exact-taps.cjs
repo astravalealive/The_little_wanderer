@@ -97,7 +97,9 @@ fs.mkdirSync(out,{recursive:true});
   await stage({id:280012,sibling:'inca',dy:225,survey:true});
   const outside=await page.evaluate(()=>officeQA.read());
   await tap('world',0,-48);
-  await page.waitForFunction(()=>officeQA.read().room==='saltwick');
+  // Preview entry sets the room before the first frame has drawn its exit.
+  // Wait for the actual exit hitbox, as the physical-entry checks do above.
+  await page.waitForFunction(()=>{const v=officeQA.read();return v.room==='saltwick'&&v.exitReady;});
   const peek=await page.evaluate(()=>officeQA.read());
   assert.ok(!peek.hero);assert.deepEqual(peek.outdoor,outside.outdoor);assert.deepEqual(peek.inca,outside.inca);
   await tap('exit');await left();
