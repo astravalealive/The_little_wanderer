@@ -13261,6 +13261,7 @@ function updateIncaSpeech(){
  if(haigen&&haigen.style.visibility==='visible'&&Math.abs(x-parseFloat(haigen.style.left))<190&&Math.abs(y-parseFloat(haigen.style.top))<75)y-=65;
  if(y<145){x=clamp(px+(px<W/2?115:-115),pad,W-pad);y=clamp(py-20,145,H-110);}
  [x,y]=rebirthLandscapeSpeech(el,a,px,py,z,x,y);
+ if(x===null){el.style.visibility='hidden';return;}
  el.style.left=Math.round(x)+'px';el.style.top=Math.round(y)+'px';el.style.visibility='visible';
 }
 function updateHaigenSpeech(){
@@ -13291,6 +13292,7 @@ function updateHaigenSpeech(){
   sy=clamp(sy,topSafe+12,H-bottomSafe);
  }
  [sx,sy]=rebirthLandscapeSpeech(el,state,px,py,zoom,sx,sy);
+ if(sx===null){el.style.visibility='hidden';return;}
  el.style.left=Math.round(sx)+'px';
  el.style.top=Math.round(sy)+'px';
  el.style.visibility='visible';
@@ -24379,6 +24381,18 @@ function rebirthLandscapeLift(actor,zoom,zoneY){
 }
 
 const rebirthSpeechSizes=new WeakMap();
+let rebirthSpeechHud={w:0,h:0,at:-Infinity,rects:[]};
+function rebirthSpeechObstacles(){
+ const now=performance.now(),cache=rebirthSpeechHud;
+ if(cache.w===W&&cache.h===H&&now-cache.at<350)return cache.rects;
+ const rects=[];
+ for(const el of document.querySelectorAll('#joy,#interactBtn,#useBtn,.hotbar,.v127-head,.v127-period,.v127-mini,.v127-utilities,.v127-gear')){
+  const r=el.getBoundingClientRect();
+  if(r.width<1||r.height<1||r.bottom<=0||r.top>=H||r.right<=0||r.left>=W||getComputedStyle(el).visibility==='hidden')continue;
+  rects.push([r.left,r.top,r.right,r.bottom]);
+ }
+ rebirthSpeechHud={w:W,h:H,at:now,rects};return rects;
+}
 function rebirthLandscapeSpeech(el,actor,px,py,z,x,y){
  if(!rebirthLandscapeStrength(actor))return [x,y];
  const msg=el.textContent,old=rebirthSpeechSizes.get(el);
@@ -24388,11 +24402,40 @@ function rebirthLandscapeSpeech(el,actor,px,py,z,x,y){
   rebirthSpeechSizes.set(el,size);
  }
  if(!size.width||!size.height)return [x,y];
- const half=size.width/2,pad=half+13,player=clamp(29*z+11,27,58);
- const left=px-half-player,right=px+half+player;
- const list=(px<=W/2?[right,left]:[left,right]).filter(q=>q>=pad&&q<=W-pad);
- if(!list.length)return [x,clamp(Math.min(y,py-120*z-15),size.height+12,H-105)];
- return [list[0],clamp(py-8,size.height+16,H-115)];
+ const half=size.width/2,height=size.height,pad=half+10,player=clamp(29*z+11,27,58),gap=10;
+ const heads=(a)=>{
+  const ax=(a.x-cam.x)*z+W/2,ay=(a.y-cam.y)*z+H/2;
+  return [ax-player,ay-Math.max(50,125*z),ax+player,ay+8];
+ };
+ const obstacles=[...rebirthSpeechObstacles(),heads(actor)];
+ const other=actor===state?incaActor:state;
+ if(other!==incaActor||(incaActor.ready&&!incaActor.room))obstacles.push(heads(other));
+ const otherSpeech=$(actor===state?'incaSpeech':'haigenSpeech');
+ if(otherSpeech?.style.visibility==='visible'){
+  const b=rebirthSpeechSizes.get(otherSpeech),ox=parseFloat(otherSpeech.style.left),oy=parseFloat(otherSpeech.style.top);
+  if(b&&Number.isFinite(ox)&&Number.isFinite(oy))obstacles.push([ox-b.width/2,oy-b.height,ox+b.width/2,oy+7]);
+ }
+ const xs=[clamp(px,pad,W-pad),px-half-player-gap,px+half+player+gap,clamp(x,pad,W-pad),pad,W-pad];
+ const ys=[py-Math.max(57,124*z+14),py-8,y,height+11,H-12];
+ for(const [l,t,r,b] of obstacles){
+  if(t<0||b>H+90)continue;
+  xs.push(l-half-gap,r+half+gap);ys.push(t-gap-6,b+height+gap);
+ }
+ // Keep the sentence near the speaker. Never lay it under live buttons or
+ // on a sibling's head. If a very constrained layout has no room, the
+ // thought is still in the journal rather than sprayed across the controls.
+ let best=null,score=Infinity;
+ for(const sx of xs){
+  if(sx<pad-.01||sx>W-pad+.01||Math.abs(sx-px)>W*.55)continue;
+  for(const sy of ys){
+   if(sy<height+10||sy>H-11||Math.abs(sy-py)>H*.65)continue;
+   const box=[sx-half-2,sy-height-2,sx+half+2,sy+8];
+   if(obstacles.some(([l,t,r,b])=>box[0]<r+4&&box[2]>l-4&&box[1]<b+4&&box[3]>t-4))continue;
+   const s=Math.abs(sx-px)+Math.abs((sy-height/2)-(py-48))*.78;
+   if(s<score){score=s;best=[sx,sy];}
+  }
+ }
+ return best??[null,null];
 }
 function focusGameSiblingCamera(actor){
  for(const id of cameraTouches.keys())if(gameCanvas.hasPointerCapture(id))gameCanvas.releasePointerCapture(id);
