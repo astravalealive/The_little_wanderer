@@ -23,6 +23,8 @@ on:
       - 'tests/live/ember-supply.cjs'
       - 'tests/live/ember-live-art.cjs'
       - 'tests/ember-layout.cjs'
+      - 'tests/live/ember-camera.cjs'
+      - 'tests/live/ember-lamp-saves.cjs'
       - '.github/workflows/ember-forge-review.yml'
   workflow_dispatch:
 permissions:
@@ -61,3 +63,24 @@ jobs:
           node tests/live/door-sibling-parity.cjs
           node tests/live/ember-trade.cjs
           node tests/live/ember-supply.cjs
+  interior-controls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright-core@1.56.1 jszip@3.10.1
+      - name: Check real touch camera and pre-fixture saves
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8766 --bind 127.0.0.1 >/tmp/ember-controls.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8766/haigen.html -o /dev/null
+          export JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")"
+          export GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html
+          node tests/live/ember-camera.cjs
+          node tests/live/ember-lamp-saves.cjs

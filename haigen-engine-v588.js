@@ -16487,7 +16487,7 @@ function emberLeave(g){
   const p=emberInteriorAPI.artPoint(...g.art);
   cam.x=p.x;cam.y=p.y;cameraDetached=true;cameraLastPanAt=performance.now();look.x=0;look.y=0;
  }else{emberSetExterior(g,emberRoom.who);delete state.emberVisit;}
- emberRoom=null;emberFloorCanvas=null;emberGateCooldown=650;emberVisitExit.style.display='none';releaseMovement();
+ emberResetPan();emberRoom=null;emberFloorCanvas=null;emberGateCooldown=650;emberVisitExit.style.display='none';releaseMovement();
  notify('Outside · '+g.name);save();return true;
 }
 function restoreEmberVisit(){
@@ -16495,12 +16495,14 @@ function restoreEmberVisit(){
  if(state.emberTrade)state.emberTrade=emberTrade.clean(state.emberTrade);
  if(state.emberForgeWork)state.emberForgeWork=emberForge.clean(state.emberForgeWork);
  const saved=state.emberVisit,g=Object.prototype.hasOwnProperty.call(emberInteriorAPI.gates,saved?.gate)?emberInteriorAPI.gates[saved.gate]:null;
- if(!g||!Number.isFinite(saved.x)||!Number.isFinite(saved.y)||!emberInteriorAPI.walkable(saved.x,saved.y)){
+ const p=g&&emberInteriorAPI.resumePoint(saved.x,saved.y);
+ if(!p){
   delete state.emberVisit;return false;
  }
  const who=saved.who==='inca'?'inca':'haigen';
  controlledSibling=who;emberSetExterior(g,who);
- emberRoom={gate:g.id,x:saved.x,y:saved.y,dir:'down',moving:false,anim:0,guest:false,who};emberForgeWork();return true;
+ if(p.x!==saved.x||p.y!==saved.y)state.emberVisit={...saved,...p};
+ emberRoom={gate:g.id,x:p.x,y:p.y,dir:'down',moving:false,anim:0,guest:false,who};emberForgeWork();return true;
 }
 function emberInteract(){
  if(emberRoom){
@@ -16566,13 +16568,20 @@ function tickEmberDoorWalk(dt){
  cam.x=x;cam.y=y;idleTime=0;
  return true;
 }
+// The room camera belongs to this visit only; never store it with actor coordinates.
+let emberPan=null;
+function emberResetPan(){
+ emberPan=null;
+ for(const p of emberTapStarts.values())if(p.room){p.valid=false;p.pan=false;}
+}
 function updateEmberInterior(dt){
  const pad=controllerMove();checkActions();if(!emberRoom)return;
  emberClock+=dt;
  const dx=joy.x+pad.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0);
  const dy=joy.y+pad.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);
  const m=Math.hypot(dx,dy),r=emberRoom;
- if(m<.08){if(r.who!=='inca'&&familyCooksetInterior(r,dt))return;r.moving=false;return;}
+ if(m<.08){if(r.who!=='inca'&&familyCooksetInterior(r,dt)){if(emberPan&&!r.guest)emberResetPan();return;}r.moving=false;return;}
+ if(emberPan||emberTapStarts.size)emberResetPan();
  if(r.who!=='inca'&&state.playerInstruction?.family&&state.playerInstruction.inside){
   if(state.familyCooksetRequest)state.familyCooksetRequest.retry=state.residentClock+90000;
   state.playerInstruction=null;save();
@@ -16608,6 +16617,12 @@ function emberView(){
   if(reach<=0)continue;
   const edge=emberRightActionEdge()-28;
   view.x-=reach*Math.max(0,view.x+door.x*view.z-edge);
+ }
+ if(emberPan?.room===room){
+  const minX=Math.min(view.x,W-emberInteriorAPI.WIDTH*view.z),maxX=Math.max(view.x,0);
+  const minY=Math.min(view.y,H-emberInteriorAPI.HEIGHT*view.z),maxY=Math.max(view.y,0);
+  view.x=Math.max(minX,Math.min(maxX,view.x+emberPan.dx));
+  view.y=Math.max(minY,Math.min(maxY,view.y+emberPan.dy));
  }
  return view;
 }
@@ -16666,15 +16681,32 @@ function drawEmberInterior(){
 const emberTapStarts=new Map();
 function emberTapDown(e){
  if(e.button!==0)return;
- for(const p of emberTapStarts.values())p.valid=false;
- emberTapStarts.set(e.pointerId,{x:e.clientX,y:e.clientY,valid:e.isPrimary!==false&&emberTapStarts.size===0});
+ for(const p of emberTapStarts.values()){p.valid=false;p.pan=false;}
+ const valid=e.isPrimary!==false&&emberTapStarts.size===0,room=emberRoom;
+ const pan=valid&&!!room&&!room.guest&&!window.__isolatedForgeReview&&!worldEditorActive&&!$('overlay').classList.contains('open');
+ const view=pan?emberView():null;
+ emberTapStarts.set(e.pointerId,{x:e.clientX,y:e.clientY,room,valid,pan,originX:view?.x,originY:view?.y});
+ if(pan)gameCanvas.setPointerCapture(e.pointerId);
 }
 function emberTapMove(e){
  const p=emberTapStarts.get(e.pointerId);
- if(p&&Math.hypot(e.clientX-p.x,e.clientY-p.y)>9)p.valid=false;
+ if(!p||Math.hypot(e.clientX-p.x,e.clientY-p.y)<=9&&!p.dragged)return;
+ p.valid=false;
+ if(!p.pan||p.room!==emberRoom||$('overlay').classList.contains('open'))return;
+ const rect=gameCanvas.getBoundingClientRect();
+ if(!rect.width||!rect.height)return;
+ // Read the unpanned projection so a second drag starts from the clamped view.
+ emberPan=null;const base=emberView();
+ emberPan={room:p.room,dx:p.originX+(e.clientX-p.x)*W/rect.width-base.x,
+  dy:p.originY+(e.clientY-p.y)*H/rect.height-base.y};
+ p.dragged=true; e.preventDefault();e.stopImmediatePropagation();
 }
 function emberTap(e){
  const p=emberTapStarts.get(e.pointerId);emberTapStarts.delete(e.pointerId);
+ if(p?.dragged){
+  homesteadTap.delete(e.pointerId);stumpTapCapture.delete(e.pointerId);
+  e.preventDefault();e.stopImmediatePropagation();return;
+ }
  if(!p?.valid||Math.hypot(e.clientX-p.x,e.clientY-p.y)>9||worldEditorActive||$('overlay').classList.contains('open'))return;
  const rect=gameCanvas.getBoundingClientRect();
  const sx=(e.clientX-rect.left)*W/rect.width,sy=(e.clientY-rect.top)*H/rect.height;
@@ -25673,6 +25705,7 @@ if(!state.duneBasinVisit&&!state.nikoVisit&&!alfheimAPI?.restore(state.alfheimVi
  gameCanvas.addEventListener('pointermove',emberTapMove,true);
  gameCanvas.addEventListener('pointerup',emberTap,true);
  gameCanvas.addEventListener('pointercancel',e=>emberTapStarts.delete(e.pointerId),true);
+ gameCanvas.addEventListener('lostpointercapture',e=>{if(emberTapStarts.get(e.pointerId)?.room)emberTapStarts.delete(e.pointerId);},true);
  restoreEmberVisit();
  window.__v127Bridge={
   focusHaigen:()=>{cam.x=state.x;cam.y=state.y;cameraDetached=true;return true},

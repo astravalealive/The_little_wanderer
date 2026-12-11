@@ -65,15 +65,38 @@
   {x:910,y:953,w:38,h:26,type:'rack',label:'Blanket chest'},
   ...(!isolated?[hearth]:[])
  ];
- const lamps=[[490,474],[782,474],[484,742],[790,742],[580,445],[696,445],[405,350],[869,347],[925,531],[1190,621],[1192,481],[133,557],[371,550],[346,711],[141,722],[377,953],[553,908],[546,52],[723,53],[909,740],[1230,785],[1219,946],[904,999],[1080,1135],[1230,1135]];
+ const legacyLamps=[[490,474],[782,474],[484,742],[790,742],[580,445],[696,445],[405,350],[869,347],[925,531],[1190,621],[1192,481],[133,557],[371,550],[346,711],[141,722],[377,953],[553,908],[546,52],[723,53],[909,740],[1230,785],[1219,946],[904,999],[1080,1135],[1230,1135]];
+ // Keep live fixtures clear of the dining and bunkroom traffic lanes.
+ const lamps=isolated?legacyLamps:legacyLamps.map(([x,y])=>x===790&&y===742?[790,727]:
+  x===1230&&y===785?[1242,785]:x===1219&&y===946?[1240,946]:[x,y]);
  const residents=[
   {variant:1,x:695,y:346,dir:'left',phase:0},{variant:2,x:515,y:324,dir:'right',phase:1.7},
   {variant:3,x:987,y:556,dir:'front',phase:3.1},{variant:4,x:748,y:572,dir:'back',phase:2.2}
  ];
  function area(x,y){return floor.find(([a,b,w,h])=>x>=a&&x<=a+w&&y>=b&&y<=b+h)?.[4]||null;}
- function solid(x,y){return props.some(p=>Math.abs(x-p.x)<p.w/2&&Math.abs(y-p.y)<p.h/2);}
- function walkable(x,y,r=9){
-  return [[0,0],[-r,0],[r,0],[0,-r],[0,r],[-r*.7,-r*.7],[r*.7,r*.7]].every(([dx,dy])=>area(x+dx,y+dy)&&!solid(x+dx,y+dy));
+ function solid(x,y,fixtures){
+  if(props.some(p=>Math.abs(x-p.x)<p.w/2&&Math.abs(y-p.y)<p.h/2))return true;
+  // The oval foot of each upright torch is solid; its shadow/light are not.
+  return fixtures&&lamps.some(([a,b])=>{
+   const dx=x-a,dy=y-(b+1);
+   return Math.abs(dx)<8&&Math.abs(dy)<5&&dx*dx/64+dy*dy/25<1;
+  });
+ }
+ function walkable(x,y,r=9,fixtures=!isolated){
+  return [[0,0],[-r,0],[r,0],[0,-r],[0,r],[-r*.7,-r*.7],[r*.7,r*.7]].every(([dx,dy])=>area(x+dx,y+dy)&&!solid(x+dx,y+dy,fixtures));
+ }
+ function resumePoint(x,y){
+  if(!Number.isFinite(x)||!Number.isFinite(y))return null;
+  if(walkable(x,y))return {x,y};
+  // A pre-fixture save can be standing right on a lamp. Keep the same room
+  // and move only to the immediately adjacent floor, never to another gate.
+  const room=area(x,y);
+  if(isolated||!room||!walkable(x,y,9,false))return null;
+  for(let r=1;r<=26;r++)for(let i=0;i<24;i++){
+   const angle=i*Math.PI/12,a=x+Math.cos(angle)*r,b=y+Math.sin(angle)*r;
+   if(area(a,b)===room&&walkable(a,b))return {x:a,y:b};
+  }
+  return null;
  }
  function move(pos,dx,dy){
   const x=pos.x+dx,y=pos.y+dy;
@@ -412,8 +435,10 @@
   const isReady=im=>im.img.complete&&im.img.naturalWidth===im.w&&im.img.naturalHeight===im.h;
   const lava=props.find(o=>o.type==='lava');
   const X=lava.x-lava.w/2,Y=lava.y-lava.h/2,L=lava.w,B=lava.h;
-  const smelt=[hearth.x-76,hearth.y-47,152,49];
-  const spill=[[hearth.x,hearth.y-1],[hearth.x+2,hearth.y+26],[hearth.x+13,hearth.y+33],
+  // The upper masonry spans the alcove, while its bearing stays on the existing solid deck.
+  const mouth=hearth.x-6;
+  const smelt=[mouth-110,hearth.y-68,220,71];
+  const spill=[[mouth,hearth.y+1],[mouth+3,hearth.y+24],[hearth.x+13,hearth.y+33],
    [hearth.x+50,hearth.y+33],[hearth.x+66,Y+57],[X+8,Y+57]];
   // Eroded slag ledges hide the ruler-straight edge without moving the hazard.
   const basinBank=[
@@ -423,6 +448,25 @@
    [X+189,Y+B-7],[X+151,Y+B-11],[X+104,Y+B-5],[X+71,Y+B-8],[X+36,Y+B-7],[X+5,Y+B-15]
   ];
   const molten=new Path2D();basinBank.forEach(([x,y],i)=>i?molten.lineTo(x,y):molten.moveTo(x,y));molten.closePath();
+  function slabJoints(g,x,y,r,b,seed){
+   // Broken courses read as fitted flagstones, not a repeating stack of brick rectangles.
+   let row=0;
+   for(let yy=y-29;yy<b;row++){
+    const k=seed+row*113,h=28+Math.floor(rnd(k)*19);
+    let xx=x-68-Math.floor(rnd(k+2)*42);
+    for(let i=0;xx<r;i++){
+     const q=k+i*19,w=48+Math.floor(rnd(q+3)*54),j=2+rnd(q+6)*5;
+     const tile=[[xx+2,yy+j],[xx+9,yy+2],[xx+w-10,yy+2+rnd(q+1)*4],[xx+w-3,yy+7],
+      [xx+w-2,yy+h-7],[xx+w-8,yy+h-2],[xx+10,yy+h-2-rnd(q+2)*3],[xx+2,yy+h-6]];
+     shape(g,tile,['#11101c21','#eed6b619','#b3a88f0e','#07081432','#e1b78a0c'][i%5]);
+     outline(g,tile.concat([tile[0]]),2.5,'#231b25a8');
+     outline(g,[tile[7],tile[0],tile[1],tile[2]],1.3,'#c5aa897a');
+     outline(g,[tile[3],tile[4],tile[5],tile[6]],1.2,'#211823ab');
+     xx+=w;
+    }
+    yy+=h;
+   }
+  }
   function flags(g){
    const all=floorPath();
    // Each union is rendered once so the joins between a hall and its throat cannot double tint.
@@ -438,7 +482,8 @@
      g.save();if((i+j)%2){g.translate(xx*2+tw,0);g.scale(-1,1);}
      g.drawImage(architecture.img,2,m.r*340+110,676,228,xx,yy,tw,th);g.restore();
     }
-    rect(g,x,y,r-x,b-y,m.cast);g.restore();
+    rect(g,x,y,r-x,b-y,m.cast);
+    slabJoints(g,x,y,r,b,71+m.r*181+Math.floor(x));g.restore();
    }
    g.save();g.clip(all);
    // Abraded centre aisle and wheel marks are colour wear, not barriers.
@@ -670,9 +715,9 @@
    g.restore();
    if(!reduce){
     // Only sparks over the furnace and short glints under the grated duct, not on the floor.
-    g.save();g.beginPath();g.rect(hearth.x-34,hearth.y-67,68,68);g.clip();
+    g.save();g.beginPath();g.rect(mouth-28,hearth.y-67,68,68);g.clip();
     for(let i=0;i<10;i++){
-     const t=(tick*.00073+i*.373)%1,x=hearth.x+(rnd(i*7)-.5)*(30+t*44)+Math.sin(i+t*6)*3,y=hearth.y-9-t*(45+rnd(i+709)*22);
+     const t=(tick*.00073+i*.373)%1,x=mouth+(rnd(i*7)-.5)*(30+t*44)+Math.sin(i+t*6)*3,y=hearth.y-9-t*(45+rnd(i+709)*22);
      const a=(1-t)*.65;
      ellipse(g,x,y,i%3?1.2:2,i%3?1.1:1.7,'rgba(255,'+(i%3?174:217)+',105,'+a+')');
     }
@@ -687,5 +732,5 @@
   }
   return {paintFloorLayer,paintMotion,ready:()=>!!floorCanvas,frameCount:()=>framesPainted};
  }
- return {WIDTH,HEIGHT,gates,floor,props,lamps,residents,commons,createLiveArt,area,walkable,move,target,artPoint,approachDistance,nearGate,paintFloor,screenGate,trailAt,exteriorSolid,artPixel,foreground,paintOreTrail,crossing,atApron,canTapExit,steppedOut,view,inspectLabel};
+ return {WIDTH,HEIGHT,gates,floor,props,lamps,residents,commons,createLiveArt,area,walkable,resumePoint,move,target,artPoint,approachDistance,nearGate,paintFloor,screenGate,trailAt,exteriorSolid,artPixel,foreground,paintOreTrail,crossing,atApron,canTapExit,steppedOut,view,inspectLabel};
 });
