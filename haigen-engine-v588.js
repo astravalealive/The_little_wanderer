@@ -13800,7 +13800,17 @@ const rebirthMeadowRoots=[[1179,1506,23],[1193,1504,21],[1197,1515,20],[1154,149
 rebirthMeadowRoots.push(...[[1247,1546,17],[1197,1601,25],[1282,1565,18],[1216,1616,24],[1234,1614,23],[1185,1591,25],[1267,1558,28],[1245,1621,15],[1193,1582,20],[1292,1578,25],[1198,1612,14],[1236,1539,23],[1030,1386,18],[1038,1417,28],[1123,1402,15],[1059,1361,27],[1048,1371,29],[1123,1415,25],[1026,1407,14],[1034,1398,24],[1033,1372,17],[1110,1417,17],[1077,1355,17],[1116,1429,27],[931,1258,24],[918,1192,17],[860,1216,15],[868,1247,21],[953,1211,16],[887,1262,15],[953,1232,20],[889,1191,14],[878,1201,26],[953,1245,24],[905,1260,19],[856,1237,25],[816,1039,20],[758,1063,18],[851,1058,14],[787,1038,29],[776,1048,22],[754,1084,27],[836,1051,29],[762,1075,24],[761,1049,16],[861,1071,15],[800,1043,30],[767,1105,16],[885,879,16],[920,898,25],[920,919,29],[856,878,15],[920,932,23],[823,924,14],[905,891,14],[930,911,20],[869,883,30],[836,945,24],[874,872,27],[913,908,15]]);
 const rebirthLooseLeafCentres=[[1250,1581],[1091,1397],[921,1227],[819,1074],[846,910]];
 const rebirthMeadowPalette=['#476743','#64824d','#938e52'];
-let rebirthMeadowTufts=null,rebirthMeadowLast=null;
+let rebirthMeadowTufts=null,rebirthMeadowLast=null,rebirthCampTufts=null,rebirthAllMeadowTufts=null,rebirthMeadowPaintList=null;
+// Small irregular stands on the dry shoulders of actual hearth and clearing walks.
+const rebirthCampMeadowRoots=[
+ [1446,1734,23],[1462,1730,15],[1438,1742,27],[1422,1734,18],[1454,1742,21],
+ [1278,1750,25],[1286,1758,19],[1274,1766,28],[1286,1770,17],[1294,1750,23],
+ [1542,1714,22],[1534,1722,13],[1550,1722,24],[1558,1714,18],[1542,1730,16]
+];
+function rebirthCampMeadowVisible(zoom){
+ return rebirthWoodlandMode&&!(cameraDetached&&chartSurvey)&&
+  Math.abs(cam.x-1416)<W/(2*zoom)+177&&Math.abs(cam.y-1741)<H/(2*zoom)+82;
+}
 function rebirthMeadowVisible(zoom){
  if(!rebirthWoodlandMode||cameraDetached&&chartSurvey)return false;
  return Math.abs(cam.x-1040)<W/(2*zoom)+380&&Math.abs(cam.y-1320)<H/(2*zoom)+390;
@@ -13818,18 +13828,29 @@ function rebirthResidentFoliageWalk(id){
  const a=grandBook.actors[id];
  return rebirthMeadowActor(a)?a:null;
 }
+function rebirthMakeMeadowTufts(list,seed){
+ return list.map(([x,y,h],i)=>({x,y,h,
+  angle:(seeded(i+seed+7331)-.5)*7,width:2+2*seeded(i+seed+7341),pressure:0,splay:0,front:false,visible:false,wind:0}));
+}
 function rebirthMeadowStep(zoom,now){
- if(!rebirthMeadowVisible(zoom)){rebirthMeadowLast=null;return false;}
+ const camp=rebirthCampMeadowVisible(zoom),previous=rebirthMeadowPaintList;
+ if(!camp&&rebirthCampTufts&&previous===rebirthAllMeadowTufts)
+  for(const p of rebirthCampTufts){p.pressure=p.splay=0;p.visible=false;}
+ if(!rebirthMeadowVisible(zoom)&&!camp){rebirthMeadowLast=null;rebirthMeadowPaintList=null;return false;}
  const reduced=!!haigenReducedMotion?.matches;
- if(!rebirthMeadowTufts)rebirthMeadowTufts=rebirthMeadowRoots.map(([x,y,h],i)=>({x,y,h,
-  angle:(seeded(i+7331)-.5)*7,width:2+2*seeded(i+7341),pressure:0,splay:0,front:false,visible:false,wind:0}));
+ rebirthMeadowTufts||=rebirthMakeMeadowTufts(rebirthMeadowRoots,0);
+ if(camp&&!rebirthCampTufts){
+  rebirthCampTufts=rebirthMakeMeadowTufts(rebirthCampMeadowRoots,1709);
+  rebirthAllMeadowTufts=rebirthMeadowTufts.concat(rebirthCampTufts);
+ }
+ rebirthMeadowPaintList=camp?rebirthAllMeadowTufts:rebirthMeadowTufts;
  const dt=rebirthMeadowLast===null?0:Math.max(0,Math.min(60,now-rebirthMeadowLast));rebirthMeadowLast=now;
  const ease=1-Math.exp(-dt/170),padX=W/(2*zoom)+36,padY=H/(2*zoom)+44;
  const walkHaigen=!state.raftAfloat&&!state.skiffAtSea&&!dunesFerryTrip&&rebirthMeadowActor(state);
  const walkInca=incaActor?.ready&&rebirthMeadowActor(incaActor),walkAmy=amyActor?.ready&&rebirthMeadowActor(amyActor);
  const people=[walkHaigen?state:null,walkInca?incaActor:null,walkAmy?amyActor:null,
   rebirthResidentFoliageWalk('brian'),rebirthResidentFoliageWalk('kev'),rebirthResidentFoliageWalk('nanny')];
- for(const p of rebirthMeadowTufts){
+ for(const p of rebirthMeadowPaintList){
   p.visible=Math.abs(p.x-cam.x)<padX&&Math.abs(p.y-cam.y)<padY;
   if(!p.visible){p.pressure=p.splay=0;continue;}
   let push=0,side=0,front=false;
@@ -14321,11 +14342,11 @@ function drawRebirthFootContacts(zoom,front){
  ctx.restore();
 }
 function drawRebirthMeadow(front){
- if(!rebirthMeadowTufts)return;
+ if(!rebirthMeadowPaintList)return;
  ctx.save();
  for(let j=0;j<3;j++){
   ctx.beginPath();let painted=false;
-  for(const p of rebirthMeadowTufts){
+  for(const p of rebirthMeadowPaintList){
    if(!p.visible||p.front!==front)continue;
    const scale=j===0?1:j===1?.79:.58;
    if(j===2&&p.h<15)continue; // short turf has no seed heads

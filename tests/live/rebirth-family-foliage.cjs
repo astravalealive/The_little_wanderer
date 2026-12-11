@@ -5,7 +5,7 @@ const hook=`
  window.familyFoliageQA={
   ready:()=>!!(grandparents.sites&&woodlandLeafSprites.length),
   run(){
-   const saved={cam:{...cam},zoom:cameraZoom, detached:cameraDetached,survey:chartSurvey,clock:time,tufts:rebirthMeadowTufts,last:rebirthMeadowLast,pockets:rebirthLooseLeafPockets,tracks:rebirthLooseLeafTracks.map(x=>({...x}))};
+   const saved={cam:{...cam},zoom:cameraZoom, detached:cameraDetached,survey:chartSurvey,clock:time,tufts:rebirthMeadowTufts,camp:rebirthCampTufts,all:rebirthAllMeadowTufts,paint:rebirthMeadowPaintList,last:rebirthMeadowLast,pockets:rebirthLooseLeafPockets,tracks:rebirthLooseLeafTracks.map(x=>({...x}))};
    const people=[state,incaActor,amyActor,brianActor,grandBook.actors.kev,grandBook.actors.nanny];
    const positions=people.map(a=>({x:a.x,y:a.y,moving:a.moving,ready:a.ready}));
    const poses=['kev','nanny'].map(id=>grandparents.runtime[id].pose);
@@ -18,7 +18,7 @@ const hook=`
      const move=v=>{if(rt)rt.pose=v?'walk':'sit';else Object.assign(a,{ready:true,moving:v});};
      for(const walk of [false,true]){
       a.x=4000;a.y=4000;move(walk);time+=1000;
-      rebirthMeadowTufts=null;rebirthMeadowLast=null;rebirthLooseLeafPockets=rebirthBuildLooseLeaves();
+      rebirthMeadowTufts=rebirthCampTufts=rebirthAllMeadowTufts=rebirthMeadowPaintList=null;rebirthMeadowLast=null;rebirthLooseLeafPockets=rebirthBuildLooseLeaves();
       for(const tr of rebirthLooseLeafTracks)tr.at=null;
       const root=rebirthMeadowRoots.find(t=>t[2]>=23&&t[1]>=1170&&t[1]<=1420&&autoStand(t[0],t[1]+4));
       if(!root)throw Error('no dry grass fixture');
@@ -46,7 +46,7 @@ const hook=`
     }
    }finally{
     Object.assign(cam,saved.cam);cameraZoom=saved.zoom;cameraDetached=saved.detached;chartSurvey=saved.survey;time=saved.clock;
-    rebirthMeadowTufts=saved.tufts;rebirthMeadowLast=saved.last;rebirthLooseLeafPockets=saved.pockets;
+    rebirthMeadowTufts=saved.tufts;rebirthCampTufts=saved.camp;rebirthAllMeadowTufts=saved.all;rebirthMeadowPaintList=saved.paint;rebirthMeadowLast=saved.last;rebirthLooseLeafPockets=saved.pockets;
     for(const [i,a] of people.entries()){
      a.x=positions[i].x;a.y=positions[i].y;
      for(const k of ['moving','ready'])if(positions[i][k]!==undefined)a[k]=positions[i][k];
