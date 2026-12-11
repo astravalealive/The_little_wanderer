@@ -16209,6 +16209,8 @@ emberVisitExit.onclick=()=>{if(emberRoom?.guest)emberLeave(emberInteriorAPI.gate
 document.body.appendChild(emberVisitExit);
 
 const emberForge=window.HaigenEmberForge,emberTrade=window.HaigenEmberTrade;
+const emberShop=window.HaigenEmberShowroom;
+let emberClerk=null,emberShopVisit=null;
 const emberCrew=emberForge.cleanCrew(state.emberCrew,state.emberForgeWork&&emberForge.clean(state.emberForgeWork));
 var emberSaveRoster=()=>{state.emberCrew=emberForge.snapshotCrew(emberCrew);};
 let emberCrewTime=0;
@@ -16310,12 +16312,148 @@ function drawEmberSupply(list){
  if(a&&Math.abs(a.x-cam.x)<W/(2*z)+130&&Math.abs(a.y-cam.y)<H/(2*z)+145)
   list.push({y:a.y,draw:()=>rebirthVillagePerson({...a,id:'ember-saltwick-trader',moving:a.walking,fishSatchel:!!a.cargo})});
 }
+function emberShopOpen(){
+ return !!(emberShop&&emberInteriorAPI.showroom&&!emberCrew.people.some(d=>
+  !d.quarters&&['toMeal','meal','fromMeal','toBed','mealToBed','sleep','fromBed'].includes(d.mode)));
+}
+function emberShopStock(){
+ const raw=state.emberShowroom;
+ if(raw?.version!==undefined&&raw.version!==1)return emberShop.clean(raw);
+ if(!raw||raw.version===undefined)state.emberShowroom=emberShop.clean(raw);
+ return state.emberShowroom;
+}
+function emberShopTarget(){
+ return emberRoom&&emberInteriorAPI.target(emberRoom.x,emberRoom.y,emberShopOpen());
+}
+function emberShopNearby(){
+ return !!(emberShopOpen()&&emberRoom&&!emberRoom.guest&&emberRoom.who===controlledSibling&&
+  emberInteriorAPI.area(emberRoom.x,emberRoom.y)==='Mess Hall'&&emberShopTarget()?.type==='showroom');
+}
+function emberClerkWalkable(path){
+ return path.every((p,i)=>{
+  const q=path[i-1]||p,n=Math.max(1,Math.ceil(Math.hypot(p[0]-q[0],p[1]-q[1])/4));
+  for(let j=0;j<=n;j++)if(!emberInteriorAPI.walkable(q[0]+(p[0]-q[0])*j/n,q[1]+(p[1]-q[1])*j/n))return false;
+  return true;
+ });
+}
+function emberShopStockFor(work,l){
+ const shop=emberShopStock();
+ if(shop.disabled||work?.phase!=='idle'||!l?.active||l.reserved||l.hinges<emberTrade.STOCK_LIMIT)return null;
+ const choices=emberShop.catalog.filter(o=>o.cap&&shop.stock[o.id]===0&&work.bars>=o.bars&&
+  (o.id!=='crossbow'||state.gloamBoss?.defeated===true));
+ return choices.find(o=>!(state.tools?.[o.id]>0))||choices[0]||null;
+}
+function tickEmberShowroom(dt){
+ if(!emberShop||!emberInteriorAPI.showroom)return null;
+ const watch=emberCrew.people.find(d=>d.id===3),near=emberShopNearby();
+ if(!near)emberShopVisit=null;
+ if(!emberClerk){
+  if(!near||emberShopVisit===emberRoom||watch?.mode!=='work'||watch.elapsed<9600||watch.elapsed>=42000||
+     watch.hunger>=42||watch.fatigue>=49)return null;
+  const spec=emberInteriorAPI.showroom,l=state.emberTrade;
+  const stock=emberRoom.who==='haigen'?emberShopStockFor(state.emberForgeWork,l):null;
+  const path=stock?[...spec.rack,...spec.rack.slice(0,-1).reverse(),...spec.walk.slice(1)]:spec.walk;
+  if(!emberClerkWalkable(path))return null;
+  const [x,y]=path[0];
+  emberClerk={watch,room:emberRoom,path,at:1,x,y,dir:'back',gait:0,elapsed:0,stock,
+   rackAt:stock?spec.rack.length-1:-1,picked:false,holding:false,returning:false};
+  emberShopVisit=emberRoom;
+ }
+ const q=emberClerk;
+ // Never overlay a duplicate if the watch can no longer keep the appointment.
+ if(q.watch.mode!=='work'){emberClerk=null;return null;}
+ q.elapsed+=dt;
+ if(!q.returning&&(!near||emberRoom!==q.room||q.elapsed>27000||q.watch.hunger>=47||q.watch.fatigue>=54)){
+  const previous=q.holding?q.path.length-2:Math.max(0,q.at-1);
+  q.path=[[q.x,q.y],...q.path.slice(0,previous+1).reverse()];
+  q.at=1;q.holding=false;q.returning=true;
+  // The path may have first gone to the rack. Trim the return to the already
+  // travelled floor rather than taking a shortcut across wall or furniture.
+ }
+ if(q.holding)return q.watch;
+ const point=q.path[q.at];
+ if(point){
+  const [x,y]=point,dx=x-q.x,dy=y-q.y,h=Math.hypot(dx,dy);
+  const speed=Math.min(50,dt)*.14;
+  if(h<=speed){
+   q.x=x;q.y=y;
+   if(!q.returning&&q.at===q.rackAt)q.picked=true;
+   q.at++;
+  }else{
+   q.x+=dx*speed/h;q.y+=dy*speed/h;
+  }
+  if(h>.01){q.gait+=Math.min(speed,h);q.dir=Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'front':'back';}
+ }
+ if(q.at>=q.path.length){
+  if(q.returning){emberClerk=null;return null;}
+  q.holding=true;q.dir='front';
+  if(q.stock&&q.picked){
+   const roomStock=emberShopStock(),work=state.emberForgeWork,ledger=state.emberTrade;
+   const priorSerial=roomStock.lastRestock,priorCount=roomStock.stock[q.stock.id],priorBars=work.bars;
+   if(haigenMayReplaceSave()&&emberShop.restock(q.stock.id,roomStock,work,ledger,priorSerial+1)&&!writeGameSave(true)){
+    roomStock.lastRestock=priorSerial;roomStock.stock[q.stock.id]=priorCount;work.bars=priorBars;
+   }
+   q.stock=null;q.picked=false;
+  }
+ }
+ return q.watch;
+}
+function emberShowroomContext(){
+ const atCounter=!!(emberShopNearby()&&emberClerk?.holding&&emberClerk.room===emberRoom);
+ return {showroom:emberShopStock(),ledger:state.emberTrade,player:state,wallet:atelier,actor:controlledSibling,atCounter};
+}
+function showEmberShowroom(message=''){
+ if(!emberShopNearby())return false;
+ const c=emberShowroomContext();
+ if(!c.atCounter){notify(emberClerk&&!emberClerk.returning?'The watch is on her way over.':'The watch is on duty. Give her a moment or come back shortly.');return true;}
+ if(controlledSibling==='haigen'&&!c.ledger?.active){
+  if(!haigenMayReplaceSave()){notify('The showroom cannot open this save for trade.');return true;}
+  const old=state.emberTrade,active=old||emberTrade.clean(null);active.active=true;
+  state.emberTrade=active;
+  if(!writeGameSave(true)){if(old)old.active=false;else delete state.emberTrade;return true;}
+  c.ledger=active;
+ }
+ const browse=controlledSibling!=='haigen';
+ const statusLabel={owned:'Already owned','sold-out':'Out of stock','progression-locked':'Defeat Gloamjaw first',
+  'not-enough-gold':'Not enough gold','ledger-unavailable':'Ledger unavailable','inventory-unavailable':'Kit unavailable',closed:'Browse only'};
+ open('<h2>Ember showroom</h2><p>'+ (browse?'Have a look, Inca. Purchases go through Haigen’s pack and purse.':'Your purse: <b>'+atelier.purse+'</b> gold')+'</p>'+
+  (message?'<p>'+message+'</p>':'')+emberShop.catalog.map(item=>{
+   const status=emberShop.offer(item.id,c).status;
+   return '<div class="item"><span>'+item.name+' · '+item.price+' gold</span><button class="btn" data-ember-sku="'+item.id+'" '+(status==='available'?'':'disabled')+'>'+(status==='available'?'Buy':(statusLabel[status]||'Unavailable'))+'</button></div>';
+  }).join('')+'<p class="small">Tools replace missing kit. The smiths stock the shelf from their finished bars; bows use your existing arrows.</p>');
+ let settled=false;
+ document.querySelectorAll('[data-ember-sku]').forEach(btn=>btn.onclick=()=>{
+  if(settled)return;
+  const current=emberShowroomContext(),id=btn.dataset.emberSku;
+  if(!current.atCounter||!haigenMayReplaceSave())return;
+  const priorGold=atelier.purse,priorDwarf=current.ledger?.gold,priorCookset=state.emberCookset,
+   priorSold=current.ledger?.cooksetSold,priorTool=state.tools[id],priorStock=current.showroom.stock[id];
+  const sale=emberShop.buy(id,current);
+  if(!sale.ok){showEmberShowroom('That sale is no longer available.');return;}
+  settled=true;
+  if(!writeGameSave(true)){
+   atelier.purse=priorGold;current.ledger.gold=priorDwarf;
+   if(id==='cookset'){
+    current.ledger.cooksetSold=priorSold;
+    if(priorCookset===undefined)delete state.emberCookset;else state.emberCookset=priorCookset;
+   }else{
+    if(priorTool===undefined)delete state.tools[id];else state.tools[id]=priorTool;
+    current.showroom.stock[id]=priorStock;
+   }
+   showEmberShowroom('The game could not save the sale. No gold was taken.');
+   return;
+  }
+  renderHotbar();
+  showEmberShowroom(id==='cookset'?'Bring the pot and tripod back to the First Clearing hearth.':'It is in your pack. Equip it outside the mountain.');
+ });
+ return true;
+}
 function tickEmberCrew(dt){
  // No session runs off the page clock. Background/off-camera visitors still use this same roster.
  emberCrewTime+=dt;
  const work=state.emberForgeWork,trade=state.emberTrade;
  emberForge.duty(emberCrew,work,dt,walkEmberDuty,emberForge.commonsFor(emberInteriorAPI),emberTrade.wants(trade,work),
-  emberTrade.beforeNextCharge(trade,work,emberCrew));
+  emberTrade.beforeNextCharge(trade,work,emberCrew),tickEmberShowroom(dt));
  if(trade&&work)emberTrade.tick(trade,work,dt,emberForge.crewReady(emberCrew));
  tickEmberSupply(dt);
 }
@@ -16493,6 +16631,7 @@ function emberLeave(g){
 function restoreEmberVisit(){
  if(!['carried','installed'].includes(state.emberCookset)||state.emberTrade?.cooksetSold!==true)delete state.emberCookset;
  if(state.emberTrade)state.emberTrade=emberTrade.clean(state.emberTrade);
+ if(emberShop&&state.emberShowroom?.version===1)state.emberShowroom=emberShop.clean(state.emberShowroom);
  if(state.emberForgeWork)state.emberForgeWork=emberForge.clean(state.emberForgeWork);
  const saved=state.emberVisit,g=Object.prototype.hasOwnProperty.call(emberInteriorAPI.gates,saved?.gate)?emberInteriorAPI.gates[saved.gate]:null;
  const p=g&&emberInteriorAPI.resumePoint(saved.x,saved.y);
@@ -16506,7 +16645,8 @@ function restoreEmberVisit(){
 }
 function emberInteract(){
  if(emberRoom){
-  const t=emberInteriorAPI.target(emberRoom.x,emberRoom.y);
+  const t=emberShopTarget();
+  if(t?.type==='showroom')return showEmberShowroom();
   if(t?.type==='exit')return emberLeave(emberInteriorAPI.gates[t.id]);
   if(t?.type==='inspect'){if(t.ledger){
    const {ore,bars}=emberForgeWork();
@@ -16630,6 +16770,49 @@ function emberView(){
  return view;
 }
 let emberVaultArt=null;
+function drawEmberShowroomParcel(x,y){
+ ctx.save();ctx.translate(x,y);
+ ctx.fillStyle='#342a28';ctx.fillRect(-6,-4,12,8);
+ ctx.fillStyle='#a17854';ctx.fillRect(-5,-5,10,7);
+ ctx.strokeStyle='#cfad76';ctx.beginPath();ctx.moveTo(-2,-5);ctx.lineTo(-2,2);ctx.moveTo(2,-5);ctx.lineTo(2,2);ctx.stroke();
+ ctx.restore();
+}
+function drawEmberShowroomDisplay(spec){
+ const goods=state.emberShowroom?.stock||{},ledger=state.emberTrade;
+ ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
+ function pen(path,c,w){
+  ctx.strokeStyle=c;ctx.lineWidth=w;ctx.beginPath();
+  path.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.stroke();
+ }
+ function oval(x,y,w,h,c){ctx.fillStyle=c;ctx.beginPath();ctx.ellipse(x,y,w,h,0,0,Math.PI*2);ctx.fill();}
+ emberShop.catalog.forEach((item,i)=>{
+  const [x,y]=spec.display[i],available=item.id==='cookset'?ledger?.cooksetSold!==true:goods[item.id]>0;
+  ctx.save();ctx.translate(x,y);ctx.scale(1.20,1.20);
+  oval(0,3,12,4,'#161323aa');
+  if(!available){
+   pen([[-10,4],[8,4]],'#997660',1.7);return ctx.restore();
+  }
+  const c='#baa89b',c2='#ede0ba',wood='#9d6541';
+  if(i<3){
+   pen([[-8,5],[7,-7]],'#30272a',4);pen([[-8,5],[7,-7]],wood,2.3);
+   const edges=i===0?[[3,-5],[4,-10],[9,-12],[13,-7],[10,-4],[6,-4]]:
+    i===1?[[3,-5],[7,-11],[11,-11],[13,-8],[11,-5],[7,-4]]:
+     [[0,-9],[6,-12],[11,-11],[15,-6],[8,-9],[4,-9],[0,-9]];
+   ctx.fillStyle=c;ctx.beginPath();edges.forEach(([a,b],j)=>j?ctx.lineTo(a,b):ctx.moveTo(a,b));ctx.fill();
+   pen(edges.slice(1,4),c2,1);
+  }else if(i<5){
+   pen([[-11,3],[-10,-2],[-7,-5],[1,-8],[7,-9],[12,-6]],wood,2.5);
+   pen([[-11,3],[12,-6]],c2,.8);
+   if(i===4)pen([[-4,7],[1,-3],[3,-6]],'#aaa197',3);
+  }else{
+   pen([[-11,4],[0,-11],[10,4]],c,1.5);pen([[0,-11],[2,2]],wood,1.1);
+   oval(1,2,6,4,'#343239');oval(1,0,6,2,'#938878');oval(1,0,4.6,1.1,'#242934');
+  }
+  oval(8,8,2.5,1.6,'#d3aa5a');
+  ctx.restore();
+ });
+ ctx.restore();
+}
 function drawEmberInterior(){
  const room=emberRoom,scene=emberInteriorAPI,v=emberView();
  if(!emberFloorCanvas){
@@ -16638,7 +16821,8 @@ function drawEmberInterior(){
  }
  ctx.save();ctx.fillStyle='#1a151b';ctx.fillRect(0,0,W,H);ctx.translate(v.x,v.y);ctx.scale(v.z,v.z);
  if(!window.__isolatedForgeReview)emberLiveArt||=scene.createLiveArt(document,Image);
- const repainted=emberLiveArt?.paintFloorLayer(ctx);
+ const shopOpen=emberShopOpen();
+ const repainted=emberLiveArt?.paintFloorLayer(ctx,shopOpen);
  if(repainted)emberLiveArt.paintMotion(ctx,emberClock,!!haigenReducedMotion?.matches);
  else{ctx.imageSmoothingEnabled=false;ctx.drawImage(emberFloorCanvas,0,0);}
  // Keep the extended vault backdrop lazy, like the room plates. The camera
@@ -16658,17 +16842,22 @@ function drawEmberInterior(){
  ctx.globalAlpha=1;ctx.imageSmoothingEnabled=false;
  const work=emberForgeWork();
  drawForgeGoods(work);
- const people=emberForge.insideCrew(emberCrew,work,emberForge.commonsFor(scene));
+ const people=emberForge.insideCrew(emberCrew,work,emberForge.commonsFor(scene)).map(d=>
+  d.id===3&&emberClerk?{...d,x:emberClerk.x,y:emberClerk.y,dir:emberClerk.dir,gait:emberClerk.gait,
+   moving:!emberClerk.holding,working:false,carryingShowroom:emberClerk.picked}:d);
  const entries=people.map(d=>({y:d.y,draw:()=>{
   const reviewSupper=d.activity==='eating'&&scene.paintSupper&&
    scene.paintSupper(ctx,d,dwarfCachedFrame(dwarfFrameSource({...d,dir:'front',moving:false})));
   if(d.activity==='sleeping'&&d.sleepPoint)drawSleepingEmberDwarf(d,d.sleepPoint);
   else if(!reviewSupper){
    drawEmberDwarf(d);
+   if(d.carryingShowroom)drawEmberShowroomParcel(d.x,d.y-25);
    if(d.activity==='eating')drawEmberMeal(d);
   }
   drawCarriedForgeGoods(d);if(d.working)drawEmberHammer(d,work);
  }}));
+ if(shopOpen&&scene.showroom&&(W-v.x)/v.z>=970&&-v.x/v.z<1205&&(H-v.y)/v.z>=780&&-v.y/v.z<828)
+  entries.push({y:817,draw:()=>drawEmberShowroomDisplay(scene.showroom)});
  entries.push({y:room.y,draw:()=>{
   if(!room.guest){if(room.who==='inca')drawInca(room,room.x,room.y,127.5);else character(room.x,room.y,'boy',room);return;}
   // A small lantern marks the visitor camera, not a teleported sibling.
@@ -16680,15 +16869,16 @@ function drawEmberInterior(){
  }});
  entries.sort((a,b)=>a.y-b.y).forEach(a=>a.draw());
  ctx.restore();
- const near=scene.target(room.x,room.y);
- if(near?.type==='inspect'){
+ const near=scene.target(room.x,room.y,shopOpen);
+ if(near?.type==='inspect'||near?.type==='showroom'){
   ctx.save();ctx.font='bold '+Math.max(16,Math.min(21,20*v.z))+'px Georgia';ctx.textAlign='center';
-  const label=scene.inspectLabel(v,W,H,near.x,near.y,ctx.measureText(near.label).width);
+  const title=near.type==='showroom'&&emberClerk?.holding?'Ember showroom · Trade':near.label;
+  const label=scene.inspectLabel(v,W,H,near.x,near.y,ctx.measureText(title).width);
   ctx.strokeStyle='#241a20';ctx.lineWidth=4;
-  ctx.strokeText(near.label,label.x,label.y,label.maxWidth);
-  ctx.fillStyle='#ffe0ad';ctx.fillText(near.label,label.x,label.y,label.maxWidth);ctx.restore();
+  ctx.strokeText(title,label.x,label.y,label.maxWidth);
+  ctx.fillStyle='#ffe0ad';ctx.fillText(title,label.x,label.y,label.maxWidth);ctx.restore();
  }
- const region=$('regionName');if(region)region.textContent=(room.guest?'Exploring · ':'Ember Mountain · ')+(scene.area(room.x,room.y)||'Passage');
+ const region=$('regionName');if(region)region.textContent=(room.guest?'Exploring · ':'Ember Mountain · ')+(shopOpen&&scene.area(room.x,room.y)==='Mess Hall'?'Ember showroom':shopOpen&&scene.area(room.x,room.y)==='Bunkroom'?'Showroom stores':scene.area(room.x,room.y)||'Passage');
  $('haigenSpeech').style.visibility='hidden';
 }
 const emberTapStarts=new Map();
@@ -16731,7 +16921,7 @@ function emberTap(e){
    (emberRoom.guest||emberInteriorAPI.canTapExit(emberRoom.x,emberRoom.y,g)));
   if(door)used=emberLeave(door);
   else{
-   const t=emberInteriorAPI.target(emberRoom.x,emberRoom.y);
+   const t=emberShopTarget();
    if(t&&Math.hypot(x-t.x,y-t.y)<57)used=emberInteract();
   }
  }else{

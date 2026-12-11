@@ -181,7 +181,7 @@
    return 'The pantry is empty. The crew can work a charge to make more trade stock.';
   return 'The pantry is empty. Food has to come from outside the mountain.';
  }
- function duty(crew,work,dt,outdoors,commons,extraWork=false,prioritizeTrade=false){
+ function duty(crew,work,dt,outdoors,commons,extraWork=false,prioritizeTrade=false,counterClerk=null){
 
   if(!Number.isFinite(dt)||dt<=0)return;
   if(!commons||!needsPantryBreak(crew))crew.emptyBreak=0;
@@ -192,12 +192,18 @@
   let seats=null;
   if(scarce){
    const queued=crew.people.filter(d=>d.mode==='toMeal').length;
-   const candidates=crew.people.filter(d=>d.mode==='work'&&quartersPaths(commons,d.id)&&
+   const candidates=crew.people.filter(d=>d!==counterClerk&&d.mode==='work'&&quartersPaths(commons,d.id)&&
     (d.id===3?d.elapsed+dt>=9600:!work||work.phase==='idle')&&d.hunger>=29+d.id*6);
    candidates.sort((a,b)=>b.hunger-a.hunger||a.id-b.id);
    seats=candidates.slice(0,Math.max(0,crew.provisions-queued));
   }
   for(const d of crew.people){
+   if(d===counterClerk&&d.id===3&&d.mode==='work'){
+    // Hold the real watch's patrol clock while serving, not his physical needs.
+    d.hunger=Math.min(100,d.hunger+dt*.00063);
+    d.fatigue=Math.min(100,d.fatigue+dt*.00060);
+    continue;
+   }
    const id=d.id,watch=id===3,q=quartersPaths(d.mode==='work'?commons:actorCommons(commons,d),id);
    const change=mode=>{
     if(d.mode==='work'&&(mode==='toMeal'||mode==='toBed')&&commons?.layout===EAST_QUARTERS)d.quarters=EAST_QUARTERS;

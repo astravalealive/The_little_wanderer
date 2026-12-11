@@ -148,9 +148,18 @@
   const safeX=walkable(x,pos.y)?x:pos.x;
   return {x:safeX,y:walkable(safeX,y)?y:pos.y};
  }
- function target(x,y){
+ const showroom=isolated?null:{
+  counter:[1088,764],clerk:[1043,730],
+  walk:[[766,632],[750,690],[775,764],[904,764],[960,756],[1043,730]],
+  rack:[[766,632],[730,578],[777,551],[834,555],[921,566],[1009,574]],
+  display:[[1002,795],[1037,798],[1071,795],[1106,796],[1142,797],[1175,799]],
+  bounds:{x:873,y:711,w:379,h:181}
+ };
+ function target(x,y,shop=false){
   const targets=[...Object.values(gates).map(g=>({id:g.id,type:'exit',label:'Exit: '+g.name,x:g.inside.x,y:g.inside.y})),
-   ...props.filter(p=>p.inspect).map(p=>({type:'inspect',label:p.label,line:p.line,x:p.inspect[0],y:p.inspect[1],...(p.ledger?{ledger:true}:{})}))];
+   ...props.filter(p=>p.inspect&&!(shop&&showroom&&['Mess table','Cook hearth','Dwarves’ bunks'].includes(p.label)&&p.x<1280))
+    .map(p=>({type:'inspect',label:p.label,line:p.line,x:p.inspect[0],y:p.inspect[1],...(p.ledger?{ledger:true}:{})})),
+   ...(shop&&showroom?[{type:'showroom',label:'Ember showroom',x:showroom.counter[0],y:showroom.counter[1]}]:[])];
   return targets.map(t=>({...t,d:Math.hypot(t.x-x,t.y-y)})).filter(t=>t.d<56).sort((a,b)=>a.d-b.d)[0]||null;
  }
  function artPoint(px,py){const w=2400,h=w*.5;return {x:5600+px*w/760,y:2400-h+py*h/380};}
@@ -648,13 +657,37 @@
     }
    }
   }
-  function propsArt(g,objects=westProps,stops=commons.meal){
+  function propsArt(g,objects=westProps,stops=commons.meal,shop=false){
    const fit=(u,v,sw,sh,x,y,w,h)=>g.drawImage(furniture.img,u,v,sw,sh,x,y,w,h);
    for(const o of objects){
     const {x,y,w,h,type}=o;
     if(type==='lava'||type==='smelter')continue;
     ellipse(g,x+2,y+h*.39,w*.56,h*.23,'#140f1f91');
-    if(type==='messTable')fit(0,0,422,156,x-w*.50,y-h*.55,w,63);
+    if(shop&&type==='messTable'){
+     // Keep exactly the old table's footprint. A wool runner and iron-bound
+     // facing are distinct from the old bowls and seating.
+     const a=x-w/2,b=x+w/2;
+     shape(g,[[a+5,y-19],[b-7,y-20],[b,y+11],[b-5,y+30],[a+5,y+30],[a,y+11]],'#38292b');
+     shape(g,[[a+5,y-18],[b-7,y-19],[b,y+9],[a,y+9]],'#9a674d');
+     shape(g,[[a+9,y-15],[b-10,y-16],[b-4,y+7],[a+5,y+7]],'#664239');
+     shape(g,[[a+19,y-14],[b-21,y-15],[b-15,y+7],[a+14,y+7]],'#345352');
+     for(const d of [-1,6])outline(g,[[a+15,y+d],[b-15,y+d]],1,'#a23e40');
+     for(let i=0;i<14;i++)outline(g,[[a+20+i*14,y+14],[a+19+i*14,y+27]],1,'#764d3c');
+     for(const u of [a+8,x,b-8]){
+      outline(g,[[u,y+7],[u,y+28]],3,'#665751');
+      ellipse(g,u,y+13,1.7,1.7,'#dbab73');
+     }
+     shape(g,[[x-14,y+13],[x,y+11],[x+14,y+13],[x+14,y+23],[x,y+26],[x-14,y+23]],'#543832');
+     outline(g,[[x-6,y+21],[x,y+15],[x+6,y+21]],1.2,'#d9a768');
+    }else if(shop&&type==='bunk'){
+     timber(g,{...o,type:'rack'}); // old bed solidity unchanged
+     for(let q=-1;q<=1;q++){
+      const xx=x+q*19;
+      shape(g,[[xx-7,y-28],[xx+7,y-28],[xx+8,y+21],[xx-8,y+21]],q===0?'#624a40':'#6f543e');
+      outline(g,[[xx-6,y-27],[xx+6,y-27],[xx+7,y+19]],1,'#aa865f');
+     }
+     for(const v of [y-31,y+11])outline(g,[[x-28,v],[x+28,v]],3,'#4c4044');
+    }else if(type==='messTable')fit(0,0,422,156,x-w*.50,y-h*.55,w,63);
     else if(type==='bunk')fit(204+120*(o.tone||0),158,116,192,x-w*.55,y-h*.53,w*1.10,h*1.08);
     else if(o.label==='Half-carved keystone')fit(0,158,202,173,x-w*.52,y-h*.78,w*1.04,59);
     else if(o.label==='Blanket chest')fit(424,0,252,156,x-25,y-31,50,34);
@@ -726,8 +759,8 @@
    aura(g,x,y+8,72,'#f6883d67');
    g.drawImage(furnace.img,...smelt);
   }
-  let floorCanvas=null,framesPainted=0;
-  function bake(){
+  let floorCanvas=null,shopCanvas=null,framesPainted=0;
+  function bake(shop=false){
    const baking=doc.createElement('canvas');baking.width=WIDTH*1.5;baking.height=HEIGHT*1.5;
    const g=baking.getContext('2d');g.scale(1.5,1.5);g.imageSmoothingEnabled=true;
    rect(g,0,0,WIDTH,HEIGHT,'#1b1723');
@@ -741,7 +774,7 @@
    flags(g);vaults(g);
    aura(g,lava.x,lava.y,244,'#f4743c58');aura(g,634,291,117,'#e9974f35');aura(g,835,307,74,'#b6d8d138','#2c939700');
    for(const [x,y] of westLamps)lamp(g,x,y);
-   propsArt(g);
+   propsArt(g,westProps,shop?[]:commons.meal,shop);
    const current=g.createLinearGradient(X,Y,X,Y+B);current.addColorStop(0,'#6f2726');current.addColorStop(.47,'#dc6732');current.addColorStop(1,'#7d2c26');
    rect(g,X,Y,L,B,'#35252b');rim(g);
    stoneDuct(g);furnaceArt(g);
@@ -751,18 +784,16 @@
    outline(g,basinBank.slice(12),1.2,'#ff9a5c55');
    exitArt(g,gates.great.inside.x,gates.great.inside.y,true);
    exitArt(g,gates.service.inside.x,gates.service.inside.y,false);
-   floorCanvas=baking;
+   if(shop)shopCanvas=baking;else floorCanvas=baking;
   }
-  function paintFloorLayer(g){
-   if(!floorCanvas){
-    if(![architecture,furniture,furnace].every(isReady))return false;
-    bake();
-   }
-   g.imageSmoothingEnabled=true;g.drawImage(floorCanvas,0,0,WIDTH,HEIGHT);
+  function paintFloorLayer(g,shop=false){
+   if(![architecture,furniture,furnace].every(isReady))return false;
+   if(shop?!shopCanvas:!floorCanvas)bake(shop);
+   g.imageSmoothingEnabled=true;g.drawImage(shop?shopCanvas:floorCanvas,0,0,WIDTH,HEIGHT);
    return true;
   }
   function paintMotion(g,clock,reduce){
-   if(!floorCanvas)return;
+   if(!floorCanvas&&!shopCanvas)return;
    const tick=reduce?0:clock;
    g.save();g.clip(molten);
    for(let j=0;j<7;j++){
@@ -878,7 +909,7 @@
    g.save();g.imageSmoothingEnabled=true;g.drawImage(eastCanvas,box.x,box.y);g.restore();
    return true;
   }
-  return {paintFloorLayer,paintMotion,paintHousingLayer,ready:()=>!!floorCanvas,frameCount:()=>framesPainted};
+  return {paintFloorLayer,paintMotion,paintHousingLayer,ready:()=>!!(floorCanvas||shopCanvas),frameCount:()=>framesPainted};
  }
  function createVaultArt(doc,ImageCtor){
  if(isolated)return null;
@@ -1091,5 +1122,5 @@
   }
   return {paint,backdropReady};
  }
- return {WIDTH:isolated?WIDTH:dungeonWidth(),HEIGHT,gates,floor,props,lamps,residents,commons,createLiveArt,createVaultArt,housing:isolated?null:{floors:housingFloors,props:housingProps,lamps:housingLamps,commons:housingCommons,bounds:housingBounds},area,walkable,resumePoint,move,target,artPoint,approachDistance,nearGate,paintFloor,screenGate,trailAt,exteriorSolid,artPixel,foreground,paintOreTrail,crossing,atApron,canTapExit,steppedOut,view,inspectLabel};
+ return {WIDTH:isolated?WIDTH:dungeonWidth(),HEIGHT,gates,floor,props,lamps,residents,commons,showroom,createLiveArt,createVaultArt,housing:isolated?null:{floors:housingFloors,props:housingProps,lamps:housingLamps,commons:housingCommons,bounds:housingBounds},area,walkable,resumePoint,move,target,artPoint,approachDistance,nearGate,paintFloor,screenGate,trailAt,exteriorSolid,artPixel,foreground,paintOreTrail,crossing,atApron,canTapExit,steppedOut,view,inspectLabel};
 });
