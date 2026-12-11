@@ -96,6 +96,7 @@
  const crewNames=['Brokkr','Sindri','Dave Ironroot','Dwarf woman'];
  const crewHomes=[[6680,2600],[6900,2570],[6760,2780],[6860,2830]];
  const basicModes=['yard','approach','arriving','work','leaving','descending'];
+ const EAST_QUARTERS='east-living-1';
  const crewModes=[...basicModes,'toMeal','meal','fromMeal','toBed','mealToBed','sleep','fromBed'];
  const crewIndoorPaths=[
   [[638,785],[637,655],[637,550],[638,448],[638,406],[653,372],idle.brokkr],
@@ -119,26 +120,47 @@
    const max=mode==='arriving'||mode==='leaving'?indoorMs[i]:120000;
    // Save only compact positions and bounded timers; routes are rebuilt on reload.
    const [homeX,homeY]=crewHomes[i];
-   return {id:i,name,variant:i+1,mode,elapsed:count(q?.elapsed,max),leg:Number.isInteger(q?.leg)?Math.max(-1,Math.min(25,q.leg)):-1,
+   return {id:i,name,variant:i+1,mode,...(q?.quarters===EAST_QUARTERS?{quarters:EAST_QUARTERS}:{}),elapsed:count(q?.elapsed,max),leg:Number.isInteger(q?.leg)?Math.max(-1,Math.min(25,q.leg)):-1,
     hunger:count(q?.hunger??(13+i*6),100),fatigue:count(q?.fatigue??(7+i*5),100),
     x:Number.isFinite(q?.x)&&q.x>6300&&q.x<7550?q.x:homeX,
     y:Number.isFinite(q?.y)&&q.y>1750&&q.y<3270?q.y:homeY};
   })};
  }
  function snapshotCrew(crew){
-  return {version:1,provisions:crew.provisions,mealsServed:crew.mealsServed,emptyBreak:crew.emptyBreak,people:crew.people.map(({id,mode,elapsed,x,y,leg,hunger,fatigue})=>({id,mode,elapsed,x,y,leg,hunger,fatigue}))};
+  return {version:1,provisions:crew.provisions,mealsServed:crew.mealsServed,emptyBreak:crew.emptyBreak,people:crew.people.map(({id,mode,elapsed,x,y,leg,hunger,fatigue,quarters})=>({id,mode,elapsed,x,y,leg,hunger,fatigue,...(quarters?{quarters}:{})}))};
  }
  function crewReady(crew){return crew.people.slice(0,3).every(d=>d.mode==='work');}
+ // Only the canonical scene has connected eastern quarters. Legacy saved
+ // trips finish along their original paths; new trips opt into the east.
+ const commonsCache=new WeakMap();
+ const eastApproach=[
+  [idle.brokkr,[665,356],[638,370]],
+  [idle.sindri,[549,374],[609,377],[638,370]],
+  [idle.dave,[940,569],[836,561],[655,568],[641,533],[638,448],[638,406],[638,370]],
+  [idle.watch,[743,645],[652,650],[643,592],[641,533],[638,448],[638,406],[638,370]]
+ ];
+ const eastBridge=[[953,368],[1064,344],[1490,344],[1798,344]];
+ function commonsFor(scene){
+  const legacy=scene?.commons,east=scene?.housing?.commons;
+  if(!east?.entry?.length||!east?.bunkHall?.length||east.meal?.length!==4||east.bed?.length!==4)return legacy;
+  if(!commonsCache.has(scene))commonsCache.set(scene,{...east,legacy,layout:EAST_QUARTERS});
+  return commonsCache.get(scene);
+ }
+ function actorCommons(commons,d){
+  return commons?.layout===EAST_QUARTERS&&d.quarters!==EAST_QUARTERS?commons.legacy:commons;
+ }
  const quartersCache=new WeakMap();
  function quartersPaths(commons,i){
   if(!commons?.meal?.[i]||!commons?.bed?.[i])return null;
   let byDwarf=quartersCache.get(commons);if(!byDwarf){byDwarf=[];quartersCache.set(commons,byDwarf);}
   if(byDwarf[i])return byDwarf[i];
   const meal=commons.meal[i],bed=commons.bed[i];
-  const toMeal=[...crewIndoorPaths[i].slice(1).reverse(),[640,755],
-   ...(commons.entry||[[790,755],[920,755]]),meal];
-  const mealToBed=[[...meal],...(commons.bunkHall||[[1220,755],[1220,870],[1212,930],[1205,995]]),[bed[0],995],bed]
-   .filter((p,j,a)=>j===0||Math.hypot(p[0]-a[j-1][0],p[1]-a[j-1][1])>.001);
+  const east=commons.layout===EAST_QUARTERS;
+  const withoutDuplicates=path=>path.filter((p,j,a)=>j===0||Math.hypot(p[0]-a[j-1][0],p[1]-a[j-1][1])>.001);
+  const toMeal=east?withoutDuplicates([...eastApproach[i],...eastBridge,...commons.entry,meal]):
+   [...crewIndoorPaths[i].slice(1).reverse(),[640,755],...(commons.entry||[[790,755],[920,755]]),meal];
+  const hall=commons.bunkHall||[[1220,755],[1220,870],[1212,930],[1205,995]];
+  const mealToBed=withoutDuplicates([meal,...hall,...(east?[[hall.at(-1)[0],bed[1]]]:[[bed[0],995]]),bed]);
   const toBed=toMeal.concat(mealToBed.slice(1));
   const paths={toMeal,mealToBed,toBed,fromMeal:toMeal.slice().reverse(),fromBed:toBed.slice().reverse()};
   const ms=Object.fromEntries(Object.entries(paths).map(([id,path])=>[id,Math.ceil(length(path)/.095)]));
@@ -176,8 +198,10 @@
    seats=candidates.slice(0,Math.max(0,crew.provisions-queued));
   }
   for(const d of crew.people){
-   const id=d.id,watch=id===3,q=quartersPaths(commons,id);
-   const change=mode=>{d.mode=mode;d.elapsed=0;d.nav=null;d.leg=-1;d.target=null;d.path=[];d.moving=false;};
+   const id=d.id,watch=id===3,q=quartersPaths(d.mode==='work'?commons:actorCommons(commons,d),id);
+   const change=mode=>{
+    if(d.mode==='work'&&(mode==='toMeal'||mode==='toBed')&&commons?.layout===EAST_QUARTERS)d.quarters=EAST_QUARTERS;
+    d.mode=mode;d.elapsed=0;d.nav=null;d.leg=-1;d.target=null;d.path=[];d.moving=false;};
    if(!basicModes.includes(d.mode)&&!q)change('work');
    const hungry=29+id*6,tired=40+id*5;
    d.elapsed=Math.min(120000,d.elapsed+dt);
@@ -236,13 +260,13 @@
    if(d.mode==='leaving')pose=at(crewIndoorPaths[i].slice().reverse(),d.elapsed/indoorMs[i]);
    // The patrol visits the far end of the Gatehall, then waits at the bench.
    if(i===3&&d.mode==='work'&&d.elapsed<9600)pose=at(watchPath,d.elapsed/9600);
-   const q=quartersPaths(commons,i);
+   const routeCommons=actorCommons(commons,d),q=quartersPaths(routeCommons,i);
    if(q?.paths[d.mode])pose=at(q.paths[d.mode],d.elapsed/q.ms[d.mode]);
    if(q&&d.mode==='meal')pose={...still(q.meal),activity:'eating',anim:d.elapsed};
-   if(q&&d.mode==='sleep')pose={...still(q.bed),activity:'sleeping',anim:d.elapsed};
+   if(q&&d.mode==='sleep')pose={...still(q.bed),activity:'sleeping',anim:d.elapsed,sleepPoint:routeCommons?.sleep?.[i]};
    return {...pose,id:i,variant:d.variant,name:d.name,working:d.mode==='work'};
   });
  }
  return {ORE_LIMIT,BAR_LIMIT,phases,paths,clean,tick,donate,describe,poses,
-  crewHomes,crewIndoorPaths,watchPath,quartersPaths,cleanCrew,snapshotCrew,crewReady,duty,inRoom,insideCrew,needsPantryBreak,pantryLine,HUNGER_BREAK_MS};
+  crewHomes,crewIndoorPaths,watchPath,commonsFor,quartersPaths,cleanCrew,snapshotCrew,crewReady,duty,inRoom,insideCrew,needsPantryBreak,pantryLine,HUNGER_BREAK_MS};
 });

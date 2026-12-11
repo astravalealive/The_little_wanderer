@@ -26,6 +26,10 @@ on:
       - 'tests/live/ember-camera.cjs'
       - 'tests/live/ember-lamp-saves.cjs'
       - 'tests/live/ember-vault-live.cjs'
+      - 'tests/live/ember-storage-live.cjs'
+      - 'tests/live/ember-housing-live.cjs'
+      - 'tests/live/ember-crew.cjs'
+      - 'tests/ember-east-crew.cjs'
       - '.github/workflows/ember-forge-review.yml'
   workflow_dispatch:
 permissions:
@@ -105,3 +109,45 @@ jobs:
           export JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")"
           export GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html
           node tests/live/ember-vault-live.cjs
+  live-lower-crossing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright-core@1.56.1 jszip@3.10.1
+      - name: Walk to the real Ore Vault and back
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8766 --bind 127.0.0.1 >/tmp/ember-wings.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8766/haigen.html -o /dev/null
+          export JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")"
+          export GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html
+          node tests/live/ember-storage-live.cjs
+  live-east-quarters:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright-core@1.56.1 jszip@3.10.1
+      - name: Cross to the living wing and verify the crew routes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8766 --bind 127.0.0.1 >/tmp/ember-wings.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8766/haigen.html -o /dev/null
+          export JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")"
+          export GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html
+          node tests/live/ember-housing-live.cjs
+          node tests/live/ember-crew.cjs
+          node tests/ember-east-crew.cjs
