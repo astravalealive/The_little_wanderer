@@ -38,8 +38,8 @@ assert.equal(base.hostname,'127.0.0.1');
    await p.evaluate(()=>liveVaultQA.outside());await p.waitForTimeout(150);
    await p.touchscreen.tap(...await p.evaluate(()=>liveVaultQA.gate()));
    await p.waitForFunction(()=>liveVaultQA.state().area==='Gatehall');
-   const initial=await p.evaluate(()=>liveVaultQA.state());assert.equal(initial.width,1940);assert.equal(initial.owner,'haigen');assert.equal(initial.guest,false);
-   assert.deepEqual(await p.evaluate(()=>liveVaultQA.points([[1120,344],[1505,344],[1520,265],[1560,448],[1798,432],[1810,101],[1526,551],[1370,550],[1908,436],[625,190],[1067,321],[1146,387],[1284,321],[1438,387],[1554,321],[1859,161],[1869,386],[1851,611],[1538,579],[1146,343],[1851,580]])),
+   const initial=await p.evaluate(()=>liveVaultQA.state());assert.ok(initial.width>=1940);assert.equal(initial.owner,'haigen');assert.equal(initial.guest,false);
+   assert.deepEqual(await p.evaluate(()=>liveVaultQA.points([[1120,344],[1505,344],[1520,265],[1560,448],[1798,432],[1810,101],[1526,551],[1370,550],[1950,660],[625,190],[1067,321],[1146,387],[1284,321],[1438,387],[1554,321],[1859,161],[1869,386],[1851,611],[1538,579],[1146,343],[1851,580]])),
     [true,true,false,false,true,true,true,false,false,false,false,false,false,false,false,false,false,false,false,true,true]);
    const setup=async()=>{
     const joy=await p.locator('#joy').boundingBox();assert.ok(joy);const x=joy.x+joy.width/2,y=joy.y+joy.height/2;

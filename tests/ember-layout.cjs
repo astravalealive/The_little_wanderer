@@ -22,7 +22,7 @@ for(let y=0;y<scene.HEIGHT;y+=2)for(let x=0;x<scene.WIDTH;x+=2){
  }
  else if(w){const id=scene.area(x,y);extra[id]=(extra[id]||0)+1;}
 }
-for(const room of ["Gatehall","Great Forge","Ore Stores","Stonecutters’ Hall","Pilgrims’ Rest","Mess Hall","Bunkroom","Magma Vault","Far Overlook"])assert.ok(extra[room]>0,room+" has newly walkable floor");
+for(const room of ["Gatehall","Great Forge","Ore Stores","Stonecutters’ Hall","Pilgrims’ Rest","Mess Hall","Bunkroom","Magma Vault","Far Overlook","Ore Store Crossing","Ore Vault","Quarters Gallery","East Mess Hall","East Bunkroom"])assert.ok(extra[room]>0,room+" has newly walkable floor");
 for(let i=1;i<route.length;i++){
  const [x,y]=route[i-1],[u,v]=route[i];
  const n=Math.ceil(Math.hypot(u-x,v-y)/3);

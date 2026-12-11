@@ -16314,7 +16314,7 @@ function tickEmberCrew(dt){
  // No session runs off the page clock. Background/off-camera visitors still use this same roster.
  emberCrewTime+=dt;
  const work=state.emberForgeWork,trade=state.emberTrade;
- emberForge.duty(emberCrew,work,dt,walkEmberDuty,emberInteriorAPI.commons,emberTrade.wants(trade,work),
+ emberForge.duty(emberCrew,work,dt,walkEmberDuty,emberForge.commonsFor(emberInteriorAPI),emberTrade.wants(trade,work),
   emberTrade.beforeNextCharge(trade,work,emberCrew));
  if(trade&&work)emberTrade.tick(trade,work,dt,emberForge.crewReady(emberCrew));
  tickEmberSupply(dt);
@@ -16508,7 +16508,10 @@ function emberInteract(){
  if(emberRoom){
   const t=emberInteriorAPI.target(emberRoom.x,emberRoom.y);
   if(t?.type==='exit')return emberLeave(emberInteriorAPI.gates[t.id]);
-  if(t?.type==='inspect'){if(t.label==='Ore tally')showEmberForgeTally();else notify(t.line);return true;}
+  if(t?.type==='inspect'){if(t.ledger){
+   const {ore,bars}=emberForgeWork();
+   notify('Ore Vault Ledger · '+ore+' iron ore in the bins, '+bars+' finished iron '+(bars===1?'bar':'bars')+' on the forge rack.');
+  }else if(t.label==='Ore tally')showEmberForgeTally();else notify(t.line);return true;}
   notify('Walk to a gate, workbench or ore tally to inspect it.');return true;
  }
  const a=controlledSibling==='inca'?incaActor:state;
@@ -16640,10 +16643,13 @@ function drawEmberInterior(){
  else{ctx.imageSmoothingEnabled=false;ctx.drawImage(emberFloorCanvas,0,0);}
  // Keep the extended vault backdrop lazy, like the room plates. The camera
  // can reveal it while panning without displacing either actor.
- if(!window.__isolatedForgeReview&&(W-v.x)/v.z>=946&&-v.y/v.z<766&&(H-v.y)/v.z>-245){
+ if(!window.__isolatedForgeReview&&(W-v.x)/v.z>=946&&-v.y/v.z<866&&(H-v.y)/v.z>-245){
   emberVaultArt||=scene.createVaultArt(document,Image);
-  emberVaultArt.paint(ctx,emberClock,!!haigenReducedMotion?.matches);
+  emberVaultArt.paint(ctx,emberClock,!!haigenReducedMotion?.matches,(H-v.y)/v.z>555&&(W-v.x)/v.z>1224);
  }
+ const rooms=scene.housing?.bounds;
+ if(rooms&&(W-v.x)/v.z>=rooms.x&&-v.x/v.z<rooms.x+rooms.w&&(H-v.y)/v.z>=rooms.y&&-v.y/v.z<rooms.y+rooms.h)
+  emberLiveArt?.paintHousingLayer(ctx);
  if(scene.paintFlow)scene.paintFlow(ctx,emberClock);
  for(let i=0;!repainted&&i<19;i++){
   const t=(emberClock*.0008+i*.381)%1,x=473+seeded(i*71)*333+8*Math.sin(t*5+i),y=184-t*(28+seeded(i)*24);
@@ -16652,11 +16658,11 @@ function drawEmberInterior(){
  ctx.globalAlpha=1;ctx.imageSmoothingEnabled=false;
  const work=emberForgeWork();
  drawForgeGoods(work);
- const people=emberForge.insideCrew(emberCrew,work,scene.commons);
+ const people=emberForge.insideCrew(emberCrew,work,emberForge.commonsFor(scene));
  const entries=people.map(d=>({y:d.y,draw:()=>{
   const reviewSupper=d.activity==='eating'&&scene.paintSupper&&
    scene.paintSupper(ctx,d,dwarfCachedFrame(dwarfFrameSource({...d,dir:'front',moving:false})));
-  if(d.activity==='sleeping'&&scene.commons?.sleep?.[d.id])drawSleepingEmberDwarf(d,scene.commons.sleep[d.id]);
+  if(d.activity==='sleeping'&&d.sleepPoint)drawSleepingEmberDwarf(d,d.sleepPoint);
   else if(!reviewSupper){
    drawEmberDwarf(d);
    if(d.activity==='eating')drawEmberMeal(d);

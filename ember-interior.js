@@ -19,6 +19,14 @@
   [1736,126,153,503,'Magma Vault'],[1500,493,254,91,'Far Overlook'],
   [1755,79,120,64,'Far Overlook']
  ];
+ const storeDecks=[
+  [1224,588,542,72,'Ore Store Crossing'],
+  [1736,610,153,97,'Ore Store Crossing'],
+  [1718,686,288,160,'Ore Vault']
+ ];
+ const storeLights=[[1279,593],[1390,651],[1502,593],[1624,651],[1754,664],[1739,785],[1983,785]];
+ const storeLedger={x:1912,y:721,w:88,h:26,type:'vaultFixture',ledger:true,label:'Ore Vault Ledger',inspect:[1912,747]};
+ const storeFixtures=[storeLedger,{x:1770,y:732,w:72,h:46,type:'vaultFixture'},{x:1863,y:819,w:150,h:25,type:'vaultFixture'}];
  const vaultStandards=[[1067,313],[1146,379],[1284,313],[1438,379],[1554,313],[1859,153],[1869,378],[1851,603],[1538,571]];
  const oldFloor=[
   [452,437,372,374,'Gatehall'],[550,395,176,89,'Gatehall'],
@@ -30,7 +38,7 @@
  ];
  // The live room plan grows around the original circulation, not through it.
  // The two gates, stock points, old save coordinates, and fixture positions stay absolute.
- const floor=isolated?oldFloor:[
+ const westFloor=[
   [429,437,422,374,'Gatehall'],[517,395,246,89,'Gatehall'],
   [250,68,724,333,'Great Forge'],[366,389,544,30,'Great Forge'],
   [190,93,180,246,'Great Forge'],[520,16,235,87,'Great Forge'],
@@ -38,8 +46,21 @@
   [374,552,102,121,'Gatehall'],[58,454,347,320,'Stonecutters’ Hall'],
   [448,788,151,96,'Gatehall'],[274,838,327,199,'Pilgrims’ Rest'],
   [807,706,121,114,'Gatehall'],[873,711,379,181,'Mess Hall'],
-  [1164,865,88,88,'Mess Hall'],[851,909,401,267,'Bunkroom'],...vaultDecks
+  [1164,865,88,88,'Mess Hall'],[851,909,401,267,'Bunkroom']
  ];
+ // East housing is a separate connected footprint. Preserve west rooms and every
+ // saved in-room coordinate; policy for moving the crew is outside this module.
+ const housingOffset=[1040,-585];
+ const housingPoint=([x,y])=>[x+housingOffset[0],y+housingOffset[1]];
+ const housingName=(id)=>'East '+id;
+ const housingFloors=[
+  [1867,157,103,66,'Quarters Gallery'],
+  ...westFloor.filter(([, , , ,id])=>id==='Mess Hall'||id==='Bunkroom')
+   .map(([x,y,w,h,id])=>[...housingPoint([x,y]),w,h,housingName(id)])
+ ];
+ const housingBounds={x:1861,y:48,w:444,h:574};
+ const dungeonWidth=()=>Math.max(vaultW,housingBounds.x+housingBounds.w+28);
+ const floor=isolated?oldFloor:[...westFloor,...vaultDecks,...housingFloors,...storeDecks];
  const hearth={x:280,y:178,w:153,h:101,type:'smelter',label:'The western smelter',inspect:[283,249],
   line:'The furnace rests on solid basalt. A covered spillway carries its heat into the old lava channel.'};
  // Shared, walkable stops for meal and rest routines. The bunk footprint stays solid.
@@ -50,7 +71,12 @@
   bed:[[950,1010],[1033,1010],[1116,1010],[1199,1010]],
   sleep:[[950,1045],[1033,1045],[1116,1045],[1199,1045]]
  };
- const props=[
+ const housingCommons={
+  entry:[[1848,191],[1936,191],[1975,191],[1975,170]],
+  ...Object.fromEntries(Object.entries(commons).filter(([kind])=>kind!=='entry')
+   .map(([kind,points])=>[kind,points.map(housingPoint)]))
+ };
+ const westProps=[
   {x:641,y:190,w:348,h:88,type:'lava',label:'Lava sluice'},
   {x:635,y:282,w:114,h:38,type:'anvil',label:'The great anvil',inspect:[636,323],line:'Brokkr: The sluice carries the mountain’s heat under the forge. Keep clear of the open channel.'},
   {x:438,y:306,w:72,h:38,type:'bench',label:'Tool bench',inspect:[445,347],line:'Hammers, tongs and cold chisels are laid out in order. Someone has been at work here today.'},
@@ -74,10 +100,17 @@
   {x:910,y:953,w:38,h:26,type:'rack',label:'Blanket chest'},
   ...(!isolated?[hearth]:[])
  ];
+ const housingProps=westProps.filter(o=>o.x>=880&&o.y>=783).map(o=>{
+  const [x,y]=housingPoint([o.x,o.y]);
+  return {...o,x,y,...(o.inspect?{inspect:housingPoint(o.inspect)}:{})};
+ });
+ const props=isolated?westProps:[...westProps,...housingProps,...storeFixtures];
  const legacyLamps=[[490,474],[782,474],[484,742],[790,742],[580,445],[696,445],[405,350],[869,347],[925,531],[1190,621],[1192,481],[133,557],[371,550],[346,711],[141,722],[377,953],[553,908],[546,52],[723,53],[909,740],[1230,785],[1219,946],[904,999],[1080,1135],[1230,1135]];
  // Keep live fixtures clear of the dining and bunkroom traffic lanes.
- const lamps=isolated?legacyLamps:legacyLamps.map(([x,y])=>x===790&&y===742?[790,727]:
+ const westLamps=isolated?legacyLamps:legacyLamps.map(([x,y])=>x===790&&y===742?[790,727]:
   x===1230&&y===785?[1242,785]:x===1219&&y===946?[1240,946]:[x,y]);
+ const housingLamps=[...westLamps.filter(([x,y])=>x>=880&&y>=735).map(housingPoint),[1906,169]];
+ const lamps=isolated?westLamps:[...westLamps,...housingLamps];
  const residents=[
   {variant:1,x:695,y:346,dir:'left',phase:0},{variant:2,x:515,y:324,dir:'right',phase:1.7},
   {variant:3,x:987,y:556,dir:'front',phase:3.1},{variant:4,x:748,y:572,dir:'back',phase:2.2}
@@ -91,7 +124,7 @@
    return Math.abs(dx)<8&&Math.abs(dy)<5&&dx*dx/64+dy*dy/25<1;
   };
   return fixtures&&(lamps.some(([a,b])=>insideFoot(a,b+1))||
-   (!isolated&&x>=1040&&vaultStandards.some(([a,b])=>insideFoot(a,b+8))));
+   (!isolated&&x>=1040&&(vaultStandards.some(([a,b])=>insideFoot(a,b+8))||storeLights.some(([a,b])=>insideFoot(a,b+8)))));
  }
  function walkable(x,y,r=9,fixtures=!isolated){
   return [[0,0],[-r,0],[r,0],[0,-r],[0,r],[-r*.7,-r*.7],[r*.7,r*.7]].every(([dx,dy])=>area(x+dx,y+dy)&&!solid(x+dx,y+dy,fixtures));
@@ -117,7 +150,7 @@
  }
  function target(x,y){
   const targets=[...Object.values(gates).map(g=>({id:g.id,type:'exit',label:'Exit: '+g.name,x:g.inside.x,y:g.inside.y})),
-   ...props.filter(p=>p.inspect).map(p=>({type:'inspect',label:p.label,line:p.line,x:p.inspect[0],y:p.inspect[1]}))];
+   ...props.filter(p=>p.inspect).map(p=>({type:'inspect',label:p.label,line:p.line,x:p.inspect[0],y:p.inspect[1],...(p.ledger?{ledger:true}:{})}))];
   return targets.map(t=>({...t,d:Math.hypot(t.x-x,t.y-y)})).filter(t=>t.d<56).sort((a,b)=>a.d-b.d)[0]||null;
  }
  function artPoint(px,py){const w=2400,h=w*.5;return {x:5600+px*w/760,y:2400-h+py*h/380};}
@@ -229,13 +262,20 @@
   if(isolated)return normal;
   const ease=(a,b,n)=>{const k=clamp((n-a)/(b-a),0,1);return k*k*(3-2*k);};
   const into=ease(930,1290,x)*(1-ease(632,710,y));
-  if(into<=0)return normal;
+  const storePan=ease(1220,1360,x)*ease(547,614,y)*(1-ease(1930,1990,x)*(1-ease(630,670,y)));
+  const towardStore=(v)=>{
+   if(storePan<=0)return v;
+   const far=ease(1590,1900,x),scale=z*(1-(width>height?.22:.11));
+   const bx=width*.5-(x+94*(1-far))*scale,by=height*.44-y*scale;
+   return {x:v.x+(bx-v.x)*storePan,y:v.y+(by-v.y)*storePan,z:v.z+(scale-v.z)*storePan,labelTop};
+  };
+  if(into<=0)return towardStore(normal);
   // A smooth pull-back and short look-ahead expose the cavern below the span.
   const far=ease(1450,1740,x),lean=(width>height?120:127)*(1-far*.70);
   const scale=z*(1-into*(width>height?.23:.14));
-  const vx=Math.min(92,Math.max(width-vaultW*scale,width*.50-(x+lean*into)*scale));
+  const vx=Math.min(92,Math.max(width-dungeonWidth()*scale,width*.50-(x+lean*into)*scale));
   const vy=Math.max(height*.34-y*scale,height*(width>height?.42:.47)-y*scale-70);
-  return {x:normal.x+(vx-normal.x)*into,y:normal.y+(vy-normal.y)*into,z:scale,labelTop};
+  return towardStore({x:normal.x+(vx-normal.x)*into,y:normal.y+(vy-normal.y)*into,z:scale,labelTop});
  }
  function inspectLabel(v,width,height,x,y,textWidth){
   const pad=Math.min(width/2,Math.min(textWidth,width-24)/2+12);
@@ -446,7 +486,13 @@
    'Stonecutters’ Hall':{r:2,cast:'#33425a17',light:'#f5bd7e40'},
    'Pilgrims’ Rest':{r:0,cast:'#73525218',light:'#ffc57346'},
    'Mess Hall':{r:0,cast:'#a674401b',light:'#ffc5734a'},
-   Bunkroom:{r:1,cast:'#3959581d',light:'#ffc68a36'}
+   Bunkroom:{r:1,cast:'#3959581d',light:'#ffc68a36'},
+   'Quarters Gallery':{r:4,cast:'#46556c1d',light:'#ffc3924b'}
+  };
+  const housingMaterials={
+   'Quarters Gallery':materials['Quarters Gallery'],
+   'East Mess Hall':{r:0,cast:'#ac674d36',light:'#ffc17870'},
+   'East Bunkroom':{r:1,cast:'#3961592c',light:'#ffc68a42'}
   };
   const rect=(g,x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h);};
   const outline=(g,p,w,c)=>stroke(g,p,w,c);
@@ -488,11 +534,12 @@
     yy+=h;
    }
   }
-  function flags(g){
+  function flags(g,areasByRoom=westFloor,byMaterial=materials,details=true){
    const all=floorPath();
    // Each union is rendered once so the joins between a hall and its throat cannot double tint.
-   for(const [id,m] of Object.entries(materials)){
-    const areas=floor.filter(q=>q[4]===id);
+   for(const [id,m] of Object.entries(byMaterial)){
+    const areas=areasByRoom.filter(q=>q[4]===id);
+    if(!areas.length)continue;
     const x=Math.min(...areas.map(a=>a[0])),y=Math.min(...areas.map(a=>a[1]));
     const r=Math.max(...areas.map(a=>a[0]+a[2])),b=Math.max(...areas.map(a=>a[1]+a[3]));
     const cut=new Path2D();areas.forEach(a=>cut.rect(...a.slice(0,4)));
@@ -506,6 +553,7 @@
     rect(g,x,y,r-x,b-y,m.cast);
     slabJoints(g,x,y,r,b,71+m.r*181+Math.floor(x));g.restore();
    }
+   if(!details)return;
    g.save();g.clip(all);
    // Abraded centre aisle and wheel marks are colour wear, not barriers.
    const burn=g.createLinearGradient(532,0,744,0);burn.addColorStop(0,'#edbd8600');burn.addColorStop(.52,'#edbd861a');burn.addColorStop(1,'#edbd8600');
@@ -557,7 +605,7 @@
    }
   }
   function lamp(g,x,y){
-   const l=materials[area(x,y)]?.light||'#f4ad6545';
+   const id=area(x,y),l=(materials[id]||housingMaterials[id])?.light||'#f4ad6545';
    aura(g,x,y-15,75,l);
    ellipse(g,x,y+4,14,5,'#14101b8c');
    shape(g,[[x-5,y+4],[x-6,y-19],[x-11,y-24],[x-8,y-32],[x+8,y-32],[x+11,y-24],[x+6,y-19],[x+5,y+4]],'#2a252f');
@@ -600,9 +648,9 @@
     }
    }
   }
-  function propsArt(g){
+  function propsArt(g,objects=westProps,stops=commons.meal){
    const fit=(u,v,sw,sh,x,y,w,h)=>g.drawImage(furniture.img,u,v,sw,sh,x,y,w,h);
-   for(const o of props){
+   for(const o of objects){
     const {x,y,w,h,type}=o;
     if(type==='lava'||type==='smelter')continue;
     ellipse(g,x+2,y+h*.39,w*.56,h*.23,'#140f1f91');
@@ -629,7 +677,7 @@
      outline(g,[[x-w*.25,y-h*.24],[x-w*.08,y-h*.03],[x+w*.07,y-h*.10],[x+w*.24,y+h*.21]],1.1,'#423d49');
     }else timber(g,o);
    }
-   for(const [x,y] of commons.meal){
+   for(const [x,y] of stops){
     ellipse(g,x,y+3,12,5,'#1d16207c');ellipse(g,x,y,11,6,'#755447');
     outline(g,[[x-8,y-1],[x-3,y-4],[x+5,y-4],[x+9,y-2]],1.7,'#b68866');
    }
@@ -692,7 +740,7 @@
    }
    flags(g);vaults(g);
    aura(g,lava.x,lava.y,244,'#f4743c58');aura(g,634,291,117,'#e9974f35');aura(g,835,307,74,'#b6d8d138','#2c939700');
-   for(const [x,y] of lamps)lamp(g,x,y);
+   for(const [x,y] of westLamps)lamp(g,x,y);
    propsArt(g);
    const current=g.createLinearGradient(X,Y,X,Y+B);current.addColorStop(0,'#6f2726');current.addColorStop(.47,'#dc6732');current.addColorStop(1,'#7d2c26');
    rect(g,X,Y,L,B,'#35252b');rim(g);
@@ -751,7 +799,86 @@
    }
    framesPainted++;
   }
-  return {paintFloorLayer,paintMotion,ready:()=>!!floorCanvas,frameCount:()=>framesPainted};
+  let eastCanvas=null;
+  function paintHousingLayer(g){
+   if(![architecture,furniture,furnace].every(isReady))return false;
+   const box=housingBounds;
+   if(!eastCanvas){
+    eastCanvas=doc.createElement('canvas');eastCanvas.width=box.w;eastCanvas.height=box.h;
+    const q=eastCanvas.getContext('2d');q.translate(-box.x,-box.y);q.imageSmoothingEnabled=true;
+    const walkDeck=new Path2D();
+    for(const [x,y,w,h] of housingFloors)walkDeck.rect(x,y,w,h);
+    // Paint foundations outside the *true* floor union, but keep the shared
+    // balcony open wherever the entrance meets its old stone deck.
+    const rockOnly=new Path2D();
+    for(let yy=box.y;yy<box.y+box.h;yy++){
+     let spans=[[box.x,box.x+box.w]];
+     for(const [x,y,w,h] of floor){
+      if(yy<y||yy>=y+h)continue;
+      spans=spans.flatMap(([l,r])=>x>=r||x+w<=l?[[l,r]]:
+       [[l,Math.min(r,x)],[Math.max(l,x+w),r]].filter(([a,b])=>b>a));
+     }
+     for(const [l,r] of spans)rockOnly.rect(l,yy,r-l,1);
+    }
+    q.save();q.clip(rockOnly);
+    // Angular host rock holds the built plinths. Keep it darker than walkable
+    // stone and irregular at the outer outline, so the rooms are not floaters.
+    const cliff=[[1901,127],[1910,105],[1931,105],[1938,88],[1994,75],
+     [2047,65],[2095,69],[2147,56],[2203,69],[2258,74],[2293,105],
+     [2303,152],[2299,202],[2303,262],[2300,337],[2305,410],[2300,475],
+     [2305,527],[2295,575],[2276,610],[2242,619],[2143,619],[2088,611],
+     [1980,619],[1910,598],[1890,566],[1877,510],[1887,450],[1869,402],
+     [1890,365],[1883,334],[1891,287],[1899,244],[1894,210]];
+    const mass=new Path2D();
+    cliff.forEach(([x,y],i)=>i?mass.lineTo(x,y):mass.moveTo(x,y));mass.closePath();
+    q.save();q.clip(mass);
+    const mantle=q.createLinearGradient(1880,100,2260,576);
+    mantle.addColorStop(0,'#2e2533');mantle.addColorStop(.57,'#37303d');mantle.addColorStop(1,'#27212d');
+    rect(q,1869,54,438,568,mantle);
+    for(let i=0;i<92;i++){
+     const k=782+i*19,x=1873+rnd(k)*433,y=61+rnd(k+7)*558,w=13+rnd(k+14)*47,h=7+rnd(k+18)*27;
+     shape(q,[[x-w,y],[x-w*.50,y-h*.78],[x+w*.24,y-h],[x+w,y-1],
+      [x+w*.40,y+h*.81],[x-w*.32,y+h]],['#50404b6d','#1b19267c','#63505826','#3027379d'][i%4]);
+     if(i%3===0)outline(q,[[x-w*.81,y-2],[x-w*.46,y-h*.69],[x+w*.14,y-h*.81]],1,'#8b665a62');
+    }
+    q.restore();
+    for(const [x,y,w,h,id] of housingFloors){
+     const b=y+h,m=housingMaterials[id];
+     shape(q,[[x,b-2],[x+w,b-2],[x+w,b+15],[x+w-22,b+41],[x+22,b+39],[x,b+20]],'#39303b');
+     outline(q,[[x+4,b+3],[x+w-5,b+3]],3,'#96644e');
+     outline(q,[[x+17,b+34],[x+w-18,b+36]],1.4,'#301e29');
+     for(let xx=x+18;xx<x+w-11;xx+=rnd(xx)*19+20)
+      outline(q,[[xx,b+5],[xx+2,b+13],[xx+5,b+28]],1.6,'#211c2a8d');
+     if(w>180){
+      const t=y-59;
+      q.drawImage(architecture.img,0,m.r*340+1,680,103,x,t,w,59);
+      const lip=q.createLinearGradient(0,t,0,t+36);
+      lip.addColorStop(0,'#231829e8');lip.addColorStop(1,'#39232b00');rect(q,x,t,w,36,lip);
+     }
+    }
+    q.restore();
+    flags(q,housingFloors,housingMaterials,false);
+    q.save();q.clip(walkDeck);
+    // A recessed brass threshold joins the arch and floor instead of adding
+    // a false blocked door. Rugs do not influence walking or navigation.
+    const passage=[[1906,186],[1921,180],[1937,186],[1921,199]];
+    shape(q,passage,'#a9815346');outline(q,passage.concat([passage[0]]),1.2,'#cda57586');
+    for(const [x,y,w,h] of [[2018,247,169,33],[1961,381,196,35],[2205,325,63,24]]){
+     const edge=[[x+4,y],[x+w-6,y],[x+w,y+h*.53],[x+w-8,y+h],[x+7,y+h],[x,y+h*.47]];
+     shape(q,edge,'#3d323cb4');outline(q,edge.concat([edge[0]]),2,'#a0765f');
+     outline(q,[[x+12,y+h*.5],[x+w-13,y+h*.5]],1.2,'#815a54');
+     for(let xx=x+14;xx<x+w-10;xx+=16)
+      outline(q,[[xx-4,y+h*.50],[xx,y+6],[xx+4,y+h*.50],[xx,y+h-6],[xx-4,y+h*.5]],.9,'#b08b6b8d');
+    }
+    aura(q,1954,250,125,'#ff95576d');aura(q,2145,183,91,'#ffd3864a');aura(q,2120,490,108,'#b38f7544');
+    for(const [x,y] of housingLamps)lamp(q,x,y);
+    propsArt(q,housingProps,housingCommons.meal);
+    q.restore();
+   }
+   g.save();g.imageSmoothingEnabled=true;g.drawImage(eastCanvas,box.x,box.y);g.restore();
+   return true;
+  }
+  return {paintFloorLayer,paintMotion,paintHousingLayer,ready:()=>!!floorCanvas,frameCount:()=>framesPainted};
  }
  function createVaultArt(doc,ImageCtor){
  if(isolated)return null;
@@ -868,6 +995,64 @@
   for(const [x,y] of vaultStandards)standard(g,x,y);
  }
 
+  // The ore gallery is baked separately: its footprint doesn't repaint the upper
+  // span or the original Ore Stores. Dark stone, oak racks and ironwork sit clear of the cart lane.
+  let stores=null;
+  function paintStores(g){
+   if(!stores){
+    const c=doc.createElement('canvas');c.width=840;c.height=312;
+    const a=c.getContext('2d');a.translate(-1224,-555);
+    for(const [x,y,w,h] of storeDecks){
+     const e=y+h;
+     P(a,[[x,e],[x+w,e],[x+w-7,e+15],[x+w-21,e+24],[x+14,e+22],[x,e+11]],'#2e2431');
+     L(a,[[x+5,e+3],[x+w-8,e+3]],3,'#78524b');
+     for(let i=x+15;i<x+w-17;i+=37)L(a,[[i,e+2],[i-2,e+11],[i-4,e+19]],2,'#17141f');
+    }
+    const span=new Path2D();
+    for(const [x,y,w,h] of storeDecks)span.rect(x,y,w,h);
+    a.save();a.clip(span);
+    R(a,1224,586,786,262,'#2a2832');
+    for(let y=585,row=0;y<849;y+=22,row++){
+     for(let x=1203-row%2*26,n=0;x<2010;n++){
+      const k=912+row*197+n*17,w=43+Math.floor(rand(k)*35);
+      cobble(a,x,y,w-3,19,k);x+=w;
+     }
+    }
+    // Wear and flush brass lines delineate the second bridge from the larger upper crossing.
+    L(a,[[1250,625],[1731,625],[1812,625],[1812,699]],3,'#d09b5140');
+    for(let x=1260;x<1730;x+=30)for(const y of [600,645])R(a,x,y,5,2,'#d0a273');
+    for(const [x,y] of storeLights)halo(a,x,y+8,57,'#f7ab4860','#f0ab4900');
+    a.restore();
+    for(const [x,y,w,h] of storeDecks){
+     realEdge(a,false,x,y,w);realEdge(a,false,x,y+h,w);
+     realEdge(a,true,y,x,h);realEdge(a,true,y,x+w,h);
+    }
+    for(const [x,y] of storeLights)standard(a,x,y);
+    for(const [x,y] of [[1748,739],[1785,739]]){
+     P(a,[[x-20,y-9],[x+20,y-9],[x+17,y+11],[x-16,y+11]],'#443131');
+     P(a,[[x-20,y-9],[x-14,y-18],[x+14,y-18],[x+20,y-9],[x+16,y-4],[x-16,y-4]],'#69554b');
+     for(let j=0;j<4;j++)L(a,[[x-14+j*8,y-4],[x-11+j*8,y+10]],1.5,'#986e50');
+     for(let j=0;j<4;j++){const u=x-12+j*8,v=y-10-rand(13+j)*7;
+      P(a,[[u-3,v+3],[u-1,v-3],[u+4,v-5],[u+6,v+2],[u+2,v+4]],j%2?'#595662':'#837568');}
+    }
+    const led=storeLedger;
+    halo(a,led.x,led.y,61,'#cf8e5f55','#cf8e5f00');
+    R(a,led.x-44,led.y-19,88,31,'#251f29');R(a,led.x-42,led.y-17,84,23,'#714a37');
+    R(a,led.x-35,led.y-14,70,15,'#957255');
+    for(let i=0;i<4;i++)L(a,[[led.x-34,led.y-12+i*4],[led.x+34,led.y-12+i*4]],.8,'#4b353355');
+    P(a,[[led.x-16,led.y-16],[led.x-1,led.y-12],[led.x+15,led.y-16],[led.x+19,led.y-1],[led.x,led.y+1],[led.x-18,led.y-1]],'#dfbd89');
+    L(a,[[led.x-1,led.y-12],[led.x,led.y]],1,'#725c48');
+    for(let i=0;i<3;i++)for(const v of [-1,1])L(a,[[led.x+v*4,led.y-9+i*3],[led.x+v*(10+i),led.y-11+i*3]],.8,'#937352');
+    // Empty steel racks: authoritative quantities live in the forge ledger, not painted props.
+    R(a,1788,812,150,22,'#29232e');R(a,1790,810,146,7,'#68534d');
+    for(let i=1802;i<1938;i+=36){
+     R(a,i,809,7,27,'#6f4c3a');R(a,i+1,813,3,19,'#b38556');
+    }
+    L(a,[[1790,827],[1938,827]],2,'#bf99654e');
+    stores=c;
+   }
+   g.drawImage(stores,1224,555);
+  }
   let canvas=null, loaded=false;
   function backdropReady(){return art.complete&&art.naturalWidth===1040;}
   function bake(){
@@ -889,9 +1074,9 @@
    L(g,[[x,y-8],[x,y+8]],1.5,'#b88d63');L(g,[[x-12,y],[x+12,y]],1.5,'#b88d63');
    canvas=c;loaded=backdropReady();
   }
-  function paint(g,clock,reduced){
+  function paint(g,clock,reduced,revealStorage){
    if(!canvas||(!loaded&&backdropReady()))bake();
-   g.save();g.imageSmoothingEnabled=false;g.drawImage(canvas,946,-245);
+   g.save();g.imageSmoothingEnabled=false;g.drawImage(canvas,946,-245);if(revealStorage)paintStores(g);
    if(!reduced){
     g.clip(vaultClip);
     for(let i=0;i<40;i++){
@@ -906,5 +1091,5 @@
   }
   return {paint,backdropReady};
  }
- return {WIDTH:isolated?WIDTH:vaultW,HEIGHT,gates,floor,props,lamps,residents,commons,createLiveArt,createVaultArt,area,walkable,resumePoint,move,target,artPoint,approachDistance,nearGate,paintFloor,screenGate,trailAt,exteriorSolid,artPixel,foreground,paintOreTrail,crossing,atApron,canTapExit,steppedOut,view,inspectLabel};
+ return {WIDTH:isolated?WIDTH:dungeonWidth(),HEIGHT,gates,floor,props,lamps,residents,commons,createLiveArt,createVaultArt,housing:isolated?null:{floors:housingFloors,props:housingProps,lamps:housingLamps,commons:housingCommons,bounds:housingBounds},area,walkable,resumePoint,move,target,artPoint,approachDistance,nearGate,paintFloor,screenGate,trailAt,exteriorSolid,artPixel,foreground,paintOreTrail,crossing,atApron,canTapExit,steppedOut,view,inspectLabel};
 });
