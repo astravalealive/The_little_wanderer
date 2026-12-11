@@ -13728,6 +13728,91 @@ function drawRebirthRainCrown(actor,crown,seed){
 // Transient Rebirth foot contacts; the renderer only reads actor movement.
 const rebirthFootContacts=[],rebirthFootTracks=[{},{},{},{},{},{},{}];
 const rebirthMudLife=7650,rebirthSplashLife=570,rebirthDampLife=9900;
+// Snow has its own budget. A northern herd cannot erase the player's mud
+// trail elsewhere, and the oldest wildlife marks yield before boot tracks.
+const rebirthSnowContacts=[],rebirthSnowLife=48000,rebirthSnowFade=23000;
+const rebirthSnowBudget=420,rebirthSnowWildBudget=155;
+let rebirthSnowWildCount=0;
+const rebirthSnowRegionIndex=biomePalette.findIndex(r=>r.id==='snow');
+function rebirthSnowGround(x,y){
+ if(y>-1230||y<WORLD_MIN+50)return 0;
+ const cover=terrainBlend(biomePalette[rebirthSnowRegionIndex],x,y,biomePosition(x,y),rebirthSnowRegionIndex);
+ if(cover<.68||islandDepth(x,y)<75||emberCrossingDeck(x,y)||blockedBySolid(x,y))return 0;
+ return .52+.48*coastSmooth(.68,.98,cover);
+}
+function rebirthRememberSnow(p){
+ const all=rebirthSnowContacts;
+ if(!p.lead&&rebirthSnowWildCount>=rebirthSnowWildBudget||all.length>=rebirthSnowBudget){
+  const i=all.findIndex(m=>!m.lead);
+  if(i>=0){all.splice(i,1);rebirthSnowWildCount--;}
+  else if(!p.lead)return;
+  else all.shift();
+ }
+ all.push(p);if(!p.lead)rebirthSnowWildCount++;
+}
+function stepRebirthSnow(now){
+ let kept=0,wild=0;
+ for(const p of rebirthSnowContacts)if(now-p.born<rebirthSnowLife){
+  rebirthSnowContacts[kept++]=p;if(!p.lead)wild++;
+ }
+ rebirthSnowContacts.length=kept;rebirthSnowWildCount=wild;
+}
+const rebirthSnowPaths=new Map();
+function rebirthSnowPrintPath(shape){
+ let p=rebirthSnowPaths.get(shape);if(p)return p;
+ p=new Path2D();
+ if(shape==='paw'){
+  p.moveTo(3.6,2);p.ellipse(0,2,3.6,2.9,0,0,Math.PI*2);
+  for(const [x,y,a] of [[-3.5,-1.9,-.3],[-1.3,-4,.12],[1.35,-4,-.12],[3.55,-1.9,.3]]){
+   p.moveTo(x+1.18,y);p.ellipse(x,y,1.14,1.48,a,0,Math.PI*2);
+  }
+ }else if(shape==='hoof'){
+  for(const i of [-1,1]){
+   p.moveTo(i*.54,3.9);p.bezierCurveTo(i*4.45,4.2,i*4.5,-1.8,i*2.92,-4.24);
+   p.quadraticCurveTo(i*1.1,-5.2,i*.58,-4.48);p.closePath();
+  }
+ }else if(shape==='toe'||shape==='web'){
+  p.moveTo(-.8,2.3);p.lineTo(-4.1,-3.6);p.lineTo(-2.8,-3.05);p.lineTo(-.4,-.5);
+  p.lineTo(-.54,-5);p.lineTo(.4,-5);p.lineTo(.5,-.25);p.lineTo(3.4,-3.58);p.lineTo(4.3,-3.64);
+  p.lineTo(.96,1.75);p.lineTo(.33,4.13);p.lineTo(-.8,4);p.closePath();
+ }else{
+  // Slightly asymmetric toe cap, narrowing instep and a separate heel.
+  p.moveTo(-3.82,-3.8);p.bezierCurveTo(-3.95,-7.8,2,-9,3.65,-5.62);
+  p.bezierCurveTo(4.38,-3.82,3.73,-.32,2.47,.73);
+  p.quadraticCurveTo(.48,1.9,-2.84,.64);p.quadraticCurveTo(-3.84,-1.64,-3.82,-3.8);p.closePath();
+  p.moveTo(-2.7,2.27);p.quadraticCurveTo(-.08,1.54,2.39,2.38);
+  p.lineTo(2.26,5.4);p.quadraticCurveTo(-.43,6.73,-2.49,5.92);p.closePath();
+ }
+ rebirthSnowPaths.set(shape,p);return p;
+}
+function drawRebirthSnow(zoom){
+ const wx=W/(zoom*2)+22,wy=H/(zoom*2)+22;
+ ctx.save();
+ const base=ctx.globalAlpha;
+ for(const p of rebirthSnowContacts){
+  if(Math.abs(p.x-cam.x)>wx||Math.abs(p.y-cam.y)>wy)continue;
+  const age=time-p.born;if(age<0||age>=rebirthSnowLife)continue;
+  const soft=coastSmooth(rebirthSnowFade,rebirthSnowLife,age),alpha=(1-soft)*p.depth*base;
+  const drift=(p.side||1)*.085,shape=rebirthSnowPrintPath(p.shape),k=p.shape==='boot'?1.18:(p.size||1)*1.2;
+  ctx.save();ctx.translate(p.x,p.y);ctx.scale(1,.79);
+  ctx.rotate(Math.atan2(p.uy,p.ux)+Math.PI*.5+drift);ctx.scale(k,k);
+  // Fresh banks catch the sky on the down-light edge. The compressed floor
+  // stays blue-grey as the print softens, instead of glowing or leaving dots.
+  ctx.globalAlpha=alpha*.69;ctx.fillStyle='#f3fbff';
+  ctx.save();ctx.translate(.7,1);ctx.fill(shape);ctx.restore();
+  ctx.globalAlpha=alpha*.56;ctx.fillStyle='#53717f';ctx.fill(shape);
+  if(p.shape==='boot'&&soft<.94){
+   ctx.save();ctx.clip(shape);ctx.fillStyle='#d4e4e9';ctx.globalAlpha=alpha*(.49-.27*soft);
+   for(const y of [-5.55,-3.05,-.62,3.84]){
+    ctx.beginPath();ctx.moveTo(-2.9,y-.7);ctx.lineTo(0,y);ctx.lineTo(2.61,y-.61);
+    ctx.lineTo(2.75,y+.18);ctx.lineTo(0,y+.92);ctx.lineTo(-2.94,y+.11);ctx.closePath();ctx.fill();
+   }
+   ctx.restore();
+  }
+  ctx.restore();
+ }
+ ctx.restore();
+}
 const rebirthCarrySteps=9,rebirthCarryTime=4200,rebirthMaxContacts=108;
 // Smaller species leave different silhouettes and take smaller steps. Foot
 // contact is inferred from actual movement, not emitted by an idle animation.
@@ -13746,11 +13831,11 @@ function rebirthWildTrackSpec(type){
 const rebirthLiveTracks=new WeakMap(),rebirthResidentTracks=new Map();
 function rebirthMobileTrack(a,moving,spec=rebirthPaw,key=null){
  if(!rebirthWoodlandMode||!rebirthRainOutdoor()||!spec||
-    ((state.weather.wetness||0)<.40&&(Math.abs(a.x-pond.x)>pond.rx+190||Math.abs(a.y-pond.y)>pond.ry+170))||
+    ((state.weather.wetness||0)<.40&&a.y>=-1230&&(Math.abs(a.x-pond.x)>pond.rx+190||Math.abs(a.y-pond.y)>pond.ry+170))||
     Math.abs(a.x-cam.x)>W/(worldZoom()*2)+70||Math.abs(a.y-cam.y)>H/(worldZoom()*2)+70)return;
  const book=key?rebirthResidentTracks:rebirthLiveTracks,id=key||a;
  let track=book.get(id);
- if(!track){track={};book.set(id,track);}
+ if(!track){if(key&&book.size>=260)book.delete(book.keys().next().value);track={};book.set(id,track);}
  rebirthFootTrack(track,a,moving,spec.stride,time,spec);
 }
 function rebirthRainPerson(a,crown,seed,moving,stride=28,key=null){
@@ -13780,6 +13865,8 @@ function rebirthFootSurface(x,y){
  const lake=walkingLakeLevel(x,y);
  const wade=familyWadeDepth(x,y,lake);
  if(wade>0&&(lake>=1||haigenLakeBasinLevel(x,y,lake)>=lakeDeepArt.edge))return {kind:'splash',depth:clamp(wade*1.8,.06,1),shore:true};
+ const snow=rebirthSnowGround(x,y);
+ if(snow)return {kind:'snow',depth:snow};
  if(lake<1||islandDepth(x,y)<86||rebirthWoodlandWeight(x,y)<.22)return null;
  const puddle=rebirthPuddleAt(x,y);if(puddle)return puddle;
  if(lake<1.18||((state.weather.wetness||0)>.43&&lake<1.34&&roadDistance(x,y)<42))return {kind:'mud',depth:1};
@@ -13811,6 +13898,10 @@ function rebirthFootTrack(track,actor,moving,stride,now,spec=null){
   }
   if(!material)material=rebirthWetSoil(px,py,!!spec);
   if(!material)continue;
+  if(material.kind==='snow'){
+   rebirthRememberSnow({...material,x:px,y:py,ux,uy,side:sign,born:now,shape:spec?.shape||'boot',size:spec?.size||1,lead:actor===state||actor===incaActor});
+   continue;
+  }
   if(rebirthFootContacts.length>=rebirthMaxContacts){
    const extra=rebirthFootContacts.findIndex(p=>!p.lead);
    rebirthFootContacts.splice(extra<0?0:extra,1);
@@ -13822,6 +13913,7 @@ function rebirthFootTrack(track,actor,moving,stride,now,spec=null){
  track.x=x;track.y=y;track.at=now;
 }
 function stepRebirthFootContacts(now){
+ if(rebirthSnowContacts.length)stepRebirthSnow(now);
  let kept=0;
  for(const p of rebirthFootContacts){
   if(now-p.born<rebirthFootLife[p.kind])rebirthFootContacts[kept++]=p;
@@ -13840,10 +13932,11 @@ function stepRebirthFootContacts(now){
   [3,brianActor,brianActor.ready&&nearby(brianActor)&&brianActor.moving,30],
   [4,wanderer,wanderer.ready&&nearby(wanderer)&&wanderer.action==='walk',27],
   [5,...grand('kev'),29],[6,...grand('nanny'),27]
- ])rebirthFootTrack(rebirthFootTracks[i],a,moving&&(rebirthPuddleRise()>.04||rebirthFootTracks[i].damp>0||familyFordWalk?.a===a),stride,now);
- return kept>0||rebirthFootContacts.length>0;
+ ])rebirthFootTrack(rebirthFootTracks[i],a,moving&&(rebirthPuddleRise()>.04||rebirthFootTracks[i].damp>0||familyFordWalk?.a===a||a.y<-1230),stride,now);
+ return kept>0||rebirthFootContacts.length>0||rebirthSnowContacts.length>0;
 }
 function drawRebirthFootContacts(zoom,front){
+ if(!front&&rebirthSnowContacts.length)drawRebirthSnow(zoom);
  if(!rebirthFootContacts.length)return;
  const wx=W/(zoom*2)+48,wy=H/(zoom*2)+48,still=haigenReducedMotion?.matches;
  ctx.save();
@@ -17261,12 +17354,18 @@ function drawNorthernWild(list,zoom){
  const on=p=>Math.abs(p.x-cam.x)<W/(2*zoom)+90&&Math.abs(p.y-cam.y)<H/(2*zoom)+110;
  for(const a of w.prey.prey(NORTH_RANGE))if(on(a)){
   const motion=northAnimalMotion.get(a.id+':'+a.generation),moving=motion&&northWildClock-motion.t<250;
-  list.push({y:a.y,draw:()=>worldFaunaDraw(a.species==='deer'?'stag':'hare',a.x,a.y,motion?.dir||'right',!!moving,northWildClock,a.ageClass==='juvenile'?.68:1.04,moving?'walk':'forage')});
+  list.push({y:a.y,draw:()=>{
+   worldFaunaDraw(a.species==='deer'?'stag':'hare',a.x,a.y,motion?.dir||'right',!!moving,northWildClock,a.ageClass==='juvenile'?.68:1.04,moving?'walk':'forage');
+   rebirthMobileTrack(a,!!moving,a.species==='deer'?rebirthHoof:rebirthSmallPaw,'north-prey:'+a.id+':'+a.generation);
+  }});
  }
  for(const a of v.walkers)if(on(a)){
   const old=northAnimalMotion.get(a.id),changed=old&&Math.hypot(old.x-a.x,old.y-a.y)>.1;
   const dir=changed?trollFacing(a.x-old.x,a.y-old.y):old?.dir||'down';northAnimalMotion.set(a.id,{x:a.x,y:a.y,dir});
-  list.push({y:a.y,draw:()=>drawIllustratedFauna('wolf',a.x,a.y,dir,a.mode!=='den',northWildClock,1.08,a.mode==='chase'?'flee':a.mode==='den'?'rest':'walk')});
+  list.push({y:a.y,draw:()=>{
+   drawIllustratedFauna('wolf',a.x,a.y,dir,a.mode!=='den',northWildClock,1.08,a.mode==='chase'?'flee':a.mode==='den'?'rest':'walk');
+   rebirthMobileTrack(a,a.mode!=='den',rebirthPaw,'north-wolf:'+a.id);
+  }});
  }
  const away=new Set(v.walkers.map(a=>a.id));
  const homeAdults=w.pack.wolves.filter(a=>a.age>=wolfEcologyAPI.ADULT_DAY&&!away.has(a.id));

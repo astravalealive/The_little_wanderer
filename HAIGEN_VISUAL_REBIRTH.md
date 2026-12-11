@@ -114,3 +114,7 @@ An original top-down woodland fantasy with 16-bit-era readability, restrained co
 - Inca can enter the shallows by touch/controller and when accompanying Haigen. Her directional art and anchors are unchanged; an indigo ford outfit, submerged feet, and real stride splashes replace the dry pose. The dry outfit returns on land, and wet tracks fade behind her.
 - Adventure Menu → Family outing lets a nearby, available Amy, Brian, Kev, or Big Nanny walk to a verified lake approach, change into their respective ford clothes, wade, and return. Work, meals, shelter, indoor movement and normal wildlife are not scheduled through the ford. The optional outing saves the adult at their safe departure point if interrupted by a reload.
 - Deep water still needs a boat. The family sharing wading code does not grant deep swimming or make dry navigation use water as a shortcut.
+
+### Public Patch 123: snow trails
+- The Frostbound Highlands retain alternating boot prints and the different impressions left by hooves, paws and ground birds. The prints are tied to movement and a sufficiently snowy surface, not emitted by idle cycles.
+- Each print stays crisp for approximately 23 seconds of play, then fades to nothing by 48 seconds in ordinary conditions. Trails are visual, with a separate bounded budget that favours player prints without consuming the mud/puddle budget. The save format, wildlife counts and collision masks do not change.
