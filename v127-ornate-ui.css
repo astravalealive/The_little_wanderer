@@ -30,7 +30,13 @@ body.v127-rpg .slot{
 }
 body.v127-rpg .slot.selected{background:rgba(153,109,54,.34);border:2px solid #ffe095;box-shadow:0 0 0 1px #d7ad66,inset 0 0 9px #ffd18c24,0 0 7px #f2b3313b}
 body.v127-rpg .slot:disabled{opacity:.70;filter:grayscale(.45)}
-body.v127-rpg .slot small{font:600 9px Georgia,serif;letter-spacing:.02em;color:#e1caa0;line-height:1.1}
+/* Keep the engraved label readable without making the whole tool tray opaque. */
+body.v127-rpg .slot small{
+ box-sizing:border-box;max-width:100%;padding:1px 3px;
+ background:#252923;border-radius:3px;
+ font:700 9px Georgia,serif;letter-spacing:.02em;color:#ffedc7;line-height:1.15;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+}
 body.v127-rpg .slot .rpg-item-art{width:34px;height:34px;object-fit:contain;image-rendering:pixelated;filter:drop-shadow(1px 2px 1px #090d0dc9)}
 body.v127-rpg .slot .rpg-item-svg{width:33px;height:33px;filter:drop-shadow(1px 2px 1px #080c0bcb)}
 body.v127-rpg .slot .rpg-index{position:absolute;top:0;left:3px;color:#ffe5a4;font:700 10px Georgia,serif;text-shadow:1px 1px 1px #000}

@@ -451,7 +451,8 @@ console.log('Inca matte checks passed: hair gaps transparent, red streaks and co
  const im={getContext:()=>({getImageData:()=>p})};
  assert.strictEqual(gs.siblingFrameFeet(im,0,0,w,h),gs.siblingFrameFeet(im,0,0,w,h),'sprite contacts are cached');
  assert.match(source,/if\(!deepWater\)drawSiblingContacts/);
- assert.match(source,/drawSiblingContacts\(left,y-h,w,h,feet/);
+ assert.match(source,/if\(!depth\)drawSiblingContacts\(left,top,w,h,feet/,'Inca’s frame contacts follow the original dry anchor, not the submerged sprite.');
+ assert.match(source,/if\(!sink\)drawSiblingContacts\(left,y,w,h,feet/,'Amy’s dry boots retain contact shadows without drawing them in water.');
 }
 console.log('Sibling shadow checks passed: tracks boot positions, ignores specks, stays small.');
 

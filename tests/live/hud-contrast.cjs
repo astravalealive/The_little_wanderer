@@ -81,7 +81,7 @@ const gearClear=page=>page.evaluate(()=>{
      fs.mkdirSync(process.env.HUD_CAPTURE_DIR,{recursive:true});
      await page.screenshot({path:`${process.env.HUD_CAPTURE_DIR}/${size.width}-${phase}.png`,scale:'css'});
     }
-    const boxes=await page.evaluate(selectors=>[...document.querySelectorAll(selectors.join(','))].flatMap(el=>{
+    const visibleText=()=>page.evaluate(selectors=>[...document.querySelectorAll(selectors.join(','))].flatMap(el=>{
      const s=getComputedStyle(el);
      if(s.visibility!=='visible'||s.display==='none'||!el.textContent.trim())return [];
      const range=document.createRange();range.selectNodeContents(el);
@@ -91,19 +91,37 @@ const gearClear=page=>page.evaluate(()=>{
      }
      return [...range.getClientRects()].filter(r=>{
       const hit=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2);
+      // A horizontally scrolling tray can show part of the next tool as a
+      // swipe cue. Do not score its gold rail as the background of clipped
+      // text; deliberately scroll that same label into view below and test it.
+      const bar=el.closest('.hotbar');
+      if(bar){const b=bar.getBoundingClientRect();
+       if(r.left<b.left+bar.clientLeft||r.right>b.left+bar.clientLeft+bar.clientWidth)return false;
+      }
       return (hit===el||el.contains(hit)||s.pointerEvents==='none')&&r.width>=4&&r.height>=6&&
        r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight;
      }).map(r=>({name:el.textContent.trim().slice(0,40),selector:selectors.find(q=>el.matches(q)),
       color:s.color.match(/[\d.]+/g).map(Number),box:r.toJSON()}));
     }),selectors);
+    const boxes=await visibleText();
+    assert.ok(boxes.some(b=>b.selector==='.slot:enabled:not([disabled]) small'&&b.name==='Hands'),'the leading tool label is fully visible');
     for(const sel of ['#v127Day','#v127Root .v127-sibling-badge > .v127-portrait-name','.v127-life span',...(phase==='inca-night'?[]:['#haigenSpeech'])])
      assert.ok(boxes.some(b=>b.selector===sel),sel+' is visible at '+size.width+' '+phase);
     assert.equal(boxes.filter(b=>b.selector==='.v127-sibling-gold').length,2,'both coin counts clear the clock');
     assert.equal(boxes.filter(b=>b.selector==='.v127-life span').length,4,'all four needs labels have a visible text box');
     const style=await page.addStyleTag({content:selectors.join(',')+'{-webkit-text-fill-color:transparent!important;text-shadow:none!important}'});
     const img=PNG.sync.read(await page.screenshot({scale:'css'}));
-    await style.evaluate(el=>el.remove());
     const readings=boxes.map(({box,color,name,selector})=>({name,selector,ratio:score(img,box,color)}));
+    if(size.width===390){
+     const bar=page.locator('.hotbar');
+     await bar.evaluate(el=>{el.scrollLeft=el.scrollWidth;});
+     const far=(await visibleText()).filter(b=>b.selector==='.slot:enabled:not([disabled]) small');
+     assert.ok(far.some(b=>b.name==='Bow'),JSON.stringify(far));
+     const swipeImg=PNG.sync.read(await page.screenshot({scale:'css'}));
+     for(const {box,color,name,selector} of far)readings.push({name,selector,ratio:score(swipeImg,box,color)});
+     await bar.evaluate(el=>{el.scrollLeft=0;});
+    }
+    await style.evaluate(el=>el.remove());
     const byGroup=Object.fromEntries(selectors.flatMap(s=>{
      const rows=readings.filter(x=>x.selector===s);
      return rows.length?[[s,Math.min(...rows.map(r=>r.ratio)).toFixed(2)]]:[];

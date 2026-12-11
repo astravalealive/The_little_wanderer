@@ -27,10 +27,15 @@ assert.equal(url.hostname,'127.0.0.1');
        atlas:brianAtlas?.naturalHeight||0,held:restoredBrianAtBoot,saved:state.uncleBrian};
      },
      poses(){
-      const a=brianActor,restore={moving:a.moving,steps:a.steps,dir:a.dir},oldCam={...cam},original=ctx.drawImage,draws=[];
+      const a=brianActor,restore={moving:a.moving,steps:a.steps,dir:a.dir},oldCam={...cam},original=rebirthDrawApparel,draws=[];
       try{
        cam.x=a.x;cam.y=a.y;
-       ctx.drawImage=function(sprite,sx,sy,sw,sh,x,y,w,h){if(sprite===brianAtlas)draws.push([sx,sy,sw,sh,x,y,w,h]);};
+       // Track the canonical atlas selection before Rebirth makes a cached
+       // colour-graded canvas. Still let the real renderer draw each sample.
+       rebirthDrawApparel=function(sprite,sx,sy,sw,sh,x,y,w,h,...rest){
+        if(sprite===brianAtlas)draws.push([sx,sy,sw,sh,x,y,w,h]);
+        return original(sprite,sx,sy,sw,sh,x,y,w,h,...rest);
+       };
        for(const dir of brianDirs){
         a.dir=dir;
         for(const [moving,steps] of [[false,30],[true,0],[true,16],[true,32],[true,48],[true,64]]){
@@ -38,7 +43,7 @@ assert.equal(url.hostname,'127.0.0.1');
         }
        }
        return draws;
-      }finally{ctx.drawImage=original;Object.assign(a,restore);Object.assign(cam,oldCam);}
+      }finally{rebirthDrawApparel=original;Object.assign(a,restore);Object.assign(cam,oldCam);}
      },
      pixelGait(){
       const sheet=document.createElement('canvas');sheet.width=704;sheet.height=1040;
