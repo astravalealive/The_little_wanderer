@@ -15628,9 +15628,78 @@ const frosthold={x:0,y:-4800,w:960,h:760,gate:100};
 const frostholdArt=new Image();
 frostholdArt.addEventListener('error',()=>{frostholdArt.src='./frosthold-exterior.png'},{once:true});
 frostholdArt.src='./frosthold-exterior-rebirth.webp?v=sha-f4462ed1cfff';
-function paintFrostholdExterior(b){
+let frostholdSnowJob=null,frostholdSnowArt=null;
+const frostholdSnowPad=72;
+// Keep the art and gameplay in the original registration; sculpt only the
+// perimeter. The flags, gate, stone bridge and main castle stay in place.
+function frostholdEdgeWaver(k,s){
+ return (shoreNoise(k+s*73,s*13,97)-.5)*48+(shoreNoise(k+s*39,s,41)-.5)*17
+   +(shoreNoise(k+s*23,s*15,17)-.5)*7;
+}
+function* bakeFrostholdSnowArt(){
+ const pad=frostholdSnowPad,c=document.createElement('canvas'),mask=document.createElement('canvas'),snow=document.createElement('canvas');
+ // Only the feather and snow are half-resolution. The registered castle
+ // painting is composited at native resolution once the edges are ready.
+ c.width=1536+pad*2;c.height=1024+pad*2;
+ const w=mask.width=snow.width=c.width/2,h=mask.height=snow.height=c.height/2;
+ const mg=mask.getContext('2d'),sg=snow.getContext('2d');
+ const silhouette=mg.createImageData(w,h),apron=sg.createImageData(w,h),a=silhouette.data,s=apron.data;
+ const top=new Float32Array(w),bottom=new Float32Array(w),track=new Float32Array(w);
+ for(let i=0;i<w;i++){
+  const u=i*2-pad+1,x=Math.abs(u-768);
+  track[i]=1-coastSmooth(82,124,x);
+  top[i]=Math.max(7,9+41*coastSmooth(310,550,x)+frostholdEdgeWaver(u,41));
+  bottom[i]=Math.max(7,24+frostholdEdgeWaver(u,58))*(1-track[i])-track[i]*45;
+ }
+ yield;
+ for(let j=0;j<h;j++){
+  const v=j*2-pad+1;
+  const left=Math.max(8,22+21*(1-coastSmooth(350,630,v))+frostholdEdgeWaver(v,11));
+  // Keep the narrow channel beside the eastern wall, including its falls.
+  const channel=coastSmooth(285,375,v)*(1-coastSmooth(700,813,v));
+  const right=Math.max(5,22+22*(1-coastSmooth(490,780,v))+frostholdEdgeWaver(v,29)*(1-.72*channel)-36*channel);
+  for(let i=0;i<w;i++){
+   const u=i*2-pad+1,n=(j*w+i)*4;
+   const signed=Math.min(u-left,1536-u-right,v-top[i],1024-v-bottom[i]);
+   if(signed>=40){a[n+3]=255;continue;}
+   const grain=shoreNoise(u*1.1+713,v*1.4-609,34),small=shoreNoise(u+42,v-701,13);
+   const ridge=(grain-.5)*13+(small-.5)*5;
+   a[n+3]=255*coastSmooth(-5,12,signed+ridge);
+   const behind=1-coastSmooth(8,35,signed),outward=coastSmooth(-88,-37,signed+ridge);
+   const edge=coastSmooth(0,42,Math.min(u+pad,1536+pad-u,v+pad,1024+pad-v));
+   const bank=behind*outward*edge*(v>987?1-track[i]:1);
+   if(bank<.005)continue;
+   // Slate-blue shade where the raised drifts meet the cliff, then finer
+   // undulations and pale wind-scoured ridges all the way onto the tundra.
+   const face=coastSmooth(-46,-6,signed)-.36*coastSmooth(0,27,signed);
+   const folds=shoreNoise(u*.87+305,v*1.45,52),rim=coastSmooth(.25,.72,grain)*.58+small*.26;
+   const crease=coastSmooth(.45,.71,folds+.2*small)*(1-coastSmooth(-16,3,signed))*.75;
+   s[n]=222-36*face+17*(folds-.5)+15*rim-8*crease;
+   s[n+1]=237-30*face+13*(folds-.5)+12*rim-7*crease;
+   s[n+2]=241-23*face+10*(folds-.5)+9*rim-5*crease;
+   s[n+3]=255*bank*(.34+.37*grain+.16*small);
+  }
+  if(j%17===16)yield;
+ }
+ mg.putImageData(silhouette,0,0);sg.putImageData(apron,0,0);
+ const g=c.getContext('2d');g.imageSmoothingEnabled=true;
+ g.drawImage(frostholdArt,pad,pad);g.globalCompositeOperation='destination-in';g.drawImage(mask,0,0,c.width,c.height);
+ g.globalCompositeOperation='destination-over';g.drawImage(snow,0,0,c.width,c.height);
+ return c;
+}
+function paintFrostholdExterior(b,foreground=false){
+ const repainted=frostholdArt.src.includes('frosthold-exterior-rebirth.webp');
+ if(repainted&&!frostholdSnowArt&&!foreground){
+  frostholdSnowJob??=bakeFrostholdSnowArt();
+  const next=frostholdSnowJob.next();
+  if(next.done){frostholdSnowArt=next.value;frostholdSnowJob=null;}
+ }
  ctx.save();ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
- ctx.drawImage(frostholdArt,b.x,b.y,b.w,b.h);ctx.restore();
+ if(repainted&&frostholdSnowArt&&!foreground){
+  const px=b.w/1536,py=b.h/1024,pad=frostholdSnowPad;
+  ctx.drawImage(frostholdSnowArt,b.x-pad*px,b.y-pad*py,frostholdSnowArt.width*px,frostholdSnowArt.height*py);
+ }else ctx.drawImage(frostholdArt,b.x,b.y,b.w,b.h);
+ ctx.restore();
 }
 function frostholdBounds(){return {x:-2160,y:-6500,w:4320,h:2880}}
 function frostholdPixel(x,y){const b=frostholdBounds();return {u:(x-b.x)*1536/b.w,v:(y-b.y)*1024/b.h}}
@@ -15647,7 +15716,7 @@ function frostholdWalls(){
  const {x,y,w,h,gate}=frosthold,l=x-w/2,t=y-h/2,b=y+h/2;
  return [[l,t,w,48],[l,t,48,h],[l+w-48,t,48,h],[l,b-48,w/2-gate/2,48],[x+gate/2,b-48,w/2-gate/2,48],[x-180,t+110,360,190]];
 }
-function drawFrostholdForeground(){if(!frostholdArtReady())return;const b=frostholdBounds(),actor=controlledSibling==='inca'&&incaActor.ready?incaActor:state,p=frostholdPixel(actor.x,actor.y);ctx.save();ctx.beginPath();let mask=false;for(const [u,v,w,h,depth] of [[55,500,145,350,850],[1330,500,150,350,850],[195,710,405,160,870],[940,710,390,160,870],[600,655,95,195,850],[840,655,100,195,850],[695,700,145,80,820]]){if(p.v>=depth||p.v<v-70||p.u<u-50||p.u>u+w+50)continue;const q=frostholdWorld(u,v);ctx.rect(q.x,q.y,w*b.w/1536,h*b.h/1024);mask=true}if(mask){ctx.clip();paintFrostholdExterior(b)}ctx.restore()}
+function drawFrostholdForeground(){if(!frostholdArtReady())return;const b=frostholdBounds(),actor=controlledSibling==='inca'&&incaActor.ready?incaActor:state,p=frostholdPixel(actor.x,actor.y);ctx.save();ctx.beginPath();let mask=false;for(const [u,v,w,h,depth] of [[55,500,145,350,850],[1330,500,150,350,850],[195,710,405,160,870],[940,710,390,160,870],[600,655,95,195,850],[840,655,100,195,850],[695,700,145,80,820]]){if(p.v>=depth||p.v<v-70||p.u<u-50||p.u>u+w+50)continue;const q=frostholdWorld(u,v);ctx.rect(q.x,q.y,w*b.w/1536,h*b.h/1024);mask=true}if(mask){ctx.clip();paintFrostholdExterior(b,true)}ctx.restore()}
 const frostholdArtSolids=[[0,0,1536,210],[0,210,200,660],[1330,210,206,660],[0,870,670,154],[866,870,670,154],[195,720,400,155],[940,720,390,155],[600,655,95,195],[840,655,100,195],[450,210,250,75],[835,210,255,75],[375,440,70,100],[1090,440,70,100],[210,550,130,135],[1190,550,135,135],[470,485,100,70],[965,485,100,70]];
 function frostholdBlocked(x,y){if(frostholdArtReady()){const {u,v}=frostholdPixel(x,y);return ((u-767.5)/86)**2+((v-582.5)/46)**2<1||frostholdArtSolids.some(([a,b,w,h])=>u>a-4&&u<a+w+4&&v>b-4&&v<b+h+4)}return frostholdWalls().some(([a,b,w,h])=>x>a-10&&x<a+w+10&&y>b-10&&y<b+h+10)}
 // Shared doorway metadata for subsequent interior transitions.
