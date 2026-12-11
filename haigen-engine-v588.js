@@ -16179,7 +16179,7 @@ function drawEmberMountain(){if(!emberMountainArt.naturalWidth)return;const w=24
    emberArchStone.naturalWidth*scale,emberArchStone.naturalHeight*scale);
  }
  ctx.restore();}
-let emberRoom=null,emberFloorCanvas=null,emberClock=0,emberGateCooldown=0,emberDoorWalk=null;
+let emberRoom=null,emberFloorCanvas=null,emberLiveArt=null,emberClock=0,emberGateCooldown=0,emberDoorWalk=null;
 const emberVisitExit=document.createElement('button');
 emberVisitExit.type='button';emberVisitExit.className='btn';emberVisitExit.id='emberVisitExit';
 emberVisitExit.textContent='↩ Leave visit';
@@ -16597,13 +16597,16 @@ function drawEmberInterior(){
   scene.paintFloor(emberFloorCanvas.getContext('2d'));
  }
  ctx.save();ctx.fillStyle='#1a151b';ctx.fillRect(0,0,W,H);ctx.translate(v.x,v.y);ctx.scale(v.z,v.z);
- ctx.imageSmoothingEnabled=false;ctx.drawImage(emberFloorCanvas,0,0);
+ if(!window.__isolatedForgeReview)emberLiveArt||=scene.createLiveArt(document,Image);
+ const repainted=emberLiveArt?.paintFloorLayer(ctx);
+ if(repainted)emberLiveArt.paintMotion(ctx,emberClock,!!haigenReducedMotion?.matches);
+ else{ctx.imageSmoothingEnabled=false;ctx.drawImage(emberFloorCanvas,0,0);}
  if(scene.paintFlow)scene.paintFlow(ctx,emberClock);
- for(let i=0;i<19;i++){
+ for(let i=0;!repainted&&i<19;i++){
   const t=(emberClock*.0008+i*.381)%1,x=473+seeded(i*71)*333+8*Math.sin(t*5+i),y=184-t*(28+seeded(i)*24);
   ctx.fillStyle=i%3?'#ff9c51':'#fff0b2';ctx.globalAlpha=(1-t)*.82;ctx.fillRect(x,y,i%2?2:3,2);
  }
- ctx.globalAlpha=1;
+ ctx.globalAlpha=1;ctx.imageSmoothingEnabled=false;
  const work=emberForgeWork();
  drawForgeGoods(work);
  const people=emberForge.insideCrew(emberCrew,work,scene.commons);

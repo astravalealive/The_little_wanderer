@@ -367,5 +367,265 @@
    }
   }
  }
- return {WIDTH,HEIGHT,gates,floor,props,lamps,residents,commons,area,walkable,move,target,artPoint,approachDistance,nearGate,paintFloor,screenGate,trailAt,exteriorSolid,artPixel,foreground,paintOreTrail,crossing,atApron,canTapExit,steppedOut,view,inspectLabel};
+ // Production-only presentation. The live plan, crew and review painters are never mutated.
+ function createLiveArt(doc,ImageCtor){
+  const image=(name,w,h)=>{
+   const img=new ImageCtor();img.decoding='async';img.src='./'+name;
+   return {img,w,h};
+  };
+  const architecture=image('ember-chamber-architecture.webp?v=sha-6a888510dae5',680,1700);
+  const furniture=image('ember-rooms-fittings.webp?v=sha-ea35d7705e2b',704,352);
+  const furnace=image('ember-smelter-review.webp?v=sha-50470787e82b',670,215);
+  const materials={
+   'Great Forge':{r:3,cast:'#9a4e301e',light:'#ffaa5745'},
+   Gatehall:{r:3,cast:'#80513613',light:'#f9a75b42'},
+   'Ore Stores':{r:4,cast:'#2c53731f',light:'#f1b98039'},
+   'Stonecutters’ Hall':{r:2,cast:'#33425a17',light:'#f5bd7e40'},
+   'Pilgrims’ Rest':{r:0,cast:'#73525218',light:'#ffc57346'},
+   'Mess Hall':{r:0,cast:'#a674401b',light:'#ffc5734a'},
+   Bunkroom:{r:1,cast:'#3959581d',light:'#ffc68a36'}
+  };
+  const rect=(g,x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h);};
+  const outline=(g,p,w,c)=>stroke(g,p,w,c);
+  const aura=(g,x,y,r,a,b='#ff822b00')=>{
+   const gr=g.createRadialGradient(x,y,0,x,y,r);gr.addColorStop(0,a);gr.addColorStop(1,b);rect(g,x-r,y-r,2*r,2*r,gr);
+  };
+  const isReady=im=>im.img.complete&&im.img.naturalWidth===im.w&&im.img.naturalHeight===im.h;
+  const lava=props.find(o=>o.type==='lava');
+  const X=lava.x-lava.w/2,Y=lava.y-lava.h/2,L=lava.w,B=lava.h;
+  const smelt=[X+6,Y+3,205,66];
+  // Eroded slag ledges hide the ruler-straight edge without moving the hazard.
+  const basinBank=[
+   [X+3,Y+14],[X+24,Y+7],[X+58,Y+11],[X+83,Y+5],[X+113,Y+9],
+   [X+163,Y+5],[X+193,Y+8],[X+221,Y+6],[X+260,Y+10],[X+300,Y+7],[X+330,Y+13],
+   [X+L-4,Y+20],[X+L-8,Y+B-17],[X+L-30,Y+B-10],[X+275,Y+B-6],[X+229,Y+B-11],
+   [X+189,Y+B-7],[X+151,Y+B-11],[X+104,Y+B-5],[X+71,Y+B-8],[X+36,Y+B-7],[X+5,Y+B-15]
+  ];
+  const molten=new Path2D();basinBank.forEach(([x,y],i)=>i?molten.lineTo(x,y):molten.moveTo(x,y));molten.closePath();
+  function flags(g){
+   const all=floorPath();
+   // Each union is rendered once so the joins between a hall and its throat cannot double tint.
+   for(const [id,m] of Object.entries(materials)){
+    const areas=floor.filter(q=>q[4]===id);
+    const x=Math.min(...areas.map(a=>a[0])),y=Math.min(...areas.map(a=>a[1]));
+    const r=Math.max(...areas.map(a=>a[0]+a[2])),b=Math.max(...areas.map(a=>a[1]+a[3]));
+    const cut=new Path2D();areas.forEach(a=>cut.rect(...a.slice(0,4)));
+    g.save();g.clip(cut);rect(g,x,y,r-x,b-y,'#2b2731');
+    // Keep the scale of real laid stone consistent between rooms. Flip alternate panels.
+    const tw=514,th=178;
+    for(let j=0,yy=y;yy<b;j++,yy+=th)for(let i=0,xx=x;xx<r;i++,xx+=tw){
+     g.save();if((i+j)%2){g.translate(xx*2+tw,0);g.scale(-1,1);}
+     g.drawImage(architecture.img,2,m.r*340+110,676,228,xx,yy,tw,th);g.restore();
+    }
+    rect(g,x,y,r-x,b-y,m.cast);g.restore();
+   }
+   g.save();g.clip(all);
+   // Abraded centre aisle and wheel marks are colour wear, not barriers.
+   const burn=g.createLinearGradient(532,0,744,0);burn.addColorStop(0,'#edbd8600');burn.addColorStop(.52,'#edbd861a');burn.addColorStop(1,'#edbd8600');
+   rect(g,532,310,212,473,burn);
+   for(const y of [545,568]){
+    outline(g,[[825,y],[919,y+2],[1026,y-2],[1132,y],[1205,y]],2,'#1a1b204e');
+    outline(g,[[825,y+1],[919,y+3],[1026,y-1],[1132,y+1],[1205,y+1]],.9,'#a89b8270');
+   }
+   for(const [x,y,w,c] of [[638,623,65,'#a9815a'],[638,365,95,'#b88c5c'],[480,941,40,'#8e7967']]){
+    const p=[[x-w,y],[x-w*.35,y-13],[x+w*.40,y-13],[x+w,y],[x+w*.35,y+13],[x-w*.40,y+13],[x-w,y]];
+    outline(g,p,3,'#231c26aa');outline(g,p,1.4,c);
+    for(const n of [-.48,0,.48])shape(g,[[x+w*n-4,y],[x+w*n,y-4],[x+w*n+4,y],[x+w*n,y+4]],c);
+   }
+   for(let i=0;i<220;i++){
+    const x=WIDTH*rnd(i*8+908),y=HEIGHT*rnd(i*8+910);
+    if(!area(x,y))continue;
+    outline(g,[[x-2,y+1],[x,y-1],[x+3+rnd(i+24)*5,y+1]],.8,i%4?'#160e1536':'#e6c9a051');
+   }
+   g.restore();
+  }
+  function vaults(g){
+   // Only rock above walkable squares can take a facade. Doorways/passages stay open.
+   const notFloor=new Path2D();
+   for(let y=0;y<HEIGHT;y++){
+    let spans=[[0,WIDTH]];
+    for(const [x,t,w,h] of floor)if(y>=t&&y<t+h)spans=spans.flatMap(([l,r])=>x>=r||x+w<=l?[[l,r]]:[[l,Math.min(r,x)],[Math.max(l,x+w),r]].filter(([a,b])=>b>a));
+    for(const [l,r] of spans)notFloor.rect(l,y,r-l,1);
+   }
+   g.save();g.clip(notFloor);
+   for(const [x,y,w,h,id] of floor){
+    if(w<180||h<120)continue;
+    const band=Math.min(68,Math.floor(w*.21)),row=materials[id].r;
+    g.drawImage(architecture.img,0,row*340+1,680,103,x,y-band,w,band);
+    const top=g.createLinearGradient(0,y-band,0,y-band+22);
+    top.addColorStop(0,'#1b1723');top.addColorStop(1,'#1b172300');rect(g,x,y-band,w,22,top);
+   }
+   g.restore();
+   // Shaded cut edges have chipped bevels and do not project into the walk lanes.
+   for(const [x,y,w,h] of floor){
+    for(let u=0;u<w;u+=12){
+     const k=x+u;
+     if(!area(k+6,y+h+2)){rect(g,k,y+h,Math.min(w-u,12),5,'#221b27');outline(g,[[k+1,y+h],[k+5,y+h+1],[k+11,y+h]],.9,'#8b726b');}
+    }
+    for(let u=0;u<h;u+=13){
+     const k=y+u;
+     if(!area(x-3,k+6))rect(g,x-5,k,5,Math.min(h-u,13),'#221d28');
+     if(!area(x+w+3,k+6))rect(g,x+w,k,6,Math.min(h-u,13),'#211924');
+    }
+   }
+  }
+  function lamp(g,x,y){
+   const l=materials[area(x,y)]?.light||'#f4ad6545';
+   aura(g,x,y-15,75,l);
+   ellipse(g,x,y+4,14,5,'#14101b8c');
+   shape(g,[[x-5,y+4],[x-6,y-19],[x-11,y-24],[x-8,y-32],[x+8,y-32],[x+11,y-24],[x+6,y-19],[x+5,y+4]],'#2a252f');
+   outline(g,[[x-5,y+2],[x-4,y-17],[x-8,y-24]],2,'#85705d');
+   shape(g,[[x-10,y-26],[x-7,y-22],[x+7,y-22],[x+11,y-26],[x+8,y-30],[x-8,y-30]],'#766051');
+   ellipse(g,x,y-30,7.5,3,'#251b22');
+   shape(g,[[x-4,y-29],[x-6,y-35],[x-2,y-42],[x,y-49],[x+2,y-42],[x+6,y-35],[x+4,y-29]],'#d96932');
+   shape(g,[[x-3,y-30],[x-2,y-36],[x+1,y-42],[x+3,y-35],[x+3,y-30]],'#ffc771');
+   ellipse(g,x,y-31,1.5,2.6,'#fff2b3');
+   for(const d of [-4,4])ellipse(g,x+d,y-25,1.3,1.1,'#c3a284');
+  }
+  function timber(g,o){
+   const {x,y,w,h}=o;
+   const shelf=o.type==='rack',ore=o.type==='ore';
+   const top=[[x-w*.48,y-h*.38],[x-w*.35,y-h*.61],[x+w*.41,y-h*.57],[x+w*.5,y-h*.30],[x+w*.46,y+h*.07],[x-w*.48,y+h*.08]];
+   shape(g,[[x-w*.48,y-h*.09],[x+w*.46,y-h*.09],[x+w*.47,y+h*.38],[x+w*.41,y+h*.52],[x-w*.44,y+h*.52]],'#3c2931');
+   shape(g,top,shelf?'#704f3e':'#8d674c');
+   outline(g,[[x-w*.43,y-h*.39],[x-w*.33,y-h*.53],[x+w*.39,y-h*.49]],1.6,'#c29667');
+   for(let i=0;i<11;i++){
+    const u=i/12,v=y-h*.34+rnd(i+x)*h*.38;
+    outline(g,[[x-w*.42+u*w*.50,v],[x-w*.25+u*w*.51,v-1.5],[x-w*.09+u*w*.54,v+1]],.7,i%3?'#51302b85':'#c3996d9d');
+   }
+   for(const u of [x-w*.39,x+w*.35]){
+    shape(g,[[u-4,y+h*.10],[u+4,y+h*.10],[u+4,y+h*.56],[u-4,y+h*.57]],'#503232');
+    outline(g,[[u-3,y+h*.13],[u-3,y+h*.53]],1.5,'#9e6c53');
+    ellipse(g,u,y+h*.16,1.7,1.3,'#cdaf86');
+   }
+   if(ore){
+    for(let i=0;i<11;i++){
+     const u=x+(rnd(i*5+x)-.5)*w*.72,v=y-h*.18+(rnd(i*7+y)-.5)*h*.35,k=3+rnd(i+200)*4;
+     shape(g,[[u-k,v+3],[u-k*.6,v-3],[u+1,v-4],[u+k,v],[u+k*.6,v+4]],i%4?'#5e5a63':'#8a6760');
+     outline(g,[[u-k*.65,v-1],[u+1,v-3],[u+k*.65,v]],.8,'#b7a18e');
+    }
+   }else{
+    for(let i=0;i<(shelf?5:3);i++){
+     const u=x+(i-(shelf?2:1))*w*.15,v=y-h*.2+(i%2)*6;
+     outline(g,[[u-7,v+5],[u+1,v-4]],2.5,'#4e3630');
+     shape(g,[[u-2,v-5],[u+4,v-9],[u+8,v-6],[u+3,v]],i%2?'#736d73':'#959096');
+     outline(g,[[u-1,v-5],[u+4,v-8],[u+6,v-7]],.85,'#d4b6a0');
+    }
+   }
+  }
+  function propsArt(g){
+   const fit=(u,v,sw,sh,x,y,w,h)=>g.drawImage(furniture.img,u,v,sw,sh,x,y,w,h);
+   for(const o of props){
+    const {x,y,w,h,type}=o;
+    if(type==='lava')continue;
+    ellipse(g,x+2,y+h*.39,w*.56,h*.23,'#140f1f91');
+    if(type==='messTable')fit(0,0,422,156,x-w*.50,y-h*.55,w,63);
+    else if(type==='bunk')fit(204+120*(o.tone||0),158,116,192,x-w*.55,y-h*.53,w*1.10,h*1.08);
+    else if(o.label==='Half-carved keystone')fit(0,158,202,173,x-w*.52,y-h*.78,w*1.04,59);
+    else if(o.label==='Blanket chest')fit(424,0,252,156,x-25,y-31,50,34);
+    else if(type==='anvil'){
+     shape(g,[[x-22,y-4],[x+22,y-4],[x+28,y+17],[x+16,y+21],[x-23,y+19],[x-28,y+11]],'#51403e');
+     outline(g,[[x-23,y+5],[x-18,y+14],[x+20,y+16]],2,'#99806b');
+     shape(g,[[x-55,y-21],[x-23,y-28],[x+51,y-27],[x+56,y-22],[x+42,y-11],[x+17,y-8],[x+12,y+3],[x-16,y+4],[x-26,y-8]],'#414552');
+     shape(g,[[x-55,y-21],[x-22,y-28],[x+51,y-27],[x+55,y-22],[x+25,y-18],[x-24,y-17]],'#9b9599');
+     outline(g,[[x-39,y-24],[x-21,y-27],[x+46,y-26]],1.5,'#d3ba9d');
+    }else if(type==='trough'){
+     ellipse(g,x,y+4,w*.51,h*.49,'#624637');ellipse(g,x,y-4,w*.51,h*.42,'#a38062');
+     ellipse(g,x,y-4,w*.40,h*.31,'#31464d');ellipse(g,x-2,y-4,w*.34,h*.20,'#537075');
+     outline(g,[[x-17,y-6],[x-6,y-8],[x+15,y-6]],1.1,'#b3bfaa');
+    }else if(type==='cookHearth'){
+     g.drawImage(furnace.img,235,30,205,146,x-w*.56,y-h*.48,w*1.12,h*.89);
+    }else if(type==='stone'){
+     shape(g,[[x-w*.51,y+5],[x-w*.35,y-h*.42],[x+w*.13,y-h*.49],[x+w*.46,y-h*.30],[x+w*.49,y+3],[x+w*.31,y+h*.38],[x-w*.33,y+h*.42]],'#514b56');
+     shape(g,[[x-w*.47,y+4],[x-w*.33,y-h*.40],[x+w*.11,y-h*.48],[x+w*.44,y-h*.28],[x+w*.22,y-h*.01],[x-w*.16,y+9]],'#777078');
+     outline(g,[[x-w*.38,y-4],[x-w*.30,y-h*.35],[x+w*.10,y-h*.45],[x+w*.33,y-h*.33]],1.3,'#aba097');
+     outline(g,[[x-w*.25,y-h*.24],[x-w*.08,y-h*.03],[x+w*.07,y-h*.10],[x+w*.24,y+h*.21]],1.1,'#423d49');
+    }else timber(g,o);
+   }
+   for(const [x,y] of commons.meal){
+    ellipse(g,x,y+3,12,5,'#1d16207c');ellipse(g,x,y,11,6,'#755447');
+    outline(g,[[x-8,y-1],[x-3,y-4],[x+5,y-4],[x+9,y-2]],1.7,'#b68866');
+   }
+  }
+  function rim(g){
+   for(const y of [Y-7,Y+B-3])for(let i=0;i<12;i++){
+    const x=X-5+i*30;
+    shape(g,[[x,y+4],[x+4,y],[x+26,y+1],[x+29,y+3],[x+26,y+10],[x+2,y+10]],i%3?'#59414a':'#624b4f');
+    outline(g,[[x+2,y+4],[x+7,y+1],[x+25,y+2]],1.35,'#a47762');
+    outline(g,[[x+3,y+9],[x+25,y+9]],1,'#211c29');
+   }
+  }
+  function furnaceArt(g){
+   g.drawImage(furnace.img,...smelt);
+  }
+  let floorCanvas=null,ledge=null,framesPainted=0;
+  function bake(){
+   const baking=doc.createElement('canvas');baking.width=WIDTH*1.5;baking.height=HEIGHT*1.5;
+   const g=baking.getContext('2d');g.scale(1.5,1.5);g.imageSmoothingEnabled=true;
+   rect(g,0,0,WIDTH,HEIGHT,'#1b1723');
+   // Irregular rock faces below the architecture; low contrast keeps open routes obvious.
+   for(let i=0;i<870;i++){
+    const x=rnd(i*5+19)*WIDTH,y=rnd(i*5+20)*HEIGHT,w=13+rnd(i*5+22)*34,h=4+rnd(i*5+23)*21;
+    if(area(x,y))continue;
+    shape(g,[[x-w,y+1],[x-w*.38,y-h],[x+w*.20,y-h*.82],[x+w,y+h*.12],[x+w*.53,y+h*.66],[x-w*.45,y+h*.62]],['#26222e','#292333','#221e2b','#242131'][i%4]);
+    if(i%3===0)outline(g,[[x-w*.65,y-1],[x-w*.33,y-h+1],[x+w*.16,y-h*.82]],1,'#57435651');
+   }
+   flags(g);vaults(g);
+   aura(g,lava.x,lava.y,244,'#f4743c58');aura(g,634,291,117,'#e9974f35');aura(g,835,307,74,'#b6d8d138','#2c939700');
+   for(const [x,y] of lamps)lamp(g,x,y);
+   propsArt(g);
+   const current=g.createLinearGradient(X,Y,X,Y+B);current.addColorStop(0,'#6f2726');current.addColorStop(.47,'#dc6732');current.addColorStop(1,'#7d2c26');
+   rect(g,X,Y,L,B,'#35252b');rim(g);
+   shape(g,basinBank,'#663a35');
+   g.save();g.clip(molten);rect(g,X,Y,L,B,current);g.restore();
+   outline(g,basinBank.slice(0,12),1.5,'#ffb26d77');
+   outline(g,basinBank.slice(12),1.2,'#ff9a5c55');
+   exitArt(g,gates.great.inside.x,gates.great.inside.y,true);
+   exitArt(g,gates.service.inside.x,gates.service.inside.y,false);
+   floorCanvas=baking;
+   ledge=doc.createElement('canvas');ledge.width=Math.ceil(smelt[2]*1.5);ledge.height=Math.ceil(smelt[3]*1.5);
+   const m=ledge.getContext('2d');m.scale(1.5,1.5);m.translate(-smelt[0],-smelt[1]);furnaceArt(m);
+  }
+  function paintFloorLayer(g){
+   if(!floorCanvas){
+    if(![architecture,furniture,furnace].every(isReady))return false;
+    bake();
+   }
+   g.imageSmoothingEnabled=true;g.drawImage(floorCanvas,0,0,WIDTH,HEIGHT);
+   return true;
+  }
+  function paintMotion(g,clock,reduce){
+   if(!floorCanvas)return;
+   const tick=reduce?0:clock;
+   g.save();g.clip(molten);
+   for(let j=0;j<7;j++){
+    const line=[];
+    for(let k=0;k<=L+12;k+=14)line.push([X+k,Y+13+j*10+Math.sin(k*.042-tick*.0038+j*.82)*4+Math.sin(k*.019+j)*3]);
+    outline(g,line,4+j%2,['#a53d2c','#ef843f','#e76436','#fa9c4e','#e67639','#bc482e','#983229'][j]);
+   }
+   for(let i=0;i<34;i++){
+    const u=X+(rnd(i*11+141)*L+tick*(.031+rnd(i*19)*.016))%L;
+    const v=Y+9+rnd(i*11+143)*(B-21)+Math.sin(tick*.0025+i)*2.8;
+    const w=3+rnd(i*7)*19;
+    outline(g,[[u-w,v+1],[u-4,v-1],[u+1,v]],i%4?1.2:2.2,i%5?'#ffad63b8':'#ffe096e0');
+   }
+   for(let i=0;i<8;i++){
+    const u=X+(rnd(i*17+33)*L+tick*.023)%L,v=Y+13+rnd(i*19+78)*(B-26),w=5+rnd(i*13+29)*11;
+    shape(g,[[u-w,v],[u-w*.4,v-4],[u+w*.68,v-2],[u+w,v+1],[u+w*.4,v+4],[u-w*.36,v+3]],'#7f302c');
+    outline(g,[[u-w,v],[u-w*.4,v-4],[u+w*.68,v-2]],1,'#ee8150');
+   }
+   g.restore();
+   g.drawImage(ledge,...smelt);
+   if(!reduce){
+    for(let i=0;i<13;i++){
+     const t=(tick*.00073+i*.373)%1,x=X+93+(rnd(i*7)-.5)*(38+t*80)+Math.sin(i+t*6)*5,y=Y+48-t*(52+rnd(i+709)*35);
+     const a=(1-t)*.65;
+     ellipse(g,x,y,i%3?1.2:2,i%3?1.1:1.7,'rgba(255,'+(i%3?174:217)+',105,'+a+')');
+    }
+   }
+   framesPainted++;
+  }
+  return {paintFloorLayer,paintMotion,ready:()=>!!floorCanvas,frameCount:()=>framesPainted};
+ }
+ return {WIDTH,HEIGHT,gates,floor,props,lamps,residents,commons,createLiveArt,area,walkable,move,target,artPoint,approachDistance,nearGate,paintFloor,screenGate,trailAt,exteriorSolid,artPixel,foreground,paintOreTrail,crossing,atApron,canTapExit,steppedOut,view,inspectLabel};
 });
