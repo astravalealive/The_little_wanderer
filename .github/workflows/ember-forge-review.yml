@@ -33,6 +33,7 @@ on:
       - 'ember-showroom.js'
       - 'tests/ember-showroom.cjs'
       - 'tests/live/ember-showroom.cjs'
+      - 'tests/live/ember-trade.cjs'
       - '.github/workflows/ember-forge-review.yml'
   workflow_dispatch:
 permissions:

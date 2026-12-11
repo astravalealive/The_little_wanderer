@@ -33,6 +33,13 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8774/haigen.ht
       for(const d of emberCrew.people){d.elapsed=10000;d.hunger=75+d.id*5;}
      },
      advance(n){for(let i=0;i<n;i++)tickEmberCrew(50);return this.read();},
+     untilSingleServing(){
+      const commons=emberForge.commonsFor?.(emberInteriorAPI)||emberInteriorAPI.commons;
+      const slowest=Math.max(...emberCrew.people.map(d=>emberForge.quartersPaths(commons,d.id)?.ms.toMeal||0));
+      const capped=Math.ceil((slowest+22000)/50);
+      for(let i=0;i<capped&&emberCrew.mealsServed===0;i++)tickEmberCrew(50);
+      return this.read();
+     },
      read(){return {trade:state.emberTrade?{...state.emberTrade}:null,work:{...emberForgeWork()},
       gold:atelier.purse,hinges:state.emberHinges||0,food:state.food,provisions:emberCrew.provisions,
       served:emberCrew.mealsServed,crew:emberCrew.people.map(d=>[d.id,d.mode])};},
@@ -82,7 +89,7 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8774/haigen.ht
   await openTrade();assert.ok(await page.locator('#emberSellRation').isDisabled());
   await page.locator('#emberBuyHinge').tap();
   await page.locator('#emberSellRation').tap();await close();
-  const fed=await page.evaluate(()=>emberCommerce.advance(400));
+  const fed=await page.evaluate(()=>emberCommerce.untilSingleServing());
   assert.equal(fed.provisions,0);assert.equal(fed.served,1);assert.equal(fed.trade.gold,2);assert.equal(fed.food,2);
   assert.deepEqual(fed.crew.map(([id])=>id),[0,1,2,3]);
   await collect();await page.locator('#emberTradeLedger summary').tap();
