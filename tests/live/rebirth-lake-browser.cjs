@@ -74,7 +74,8 @@ try{
       },
       switchMode(enabled){rebirthWoodlandMode=enabled;woodlandArtCache.clear();draw();},
       glazeReady(){return !!rebirthLakeGlazeCanvas&&time-rebirthLakeGlazeBorn>500;},
-      waterClip(){
+      waterClip(rain=0){
+       const before=state.weather.rain;state.weather.rain=rain;
        const q=worldZoom(),w=gameCanvas.width,h=gameCanvas.height;
        const paint=(filtered)=>{
         ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,w,h);
@@ -83,16 +84,24 @@ try{
         if(filtered)drawRebirthLakeGlaze(q);
         ctx.restore();return ctx.getImageData(0,0,w,h).data;
        };
-       const a=paint(false),b=paint(true);let changed=0,spill=0,baseWet=0,clearDry=0;
+       const a=paint(false),b=paint(true);let changed=0,spill=0,baseWet=0,clearDry=0,delta=0;
        for(let i=0;i<a.length;i+=4){
         if(a[i+3]===0){clearDry++;if(b[i+3]!==0)spill++;continue;}
         if(a[i+3]===255){
-         baseWet++;
+         baseWet++;delta+=a[i]+a[i+1]+a[i+2]-b[i]-b[i+1]-b[i+2];
          if(a[i]!==b[i]||a[i+1]!==b[i+1]||a[i+2]!==b[i+2])changed++;
          if(b[i+3]!==255)spill++;
         }
        }
-       draw();return {changed,spill,baseWet,clearDry,slices:window.rebirthGlazeMs||[]};
+       state.weather.rain=before;draw();return {changed,spill,baseWet,clearDry,delta,slices:window.rebirthGlazeMs||[]};
+      },
+      order(){
+       const layers=[],wash=drawLakeDepthWash,glaze=drawRebirthLakeGlaze,ref=drawRebirthRushReflections;
+       drawLakeDepthWash=(...v)=>{layers.push('wash');return wash(...v);};
+       drawRebirthLakeGlaze=(...v)=>{layers.push('colour');return glaze(...v);};
+       drawRebirthRushReflections=(...v)=>{layers.push('reflections');return ref(...v);};
+       try{draw();}finally{drawLakeDepthWash=wash;drawRebirthLakeGlaze=glaze;drawRebirthRushReflections=ref;}
+       return layers;
       },
       canopy(){
        const positions=[],fn=ctx.drawImage;
@@ -137,6 +146,10 @@ try{
      if(rebirth){
       assert.ok(p.changed>900&&p.slices.length===21,JSON.stringify(p));
       assert.ok(Math.max(...p.slices)<12,JSON.stringify(p));
+      const wet=await page.evaluate(()=>rebirthQA.waterClip(1));
+      assert.equal(wet.spill,0);
+      assert.ok(wet.delta>p.delta&&p.delta>0,'Overcast colour deepens the same water surface');
+      assert.deepEqual(await page.evaluate(()=>rebirthQA.order()),['wash','colour','reflections']);
      }else assert.equal(p.changed,0);
      console.log('PASS original shoreline clip and bounded colour bake',width,rebirth,p);
     }
