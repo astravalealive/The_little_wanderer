@@ -11570,7 +11570,7 @@ function drawHaigenMeshTrial(x,y,actor,status,deepWater){
     rebirthWoodlandWeight(x,y)<.16)return false;
  if(!haigenMeshRequested){
   haigenMeshRequested=true;
-  import('./assets/haigen-live3d/actor.mjs?v=sha-ce01a031f4a2')
+  import('./assets/haigen-live3d/actor.mjs?v=sha-9c4931f14726')
    .then(m=>m.loadHaigenActor('./assets/haigen-live3d/haigen-original.glb?v=sha-93d88b29afd6'))
    .then(model=>{haigenMesh=model;})
    .catch(()=>{haigenMesh=null;}); // Missing asset or unavailable WebGL keeps the original sprite.

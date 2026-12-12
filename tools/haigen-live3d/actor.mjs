@@ -35,14 +35,16 @@ export async function loadHaigenActor(url){
   render(dir,moving,now,reduce,night,x,y){
    if(lost||g.isContextLost())return null;
    const target=angles[dir]??0,gap=now-last,dt=Math.min(.05,Math.max(0,Number.isFinite(gap)?gap*.001:0));
-   if(!Number.isFinite(last)||gap>240){yaw=target;blend=Number(moving);}
+   const moved=Math.hypot(x-lastX,y-lastY);
+   // A long render frame isn't a teleport. Continue the turn and use
+   // the distance actually travelled even when rendering is slow.
+   if(!Number.isFinite(last)||moved>75){yaw=target;blend=Number(moving);}
    else{
     const delta=Math.atan2(Math.sin(target-yaw),Math.cos(target-yaw));
     yaw=reduce?target:yaw+delta*(1-Math.exp(-dt*16));
     blend+=((moving?1:0)-blend)*(1-Math.exp(-dt*14));
    }
-   const moved=Math.hypot(x-lastX,y-lastY);
-   if(moving&&gap<240&&moved<65)walk.time=(walk.time+moved/63*walk.getClip().duration)%walk.getClip().duration;
+   if(moving&&moved<65)walk.time=(walk.time+moved/63*walk.getClip().duration)%walk.getClip().duration;
    last=now;lastX=x;lastY=y;turn.rotation.y=yaw;
    idle.setEffectiveWeight(1-blend);walk.setEffectiveWeight(blend);
    if(reduce&&!moving)idle.time=0;
