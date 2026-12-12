@@ -25721,13 +25721,15 @@ window.__haigenArtAudit=()=>({
  missing:[],
 });
 window.__haigenAssetReport=()=>{const x=window.__haigenArtAudit();x.missing=Object.entries(x.approved).filter(([,ok])=>!ok).map(([name])=>name);return x};
- // M1 foundations: every on-screen version/identity surface reads GAME_BUILD.
+ // Compatibility build identity stays separate from the patch this page loaded.
  const GAME_BUILD=588;
  const buildLabel='V'+GAME_BUILD;
  const buildBadge=document.getElementById('devVersion');
- buildBadge.textContent=buildLabel;
- const pageRevision=Number(document.querySelector('meta[name="haigen-revision"]')?.content)||0;
+ const declaredRevision=Number(document.querySelector('meta[name="haigen-revision"]')?.content);
+ const pageRevision=Number.isSafeInteger(declaredRevision)&&declaredRevision>0?declaredRevision:0;
+ buildBadge.textContent=pageRevision?'P'+pageRevision:buildLabel;
  buildBadge.title=buildLabel+(pageRevision?' · Patch '+pageRevision:'')+' · Woodland Paths';
+ buildBadge.setAttribute('aria-label',pageRevision?'Loaded game patch '+pageRevision+' ('+buildLabel+')':'Game build '+buildLabel);
  const hudBuildBadge=document.getElementById('hudBuildBadge');
  if(hudBuildBadge){
   hudBuildBadge.textContent=buildLabel;

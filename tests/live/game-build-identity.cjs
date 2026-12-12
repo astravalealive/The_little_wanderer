@@ -20,7 +20,9 @@ assert.match(source,new RegExp(`id="hudBuildBadge"[^>]*>${label}</span>`),'HUD b
 assert.match(source,new RegExp(`id="devVersion"[^>]*>${label}</div>`),'devVersion chrome default must use GAME_BUILD');
 
 assert.match(engine,/hudBuildBadge\.textContent=buildLabel/,'runtime must sync HUD badge from GAME_BUILD');
-assert.match(engine,/buildBadge\.textContent=buildLabel/,'runtime must sync bottom-right badge from GAME_BUILD');
+assert.match(engine,/buildBadge\.textContent=pageRevision\?'P'\+pageRevision:buildLabel/,'visible corner badge must show loaded patch or compatibility build');
+assert.ok(engine.includes('const declaredRevision=Number(document.querySelector(\'meta[name="haigen-revision"]\')?.content)'),'loaded patch comes from document metadata');
+assert.equal(Number(source.match(/<meta name="haigen-revision" content="(\d+)">/)[1]),version.revision,'loaded patch metadata and release manifest must match at publish time');
 assert.match(engine,/document\.title="Haigen's World "\+buildLabel\+" · Woodland Paths"/,'runtime must sync document title from GAME_BUILD');
 
 const body=source.slice(source.indexOf('<body>'),source.indexOf('<script>'));
@@ -28,4 +30,4 @@ const bodyVersions=[...body.matchAll(/V\d{3,}/g)].map(m=>m[0]);
 assert.deepEqual(bodyVersions,[label,label],'body chrome must only show the current GAME_BUILD label');
 assert.doesNotMatch(body,/\bV318\b|\bV344\b|\bV408\b/,'stale identity labels must not remain in body chrome');
 
-console.log('PASS game-build-identity: title, HUD badge, and chrome use V'+build);
+console.log('PASS game-build-identity: compatibility title/HUD and loaded patch metadata agree; build V'+build);
