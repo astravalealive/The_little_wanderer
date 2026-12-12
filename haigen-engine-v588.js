@@ -833,8 +833,18 @@ function paintRebirthUnderstory(g,x0,y0,size){
   const light=coastSmooth(-.38,.7,broad);
   const clearing=Math.max(0,1-Math.hypot(x-1500,y-1500)/460)*.35;
   const q=Math.min(1,light*.76+clearing);
-  im.data[k]=36+98*q;im.data[k+1]=65+70*q;im.data[k+2]=62+18*q;
-  im.data[k+3]=Math.round((135+25*(1-q))*weight);
+  // Long, broken woodland masses lead to a few warmer clearings. The small
+  // dabs above still texture the ground; they no longer decide its whole value.
+  const edge=Math.sin(x*.019+y*.012)*.075+Math.sin(x*.009-y*.017)*.066;
+  const northShade=1-coastSmooth(.32,1.17,Math.hypot((x-1230)/455,(y-1060)/465)+edge);
+  const campShade=1-coastSmooth(.32,1.13,Math.hypot((x-1540)/460,(y-1695)/355)-edge);
+  const shoreLight=1-coastSmooth(.27,1.03,Math.hypot((x-1135)/310,(y-1430)/224)+edge);
+  const wreckLight=1-coastSmooth(.24,1.03,Math.hypot((x-913)/259,(y-860)/186)-edge);
+  const warm=Math.max(shoreLight*.77,wreckLight*.85),shade=Math.max(northShade*.78,campShade*.69)*(1-warm*.83);
+  im.data[k]=36+98*q-29*shade+57*warm;
+  im.data[k+1]=65+70*q-36*shade+28*warm;
+  im.data[k+2]=62+18*q-13*shade+3*warm;
+  im.data[k+3]=Math.round((135+25*(1-q)+28*Math.max(warm,shade))*weight);
  }
  c.putImageData(im,0,0);g.drawImage(cv,x0,y0,size,size);
 }
