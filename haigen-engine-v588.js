@@ -2085,11 +2085,18 @@ function drawMountainRiver(nightMix,overview=false){
  }
  ctx.restore();
 }
+const lakeContourPoints=new Map();
 function lakeLevel(x,y){const dx=(x-pond.x)/pond.rx,dy=(y-pond.y)/pond.ry;return Math.hypot(dx,dy)/lakeRadius(Math.atan2(dy,dx))}const inPond=(x,y,margin=0)=>{const dx=(x-pond.x)/(pond.rx+margin),dy=(y-pond.y)/(pond.ry+margin);return Math.hypot(dx,dy)<lakeRadius(Math.atan2(dy,dx))||mountainRiverDistance(x,y)<margin};function lakeShape(scale=1,g=ctx){
- const pts=[];
- for(let i=0;i<192;i++){
-  const a=i*Math.PI*2/192,r=lakeRadius(a)*scale;
-  pts.push([pond.x+Math.cos(a)*pond.rx*r,pond.y+Math.sin(a)*pond.ry*r]);
+ // The shore geometry is immutable. Reuse exact world points without
+ // quantising the outline or changing how Canvas transforms and clips it.
+ let pts=lakeContourPoints.get(scale);
+ if(!pts){
+  pts=[];
+  for(let i=0;i<192;i++){
+   const a=i*Math.PI*2/192,r=lakeRadius(a)*scale;
+   pts.push([pond.x+Math.cos(a)*pond.rx*r,pond.y+Math.sin(a)*pond.ry*r]);
+  }
+  if(Number.isFinite(scale)&&lakeContourPoints.size<8)lakeContourPoints.set(scale,pts);
  }
  // V282: rounded, continuous depth contours, without angular polygon corners.
  if(g.beginPath)g.beginPath();
