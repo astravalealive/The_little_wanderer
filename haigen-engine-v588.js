@@ -4128,7 +4128,7 @@ function notify(s){
  if(uiPanelOpen()){toast.classList.remove('show');return}
  toast.classList.add('show');layoutWorldToast();
  toastTimer=setTimeout(()=>toast.classList.remove('show'),worldToastDuration(s));
-}function memory(s){if(!state.memories.includes(s)){state.memories.unshift(s);state.memories=state.memories.slice(0,80);notify('📖 '+s)}}const toolSlots=[{id:'hands',icon:'✋',name:'Hands'},{id:'hammer',icon:'🔨',name:'Hammer'},{id:'axe',icon:'🪓',name:'Axe'},{id:'torch',icon:'🔦',name:'Torch'},{id:'shovel',icon:'🥄',name:'Shovel'},{id:'pickaxe',icon:'⛏️',name:'Pickaxe'},{id:'rod',icon:'🎣',name:'Rod'},{id:'net',icon:'🦋',name:'Net'}];function availableTools(){return toolSlots.filter(t=>t.id==='hands'||(t.id==='hammer'?workshopPlan().hammer:t.id==='rod'?state.fishingRod:state.tools[t.id]>0))}function equipTool(id){if(!availableTools().some(t=>t.id===id))return;state.equipped=id;renderHotbar();save()}function cycleTool(direction){const list=availableTools();const i=list.findIndex(t=>t.id===state.equipped);equipTool(list[(i+direction+list.length)%list.length].id)}function renderHotbar(){const bar=$('hotbar');if(!bar)return;bar.innerHTML=toolSlots.map((t,i)=>{const owned=t.id==='hands'||(t.id==='hammer'?workshopPlan().hammer:t.id==='rod'?state.fishingRod:state.tools[t.id]>0);return `<button class="slot ${state.equipped===t.id?'selected':''}" data-equip="${t.id}" ${owned?'':'disabled'} aria-label="Equip ${t.name}"><span class="rpg-index">${i+1}</span>${window.__v127ToolIcon?window.__v127ToolIcon(t.id):t.icon}<small>${t.name}</small></button>`}).join('');bar.querySelectorAll('[data-equip]').forEach(b=>{b.addEventListener('pointerdown',e=>{e.preventDefault();equipTool(b.dataset.equip)});b.addEventListener('click',()=>equipTool(b.dataset.equip))})}let shoulderLeft=false,shoulderRight=false;function checkShoulders(){const p=getGameplayPad();const left=!!(p&&p.buttons&&p.buttons[4]&&p.buttons[4].pressed),right=!!(p&&p.buttons&&p.buttons[5]&&p.buttons[5].pressed);if(left&&!shoulderLeft)cycleTool(-1);if(right&&!shoulderRight)cycleTool(1);shoulderLeft=left;shoulderRight=right}
+}function memory(s){if(!state.memories.includes(s)){state.memories.unshift(s);state.memories=state.memories.slice(0,80);notify('📖 '+s)}}const toolSlots=[{id:'hands',icon:'✋',name:'Hands'},{id:'hammer',icon:'🔨',name:'Hammer'},{id:'axe',icon:'🪓',name:'Axe'},{id:'torch',icon:'🔦',name:'Torch'},{id:'shovel',icon:'🥄',name:'Shovel'},{id:'pickaxe',icon:'⛏️',name:'Pickaxe'},{id:'rod',icon:'🎣',name:'Rod'},{id:'net',icon:'🦋',name:'Net'}];function availableTools(){return toolSlots.filter(t=>t.id==='hands'||(t.id==='hammer'?workshopPlan().hammer:t.id==='rod'?state.fishingRod:state.tools[t.id]>0))}function equipTool(id){if(!availableTools().some(t=>t.id===id))return;if(state.equipped!==id)window.__gloamAddon?.cancelArchery?.();state.equipped=id;renderHotbar();save()}function cycleTool(direction){const list=availableTools();const i=list.findIndex(t=>t.id===state.equipped);equipTool(list[(i+direction+list.length)%list.length].id)}function renderHotbar(){const bar=$('hotbar');if(!bar)return;bar.innerHTML=toolSlots.map((t,i)=>{const owned=t.id==='hands'||(t.id==='hammer'?workshopPlan().hammer:t.id==='rod'?state.fishingRod:state.tools[t.id]>0);return `<button class="slot ${state.equipped===t.id?'selected':''}" data-equip="${t.id}" ${owned?'':'disabled'} aria-label="Equip ${t.name}"><span class="rpg-index">${i+1}</span>${window.__v127ToolIcon?window.__v127ToolIcon(t.id):t.icon}<small>${t.name}</small></button>`}).join('');bar.querySelectorAll('[data-equip]').forEach(b=>{b.addEventListener('pointerdown',e=>{e.preventDefault();equipTool(b.dataset.equip)});b.addEventListener('click',()=>equipTool(b.dataset.equip))})}let shoulderLeft=false,shoulderRight=false;function checkShoulders(){const p=getGameplayPad();const left=!!(p&&p.buttons&&p.buttons[4]&&p.buttons[4].pressed),right=!!(p&&p.buttons&&p.buttons[5]&&p.buttons[5].pressed);if(left&&!shoulderLeft)cycleTool(-1);if(right&&!shoulderRight)cycleTool(1);shoulderLeft=left;shoulderRight=right}
 function beginSkiffCrossing(){
  if(skiffDeparture||!state.skiffBerth||!Number.isFinite(state.x)||!Number.isFinite(state.y))return false;
  skiffDeparture={x:state.x,y:state.y};
@@ -11737,6 +11737,139 @@ function drawHaigenRangedCarry(tool,dir,row,x,y,center,working){
  ctx.imageSmoothingEnabled=false;ctx.drawImage(haigenRangedSprite(tool),-9,-36,44,62);ctx.restore();
  window.__haigenToolProbe={kind:tool,dir,working,grip:[x,y],painted:true,angle:side*angle};
 }
+// Directional 2D action cels share an exact weapon-tip marker with flight.
+const haigenArcheryViews={
+ down:{axis:[0,1],span:[1,0],hand:[-18,-42],stock:[5,-45],shoulders:[[-17,-58],[17,-57]],low:[-17,-28]},
+ left:{axis:[-1,0],span:[0,1],hand:[-30,-53],stock:[-13,-50],shoulders:[[-1,-60],[8,-63]],low:[1,-31]},
+ right:{axis:[1,0],span:[0,1],hand:[30,-53],stock:[13,-50],shoulders:[[1,-60],[-8,-63]],low:[2,-31]},
+ up:{axis:[0,-1],span:[1,0],hand:[19,-52],stock:[16,-43],shoulders:[[16,-60],[-15,-61]],low:[19,-30]}
+};
+function haigenArcheryPose(kind,dir,phase=1,released=false){
+ const c=haigenArcheryViews[dir]||haigenArcheryViews.down, cross=kind==='crossbow';
+ const smooth=(a,b,t)=>{const u=clamp((t-a)/(b-a),0,1);return u*u*(3-2*u);};
+ const lift=released?1-smooth(.24,1,phase):smooth(0,.49,phase);
+ const ready=released?1:Math.min(1,smooth(.22,.88,phase));
+ const pull=cross?0:released?.94*(1-smooth(0,.3,phase)):ready;
+ const target=cross?c.stock:c.hand;
+ const hand=[c.low[0]+(target[0]-c.low[0])*lift,c.low[1]+(target[1]-c.low[1])*lift];
+ const tilt=(1-lift)*(dir==='left'?-.62:.62)+(cross&&released?Math.sin(phase*Math.PI)*.10:0);
+ const cs=Math.cos(tilt),sn=Math.sin(tilt),rot=v=>[v[0]*cs-v[1]*sn,v[0]*sn+v[1]*cs];
+ const axis=rot(c.axis),span=rot(c.span),point=(ahead,wide=0)=>[
+  hand[0]+ahead*axis[0]+wide*span[0],hand[1]+ahead*axis[1]+wide*span[1]];
+ const vertical=dir==='up'||dir==='down',width=cross?(vertical?20:17):(vertical?22:24);
+ const end=point(cross?(vertical?24:30):(vertical?8:11));
+ const limbs=cross?[point(13,-width),point(13,width)]:[point(-8-3*pull,-width+2*pull),point(-8-3*pull,width-2*pull)];
+ const nock=cross?point(3):point(-3-pull*(vertical?13:23));
+ const other=cross?point(13,vertical?(dir==='up'?-5:5):5):[nock[0],nock[1]+(vertical?1:2)];
+ return {hand,other,end,limbs,nock,point,shoulders:c.shoulders,cross,ready,lift,phase,released,dir};
+}
+function haigenArcheryOrigin(kind,dir,x,y){
+ const p=haigenArcheryPose(kind,dir,1,false);
+ return {x:x+p.end[0],y:y+p.end[1]};
+}
+function haigenCanArchery(){
+ return controlledSibling==='haigen'&&!collapseRemaining&&!haigenKnock?.remaining&&!state.resting&&!paintingNow&&
+  !chartIndoors()&&!campDoorRoom&&!state.raftAfloat&&!state.skiffAtSea&&!dunesFerryTrip&&
+  !familyWadeDepth(state.x,state.y);
+}
+const haigenArcheryBodies=new WeakMap();
+// Keep the original head, cloak, tunic and planted boots. Only the lowered
+// forearms are masked; the moving forearms occupy the same shoulder seams.
+function haigenArcheryBody(body,row,approved){
+ if(!approved)return body;
+ let cel=haigenArcheryBodies.get(body);if(cel)return cel;
+ cel=document.createElement('canvas');cel.width=cel.height=body.width;
+ const g=cel.getContext('2d');g.imageSmoothingEnabled=false;g.drawImage(body,0,0);
+ g.save();g.scale(body.width/160,body.height/160);
+ if(row===0||row===3){
+  g.globalCompositeOperation='destination-out';
+  for(const poly of [[[44,78],[57,81],[60,94],[63,105],[58,113],[44,110]],
+    [[103,78],[117,80],[118,108],[108,113],[101,105],[100,93]]]){
+   g.beginPath();poly.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fill();
+  }
+ }else{
+  // Replace just the low old fist in the side cels with adjacent tunic
+  // pixels; unlike a transparency cut this keeps the tunic silhouette solid.
+  const x=row===1?76:77,y=row===1?91:93,n=body.width/160;
+  g.beginPath();g.ellipse(x+7.5,y+6,8,7.7,0,0,Math.PI*2);g.clip();
+  g.drawImage(body,(x+(row===1?14:-14))*n,y*n,12*n,12*n,x-3,y-3,22,21);
+ }
+ g.restore();haigenArcheryBodies.set(body,cel);return cel;
+}
+const haigenArcheryLayer=document.createElement('canvas');
+haigenArcheryLayer.width=224;haigenArcheryLayer.height=208;
+const haigenArcheryInk=haigenArcheryLayer.getContext('2d');
+function paintHaigenArchery(p,wardrobe,part){
+ const g=haigenArcheryInk;
+ g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,224,208);
+ g.setTransform(2,0,0,2,112,180);
+ g.lineCap='round';g.lineJoin='round';
+ const shape=(points,col)=>{
+  g.beginPath();points.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fillStyle=col;g.fill();
+ };
+ const line=(col,w,points)=>{
+  g.beginPath();points.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));
+  g.strokeStyle=col;g.lineWidth=w;g.stroke();
+ };
+ const color=({snow:['#69392b','#ab6042','#e2ccb1','#50484a','#b09885'],
+  downs:['#344136','#586449','#c2b69a','#5b5748','#968a70'],
+  fen:['#344136','#586449','#c2b69a','#5b5748','#968a70'],
+  jungle:['#473524','#785b40','#ae9672','#ad724d','#e7bc89'],
+  wasteland:['#3d3940','#635d62','#aba49c','#5d5657','#a19899']})[wardrobe]||
+  ['#57402d','#8d6846','#d5b792','#ae7651','#efc192'];
+ const arm=(start,end,far=false)=>{
+  if(far)g.globalAlpha=.82;
+  const mid=[(start[0]+end[0])/2+(start[0]>end[0]?2.5:-2.5),(start[1]+end[1])/2+(p.dir==='down'?7:5)];
+  const wrist=[end[0]*.84+mid[0]*.16,end[1]*.84+mid[1]*.16];
+  line('#261e19',9.7,[start,mid,wrist]);line(color[0],7.7,[start,mid,wrist]);
+  line(color[1],4.2,[[start[0],start[1]-1],[mid[0],mid[1]-1.2],[wrist[0],wrist[1]-1.2]]);
+  line(color[2],3.6,[start,[start[0]*.64+mid[0]*.36,start[1]*.64+mid[1]*.36]]);
+  line('#3d2f26',6.5,[wrist,end]);line(color[1],4.7,[wrist,end]);
+  g.globalAlpha=1;
+ };
+ const fingers=end=>{
+  const [x,y]=end;
+  shape([[x-3,y-2.5],[x+.4,y-3.5],[x+3.4,y-1.8],[x+3.1,y+2.6],[x-.6,y+3.4],[x-3.7,y+1.4]],'#31231b');
+  shape([[x-2.5,y-1.2],[x+.6,y-2.6],[x+2.5,y-1.2],[x+2.1,y+1.5],[x-1.4,y+2.3]],color[3]);
+  line(color[4],1.15,[[x-1.1,y-.9],[x+1.5,y-1.4]]);
+ };
+ if(part==='back'){arm(p.shoulders[1],p.other,true);return;}
+ const {hand,other,end,limbs,nock,cross}=p;
+ arm(p.shoulders[0],hand);
+ if(p.dir==='down')arm(p.shoulders[1],other,true);
+ if(cross){
+  line('#29211d',8,[p.point(-8),hand,end]);line('#825739',5.7,[p.point(-8),hand,end]);
+  line('#cb9761',1.7,[p.point(-7,1.2),p.point(22,1.2)]);
+  const curve=[limbs[0],p.point(19,-9),p.point(22),p.point(19,9),limbs[1]];
+  line('#303037',6,curve);line('#849395',3.8,curve);line('#c7ccbf',1.2,curve.map(([x,y])=>[x,y-1]));
+ }else{
+  const curve=[limbs[0],p.point(-1,-15),p.point(1,-8),hand,p.point(1,8),p.point(-1,15),limbs[1]];
+  line('#36271d',5.7,curve);line('#9b673d',3.6,curve);
+  line('#d3a374',1.2,curve.map(([x,y])=>[x-.7,y-1]));
+ }
+ line('#2d251c',2.25,[limbs[0],nock,limbs[1]]);
+ line('#dfcba6',.85,[limbs[0],nock,limbs[1]]);
+ if(!p.released&&p.ready>.30){
+  const ahead=Math.hypot(end[0]-hand[0],end[1]-hand[1]);
+  line('#4e3726',2.45,[nock,end]);line('#dfb684',1.15,[nock,end]);
+  shape([end,p.point(ahead-5,-2.6),p.point(ahead-5,2.6)],cross?'#a9babc':'#d2d7c2');
+ }
+ fingers(hand);fingers(other);
+}
+function drawHaigenArcheryCel(sprite,x,y,left,top,row,name,status,shot){
+ const p=haigenArcheryPose(shot.kind,shot.dir,shot.phase,shot.released);
+ const bare=haigenArcheryBody(sprite,row,name==='haigen_green_eyes');
+ // Back arm goes under the body; both original sleeves are retained at the shoulders.
+ if(p.dir!=='down'){
+  paintHaigenArchery(p,status.outfit,'back');
+  ctx.drawImage(haigenArcheryLayer,x-56,y-90,112,104);
+ }
+ rebirthDrawApparel(bare,0,0,bare.width,bare.height,left,top,120,120,x,y);
+ paintHaigenArchery(p,status.outfit,'front');ctx.drawImage(haigenArcheryLayer,x-56,y-90,112,104);
+ const tip=haigenArcheryOrigin(shot.kind,shot.dir,x,y);
+ window.__haigenToolProbe={kind:shot.kind,dir:shot.dir,working:true,painted:true,stage:shot.released?'release':shot.phase<.52?'raise':shot.kind==='bow'?'draw':'aim',
+  grip:[x+p.hand[0],y+p.hand[1]],tip:[x+p.end[0],y+p.end[1]],releaseTip:[tip.x,tip.y]};
+}
 function drawHaigenCarryProp(kind,dir,row,x,y){
  const style=haigenCarryStyle[kind];if(!style)return;
  const side=row===0||row===1?-1:1,[angle,scale]=style;
@@ -11746,14 +11879,17 @@ function drawHaigenCarryProp(kind,dir,row,x,y){
 }
 function drawHaigenLevelOne(x,y,actor,status,deepWater){
  if(deepWater)return false;
- const motion=actor||playerMotion,dir=motion.dir||'down',row=({down:0,left:1,right:2,up:3})[dir]??0;
- const bend=!motion.moving&&!status.wading?gatheringDepth():0;
+ const motion=actor||playerMotion;
+ const shot=!status.wading&&!status.knock&&status.equip===state.equipped&&(!actor||actor===playerMotion)&&Math.abs(state.x-x)<1&&Math.abs(state.y-y)<1?window.__gloamAddon?.archeryPose?.():null;
+ const dir=shot?.dir||motion.dir||'down',row=({down:0,left:1,right:2,up:3})[dir]??0;
+ const bend=!shot&&!motion.moving&&!status.wading?gatheringDepth():0;
  let frame=motion.moving?1+Math.floor((motion.anim||0)/150)%3:0;
 
  const actions={axe:'axe_chop',pickaxe:'pickaxe_mine',shovel:'shovel_dig_v2',cast:'fishing_cast',reel:'fishing_cast',land:'fishing_cast',net:'net_swing',catch:'net_swing',spear:'spear_attack',slingshot:'slingshot_fire'};
  let name=haigenWardrobeSheet(status.outfit,status.clothingLevel);
  if(name===haigenShortsSheet&&motion.moving)
   frame=haigenShortsPass[Math.floor((motion.anim||0)/150)%4];
+ if(shot)frame=0;
  if(bend&&name==='haigen_green_eyes'&&drawGathering(x,y+7,dir,false,120)){
   window.__haigenSpriteProbe={source:name,dir,pose:'gather',depth:bend,ground:y+7};return true;
  }
@@ -11772,7 +11908,7 @@ function drawHaigenLevelOne(x,y,actor,status,deepWater){
  const workAction=status.action?.kind;
  const alternateGrip=(nonWoodlandSheet||supportNet)&&supportedGrip&&!carry&&!status.knock&&(!workAction||workAction===status.equip||supportNet&&['catch','release'].includes(workAction));
  if(status.knock){name='haigen_level_01_damage_final';frame=Math.min(3,1+Math.floor((performance.now()-status.knock.started)/85));}
- else if(outfitGather||fishingArt&&status.action)frame=0;
+ else if(shot||outfitGather||fishingArt&&status.action)frame=0;
  else if(fishingArt){/* walking uses its approved frames */ }
  else if(alternateGrip){if(workAction)frame=0;}
  else if(status.action){const action=actions[status.action.kind];if(action){name='haigen_level_01_'+action;frame=Math.max(0,Math.min(3,Math.floor((status.action.progress||0)*4)));}}
@@ -11815,6 +11951,12 @@ function drawHaigenLevelOne(x,y,actor,status,deepWater){
  const top=sprite.haigenBootContacts?ground-sprite.haigenBootFloor*h:ground-h+(sprite.footOffset||0)*h/sprite.height;
  ctx.save();ctx.imageSmoothingEnabled=false;
  if(!status.wading)drawSiblingContacts(left,top,w,h,feet);
+ if(shot){
+  drawHaigenArcheryCel(sprite,x,y,left,top,row,name,status,shot);
+  ctx.restore();
+  window.__haigenSpriteProbe={dir,row,frame,mirrored:false,bakedLeft:false,source:name,pose:'archery',ground,drawLeft:left,drawTop:top,gripOverlay:shot.kind};
+  return true;
+ }
  const toolScale=h/72,gripLeft=x-24*toolScale,gripTop=top;
  if((fishingArt||carry||ranged)&&!sprite.haigenHand){
   const n=sprite.width,gripPixels=sprite.getContext('2d').getImageData(0,0,n,n).data;
@@ -12129,13 +12271,14 @@ function drawSkolliLockedFallback(px,py,actor){
  ctx.restore();
 }
 function character(x,y,type,actor,deepWater=false){
- if(type==='boy'&&!actor&&!deepWater&&!playerMotion.moving&&haigenLeisure?.seat&&dist(state,haigenLeisure.seat)<=8&&drawSiblingLeisure(haigenLeisure.seat.x,haigenLeisure.seat.y+7,0,haigenLeisure,110))return;
+ if(type==='boy'&&!actor&&!deepWater&&!playerMotion.moving&&!window.__gloamAddon?.archeryPose?.()&&haigenLeisure?.seat&&dist(state,haigenLeisure.seat)<=8&&drawSiblingLeisure(haigenLeisure.seat.x,haigenLeisure.seat.y+7,0,haigenLeisure,110))return;
  if(type==='fox'){if(drawApprovedSkolli(x,y,actor))return;drawSkolliLockedFallback(x,y,actor);return}
  if(type==='rabbit'&&drawIllustratedCompanion(x,y,type,actor))return;
  // Original companion renderer remains as a fallback if the sprite asset fails.
  // Preserve Dylan and Skölli's original detailed ears, faces, tail and movement.
  // V120's 30x40 Rebirth placeholders turned them into featureless rectangles.
  // Route only Haigen through the V121 replacement atlas until companion art is approved.
+ if(!rbEnabled&&type==='boy'&&!actor&&!deepWater&&window.__gloamAddon?.archeryPose?.()&&drawApprovedHaigen(x,y,actor,false))return;
  if(rbEnabled&&type==='boy'){rbDrawActor(x,y,type,actor,deepWater);return}
  const motion=actor||playerMotion,dir=motion.dir||'down',moving=!!motion.moving,phase=motion.anim||0;
  const gait=moving?Math.sin(phase*(type==='rabbit'?.018:type==='fox'?.014:.012)):0;
@@ -21908,7 +22051,7 @@ function haigenUseRod(){
  startHaigenAction('land',1400);
  notify('🐟 Haigen landed '+qty+' fish!');save();return true;
 }
-function useTool(){if(campDoorRoom||nikoVisit||duneBasinVisit)return;if(dunesFerryTrip)return;if(mountainInside)return;if(stockhouseVisit)return;if(alfheimVisit)return;if(emberRoom){notify('Tools stay sheathed inside the forge.');return;}if(controlledSibling==='inca')return;if(state.equipped==='hammer'&&workshopPlan().hammer){repairWorkshop();return;}if(state.skiffAtSea||collapseRemaining>0)return;if(state.autonomy)setAutonomy(false);if(window.__krakkle&&window.__krakkle.strike())return;if(window.__swampBosses&&window.__swampBosses.strike())return;if(window.__thrummaw&&window.__thrummaw.useTool&&window.__thrummaw.useTool())return;if(window.__gloamAddon&&window.__gloamAddon.useTool())return;if(state.equipped==='net'){haigenUseNet();return}if(state.equipped==='rod'){haigenUseRod();return}if(hitWildlife()){if(state.equipped!=='hands')startToolSwing(state.equipped);return}if(state.equipped!=='hands'&&state.tools[state.equipped])startToolSwing(state.equipped);if(state.equipped==='pickaxe'&&state.tools.pickaxe){const rock=objects.filter(o=>o.type==='rock'&&!state.removed.includes(o.id)&&!campsiteProtected(o)&&dist(o,state)<130).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(rock){breakBoulder(rock);return}digGround('pickaxe');return}if(state.equipped==='shovel'&&state.tools.shovel){digGround('shovel');return}if(state.equipped==='axe'&&state.tools.axe){const tree=objects.filter(o=>o.type==='tree'&&!campsiteProtected(o)&&!state.removed.includes(o.id)&&near(o,145)).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(tree){soundEffect('chop',tree);const hits=(state.treeHits[tree.id]||0)+1;state.treeHits[tree.id]=hits;if(hits>=3){harvest(tree);mindEvent('gather','tree');delete state.treeHits[tree.id];if(tree.id===runeGuardianId)memory('ᚠ Haigen cleared the guardian tree and uncovered the ancient rune stone!');const base=Date.now()+'-'+tree.id;for(const [i,kind] of ['log','log','twig','leaves'].entries())state.fallen.push({id:base+'-'+i,x:clamp(tree.x+(i-1.5)*23,WORLD_MIN+50,WORLD-50),y:clamp(tree.y+20+(i%2)*25,WORLD_MIN+50,WORLD-50),kind});notify('🌲 TIMBER! Collect logs, twigs and leaves with X.')}else notify('🪓 Chop! '+hits+'/3 hits.');save()}else{soundEffect('swing');notify('🪓 Swing! Move closer to a tree.')}}else if(state.equipped==='torch'&&state.tools.torch){soundEffect('swing');notify('🔦 Haigen raises his torch.')}else notify('✋ Equip a tool using LB/RB or the hotbar.')}let gamepadXHeld=false,gamepadRTHeld=false;let gamepadStartHeld=false,gamepadBHeld=false;
+function useTool(){if(campDoorRoom||nikoVisit||duneBasinVisit)return;if(dunesFerryTrip)return;if(mountainInside)return;if(stockhouseVisit)return;if(alfheimVisit)return;if(emberRoom){notify('Tools stay sheathed inside the forge.');return;}if(controlledSibling==='inca')return;if(state.equipped==='hammer'&&workshopPlan().hammer){repairWorkshop();return;}if(state.skiffAtSea||collapseRemaining>0)return;if(state.autonomy)setAutonomy(false);if((state.equipped==='bow'||state.equipped==='crossbow')&&window.__gloamAddon?.useTool())return;if(window.__krakkle&&window.__krakkle.strike())return;if(window.__swampBosses&&window.__swampBosses.strike())return;if(window.__thrummaw&&window.__thrummaw.useTool&&window.__thrummaw.useTool())return;if(window.__gloamAddon&&window.__gloamAddon.useTool())return;if(state.equipped==='net'){haigenUseNet();return}if(state.equipped==='rod'){haigenUseRod();return}if(hitWildlife()){if(state.equipped!=='hands')startToolSwing(state.equipped);return}if(state.equipped!=='hands'&&state.tools[state.equipped])startToolSwing(state.equipped);if(state.equipped==='pickaxe'&&state.tools.pickaxe){const rock=objects.filter(o=>o.type==='rock'&&!state.removed.includes(o.id)&&!campsiteProtected(o)&&dist(o,state)<130).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(rock){breakBoulder(rock);return}digGround('pickaxe');return}if(state.equipped==='shovel'&&state.tools.shovel){digGround('shovel');return}if(state.equipped==='axe'&&state.tools.axe){const tree=objects.filter(o=>o.type==='tree'&&!campsiteProtected(o)&&!state.removed.includes(o.id)&&near(o,145)).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(tree){soundEffect('chop',tree);const hits=(state.treeHits[tree.id]||0)+1;state.treeHits[tree.id]=hits;if(hits>=3){harvest(tree);mindEvent('gather','tree');delete state.treeHits[tree.id];if(tree.id===runeGuardianId)memory('ᚠ Haigen cleared the guardian tree and uncovered the ancient rune stone!');const base=Date.now()+'-'+tree.id;for(const [i,kind] of ['log','log','twig','leaves'].entries())state.fallen.push({id:base+'-'+i,x:clamp(tree.x+(i-1.5)*23,WORLD_MIN+50,WORLD-50),y:clamp(tree.y+20+(i%2)*25,WORLD_MIN+50,WORLD-50),kind});notify('🌲 TIMBER! Collect logs, twigs and leaves with X.')}else notify('🪓 Chop! '+hits+'/3 hits.');save()}else{soundEffect('swing');notify('🪓 Swing! Move closer to a tree.')}}else if(state.equipped==='torch'&&state.tools.torch){soundEffect('swing');notify('🔦 Haigen raises his torch.')}else notify('✋ Equip a tool using LB/RB or the hotbar.')}let gamepadXHeld=false,gamepadRTHeld=false;let gamepadStartHeld=false,gamepadBHeld=false;
 let menuAHeld=false, menuDirection=0, menuRepeatAt=0, menuChoice=null;
 let viewSince=null, viewOpened=false;
 const menuOpen=()=>$('overlay').classList.contains('open');
@@ -22349,6 +22492,7 @@ function getGameplayPad(){
  return navigator.getGamepads&&Array.from(navigator.getGamepads()||[]).find(p=>p&&p.connected);
 }
 function cancelPageInput(){
+ window.__gloamAddon?.cancelArchery?.();
  releaseMovement();padNeedsNeutral=true;viewSince=null;viewOpened=false;menuDirection=0;
  const ids=new Set([...cameraTouches.keys(),...worldEditorTouches.keys()]);
  cameraTouches.clear();stumpTapCapture.clear();homesteadTap.clear();pinchDistance=0;
@@ -25653,6 +25797,8 @@ function frame(now){
   menuController();
   // A held world button must be released after a menu, even if B closes it this frame.
   if(menuWasOpen||menuOpen())checkActions(true);
+  if(menuOpen())window.__gloamAddon?.cancelArchery?.();
+  window.__gloamAddon?.invalidateArchery?.();
   if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;update(dt);if(!nikoVisit&&!duneBasinVisit){advanceSaltwickNetwork();tickNorthernWild(dt);}if(siblingTalk&&siblingTalkSceneBlocked())sharedEncounter(0,incaActor,incaMind());if(workshopInside&&chosenCampCompanion.phase==='following')chosenCampCompanion.dismiss(companionFrame(),companionMovement());if(!duneBasinVisit&&!nikoVisit&&!alfheimVisit&&!workshopInside){state.residentClock+=Math.min(100,dt);tickInca(dt);if(!frostholdRoom){tickAmy(dt);if(familyFordWalk?.id==='brian'||campDistance(cam.x,cam.y)<1000&&companionOutside())tickBrian(dt);grandparents.tick(dt,state.residentClock);maybeAutonomousDiary('haigen',state);maybeAutonomousDiary('inca',incaActor);}tickIronside(dt);tickCampRodents(dt);tickWildRabbits(dt);tickBlue(dt);}if(!nikoVisit&&!duneBasinVisit){tickIronsideTrailClue();campSteps(dt);}if(measure)diag.updateMs+=performance.now()-t}else campActionAudio?.reset();
   if(!Number.isFinite(cam.x)||!Number.isFinite(cam.y)){cam.x=Number(state.x)||1250;cam.y=Number(state.y)||1310;}
   let t=measure?performance.now():0;
@@ -26252,7 +26398,8 @@ updateCompactStats();setInterval(updateCompactStats,500);
 if(!state.duneBasinVisit&&!state.nikoVisit&&!alfheimAPI?.restore(state.alfheimVisit)&&!state.alfheimStumpReturn)offlineProgress();devInitialAccess();$('artBtn').textContent=rbEnabled?'🎨 Classic look':'🎨 Rebirth look';renderHotbar();$('modeBtn').textContent=state.autonomy?'🎮 Take control':'🤖 Let Haigen play';$('autoTouchBtn').textContent=$('modeBtn').textContent;// V127 read-only interface bridge. All gameplay, character drawing and old saves remain isolated.
  window.__gloamPort={state,objects,woodlandDetails,toolSlots,recipes,craftCategories,beasts,regionalWildlife,ctx,
  snapshot:()=>({time,x:state.x,y:state.y,worldZoom:worldZoom(),cameraX:cam.x,cameraY:cam.y,width:W,height:H,dir:playerMotion.dir,collapsed:collapseRemaining>0}),
- animalAlive,hurtAnimal,takeDamage,notify,memory,save,equipTool,renderHotbar,startHaigenAction,soundEffect,close};
+ animalAlive,hurtAnimal,takeDamage,notify,memory,save,equipTool,renderHotbar,startHaigenAction,soundEffect,close,
+ canArchery:haigenCanArchery,archeryOrigin:haigenArcheryOrigin};
  for(const kind of ['pointerdown','pointermove','pointerup','click','wheel'])gameCanvas.addEventListener(kind,alfheimCapturePointer,true);
  gameCanvas.addEventListener('pointerdown',emberTapDown,true);
  gameCanvas.addEventListener('pointermove',emberTapMove,true);

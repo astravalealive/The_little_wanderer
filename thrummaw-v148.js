@@ -18,6 +18,7 @@ function message(t){document.getElementById('thrumMsg').textContent=t}
 function emerge(){s.phase='rising';s.charge=0;s.shake=now();p.notify('🏜️ The dunes erupt! THRUMMAW rises from beneath the sand!')}
 function begin(){s.phase='battle';s.player=0;s.enemy=0;hud.style.display='none';p.notify('🏜️ Thrummaw attacks! Move, dodge and use your weapons!');p.memory('Thrummaw erupted from the Sunscorched Dunes after tracking Haigen by vibration.')}
 function end(){hud.style.display='none';s.player=0;s.enemy=0}
+const rangedTarget=()=>s.phase==='battle'&&distance()<=260?{id:'thrummaw',x:X,y:Y-35,ready:now()-s.cool>=620}:null;
 function useTool(){
  if(s.phase!=='battle'||distance()>260)return false;
  const eq=state.equipped;
@@ -49,7 +50,8 @@ function update(dt){
   }
   if(state.autonomy&&d<165&&t-s.cool>1250){
    const eq=state.equipped;
-   if(['axe','pickaxe','bow','crossbow'].includes(eq))useTool();
+   if(eq==='bow'||eq==='crossbow')window.__gloamAddon?.useTool();
+   else if(eq==='axe'||eq==='pickaxe')useTool();
   }
  }
 }
@@ -76,7 +78,7 @@ function creature(){
  ellipse(-51,-43,8,7,'#d7a24c');ellipse(51,-43,8,7,'#d7a24c');ellipse(-51,-43,3,3,'#21151a');ellipse(51,-43,3,3,'#21151a');
  ctx.restore();
 }
-window.__thrummaw={update,ground,creature,useTool,y:Y,snapshot:()=>({...s,rocks})};
+window.__thrummaw={update,ground,creature,useTool,rangedTarget,y:Y,snapshot:()=>({...s,rocks})};
 } 
  // Canonical boot may wait briefly for its local save lease. Preview builds
  // still initialize inline; canonical add-ons keep their script order.

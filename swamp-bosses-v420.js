@@ -9,8 +9,13 @@ const projectiles=[];let hitAt=0;
 const dist=b=>Math.hypot(state.x-b.x,state.y-b.y);
 function ellipse(x,y,rx,ry,fill){ctx.fillStyle=fill;ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fill()}
 function notify(b,t){p.notify('🌿 '+b.name+': '+t)}
+const strikeable=()=>bosses.find(b=>b.phase!=='hidden'&&b.phase!=='defeated'&&dist(b)<150);
+function rangedTarget(){
+ const b=strikeable();
+ return b?{id:b.id,x:b.x,y:b.y-64,ready:p.snapshot().time-hitAt>=450,freeAmmo:true}:null;
+}
 function strike(){
- const b=bosses.find(b=>b.phase!=='hidden'&&b.phase!=='defeated'&&dist(b)<150);
+ const b=strikeable();
  if(!b)return false;
  const tool=state.equipped;const dmg={axe:19,pickaxe:21,bow:16,crossbow:23}[tool];
  if(!dmg)return false;
@@ -140,7 +145,7 @@ function draw(){for(const b of bosses){
  }
  for(const q of projectiles){ellipse(q.x,q.y-18,q.type==='tongue'?29:24,q.type==='tongue'?12:20,q.type==='tongue'?'#d77983':q.type==='mud'?'#62563d':'#80bba2');ellipse(q.x-7,q.y-25,7,5,'#d8e8b9')}
 }
-window.__swampBosses={update,draw,strike,snapshot:()=>bosses.map(b=>({id:b.id,phase:b.phase,hp:b.hp,x:b.x,y:b.y}))};
+window.__swampBosses={update,draw,strike,rangedTarget,snapshot:()=>bosses.map(b=>({id:b.id,phase:b.phase,hp:b.hp,x:b.x,y:b.y}))};
 } 
  // Canonical boot may wait briefly for its local save lease. Preview builds
  // still initialize inline; canonical add-ons keep their script order.

@@ -980,15 +980,19 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
  const bossSource=fs.readFileSync('gloamjaw-v128.js','utf8');
  const bossData={hp:180,defeated:false,emerged:false}, player={x:0,y:110,equipped:'axe',tools:{bow:1},arrows:2};
  let saves=0,wakes=[],collapsed=false;
- const C=vm.createContext({data:bossData,state:player,x:0,y:0,bossPos:{x:0,y:0},
+ const C=vm.createContext({window:{},data:bossData,state:player,x:0,y:0,bossPos:{x:0,y:0},
   combat:{lastShot:0,lastMelee:0,arrows:[]},dist:(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),
   gloamAwaken(reason){wakes.push(reason);},finish(){throw Error('unexpected defeat');},
-  P:{snapshot:()=>({time:1000,dir:'right',collapsed}),beasts:[],regionalWildlife:[],notify(){},save(){saves++;},soundEffect(){},startHaigenAction(){}}});
+  P:{snapshot:()=>({time:1000,dir:'right',collapsed}),canArchery:()=>!collapsed,archeryOrigin:()=>({x:41,y:-53}),beasts:[],regionalWildlife:[],notify(){},save(){saves++;},soundEffect(){},startHaigenAction(){}}});
  const start=bossSource.indexOf('let lastGloamHitAt='),end=bossSource.indexOf('function update(dt)');
- vm.runInContext(bossSource.slice(start,end)+'\nthis.bloom={disturbBloom,useTool,damageBoss,combat};',C);
+ vm.runInContext(bossSource.slice(start,end)+'\nthis.bloom={disturbBloom,useTool,damageBoss,combat,advanceArchery};',C);
  assert.equal(C.bloom.disturbBloom(),false,'Collect outside flower reach should not awaken it');
  player.y=0;assert.equal(C.bloom.useTool(),false);assert.equal(C.bloom.damageBoss(50),false);
- player.equipped='bow';assert.equal(C.bloom.useTool(),true);assert.equal(player.arrows,1);
+ player.equipped='bow';assert.equal(C.bloom.useTool(),true);assert.equal(player.arrows,2);
+ C.bloom.advanceArchery(100,{time:1100});assert.equal(player.arrows,2);
+ assert.equal(C.bloom.combat.arrows.length,0,'wind-up must not launch early');
+ C.bloom.advanceArchery(265,{time:1365});assert.equal(player.arrows,1);
+ assert.equal(C.bloom.combat.arrows[0].x,41);assert.equal(C.bloom.combat.arrows[0].y,-53);
  assert.ok(C.bloom.combat.arrows[0].vx>0);assert.equal(bossData.hp,180);
  assert.deepEqual(wakes,[]);collapsed=true;assert.equal(C.bloom.disturbBloom(),false);collapsed=false;
  const before=saves;assert.equal(C.bloom.disturbBloom(),true);assert.equal(C.bloom.disturbBloom(),false);
