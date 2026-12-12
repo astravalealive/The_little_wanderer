@@ -11215,17 +11215,6 @@ function haigenToolSprite(kind){
   stroke([[20,55],[20,30],[8,11]],woodDark,6);stroke([[20,30],[32,10]],woodDark,5);
   stroke([[21,54],[21,30],[10,12]],woodHi,2);stroke([[21,30],[31,12]],woodHi,2);
   stroke([[8,11],[20,18],[32,10]],'#c7a582',2);
- }else if(kind==='bow'||kind==='crossbow'){
-  if(kind==='bow'){
-   const curve=[[17,10],[25,17],[31,29],[31,40],[25,50],[17,55]];
-   stroke(curve,woodDark,5);stroke(curve,woodHi,2);stroke([[17,10],[17,55]],'#d3c8aa',1);
-   stroke([[20,45],[20,51]],'#b19775',3);
-  }else{
-   stroke([[20,58],[20,20]],woodDark,7);stroke([[20,55],[20,22]],woodHi,4);
-   stroke([[5,23],[10,18],[20,17],[30,18],[35,23]],dark,5);
-   stroke([[5,23],[10,18],[20,17],[30,18],[35,23]],metalMid,2);
-   stroke([[5,23],[20,34],[35,23]],'#cabea9',1);p(18,32,4,8,metal);
-  }
  }else if(kind==='frog'){
   p(9,21,23,16,dark);p(11,20,20,13,'#5a9c4c');
   p(13,16,8,7,'#74b960');p(24,16,8,7,'#75b35b');
@@ -11655,7 +11644,6 @@ const haigenHandsCarryGrip=[
 const haigenCarryStyle={
  axe:[.77,.95],pickaxe:[.81,.95],shovel:[.72,.98],hammer:[.73,.94],
  torch:[.52,.98],net:[.7,.98],spear:[.49,1.3],slingshot:[.9,.91],
- bow:[.70,1.08],crossbow:[.73,.97],
 };
 // Silhouettes isolated from Haigen's existing action/torch art. Artist grips
 // are on the 160-unit source grid; each bitmap cell is twice that resolution.
@@ -11711,6 +11699,44 @@ function drawHaigenPaintedCarry(pose,dir,butt=false){
   if(tool==='rod')window.__haigenRodProbe={stage:'ready',grip:[x,y],line:false,float:null,painted:true};
  }
 }
+// One held silhouette belongs to the actor (not the Gloamjaw effects pass).
+// Cache the paint at 2x; grip at the origin so Hands fingers stay in front.
+const haigenRangedPaint=new Map();
+function haigenRangedSprite(tool){
+ if(haigenRangedPaint.has(tool))return haigenRangedPaint.get(tool);
+ const art=document.createElement('canvas');art.width=88;art.height=124;
+ const g=art.getContext('2d');g.scale(2,2);g.translate(9,36);
+ g.lineCap='round';g.lineJoin='round';
+ const line=(col,w,path)=>{g.beginPath();path(g);g.strokeStyle=col;g.lineWidth=w;g.stroke();};
+ const between=(x,y,u,v)=>g=>{g.moveTo(x,y);g.lineTo(u,v);};
+ const wrap=(x,y)=>{for(let i=-3;i<=3;i+=2)line(i%4===1?'#d3a777':'#aa7955',1.1,between(x-2.8,y+i,x+2.8,y+i-1.2));};
+ if(tool==='bow'){
+  const limb=g=>{g.moveTo(12,-32);g.bezierCurveTo(7,-29,-2,-12,0,0);g.bezierCurveTo(1,9,7,14,14,19);};
+  line('#35281f',5.2,limb);line('#9c673d',3.6,limb);
+  line('#d49b64',1.05,g=>{g.moveTo(11,-31);g.bezierCurveTo(6,-26,-2,-12,-.9,-1);g.bezierCurveTo(0,8,7,15,13,18);});
+  line('#694932',5.4,between(-.3,-3,.4,3));wrap(0,0);
+  line('#e0ceab',.8,between(12,-32,14,19));
+ }else{
+  const timber=g=>{g.moveTo(-2,5);g.quadraticCurveTo(2,-2,13,-10);g.lineTo(22,-18);};
+  const limbs=g=>{g.moveTo(9,-25);g.quadraticCurveTo(18,-24,23,-18);g.quadraticCurveTo(29,-11,30,-2);};
+  line('#2d2521',7.7,timber);line('#775036',5.6,timber);line('#bc8857',1.75,timber);
+  line('#303237',5.6,limbs);line('#849397',3.3,limbs);
+  line('#c1c6bc',1.15,g=>{g.moveTo(10,-25);g.quadraticCurveTo(18,-25,23,-19);g.quadraticCurveTo(28,-12,29,-4);});
+  line('#d8c5a3',.85,g=>{g.moveTo(9,-25);g.lineTo(13,-11);g.lineTo(30,-2);});
+  line('#515358',4.2,between(13,-11,17,-14));line('#b9b8a6',1.2,between(13,-12,17,-15));
+  wrap(0,0);
+ }
+ haigenRangedPaint.set(tool,art);return art;
+}
+function drawHaigenRangedCarry(tool,dir,row,x,y,center,working){
+ const side=row===1?-1:row===2?1:Math.abs(x-center)>1?Math.sign(x-center):row<2?-1:1;
+ const sideView=row===1||row===2;
+ const angle=tool==='bow'&&sideView?(working?.76:.92):(working?.31:.44);
+ ctx.save();ctx.translate(x,y);ctx.scale(side,1);ctx.rotate(angle);
+ if(tool==='bow'&&sideView)ctx.scale(1.13,1);
+ ctx.imageSmoothingEnabled=false;ctx.drawImage(haigenRangedSprite(tool),-9,-36,44,62);ctx.restore();
+ window.__haigenToolProbe={kind:tool,dir,working,grip:[x,y],painted:true,angle:side*angle};
+}
 function drawHaigenCarryProp(kind,dir,row,x,y){
  const style=haigenCarryStyle[kind];if(!style)return;
  const side=row===0||row===1?-1:1,[angle,scale]=style;
@@ -11735,6 +11761,7 @@ function drawHaigenLevelOne(x,y,actor,status,deepWater){
  const fishingArt=status.equip==='rod'&&!status.knock&&!bend&&(!status.action||['cast','reel','land'].includes(status.action.kind));
  const baseName=name,baseFrame=frame;
  const heldRod=fishingArt&&!status.wading&&!status.action&&!heldFishingLine();
+ const ranged=['bow','crossbow'].includes(status.equip)&&(!status.action||status.action.kind==='swing')&&!status.knock&&!bend&&!status.wading;
  const carry=!status.knock&&!status.action&&!bend&&!status.wading&&!!haigenCarryStyle[status.equip];
  // The baked chop and dig atlases are level-one woodland art only. An
  // equipped actor in any other approved sheet keeps that sheet and uses
@@ -11789,7 +11816,7 @@ function drawHaigenLevelOne(x,y,actor,status,deepWater){
  ctx.save();ctx.imageSmoothingEnabled=false;
  if(!status.wading)drawSiblingContacts(left,top,w,h,feet);
  const toolScale=h/72,gripLeft=x-24*toolScale,gripTop=top;
- if((fishingArt||carry)&&!sprite.haigenHand){
+ if((fishingArt||carry||ranged)&&!sprite.haigenHand){
   const n=sprite.width,gripPixels=sprite.getContext('2d').getImageData(0,0,n,n).data;
   sprite.haigenHand=approvedHands(gripPixels,n,row);
  }
@@ -11801,6 +11828,7 @@ function drawHaigenLevelOne(x,y,actor,status,deepWater){
  // Paint behind the full sprite: the authored fingers cover the shaft at
  // the grip, and no new sleeve or hand is painted over the approved body.
  if(painted)drawHaigenPaintedCarry(painted,dir);
+ else if(ranged)drawHaigenRangedCarry(status.equip,dir,row,...grip,x,!!status.action);
  else if(carry)drawHaigenCarryProp(status.equip,dir,row,...grip);
  if(!outfitGather&&alternateGrip&&dir==='up')haigenDrawPixelTool(status.equip,dir,frame,status.action,toolScale,gripLeft,gripTop,true);
  if(fishingArt&&!painted&&(heldRod||dir==='up'))rod();
@@ -11812,7 +11840,7 @@ function drawHaigenLevelOne(x,y,actor,status,deepWater){
  ctx.restore();
  window.__haigenSpriteProbe={dir,row,frame,mirrored:false,bakedLeft:false,source:name,groundedBoots:!!sprite.haigenBootContacts,
   pose:outfitGather?'gather':fishingArt?'fishing':null,depth:outfitGather?bend:0,ground,drawLeft:left,drawTop:top,
-  gripOverlay:fishingArt?'rod':(carry||alternateGrip&&!outfitGather)?status.equip:null};
+  gripOverlay:fishingArt?'rod':(carry||ranged||alternateGrip&&!outfitGather)?status.equip:null};
  return true;
 }
 function drawApprovedHaigen(x,y,actor,deepWater=false,wading=false){

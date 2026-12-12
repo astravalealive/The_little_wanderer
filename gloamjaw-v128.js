@@ -459,14 +459,7 @@ function drawEffects(){
   ctx.strokeStyle='#e1c48d';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-12,0);ctx.lineTo(7,0);ctx.stroke();
   poly([[12,0],[4,-5],[4,5]],'#bbc7c0');ctx.restore();
  }
- if(['bow','crossbow'].includes(state.equipped)){
-  ctx.save();ctx.translate(state.x+19,state.y-42);
-  ctx.strokeStyle='#a77d4e';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(0,-20);
-  ctx.quadraticCurveTo(state.equipped==='bow'?22:34,0,0,21);ctx.stroke();
-  ctx.strokeStyle='#eaddaf';ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(0,-20);ctx.lineTo(0,21);ctx.stroke();
-  if(state.equipped==='crossbow'){ctx.strokeStyle='#986f48';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(-7,0);ctx.lineTo(22,0);ctx.stroke()}
-  ctx.restore();
- }
+
  ctx.restore();
 }
 window.__gloamAddon={y:y+10,arena,update,drawGround,drawBoss,drawEffects,craftLocked,crafted,useTool,disturbBloom,revive:reviveGloamjaw,

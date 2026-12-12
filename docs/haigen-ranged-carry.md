@@ -1,0 +1,4 @@
+# Haigen’s carried bow and crossbow
+Patch 160 drew each bow-type prop twice: once on the actor and again at a fixed world offset in the Gloamjaw effects pass (including its fallback). Keep all held-art ownership with the actor, and leave flight effects in the Gloamjaw renderer. The two cached 2D silhouettes share the Hands pose coordinates and render behind the approved fingers in idle, movement and the existing release beat. No changes to shot timing, damage, ammo, saves or the HUD.
+
+To check this on a disposable local save, run `node tests/live/haigen-ranged-carry.cjs` with a local server and the same Playwright dependencies as the existing live tests. It compares opaque body pixels and prop visibility at both mobile sizes over four headings, four gait frames, and the release beat. It also checks flight effects and the actual hotbar.

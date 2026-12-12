@@ -383,17 +383,8 @@ function drawPlayerArrows(){
   }
   ctx.restore();
  }
- if(!['bow','crossbow'].includes(state.equipped))return;
- ctx.save();ctx.translate(state.x+19,state.y-42);
- ctx.strokeStyle='#2e3c34';ctx.lineWidth=8;ctx.beginPath();ctx.moveTo(0,-20);
- ctx.quadraticCurveTo(state.equipped==='bow'?24:34,0,0,21);ctx.stroke();
- ctx.strokeStyle='#a67c4f';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(0,-20);
- ctx.quadraticCurveTo(state.equipped==='bow'?24:34,0,0,21);ctx.stroke();
- segment(ctx,0,-20,0,21,'#e8d9b5',1.8);
- if(state.equipped==='crossbow'){
-  segment(ctx,-9,0,22,0,'#836642',6);segment(ctx,-9,-2,22,-2,'#c9aa79',2.1);
- }
- ctx.restore();
+ // Held art is painted only on the actor; this pass owns flight effects.
+
 }
 function drawEffects(){
  const t=port.time(),a=combat;
