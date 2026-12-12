@@ -1,0 +1,6 @@
+# Haigen’s shared Hands carry and walking sprites
+The normal approved Hands atlas is the only idle/walk body, regardless of equipped item. The carried prop is drawn behind the original body at its frame-specific grip. Down, left, right and back use the same four body frames and boot pivots as empty hands. The hand and sleeve are not repainted. Other ordinary outfits also retain their equipped Hands body. This removes the mismatch from switching to separate level-one tool carry atlases without redesigning Haigen.
+
+Tool use still takes its existing authored action paths. Separate chop/dig/mine, fishing cast/reel/land/line, nets, outfit changes, wading, knockbacks, naps and gathering are not reauthored here. Movement, inventory, saves, casting and hotbar behavior are unchanged.
+
+Use the actual game entry over local HTTP and run `tests/live/haigen-hands-carry.cjs` and `tests/live/haigen-sprite-anchors.cjs`. The carry test changes real hotbar items, then compares all direction/phase combinations against the same Hands render: source, crop, foot baseline and every fully opaque body pixel must match, while equipment must visibly add foreground pixels to the frame around the body. No native Safari claim.

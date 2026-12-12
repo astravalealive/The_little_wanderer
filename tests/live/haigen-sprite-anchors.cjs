@@ -17,7 +17,7 @@ assert.equal(url.hostname,'127.0.0.1');
     const actions={axe:'axe_chop',pickaxe:'pickaxe_mine',shovel:'shovel_dig_v2',net:'net_swing',spear:'spear_attack',slingshot:'slingshot_fire'};
     const cases=[...['woodland','beach','snow','jungle','desert'].map(outfit=>({outfit,level:1,name:haigenWardrobeSheet(outfit,1),walk:true})),
      ...[2,3,4].map(level=>({outfit:'woodland',level,name:haigenWardrobeSheet('woodland',level),walk:true})),
-     ...Object.keys(tools).map(equip=>({outfit:'woodland',level:1,equip,name:'haigen_level_01_'+equip+'_walk_idle',walk:true})),
+     ...Object.keys(tools).map(equip=>({outfit:'woodland',level:1,equip,name:'haigen_green_eyes',walk:true})),
      ...Object.entries(actions).map(([kind,name])=>({outfit:'woodland',level:1,equip:kind,kind,name:'haigen_level_01_'+name})),
      ...['cast','reel','land'].map(kind=>({outfit:'woodland',level:3,equip:'rod',kind,name:'haigen_level_03_sprite_sheet',rod:true})),
      {outfit:'woodland',level:1,equip:'rod',name:'haigen_green_eyes',walk:true,rod:true},

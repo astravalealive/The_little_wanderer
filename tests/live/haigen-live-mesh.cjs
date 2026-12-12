@@ -85,7 +85,7 @@ const out=process.env.MESH_QA_OUT;if(out)fs.mkdirSync(out,{recursive:true});
     if(out)fs.writeFileSync(out+'/'+width+'-mesh-'+dir+'.png',Buffer.from(view.png,'base64'));scene.push([dir,Math.round(distance),seen.size]);
    }
    await p.locator('#hotbar [data-equip="torch"]').tap();
-   await p.waitForFunction(()=>window.__haigenSpriteProbe?.source?.includes('torch'),null,{timeout:12000});
+   await p.waitForFunction(()=>window.__haigenSpriteProbe?.source==='haigen_green_eyes'&&window.__haigenSpriteProbe.gripOverlay==='torch',null,{timeout:12000});
    await p.locator('#hotbar [data-equip="hands"]').tap();
    await p.waitForFunction(()=>window.__haigenSpriteProbe?.source==='haigen-live-mesh',null,{timeout:12000});
    assert.equal(new Set(requested).size,2);

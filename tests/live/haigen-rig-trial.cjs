@@ -69,7 +69,7 @@ assert.equal(base.hostname,'127.0.0.1');
     await p.waitForFunction(()=>window.__haigenSpriteProbe?.source==='haigen-rigged-walk'&&window.__haigenSpriteProbe.frame===0,null,{timeout:10000});
    }
    await p.locator('#hotbar [data-equip="torch"]').tap();
-   await p.waitForFunction(()=>window.__haigenSpriteProbe?.source?.includes('torch'),null,{timeout:10000});
+   await p.waitForFunction(()=>window.__haigenSpriteProbe?.source==='haigen_green_eyes'&&window.__haigenSpriteProbe.gripOverlay==='torch',null,{timeout:10000});
    await p.locator('#hotbar [data-equip="hands"]').tap();
    await p.waitForFunction(()=>window.__haigenSpriteProbe?.source==='haigen-rigged-walk',null,{timeout:10000});
    assert.equal(rigRequests,1);
