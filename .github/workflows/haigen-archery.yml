@@ -42,6 +42,7 @@ jobs:
           server=$!
           trap 'kill "$server"' EXIT
           curl -fsS --retry 4 --retry-connrefused http://127.0.0.1:9644/haigen.html -o /dev/null
+          export GAME_PROFILE_URL=http://127.0.0.1:9644/haigen.html
           node tests/live/haigen-archery.cjs
           node tests/live/haigen-ranged-carry.cjs
           node tests/live/haigen-archery-encounters.cjs
