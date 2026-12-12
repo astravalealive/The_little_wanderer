@@ -26,6 +26,8 @@ function install(){
     s.timer = 0;
     released = false;
   }
+  const openToRanged=()=>['fight','claw','foam','throw','stun','recover'].includes(s.mode)&&distance()<=205;
+  const rangedTarget=()=>openToRanged()?{id:'krakkle',x:s.x,y:s.y-45,ready:now()-lastHit>=550}:null;
   function strike() {
     const eq = state.equipped, d = distance();
     if (eq === 'rod' && ['burrow','tunnel'].includes(s.mode) && d <= 210) {
@@ -168,7 +170,7 @@ function install(){
     }
     ctx.restore();
   }
-  window.__krakkle={update,draw,strike,atlas,snapshot:()=>({...s})};
+  window.__krakkle={update,draw,strike,rangedTarget,atlas,snapshot:()=>({...s})};
 } 
  // Canonical boot may wait briefly for its local save lease. Preview builds
  // still initialize inline; canonical add-ons keep their script order.

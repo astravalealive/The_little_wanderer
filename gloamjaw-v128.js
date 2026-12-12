@@ -44,7 +44,7 @@ function reviveGloamjaw(){
  combat.mode='idle';combat.timer=1350;combat.turn=0;combat.attack='';
  combat.aim={x,y};combat.angle=0;combat.hit=false;
  combat.arrows.length=0;combat.spores.length=0;
- combat.lastShot=-1e6;combat.lastMelee=-1e6;
+ combat.lastShot=-1e6;combat.lastMelee=-1e6;cancelArchery();
  gloamAttention.aware=false;gloamAttention.facing=0;
  gloamAttention.detectedAt=-1e9;gloamAttention.holdUntil=-1e9;gloamAttention.reason='idle';
  lastGloamHitAt=-1e9;
@@ -160,24 +160,73 @@ function crafted(r){
  state.tools[id]=Math.min(3,state.tools[id]+1);P.equipTool(id);
  P.notify((id==='bow'?'🏹 Bow':'⚙️ Crossbow')+' level '+state.tools[id]+' ready!');return true;
 }
-function fire(){
- const kind=state.equipped,cross=kind==='crossbow',level=state.tools[kind]||0,t=P.snapshot().time;
- if(!level)return;
- if(!state.arrows){P.notify('🏹 Out of arrows! Craft twelve from twigs and stone.');return}
- if(t-combat.lastShot<(cross?1200-level*100:615-level*75))return;
- combat.lastShot=t;
- let target=null;
- if(!data.defeated&&data.emerged&&dist(state,bossPos)<680)target={x,y:y-60};
- if(!target){
-  const animal=[...P.beasts,...P.regionalWildlife].filter(a=>P.animalAlive(a)&&dist(state,a)<385).sort((a,b)=>dist(state,a)-dist(state,b))[0];
-  if(animal)target={x:animal.x,y:animal.y-18};
+const archeryDirections={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
+let archery=null,lastArcheryRelease=null;
+const cancelArchery=()=>{archery=null;};
+const invalidateArchery=()=>{
+ if(archery&&(state.equipped!==archery.kind||!P.canArchery?.()))cancelArchery();
+};
+function archeryPose(){
+ if(!archery||state.equipped!==archery.kind)return null;
+ return {kind:archery.kind,dir:archery.dir,released:archery.released,
+  phase:Math.min(1,archery.age/(archery.released?archery.recover:archery.windup))};
+}
+// The three encounter-specific hit handlers retain their original target
+// gates, damage, recovery and ammo rules; their streak is visual-only.
+function specialArcheryTarget(){
+ for(const [boss,hit] of [[window.__krakkle,'strike'],[window.__swampBosses,'strike'],[window.__thrummaw,'useTool']]){
+  const target=boss?.rangedTarget?.();
+  if(target)return {...target,boss,hit};
  }
- if(!target){const dirs={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]},dir=dirs[P.snapshot().dir]||dirs.down;
-  target={x:state.x+dir[0]*690,y:state.y-36+dir[1]*690}}
- const px=state.x,py=state.y-36,d=Math.max(1,Math.hypot(target.x-px,target.y-py)),speed=cross?650:535;
- combat.arrows.push({x:px,y:py,vx:(target.x-px)/d*speed,vy:(target.y-py)/d*speed,life:1600,
-  damage:cross?18+5*(level-1):10+4*(level-1)});
- state.arrows--;P.startHaigenAction('swing',220);P.soundEffect('swing');P.save();
+ return null;
+}
+function pickArcheryTarget(){
+ if(!data.defeated&&data.emerged&&dist(state,bossPos)<680)return {x,y:y-60};
+ const animal=[...P.beasts,...P.regionalWildlife].filter(a=>P.animalAlive(a)&&dist(state,a)<385).sort((a,b)=>dist(state,a)-dist(state,b))[0];
+ return animal?{x:animal.x,y:animal.y-18}:null;
+}
+function fire(){
+ const kind=state.equipped,cross=kind==='crossbow',level=state.tools[kind]||0,now=P.snapshot();
+ const windup=cross?310:365;
+ if(!level||!P.canArchery?.()||archery&&(!archery.released||archery.age<65))return;
+ const special=specialArcheryTarget();
+ if(special&&!special.ready)return;
+ if(!state.arrows&&!special?.freeAmmo){P.notify('🏹 Out of arrows! Craft twelve from twigs and stone.');return;}
+ if(!special&&now.time+windup-combat.lastShot<(cross?1200-level*100:615-level*75))return;
+ const target=special||pickArcheryTarget();
+ const dx=target?target.x-state.x:0,dy=target?target.y-(state.y-49):0;
+ const dir=Math.hypot(dx,dy)<3?(now.dir in archeryDirections?now.dir:'down'):
+  Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):(dy<0?'up':'down');
+ archery={kind,dir,level,target,special,age:0,windup,recover:cross?240:175,released:false};
+}
+function advanceArchery(dt,now){
+ invalidateArchery();
+ const q=archery;if(!q)return;
+ q.age+=dt;
+ if(q.released){if(q.age>=q.recover)cancelArchery();return;}
+ if(q.age<q.windup)return;
+ const special=q.special?specialArcheryTarget():null;
+ if(q.special&&(!special||!special.ready||special.boss!==q.special.boss||special.id!==q.special.id)){
+  q.released=true;q.age=0;return;
+ }
+ if(!state.arrows&&!special?.freeAmmo){cancelArchery();return;}
+ const point=P.archeryOrigin(q.kind,q.dir,state.x,state.y);
+ if(!point||!Number.isFinite(point.x)||!Number.isFinite(point.y)){cancelArchery();return;}
+ const cross=q.kind==='crossbow',speed=cross?650:535,[fx,fy]=archeryDirections[q.dir];
+ const target=special||q.target;
+ let dx=(target?.x??(point.x+fx*690))-point.x,dy=(target?.y??(point.y+fy*690))-point.y;
+ // A target already behind the tip cannot send the arrow back through the sprite.
+ if(dx*fx+dy*fy<2){dx=fx*50;dy=fy*50;}
+ const distance=Math.hypot(dx,dy);
+ if(special&&!special.boss[special.hit]()) {q.released=true;q.age=0;return;}
+ const arrow={x:point.x,y:point.y,vx:dx*speed/distance,vy:dy*speed/distance,
+  life:special?Math.max(30,Math.min(475,distance/speed*1000)):1600,
+  damage:cross?18+5*(q.level-1):10+4*(q.level-1),bolt:cross,visualOnly:!!special};
+ combat.arrows.push(arrow);
+ lastArcheryRelease={kind:q.kind,dir:q.dir,x:point.x,y:point.y,time:now.time,special:!!special};
+ combat.lastShot=now.time;
+ q.released=true;q.age=0;
+ if(!special){state.arrows--;P.soundEffect('swing');P.save();}
 }
 function disturbBloom(){
  if(data.defeated||data.emerged||P.snapshot().collapsed||dist(state,bossPos)>=95)return false;
@@ -200,12 +249,15 @@ function update(dt){
  gloamPerceive(now.time,r,now.collapsed);
  for(const a of combat.arrows){
   a.x+=a.vx*dt/1000;a.y+=a.vy*dt/1000;a.life-=dt;
+  if(a.visualOnly)continue;
   if(!data.defeated&&data.emerged&&Math.hypot(a.x-x,a.y-(y-60))<77){damageBoss(a.damage);a.life=0;continue}
   for(const animal of [...P.beasts,...P.regionalWildlife]){
    if(P.animalAlive(animal)&&Math.hypot(a.x-animal.x,a.y-(animal.y-18))<30){P.hurtAnimal(animal,Math.max(1,Math.round(a.damage/4)));a.life=0;break}
   }
  }
  combat.arrows=combat.arrows.filter(a=>a.life>0);
+ // Release after stepping existing arrows: the first rendered frame is on the tip.
+ advanceArchery(dt,now);
  for(const sp of combat.spores){
   sp.x+=sp.vx*dt/1000;sp.y+=sp.vy*dt/1000;sp.life-=dt;
   if(Math.hypot(sp.x-state.x,sp.y-(state.y-34))<25){P.takeDamage(9,'Gloamjaw spore',true,bossPos);sp.life=0}
@@ -456,14 +508,15 @@ function drawEffects(){
  for(const sp of a.spores){ell(sp.x,sp.y,13,13,'#c0ca81');ell(sp.x-3,sp.y-4,4,4,'#e9efae')}
  for(const arrow of a.arrows){
   ctx.save();ctx.translate(arrow.x,arrow.y);ctx.rotate(Math.atan2(arrow.vy,arrow.vx));
-  ctx.strokeStyle='#e1c48d';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-12,0);ctx.lineTo(7,0);ctx.stroke();
-  poly([[12,0],[4,-5],[4,5]],'#bbc7c0');ctx.restore();
+  ctx.strokeStyle=arrow.bolt?'#ac825a':'#e1c48d';ctx.lineWidth=arrow.bolt?3:2.4;
+  ctx.beginPath();ctx.moveTo(arrow.bolt?-21:-30,0);ctx.lineTo(-4,0);ctx.stroke();
+  poly([[0,0],[-7,-4.2],[-7,4.2]],arrow.bolt?'#9cafb9':'#bbc7c0');ctx.restore();
  }
 
  ctx.restore();
 }
-window.__gloamAddon={y:y+10,arena,update,drawGround,drawBoss,drawEffects,craftLocked,crafted,useTool,disturbBloom,revive:reviveGloamjaw,
- snapshot:()=>({build:137,hp:data.hp,defeated:data.defeated,discovered:data.discovered,emerged:!!data.emerged,position:{x,y},arrows:state.arrows,bow:state.tools.bow,crossbow:state.tools.crossbow,combat:combat.mode,shots:combat.arrows.length,spores:combat.spores.length,artReady:gloamArtLoaded,artError:gloamArtError,artPose:gloamPose(),aware:gloamAttention.aware,facing:gloamFacing(),attentionReason:gloamAttention.reason,senseRadius:GLOAM_NEAR_SENSE,sightRadius:GLOAM_SIGHT})};
+window.__gloamAddon={y:y+10,arena,update,drawGround,drawBoss,drawEffects,craftLocked,crafted,useTool,disturbBloom,revive:reviveGloamjaw,archeryPose,cancelArchery,invalidateArchery,
+ snapshot:()=>({archery:archeryPose(),lastArcheryRelease,build:137,hp:data.hp,defeated:data.defeated,discovered:data.discovered,emerged:!!data.emerged,position:{x,y},arrows:state.arrows,bow:state.tools.bow,crossbow:state.tools.crossbow,combat:combat.mode,shots:combat.arrows.length,spores:combat.spores.length,artReady:gloamArtLoaded,artError:gloamArtError,artPose:gloamPose(),aware:gloamAttention.aware,facing:gloamFacing(),attentionReason:gloamAttention.reason,senseRadius:GLOAM_NEAR_SENSE,sightRadius:GLOAM_SIGHT})};
 // Visual-only bridge for V136. Live combat timing, damage and attack rules remain here.
 window.__gloamFxInput={ctx,combat,state,data,x,y,rx,ry,time:()=>P.snapshot().time};
 // Once per V137 dev build, restore a previously defeated Gloamjaw automatically.

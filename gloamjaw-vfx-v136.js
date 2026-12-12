@@ -373,13 +373,15 @@ function drawBiteImpact(t){
 function drawPlayerArrows(){
  for(const arrow of combat.arrows){
   ctx.save();ctx.translate(arrow.x,arrow.y);ctx.rotate(Math.atan2(arrow.vy,arrow.vx));
-  segment(ctx,-17,1,8,1,'#2d382f',4.8);
-  segment(ctx,-17,0,8,0,'#d7b782',2.6);
-  ctx.fillStyle='#d1d6c0';ctx.strokeStyle='#485a50';ctx.lineWidth=.85;
-  ctx.beginPath();ctx.moveTo(15,0);ctx.lineTo(5,-5);ctx.lineTo(5,5);ctx.closePath();ctx.fill();ctx.stroke();
+  // The leading pixel is the world position, including at the release marker.
+  const tail=arrow.bolt?-19:-29;
+  segment(ctx,tail,1,-6,1,'#2d382f',4.5);
+  segment(ctx,tail,0,-6,0,arrow.bolt?'#b48656':'#d7b782',arrow.bolt?3:2.5);
+  ctx.fillStyle=arrow.bolt?'#a8bdc5':'#d1d6c0';ctx.strokeStyle='#485a50';ctx.lineWidth=.85;
+  ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(-8,-4.5);ctx.lineTo(-8,4.5);ctx.closePath();ctx.fill();ctx.stroke();
   for(const side of [-1,1]){
-   ctx.fillStyle=side===1?'#a3aa84':'#d4c49a';
-   ctx.beginPath();ctx.moveTo(-17,0);ctx.lineTo(-26,side*5);ctx.lineTo(-11,side*2);ctx.closePath();ctx.fill();
+   ctx.fillStyle=arrow.bolt?'#925746':side===1?'#a3aa84':'#d4c49a';
+   ctx.beginPath();ctx.moveTo(tail,0);ctx.lineTo(tail-7,side*4);ctx.lineTo(tail+6,side*2);ctx.closePath();ctx.fill();
   }
   ctx.restore();
  }

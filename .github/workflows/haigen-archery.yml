@@ -1,0 +1,48 @@
+name: Haigen directional archery
+on:
+  push:
+    paths:
+      - haigen.html
+      - haigen-engine-v588.js
+      - gloamjaw-v128.js
+      - gloamjaw-vfx-v136.js
+      - krakkle-v407.js
+      - swamp-bosses-v420.js
+      - thrummaw-v148.js
+      - tests/live/haigen-archery*.cjs
+      - tests/live/haigen-ranged-carry.cjs
+      - .github/workflows/haigen-archery.yml
+  pull_request:
+    paths:
+      - haigen.html
+      - haigen-engine-v588.js
+      - gloamjaw-v128.js
+      - gloamjaw-vfx-v136.js
+      - krakkle-v407.js
+      - swamp-bosses-v420.js
+      - thrummaw-v148.js
+      - tests/live/haigen-archery*.cjs
+      - tests/live/haigen-ranged-carry.cjs
+      - .github/workflows/haigen-archery.yml
+jobs:
+  touch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright-core@1.56.1 jszip@3.10.1
+      - name: Four directional shots, carry and encounter checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 9644 --bind 127.0.0.1 >/tmp/haigen-archery.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl -fsS --retry 4 --retry-connrefused http://127.0.0.1:9644/haigen.html -o /dev/null
+          export GAME_PROFILE_URL=http://127.0.0.1:9644/haigen.html
+          node tests/live/haigen-archery.cjs
+          node tests/live/haigen-ranged-carry.cjs
+          node tests/live/haigen-archery-encounters.cjs
