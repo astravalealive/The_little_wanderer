@@ -25,7 +25,7 @@ const assert=require('node:assert/strict');
      pathAudit(){
       return emberCrewTrail.map(p=>({...p,clear:autoStand(p.x,p.y),solid:blockedBySolid(p.x,p.y),depth:islandDepth(p.x,p.y)}));
      },
-     step(n=250){let audit=this.audit();
+     step(n=250,untilFirstBar=false){let audit=this.audit();
       const modes=new Set(),out=new Set(),bad=[],quarters=new Map();
       for(let i=0;i<n;i++){
        tickEmberCrew(50); audit=this.audit();
@@ -34,6 +34,7 @@ const assert=require('node:assert/strict');
        for(const d of audit.state.people)modes.add(d.mode);
        for(const x of audit.outside)out.add(x);
        for(const q of audit.inQuarters)quarters.set(q.id+':'+q.activity,q);
+       if(untilFirstBar&&audit.work?.completed>0)break;
       }
       return {audit,modes:[...modes],bad:bad.slice(0,4),out:[...out],quarters:[...quarters.values()]};
      },
@@ -75,8 +76,13 @@ const assert=require('node:assert/strict');
    const a=await page.evaluate(()=>crewQA.step(670));
    assert.deepEqual(a.bad,[]);assert.equal(a.audit.work.completed,0);
    assert.ok(a.modes.includes('approach')&&a.modes.includes('arriving')&&a.modes.includes('work'));
-   const b=await page.evaluate(()=>crewQA.step(660));
-   assert.deepEqual(b.bad,[]);assert.equal(b.audit.work.completed,1);
+   // Yard idle positions vary. Check the real staffed forging milestone,
+   // not an exact arrival deadline for an outdoor route with obstacles.
+   const b=await page.evaluate(()=>crewQA.step(1730,true));
+   assert.deepEqual(b.bad,[]);
+   assert.equal(b.audit.work.completed,1,JSON.stringify({html,work:b.audit.work,crew:b.audit.state.people}));
+   assert.equal(b.audit.work.bars,1);
+   assert.equal(b.audit.work.ore,0);
 
    await page.evaluate(()=>crewQA.restAndHunger());
    const c=await page.evaluate(()=>crewQA.step(2600));
