@@ -57,7 +57,12 @@ assert.equal(url.hostname,'127.0.0.1');
    assert.equal(await a.evaluate(()=>saveQA.baseline()),await b.evaluate(()=>saveQA.baseline()));
    assert.equal(await a.evaluate(()=>saveQA.save(71)),true);
    assert.equal(await a.evaluate(()=>saveQA.save(72)),true,'same tab can repeatedly save');
-   assert.equal(await b.evaluate(()=>saveQA.save(99)),false,'stale tab cannot overwrite');
+   // The lightweight peer deliberately bypasses the modern tab-owner lease.
+   // Check the legacy comparison after its newer bytes reach the renderer;
+   // the separate save-owner-lock suite covers concurrent current game tabs.
+   await b.waitForFunction(()=>saveQA.current()?.wood===72,null,{timeout:10000});
+   assert.notEqual(JSON.parse(await b.evaluate(()=>saveQA.baseline())).wood,72);
+   assert.equal(await b.evaluate(()=>saveQA.save(99)),false,'stale tab cannot overwrite visible newer bytes');
    assert.equal((await a.evaluate(()=>saveQA.current())).wood,72);
    await b.getByText('This tab has stopped saving',{exact:false}).waitFor();
    const reload=b.waitForNavigation({waitUntil:'domcontentloaded'});
