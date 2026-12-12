@@ -181,7 +181,7 @@
    return 'The pantry is empty. The crew can work a charge to make more trade stock.';
   return 'The pantry is empty. Food has to come from outside the mountain.';
  }
- function duty(crew,work,dt,outdoors,commons,extraWork=false,prioritizeTrade=false,counterClerk=null){
+ function duty(crew,work,dt,outdoors,commons,extraWork=false,prioritizeTrade=false,counterClerk=null,showroomCall=false){
 
   if(!Number.isFinite(dt)||dt<=0)return;
   if(!commons||!needsPantryBreak(crew))crew.emptyBreak=0;
@@ -213,7 +213,7 @@
    d.elapsed=Math.min(120000,d.elapsed+dt);
    if(d.mode==='yard'){
     // The fourth dwarf patrols even when the forge is cold.
-    if(((wants&&!watch&&d.elapsed>=yardDelay[id])||(watch&&d.elapsed>=17000))&&
+    if(((wants&&!watch&&d.elapsed>=yardDelay[id])||(watch&&(showroomCall||d.elapsed>=17000)))&&
      !crew.people.some(other=>other.mode==='leaving'||other.mode==='descending'))change('approach');
     else{d.hunger=Math.min(100,d.hunger+dt*.00021);outdoors(d,'yard',dt);}
    }else if(d.mode==='approach'){
@@ -221,13 +221,17 @@
    }else if(d.mode==='arriving'&&d.elapsed>=indoorMs[id]){
     change('work');
    }else if(d.mode==='work'){
-    const underway=watch?d.elapsed<9600:!!work&&work.phase!=='idle';
+    // The engine handles the counter before duty. Give a waiting customer
+    // the frame in which the watch actually completes her patrol, so a break
+    // cannot take her away before counter routing can see her at the post.
+    const atCallTurn=showroomCall&&d.elapsed-dt<9600;
+    const underway=watch?d.elapsed<9600||atCallTurn:!!work&&work.phase!=='idle';
     const working=underway||watch;
     d.hunger=Math.min(100,d.hunger+dt*(working?.0011:.00038));
     d.fatigue=Math.min(100,d.fatigue+dt*(working?.0010:.00030));
     if(!underway&&q&&d.hunger>=hungry&&crew.provisions>0&&(!seats||seats.includes(d)))change('toMeal');
     else if(!underway&&q&&d.fatigue>=tired)change('toBed');
-    else if((watch?d.elapsed>=44000:!wants&&d.elapsed>=breakDelay[id])&&
+    else if((watch?!showroomCall&&d.elapsed>=44000:!wants&&d.elapsed>=breakDelay[id])&&
      !crew.people.some(other=>other.mode==='approach'||other.mode==='arriving'||other.mode==='leaving'))change('leaving');
    }else if(d.mode==='toMeal'&&d.elapsed>=q.ms.toMeal){
     if(crew.provisions>0){crew.provisions--;crew.mealsServed=Math.min(MEALS_LIMIT,crew.mealsServed+1);change('meal');}

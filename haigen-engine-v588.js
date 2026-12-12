@@ -16264,7 +16264,7 @@ document.body.appendChild(emberVisitExit);
 
 const emberForge=window.HaigenEmberForge,emberTrade=window.HaigenEmberTrade;
 const emberShop=window.HaigenEmberShowroom;
-let emberClerk=null,emberShopVisit=null;
+let emberClerk=null;
 const emberCrew=emberForge.cleanCrew(state.emberCrew,state.emberForgeWork&&emberForge.clean(state.emberForgeWork));
 var emberSaveRoster=()=>{state.emberCrew=emberForge.snapshotCrew(emberCrew);};
 let emberCrewTime=0;
@@ -16379,9 +16379,14 @@ function emberShopStock(){
 function emberShopTarget(){
  return emberRoom&&emberInteriorAPI.target(emberRoom.x,emberRoom.y,emberShopOpen());
 }
+function emberShopCalled(){
+ if(!emberShopOpen()||!emberRoom||emberRoom.guest||emberRoom.who!==controlledSibling||
+    emberInteriorAPI.area(emberRoom.x,emberRoom.y)!=='Mess Hall')return false;
+ const [x,y]=emberInteriorAPI.showroom.counter;
+ return Math.hypot(emberRoom.x-x,emberRoom.y-y)<114;
+}
 function emberShopNearby(){
- return !!(emberShopOpen()&&emberRoom&&!emberRoom.guest&&emberRoom.who===controlledSibling&&
-  emberInteriorAPI.area(emberRoom.x,emberRoom.y)==='Mess Hall'&&emberShopTarget()?.type==='showroom');
+ return emberShopCalled()&&emberShopTarget()?.type==='showroom';
 }
 function emberClerkWalkable(path){
  return path.every((p,i)=>{
@@ -16399,11 +16404,11 @@ function emberShopStockFor(work,l){
 }
 function tickEmberShowroom(dt){
  if(!emberShop||!emberInteriorAPI.showroom)return null;
- const watch=emberCrew.people.find(d=>d.id===3),near=emberShopNearby();
- if(!near)emberShopVisit=null;
+ const watch=emberCrew.people.find(d=>d.id===3),near=emberShopCalled();
  if(!emberClerk){
-  if(!near||emberShopVisit===emberRoom||watch?.mode!=='work'||watch.elapsed<9600||watch.elapsed>=42000||
-     watch.hunger>=42||watch.fatigue>=49)return null;
+  // Finish the current physical patrol or break. Once at her work post, the
+  // watch serves the waiting visitor regardless of the old narrow shift window.
+  if(!near||watch?.mode!=='work'||watch.elapsed<9600)return null;
   const spec=emberInteriorAPI.showroom,l=state.emberTrade;
   const stock=emberRoom.who==='haigen'?emberShopStockFor(state.emberForgeWork,l):null;
   const path=stock?[...spec.rack,...spec.rack.slice(0,-1).reverse(),...spec.walk.slice(1)]:spec.walk;
@@ -16411,13 +16416,12 @@ function tickEmberShowroom(dt){
   const [x,y]=path[0];
   emberClerk={watch,room:emberRoom,path,at:1,x,y,dir:'back',gait:0,elapsed:0,stock,
    rackAt:stock?spec.rack.length-1:-1,picked:false,holding:false,returning:false};
-  emberShopVisit=emberRoom;
  }
  const q=emberClerk;
  // Never overlay a duplicate if the watch can no longer keep the appointment.
  if(q.watch.mode!=='work'){emberClerk=null;return null;}
  q.elapsed+=dt;
- if(!q.returning&&(!near||emberRoom!==q.room||q.elapsed>27000||q.watch.hunger>=47||q.watch.fatigue>=54)){
+ if(!q.returning&&(!near||emberRoom!==q.room||(q.holding&&q.elapsed-q.arrivedAt>30000))){
   const previous=q.holding?q.path.length-2:Math.max(0,q.at-1);
   q.path=[[q.x,q.y],...q.path.slice(0,previous+1).reverse()];
   q.at=1;q.holding=false;q.returning=true;
@@ -16440,7 +16444,7 @@ function tickEmberShowroom(dt){
  }
  if(q.at>=q.path.length){
   if(q.returning){emberClerk=null;return null;}
-  q.holding=true;q.dir='front';
+  q.holding=true;q.arrivedAt=q.elapsed;q.dir='front';
   if(q.stock&&q.picked){
    const roomStock=emberShopStock(),work=state.emberForgeWork,ledger=state.emberTrade;
    const priorSerial=roomStock.lastRestock,priorCount=roomStock.stock[q.stock.id],priorBars=work.bars;
@@ -16459,7 +16463,10 @@ function emberShowroomContext(){
 function showEmberShowroom(message=''){
  if(!emberShopNearby())return false;
  const c=emberShowroomContext();
- if(!c.atCounter){notify(emberClerk&&!emberClerk.returning?'The watch is on her way over.':'The watch is on duty. Give her a moment or come back shortly.');return true;}
+ if(!c.atCounter){
+  notify(emberClerk&&!emberClerk.returning?'The shopkeeper is walking to the counter.':'The shopkeeper has been called. She’ll come over when she’s back from her rounds.');
+  return true;
+ }
  if(controlledSibling==='haigen'&&!c.ledger?.active){
   if(!haigenMayReplaceSave()){notify('The showroom cannot open this save for trade.');return true;}
   const old=state.emberTrade,active=old||emberTrade.clean(null);active.active=true;
@@ -16507,7 +16514,7 @@ function tickEmberCrew(dt){
  emberCrewTime+=dt;
  const work=state.emberForgeWork,trade=state.emberTrade;
  emberForge.duty(emberCrew,work,dt,walkEmberDuty,emberForge.commonsFor(emberInteriorAPI),emberTrade.wants(trade,work),
-  emberTrade.beforeNextCharge(trade,work,emberCrew),tickEmberShowroom(dt));
+  emberTrade.beforeNextCharge(trade,work,emberCrew),tickEmberShowroom(dt),emberShopCalled());
  if(trade&&work)emberTrade.tick(trade,work,dt,emberForge.crewReady(emberCrew));
  tickEmberSupply(dt);
 }
@@ -16928,7 +16935,8 @@ function drawEmberInterior(){
  const near=scene.target(room.x,room.y,shopOpen);
  if(near?.type==='inspect'||near?.type==='showroom'){
   ctx.save();ctx.font='bold '+Math.max(16,Math.min(21,20*v.z))+'px Georgia';ctx.textAlign='center';
-  const title=near.type==='showroom'&&emberClerk?.holding?'Ember showroom · Trade':near.label;
+  const title=near.type==='showroom'&&!room.guest
+   ?(emberClerk?.holding&&emberClerk.room===room?'Ember showroom · Trade':'Ember showroom · Shopkeeper called'):near.label;
   const label=scene.inspectLabel(v,W,H,near.x,near.y,ctx.measureText(title).width);
   ctx.strokeStyle='#241a20';ctx.lineWidth=4;
   ctx.strokeText(title,label.x,label.y,label.maxWidth);

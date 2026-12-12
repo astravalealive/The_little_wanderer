@@ -34,6 +34,7 @@ on:
       - 'ember-showroom.js'
       - 'tests/ember-showroom.cjs'
       - 'tests/live/ember-showroom.cjs'
+      - 'tests/live/ember-shop-service.cjs'
       - 'tests/live/ember-trade.cjs'
       - '.github/workflows/ember-forge-review.yml'
   workflow_dispatch:
@@ -179,3 +180,4 @@ jobs:
           export GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html
           node tests/live/ember-showroom.cjs
           EMBER_SHOWROOM_TABLET=1 node tests/live/ember-showroom.cjs
+          node tests/live/ember-shop-service.cjs
