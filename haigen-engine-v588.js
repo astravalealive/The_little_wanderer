@@ -20992,6 +20992,52 @@ function drawRaftRower(pose){
  ctx.restore();
  return {x:gx*raft.facing,y:gy};
 }
+// Visual-only wake: water remembers each passing log briefly, even when the
+// platform turns. No saved particles, no RNG and no changes to the raft route.
+const raftWake={marks:[],last:null};
+const raftWakeLife=1100;
+function drawRebirthRaftWake(p,afloat,now){
+ const wake=raftWake,marks=wake.marks;
+ if(!rebirthWoodlandMode||haigenReducedMotion?.matches){
+  marks.length=0;wake.last=null;return;
+ }
+ while(marks.length&&now-marks[0].at>=raftWakeLife)marks.shift();
+ if(!afloat||!raft.moving)wake.last=null;
+ else {
+  const last=wake.last,distance=last?Math.hypot(p.x-last.x,p.y-last.y):Infinity;
+  if(distance>144&&last)marks.length=0; // A jump is not a continuous water crossing.
+  if(distance>=23){
+   const h=raft.heading,c=Math.cos(h),s=Math.sin(h);
+   wake.last={x:p.x,y:p.y};
+   const x=p.x-c*32,y=p.y-s*32+10;
+   if(lakeLevel(x,y)<.99&&!onLakeIsland(x,y)){
+    marks.push({x,y,c,s,at:now});
+    if(marks.length>9)marks.shift();
+   }
+  }
+ }
+ if(!marks.length)return;
+ ctx.save();
+ ctx.lineCap='round';
+ for(const m of marks){
+  const u=(now-m.at)/raftWakeLife;
+  const spread=12+u*20,span=10+u*9;
+  // Draw the two separated crests, not a white stripe across the raft.
+  for(const side of [-1,1]){
+   const nx=-m.s*side,ny=m.c*side;
+   const ax=m.x+nx*(spread-5),ay=m.y+ny*(spread-5);
+   const bx=m.x-m.c*span+nx*(spread+4),by=m.y-m.s*span+ny*(spread+4);
+   if(lakeLevel(ax,ay)>=.99||lakeLevel(bx,by)>=.99||onLakeIsland(ax,ay)||onLakeIsland(bx,by))continue;
+   ctx.beginPath();
+   ctx.moveTo(ax,ay);
+   ctx.quadraticCurveTo((ax+bx)*.5+nx*3,(ay+by)*.5+ny*3,bx,by);
+   ctx.globalAlpha=(1-u)*(1-u);
+   ctx.strokeStyle='#285c706b';ctx.lineWidth=3.6;ctx.stroke();
+   ctx.strokeStyle='#d2ebd8ad';ctx.lineWidth=1.25;ctx.stroke();
+  }
+ }
+ ctx.restore();
+}
 function drawRaft(){
  drawRaftRipple();
  const r=raftEnds();if(!r.ready)return;
@@ -21026,12 +21072,13 @@ function drawRaft(){
  raft.visualAt=now;
  raft.drive=afloat?raft.drive+((raft.moving?1:0)-raft.drive)*(1-Math.exp(-frameDt/115)):0;
  const wave=afloat?Math.sin(time*.0019):0,bob=wave*1.25;
+ if(rebirthWoodlandMode)drawRebirthRaftWake(p,afloat,now);
  ctx.save();ctx.translate(p.x,p.y+10);
  if(afloat){
   ctx.strokeStyle='rgba(188,225,217,.23)';ctx.lineWidth=1.2;
   ctx.beginPath();ctx.ellipse(0,10,41+wave*2,16+wave,0,0,Math.PI*2);ctx.stroke();
-  if(raft.drive>.03){
-   // Only the wake follows travel direction. The platform is not a turning hull.
+  if(!rebirthWoodlandMode&&raft.drive>.03){
+   // Preserve the original wake in Classic. The platform is not a turning hull.
    ctx.save();ctx.rotate(raft.heading+Math.PI/2);
    ctx.strokeStyle='rgba(209,237,226,'+(.36*raft.drive)+')';ctx.lineWidth=1.6;
    for(let i=0;i<3;i++){
