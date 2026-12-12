@@ -65,6 +65,7 @@ on:
       - tests/live/uncle-brian-camp.cjs
       - assets/uncle-brian-camp-*.png
       - tests/live/offscreen-wildlife.cjs
+      - tests/live/rebirth-bird-pixel.cjs
       - tests/live/einar-routine.cjs
       - tests/live/wanderer-market-routine.cjs
       - wanderer-market-routine.js
@@ -135,6 +136,7 @@ on:
       - tests/live/uncle-brian-camp.cjs
       - assets/uncle-brian-camp-*.png
       - tests/live/offscreen-wildlife.cjs
+      - tests/live/rebirth-bird-pixel.cjs
       - tests/live/einar-routine.cjs
       - tests/live/wanderer-market-routine.cjs
       - wanderer-market-routine.js
@@ -298,6 +300,7 @@ jobs:
           node tests/live/sibling-route-warning.cjs
           node tests/live/fresh-ironside-opening.cjs
           node tests/live/offscreen-wildlife.cjs
+          REBIRTH_QA_URL=http://127.0.0.1:8766/haigen.html node tests/live/rebirth-bird-pixel.cjs
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/einar-routine.cjs
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/wanderer-market-routine.cjs
   ferry-browser:
