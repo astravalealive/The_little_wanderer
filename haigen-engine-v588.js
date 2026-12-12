@@ -1,5 +1,30 @@
 
-(()=>{'use strict';const cv=document.getElementById('game'),ctx=cv.getContext('2d');let W=0,H=0,dpr=1,cameraViewportChanged=null;function resize(){
+window.__haigenGameBoot=(async()=>{'use strict';
+ // Hold the writer lease for this page lifetime so synchronous saves, shop
+ // transactions and save updates don't need to split into asynchronous steps.
+ let releaseHaigenSaveOwner=null;
+ async function claimHaigenSaveOwner(){
+  if(window.__isolatedForgeReview===true)return 'isolated';
+  try{
+   const locks=navigator.locks;
+   if(typeof locks?.request!=='function')return 'legacy';
+   for(let attempt=0;attempt<4;attempt++){
+    const owned=await new Promise((resolve,reject)=>{
+     locks.request('haigen-world:primary-save:v127',{mode:'exclusive',ifAvailable:true},lock=>{
+      if(!lock){resolve(false);return;}
+      return new Promise(release=>{releaseHaigenSaveOwner=release;resolve(true);});
+     }).catch(reject);
+    });
+    if(owned)return 'owner';
+    // A reload can begin just as its predecessor is releasing at pagehide.
+    if(attempt<3)await new Promise(resolve=>setTimeout(resolve,80));
+   }
+   return 'busy';
+  }catch(_){return 'legacy';}
+ }
+ let haigenSaveOwner=await claimHaigenSaveOwner();
+ window.__haigenSaveOwnerBlocked=haigenSaveOwner==='busy';
+ const cv=document.getElementById('game'),ctx=cv.getContext('2d');let W=0,H=0,dpr=1,cameraViewportChanged=null;function resize(){
  const bounds=cv.getBoundingClientRect();
  dpr=Math.min(devicePixelRatio||1,2);
  W=bounds.width||innerWidth;H=bounds.height||innerHeight;
@@ -40,7 +65,7 @@
      return data;
     }
    }catch(_){}
-   if(key===previewKey){
+   if(key===previewKey&&!window.__haigenSaveOwnerBlocked){
     // Retain the damaged original before a subsequent autosave replaces it.
     try{
      // Never overwrite an earlier damaged save that the user may need.
@@ -4102,6 +4127,10 @@ const alfheimAPI=window.HaigenAlfheim;
 let alfheimVisit=null,alfheimScene=null,alfheimRootWait=0,alfheimRestoreReady=false;
 function save(){return writeGameSave(false);}
 function writeGameSave(verify){
+ if(window.__haigenSaveOwnerBlocked){
+  window.__haigenLastSaveError='Another game tab owns this save, or this page was restored from history.';
+  return false;
+ }
  if(window.__haigenSaveWriteBlocked||haigenSaveConflict)return false;
  if(typeof nikoValeSaveProtected==='function'&&nikoValeSaveProtected()){
   window.__haigenLastSaveError='This Vale save could not be read in full. The original save was left untouched.';
@@ -4111,7 +4140,7 @@ function writeGameSave(verify){
  catch(e){window.__haigenLastSaveError=String(e&&e.message||e);return false;}
 }
 function haigenMayReplaceSave(){
- if(window.__haigenSaveWriteBlocked||haigenSaveConflict||
+ if(window.__haigenSaveOwnerBlocked||window.__haigenSaveWriteBlocked||haigenSaveConflict||
     (typeof nikoValeSaveProtected==='function'&&nikoValeSaveProtected()))return false;
  if(haigenSaveBaseline===undefined)throw Error('Cannot verify the original save.');
  if(localStorage.getItem('wandererV127PreviewSave')===haigenSaveBaseline)return true;
@@ -25628,8 +25657,29 @@ window.__haigenAssetReport=()=>{const x=window.__haigenArtAudit();x.missing=Obje
    haigenSaveNoticeButton(box,'Dismiss',()=>{try{sessionStorage.removeItem(key)}catch(_){}box.remove();});
   }catch(_){}
  }
+ function offerHaigenSaveOwnerNotice(){
+  if(haigenSaveOwner==='owner'||haigenSaveOwner==='isolated')return;
+  const previous=$('haigenSaveNotice');
+  if(haigenSaveOwner==='legacy'){
+   if(previous)return;
+   try{if(sessionStorage.getItem('haigenSingleTabAdviceSeen'))return;}catch(_){}
+   const box=haigenSaveNotice('Keep this game open in one tab. This browser cannot coordinate saves between tabs.');
+   haigenSaveNoticeButton(box,'Dismiss',()=>{try{sessionStorage.setItem('haigenSingleTabAdviceSeen','1');}catch(_){}box.remove();});
+   return;
+  }
+  if(previous?.dataset.kind==='save-owner')return;
+  previous?.remove();
+  const hint=haigenSaveOwner==='history'
+   ?'This tab came back from browser history. Reload it before playing so it can open the latest save.'
+   :'Another game tab is saving. This tab is read-only. Close the other game tab, then reload here to continue.';
+  const box=haigenSaveNotice(hint);
+  box.dataset.kind='save-owner';
+  haigenSaveNoticeButton(box,'Reload latest save',()=>{const u=new URL(location.href);u.searchParams.delete('restore');location.replace(u.href);});
+  haigenSaveNoticeButton(box,'Download save backup',()=>{try{downloadHaigenBackup(haigenBackup());}catch(_){notify('Could not download your backup.');}});
+ }
  offerHaigenConflictRecovery();
  if(nikoValeSaveProtected())offerNikoValeSaveProtection();
+ offerHaigenSaveOwnerNotice();
  $('applyUpdateBtn').addEventListener('click',()=>{
   if(updateStarting)return;
   if(state.raftAfloat||state.skiffAtSea||dunesFerryTrip){notify('Reach the shore before updating so your crossing can be saved.');return}
@@ -25990,4 +26040,13 @@ if(!window.__isolatedForgeReview&&!chartIndoors()&&!dunesFerryTrip&&!state.skiff
  cam.x=firstFire.x;cam.y=firstFire.y;look.x=look.y=0;
  cameraDetached=true;chartSurvey=true;cameraLastPanAt=performance.now();
 }
+ // Register after the existing pagehide writers so the final save happens
+ // before release. A document resumed from history must never reuse its
+ // in-memory snapshot as a writer; the reload action rereads actual storage.
+ addEventListener('pagehide',()=>{
+  if(!releaseHaigenSaveOwner)return;
+  const release=releaseHaigenSaveOwner;releaseHaigenSaveOwner=null;
+  haigenSaveOwner='history';window.__haigenSaveOwnerBlocked=true;release();
+ });
+ addEventListener('pageshow',event=>{if(event.persisted&&haigenSaveOwner==='history')offerHaigenSaveOwnerNotice();});
 requestAnimationFrame(frame);/* Clean Slate: retired one-off destructive survival test. */if(new URLSearchParams(location.search).get('activateHaigen')==='1'&&!state.autonomy){setAutonomy(true,true);}if(!alfheimVisit&&state.returnReport.length)setTimeout(showReturnReport,350);setTimeout(()=>notify(nikoVisit?'Mothlight Vale · Return through the arch':alfheimVisit?'Álfheim · Lightleaf Terrace':emberRoom?'Ember Mountain · '+emberInteriorAPI.area(emberRoom.x,emberRoom.y):!state.campClearingDone?'🏕️ First task: clear 7 brush piles at camp with X Collect.':woodlandOpeningHint()?.line||(state.story.oldStreamQuestRetired?'🌲 Welcome back! Explore the Great Lake and the woodland trails.':state.story.stage===0?'🌲 Welcome! Explore the forest and listen for something strange near the pond.':'🌲 Welcome back! 📜 The Silent Pond quest awaits.')),700)})();

@@ -1,6 +1,7 @@
 
 /* V127 illustrated and responsive gameplay HUD. Purely presentational. */
-(()=>{'use strict';
+(()=>{
+function install(){'use strict';
 const $=id=>document.getElementById(id),engine=window.__v127Bridge;
 if(!engine){console.error('V127: game bridge not ready');return}
 document.body.classList.add('v127-rpg');
@@ -363,4 +364,9 @@ function tick(){
 }
 engine.refreshTools();
 requestAnimationFrame(tick);
+} 
+ // Canonical boot may wait briefly for its local save lease. Preview builds
+ // still initialize inline; canonical add-ons keep their script order.
+ if(window.__haigenGameBoot)window.__haigenGameBoot.then(install);
+ else install();
 })();

@@ -1,6 +1,7 @@
 /* Gloamjaw Hollow · Haigen's World V128
    Original boss art and tactics. Save-compatible, isolated from Ember. */
-(()=>{'use strict';
+(()=>{
+function install(){'use strict';
 const P=window.__gloamPort;
 if(!P){console.error('Gloamjaw: game port unavailable');return}
 const {state,objects,woodlandDetails,ctx}=P;
@@ -498,4 +499,9 @@ try{
  }
 }catch(e){console.warn('Gloamjaw replay link unavailable',e)}
 window.__gloamQA=window.__gloamAddon.snapshot;
+} 
+ // Canonical boot may wait briefly for its local save lease. Preview builds
+ // still initialize inline; canonical add-ons keep their script order.
+ if(window.__haigenGameBoot)window.__haigenGameBoot.then(install);
+ else install();
 })();

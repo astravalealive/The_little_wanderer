@@ -1,5 +1,6 @@
 /* V148 Thrummaw: original desert ambush boss. */
-(()=>{'use strict';
+(()=>{
+function install(){'use strict';
 const p=window.__gloamPort;if(!p)return;
 const {state,ctx}=p,X=9000,Y=7200,TAU=Math.PI*2;
 const s={hp:240,phase:'buried',alert:0,charge:0,turn:0,player:0,enemy:0,defend:false,cool:0,lock:false,shake:0,fx:[],wait:true};
@@ -76,4 +77,9 @@ function creature(){
  ctx.restore();
 }
 window.__thrummaw={update,ground,creature,useTool,y:Y,snapshot:()=>({...s,rocks})};
+} 
+ // Canonical boot may wait briefly for its local save lease. Preview builds
+ // still initialize inline; canonical add-ons keep their script order.
+ if(window.__haigenGameBoot)window.__haigenGameBoot.then(install);
+ else install();
 })();

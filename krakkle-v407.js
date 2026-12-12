@@ -1,5 +1,6 @@
 // Krakkle, the Buried King of Saltwick Beach
-(() => {
+(()=>{
+function install(){
   'use strict';
   const port = window.__gloamPort;
   if (!port) return;
@@ -168,4 +169,9 @@
     ctx.restore();
   }
   window.__krakkle={update,draw,strike,atlas,snapshot:()=>({...s})};
+} 
+ // Canonical boot may wait briefly for its local save lease. Preview builds
+ // still initialize inline; canonical add-ons keep their script order.
+ if(window.__haigenGameBoot)window.__haigenGameBoot.then(install);
+ else install();
 })();

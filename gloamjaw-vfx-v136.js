@@ -1,7 +1,8 @@
 /* Haigen's World V136 · Gloamjaw Attack FX Polish
    Visual-only addon. No combat timing, hitboxes, damage, spawning or saves changed.
    Retains approved V133 boss atlas and the old FX as safe runtime fallbacks. */
-(()=>{'use strict';
+(()=>{
+function install(){'use strict';
 const boss=window.__gloamAddon,port=window.__gloamFxInput;
 if(!boss||!port){console.warn('Gloamjaw V136 FX: boss bridge unavailable');return}
 const {ctx,combat,state,data,x,y,rx,ry}=port;
@@ -466,4 +467,9 @@ boss.drawEffects=function(){try{drawEffects()}catch(error){fxState.errors++;wind
 window.__gloamFXQA=()=>({version:136,loaded:true,terrainCached:fxState.groundBuilt,drawCalls:fxState.drawCalls,
  bursts:fxState.bursts.length,errors:fxState.errors,attack:combat.attack,mode:combat.mode,
  originalTimingsPreserved:true,originalBossArtPreserved:true});
+} 
+ // Canonical boot may wait briefly for its local save lease. Preview builds
+ // still initialize inline; canonical add-ons keep their script order.
+ if(window.__haigenGameBoot)window.__haigenGameBoot.then(install);
+ else install();
 })();

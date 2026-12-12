@@ -1,5 +1,6 @@
 // V420: Two distinct Forgotten Swamps guardians. Procedural first-pass art.
-(()=>{'use strict';const p=window.__gloamPort;if(!p)return;const {ctx,state}=p;
+(()=>{
+function install(){'use strict';const p=window.__gloamPort;if(!p)return;const {ctx,state}=p;
 const bosses=[
  {id:'mossmaw',name:'Mossmaw',x:-3150,y:450,hx:-3150,hy:450,hp:280,max:280,phase:'hidden',clock:0,attack:0,seed:0,shellHits:0},
  {id:'grumgullet',name:'Grumgullet',x:-2200,y:2150,hx:-2200,hy:2150,hp:230,max:230,phase:'hidden',clock:0,attack:0,seed:2}
@@ -140,4 +141,9 @@ function draw(){for(const b of bosses){
  for(const q of projectiles){ellipse(q.x,q.y-18,q.type==='tongue'?29:24,q.type==='tongue'?12:20,q.type==='tongue'?'#d77983':q.type==='mud'?'#62563d':'#80bba2');ellipse(q.x-7,q.y-25,7,5,'#d8e8b9')}
 }
 window.__swampBosses={update,draw,strike,snapshot:()=>bosses.map(b=>({id:b.id,phase:b.phase,hp:b.hp,x:b.x,y:b.y}))};
+} 
+ // Canonical boot may wait briefly for its local save lease. Preview builds
+ // still initialize inline; canonical add-ons keep their script order.
+ if(window.__haigenGameBoot)window.__haigenGameBoot.then(install);
+ else install();
 })();
