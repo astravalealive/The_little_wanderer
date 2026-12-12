@@ -7797,7 +7797,7 @@ function path(){
 function ellipse(x,y,rx,ry,color){ctx.fillStyle=color;ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fill()}function poly(points,fill,stroke){ctx.beginPath();ctx.moveTo(points[0][0],points[0][1]);for(let i=1;i<points.length;i++)ctx.lineTo(...points[i]);ctx.closePath();ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=3;ctx.stroke()}}// Visibility assist: tall foliage fades softly only while its canopy obscures Haigen.
 // Does not alter harvesting, solidity, save files or tree placement.
 const obscuringTreeAlpha=new Map();
-function foliageVisibility(o){
+function foliageVisibility(o,paintW=0,paintH=0){
  if(!['tree','fir','palm','bareTree'].includes(o.type))return 1;
  // The player is drawn from the feet, with the body above the world Y coordinate.
  // Occlusion is relevant when a tree trunk is in front of Haigen's feet.
@@ -7819,9 +7819,19 @@ function foliageVisibility(o){
  if(nico.ready&&nicoArt.naturalWidth&&!homeInside&&nico.y<=o.y){
   distance=Math.min(distance,distanceToCanopy(nico,46));
  }
- const overlap=distance<1.45;
- const blend=overlap?Math.min(1,Math.max(.25,(1.45-distance)*2.2)):0;
- const target=1-blend*.82;
+ let incaFade=0;
+ // Use the painted crown's dimensions when known. Keep the tree readable too,
+ // and do not fade a tree drawn behind Inca or when the map camera is in use.
+ if(rebirthWoodlandMode&&controlledSibling==='inca'&&incaActor.ready&&!incaActor.room&&!incaVisit&&
+    !chartSurvey&&incaActor.y<o.y&&Math.abs(incaActor.x-o.x)<radiusX&&rbWoodland(o.x,o.y)){
+  const center=paintH?o.y-paintH*.63:canopyY;
+  const dx=(incaActor.x-o.x)/(paintW?paintW*.48+5:radiusX*.76);
+  const dy=(incaActor.y-50-center)/(paintH?paintH*.41+8:radiusY*.76);
+  incaFade=.52*Math.max(0,Math.min(1,(1-Math.hypot(dx,dy))*2.4));
+ }
+ const overlap=distance<1.45||incaFade>0;
+ const blend=distance<1.45?Math.min(1,Math.max(.25,(1.45-distance)*2.2)):0;
+ const target=1-Math.max(blend*.82,incaFade);
  const old=obscuringTreeAlpha.get(o.id);
  const current=old&&time-old.last<420?old.alpha:1;
  const next=current+(target-current)*.19;
@@ -9075,7 +9085,7 @@ function drawRebirthBentCrown(art,sx,sy,sw,sh,x,y,w,h,sway,fraction){
  ctx.drawImage(art,sx,sy,sw,split,x,y,w,cut);
  ctx.restore();
 }
-function drawForestVariety(o){const i=forestVarietyIndex(o);if(i<0)return false;const c=forestVarietySprites[i].canvas;if(!c)return false;const h=136*(o.size||1)*(.88+seeded(o.id*37+5)*.27),w=h*c.width/c.height;ctx.save();ctx.globalAlpha*=foliageVisibility(o);ctx.imageSmoothingEnabled=true;ellipse(o.x,o.y+2,w*.13,h*.022,'#292a2728');const art=rebirthMaterialArt(c,o.x,o.y,'foliage'),sway=rebirthCrownSway(o.x,o.y,h);if(Math.abs(sway)>.1)drawRebirthBentCrown(art,0,0,art.width,art.height,o.x-w/2,o.y-h+4,w,h,sway,.48);else ctx.drawImage(art,o.x-w/2,o.y-h+4,w,h);drawHollowEyes(o,i,o.x-w/2,o.y-h+4,w,h);ctx.restore();return true;}
+function drawForestVariety(o){const i=forestVarietyIndex(o);if(i<0)return false;const c=forestVarietySprites[i].canvas;if(!c)return false;const h=136*(o.size||1)*(.88+seeded(o.id*37+5)*.27),w=h*c.width/c.height;ctx.save();ctx.globalAlpha*=foliageVisibility(o,w,h);ctx.imageSmoothingEnabled=true;ellipse(o.x,o.y+2,w*.13,h*.022,'#292a2728');const art=rebirthMaterialArt(c,o.x,o.y,'foliage'),sway=rebirthCrownSway(o.x,o.y,h);if(Math.abs(sway)>.1)drawRebirthBentCrown(art,0,0,art.width,art.height,o.x-w/2,o.y-h+4,w,h,sway,.48);else ctx.drawImage(art,o.x-w/2,o.y-h+4,w,h);drawHollowEyes(o,i,o.x-w/2,o.y-h+4,w,h);ctx.restore();return true;}
 const saplingAtlas=new Image(),saplingFrames=[];
 saplingAtlas.onload=()=>{const w=saplingAtlas.naturalWidth,h=saplingAtlas.naturalHeight;
  for(let row=0;row<3;row++)for(let col=0;col<4;col++){
