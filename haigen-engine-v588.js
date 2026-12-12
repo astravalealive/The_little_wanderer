@@ -14823,8 +14823,9 @@ function drawLakeFish(){
  const threats=lakeFishThreats(),fish=draw.lakeFishSchools.flatMap(s=>s.fish);
  for(const f of fish){
  const spec=lakeFishSpeciesCatalog[f.species]||lakeFishSpeciesCatalog.perch;
- if(!safe(f.x,f.y)){for(let k=0;k<80;k++){const a=Math.random()*Math.PI*2,r=.1+Math.random()*.8,x=pond.x+Math.cos(a)*pond.rx*lakeRadius(a)*r,y=pond.y+Math.sin(a)*pond.ry*lakeRadius(a)*r;if(safe(x,y)){f.x=x;f.y=y;break;}}}
- if(!safe(f.x,f.y))continue;
+ let inWater=safe(f.x,f.y);
+ if(!inWater){for(let k=0;k<80;k++){const a=Math.random()*Math.PI*2,r=.1+Math.random()*.8,x=pond.x+Math.cos(a)*pond.rx*lakeRadius(a)*r,y=pond.y+Math.sin(a)*pond.ry*lakeRadius(a)*r;if(safe(x,y)){f.x=x;f.y=y;inWater=true;break;}}}
+ if(!inWater)continue;
  if(!f.nextSwim||time>f.nextSwim){f.nextSwim=time+2500+Math.random()*9500;f.goalAngle=f.heading+(Math.random()-.5)*2.5;f.cruise=(spec.speed||44)*(.35+Math.random()*.65);if(Math.random()<.18)f.cruise*=.12;}
  let vx=Math.cos(f.goalAngle),vy=Math.sin(f.goalAngle),flee=false;
  for(const t of threats){const dx=f.x-t.x,dy=f.y-t.y,d=Math.hypot(dx,dy)||1;if(d<t.r){vx+=dx/d*4;vy+=dy/d*4;flee=true;}}

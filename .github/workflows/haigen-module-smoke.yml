@@ -8,6 +8,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node tests/haigen-module-smoke.cjs
+      - run: node tests/lake-fish-swim-equivalence.cjs && node tests/haigen-module-smoke.cjs
       - run: node tests/saltwick-life.cjs
       - run: node tests/saltwick-hamlet.cjs
