@@ -37,7 +37,14 @@ const {readCanonicalEntry,launchOptions}=require('./canonical-entry.cjs');
  page.on('pageerror',e=>errors.push(e.message));
  await page.goto(`http://127.0.0.1:${port}/haigen.html?v=228qa`,{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.__haigenWorldReady,undefined,{timeout:45000});
- await page.waitForFunction(()=>localStorage.getItem('wandererV127PreviewSave')!==null,undefined,{timeout:12000});
+ // Boot may write a provisional save before the first lake render initializes
+ // fishLifecycle. Assert a real, later serialized lake snapshot rather than
+ // declaring that provisional save to be a broken fish schema.
+ await page.waitForFunction(()=>{
+  const raw=localStorage.getItem('wandererV127PreviewSave');
+  const life=raw?JSON.parse(raw).fishLifecycle:null;
+  return !!life&&Array.isArray(life.clutches)&&Array.isArray(life.stock);
+ },undefined,{timeout:15000});
  const info=await page.evaluate(()=>{
   const raw=localStorage.getItem('wandererV127PreviewSave');
   const state=raw?JSON.parse(raw):null;
@@ -46,6 +53,7 @@ const {readCanonicalEntry,launchOptions}=require('./canonical-entry.cjs');
    saveKey:'wandererV127PreviewSave',
    hasLifecycle:!!(state&&state.fishLifecycle&&typeof state.fishLifecycle==='object'),
    clutchArray:Array.isArray(state?.fishLifecycle?.clutches),
+   stockArray:Array.isArray(state?.fishLifecycle?.stock),
    fishCount:Number(state?.fish)||0,
    osprey:state?.ospreyFamily&&typeof state.ospreyFamily==='object'
   };
@@ -53,6 +61,7 @@ const {readCanonicalEntry,launchOptions}=require('./canonical-entry.cjs');
  assert.ok(info.build>=427);
  assert.equal(info.hasLifecycle,true);
  assert.equal(info.clutchArray,true);
+ assert.equal(info.stockArray,true);
  assert.ok(!errors.length,'page errors '+JSON.stringify(errors));
  await browser.close();
  server.close();
