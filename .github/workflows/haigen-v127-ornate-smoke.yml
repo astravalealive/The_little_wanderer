@@ -67,6 +67,7 @@ on:
       - tests/live/offscreen-wildlife.cjs
       - tests/live/rebirth-bird-pixel.cjs
       - tests/live/rebirth-squirrel-pixel.cjs
+      - tests/live/rebirth-east-reed-wind.cjs
       - tests/live/rebirth-lake-contour-pixel.cjs
       - tests/live/einar-routine.cjs
       - tests/live/wanderer-market-routine.cjs
@@ -140,6 +141,7 @@ on:
       - tests/live/offscreen-wildlife.cjs
       - tests/live/rebirth-bird-pixel.cjs
       - tests/live/rebirth-squirrel-pixel.cjs
+      - tests/live/rebirth-east-reed-wind.cjs
       - tests/live/rebirth-lake-contour-pixel.cjs
       - tests/live/einar-routine.cjs
       - tests/live/wanderer-market-routine.cjs
@@ -306,6 +308,7 @@ jobs:
           node tests/live/offscreen-wildlife.cjs
           REBIRTH_QA_URL=http://127.0.0.1:8766/haigen.html node tests/live/rebirth-bird-pixel.cjs
           REBIRTH_QA_URL=http://127.0.0.1:8766/haigen.html node tests/live/rebirth-squirrel-pixel.cjs
+          REBIRTH_QA_URL=http://127.0.0.1:8766/haigen.html node tests/live/rebirth-east-reed-wind.cjs
           REBIRTH_QA_URL=http://127.0.0.1:8766/haigen.html node tests/live/rebirth-lake-contour-pixel.cjs
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/einar-routine.cjs
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/wanderer-market-routine.cjs

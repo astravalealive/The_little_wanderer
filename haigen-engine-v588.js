@@ -1719,10 +1719,15 @@ function drawLakeHabitat(){
    if(safeLakeShallows(p.x,p.y)){rebirthHabitatEast[n]=1;rebirthLastEastReed=n;if(n%11===0)rebirthHasEastCattail=true;}
   }
  }
+ // Bend the eastern fringe with one shared, slow gust. Keep each rooted
+ // base fixed and move cattail heads with the same tip as their stalks.
+ const moving=re&&!haigenReducedMotion?.matches;
+ const wind=moving?(3.8+2.2*(state.weather.rain||0))*Math.sin(time*.0015):0;
+ const drift=moving?2.1*Math.sin(time*.0026+.7):0;
  for(let n=0;n<eastReedSamples.length;n++){
   const p=eastReedSamples[n];
   if(outside?.(p)||!(re?rebirthHabitatEast[n]:safeLakeShallows(p.x,p.y)))continue;
-  const h=20+(n*13%21),sway=Math.sin(n*2.1)*6;
+  const h=20+(n*13%21),sway=Math.sin(n*2.1)*6+wind*(.52+h*.012)+drift*((n%9)-4)/4;
   ctx.strokeStyle=n%4===0?'#8caf61':n%3===0?'#648e4c':'#3f784a';
   ctx.lineWidth=2.2+(n%3)*.45;ctx.lineCap='round';
   ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.quadraticCurveTo(p.x+sway*.3,p.y-h*.6,p.x+sway,p.y-h);ctx.stroke();
