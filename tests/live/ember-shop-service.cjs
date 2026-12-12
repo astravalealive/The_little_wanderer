@@ -13,7 +13,10 @@ assert.equal(url.hostname,'127.0.0.1');
   await p.route('**/haigen-engine-v588.js?*',async r=>{
    const response=await r.fetch(),s=await response.text(),mark=' window.__v127Bridge={';
    assert.equal(s.split(mark).length,2);
-   await r.fulfill({response,body:s.replace(mark,`
+   // Only the fixture advances the watch's clock; normal touch movement
+   // and rendering remain active while the tests sample the whole route.
+   assert.ok(s.includes(' tickEmberCrew(dt);'));
+   await r.fulfill({response,body:s.replace(' tickEmberCrew(dt);',' if(!window.shopServiceQA)tickEmberCrew(dt);').replace(mark,`
     window.shopServiceQA={
      prepare(){
       state.autonomy=false;state.resting=false;controlledSibling='haigen';emberGateCooldown=0;
