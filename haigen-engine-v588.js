@@ -11207,6 +11207,25 @@ function haigenToolSprite(kind){
   p(12,40,13,12,dark);p(14,42,9,8,'#9aaeb4');p(16,43,5,5,'#e4dbbf');
   stroke([[35,6],[38,19],[37,40]],'#c9d1c7',.85);
   p(34,39,6,6,'#d15948');p(35,38,4,2,metalHi);
+ }else if(kind==='spear'){
+  stroke([[19,57],[21,14]],woodDark,5);stroke([[20,54],[22,15]],woodHi,2);
+  poly([[16,14],[22,1],[29,13],[22,23]],dark);poly([[19,13],[22,4],[26,13],[22,19]],metalMid);
+  stroke([[22,6],[22,15]],metalHi,1);
+ }else if(kind==='slingshot'){
+  stroke([[20,55],[20,30],[8,11]],woodDark,6);stroke([[20,30],[32,10]],woodDark,5);
+  stroke([[21,54],[21,30],[10,12]],woodHi,2);stroke([[21,30],[31,12]],woodHi,2);
+  stroke([[8,11],[20,18],[32,10]],'#c7a582',2);
+ }else if(kind==='bow'||kind==='crossbow'){
+  if(kind==='bow'){
+   const curve=[[17,10],[25,17],[31,29],[31,40],[25,50],[17,55]];
+   stroke(curve,woodDark,5);stroke(curve,woodHi,2);stroke([[17,10],[17,55]],'#d3c8aa',1);
+   stroke([[20,45],[20,51]],'#b19775',3);
+  }else{
+   stroke([[20,58],[20,20]],woodDark,7);stroke([[20,55],[20,22]],woodHi,4);
+   stroke([[5,23],[10,18],[20,17],[30,18],[35,23]],dark,5);
+   stroke([[5,23],[10,18],[20,17],[30,18],[35,23]],metalMid,2);
+   stroke([[5,23],[20,34],[35,23]],'#cabea9',1);p(18,32,4,8,metal);
+  }
  }else if(kind==='frog'){
   p(9,21,23,16,dark);p(11,20,20,13,'#5a9c4c');
   p(13,16,8,7,'#74b960');p(24,16,8,7,'#75b35b');
@@ -11380,10 +11399,10 @@ function fishingFloatState(cast,action){
  const dip=tug?Math.max(0,Math.sin(time*.024))*5:Math.sin(time*.003)*1.2;
  return {fly,dip,tug,x:cast.x,y:cast.y};
 }
-function drawApprovedFishingRod(x,y,dir,action){
+function drawApprovedFishingRod(x,y,dir,action,carrySide=0){
  const kind=action?.kind||'idle',p=action?.progress||0,held=heldFishingLine();
  const float=held?fishingFloatState(held,action):null;
- const side=float&&Math.abs(float.x-x)>9?Math.sign(float.x-x):dir==='left'?-1:1;
+ const side=float&&Math.abs(float.x-x)>9?Math.sign(float.x-x):carrySide||(dir==='left'?-1:1);
  const stage=kind==='cast'?'cast':kind==='reel'?'reel':kind==='land'?'land':float?.tug?'bite':float?'wait':'ready';
  const ease=t=>t*t*(3-2*t);
  const sweep=kind==='cast'?(p<.34?.45-1.14*ease(p/.34):-.69+1.81*ease(Math.min(1,(p-.34)/.48))):
@@ -11625,12 +11644,32 @@ function drawHaigenRigTrial(x,y,actor,status,deepWater){
  window.__haigenSpriteProbe={source:'haigen-rigged-walk',dir,row,frame,ground,drawLeft:left,drawTop:top,mirrored:false};
  return true;
 }
+// Measure the visible grip on each original 160-unit Hands frame. Using the
+// same body underneath every carrier keeps the exact face, feet, colours and gait.
+const haigenHandsCarryGrip=[
+ [[55,101],[54,88],[56,101],[54,99]],
+ [[83,98],[55,83],[87,98],[54,82]],
+ [[84,101],[104,87],[99,91],[106,83]],
+ [[108,100],[112,86],[109,100],[107,89]],
+];
+const haigenCarryStyle={
+ axe:[.77,.95],pickaxe:[.81,.95],shovel:[.72,.98],hammer:[.73,.94],
+ torch:[.52,.98],net:[.7,.98],spear:[.49,1.3],slingshot:[.9,.91],
+ bow:[.70,1.08],crossbow:[.73,.97],
+};
+function drawHaigenCarryProp(kind,dir,row,x,y){
+ const style=haigenCarryStyle[kind];if(!style)return;
+ const side=row===0||row===1?-1:1,[angle,scale]=style;
+ ctx.save();ctx.imageSmoothingEnabled=false;ctx.translate(x,y);ctx.scale(side,1);ctx.rotate(angle);
+ ctx.scale(scale,scale);ctx.drawImage(haigenToolSprite(kind),-20,-48,40,60);ctx.restore();
+ window.__haigenToolProbe={kind,dir,working:false,grip:[x,y],angle:side*angle,pivot:[20,48],toolScale:scale};
+}
 function drawHaigenLevelOne(x,y,actor,status,deepWater){
  if(deepWater)return false;
  const motion=actor||playerMotion,dir=motion.dir||'down',row=({down:0,left:1,right:2,up:3})[dir]??0;
  const bend=!motion.moving&&!status.wading?gatheringDepth():0;
  let frame=motion.moving?1+Math.floor((motion.anim||0)/150)%3:0;
- const tool=({rod:'fishing_rod',axe:'axe',pickaxe:'pickaxe',shovel:'shovel',torch:'torch',net:'net',spear:'spear',slingshot:'slingshot'})[status.equip];
+
  const actions={axe:'axe_chop',pickaxe:'pickaxe_mine',shovel:'shovel_dig_v2',cast:'fishing_cast',reel:'fishing_cast',land:'fishing_cast',net:'net_swing',catch:'net_swing',spear:'spear_attack',slingshot:'slingshot_fire'};
  let name=haigenWardrobeSheet(status.outfit,status.clothingLevel);
  if(name===haigenShortsSheet&&motion.moving)
@@ -11641,6 +11680,8 @@ function drawHaigenLevelOne(x,y,actor,status,deepWater){
  const outfitGather=bend&&name!=='haigen_green_eyes'&&!status.knock;
  const fishingArt=status.equip==='rod'&&!status.knock&&!bend&&(!status.action||['cast','reel','land'].includes(status.action.kind));
  const baseName=name,baseFrame=frame;
+ const heldRod=fishingArt&&!status.wading&&!status.action&&!heldFishingLine();
+ const carry=!status.knock&&!status.action&&!bend&&!status.wading&&!!haigenCarryStyle[status.equip];
  // The baked chop and dig atlases are level-one woodland art only. An
  // equipped actor in any other approved sheet keeps that sheet and uses
  // the wrist-mounted tool treatment, including wind-up, strike and settle.
@@ -11648,13 +11689,13 @@ function drawHaigenLevelOne(x,y,actor,status,deepWater){
  const supportedGrip=['axe','shovel'].includes(status.equip)||supportNet;
  const nonWoodlandSheet=name!=='haigen_green_eyes';
  const workAction=status.action?.kind;
- const alternateGrip=(nonWoodlandSheet||supportNet)&&supportedGrip&&!status.knock&&(!workAction||workAction===status.equip||supportNet&&['catch','release'].includes(workAction));
+ const alternateGrip=(nonWoodlandSheet||supportNet)&&supportedGrip&&!carry&&!status.knock&&(!workAction||workAction===status.equip||supportNet&&['catch','release'].includes(workAction));
  if(status.knock){name='haigen_level_01_damage_final';frame=Math.min(3,1+Math.floor((performance.now()-status.knock.started)/85));}
  else if(outfitGather||fishingArt&&status.action)frame=0;
  else if(fishingArt){/* walking uses its approved frames */ }
  else if(alternateGrip){if(workAction)frame=0;}
  else if(status.action){const action=actions[status.action.kind];if(action){name='haigen_level_01_'+action;frame=Math.max(0,Math.min(3,Math.floor((status.action.progress||0)*4)));}}
- else if(status.equip){if(tool)name='haigen_level_01_'+tool+'_walk_idle';}
+ // Holding equipment never swaps the entire body atlas.
  
  let img=haigenSheet(name);
  if((!img.complete||!img.naturalWidth)&&name!==baseName){name=baseName;frame=baseFrame;img=haigenSheet(name);}
@@ -11694,21 +11735,27 @@ function drawHaigenLevelOne(x,y,actor,status,deepWater){
  ctx.save();ctx.imageSmoothingEnabled=false;
  if(!status.wading)drawSiblingContacts(left,top,w,h,feet);
  const toolScale=h/72,gripLeft=x-24*toolScale,gripTop=top;
- if(fishingArt&&!sprite.haigenHand){
+ if((fishingArt||carry)&&!sprite.haigenHand){
   const n=sprite.width,gripPixels=sprite.getContext('2d').getImageData(0,0,n,n).data;
   sprite.haigenHand=approvedHands(gripPixels,n,row);
  }
- const hand=sprite.haigenHand||[.65,.67],rod=()=>drawApprovedFishingRod(left+hand[0]*w,top+hand[1]*h,dir,status.action);
+ const hand=sprite.haigenHand||[.65,.67],manual=name==='haigen_green_eyes'&&haigenHandsCarryGrip[row]?.[frame];
+ const grip=manual?[left+manual[0]*w/160,top+manual[1]*h/160]:[left+hand[0]*w,top+hand[1]*h];
+ const rod=()=>heldRod?drawApprovedFishingRod(...grip,dir,status.action,row<2?-1:1):
+  drawApprovedFishingRod(left+hand[0]*w,top+hand[1]*h,dir,status.action);
+ // Paint behind the full sprite: the authored fingers cover the shaft at
+ // the grip, and no new sleeve or hand is painted over the approved body.
+ if(carry)drawHaigenCarryProp(status.equip,dir,row,...grip);
  if(!outfitGather&&alternateGrip&&dir==='up')haigenDrawPixelTool(status.equip,dir,frame,status.action,toolScale,gripLeft,gripTop,true);
- if(fishingArt&&dir==='up')rod();
+ if(fishingArt&&(heldRod||dir==='up'))rod();
  if(outfitGather)drawOutfitGather(sprite,left,top,w,h,dir,bend);
  else rebirthDrawApparel(sprite,0,0,sprite.width,sprite.height,left,top,w,h,x,y);
- if(fishingArt&&dir!=='up')rod();
+ if(fishingArt&&!heldRod&&dir!=='up')rod();
  if(!outfitGather&&alternateGrip&&dir!=='up')haigenDrawPixelTool(status.equip,dir,frame,status.action,toolScale,gripLeft,gripTop,true);
  ctx.restore();
  window.__haigenSpriteProbe={dir,row,frame,mirrored:false,bakedLeft:false,source:name,groundedBoots:!!sprite.haigenBootContacts,
   pose:outfitGather?'gather':fishingArt?'fishing':null,depth:outfitGather?bend:0,ground,drawLeft:left,drawTop:top,
-  gripOverlay:fishingArt?'rod':alternateGrip&&!outfitGather?status.equip:null};
+  gripOverlay:fishingArt?'rod':(carry||alternateGrip&&!outfitGather)?status.equip:null};
  return true;
 }
 function drawApprovedHaigen(x,y,actor,deepWater=false,wading=false){
