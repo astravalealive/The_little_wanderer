@@ -482,8 +482,20 @@
  // Production-only presentation. The live plan, crew and review painters are never mutated.
  function createLiveArt(doc,ImageCtor){
   const image=(name,w,h)=>{
-   const img=new ImageCtor();img.decoding='async';img.src='./'+name;
-   return {img,w,h};
+   const sheet={img:null,w,h};
+   const load=attempt=>{
+    const img=new ImageCtor();sheet.img=img;img.decoding='async';
+    let retryQueued=false;
+    const retry=()=>{
+     if(retryQueued||attempt>=2)return;
+     retryQueued=true;setTimeout(()=>load(attempt+1),750*(attempt+1));
+    };
+    img.onerror=retry;
+    img.onload=()=>{if(img.naturalWidth!==w||img.naturalHeight!==h)retry();};
+    img.src='./'+name+(attempt?'&retry='+attempt:'');
+   };
+   load(0);
+   return sheet;
   };
   const architecture=image('ember-chamber-architecture.webp?v=sha-6a888510dae5',680,1700);
   const furniture=image('ember-rooms-fittings.webp?v=sha-ea35d7705e2b',704,352);
@@ -509,6 +521,34 @@
    const gr=g.createRadialGradient(x,y,0,x,y,r);gr.addColorStop(0,a);gr.addColorStop(1,b);rect(g,x-r,y-r,2*r,2*r,gr);
   };
   const isReady=im=>im.img.complete&&im.img.naturalWidth===im.w&&im.img.naturalHeight===im.h;
+  const colorStone=['#443a3d','#3b393e','#41434c','#514038','#3d4150'];
+  function backingWall(g,x,y,w,h,row){
+   if(isReady(architecture)){g.drawImage(architecture.img,0,row*340+1,680,103,x,y,w,h);return;}
+   const v=g.createLinearGradient(0,y,0,y+h);v.addColorStop(0,'#211b28');v.addColorStop(1,colorStone[row]);
+   g.save();g.beginPath();g.rect(x,y,w,h);g.clip();rect(g,x,y,w,h,v);
+   slabJoints(g,x,y,x+w,y+h,Math.floor(x+y)+145);
+   g.restore();
+  }
+  function ironHearth(g,x,y,w,h){
+   g.save();g.translate(x,y);g.scale(w/220,h/77);
+   const hood=[[1,74],[14,57],[30,15],[55,7],[165,7],[190,16],[207,57],[219,74]];
+   const arch=new Path2D();arch.moveTo(67,73);arch.lineTo(67,53);
+   arch.bezierCurveTo(68,14,152,14,153,53);arch.lineTo(153,73);arch.closePath();
+   const metal=g.createLinearGradient(0,7,0,77);
+   metal.addColorStop(0,'#736260');metal.addColorStop(.4,'#46404e');metal.addColorStop(1,'#28212b');
+   shape(g,hood,metal);outline(g,hood.concat([hood[0]]),2.5,'#201823');
+   const casing=new Path2D();hood.forEach(([u,v],i)=>i?casing.lineTo(u,v):casing.moveTo(u,v));casing.closePath();
+   g.save();g.clip(casing);slabJoints(g,12,5,216,77,402);g.restore();
+   g.fillStyle='#211019';g.fill(arch);g.strokeStyle='#9b735f';g.lineWidth=3;g.stroke(arch);
+   g.save();g.clip(arch);aura(g,110,74,51,'#f79841ff','#7a2a2800');
+   for(let i=0;i<16;i++){
+    const u=75+i*4.7,k=rnd(i+18)*22;
+    shape(g,[[u-4,74],[u-3,60],[u+3,55-k],[u+6,66],[u+4,74]],i%3?'#eb731e':'#ffd68a');
+   }
+   g.restore();
+   outline(g,[[8,73],[62,73],[64,69]],2,'#a88a76');outline(g,[[155,69],[158,73],[212,73]],2,'#a88a76');
+   g.restore();
+  }
   const lava=props.find(o=>o.type==='lava');
   const X=lava.x-lava.w/2,Y=lava.y-lava.h/2,L=lava.w,B=lava.h;
   // The upper masonry spans the alcove, while its bearing stays on the existing solid deck.
@@ -524,7 +564,7 @@
    [X+189,Y+B-7],[X+151,Y+B-11],[X+104,Y+B-5],[X+71,Y+B-8],[X+36,Y+B-7],[X+5,Y+B-15]
   ];
   const molten=new Path2D();basinBank.forEach(([x,y],i)=>i?molten.lineTo(x,y):molten.moveTo(x,y));molten.closePath();
-  function slabJoints(g,x,y,r,b,seed){
+  function slabJoints(g,x,y,r,b,seed,grain=false){
    // Broken courses read as fitted flagstones, not a repeating stack of brick rectangles.
    let row=0;
    for(let yy=y-29;yy<b;row++){
@@ -538,6 +578,12 @@
      outline(g,tile.concat([tile[0]]),2.5,'#231b25a8');
      outline(g,[tile[7],tile[0],tile[1],tile[2]],1.3,'#c5aa897a');
      outline(g,[tile[3],tile[4],tile[5],tile[6]],1.2,'#211823ab');
+     if(grain){
+      for(let j=0;j<5;j++){
+       const n=q+j*37,px=xx+13+rnd(n+2)*(w-31),py=yy+10+rnd(n+5)*(h-19);
+       outline(g,[[px-3,py],[px,py-1.4],[px+2+rnd(n+7)*4,py+.8]],.9,j%3?'#18161f64':'#c0a59348');
+      }
+     }
      xx+=w;
     }
     yy+=h;
@@ -552,15 +598,15 @@
     const x=Math.min(...areas.map(a=>a[0])),y=Math.min(...areas.map(a=>a[1]));
     const r=Math.max(...areas.map(a=>a[0]+a[2])),b=Math.max(...areas.map(a=>a[1]+a[3]));
     const cut=new Path2D();areas.forEach(a=>cut.rect(...a.slice(0,4)));
-    g.save();g.clip(cut);rect(g,x,y,r-x,b-y,'#2b2731');
+    g.save();g.clip(cut);rect(g,x,y,r-x,b-y,isReady(architecture)?'#2b2731':colorStone[m.r]);
     // Keep the scale of real laid stone consistent between rooms. Flip alternate panels.
     const tw=514,th=178;
-    for(let j=0,yy=y;yy<b;j++,yy+=th)for(let i=0,xx=x;xx<r;i++,xx+=tw){
+    if(isReady(architecture))for(let j=0,yy=y;yy<b;j++,yy+=th)for(let i=0,xx=x;xx<r;i++,xx+=tw){
      g.save();if((i+j)%2){g.translate(xx*2+tw,0);g.scale(-1,1);}
      g.drawImage(architecture.img,2,m.r*340+110,676,228,xx,yy,tw,th);g.restore();
     }
     rect(g,x,y,r-x,b-y,m.cast);
-    slabJoints(g,x,y,r,b,71+m.r*181+Math.floor(x));g.restore();
+    slabJoints(g,x,y,r,b,71+m.r*181+Math.floor(x),!isReady(architecture));g.restore();
    }
    if(!details)return;
    g.save();g.clip(all);
@@ -595,7 +641,7 @@
    for(const [x,y,w,h,id] of floor){
     if(!materials[id]||w<180||h<120)continue;
     const band=Math.min(68,Math.floor(w*.21)),row=materials[id].r;
-    g.drawImage(architecture.img,0,row*340+1,680,103,x,y-band,w,band);
+    backingWall(g,x,y-band,w,band,row);
     const top=g.createLinearGradient(0,y-band,0,y-band+22);
     top.addColorStop(0,'#1b1723');top.addColorStop(1,'#1b172300');rect(g,x,y-band,w,22,top);
    }
@@ -687,10 +733,22 @@
       outline(g,[[xx-6,y-27],[xx+6,y-27],[xx+7,y+19]],1,'#aa865f');
      }
      for(const v of [y-31,y+11])outline(g,[[x-28,v],[x+28,v]],3,'#4c4044');
-    }else if(type==='messTable')fit(0,0,422,156,x-w*.50,y-h*.55,w,63);
-    else if(type==='bunk')fit(204+120*(o.tone||0),158,116,192,x-w*.55,y-h*.53,w*1.10,h*1.08);
-    else if(o.label==='Half-carved keystone')fit(0,158,202,173,x-w*.52,y-h*.78,w*1.04,59);
-    else if(o.label==='Blanket chest')fit(424,0,252,156,x-25,y-31,50,34);
+    }else if(type==='messTable'&&isReady(furniture))fit(0,0,422,156,x-w*.50,y-h*.55,w,63);
+    else if(type==='bunk'){
+     if(isReady(furniture))fit(204+120*(o.tone||0),158,116,192,x-w*.55,y-h*.53,w*1.10,h*1.08);
+     else{
+      const left=x-w*.45,right=x+w*.45,top=y-h*.50,bottom=y+h*.46;
+      const posts=[[left-2,top],[right,top+2],[right+4,bottom],[left-2,bottom+3]];
+      shape(g,posts,'#6b4b42');outline(g,posts.concat([posts[0]]),2,'#2e2530');
+      const quilt=[[left+6,top+8],[right-5,top+8],[right-1,bottom-10],[left+4,bottom-7]];
+      shape(g,quilt,['#496059','#6f4945','#576174'][o.tone||0]);
+      ellipse(g,x,top+13,w*.26,7,'#b4a38d');
+      for(let yy=top+24;yy<bottom-9;yy+=7)outline(g,[[left+6,yy],[x,yy+1],[right-4,yy]],1.1,'#be9b8080');
+      for(const u of [left,right])outline(g,[[u,top-2],[u,bottom+4]],2,'#b68a68');
+     }
+    }
+    else if(o.label==='Half-carved keystone'&&isReady(furniture))fit(0,158,202,173,x-w*.52,y-h*.78,w*1.04,59);
+    else if(o.label==='Blanket chest'&&isReady(furniture))fit(424,0,252,156,x-25,y-31,50,34);
     else if(type==='anvil'){
      shape(g,[[x-22,y-4],[x+22,y-4],[x+28,y+17],[x+16,y+21],[x-23,y+19],[x-28,y+11]],'#51403e');
      outline(g,[[x-23,y+5],[x-18,y+14],[x+20,y+16]],2,'#99806b');
@@ -702,7 +760,8 @@
      ellipse(g,x,y-4,w*.40,h*.31,'#31464d');ellipse(g,x-2,y-4,w*.34,h*.20,'#537075');
      outline(g,[[x-17,y-6],[x-6,y-8],[x+15,y-6]],1.1,'#b3bfaa');
     }else if(type==='cookHearth'){
-     g.drawImage(furnace.img,235,30,205,146,x-w*.56,y-h*.48,w*1.12,h*.89);
+     if(isReady(furnace))g.drawImage(furnace.img,235,30,205,146,x-w*.56,y-h*.48,w*1.12,h*.89);
+     else ironHearth(g,x-w*.56,y-h*.48,w*1.12,h*.89);
     }else if(type==='stone'){
      shape(g,[[x-w*.51,y+5],[x-w*.35,y-h*.42],[x+w*.13,y-h*.49],[x+w*.46,y-h*.30],[x+w*.49,y+3],[x+w*.31,y+h*.38],[x-w*.33,y+h*.42]],'#514b56');
      shape(g,[[x-w*.47,y+4],[x-w*.33,y-h*.40],[x+w*.11,y-h*.48],[x+w*.44,y-h*.28],[x+w*.22,y-h*.01],[x-w*.16,y+9]],'#777078');
@@ -746,7 +805,8 @@
    shape(g,deck,'#4d4655');
    const plinth=new Path2D();deck.forEach(([u,v],i)=>i?plinth.lineTo(u,v):plinth.moveTo(u,v));plinth.closePath();
    g.save();g.clip(plinth);
-   g.drawImage(architecture.img,29,4*340+132,325,168,x-w/2,y-h/2,w,h);
+   if(isReady(architecture))g.drawImage(architecture.img,29,4*340+132,325,168,x-w/2,y-h/2,w,h);
+   else{rect(g,x-w/2,y-h/2,w,h,colorStone[4]);slabJoints(g,x-w/2,y-h/2,x+w/2,y+h/2,283);}
    const bevel=g.createLinearGradient(0,y-h/2,0,y+h/2);
    bevel.addColorStop(0,'#2d20277c');bevel.addColorStop(.70,'#cf96661f');bevel.addColorStop(1,'#251923c7');
    rect(g,x-w/2,y-h/2,w,h,bevel);g.restore();
@@ -757,9 +817,17 @@
     outline(g,[[u,v+2],[u+k,v-3],[u+k+5,v-2]],1.15,i%3?'#957d72':'#74646b');
    }
    aura(g,x,y+8,72,'#f6883d67');
-   g.drawImage(furnace.img,...smelt);
+   if(isReady(furnace))g.drawImage(furnace.img,...smelt);
+   else ironHearth(g,...smelt);
   }
-  let floorCanvas=null,shopCanvas=null,framesPainted=0;
+  let floorCanvas=null,shopCanvas=null,eastCanvas=null,framesPainted=0,renderMask=-1;
+  const artMask=()=>Number(isReady(architecture))+2*Number(isReady(furniture))+4*Number(isReady(furnace));
+  function updateArtLayers(){
+   const mask=artMask();
+   if(mask===renderMask)return;
+   for(const layer of [floorCanvas,shopCanvas,eastCanvas])if(layer)layer.width=0;
+   floorCanvas=shopCanvas=eastCanvas=null;renderMask=mask;
+  }
   function bake(shop=false){
    const baking=doc.createElement('canvas');baking.width=WIDTH*1.5;baking.height=HEIGHT*1.5;
    const g=baking.getContext('2d');g.scale(1.5,1.5);g.imageSmoothingEnabled=true;
@@ -787,7 +855,7 @@
    if(shop)shopCanvas=baking;else floorCanvas=baking;
   }
   function paintFloorLayer(g,shop=false){
-   if(![architecture,furniture,furnace].every(isReady))return false;
+   updateArtLayers();
    if(shop?!shopCanvas:!floorCanvas)bake(shop);
    g.imageSmoothingEnabled=true;g.drawImage(shop?shopCanvas:floorCanvas,0,0,WIDTH,HEIGHT);
    return true;
@@ -830,9 +898,8 @@
    }
    framesPainted++;
   }
-  let eastCanvas=null;
   function paintHousingLayer(g){
-   if(![architecture,furniture,furnace].every(isReady))return false;
+   updateArtLayers();
    const box=housingBounds;
    if(!eastCanvas){
     eastCanvas=doc.createElement('canvas');eastCanvas.width=box.w;eastCanvas.height=box.h;
@@ -882,7 +949,7 @@
       outline(q,[[xx,b+5],[xx+2,b+13],[xx+5,b+28]],1.6,'#211c2a8d');
      if(w>180){
       const t=y-59;
-      q.drawImage(architecture.img,0,m.r*340+1,680,103,x,t,w,59);
+      backingWall(q,x,t,w,59,m.r);
       const lip=q.createLinearGradient(0,t,0,t+36);
       lip.addColorStop(0,'#231829e8');lip.addColorStop(1,'#39232b00');rect(q,x,t,w,36,lip);
      }
@@ -909,7 +976,7 @@
    g.save();g.imageSmoothingEnabled=true;g.drawImage(eastCanvas,box.x,box.y);g.restore();
    return true;
   }
-  return {paintFloorLayer,paintMotion,paintHousingLayer,ready:()=>!!(floorCanvas||shopCanvas),frameCount:()=>framesPainted};
+  return {paintFloorLayer,paintMotion,paintHousingLayer,ready:()=>renderMask===7&&!!(floorCanvas||shopCanvas),frameCount:()=>framesPainted};
  }
  function createVaultArt(doc,ImageCtor){
  if(isolated)return null;

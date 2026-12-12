@@ -16844,16 +16844,18 @@ function drawEmberShowroomDisplay(spec){
 }
 function drawEmberInterior(){
  const room=emberRoom,scene=emberInteriorAPI,v=emberView();
- if(!emberFloorCanvas){
-  emberFloorCanvas=document.createElement('canvas');emberFloorCanvas.width=scene.WIDTH;emberFloorCanvas.height=scene.HEIGHT;
-  scene.paintFloor(emberFloorCanvas.getContext('2d'));
- }
  ctx.save();ctx.fillStyle='#1a151b';ctx.fillRect(0,0,W,H);ctx.translate(v.x,v.y);ctx.scale(v.z,v.z);
  if(!window.__isolatedForgeReview)emberLiveArt||=scene.createLiveArt(document,Image);
  const shopOpen=emberShopOpen();
  const repainted=emberLiveArt?.paintFloorLayer(ctx,shopOpen);
  if(repainted)emberLiveArt.paintMotion(ctx,emberClock,!!haigenReducedMotion?.matches);
- else{ctx.imageSmoothingEnabled=false;ctx.drawImage(emberFloorCanvas,0,0);}
+ else{
+  if(!emberFloorCanvas){
+   emberFloorCanvas=document.createElement('canvas');emberFloorCanvas.width=scene.WIDTH;emberFloorCanvas.height=scene.HEIGHT;
+   scene.paintFloor(emberFloorCanvas.getContext('2d'));
+  }
+  ctx.imageSmoothingEnabled=false;ctx.drawImage(emberFloorCanvas,0,0);
+ }
  // Keep the extended vault backdrop lazy, like the room plates. The camera
  // can reveal it while panning without displacing either actor.
  if(!window.__isolatedForgeReview&&(W-v.x)/v.z>=946&&-v.y/v.z<866&&(H-v.y)/v.z>-245){
