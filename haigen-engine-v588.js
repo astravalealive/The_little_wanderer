@@ -11657,6 +11657,60 @@ const haigenCarryStyle={
  torch:[.52,.98],net:[.7,.98],spear:[.49,1.3],slingshot:[.9,.91],
  bow:[.70,1.08],crossbow:[.73,.97],
 };
+// Silhouettes isolated from Haigen's existing action/torch art. Artist grips
+// are on the 160-unit source grid; each bitmap cell is twice that resolution.
+const haigenPaintedCarry={
+ axe:[0,88,107,1.49686,1.1],
+ pickaxe:[1,94,106,1.89255,1.13],
+ shovel:[2,81,108,3.14159,1.05],
+ torch:[3,50,87,-0.3652,1.18],
+ rod:[4,97,77,0.51915,1.12],
+ net:[5,96,93,2.17455,1.1],
+ spear:[6,43,99,-0.09495,0.97],
+ slingshot:[7,123,94,0.17074,1.18]
+};
+const haigenCarryHeadTilt={axe:.82,pickaxe:.83,shovel:.74,torch:.31,net:.85,rod:.48,spear:.66,slingshot:1.03};
+let haigenPaintedCarryAtlas=null;
+function haigenPaintedCarryGrip(tool,row,x,y){
+ const asset=haigenPaintedCarry[tool];if(!asset)return null;
+ if(!haigenPaintedCarryAtlas){
+  haigenPaintedCarryAtlas=new Image();haigenPaintedCarryAtlas.decoding='async';
+  haigenPaintedCarryAtlas.src='./assets/haigen-carry/action-props.webp?v=sha-dfaa60634410';
+ }
+ return haigenPaintedCarryAtlas.naturalWidth===1280&&haigenPaintedCarryAtlas.naturalHeight===640?
+  {tool,x,y,side:row<2?-1:1,angle:haigenCarryHeadTilt[tool],asset}:null;
+}
+function haigenCarryHaft(ctx,tool,from,to){
+ if(tool==='slingshot')return;
+ const wide=tool==='spear'||tool==='torch'?5.2:tool==='rod'?3.5:4.8;
+ ctx.lineCap='round';
+ ctx.beginPath();ctx.moveTo(0,from);ctx.lineTo(-.65,to);
+ ctx.strokeStyle='#35251c';ctx.lineWidth=wide+1.8;ctx.stroke();
+ ctx.strokeStyle='#8d5937';ctx.lineWidth=wide;ctx.stroke();
+ ctx.beginPath();ctx.moveTo(1,from+.65);ctx.lineTo(.5,to-.65);
+ ctx.strokeStyle='#c69259';ctx.lineWidth=1.15;ctx.stroke();
+ ctx.beginPath();ctx.moveTo(-1.5,to-1.7);ctx.lineTo(1.4,to-1.7);
+ ctx.strokeStyle='#4f3829';ctx.lineWidth=1.0;ctx.stroke();
+}
+function drawHaigenPaintedCarry(pose,dir,butt=false){
+ const {tool,x,y,side,angle,asset}=pose,[i,gx,gy,source,k]=asset;
+ const span=120*k,scale=span/160;
+ ctx.save();ctx.translate(x,y);ctx.scale(side,1);ctx.rotate(angle);ctx.imageSmoothingEnabled=false;
+ if(butt){
+  // Only the short butt in front of the hip; leave the original knuckles
+  // between this and the shaft behind, so the grip actually wraps around it.
+  haigenCarryHaft(ctx,tool,8.8,tool==='spear'?23:tool==='torch'?15:tool==='rod'?12:14);
+ }else{
+  haigenCarryHaft(ctx,tool,2,-(tool==='rod'?7:tool==='torch'?12:tool==='spear'?17:13));
+  ctx.rotate(-source);
+  ctx.drawImage(haigenPaintedCarryAtlas,i%4*320,(i>>2)*320,320,320,-gx*scale,-gy*scale,span,span);
+ }
+ ctx.restore();
+ if(!butt){
+  window.__haigenToolProbe={kind:tool,dir,working:false,grip:[x,y],painted:true,angle:side*angle};
+  if(tool==='rod')window.__haigenRodProbe={stage:'ready',grip:[x,y],line:false,float:null,painted:true};
+ }
+}
 function drawHaigenCarryProp(kind,dir,row,x,y){
  const style=haigenCarryStyle[kind];if(!style)return;
  const side=row===0||row===1?-1:1,[angle,scale]=style;
@@ -11741,15 +11795,18 @@ function drawHaigenLevelOne(x,y,actor,status,deepWater){
  }
  const hand=sprite.haigenHand||[.65,.67],manual=name==='haigen_green_eyes'&&haigenHandsCarryGrip[row]?.[frame];
  const grip=manual?[left+manual[0]*w/160,top+manual[1]*h/160]:[left+hand[0]*w,top+hand[1]*h];
+ const painted=(carry||heldRod)&&haigenPaintedCarryGrip(status.equip,row,...grip);
  const rod=()=>heldRod?drawApprovedFishingRod(...grip,dir,status.action,row<2?-1:1):
   drawApprovedFishingRod(left+hand[0]*w,top+hand[1]*h,dir,status.action);
  // Paint behind the full sprite: the authored fingers cover the shaft at
  // the grip, and no new sleeve or hand is painted over the approved body.
- if(carry)drawHaigenCarryProp(status.equip,dir,row,...grip);
+ if(painted)drawHaigenPaintedCarry(painted,dir);
+ else if(carry)drawHaigenCarryProp(status.equip,dir,row,...grip);
  if(!outfitGather&&alternateGrip&&dir==='up')haigenDrawPixelTool(status.equip,dir,frame,status.action,toolScale,gripLeft,gripTop,true);
- if(fishingArt&&(heldRod||dir==='up'))rod();
+ if(fishingArt&&!painted&&(heldRod||dir==='up'))rod();
  if(outfitGather)drawOutfitGather(sprite,left,top,w,h,dir,bend);
  else rebirthDrawApparel(sprite,0,0,sprite.width,sprite.height,left,top,w,h,x,y);
+ if(painted)drawHaigenPaintedCarry(painted,dir,true);
  if(fishingArt&&!heldRod&&dir!=='up')rod();
  if(!outfitGather&&alternateGrip&&dir!=='up')haigenDrawPixelTool(status.equip,dir,frame,status.action,toolScale,gripLeft,gripTop,true);
  ctx.restore();
