@@ -38,6 +38,8 @@ on:
       - tests/live/haigen-brain-fallback.cjs
       - tests/live/save-multiple-tabs.cjs
       - tests/live/save-owner-lock.cjs
+      - tests/live/haigen-rig-trial.cjs
+      - assets/haigen-rigged-walk.webp
       - tests/live/family-story.cjs
       - tests/live/haigen-talk-scroll.cjs
       - tests/live/haigen-companion-invite.cjs
@@ -106,6 +108,8 @@ on:
       - tests/live/haigen-brain-fallback.cjs
       - tests/live/save-multiple-tabs.cjs
       - tests/live/save-owner-lock.cjs
+      - tests/live/haigen-rig-trial.cjs
+      - assets/haigen-rigged-walk.webp
       - tests/live/family-story.cjs
       - tests/live/haigen-talk-scroll.cjs
       - tests/live/haigen-companion-invite.cjs
@@ -410,3 +414,24 @@ jobs:
           export JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")"
           node tests/live/save-owner-lock.cjs
           node tests/live/save-corruption-214.cjs
+
+  haigen-rig-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright-core@1.56.1 jszip@3.10.1
+      - name: Test the real touch stick with Haigen's optional 3D-authored walk
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8779 --bind 127.0.0.1 >/tmp/haigen-rig-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8779/haigen.html -o /dev/null
+          export GAME_PROFILE_URL=http://127.0.0.1:8779/haigen.html
+          export JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")"
+          node tests/live/haigen-rig-trial.cjs

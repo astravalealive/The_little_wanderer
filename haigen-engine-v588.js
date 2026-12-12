@@ -11532,6 +11532,31 @@ function registerHaigenShorts(canvas,g,img,sy,sh,row,frame){
 function haigenPoseLeft(x,w,name,row,frame){
  return x-w*(name===haigenShortsSheet?80:haigenWalkBodyAnchors[name]?.[row]?.[frame]??80)/160;
 }
+// The optional woodland walk uses frames baked from a bone-driven 3D model.
+const haigenRigTrial=new URLSearchParams(location.search).get('haigenRig')==='1';
+let haigenRigArt=null;
+function drawHaigenRigTrial(x,y,actor,status,deepWater){
+ if(!haigenRigTrial||controlledSibling!=='haigen'||actor&&actor!==playerMotion||
+    deepWater||status.wading||status.outfit!=='woodland'||status.clothingLevel!==1||
+    status.knock||status.action||status.equip||gatheringDepth()||chartIndoors()||
+    state.raftAfloat||state.skiffAtSea||dunesFerryTrip)return false;
+ if(!haigenRigArt){
+  haigenRigArt=new Image();haigenRigArt.decoding='async';
+  haigenRigArt.src='./assets/haigen-rigged-walk.webp?v=sha-4a42497e87e4';
+ }
+ if(!haigenRigArt.complete||haigenRigArt.naturalWidth!==1440||haigenRigArt.naturalHeight!==640)return false;
+ const motion=actor||playerMotion,dir=motion.dir||'down';
+ const row=({down:0,left:1,right:2,up:3})[dir]??0;
+ const frame=motion.moving?1+Math.floor(motion.anim/74)%8:0;
+ const cell=160,w=120,ground=y+7,left=x-w/2,top=ground-w*147/160;
+ const feet=siblingFrameFeet(haigenRigArt,frame*cell,row*cell,cell,cell);
+ ctx.save();ctx.imageSmoothingEnabled=true;
+ drawSiblingContacts(left,top,w,w,feet);
+ rebirthDrawApparel(haigenRigArt,frame*cell,row*cell,cell,cell,left,top,w,w,x,y);
+ ctx.restore();
+ window.__haigenSpriteProbe={source:'haigen-rigged-walk',dir,row,frame,ground,drawLeft:left,drawTop:top,mirrored:false};
+ return true;
+}
 function drawHaigenLevelOne(x,y,actor,status,deepWater){
  if(deepWater)return false;
  const motion=actor||playerMotion,dir=motion.dir||'down',row=({down:0,left:1,right:2,up:3})[dir]??0;
@@ -11628,7 +11653,7 @@ function drawApprovedHaigen(x,y,actor,deepWater=false,wading=false){
   if(!['cast','reel','land','net','catch','release'].includes(status.action?.kind))status.action=null;
   status.knock=null;
  }
- if(drawHaigenLevelOne(x,y,actor,status,deepWater)){
+ if(drawHaigenRigTrial(x,y,actor,status,deepWater)||drawHaigenLevelOne(x,y,actor,status,deepWater)){
   drawHaigenOutfitFizzle(x,y,now);
   return true;
  }
