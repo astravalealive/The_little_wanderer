@@ -11559,6 +11559,37 @@ function registerHaigenShorts(canvas,g,img,sy,sh,row,frame){
 function haigenPoseLeft(x,w,name,row,frame){
  return x-w*(name===haigenShortsSheet?80:haigenWalkBodyAnchors[name]?.[row]?.[frame]??80)/160;
 }
+// Haigen runtime mesh opt-in. No model or renderer requests in ordinary play.
+const haigenMeshTrial=new URLSearchParams(location.search).get('haigenMesh')==='1';
+let haigenMesh=null,haigenMeshRequested=false;
+function drawHaigenMeshTrial(x,y,actor,status,deepWater){
+ if(!haigenMeshTrial||!rebirthWoodlandMode||controlledSibling!=='haigen'||actor&&actor!==playerMotion||
+    deepWater||status.wading||status.outfit!=='woodland'||status.clothingLevel!==1||
+    status.knock||status.action||status.equip||gatheringDepth()||chartIndoors()||
+    state.raftAfloat||state.skiffAtSea||dunesFerryTrip||
+    rebirthWoodlandWeight(x,y)<.16)return false;
+ if(!haigenMeshRequested){
+  haigenMeshRequested=true;
+  import('./assets/haigen-live3d/actor.mjs?v=sha-ce01a031f4a2')
+   .then(m=>m.loadHaigenActor('./assets/haigen-live3d/haigen-original.glb?v=sha-93d88b29afd6'))
+   .then(model=>{haigenMesh=model;})
+   .catch(()=>{haigenMesh=null;}); // Missing asset or unavailable WebGL keeps the original sprite.
+ }
+ if(!haigenMesh)return false;
+ const motion=actor||playerMotion,dir=motion.dir||'down';
+ let frame;
+ try{frame=haigenMesh.render(dir,!!motion.moving,performance.now(),!!haigenReducedMotion?.matches,nightStrength(),x,y);}
+ catch(_){haigenMesh=null;return false;}
+ if(!frame)return false;
+ const w=130,ground=y+7,left=x-w*haigenMesh.anchorX,top=ground-w*haigenMesh.anchorY;
+ ctx.save();ctx.imageSmoothingEnabled=true;
+ ellipse(x,ground-2,17,5,'#25312748');
+ // Dynamic WebGL must bypass the static clothing-pixel cache.
+ ctx.drawImage(haigenMesh.canvas,left,top,w,w);
+ ctx.restore();
+ window.__haigenSpriteProbe={source:'haigen-live-mesh',...frame,ground,drawLeft:left,drawTop:top,frameWidth:w};
+ return true;
+}
 // The optional woodland walk uses frames baked from a bone-driven 3D model.
 const haigenRigTrial=new URLSearchParams(location.search).get('haigenRig')==='1';
 let haigenRigArt=null;
@@ -11680,7 +11711,7 @@ function drawApprovedHaigen(x,y,actor,deepWater=false,wading=false){
   if(!['cast','reel','land','net','catch','release'].includes(status.action?.kind))status.action=null;
   status.knock=null;
  }
- if(drawHaigenRigTrial(x,y,actor,status,deepWater)||drawHaigenLevelOne(x,y,actor,status,deepWater)){
+ if(drawHaigenMeshTrial(x,y,actor,status,deepWater)||drawHaigenRigTrial(x,y,actor,status,deepWater)||drawHaigenLevelOne(x,y,actor,status,deepWater)){
   drawHaigenOutfitFizzle(x,y,now);
   return true;
  }
