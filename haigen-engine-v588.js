@@ -15067,23 +15067,54 @@ function drawLakeSurfaceLight(){
    return {...lakeEdgePoint(angle,level),size:10+seeded(8400+i)*25};
   });
  }
- ctx.lineWidth=1.6;ctx.lineCap='round';
- ctx.strokeStyle='#a1ddd6';
+ // Classic keeps its original single glint. Rebirth adds interrupted water
+ // bands inside the existing lake clip and below lilies and shoreline wildlife.
+ if(!rebirthWoodlandMode){
+  ctx.lineWidth=1.6;ctx.lineCap='round';ctx.strokeStyle='#a1ddd6';
+  for(const [i,p] of draw.fishSurfaceLight.entries()){
+   if(onLakeIsland(p.x,p.y)||Math.abs(p.x-cam.x)>W/(2*zoom)+40||Math.abs(p.y-cam.y)>H/(2*zoom)+15)continue;
+   const motion=time*.00045+i*2.34,x=p.x+Math.sin(motion)*13,y=p.y+Math.cos(motion)*3;
+   ctx.globalAlpha=.07+.095*(.5+.5*Math.sin(motion));
+   ctx.beginPath();ctx.moveTo(x-p.size,y+1);ctx.quadraticCurveTo(x,y-3,x+p.size,y);ctx.stroke();
+  }
+  ctx.globalAlpha=1;return;
+ }
+ // A shallow bend in the wind leaves an uneven opening in the light rather
+ // than a uniform row of stripes. Three strokes are the entire paint budget.
+ const hw=W/(2*zoom)+40,hh=H/(2*zoom)+15,reduced=haigenReducedMotion?.matches;
+ const rain=clamp(state.weather?.rain||0,0,1),night=nightStrength();
+ const dawn=1-coastSmooth(12,43,(state.daytime%180+180)%180);
+ const tint=mixColour(mixColour('#a7d6c6','#ead8a3',dawn*(1-rain)),mixColour('#8caeb8','#98bfd4',night),Math.max(night*.88,rain*.68));
+ let flecks=null,crests=null,threads=null;
  for(const [i,p] of draw.fishSurfaceLight.entries()){
-  if(onLakeIsland(p.x,p.y)||Math.abs(p.x-cam.x)>W/(2*zoom)+40||Math.abs(p.y-cam.y)>H/(2*zoom)+15)continue;
-  const motion=time*.00045+i*2.34,x=p.x+Math.sin(motion)*13,y=p.y+Math.cos(motion)*3;
-  const fade=rebirthWoodlandMode?rebirthWoodlandWeight(x,y):0;
-  ctx.globalAlpha=.07+.095*(.5+.5*Math.sin(motion));
-  if(fade>.04){
-   // Inside the original lake surface clip, below lilies and wildlife.
-   const day=1-nightStrength(),arch=.4+.6*Math.sin(motion*.85)**2;
-   ctx.strokeStyle=day>.48?'#bfdbb8':'#95bcd2';
-   ctx.globalAlpha*=1+.32*fade*arch;ctx.lineWidth=1.6+.65*fade;
-   ctx.beginPath();ctx.moveTo(x-p.size,y+1);ctx.bezierCurveTo(x-p.size*.55,y-1,x+p.size*.3,y-2,x+p.size,y);ctx.stroke();
-   if(i%3===0){ctx.globalAlpha*=.45;ctx.beginPath();ctx.moveTo(x-p.size*.49,y+6);ctx.quadraticCurveTo(x,y+3,x+p.size*.63,y+5);ctx.stroke();}
-   ctx.strokeStyle='#a1ddd6';ctx.lineWidth=1.6;
-  }else{ctx.beginPath();ctx.moveTo(x-p.size,y+1);ctx.quadraticCurveTo(x,y-3,x+p.size,y);ctx.stroke();}
-
+  if(onLakeIsland(p.x,p.y)||Math.abs(p.x-cam.x)>hw||Math.abs(p.y-cam.y)>hh)continue;
+  const motion=time*.00045+i*2.34,oldX=p.x+Math.sin(motion)*13,oldY=p.y+Math.cos(motion)*3;
+  const fade=rebirthWoodlandWeight(p.x,p.y);
+  if(fade<=.04){
+   // Beyond the authored slice keep the legacy glint and its contrast.
+   ctx.lineCap='round';ctx.lineWidth=1.6;ctx.strokeStyle='#a1ddd6';
+   ctx.globalAlpha=.07+.095*(.5+.5*Math.sin(motion));
+   ctx.beginPath();ctx.moveTo(oldX-p.size,oldY+1);ctx.quadraticCurveTo(oldX,oldY-3,oldX+p.size,oldY);ctx.stroke();
+   continue;
+  }
+  const phase=reduced?i*2.34:motion;
+  const x=p.x+Math.sin(phase)*(10+rain*3),y=p.y+Math.cos(phase)*(2+rain*2);
+  if(!flecks){flecks=new Path2D();crests=new Path2D();threads=new Path2D();}
+  const s=p.size*(.69+.13*Math.sin(phase*.83)+.16*dawn*(1-rain)),left=x-s,right=x+s*.87;
+  const strong=fade>.46&&i%3!==0,band=strong?crests:flecks;
+  band.moveTo(left,y+1.4);band.quadraticCurveTo(x-s*.55,y-.65,x-s*.19,y);
+  band.moveTo(x+s*.08,y-.2);band.quadraticCurveTo(x+s*.56,y-.75,right,y+.65);
+  if(strong&&s>12){
+   const dy=4.2+i%4*.75;
+   threads.moveTo(x-s*.34,y+dy);threads.quadraticCurveTo(x+s*.04,y+dy-1.5,x+s*.46,y+dy-.5);
+  }
+ }
+ if(flecks){
+  const clarity=(1-rain*.61)*(1-night*.29);
+  ctx.lineCap='round';ctx.strokeStyle=tint;
+  ctx.globalAlpha=.103*clarity;ctx.lineWidth=1.25;ctx.stroke(flecks);
+  ctx.globalAlpha=(.185+dawn*.047)*clarity;ctx.lineWidth=1.8;ctx.stroke(crests);
+  ctx.globalAlpha=.071*clarity;ctx.lineWidth=1.12;ctx.stroke(threads);
  }
  ctx.globalAlpha=1;
 }
