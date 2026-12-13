@@ -128,8 +128,8 @@ const url=process.env.GAME_PROFILE_URL||'http://127.0.0.1:8772/haigen.html';
    const get=()=>page.evaluate(()=>terraceQA.data());
    await page.goto(url,{waitUntil:'domcontentloaded'});await ready();
    if(who==='inca'){await page.getByRole('button',{name:'Control Inca'}).tap();await page.waitForFunction(()=>terraceQA.data().who==='inca');}
-   const recovered=await page.evaluate(()=>terraceQA.catchTest());assert.ok(recovered.passed,JSON.stringify(recovered));
    const fixture=await page.evaluate(w=>terraceQA.outdoor(w),who);
+   const recovered=await page.evaluate(()=>terraceQA.catchTest());assert.ok(recovered.passed,JSON.stringify(recovered));
    assert.ok(fixture.pad&&fixture.feet&&fixture.closed,JSON.stringify(fixture));
    assert.equal(fixture.label,"Speak to Niko",JSON.stringify(fixture));
    await page.waitForFunction(()=>document.querySelector('#interactBtn')?.getAttribute('aria-label')==='Speak to Niko');
