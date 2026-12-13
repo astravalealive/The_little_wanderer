@@ -52,13 +52,14 @@ const w=844,h=390,viewport={width:w,height:h};
    if(process.env.BREAKDOWN)await p.route('**/haigen-engine-v588.js?*',async r=>{
     const response=await r.fetch(),original=await response.body();
     assert.equal(hash(original),exactEngine,'input engine unchanged');
-    const inject=fs.readFileSync(path.join(__dirname,'rebirth-render-profile-hook.js'),'utf8');
+    const detailed=process.env.DEPTH_DETAIL==='1';
+    const inject=fs.readFileSync(path.join(__dirname,detailed?'rebirth-depth-profile-hook.js':'rebirth-render-profile-hook.js'),'utf8');
     let src=original.toString('utf8');
     const impact=(key,val)=>{assert.equal(src.split(key).length,2,key);src=src.replace(key,val);};
     impact(' window.__v127Bridge={',inject+' window.__v127Bridge={');
     impact('drawLakeFish();','{const q=performance.now();drawLakeFish();qaSectionEnd(1,q);}');
     impact('drawLakeSurfaceLight();','{const q=performance.now();drawLakeSurfaceLight();qaSectionEnd(1,q);}');
-    impact(' drawables.sort((a,b)=>a.y-b.y).forEach(o=>o.draw());if(meadow)',' {const a=performance.now();drawables.sort((a,b)=>a.y-b.y);qaSectionEnd(2,a);const b=performance.now();drawables.forEach(o=>o.draw());qaSectionEnd(3,b);}if(meadow)');
+    impact(' drawables.sort((a,b)=>a.y-b.y).forEach(o=>o.draw());if(meadow)',' {const a=performance.now();drawables.sort((a,b)=>a.y-b.y);qaSectionEnd(2,a);const b=performance.now();'+(detailed?'qaInQueue=true;try{drawables.forEach(o=>o.draw());}finally{qaInQueue=false;}':'drawables.forEach(o=>o.draw());')+'qaSectionEnd(3,b);}if(meadow)');
     impact('function draw(){if(frostholdRoom){drawFrostholdRoom();return}ensureWorldLocator();','function draw(){if(frostholdRoom){drawFrostholdRoom();return}const qaHudStart=performance.now();ensureWorldLocator();');
     impact('}ctx.clearRect(0,0,W,H);const zoom=worldZoom();','}qaSectionEnd(6,qaHudStart);ctx.clearRect(0,0,W,H);const zoom=worldZoom();');
     profileEngine=hash(Buffer.from(src));await r.fulfill({response,body:src});
