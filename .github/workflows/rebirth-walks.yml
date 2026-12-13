@@ -1,7 +1,7 @@
 name: Rebirth grandparent walk checks
 on:
   push:
-    branches: [operation-rebirth, release-rebirth-117, release-woodland-118, release-woodland-rain-119, release-rain-tracks-120, release-river-mouth-121, release-family-wading-122, release-snow-tracks-123, dot/rebirth-rain-ci-131, main]
+    branches: [operation-rebirth, release-rebirth-117, release-woodland-118, release-woodland-rain-119, release-rain-tracks-120, release-river-mouth-121, release-family-wading-122, release-snow-tracks-123, dot/rebirth-rain-ci-131, rebirth-camp-layout-169, main]
     paths:
       - 'haigen*.html'
       - 'haigen-engine-v*.js'
@@ -21,6 +21,7 @@ on:
       - 'tests/live/rebirth-river-mouth.cjs'
       - 'tests/live/rebirth-quiet-notices.cjs'
       - 'tests/live/family-wading.cjs'
+      - 'tests/live/camp-layout-169.cjs'
       - 'tests/live/rebirth-snow-tracks.cjs'
       - 'tests/live/journal-story-honesty.cjs'
       - '.github/workflows/rebirth-walks.yml'
@@ -52,6 +53,7 @@ jobs:
           node tests/live/rebirth-kev-front-walk.cjs
           node tests/live/rebirth-kev-back-walk.cjs
           node tests/live/rebirth-nanny-front-walk.cjs
+          GAME_PROFILE_URL="$REBIRTH_QA_URL" node tests/live/camp-layout-169.cjs
   woodland-motion:
     runs-on: ubuntu-latest
     timeout-minutes: 8

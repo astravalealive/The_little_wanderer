@@ -2530,9 +2530,10 @@ state.campClearingDone=state.campClearingDone===true||state.campTier>0;
 state.campClearingPicked=Array.isArray(state.campClearingPicked)?state.campClearingPicked:[];
 function campDistance(x,y){return Math.hypot(x-cottage.x,y-cottage.y)}
 function campsiteProtected(o){return !!state.campClearingDone&&campDistance(o.x,o.y)<campProtectionRadius}
-const firstFire={x:1391,y:1607};
+const oldFirstFire={x:1391,y:1607};
+const firstFire={x:1488,y:1768};
 // Relocate the original home fire in existing saves without resetting its fuel.
-const homeFires=state.structures.filter(f=>f.kind==='campfire'&&campDistance(f.x,f.y)<650);const homeFire=homeFires.find(f=>dist(f,firstFire)<2)||homeFires.sort((a,b)=>campDistance(a.x,a.y)-campDistance(b.x,b.y))[0];if(homeFire){homeFire.x=firstFire.x;homeFire.y=firstFire.y;}const ruins={x:2160,y:460};
+const homeFires=state.structures.filter(f=>f.kind==='campfire'&&campDistance(f.x,f.y)<650);const homeFire=homeFires.find(f=>dist(f,firstFire)<2)||homeFires.find(f=>dist(f,oldFirstFire)<2)||homeFires.sort((a,b)=>campDistance(a.x,a.y)-campDistance(b.x,b.y))[0];if(homeFire){homeFire.x=firstFire.x;homeFire.y=firstFire.y;}const ruins={x:2160,y:460};
 const sacredGroveLayout=[[-215,-75,0,255],[-75,-145,1,255],[85,-140,2,265],[225,-65,3,270],[-245,75,4,270],[245,90,0,265],[-220,225,2,255],[225,235,1,260],[-155,335,3,230],[165,340,4,235],[-345,-185,2,275],[-205,-245,4,280],[-45,-270,0,270],[125,-255,3,280],[305,-205,1,275],[-390,-35,1,285],[390,-30,4,280],[-400,125,3,270],[400,130,2,280],[-365,285,0,275],[365,285,3,270],[-290,415,4,250],[290,420,1,255],[-150,475,2,240],[160,475,0,245]];
 const sacredGroveImages=Array.from({length:5},(_,i)=>{const img=new Image();img.src='./ancient_tree_0'+(i+1)+'.png';return img});
 function sacredGroveClear(o){return Math.abs(o.x-2160)<450&&o.y>155&&o.y<970}
@@ -2587,7 +2588,11 @@ const runeGuardianId=9001;for(let i=objects.length-1;i>=0;i--){const o=objects[i
 const coopPlot={kind:'coop',x:1010,y:1272,name:'Chicken Coop'},
  woodPlot={kind:'woodstore',x:2398,y:1711,name:'Wood Storage'},
  jettyPlot={kind:'jetty',x:1050,y:1490,name:'Fishing Jetty'},
- gardenPlot={kind:'garden',x:1550,y:1900,name:'Kitchen Garden'};
+ gardenPlot={kind:'garden',x:1550,y:2240,name:'Kitchen Garden'};
+function kitchenGardenVerge(o){
+ const dx=Math.abs(o.x-gardenPlot.x),dy=o.y-gardenPlot.y;
+ return dx<380&&Math.abs(dy)<234||o.type==='tree'&&dx<410&&dy>=234&&dy<338;
+}
 const homesteadPlots=[coopPlot,woodPlot,jettyPlot];
 // The farm has its own renderer and terrain rules, but shares the build controls.
 const buildInteractionPlots=[...homesteadPlots,gardenPlot];
@@ -2603,7 +2608,7 @@ for(let i=objects.length-1;i>=0;i--)if(!flowerHasHabitat(objects[i]))objects.spl
 for(let i=objects.length-1;i>=0;i--){const o=objects[i];if(['rock','tree','fir','palm','bareTree','cactus'].includes(o.type)&&islandDepth(o.x,o.y)<380)objects.splice(i,1)}
 
 // Construction plots remain unobstructed without renumbering surviving resource IDs.
-for(let i=objects.length-1;i>=0;i--)if(homesteadPlots.some(p=>Math.hypot(objects[i].x-p.x,objects[i].y-p.y)<(p.kind==='garden'?205:p.kind==='jetty'?105:125)))objects.splice(i,1);
+for(let i=objects.length-1;i>=0;i--)if(kitchenGardenVerge(objects[i])||homesteadPlots.some(p=>Math.hypot(objects[i].x-p.x,objects[i].y-p.y)<(p.kind==='jetty'?105:125)))objects.splice(i,1);
 state.eggs=Number.isFinite(state.eggs)?state.eggs:0;
 state.nestEggs=Number.isFinite(state.nestEggs)?state.nestEggs:0; // Preserve uncollected legacy eggs.
 state.lastEggAt=Number.isFinite(state.lastEggAt)?state.lastEggAt:Date.now();
@@ -9481,7 +9486,7 @@ function structure(s){if(s.kind==='trailLantern'&&drawNordicTorch(s))return;if(s
 let campApproachArt=null,campApproachHeight=0,campApproachTier=0;
 function drawCampApproach(){
  if(!state.campClearingDone&&!housePreviewTier)return;
- const x0=cottage.x-410,y0=cottage.y-185,w=570,h=470,z=worldZoom();
+ const x0=cottage.x-410,y0=cottage.y-185,w=640,h=610,z=worldZoom();
  if(cam.x+W/(2*z)<x0||cam.x-W/(2*z)>x0+w||cam.y+H/(2*z)<y0||cam.y-H/(2*z)>y0+h)return;
  const tier=displayedHouseTier(),home=homeExteriorGeometry(tier);
  if(!home.sprite?.naturalWidth)return; // Wait for the real sill rather than draw a temporary one elsewhere.
@@ -9492,9 +9497,9 @@ function drawCampApproach(){
   const field=g.createImageData(plate.width,plate.height),pixels=field.data;
   const {doorX,stepY}=home,fx=firstFire.x,fy=firstFire.y;
   const routes=[{w:25,p:[[doorX,stepY+8],[doorX+2,stepY+39],[1528,1539],[1516,1561],
-   [1495,1577],[1466,1590],[1438,1605],[fx+23,fy+22]]}];
+   [1495,1577],[1466,1590],[1438,1614],[1441,1662],[1455,1718],[fx+10,fy-18]]}];
   // The final stronghold extends farther west: don't paint a shortcut through its wall.
-  if(tier<5)routes.push({w:22,entry:true,p:[[1134,1350],[1175,1364],[1226,1419],[1256,1475],[1278,1539],[1321,1585],[fx+23,fy+22]]});
+  if(tier<5)routes.push({w:22,entry:true,p:[[1134,1350],[1175,1364],[1226,1419],[1256,1475],[1278,1539],[1321,1585],[1381,1613],[1441,1662]]});
   const parts=routes.flatMap(({w,p,entry})=>p.slice(1).map(([b,d],i)=>{
    const [a,c]=p[i],dx=b-a,dy=d-c;
    return {a,c,dx,dy,d2:dx*dx+dy*dy,w,left:Math.min(a,b)-w-15,right:Math.max(a,b)+w+15,top:Math.min(c,d)-w-15,bottom:Math.max(c,d)+w+15,entry:entry&&!i};
@@ -9517,7 +9522,7 @@ function drawCampApproach(){
     crown=Math.max(crown,(1-coastSmooth(0,w*.72,d))*taper);
    }
    // Soft, broken edge around the shared space. Avoid a uniform beige disc.
-   const clearing=Math.hypot((x-1458+(y-1608)*.17)/118,(y-1608)/52)+fleck*.012;
+   const clearing=Math.hypot((x-fx+(y-fy)*.17)/136,(y-fy-12)/94)+fleck*.012;
    const verge=(1-coastSmooth(.18,1.18,clearing))*.39;
    const worn=Math.max(trail,verge);
    if(worn<.015||(x<1280&&lakeLevel(x,y)<=1.055))continue;
@@ -12547,7 +12552,7 @@ const campDebris=[];
 for(let i=0;i<100&&campDebris.length<7;i++){
  const angle=seeded(93270+i*31)*Math.PI*2,rad=220+seeded(93271+i*23)*120;
  const x=cottage.x+Math.cos(angle)*rad,y=cottage.y+Math.sin(angle)*rad;
- if(roadDistance(x,y)<87||Math.hypot(x-firstFire.x,y-firstFire.y)<115)continue;
+ if(roadDistance(x,y)<87||Math.hypot(x-oldFirstFire.x,y-oldFirstFire.y)<115)continue;
  if(campDebris.some(d=>Math.hypot(x-d.x,y-d.y)<65))continue;
  campDebris.push({id:campDebris.length,x,y,kind:['brush','branches','stones'][campDebris.length%3]});
 }
@@ -12596,7 +12601,7 @@ for(const a of regionalWildlife){if(a.region==='wasteland'&&eastWoodland(a.x,a.y
 const woodlandDetails=[];for(let i=0;i<340;i++){const x=85+seeded(5500+i*3)*2830,y=85+seeded(5501+i*3)*2830;if(inPond(x,y,22)||Math.hypot(x-cottage.x,y-cottage.y)<150)continue;woodlandDetails.push({x,y,kind:['moss','moss','log','fungi','fern','stump'][i%6],seed:i})}
 // Keep both harvestable scenery and decorative forest-floor objects off paths.
 for(let i=objects.length-1;i>=0;i--){const o=objects[i];if(o.id!==runeGuardianId&&roadDistance(o.x,o.y)<(o.type==='tree'?110:o.type==='rock'?90:75))objects.splice(i,1)}
-for(let i=woodlandDetails.length-1;i>=0;i--){const o=woodlandDetails[i];if(roadDistance(o.x,o.y)<(o.kind==='log'||o.kind==='stump'?95:72)||!canPlaceScenery(o))woodlandDetails.splice(i,1)}
+for(let i=woodlandDetails.length-1;i>=0;i--){const o=woodlandDetails[i];if(kitchenGardenVerge(o)||roadDistance(o.x,o.y)<(o.kind==='log'||o.kind==='stump'?95:72)||!canPlaceScenery(o))woodlandDetails.splice(i,1)}
 const woodlandCritters=[];
 const birds=[];for(let flock=0;flock<14;flock++){const cx=400+seeded(23000+flock*2)*3350,cy=400+seeded(23001+flock*2)*3350,count=flock%3===0?1:2+flock%4;for(let j=0;j<count;j++){const x=cx+(j-2)*25,y=cy+(j%2)*19;birds.push({x,y,homeX:cx,homeY:cy,flock,phase:flock*1.6+j*2.3,air:0,flightUntil:0,landAt:0,vx:0,vy:0,heading:flock*.9,peckAt:j*700})}}
 // Pond residents: independent of saved game state; always return to their lake.
@@ -24126,17 +24131,17 @@ function grandSites(){
  const kevSeat=pick(firstFire,[[132,102],[-132,102],[172,77],[-172,77],[68,135],[-68,135],[0,135]]),nannySeat=chair;
  // Natural dry ground near the hearth; no new sleeping furniture.
  const spots=[[-145,175],[145,175],[0,235],[210,115],[-205,105],[-190,115],[190,115],[-125,145],[125,145],[0,180]];
- const kev=pick(firstFire,spots,true),nanny=pick(firstFire,spots,true);
  const stirAt=cook;
  const dinnerSeats={};
  for(const [id,offsets] of Object.entries({
   haigen:[[0,115],[46,127],[-46,127]],
-  inca:[[109,140],[-109,140],[55,170],[-55,170]],
-  amy:[[-115,155],[115,155],[-86,185],[86,185],[58,204],[-58,204],[0,205],[115,212],[-115,212]]
+  inca:[[146,143],[121,45],[125,75],[109,140],[-109,140],[55,170],[-55,170]],
+  amy:[[-112,35],[-126,66],[-115,155],[115,155],[-86,185],[86,185],[58,204],[-58,204],[0,205],[115,212],[-115,212]]
  })){
   const p=offsets.map(hearthPoint).find(p=>front(p)&&used.every(q=>dist(p,q)>=56));
   if(p){dinnerSeats[id]=p;used.push(p);}
  }
+ const kev=pick(firstFire,spots,true),nanny=pick(firstFire,spots,true);
  if(!chair||!cook)return null;
  // A built chair moves as-is; no new payment, object, or change to its history.
  if(grandBook.chair&&(!oldChair||dist(oldChair,chair)>1)){grandBook.chairAt={...chair};save();}
@@ -25887,6 +25892,7 @@ const rabbitBurrowArt=new Image();rabbitBurrowArt.src='rabbit_burrows_atlas.png'
 const rabbitPredatorHunger=new WeakMap();
 let burrowTrailPixels=null;
 function burrowOffTrail(x,y){
+ if(Math.hypot(x-firstFire.x,y-firstFire.y)<170||kitchenGardenVerge({x,y}))return false;
  if([GRAND_LAKESIDE_SITE,EINAR_WORKSHOP_SITE].some(p=>Math.abs(x-p.x)<310&&y>p.y-270&&y<p.y+160))return false;
  if(!paintedTrailsReady)return false;
  if(!burrowTrailPixels){const c=document.createElement('canvas');c.width=c.height=2600;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(paintedTrails,0,0);burrowTrailPixels=g.getImageData(0,0,2600,2600).data;}
@@ -25894,8 +25900,9 @@ function burrowOffTrail(x,y){
  return true;
 }
 function tickWildRabbits(dt){
+ // Keep the woodland colony's original seed anchor when the cultivated garden moves.
  if(!paintedTrailsReady)return;
- if(!wildRabbits.length){for(let i=0;i<12;i++){const a=i*2.399;for(let j=0;j<160;j++){const t=a+j*.618,r=380+i*65+(j%8)*90,x=gardenPlot.x+Math.cos(t)*r,y=gardenPlot.y+Math.sin(t)*r;if(rbWoodland(x,y)&&!wildlifeLandBlocked(x,y)&&autoStand(x,y)&&burrowOffTrail(x,y)&&wildRabbits.every(p=>Math.hypot(p.homeX-x,p.homeY-y)>180)){wildRabbits.push({kind:'wildRabbit',burrowIndex:i,x,y,homeX:x,homeY:y,phase:i*300,dir:'down',nextRaid:time+30000+i*35000});break;}}}}
+ if(!wildRabbits.length){for(let i=0;i<12;i++){const a=i*2.399;for(let j=0;j<160;j++){const t=a+j*.618,r=380+i*65+(j%8)*90,x=1550+Math.cos(t)*r,y=1900+Math.sin(t)*r;if(rbWoodland(x,y)&&!wildlifeLandBlocked(x,y)&&autoStand(x,y)&&burrowOffTrail(x,y)&&wildRabbits.every(p=>Math.hypot(p.homeX-x,p.homeY-y)>180)){wildRabbits.push({kind:'wildRabbit',burrowIndex:i,x,y,homeX:x,homeY:y,phase:i*300,dir:'down',nextRaid:time+30000+i*35000});break;}}}}
  const predators=[...beasts,...regionalWildlife,...companions.filter(c=>c.kind==='fox')].filter(a=>['wolf','fox'].includes(a.kind||a.type)&&(companions.includes(a)||animalAlive(a)));
  for(const a of predators){let h=rabbitPredatorHunger.get(a)||{food:55};h.food=Math.min(100,h.food+dt*.00065);rabbitPredatorHunger.set(a,h);if(h.food<65)continue;
  const prey=wildRabbits.filter(p=>animalMayTarget(a,p)&&!p.dead&&!(p.burrowUntil>time)&&dist(a,p)<220).sort((p,q)=>dist(a,p)-dist(a,q))[0];if(!prey)continue;
