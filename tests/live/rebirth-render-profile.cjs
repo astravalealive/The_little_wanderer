@@ -4,6 +4,16 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
 const out=process.env.OUT_DIR;assert.ok(out,'set OUT_DIR to a disposable evidence directory');fs.mkdirSync(out,{recursive:true});
 const base=new URL(process.env.REBIRTH_URL||'http://127.0.0.1:8962/haigen.html');
 assert.equal(base.hostname,'127.0.0.1');base.searchParams.set('rebirth','woodland');
+const layerOrder=(process.env.LAYER_ORDER||'base,ground,scenery,habitat,habitat,scenery,ground,base,scenery,base,habitat,ground,ground,habitat,base,scenery').split(',');
+const layerAblation=!!process.env.LAYER_ABLATION;
+if(layerAblation){
+ assert.ok(!process.env.BASELINE_SHOTS,'capture separately to avoid perturbing layer timings');
+ assert.ok(process.env.BREAKDOWN&&process.env.DIAG&&(process.env.MODES||'timing')==='timing',
+  'layer ablation needs BREAKDOWN=1 DIAG=1 and timing only');
+ for(const layer of ['base','ground','scenery','habitat'])
+  assert.equal(layerOrder.filter(v=>v===layer).length,4,'expected 4 windows for '+layer);
+ assert.equal(layerOrder.length,16);
+}
 const sourceRoot=process.env.FIXTURES||path.resolve(__dirname,'../..');
 const {createHash}=require('node:crypto');
 const hash=b=>createHash('sha256').update(b).digest('hex');
@@ -55,7 +65,20 @@ const w=844,h=390,viewport={width:w,height:h};
     const inject=fs.readFileSync(path.join(__dirname,'rebirth-render-profile-hook.js'),'utf8');
     let src=original.toString('utf8');
     const impact=(key,val)=>{assert.equal(src.split(key).length,2,key);src=src.replace(key,val);};
-    impact(' window.__v127Bridge={',inject+' window.__v127Bridge={');
+    impact(' window.__v127Bridge={',inject+(layerAblation?`
+     let qaLayer='base';
+     window.qaVisualLayer={
+      select(name){qaLayer=name;idleTime=0;},
+      view(){return [cam.x,cam.y,worldZoom(),state.x,state.y];}
+     };
+    `:'')+' window.__v127Bridge={');
+    if(layerAblation){
+     for(const [fn,arg,layer] of [['drawExpandedTerrain','night','ground'],['drawLakeHabitat','','habitat'],
+      ['drawSceneryNearHaigen','o','scenery'],['drawWoodlandDetail','o','scenery']]){
+      const signature='function '+fn+'('+arg+'){';
+      impact(signature,signature+'if(qaLayer==='+JSON.stringify(layer)+')return;');
+     }
+    }
     impact('drawLakeFish();','{const q=performance.now();drawLakeFish();qaSectionEnd(1,q);}');
     impact('drawLakeSurfaceLight();','{const q=performance.now();drawLakeSurfaceLight();qaSectionEnd(1,q);}');
     impact(' drawables.sort((a,b)=>a.y-b.y).forEach(o=>o.draw());if(meadow)',' {const a=performance.now();drawables.sort((a,b)=>a.y-b.y);qaSectionEnd(2,a);const b=performance.now();drawables.forEach(o=>o.draw());qaSectionEnd(3,b);}if(meadow)');
@@ -91,7 +114,24 @@ const w=844,h=390,viewport={width:w,height:h};
    }
    await pause(mode==='timing'?1500:500);
    if(process.env.CPU_PROFILE){await cdp.send('Profiler.enable');await cdp.send('Profiler.setSamplingInterval',{interval:2000});await cdp.send('Profiler.start');}
-   const idleStart=await read();await mark('camp_idle');await pause(mode==='timing'?12000:4500);
+   const fixedViews={};
+   async function park(label,order){
+    await pause(900); // Let the camera finish following the player after the last touch.
+    const view=()=>p.evaluate(()=>window.qaVisualLayer.view());
+    const origin=await view();
+    const same=async()=>{const n=await view();assert.ok(n.every((v,i)=>Math.abs(v-origin[i])<(i===2?.000001:1)),JSON.stringify({label,origin,n}));};
+    fixedViews[label]=origin;
+    for(const [i,layer] of order.entries()){
+     await p.evaluate(layer=>window.qaVisualLayer.select(layer),layer);await pause(330);
+     await same();await mark(label+'_'+i+'_'+layer);await pause(2350);await same();
+    }
+    await p.evaluate(()=>window.qaVisualLayer.select('base'));
+   }
+   const shot=label=>process.env.BASELINE_SHOTS
+    ?p.screenshot({path:path.join(out,label+'.png'),timeout:20000})
+    :Promise.resolve();
+   const idleStart=await read();await shot('camp-full');await mark('camp_idle');
+   if(layerAblation)await park('camp',layerOrder);else await pause(mode==='timing'?12000:4500);
    assert.ok(dist(idleStart,await read())<1,'manual player moved during camp idle');
    let travel=0,prev=idleStart,maxStep=0;
    await mark('touch_route');
@@ -110,10 +150,12 @@ const w=844,h=390,viewport={width:w,height:h};
     assert.ok(ok,JSON.stringify({leg,target,prev}));
    }
    await pause(330);const end=await read();assert.ok(dist(end,plan.end)<32&&travel>370,JSON.stringify({travel,end,expected:plan.end}));
-   await mark('wreck_idle');await pause(mode==='timing'?12000:4000);
-   assert.ok(dist(end,await read())<1,'manual player moved during wreck idle');assert.deepEqual(errs,[]);
+   await mark('wreck_idle');
+   if(layerAblation)await park('wreck',layerOrder.slice().reverse());else await pause(mode==='timing'?12000:4000);
+   assert.ok(dist(end,await read())<1,'manual player moved during wreck idle');await shot('wreck-full');assert.deepEqual(errs,[]);
    if(process.env.CPU_PROFILE){const {profile}=await cdp.send('Profiler.stop');fs.writeFileSync(path.join(out,'cpu-profile.json'),JSON.stringify(profile));await cdp.send('Profiler.disable');}
    const result={mode,viewport,dpr:1,address:base.href,version:manifest,engineSHA256:exactEngine,browser:browser.version(),travel,maxStep,start,end,routeLegs:plan.route.length};
+   if(layerAblation)result.fixedViews=fixedViews;
    if(mode==='timing'){
     if(process.env.DIAG) result.engineDiagnostic=await p.evaluate(()=>window.baselineDiag.record());
     if(process.env.BREAKDOWN)result.sections=await p.evaluate(()=>window.breakdownQA.read());

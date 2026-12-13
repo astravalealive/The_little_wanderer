@@ -1,0 +1,700 @@
+[
+  {
+    "browser": "158.0.8127.0",
+    "viewport": {
+      "width": 844,
+      "height": 390
+    },
+    "dpr": 1,
+    "engineSHA256": "3aef0633e64c9875cda39b0bed30b95df56403176050e3a48d6252630dd6b048",
+    "travel": 1076.90228563095,
+    "routeLegs": 5,
+    "fixedViews": {
+      "camp": [
+        1364.9919986617108,
+        1791.7531430501256,
+        0.6136,
+        1260.6895214778776,
+        1663.6566632587305
+      ],
+      "wreck": [
+        888.7718146260781,
+        951.5020475286906,
+        0.6136,
+        957.4318652229119,
+        823.4055677372955
+      ]
+    },
+    "windows": [
+      {
+        "view": "camp",
+        "order": 0,
+        "category": "base",
+        "frames": 43,
+        "p50": 66.7,
+        "p95": 83.3,
+        "draw": 58.034,
+        "update": 5.161
+      },
+      {
+        "view": "camp",
+        "order": 1,
+        "category": "ground",
+        "frames": 41,
+        "p50": 66.7,
+        "p95": 100,
+        "draw": 57.083,
+        "update": 7.183
+      },
+      {
+        "view": "camp",
+        "order": 2,
+        "category": "scenery",
+        "frames": 48,
+        "p50": 66.6,
+        "p95": 66.8,
+        "draw": 48.845,
+        "update": 7.406
+      },
+      {
+        "view": "camp",
+        "order": 3,
+        "category": "habitat",
+        "frames": 79,
+        "p50": 33.3,
+        "p95": 50,
+        "draw": 25.642,
+        "update": 7.246
+      },
+      {
+        "view": "camp",
+        "order": 4,
+        "category": "habitat",
+        "frames": 61,
+        "p50": 33.4,
+        "p95": 83.3,
+        "draw": 32.853,
+        "update": 10.177
+      },
+      {
+        "view": "camp",
+        "order": 5,
+        "category": "scenery",
+        "frames": 34,
+        "p50": 83.3,
+        "p95": 116.6,
+        "draw": 66.471,
+        "update": 12.34
+      },
+      {
+        "view": "camp",
+        "order": 6,
+        "category": "ground",
+        "frames": 35,
+        "p50": 83.3,
+        "p95": 100,
+        "draw": 66.222,
+        "update": 11.917
+      },
+      {
+        "view": "camp",
+        "order": 7,
+        "category": "base",
+        "frames": 35,
+        "p50": 83.3,
+        "p95": 100,
+        "draw": 66.531,
+        "update": 11.506
+      },
+      {
+        "view": "camp",
+        "order": 8,
+        "category": "scenery",
+        "frames": 36,
+        "p50": 66.8,
+        "p95": 116.7,
+        "draw": 63.965,
+        "update": 11.281
+      },
+      {
+        "view": "camp",
+        "order": 9,
+        "category": "base",
+        "frames": 40,
+        "p50": 66.7,
+        "p95": 100,
+        "draw": 56.205,
+        "update": 11.046
+      },
+      {
+        "view": "camp",
+        "order": 10,
+        "category": "habitat",
+        "frames": 76,
+        "p50": 33.3,
+        "p95": 66.7,
+        "draw": 25.929,
+        "update": 8.016
+      },
+      {
+        "view": "camp",
+        "order": 11,
+        "category": "ground",
+        "frames": 43,
+        "p50": 66.7,
+        "p95": 83.3,
+        "draw": 55.645,
+        "update": 7.166
+      },
+      {
+        "view": "camp",
+        "order": 12,
+        "category": "ground",
+        "frames": 46,
+        "p50": 66.6,
+        "p95": 83.4,
+        "draw": 49.783,
+        "update": 6.679
+      },
+      {
+        "view": "camp",
+        "order": 13,
+        "category": "habitat",
+        "frames": 88,
+        "p50": 33.3,
+        "p95": 50,
+        "draw": 23.657,
+        "update": 5.51
+      },
+      {
+        "view": "camp",
+        "order": 14,
+        "category": "base",
+        "frames": 45,
+        "p50": 66.7,
+        "p95": 66.7,
+        "draw": 53.343,
+        "update": 6.585
+      },
+      {
+        "view": "camp",
+        "order": 15,
+        "category": "scenery",
+        "frames": 40,
+        "p50": 66.6,
+        "p95": 66.8,
+        "draw": 54.349,
+        "update": 6.551
+      },
+      {
+        "view": "wreck",
+        "order": 0,
+        "category": "scenery",
+        "frames": 92,
+        "p50": 33.3,
+        "p95": 33.4,
+        "draw": 22.389,
+        "update": 5.508
+      },
+      {
+        "view": "wreck",
+        "order": 1,
+        "category": "base",
+        "frames": 80,
+        "p50": 33.3,
+        "p95": 49.9,
+        "draw": 23.991,
+        "update": 7.02
+      },
+      {
+        "view": "wreck",
+        "order": 2,
+        "category": "habitat",
+        "frames": 80,
+        "p50": 33.3,
+        "p95": 50,
+        "draw": 23.558,
+        "update": 7.299
+      },
+      {
+        "view": "wreck",
+        "order": 3,
+        "category": "ground",
+        "frames": 87,
+        "p50": 33.3,
+        "p95": 50,
+        "draw": 21.745,
+        "update": 6.583
+      },
+      {
+        "view": "wreck",
+        "order": 4,
+        "category": "ground",
+        "frames": 96,
+        "p50": 33.3,
+        "p95": 33.4,
+        "draw": 21.755,
+        "update": 5.037
+      },
+      {
+        "view": "wreck",
+        "order": 5,
+        "category": "habitat",
+        "frames": 89,
+        "p50": 33.3,
+        "p95": 50,
+        "draw": 24.787,
+        "update": 4.394
+      },
+      {
+        "view": "wreck",
+        "order": 6,
+        "category": "base",
+        "frames": 88,
+        "p50": 33.3,
+        "p95": 50,
+        "draw": 24.218,
+        "update": 4.135
+      },
+      {
+        "view": "wreck",
+        "order": 7,
+        "category": "scenery",
+        "frames": 92,
+        "p50": 33.3,
+        "p95": 50,
+        "draw": 22.491,
+        "update": 4.669
+      },
+      {
+        "view": "wreck",
+        "order": 8,
+        "category": "base",
+        "frames": 87,
+        "p50": 33.3,
+        "p95": 50,
+        "draw": 24.695,
+        "update": 5.067
+      },
+      {
+        "view": "wreck",
+        "order": 9,
+        "category": "ground",
+        "frames": 84,
+        "p50": 33.3,
+        "p95": 49.9,
+        "draw": 22.54,
+        "update": 7.025
+      },
+      {
+        "view": "wreck",
+        "order": 10,
+        "category": "scenery",
+        "frames": 75,
+        "p50": 33.4,
+        "p95": 50,
+        "draw": 26.778,
+        "update": 7.222
+      },
+      {
+        "view": "wreck",
+        "order": 11,
+        "category": "habitat",
+        "frames": 79,
+        "p50": 33.3,
+        "p95": 50,
+        "draw": 25.788,
+        "update": 6.555
+      },
+      {
+        "view": "wreck",
+        "order": 12,
+        "category": "habitat",
+        "frames": 91,
+        "p50": 33.3,
+        "p95": 33.4,
+        "draw": 21.733,
+        "update": 5.592
+      },
+      {
+        "view": "wreck",
+        "order": 13,
+        "category": "scenery",
+        "frames": 96,
+        "p50": 33.3,
+        "p95": 33.4,
+        "draw": 21.273,
+        "update": 4.837
+      },
+      {
+        "view": "wreck",
+        "order": 14,
+        "category": "ground",
+        "frames": 103,
+        "p50": 33.3,
+        "p95": 33.4,
+        "draw": 18.942,
+        "update": 4.579
+      },
+      {
+        "view": "wreck",
+        "order": 15,
+        "category": "base",
+        "frames": 82,
+        "p50": 33.3,
+        "p95": 33.4,
+        "draw": 22.153,
+        "update": 4.801
+      }
+    ]
+  },
+  {
+    "browser": "158.0.8127.0",
+    "viewport": {
+      "width": 844,
+      "height": 390
+    },
+    "dpr": 1,
+    "engineSHA256": "3aef0633e64c9875cda39b0bed30b95df56403176050e3a48d6252630dd6b048",
+    "travel": 1095.6193121634672,
+    "routeLegs": 5,
+    "fixedViews": {
+      "camp": [
+        1377.8885762302205,
+        1797.2009212228688,
+        0.6136,
+        1273.5860990463873,
+        1669.1044414314738
+      ],
+      "wreck": [
+        887.0108192563941,
+        945.8301979924632,
+        0.6136,
+        963.5860889110048,
+        817.7337182010682
+      ]
+    },
+    "windows": [
+      {
+        "view": "camp",
+        "order": 0,
+        "category": "habitat",
+        "frames": 73,
+        "p50": 33.3,
+        "p95": 66.8,
+        "draw": 31.55,
+        "update": 5.095
+      },
+      {
+        "view": "camp",
+        "order": 1,
+        "category": "base",
+        "frames": 37,
+        "p50": 83.2,
+        "p95": 116.7,
+        "draw": 67.429,
+        "update": 7.271
+      },
+      {
+        "view": "camp",
+        "order": 2,
+        "category": "ground",
+        "frames": 39,
+        "p50": 66.7,
+        "p95": 83.4,
+        "draw": 62.902,
+        "update": 8.387
+      },
+      {
+        "view": "camp",
+        "order": 3,
+        "category": "scenery",
+        "frames": 34,
+        "p50": 83.3,
+        "p95": 100,
+        "draw": 69.543,
+        "update": 9.071
+      },
+      {
+        "view": "camp",
+        "order": 4,
+        "category": "scenery",
+        "frames": 36,
+        "p50": 83.3,
+        "p95": 100,
+        "draw": 65.53,
+        "update": 9.743
+      },
+      {
+        "view": "camp",
+        "order": 5,
+        "category": "ground",
+        "frames": 37,
+        "p50": 83.3,
+        "p95": 100,
+        "draw": 62.837,
+        "update": 10.863
+      },
+      {
+        "view": "camp",
+        "order": 6,
+        "category": "base",
+        "frames": 39,
+        "p50": 66.7,
+        "p95": 100,
+        "draw": 55.64,
+        "update": 11.902
+      },
+      {
+        "view": "camp",
+        "order": 7,
+        "category": "habitat",
+        "frames": 69,
+        "p50": 33.4,
+        "p95": 66.6,
+        "draw": 28.403,
+        "update": 9.701
+      },
+      {
+        "view": "camp",
+        "order": 8,
+        "category": "ground",
+        "frames": 42,
+        "p50": 66.7,
+        "p95": 83.4,
+        "draw": 52.284,
+        "update": 11.119
+      },
+      {
+        "view": "camp",
+        "order": 9,
+        "category": "habitat",
+        "frames": 66,
+        "p50": 33.4,
+        "p95": 83.4,
+        "draw": 30.376,
+        "update": 9.767
+      },
+      {
+        "view": "camp",
+        "order": 10,
+        "category": "scenery",
+        "frames": 37,
+        "p50": 83.2,
+        "p95": 100,
+        "draw": 63.924,
+        "update": 10.516
+      },
+      {
+        "view": "camp",
+        "order": 11,
+        "category": "base",
+        "frames": 38,
+        "p50": 66.7,
+        "p95": 83.4,
+        "draw": 62.685,
+        "update": 8.244
+      },
+      {
+        "view": "camp",
+        "order": 12,
+        "category": "base",
+        "frames": 37,
+        "p50": 83.3,
+        "p95": 100.1,
+        "draw": 63.489,
+        "update": 7.589
+      },
+      {
+        "view": "camp",
+        "order": 13,
+        "category": "scenery",
+        "frames": 47,
+        "p50": 66.7,
+        "p95": 83.4,
+        "draw": 50.733,
+        "update": 6.221
+      },
+      {
+        "view": "camp",
+        "order": 14,
+        "category": "habitat",
+        "frames": 78,
+        "p50": 33.3,
+        "p95": 66.6,
+        "draw": 26.744,
+        "update": 5.949
+      },
+      {
+        "view": "camp",
+        "order": 15,
+        "category": "ground",
+        "frames": 35,
+        "p50": 66.7,
+        "p95": 116.8,
+        "draw": 60.953,
+        "update": 7.569
+      },
+      {
+        "view": "wreck",
+        "order": 0,
+        "category": "ground",
+        "frames": 68,
+        "p50": 33.3,
+        "p95": 66.7,
+        "draw": 28.014,
+        "update": 7.267
+      },
+      {
+        "view": "wreck",
+        "order": 1,
+        "category": "habitat",
+        "frames": 68,
+        "p50": 33.4,
+        "p95": 50.1,
+        "draw": 28.883,
+        "update": 7.749
+      },
+      {
+        "view": "wreck",
+        "order": 2,
+        "category": "scenery",
+        "frames": 68,
+        "p50": 33.4,
+        "p95": 50.1,
+        "draw": 28.933,
+        "update": 7.888
+      },
+      {
+        "view": "wreck",
+        "order": 3,
+        "category": "base",
+        "frames": 73,
+        "p50": 33.4,
+        "p95": 50,
+        "draw": 27.972,
+        "update": 7.169
+      },
+      {
+        "view": "wreck",
+        "order": 4,
+        "category": "base",
+        "frames": 77,
+        "p50": 33.3,
+        "p95": 50,
+        "draw": 25.837,
+        "update": 5.995
+      },
+      {
+        "view": "wreck",
+        "order": 5,
+        "category": "scenery",
+        "frames": 82,
+        "p50": 33.3,
+        "p95": 50,
+        "draw": 25.633,
+        "update": 4.916
+      },
+      {
+        "view": "wreck",
+        "order": 6,
+        "category": "habitat",
+        "frames": 81,
+        "p50": 33.3,
+        "p95": 50,
+        "draw": 25.866,
+        "update": 5.085
+      },
+      {
+        "view": "wreck",
+        "order": 7,
+        "category": "ground",
+        "frames": 88,
+        "p50": 33.3,
+        "p95": 33.4,
+        "draw": 22.991,
+        "update": 4.481
+      },
+      {
+        "view": "wreck",
+        "order": 8,
+        "category": "habitat",
+        "frames": 75,
+        "p50": 33.4,
+        "p95": 50,
+        "draw": 27.282,
+        "update": 4.971
+      },
+      {
+        "view": "wreck",
+        "order": 9,
+        "category": "base",
+        "frames": 84,
+        "p50": 33.3,
+        "p95": 50,
+        "draw": 24.131,
+        "update": 5.404
+      },
+      {
+        "view": "wreck",
+        "order": 10,
+        "category": "ground",
+        "frames": 83,
+        "p50": 33.3,
+        "p95": 50,
+        "draw": 23.163,
+        "update": 6.668
+      },
+      {
+        "view": "wreck",
+        "order": 11,
+        "category": "scenery",
+        "frames": 86,
+        "p50": 33.3,
+        "p95": 50,
+        "draw": 23.686,
+        "update": 5.915
+      },
+      {
+        "view": "wreck",
+        "order": 12,
+        "category": "scenery",
+        "frames": 86,
+        "p50": 33.3,
+        "p95": 50,
+        "draw": 22.937,
+        "update": 6.338
+      },
+      {
+        "view": "wreck",
+        "order": 13,
+        "category": "ground",
+        "frames": 95,
+        "p50": 33.3,
+        "p95": 33.4,
+        "draw": 20.35,
+        "update": 5.875
+      },
+      {
+        "view": "wreck",
+        "order": 14,
+        "category": "base",
+        "frames": 88,
+        "p50": 33.3,
+        "p95": 33.4,
+        "draw": 23.356,
+        "update": 5.197
+      },
+      {
+        "view": "wreck",
+        "order": 15,
+        "category": "habitat",
+        "frames": 77,
+        "p50": 33.3,
+        "p95": 50,
+        "draw": 23.354,
+        "update": 6.297
+      }
+    ]
+  }
+]
