@@ -7838,7 +7838,7 @@ function foliageVisibility(o,paintW=0,paintH=0){
   if(companion.y<=o.y)distance=Math.min(distance,distanceToCanopy(companion,companion.kind==='fox'?24:32));
  }
  if(nico.ready&&nicoArt.naturalWidth&&!homeInside&&nico.y<=o.y){
-  distance=Math.min(distance,distanceToCanopy(nico,46));
+  distance=Math.min(distance,distanceToCanopy(nico,46*nikoVisualScale));
  }
  let incaFade=0;
  // Use the painted crown's dimensions when known. Keep the tree readable too,
@@ -15267,7 +15267,7 @@ drawables.push(...state.pondFamilies.flatMap(f=>f.chicks).filter(ch=>Math.abs(ch
 drawIronsideTrailClue(zoom,drawables);drawDunesFerrySlips(drawables,zoom);if(!dunesFerryTrip)drawDunesFerry(false);
 drawables.push(...woodlandDeer.filter(a=>Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>{worldFaunaDraw('stag',a.x,a.y,a.face<0?'left':'right',a.walking,a.gait*150,2.1,time<a.scaredUntil?'flee':time<a.alertUntil?'alert':a.walking?'walk':'forage');rebirthMobileTrack(a,a.walking,rebirthHoof);}})));
 drawables.push(...regionalWildlife.filter(a=>animalAlive(a)&&Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>{drawWildAnimal(a);rebirthMobileTrack(a,a.walking,rebirthWildTrackSpec(a.type));}})));
-drawables.push(...beasts.filter(animalAlive).map(b=>({y:b.y,draw:()=>{drawBeast(b);rebirthMobileTrack(b,true,rebirthWildTrackSpec(b.kind));}})));for(const t of caveTrolls){if(t.room==='woods'&&Math.abs(t.x-cam.x)<1050&&Math.abs(t.y-cam.y)<800)drawables.push({y:t.y,draw:()=>{drawTrollSprite(t.sprite,t.x,t.y,trollSpriteSize,t.dir,t.walking,t.clock);rebirthRainPerson(t,123,19+(t.sprite||0),t.walking,32);}});}const tradingElf=nearbySeedElf();for(const e of elfResidents)if(e.room==='woods'&&Math.abs(e.x-cam.x)<W/(2*zoom)+180&&Math.abs(e.y-cam.y)<H/(2*zoom)+180)drawables.push({y:e.y,draw:()=>{drawOutdoorElf(e,e===tradingElf);rebirthRainPerson(e,112,13+(e.i||0),e.walking||e.moving,24);}});drawSaltwickVillage(drawables);drawSaltwickHamlet(drawables);drawSaltwickCarrier(drawables);drawDunePassScenery(drawables,zoom);drawNorthernWild(drawables,zoom);artDrawables(drawables);workshopDrawables(drawables);if(nico.ready)drawables.push({y:nico.y,draw:()=>{drawNico();rebirthRainPerson(nico,91,4,nico.action==='walk',24);}});{const diary=amyHome();if(diary&&Math.abs(diary.x-cam.x)<W/(2*zoom)+40&&Math.abs(diary.y-cam.y)<H/(2*zoom)+40)drawables.push({y:diary.y,draw:drawAmyDiary});}{const gate=nikoExteriorGate();if(gate&&Math.abs(gate.x-cam.x)<W/(2*zoom)+96&&Math.abs(gate.y-cam.y)<H/(2*zoom)+96)drawables.push({y:gate.y,draw:()=>drawNikoGate(gate.x,gate.y,1)});}if(wanderer.ready)drawables.push({y:wanderer.y,draw:()=>{drawWanderer();drawRebirthRainCrown(wanderer,119,3);}});drawables.push({y:abandonedTrollStump.y+24,draw:drawAbandonedTrollStump},{y:trollStumpHome.y+24,draw:drawTrollStump});if(state.skiffBerth&&!state.skiffAtSea)drawSkiff();if(incaActor.ready&&!incaActor.room&&Math.abs(incaActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(incaActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:incaActor.y,draw:()=>{drawInca();const sitting=!incaActor.moving&&incaLeisure?.seat&&dist(incaActor,incaLeisure.seat)<=8;drawRebirthRainCrown(sitting?incaLeisure.seat:incaActor,incaActor.napping?37:sitting?82:119,1);}});if(amyActor.ready&&Math.abs(amyActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(amyActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:amyActor.y,draw:()=>{drawAmy();drawRebirthRainCrown(amyActor,174,2);}});queueGrandparents(drawables);queueBrian(drawables,zoom);if(ironsideActor.ready&&Math.abs(ironsideActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(ironsideActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:ironsideActor.y,draw:()=>{drawIronside();rebirthRainPerson(ironsideActor,150,30,ironsideActor.moving);}});sacredGroveQueue(drawables);queueEmberDwarves(drawables);queueEmberArch(drawables);
+drawables.push(...beasts.filter(animalAlive).map(b=>({y:b.y,draw:()=>{drawBeast(b);rebirthMobileTrack(b,true,rebirthWildTrackSpec(b.kind));}})));for(const t of caveTrolls){if(t.room==='woods'&&Math.abs(t.x-cam.x)<1050&&Math.abs(t.y-cam.y)<800)drawables.push({y:t.y,draw:()=>{drawTrollSprite(t.sprite,t.x,t.y,trollSpriteSize,t.dir,t.walking,t.clock);rebirthRainPerson(t,123,19+(t.sprite||0),t.walking,32);}});}const tradingElf=nearbySeedElf();for(const e of elfResidents)if(e.room==='woods'&&Math.abs(e.x-cam.x)<W/(2*zoom)+180&&Math.abs(e.y-cam.y)<H/(2*zoom)+180)drawables.push({y:e.y,draw:()=>{drawOutdoorElf(e,e===tradingElf);rebirthRainPerson(e,112,13+(e.i||0),e.walking||e.moving,24);}});drawSaltwickVillage(drawables);drawSaltwickHamlet(drawables);drawSaltwickCarrier(drawables);drawDunePassScenery(drawables,zoom);drawNorthernWild(drawables,zoom);artDrawables(drawables);workshopDrawables(drawables);if(nico.ready)drawables.push({y:nico.y,draw:()=>{drawNico();rebirthRainPerson(nico,91*nikoVisualScale,4,nico.action==='walk',24*nikoVisualScale);}});{const diary=amyHome();if(diary&&Math.abs(diary.x-cam.x)<W/(2*zoom)+40&&Math.abs(diary.y-cam.y)<H/(2*zoom)+40)drawables.push({y:diary.y,draw:drawAmyDiary});}{const gate=nikoExteriorGate();if(gate&&Math.abs(gate.x-cam.x)<W/(2*zoom)+96&&Math.abs(gate.y-cam.y)<H/(2*zoom)+96)drawables.push({y:gate.y,draw:()=>drawNikoGate(gate.x,gate.y,1)});}if(wanderer.ready)drawables.push({y:wanderer.y,draw:()=>{drawWanderer();drawRebirthRainCrown(wanderer,119,3);}});drawables.push({y:abandonedTrollStump.y+24,draw:drawAbandonedTrollStump},{y:trollStumpHome.y+24,draw:drawTrollStump});if(state.skiffBerth&&!state.skiffAtSea)drawSkiff();if(incaActor.ready&&!incaActor.room&&Math.abs(incaActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(incaActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:incaActor.y,draw:()=>{drawInca();const sitting=!incaActor.moving&&incaLeisure?.seat&&dist(incaActor,incaLeisure.seat)<=8;drawRebirthRainCrown(sitting?incaLeisure.seat:incaActor,incaActor.napping?37:sitting?82:119,1);}});if(amyActor.ready&&Math.abs(amyActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(amyActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:amyActor.y,draw:()=>{drawAmy();drawRebirthRainCrown(amyActor,174,2);}});queueGrandparents(drawables);queueBrian(drawables,zoom);if(ironsideActor.ready&&Math.abs(ironsideActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(ironsideActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:ironsideActor.y,draw:()=>{drawIronside();rebirthRainPerson(ironsideActor,150,30,ironsideActor.moving);}});sacredGroveQueue(drawables);queueEmberDwarves(drawables);queueEmberArch(drawables);
 drawFrosthold();drawEmberMountain();drawEmberCrossing(drawables);
  const inView=(x,y,pad)=>Math.abs(x-cam.x)<=W/(2*zoom)+pad&&Math.abs(y-cam.y)<=H/(2*zoom)+pad;
  if(foodStore.ready){
@@ -19432,6 +19432,7 @@ function nikoValePointer(e){
  const r=gameCanvas.getBoundingClientRect(),m=nikoValeView;
  return {x:m.x+(e.clientX-r.left-r.width/2)*gameCanvas.width/r.width/m.scale,y:m.y+(e.clientY-r.top-r.height/2)*gameCanvas.height/r.height/m.scale};
 }
+const nikoValeCharacterScale=.52; // Common dry-ground scale for Niko and Haigen.
 function drawNikoVale(){
  const v=nikoVisit,w=ctx.canvas.width,h=ctx.canvas.height,scale=Math.max(w/525,h/530);
  const halfX=w/(2*scale),halfY=h/(2*scale),x=clamp(v.x,halfX-16,NIKO_VALE.w-halfX+16),y=clamp(v.y,halfY-67,NIKO_VALE.h-halfY+43);
@@ -19452,7 +19453,7 @@ function drawNikoVale(){
  const gate=NIKO_VALE.gate,hearth=nikoValeHearth(),mage=nikoValeMageAt();
  ctx.fillStyle='#1a322bbb';ctx.fillRect(gate.x-33,gate.y+14,66,14);ctx.fillStyle='#efe6ba';ctx.font='10px Georgia';ctx.textAlign='center';ctx.fillText('TO MIDGARD',gate.x,gate.y+24);
  const list=[{y:gate.y,paint:()=>drawNikoGate(gate.x,gate.y,.7)},{y:mage.y,paint:()=>{
-  ctx.save();ctx.translate(mage.x,mage.y);ctx.scale(.82,.82);
+  ctx.save();ctx.translate(mage.x,mage.y);ctx.scale(nikoValeCharacterScale,nikoValeCharacterScale);
   const walking=!!mage.moving,dir=walking?mage.dir:trollFacing(v.x-mage.x,v.y-mage.y),cast=!walking&&time<(v.nikoCastUntil||0);
   drawNico({...nico,x:0,y:0,dir,ready:true,action:cast?'cast':walking?'walk':'idle',elapsed:cast?1180-(v.nikoCastUntil-time):walking?mage.anim:time,hoodTime:0,magic:null});ctx.restore();
   if(dist(v,mage)<100){ctx.fillStyle='#e8dfad';ctx.textAlign='center';ctx.font='11px Georgia';ctx.fillText('Niko',mage.x,mage.y+10);}
@@ -19477,7 +19478,7 @@ function drawNikoVale(){
    ctx.strokeStyle='#d7bad1';ctx.lineWidth=2;const d=v.moving?Math.sin(time*.01)*9:0;ctx.beginPath();ctx.moveTo(-5+d,-11);ctx.lineTo(4-d,13);ctx.stroke();ctx.restore();
   }
   if(v.who==='inca')drawInca(actor,v.x,v.y-(v.boating?3:0),v.boating?38:47);
-  else{ctx.save();ctx.translate(v.x,v.y-(v.boating?4:0));ctx.scale(v.boating?.41:.52,v.boating?.41:.52);if(!drawApprovedHaigen(0,0,actor,false))character(0,0,'boy',actor,false);ctx.restore();}
+  else{ctx.save();ctx.translate(v.x,v.y-(v.boating?4:0));const scale=v.boating?.41:nikoValeCharacterScale;ctx.scale(scale,scale);if(!drawApprovedHaigen(0,0,actor,false))character(0,0,'boy',actor,false);ctx.restore();}
   if(v.workPose){ctx.fillStyle='#fce49e';ctx.fillRect(v.x+9,v.y-17,3,2);ctx.fillRect(v.x+15,v.y-13,2,2);}
  }});
  for(const p of list.sort((a,b)=>a.y-b.y))p.paint();
@@ -19947,6 +19948,7 @@ function speakToNico(actor=state){
  nicoStall();
  return true;
 }
+const nikoSpriteSize=132,nikoVisualScale=nikoSpriteSize/108;
 function drawNico(actor=nico){
  if(!actor.ready||!nicoArt.naturalWidth||homeInside)return;
  const animation=nicoAnimations[actor.action+'_'+actor.dir];
@@ -19954,16 +19956,16 @@ function drawNico(actor=nico){
  let phase=animation.loop?actor.elapsed%total:Math.min(actor.elapsed,total-1),i=0;
  while(i<animation.frames.length-1&&phase>=animation.durationsMs[i])phase-=animation.durationsMs[i++];
  const [x,y,w,h]=nicoFrames[animation.frames[i]];
- const size=108;
+ const size=nikoSpriteSize;
  ctx.save();ctx.imageSmoothingEnabled=false;
- ellipse(actor.x,actor.y,15,4,'#1a312b67');
+ ellipse(actor.x,actor.y,15*nikoVisualScale,4*nikoVisualScale,'#1a312b67');
  if(actor.hoodTime>0&&nicoRevealArt.naturalWidth){
   const col={down:0,left:1,right:2,up:3}[actor.dir];
   const cast=actor.action==='cast'&&actor.elapsed>=200&&actor.elapsed<470;
   const row=actor.hoodTime<220?0:actor.hoodTime<440?1:cast?3:2;
   ctx.drawImage(nicoRevealArt,col*160,row*160,160,160,actor.x-size/2,actor.y-size*300/320,size,size);
  }else ctx.drawImage(nicoArt,x/2,y/2,w/2,h/2,actor.x-size/2,actor.y-size*300/320,size,size);
- if(actor.magic){const p=actor.magic,t=Math.min(1,actor.elapsed/650);ctx.globalAlpha=1-t*.65;ctx.strokeStyle=p.color;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(actor.x,actor.y-45);ctx.lineTo(actor.x+(p.x-actor.x)*t,actor.y-45+(p.y-actor.y+30)*t);ctx.stroke();ctx.beginPath();ctx.arc(p.x,p.y-15,12+25*t,0,Math.PI*2);ctx.stroke();}
+ if(actor.magic){const p=actor.magic,t=Math.min(1,actor.elapsed/650);ctx.globalAlpha=1-t*.65;ctx.strokeStyle=p.color;ctx.lineWidth=3;ctx.beginPath();const fromY=actor.y-45*nikoVisualScale;ctx.moveTo(actor.x,fromY);ctx.lineTo(actor.x+(p.x-actor.x)*t,fromY+(p.y-15-fromY)*t);ctx.stroke();ctx.beginPath();ctx.arc(p.x,p.y-15,12+25*t,0,Math.PI*2);ctx.stroke();}
  ctx.restore();
 }
 
