@@ -5045,7 +5045,12 @@ function landingSite(){
 function landingPath(p,t){const l=state.haigenLookout||p;return {x:p.x+(l.x-140-p.x)*t+Math.sin(t*Math.PI)*65,y:p.y+195+(l.y+125-p.y-195)*t}}
 function landingClear(o){const p=landingSite();if(!p)return false;if(Math.abs(o.x-p.x)<390&&Math.abs(o.y-p.y)<275)return true;for(let t=0;t<=1;t+=.1){const q=landingPath(p,t);if(Math.hypot(o.x-q.x,o.y-q.y)<65)return true}return false}
 function landingBlocked(x,y){const p=landingSite();return !!p&&Math.abs(x-p.x)<365&&y>p.y-310&&y<p.y+210}
-const landingWreck=new Image(),landingHall=new Image();landingWreck.src='./assets/hall-of-visions-wreck.png';landingHall.src='./assets/hall-of-visions-base.png';
+const landingWreck=new Image(),landingHall=new Image();landingWreck.src='./assets/hall-of-visions-wreck.png';
+// The restored facade is not needed by a new camp. Start loading it when
+// repairs begin (or when restoring a saved repair), not on every fresh boot.
+function prepareLandingHall(p){
+ if(!landingHall.src&&(p.restored||longshipStage(p)>0))landingHall.src='./assets/hall-of-visions-base.png';
+}
 let rebirthLandingStamps=null;
 function drawRebirthLandingPath(ctx,p,lookout){
  const bounds=rebirthRenderBounds(ctx,4);if(!bounds)return false;
@@ -5083,7 +5088,7 @@ function finishSharedHome(){
  state.structures=state.structures.filter(q=>!campStages.some(t=>t.kind===q.kind));
  housePreviewTier=0;
 }
-function drawLanding(){const p=landingSite();if(!p)return;const a=p.restored?landingHall:landingWreck;if(a.complete&&a.naturalWidth){const h=700*a.naturalHeight/a.naturalWidth;rebirthBuildingContact(p.x,p.y+195,700,h);ctx.drawImage(rebirthMaterialArt(a,p.x,p.y,'timber'),p.x-350,p.y+195-h,700,h);}
+function drawLanding(){const p=landingSite();if(!p)return;prepareLandingHall(p);const a=p.restored&&landingHall.naturalWidth?landingHall:landingWreck;if(a.complete&&a.naturalWidth){const h=700*a.naturalHeight/a.naturalWidth;rebirthBuildingContact(p.x,p.y+195,700,h);ctx.drawImage(rebirthMaterialArt(a,p.x,p.y,'timber'),p.x-350,p.y+195-h,700,h);}
  if(!p.restored&&a.naturalWidth){
   const h=700*a.naturalHeight/a.naturalWidth;
   drawShipContents(p,p.x-350,p.y+195-h,700,h);
@@ -5104,7 +5109,7 @@ function advanceLongship(p,expected,manual=false){
  const step=longshipStages[expected];
  if(!step||!(state.wood>=step.wood&&state.stone>=step.stone))return false;
  state.wood-=step.wood;state.stone-=step.stone;
- p.repairStage=expected+1;p.lastRepairTime=state.daytime;
+ p.repairStage=expected+1;p.lastRepairTime=state.daytime;prepareLandingHall(p);
  if(p.repairStage===longshipStages.length){
   p.restored=true;delete p.hearth;finishSharedHome();
   livingMemory('Inca and I now have our own beds at home. Our restored ship is the Hall of Visions for our artwork.');
@@ -25415,7 +25420,7 @@ function drawShipContents(p,left,top,w,h){
 
 }
 function drawShipRoom(){
- const p=landingSite();if(!p||p.restored){if(campDoorRoom)finishCampDoor();else finishIncaVisit();visitorRoom=null;if(p?.restored)artGallery(null,true);return}
+ const p=landingSite();if(p)prepareLandingHall(p);if(!p||p.restored){if(campDoorRoom)finishCampDoor();else finishIncaVisit();visitorRoom=null;if(p?.restored)artGallery(null,true);return}
  const cw=ctx.canvas.width,ch=ctx.canvas.height,w=Math.min(cw*.96,ch*1.42),h=w*912/1522;
  const [left,top]=campDoorSceneOrigin((cw-w)/2,(ch-h)/2,w,h,.50,.95);
  ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#17221d';ctx.fillRect(0,0,cw,ch);

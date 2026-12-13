@@ -10,6 +10,8 @@ if(out)fs.mkdirSync(out,{recursive:true});
  try{
  for(const [width,height,tiers] of (process.env.FIRST_ONLY?[[390,844,[2]]]:[[390,844,[2,5]],[844,390,[3,4]],[1024,768,[5]]]).filter(([w])=>!process.env.CAMP_TOUCH_WIDTH||w===Number(process.env.CAMP_TOUCH_WIDTH))){
   const p=await b.newPage({viewport:{width,height},isMobile:true,hasTouch:true,deviceScaleFactor:3}),errors=[];
+  let hallRequests=0;
+  await p.route('**/assets/hall-of-visions-base.png',r=>{hallRequests++;return r.continue();});
   p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>{if(m.type()==='error'&&m.text().includes('Haigen world rendering error'))errors.push(m.text());});
   await p.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
   await p.route('**/haigen-engine-v588.js?*',async r=>{
@@ -107,6 +109,7 @@ if(out)fs.mkdirSync(out,{recursive:true});
       }
       return {steps,snapshot:this.repair()};
      },
+     hallArtReady(){return !!(landingHall.complete&&landingHall.naturalWidth);},
      artReady(){return !!(cleanHouseArt[2]?.naturalWidth&&cleanHouseArt[3]?.naturalWidth&&cleanHouseArt[4]?.naturalWidth&&cleanHouseArt[5]?.naturalWidth&&landingWreck.naturalWidth);}
     };
    `+mark)});
@@ -114,6 +117,7 @@ if(out)fs.mkdirSync(out,{recursive:true});
   await p.goto(url.href,{waitUntil:'domcontentloaded'});
   const ready=()=>p.waitForFunction(()=>window.__haigenWorldReady&&window.campDoorQA?.artReady()&&window.__v127UIReady,undefined,{timeout:60000});
   await ready();
+  assert.equal(hallRequests,0,'Fresh camp must not download the finished facade');
   const snap=()=>p.evaluate(()=>campDoorQA.snapshot()),still=(a,b,who)=>{
    if(who==='inca')assert.deepEqual(a.h,b.h,'Haigen stays outside and is not teleported');
   },checkPointerPair=async who=>{
@@ -202,6 +206,7 @@ if(out)fs.mkdirSync(out,{recursive:true});
    assert.equal((await stats()).wood,19);assert.equal((await stats()).stage,0);
    await p.evaluate(()=>{document.getElementById('overlay').classList.remove('open');campDoorQA.stock(60,15);});
    const otherBefore=await snap();
+   assert.equal(hallRequests,0,'Wreck visits and unaffordable repairs must not request the facade');
    const names=['Brace the ribs','Patch the hull','Finish the hall'];
    const materials=[[40,10],[15,5],[0,0]];
    for(let i=0;i<names.length;i++){
@@ -211,6 +216,8 @@ if(out)fs.mkdirSync(out,{recursive:true});
     if(i<2){assert.equal(q.r,who);assert.equal(q.fire,true);assert.equal(q.tier,1);}
     else{assert.equal(q.r,null);assert.equal(q.tier,2);assert.equal(q.restored,true);assert.equal(q.out,true);}
     if(i===0){
+     await p.waitForFunction(()=>campDoorQA.hallArtReady());
+     assert.equal(hallRequests,1,'The first paid repair preloads the facade exactly once');
      if(out)await p.screenshot({path:path.join(out,'wreck-braced-'+width+'.png')});
      await p.reload({waitUntil:'domcontentloaded'});await ready();
      const reload=await stats();assert.equal(reload.stage,1);assert.equal(reload.r,who);
@@ -221,6 +228,7 @@ if(out)fs.mkdirSync(out,{recursive:true});
    await p.reload({waitUntil:'domcontentloaded'});await ready();
    const end=await stats();assert.equal(end.stage,3);assert.equal(end.restored,true);
    assert.deepEqual([end.wood,end.stone],materials[2]);
+   await p.waitForFunction(()=>campDoorQA.hallArtReady());
    await p.evaluate(()=>campDoorQA.hallView());
    await tap('ship','door');
    await p.getByRole('heading',{name:'Hall of Visions',exact:true}).waitFor();
