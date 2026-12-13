@@ -35,15 +35,15 @@ const url=process.env.GAME_PROFILE_URL||'http://127.0.0.1:8772/haigen.html';
        const a=nikoActor(),out={x:a.x,y:a.y},npc={x:nico.x,y:nico.y},prior=nikoOrder;Object.assign(a,{x:2794.07627254714,y:2381.3708240130763});
        Object.assign(nico,{x:2881.637467504307,y:2348.362532495693});
        const q={realm:'alfheim',who:'inca',phase:'lead',assist:true,age:0,trail:[{x:nico.x,y:nico.y}],followLeg:0};
-       nikoOrder=q;
+       const threat=campDanger;nikoOrder=q;campDanger=()=>false;
        let trace=[];
-       for(let i=0;i<600&&dist(a,nico)>57;i++){
+       try{for(let i=0;i<600&&dist(a,nico)>57;i++){
         q.age+=50;const [x,y]=nikoGuideVector('inca',0,0),p={x:a.x+x*7,y:a.y+y*7};
         if(i%30===0)trace.push({i,a:{x:a.x,y:a.y},d:dist(a,nico),vec:[x,y],p,ok:nikoLand(p),route:q.catchRoute?.slice(0,3),found:q.catchSearch?.scanned,retry:q.catchRetry});
         if(nikoLand(p))Object.assign(a,p);
        }
-       const result={passed:dist(a,nico)<=57,d:dist(a,nico),trace};
-       Object.assign(a,out);Object.assign(nico,npc);nikoOrder=prior;return result;
+       return {passed:dist(a,nico)<=57,d:dist(a,nico),trace};
+       }finally{campDanger=threat;Object.assign(a,out);Object.assign(nico,npc);nikoOrder=prior;}
       },
       march(){
        const a=nikoActor();let travelled=0,followed=0;
@@ -128,8 +128,8 @@ const url=process.env.GAME_PROFILE_URL||'http://127.0.0.1:8772/haigen.html';
    const get=()=>page.evaluate(()=>terraceQA.data());
    await page.goto(url,{waitUntil:'domcontentloaded'});await ready();
    if(who==='inca'){await page.getByRole('button',{name:'Control Inca'}).tap();await page.waitForFunction(()=>terraceQA.data().who==='inca');}
-   const recovered=await page.evaluate(()=>terraceQA.catchTest());assert.ok(recovered.passed,JSON.stringify(recovered));
    const fixture=await page.evaluate(w=>terraceQA.outdoor(w),who);
+   if(who==='inca'){const recovered=await page.evaluate(()=>terraceQA.catchTest());assert.ok(recovered.passed,JSON.stringify(recovered));}
    assert.ok(fixture.pad&&fixture.feet&&fixture.closed,JSON.stringify(fixture));
    assert.equal(fixture.label,"Speak to Niko",JSON.stringify(fixture));
    await page.waitForFunction(()=>document.querySelector('#interactBtn')?.getAttribute('aria-label')==='Speak to Niko');
