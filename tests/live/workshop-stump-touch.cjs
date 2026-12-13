@@ -73,40 +73,25 @@ assert.equal(url.hostname,'127.0.0.1');
   const unchanged=async()=>{
    const [a,b]=await p.evaluate(()=>sillQA.pair());assert.deepEqual(b,a,'A direct tap must never relocate either sibling');
   };
-  for(const who of ['haigen','inca'])for(const kind of ['workshop','stump']){
+  for(const who of ['haigen','inca']){
+   const kind='workshop',steps=[.497,.93];
    const dry=await started(kind,who);assert.ok(dry.dry,JSON.stringify({kind,who,dry}));
    await tap(kind,'wall');assert.deepEqual(await scene(),['outside',who,false]);
    await tap(kind,'door');assert.deepEqual(await scene(),[kind,who,true]);await unchanged();
-   const steps=kind==='workshop'?[.497,.93]:[.50,.936];
-   if(kind==='workshop'){
-    await local(760,695);await tap('room',steps);assert.deepEqual(await scene(),[kind,who,true],'Far inside steps reject touch');
-    await local(760,840);
-   }else{
-    await tap('room',[.516,.195]);assert.deepEqual(await scene(),['stump',who,true],'Far tunnel rejects touch');
-    await local(.51,.28);await tap('room',[.516,.195]);assert.deepEqual(await scene(),['vault',who,true]);
-    await local(.5,.68);await tap('room',steps);assert.deepEqual(await scene(),['vault',who,true],'Far vault steps reject touch');
-    await local(.5,.83);await tap('room',steps);assert.deepEqual(await scene(),['stump',who,true]);
-    assert.equal(await p.evaluate(()=>sillQA.linkAlfheim()),undefined);
-    assert.deepEqual(await scene(),['stump',who,true],'The old stump root no longer opens Álfheim');
-    await local(.5,.84);
-   }
-   await tap('room',steps);assert.deepEqual(await scene(),['outside',who,false]);
-   if(kind!=='stump'||who!=='inca')await unchanged();
+   await local(760,695);await tap('room',steps);assert.deepEqual(await scene(),[kind,who,true],'Far inside steps reject touch');
+   await local(760,840);await tap('room',steps);assert.deepEqual(await scene(),['outside',who,false]);await unchanged();
    await started(kind,who,'remote');await tap(kind,'wall');assert.deepEqual(await scene(),['outside',who,false]);
    await tap(kind,'door');assert.deepEqual(await scene(),[kind,who,false]);await unchanged();
-   if(kind==='stump'){
-    await tap('room',[.516,.195]);assert.deepEqual(await scene(),['vault',who,false]);
-    await tap('room',steps);assert.deepEqual(await scene(),['stump',who,false]);
-   }
    await tap('room',steps);assert.deepEqual(await scene(),['outside',who,false]);await unchanged();
-  }
-  for(const who of ['haigen','inca']){
-   await started('workshop',who,'locked');await tap('workshop','door');assert.deepEqual(await scene(),['outside',who,false]);assert.equal(await p.evaluate(()=>sillQA.stage()),2);
-   await started('workshop',who,'far');await tap('workshop','door');assert.deepEqual(await scene(),['outside',who,false]);await unchanged();
-   await started('stump',who,'far');await tap('stump','door');assert.deepEqual(await scene(),['outside',who,false]);await unchanged();
+   await started(kind,who,'locked');await tap(kind,'door');assert.deepEqual(await scene(),['outside',who,false]);assert.equal(await p.evaluate(()=>sillQA.stage()),2);
+   await started(kind,who,'far');await tap(kind,'door');assert.deepEqual(await scene(),['outside',who,false]);await unchanged();
+   for(const how of [undefined,'remote','far']){
+    await started('stump',who,how);await tap('stump','door');
+    assert.deepEqual(await scene(),['outside',who,false],'Old Midgard stump door is retired');await unchanged();
+   }
   }
   assert.deepEqual(errors,[]);
-  console.log('PASS exact workshop/stump sills',JSON.stringify({width,height,siblings:2,remote:true,lockedWorkshop:true,vault:true,alfheimOwner:true}));
+  console.log('PASS workshop sills and retired Midgard stump',JSON.stringify({width,height,siblings:2,remote:true,lockedWorkshop:true,oldStumpClosed:true}));
   await p.close();
  }}finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

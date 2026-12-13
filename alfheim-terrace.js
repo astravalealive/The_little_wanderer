@@ -2,7 +2,7 @@
 (function(root){
  'use strict';
  const W=480,H=320,realm='alfheim',gate={x:235,y:286},spawn={x:235,y:267,dir:'up'};
- const keeper={x:253,y:88},lightleaf={x:345,y:115};
+ const keeper={x:253,y:88},lightleaf={x:345,y:115},stump={x:327,y:252},stumpApproach={x:321,y:257};
  const south=[[76,240],[91,207],[121,188],[155,178],[186,186],[211,176],[241,180],[260,181],[284,193],[321,200],[351,220],[384,225],[394,246],[370,274],[334,279],[306,265],[268,277],[250,287],[254,303],[215,303],[218,285],[190,270],[151,281],[118,271],[96,264]];
  const north=[[94,123],[105,91],[163,82],[185,62],[220,58],[248,62],[278,52],[315,67],[362,65],[382,90],[384,117],[364,139],[321,145],[295,129],[268,141],[244,128],[222,137],[198,125],[166,142],[138,143],[117,134]];
  const bridge=[[210,119],[241,119],[258,185],[226,195]];
@@ -22,7 +22,8 @@
  function floor(x,y){return inside(bridge,x,y)||inside(north,x,y)||inside(south,x,y)}
  function walkable(x,y){
   return Number.isFinite(x)&&Number.isFinite(y)&&[[0,0],[-3,0],[3,0],[0,2],[0,-2]].every(([dx,dy])=>floor(x+dx,y+dy))&&
-   !rocks.some(([rx,ry,size])=>Math.hypot((x-rx)*.7,y-ry)<size*.62)&&Math.hypot(x-keeper.x,y-keeper.y)>8;
+   !rocks.some(([rx,ry,size])=>Math.hypot((x-rx)*.7,y-ry)<size*.62)&&Math.hypot(x-keeper.x,y-keeper.y)>8&&
+   (Math.abs(x-stumpApproach.x)<10||Math.hypot((x-stump.x)/41,(y-stump.y+18)/12)>1);
  }
  function restore(p){
   if(!p||p.realm!==realm||!['haigen','inca'].includes(p.who)||!walkable(p.x,p.y))return null;
@@ -139,7 +140,7 @@
   }
  }
  const leaflet='Lightleaf grows where clear water reaches the roots. Look for its pale paired leaves beside the stream.';
- const api={W,H,realm,gate,keeper,lightleaf,leaflet,begin,restore,walkable,step,makeBackground,waterGleams};
+ const api={W,H,realm,gate,keeper,lightleaf,stump,stumpApproach,leaflet,begin,restore,walkable,step,makeBackground,waterGleams};
  if(typeof module==='object'&&module.exports)module.exports=api;
  else root.HaigenAlfheim=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
