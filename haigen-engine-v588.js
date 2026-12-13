@@ -920,6 +920,25 @@ function rebirthMaterialArt(source,x,y,material){
 }
 // Clothing alone borrows the woodland shadow colours; faces, hair, pose geometry and boots' world anchors stay original.
 const rebirthApparelCache=new WeakMap();
+// Haigen keeps his 2D head and original planted boots. Give his lower body
+// nine world units of height, with no horizontal scaling or world transform.
+const haigenHeightLift=9,haigenGrowthTop=59,haigenGrowthBottom=11;
+function haigenHeightY(y,ground){
+ return y-haigenHeightLift*clamp((ground-haigenGrowthBottom-y)/(haigenGrowthTop-haigenGrowthBottom),0,1);
+}
+function drawHaigenHeightCel(source,sx,sy,sw,sh,x,y,w,h,ground){
+ // Shared, contiguous source rows. Above the growth band the face is only
+ // translated; below it the boot soles and contact coordinates stay fixed.
+ let from=0,dst=haigenHeightY(y,ground);
+ for(const cut of [ground-haigenGrowthTop,ground-haigenGrowthBottom,y+h]){
+  const to=clamp((cut-y)*sh/h,0,sh);
+  if(to<=from)continue;
+  const end=haigenHeightY(y+to*h/sh,ground);
+  ctx.drawImage(source,sx,sy+from,sw,to-from,x,dst,w,end-dst);
+  from=to;dst=end;
+ }
+}
+
 function rebirthGradeCloth(data,w,h){
  for(let y=Math.floor(h*.48);y<h;y++)for(let x=0;x<w;x++){
   const i=(y*w+x)*4;if(!data[i+3])continue;
@@ -932,8 +951,10 @@ function rebirthGradeCloth(data,w,h){
   data[i]=r-9*amount;data[i+1]=g+7*amount;data[i+2]=b+11*amount;
  }
 }
-function rebirthDrawApparel(source,sx,sy,sw,sh,dx,dy,dw,dh,x,y){
- if(!rebirthWoodlandMode||rebirthWoodlandWeight(x,y)<.32||!sw||!sh){ctx.drawImage(source,sx,sy,sw,sh,dx,dy,dw,dh);return;}
+function rebirthDrawApparel(source,sx,sy,sw,sh,dx,dy,dw,dh,x,y,haigenGround=null){
+ const paint=(art,ax,ay,aw,ah)=>haigenGround===null?
+  ctx.drawImage(art,ax,ay,aw,ah,dx,dy,dw,dh):drawHaigenHeightCel(art,ax,ay,aw,ah,dx,dy,dw,dh,haigenGround);
+ if(!rebirthWoodlandMode||rebirthWoodlandWeight(x,y)<.32||!sw||!sh){paint(source,sx,sy,sw,sh);return;}
  let cache=rebirthApparelCache.get(source);
  if(!cache){cache=new Map();rebirthApparelCache.set(source,cache);}
  const key=sx+','+sy+','+sw+','+sh;let canvas=cache.get(key);
@@ -947,8 +968,8 @@ function rebirthDrawApparel(source,sx,sy,sw,sh,dx,dy,dw,dh,x,y){
   if(cache.size>=40)cache.delete(cache.keys().next().value);
   cache.set(key,canvas);
  }catch(_){canvas=null;}
- if(canvas)ctx.drawImage(canvas,dx,dy,dw,dh);
- else ctx.drawImage(source,sx,sy,sw,sh,dx,dy,dw,dh);
+ if(canvas)paint(canvas,0,0,canvas.width,canvas.height);
+ else paint(source,sx,sy,sw,sh);
 }
 function rebirthBuildingContact(x,y,w,h){
  if(!rebirthWoodlandMode)return;
@@ -11350,7 +11371,7 @@ function gatheringDepth(){
  const now=performance.now();
  return now<gatheringUntil[0]?Math.max(.04,Math.min(1,(now-gatheringFrom[0])/150,(gatheringUntil[0]-now)/140)):0;
 }
-function drawOutfitGather(sprite,left,top,w,h,dir,depth){
+function drawOutfitGather(sprite,left,top,w,h,dir,depth,ground=null){
  // Lower the selected outfit in three joined bands. The boots retain their
  // exact baseline, the head retains size, and there is no added arm or outfit.
  const side=dir==='left'?-1:dir==='right'?1:0;
@@ -11358,7 +11379,8 @@ function drawOutfitGather(sprite,left,top,w,h,dir,depth){
  const cuts=[0,Math.round(sh*.44),Math.round(sh*.73),Math.round(sh*.88),sh];
  const y=[d,d,.62*d,.15*d,0],x=[lean,lean,lean*.55,0,0];
  for(let i=0;i<4;i++){
-  const a=cuts[i],b=cuts[i+1],dy=top+a*h/sh+y[i],ey=top+b*h/sh+y[i+1];
+  const a=cuts[i],b=cuts[i+1],rawY=top+a*h/sh+y[i],rawEnd=top+b*h/sh+y[i+1];
+  const dy=ground===null?rawY:haigenHeightY(rawY,ground),ey=ground===null?rawEnd:haigenHeightY(rawEnd,ground);
   const size=ey-dy;
   ctx.save();ctx.translate(left+x[i],dy);ctx.transform(1,0,(x[i+1]-x[i])/size,1,0,0);
   ctx.drawImage(sprite,0,a,sw,b-a,0,0,w,size+.2);ctx.restore();
@@ -11435,7 +11457,7 @@ function drawGathering(x,y,dir,inca,h){
  const d=g.getImageData(0,0,w,hh).data;let l=w,r=0,t=hh,b=0;for(let j=0;j<hh;j++)for(let i=0;i<w;i++)if(d[(j*w+i)*4+3]>128){l=Math.min(l,i);r=Math.max(r,i);t=Math.min(t,j);b=Math.max(b,j);}
  if(r<=l||b<=t)return false;gatheringFrames.set(key,{c,l,t,w:r-l+1,h:b-t+1});
  }
- const f=gatheringFrames.get(key),dh=h*.72,dw=dh*f.w/f.h;ctx.save();ctx.imageSmoothingEnabled=false;drawSiblingContacts(x-dw/2,y-dh,dw,dh,siblingFrameFeet(f.c,f.l,f.t,f.w,f.h),'low');ctx.drawImage(f.c,f.l,f.t,f.w,f.h,x-dw/2,y-dh,dw,dh);ctx.restore();return true;
+ const f=gatheringFrames.get(key),dh=h*.72,dw=dh*f.w/f.h;ctx.save();ctx.imageSmoothingEnabled=false;drawSiblingContacts(x-dw/2,y-dh,dw,dh,siblingFrameFeet(f.c,f.l,f.t,f.w,f.h),'low');if(inca)ctx.drawImage(f.c,f.l,f.t,f.w,f.h,x-dw/2,y-dh,dw,dh);else drawHaigenHeightCel(f.c,f.l,f.t,f.w,f.h,x-dw/2,y-dh,dw,dh,y);ctx.restore();return true;
 }
 // Contact ranges authored against the deployed 160px axe/shovel cells.
 // Use boots, not the lowest opaque dot (axe chips, shovel edge and dust).
@@ -11771,7 +11793,7 @@ function haigenArcheryPose(kind,dir,phase=1,released=false){
 }
 function haigenArcheryOrigin(kind,dir,x,y){
  const p=haigenArcheryPose(kind,dir,1,false);
- return {x:x+p.end[0],y:y+p.end[1]};
+ return {x:x+p.end[0],y:y+p.end[1]-haigenHeightLift};
 }
 function haigenCanArchery(){
  return controlledSibling==='haigen'&&!collapseRemaining&&!haigenKnock?.remaining&&!state.resting&&!paintingNow&&
@@ -11868,13 +11890,13 @@ function drawHaigenArcheryCel(sprite,x,y,left,top,row,name,status,shot){
  // Back arm goes under the body; both original sleeves are retained at the shoulders.
  if(p.dir!=='down'){
   paintHaigenArchery(p,status.outfit,'back');
-  ctx.drawImage(haigenArcheryLayer,x-56,y-90,112,104);
+  ctx.drawImage(haigenArcheryLayer,x-56,y-90-haigenHeightLift,112,104);
  }
- rebirthDrawApparel(bare,0,0,bare.width,bare.height,left,top,120,120,x,y);
- paintHaigenArchery(p,status.outfit,'front');ctx.drawImage(haigenArcheryLayer,x-56,y-90,112,104);
+ rebirthDrawApparel(bare,0,0,bare.width,bare.height,left,top,120,120,x,y,y+7);
+ paintHaigenArchery(p,status.outfit,'front');ctx.drawImage(haigenArcheryLayer,x-56,y-90-haigenHeightLift,112,104);
  const tip=haigenArcheryOrigin(shot.kind,shot.dir,x,y);
  window.__haigenToolProbe={kind:shot.kind,dir:shot.dir,working:true,painted:true,stage:shot.released?'release':shot.phase<(shot.kind==='bow'?.52:.44)?'raise':shot.kind==='bow'?'draw':shot.phase<.73?'draw':'aim',
-  grip:[x+p.hand[0],y+p.hand[1]],tip:[x+p.end[0],y+p.end[1]],releaseTip:[tip.x,tip.y]};
+  grip:[x+p.hand[0],y+p.hand[1]-haigenHeightLift],tip:[x+p.end[0],y+p.end[1]-haigenHeightLift],releaseTip:[tip.x,tip.y]};
 }
 function drawHaigenCarryProp(kind,dir,row,x,y){
  const style=haigenCarryStyle[kind];if(!style)return;
@@ -11960,19 +11982,19 @@ function drawHaigenLevelOne(x,y,actor,status,deepWater){
  if(shot){
   drawHaigenArcheryCel(sprite,x,y,left,top,row,name,status,shot);
   ctx.restore();
-  window.__haigenSpriteProbe={dir,row,frame,mirrored:false,bakedLeft:false,source:name,pose:'archery',ground,drawLeft:left,drawTop:top,gripOverlay:shot.kind};
+  window.__haigenSpriteProbe={dir,row,frame,mirrored:false,bakedLeft:false,source:name,pose:'archery',ground,drawLeft:left,drawTop:top,visualTop:haigenHeightY(top,ground),gripOverlay:shot.kind};
   return true;
  }
- const toolScale=h/72,gripLeft=x-24*toolScale,gripTop=top;
+ const toolScale=h/72,gripLeft=x-24*toolScale,gripTop=haigenHeightY(top+h*.66,ground)-h*.66;
  if((fishingArt||carry||ranged)&&!sprite.haigenHand){
   const n=sprite.width,gripPixels=sprite.getContext('2d').getImageData(0,0,n,n).data;
   sprite.haigenHand=approvedHands(gripPixels,n,row);
  }
  const hand=sprite.haigenHand||[.65,.67],manual=name==='haigen_green_eyes'&&haigenHandsCarryGrip[row]?.[frame];
- const grip=manual?[left+manual[0]*w/160,top+manual[1]*h/160]:[left+hand[0]*w,top+hand[1]*h];
+ const grip=manual?[left+manual[0]*w/160,haigenHeightY(top+manual[1]*h/160,ground)]:[left+hand[0]*w,haigenHeightY(top+hand[1]*h,ground)];
  const painted=(carry||heldRod)&&haigenPaintedCarryGrip(status.equip,row,...grip);
  const rod=()=>heldRod?drawApprovedFishingRod(...grip,dir,status.action,row<2?-1:1):
-  drawApprovedFishingRod(left+hand[0]*w,top+hand[1]*h,dir,status.action);
+  drawApprovedFishingRod(left+hand[0]*w,haigenHeightY(top+hand[1]*h,ground),dir,status.action);
  // Paint behind the full sprite: the authored fingers cover the shaft at
  // the grip, and no new sleeve or hand is painted over the approved body.
  if(painted)drawHaigenPaintedCarry(painted,dir);
@@ -11980,14 +12002,14 @@ function drawHaigenLevelOne(x,y,actor,status,deepWater){
  else if(carry)drawHaigenCarryProp(status.equip,dir,row,...grip);
  if(!outfitGather&&alternateGrip&&dir==='up')haigenDrawPixelTool(status.equip,dir,frame,status.action,toolScale,gripLeft,gripTop,true);
  if(fishingArt&&!painted&&(heldRod||dir==='up'))rod();
- if(outfitGather)drawOutfitGather(sprite,left,top,w,h,dir,bend);
- else rebirthDrawApparel(sprite,0,0,sprite.width,sprite.height,left,top,w,h,x,y);
+ if(outfitGather)drawOutfitGather(sprite,left,top,w,h,dir,bend,ground);
+ else rebirthDrawApparel(sprite,0,0,sprite.width,sprite.height,left,top,w,h,x,y,ground);
  if(painted)drawHaigenPaintedCarry(painted,dir,true);
  if(fishingArt&&!heldRod&&dir!=='up')rod();
  if(!outfitGather&&alternateGrip&&dir!=='up')haigenDrawPixelTool(status.equip,dir,frame,status.action,toolScale,gripLeft,gripTop,true);
  ctx.restore();
  window.__haigenSpriteProbe={dir,row,frame,mirrored:false,bakedLeft:false,source:name,groundedBoots:!!sprite.haigenBootContacts,
-  pose:outfitGather?'gather':fishingArt?'fishing':null,depth:outfitGather?bend:0,ground,drawLeft:left,drawTop:top,
+  pose:outfitGather?'gather':fishingArt?'fishing':null,depth:outfitGather?bend:0,ground,drawLeft:left,drawTop:top,visualTop:haigenHeightY(top,ground),
   gripOverlay:fishingArt?'rod':(carry||ranged||alternateGrip&&!outfitGather)?status.equip:null};
  return true;
 }
@@ -12031,14 +12053,16 @@ function drawApprovedHaigen(x,y,actor,deepWater=false,wading=false){
   const scale=1.67,w=48*scale,h=72*scale;
  const feet=deepWater?[]:siblingFrameFeet(spriteAtlas,frame*48,row*72,48,72);
  const left=x-w/2,top=y-h+7; // Compact fallback atlases already share one body pivot.
+ const propTop=deepWater?top:haigenHeightY(top+h*.66,y+7)-h*.66;
  ctx.save();ctx.imageSmoothingEnabled=false;
  if(!deepWater)drawSiblingContacts(left,top,w,h,feet);
  // Keep 3/4 right/left artwork, complete feet, and constant 48x72 sprite box.
- if(displayDir==='up'&&status.equip)haigenDrawPixelTool(status.equip,displayDir,frame,status.action,scale,left,top);
+ if(displayDir==='up'&&status.equip)haigenDrawPixelTool(status.equip,displayDir,frame,status.action,scale,left,propTop);
  // Draw from the baked left/right row with an identical foot baseline.
  // Keep approved art but let Haigen dip into the spade's strike.
  const bend=status.action?.kind==='shovel'?Math.sin(status.action.progress*Math.PI)*5:0;
- ctx.drawImage(spriteAtlas,frame*48,row*72,48,72,left,top+bend,w,h-bend);
+ if(deepWater)ctx.drawImage(spriteAtlas,frame*48,row*72,48,72,left,top+bend,w,h-bend);
+ else drawHaigenHeightCel(spriteAtlas,frame*48,row*72,48,72,left,top+bend,w,h-bend,y+7);
  window.__haigenSpriteProbe={dir:displayDir,row,mirrored:false,bakedLeft:true,scale,frame};
  // Exact-pixel check of all four LEFT frames against mirrored RIGHT frames.
  window.__haigenAtlasQA=()=>{
@@ -12054,10 +12078,10 @@ function drawApprovedHaigen(x,y,actor,deepWater=false,wading=false){
   }
   return {ready:true,frames:4,bakedLeftMatchesRightMirror:mismatches===0,mismatches};
  };
- if(displayDir!=='up'&&status.equip)haigenDrawPixelTool(status.equip,displayDir,frame,status.action,scale,left,top);
+ if(displayDir!=='up'&&status.equip)haigenDrawPixelTool(status.equip,displayDir,frame,status.action,scale,left,propTop);
  drawHaigenOutfitFizzle(x,y,now);
  if(!status.equip&&status.action&&['eat','medicine','cook'].includes(status.action.kind))
-  haigenDrawPixelTool('hands',displayDir,frame,status.action,scale,left,top);
+  haigenDrawPixelTool('hands',displayDir,frame,status.action,scale,left,propTop);
  // Swimming visuals come exclusively from the approved swim sprite atlas.
  if(status.knock){
   ctx.fillStyle='#fff4ad';
@@ -13700,8 +13724,8 @@ function updateHaigenSpeech(){
  const padding=Math.min(154,Math.max(16,W*.04));
  const topSafe=Math.min(168,Math.max(96,H*.19));
  const bottomSafe=Math.max(150,H*.24);
- // Clear the full 120-world-unit sprite and its speech pointer at every zoom.
- const headY=py-Math.max(58,120*zoom+12);
+ // Clear the taller standing sprite and its speech pointer at every zoom.
+ const headY=py-Math.max(58,(120+haigenHeightLift)*zoom+12);
  let sx=clamp(px,padding,W-padding);
  let sy=headY;
  // If the preferred head anchor sits inside the HUD band or would cover Haigen's torso, shift aside.
@@ -15236,7 +15260,7 @@ for(let i=0;i<11;i++){
 for(let i=0;i<13;i++){const a=i*2.399,bx=pond.x+Math.cos(a)*pond.rx*lakeRadius(a)*.96,by=pond.y+Math.sin(a)*pond.ry*lakeRadius(a)*.96;ctx.strokeStyle='#4e9566';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(bx,by+9);ctx.lineTo(bx+Math.sin(time*.001+i)*5,by-22);ctx.stroke()}if(!state.raftAfloat)drawRaft();function trollDoorwayTree(o){return (o.type==='tree'||o.type==='fir'||o.type==='bareTree'||o.kind==='tree'||o.kind==='fir')&&Math.abs(o.x-trollStumpHome.x)<310&&o.y>trollStumpHome.y-120&&o.y<trollStumpHome.y+310;}
 const visible=sceneryInView(cam.x,cam.y,W/zoom/2+150,H/zoom/2+150).filter(o=>Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150&&!trollDoorwayTree(o)&&!worldEditorHidden.has(o.id)&&!o.type.startsWith('hamlet-')&&!state.removed.includes(o.id)&&canPlaceScenery(o)&&flowerHasHabitat(o)&&!campsiteProtected(o));rebirthCanopyShade(visible);drawVikingFarm();homesteadPlots.forEach(p=>{drawHomesteadPlotGround(p);drawLifeConstruction(p,false)});drawLandingPath();const drawables=[...sceneryInView(cam.x,cam.y,W/zoom/2+150,H/zoom/2+150).filter(o=>o.type==='tree'&&state.removed.includes(o.id)&&!worldEditorHidden.has(o.id)&&!campsiteProtected(o)&&canPlaceScenery(o)&&!expandedRegion(o.x,o.y)&&o.x<easternRiverX(o.y)-easternRiverWidth(o.y)).map(o=>({y:o.y,draw:()=>drawRegrowingSapling(o)})),...(state.haigenLookout?[{y:state.haigenLookout.y+65,draw:drawHaigenLookout}]:[]),...(state.fishRoast?[{y:state.fishRoast.y+5,draw:drawFishRoast}]:[]),... (landingSite()?[{y:landingSite().y+100,draw:drawLanding}]:[]),...homesteadPlots.filter(p=>homesteadTier(p)>0&&p.kind!=='jetty').map(p=>({y:homesteadSortY(p),draw:()=>drawHomesteadPlotForeground(p)})),...homesteadPlots.filter(p=>state.lifeProject?.kind===p.kind&&homesteadTier(p)===0).map(p=>({y:homesteadSortY(p),draw:()=>drawLifeConstruction(p,true)})),...remainingCampDebris().map(d=>({y:d.y,draw:()=>drawCampDebris(d)})),...state.meatDrops.filter(o=>Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150).map(o=>({y:o.y,draw:()=>drawMeatDrop(o)})),...state.stoneDrops.filter(o=>Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150).map(o=>({y:o.y,draw:()=>drawStonePiece(o)})),...state.fallen.filter(o=>!landingClear(o)&&!campsiteProtected(o)&&islandDepth(o.x,o.y)>70&&Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150).map(o=>({y:o.y,draw:()=>{ellipse(o.x,o.y+5,17,8,'#385e39');if(o.kind==='log'){ctx.save();ctx.translate(o.x,o.y);ctx.rotate((Math.abs(o.x*7+o.y*3)%9-4)*.035);ctx.fillStyle='#302f29';ctx.fillRect(-26,-10,54,22);ctx.fillStyle='#79563b';ctx.fillRect(-24,-9,49,19);ctx.fillStyle='#a47a50';ctx.fillRect(-22,-8,46,5);ctx.fillStyle='#56432f';for(let j=0;j<4;j++)ctx.fillRect(-18+j*11,-2+(j%2)*5,3,7);ellipse(25,1,10,11,'#3b322a');ellipse(25,1,8,9,'#d0ad79');ellipse(25,1,5,6,'#96734f');ellipse(25,1,2,3,'#d0ad79');ctx.restore()}else if(o.kind==='twig'){ctx.strokeStyle='#745039';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(o.x-15,o.y+9);ctx.lineTo(o.x+15,o.y-12);ctx.moveTo(o.x-6,o.y);ctx.lineTo(o.x-9,o.y-12);ctx.stroke()}else{for(let j=0;j<5;j++)ellipse(o.x+(j-2)*7,o.y+(j%2)*5,7,4,j%2?'#6da04b':'#93b85e')}}})),...visible.filter(o=>!landingClear(o)&&(o.type!=='specter'||spectorsActive())).map(o=>({y:o.type==='specter'?o.y+145:o.y,draw:()=>drawSceneryNearHaigen(o)})),...worldEditorData.placed.filter(o=>!worldEditorGroundKinds.has(o.type)&&Math.abs(o.x-cam.x)<W/zoom/2+250&&Math.abs(o.y-cam.y)<H/zoom/2+250).map(o=>({y:o.y,draw:()=>worldEditorSprite(o)})),{y:6600,draw:drawRiverwatchLighthouse},...objects.filter(o=>o.type.startsWith('hamlet-')&&!worldEditorHidden.has(o.id)&&Math.abs(o.x-cam.x)<W/zoom/2+190&&Math.abs(o.y-cam.y)<H/zoom/2+(saltwickArt?.homeSpec?.(o)?390:190)).map(o=>({y:o.y,draw:()=>drawHamletScenery(o)})),...woodlandDetails.filter(o=>!landingClear(o)&&!trollDoorwayTree(o)&&(o.kind!=='fungi'||woodlandFungiReady(o))&&canPlaceScenery(o)&&!campsiteProtected(o)&&!homesteadPlots.some(p=>Math.hypot(o.x-p.x,o.y-p.y)<120)&&Math.abs(o.x-cam.x)<1150&&Math.abs(o.y-cam.y)<900).map(o=>({y:o.y,draw:()=>drawWoodlandDetail(o)})),...woodlandCritters.filter(o=>islandDepth(o.x,o.y)>80&&Math.abs(o.x-cam.x)<1150&&Math.abs(o.y-cam.y)<900).map(o=>({y:o.y,draw:()=>{drawWoodlandCritter(o,faunaAtlasView);if(o.kind==='squirrel')rebirthMobileTrack(o,!(o.hiddenUntil>time),rebirthSmallPaw);}})),...frogs.filter(f=>Math.abs(f.x-cam.x)<1150&&Math.abs(f.y-cam.y)<900).map(f=>({y:f.y,draw:()=>drawFrog(f)})),{y:ruins.y,draw:()=>ruin(ruins.x,ruins.y)},...state.structures.filter(s=>s.kind!=='shelter'&&s.kind!=='hut'&&s.kind!=='lodge'&&s.kind!=='castle').map(s=>({y:s.y,draw:()=>structure(s)})),...((state.campTier>0||housePreviewTier>0)?[{y:homeInside?-999999:homeExteriorGeometry().sortY,draw:drawCampHome}]:[]),{y:ravenPerch.y,draw:drawRavenPerch},...(window.__gloamAddon?[{y:window.__gloamAddon.y,draw:()=>window.__gloamAddon.drawBoss()}]:[]),...(window.__thrummaw?[{y:window.__thrummaw.y,draw:()=>window.__thrummaw.creature()}]:[]),...(travelCamp&&state.resting?[{y:travelCamp.y+1,draw:drawTravelCamp}]:[]),{y:state.y+1,draw:()=>{if(homeInside||trollStumpInside)return;ctx.save();
  if(collapseRemaining<=0&&time<damageFlashUntil)ctx.globalAlpha*=Math.floor(time/95)%2===0?.34:1;
- const depth=familyWadeDepth(state.x,state.y);if(state.raftAfloat){drawRaft()}else if(state.skiffAtSea){drawSkiff();character(state.x,state.y,'boy')}else if(dunesFerryTrip){drawDunesFerry(true)}else if(depth>0){drawHaigenWading(state.x,state.y,depth);}else if(state.resting||collapseRemaining>0){drawSleepingHaigen(state.x,state.y);drawRebirthRainCrown(state,40,0);}else if(paintingNow){paintHaigen();drawRebirthRainCrown(state,105,0);}else {character(state.x,state.y,'boy');const sitting=!playerMotion.moving&&haigenLeisure?.seat&&dist(state,haigenLeisure.seat)<=8;drawRebirthRainCrown(sitting?haigenLeisure.seat:state,sitting?73:105,0);}ctx.restore()}},...chickens.map(h=>({y:h.y,draw:()=>{drawHen(h);rebirthMobileTrack(h,true,rebirthGroundBird);}})),...companions.filter(c=>c!==rescuePassenger()||!state.raftAfloat).map(c=>({y:c.y,draw:()=>{if(c===rescuePassenger()){drawIllustratedCompanion(c.x+32,c.y+8,c.kind,c);return}const depth=onLakeIsland(c.x,c.y)?1.1:lakeLevel(c.x,c.y);if(depth<1){ctx.save();ctx.beginPath();ctx.rect(c.x-48,c.y-85,96,87);ctx.clip();ctx.translate(0,depth<.65?21:10);character(c.x,c.y,c.kind,c);ctx.restore();ellipse(c.x,c.y+3,23,6,'#b3e4dc99');ctx.strokeStyle='#e4f7e8a9';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(c.x,c.y+3,28,9,0,0,Math.PI*2);ctx.stroke()}else {character(c.x,c.y,c.kind,c);rebirthMobileTrack(c,c.mode!=='pouncing',rebirthWildTrackSpec(c.kind));}}}))];drawables.push(...state.pondFamilies.filter(f=>f.stage!=='gather'||f.twigs>=2).map(f=>({y:f.nestY,draw:()=>drawDuckNest(f)})));
+ const depth=familyWadeDepth(state.x,state.y);if(state.raftAfloat){drawRaft()}else if(state.skiffAtSea){drawSkiff();character(state.x,state.y,'boy')}else if(dunesFerryTrip){drawDunesFerry(true)}else if(depth>0){drawHaigenWading(state.x,state.y,depth);}else if(state.resting||collapseRemaining>0){drawSleepingHaigen(state.x,state.y);drawRebirthRainCrown(state,40,0);}else if(paintingNow){paintHaigen();drawRebirthRainCrown(state,105+haigenHeightLift,0);}else {character(state.x,state.y,'boy');const sitting=!playerMotion.moving&&haigenLeisure?.seat&&dist(state,haigenLeisure.seat)<=8;drawRebirthRainCrown(sitting?haigenLeisure.seat:state,sitting?73:105+haigenHeightLift,0);}ctx.restore()}},...chickens.map(h=>({y:h.y,draw:()=>{drawHen(h);rebirthMobileTrack(h,true,rebirthGroundBird);}})),...companions.filter(c=>c!==rescuePassenger()||!state.raftAfloat).map(c=>({y:c.y,draw:()=>{if(c===rescuePassenger()){drawIllustratedCompanion(c.x+32,c.y+8,c.kind,c);return}const depth=onLakeIsland(c.x,c.y)?1.1:lakeLevel(c.x,c.y);if(depth<1){ctx.save();ctx.beginPath();ctx.rect(c.x-48,c.y-85,96,87);ctx.clip();ctx.translate(0,depth<.65?21:10);character(c.x,c.y,c.kind,c);ctx.restore();ellipse(c.x,c.y+3,23,6,'#b3e4dc99');ctx.strokeStyle='#e4f7e8a9';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(c.x,c.y+3,28,9,0,0,Math.PI*2);ctx.stroke()}else {character(c.x,c.y,c.kind,c);rebirthMobileTrack(c,c.mode!=='pouncing',rebirthWildTrackSpec(c.kind));}}}))];drawables.push(...state.pondFamilies.filter(f=>f.stage!=='gather'||f.twigs>=2).map(f=>({y:f.nestY,draw:()=>drawDuckNest(f)})));
 const faunaAtlasView=rebirthRenderBounds(ctx,2);
 drawables.push(...state.pondFamilies.flatMap(f=>f.chicks).filter(ch=>Math.abs(ch.x-cam.x)<1100&&Math.abs(ch.y-cam.y)<900).map(ch=>({y:ch.y,draw:()=>drawDuckling(ch,faunaAtlasView)})));drawables.push(...ducks.filter(d=>Math.abs(d.x-cam.x)<1100&&Math.abs(d.y-cam.y)<900).map(d=>({y:d.y,draw:()=>{drawDuck(d,faunaAtlasView);rebirthMobileTrack(d,!d.flight&&!d.air&&lakeLevel(d.x,d.y)>=1,rebirthWebbed);}})));drawables.push(...birds.filter(b=>islandDepth(b.x,b.y)>50&&Math.abs(b.x-cam.x)<1100&&Math.abs(b.y-cam.y)<900).map(b=>({y:b.y,draw:()=>drawBird(b,faunaAtlasView)})));if(state.coopTier){drawables.push({y:chickenNest.y,draw:drawChickenNest});if(state.rooster)drawables.push({y:coopPlot.y+52,draw:drawRooster})}// Queue deer and regional wildlife by ground position alongside rocks and the troll stump.
 drawIronsideTrailClue(zoom,drawables);drawDunesFerrySlips(drawables,zoom);if(!dunesFerryTrip)drawDunesFerry(false);
@@ -18296,6 +18320,7 @@ function paintHaigen(){
  const dab=Math.sin(atelier.progress*.009);
  ctx.save();
  character(x,y,'boy',{dir:'right',moving:false,anim:0});
+ ctx.translate(0,-haigenHeightLift);
  // Palette belongs in the off hand; brush begins at the raised shoulder and
  // ends on the canvas side. No brush or motion originates at the waist.
  ctx.lineCap='round';ctx.lineJoin='round';
