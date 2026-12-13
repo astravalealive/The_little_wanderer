@@ -1,0 +1,3 @@
+# Kev’s whittling
+When Kev uses his normal carving pose, his hands and the workpiece move through a short stroke. A few curls start at the blade, tumble and fade. The original face, silhouette outside the action area and planted boots are unchanged. The loop uses the actual carving task’s elapsed time, so it stops when he leaves his seat. Reduced Motion keeps the original still pose and suppresses the shavings.
+This is visual only. No wood is added or spent, no particle objects are saved, and roaming, supper, work and sleep retain their existing priorities. The cached sprite is baked only when first needed.

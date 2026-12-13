@@ -54,12 +54,15 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
       return {drawn,debug:{x:state.x,y:state.y,cam,zoom:worldZoom(),action:typeof worldActionPrompt==='undefined'?null:worldActionPrompt,hud:getWorldNameHud(performance.now()),raft:raftEnds(),interior:[!!homeInside,!!visitorRoom,!!emberRoom,menuOpen(),controlledSibling]},toast:{...toast.getBoundingClientRect().toJSON(),shown:toast.classList.contains('show'),
        pointer:getComputedStyle(toast).pointerEvents,word:toast.textContent},hud,w:W,h:H,built:state.raftBuilt,eggs:state.eggs,nest:state.nestEggs};
      },
-     notify,silence:silenceWorldToast
+     notify,silence:silenceWorldToast,opening:()=>woodlandOpeningHint()?.line??null
     };
    `+mark)});
   });
   await page.goto(url.href,{waitUntil:'domcontentloaded',timeout:45000});
   await page.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.promptQA,null,{timeout:45000});
+  // Let the actual queued welcome notice arrive before timing another notice.
+  // The new-game hint gets enqueued after the engine readiness flag by design.
+  await page.waitForFunction(()=>{const t=document.getElementById('toast'),opening=promptQA.opening();return t.classList.contains('show')&&(!opening||t.textContent===opening);},null,{timeout:10000});
   const status=()=>page.evaluate(()=>promptQA.status());
   const notice='Row back to the original mooring before you leave the lake, then step ashore on the clear bank beside the jetty.';
   await page.evaluate(text=>promptQA.notify(text),notice);
