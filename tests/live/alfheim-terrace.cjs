@@ -1,20 +1,69 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
 const url=process.env.GAME_PROFILE_URL||'http://127.0.0.1:8772/haigen.html';
 (async()=>{
- const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXE,args:['--no-sandbox']});
+ const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'}),args:['--no-sandbox']});
  try{
   for(const who of ['haigen','inca']){
    const viewport=who==='haigen'?{width:393,height:740}:{width:1024,height:768};
    const page=await browser.newPage({viewport,deviceScaleFactor:1,hasTouch:true,isMobile:true});
    const errors=[];page.on('pageerror',e=>errors.push(e.message));
-   if(process.env.JSZIP_FILE)await page.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE,contentType:'application/javascript'}));
+   await page.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
    await page.route(/\/haigen-engine-v588\.js\?/,async r=>{
     const response=await r.fetch(),body=await response.text(),mark=' window.__v127Bridge={';
     assert.ok(body.includes(mark));
     await r.fulfill({response,body:body.replace(mark,`
      window.terraceQA={
+      outdoor(who){
+       const a=nikoActor(who),start={x:2660,y:2370};
+       trollStumpInside=false;inTreasureCave=false;visitorRoom=null;incaVisit=null;
+       state.daytime=40;state.autonomy=false;state.resting=false;
+       const pad=elfBranchPassable();
+       const home=[start,...[16,40,72].flatMap(r=>Array.from({length:8},(_,i)=>({x:start.x+Math.cos(i*Math.PI/4)*r,y:start.y+Math.sin(i*Math.PI/4)*r})))].find(p=>nikoLand(p)&&!campDanger(p.x,p.y));
+       if(!home)return {pad,home:null};
+       const feet=[[-51,0],[51,0],[0,51],[0,-51]].map(([dx,dy])=>({x:home.x+dx,y:home.y+dy})).find(p=>nikoLand(p)&&nikoDryLine(p,home));
+       if(!feet)return {pad,home,feet:null};
+       Object.assign(a,{...feet,ready:true,room:null,nightRest:false,napping:false,target:null,route:null});
+       Object.assign(nico,{...home,ready:true,wait:99999,target:null});
+       nicoAction('idle');focusGameSiblingCamera(feet);
+       return {home,feet,pad,label:nikoActionLabel(),closed:!enterWoodlandAlfheim()&&!nikoExteriorGate()};
+      },
+      march(){
+       const a=nikoActor();let travelled=0,followed=0;
+       for(let i=0;i<2250&&nikoOrder&&nikoOrder.phase!=='open';i++){
+        const prev={x:nico.x,y:nico.y};tickNikoOrder(50);travelled+=dist(prev,nico);
+        const [x,y]=nikoGuideVector(controlledSibling,0,0),p={x:a.x+x*7,y:a.y+y*7};
+        if(nikoLand(p)){followed+=dist(a,p);Object.assign(a,p);}
+       }
+       focusGameSiblingCamera(a);
+       return {travelled,followed,open:!!nikoExteriorGate(),phase:nikoOrder?.phase,gate:{...ELF_BRANCH_GATE},prompt:nikoActionLabel()};
+      },
+      approachGate(){
+       const a=nikoActor(),g=ELF_BRANCH_GATE;
+       for(let i=0;i<20&&dist(a,g)>53;i++){
+        const n=dist(a,g),p={x:a.x+(g.x-a.x)*5/n,y:a.y+(g.y-a.y)*5/n};
+        if(!nikoLand(p))break;Object.assign(a,p);
+       }
+       focusGameSiblingCamera(a);return {label:nikoActionLabel(),x:a.x,y:a.y,g};
+      },
+      gateTap(){
+       const g=ELF_BRANCH_GATE,r=gameCanvas.getBoundingClientRect(),z=worldZoom();
+       return {x:r.x+(W/2+(g.x-cam.x)*z)*r.width/W,y:r.y+(H/2+(g.y-42-cam.y)*z)*r.height/H};
+      },
+      expiry(){
+       const q=nikoOrder,save=q.expiresAt;q.expiresAt=Date.now()-1;
+       const closed=!enterWoodlandAlfheim()&&!nikoExteriorGate();q.expiresAt=save;
+       return closed;
+      },
+      legacy(who){
+       const stump=abandonedTrollStump,entry={x:stump.x,y:stump.y-stump.height*.30+24};
+       state.alfheimVisit={...alfheimAPI.begin(who),entry};
+       restoreAlfheimVisit();
+       const restored=alfheimVisit?.who===who&&!alfheimVisit?.source;
+       leaveAlfheim();
+       return {restored,stump:trollStumpInside||visitorRoom==='stump'};
+      },
       recall(who,q){return siblingMemoryAnswer(who,q);},
       outside(who){
        const a=abandonedTrollStump;
@@ -62,12 +111,29 @@ const url=process.env.GAME_PROFILE_URL||'http://127.0.0.1:8772/haigen.html';
    if(who==='inca'){await page.getByRole('button',{name:'Control Inca'}).tap();await page.waitForFunction(()=>terraceQA.data().who==='inca');}
    await page.evaluate(w=>terraceQA.outside(w),who);
    await page.keyboard.down('ArrowUp');await page.waitForFunction(()=>terraceQA.data().inside);await page.keyboard.up('ArrowUp');
-   const before=await get();
-   const staged=await page.evaluate(()=>terraceQA.roomWalk([[.50,.81],[.485,.795],[.369,.79],[.285,.776],[.266,.758]]));
+   const staged=await page.evaluate(()=>terraceQA.roomWalk([[.50,.81],[.485,.795],[.369,.79],[.285,.776],[.266,.758],[.215,.758]]));
    assert.equal(staged,true,JSON.stringify(staged));
-   if(process.env.TERRACE_CAPTURE)await page.screenshot({path:process.env.TERRACE_CAPTURE+'-'+who+'-stump.png'});
-   await page.keyboard.down('ArrowLeft');await page.waitForFunction(()=>terraceQA.data().p?.realm==='alfheim');await page.keyboard.up('ArrowLeft');
-   assert.equal((await get()).p.who,who);
+   assert.equal((await get()).p,null,'The stump no longer opens Álfheim');
+   // Reload the unmodified outdoor save before placing the NPC at his actual woodland patrol.
+   await page.reload({waitUntil:'domcontentloaded'});await ready();
+   if(who==='inca'&&(await get()).who!=='inca'){await page.getByRole('button',{name:'Control Inca'}).tap();}
+   const fixture=await page.evaluate(w=>terraceQA.outdoor(w),who);
+   assert.ok(fixture.pad&&fixture.feet&&fixture.closed,JSON.stringify(fixture));
+   assert.equal(fixture.label,"Speak to Niko",JSON.stringify(fixture));
+   await page.waitForFunction(()=>document.querySelector('#interactBtn')?.getAttribute('aria-label')==='Speak to Niko');
+   await page.locator('#interactBtn').tap();
+   await page.locator('#nikoAlfheim').tap();
+   const walk=await page.evaluate(()=>terraceQA.march());
+   assert.ok(walk.open&&walk.travelled>290&&walk.followed>245,JSON.stringify(walk));
+   const near=await page.evaluate(()=>terraceQA.approachGate());
+   assert.equal(near.label,'Enter Álfheim',JSON.stringify({walk,near}));
+   assert.equal(await page.evaluate(()=>terraceQA.expiry()),true);
+   if(process.env.TERRACE_CAPTURE)await page.screenshot({path:process.env.TERRACE_CAPTURE+'-'+who+'-woodland.png'});
+   const target=await page.evaluate(()=>terraceQA.gateTap());
+   await page.touchscreen.tap(target.x,target.y);
+   await page.waitForFunction(()=>terraceQA.data().p?.realm==='alfheim');
+   const before=await get();
+   assert.equal(before.p.source,'woodland');assert.equal(before.p.who,who);
    if(process.env.TERRACE_CAPTURE)await page.screenshot({path:process.env.TERRACE_CAPTURE+'-'+who+'-gate.png'});
    const route=[[232,246],[251,224],[244,197],[238,181],[226,133],[222,108],[260,111],[293,108],[326,109],[343,113]];
    assert.equal(await page.evaluate(route=>terraceQA.walk(route),route),true);
@@ -82,16 +148,17 @@ const url=process.env.GAME_PROFILE_URL||'http://127.0.0.1:8772/haigen.html';
    assert.match(await page.evaluate(w=>terraceQA.recall(w,'What do you know about Lightleaf?'),who==='inca'?'haigen':'inca'),/don’t remember/);
    assert.equal(resumed.p.x,walking.p.x);assert.equal(resumed.p.y,walking.p.y);
    assert.equal(await page.getByRole('button',{name:'Control '+(who==='haigen'?'Haigen':'Inca')}).getAttribute('aria-pressed'),'true');
-   assert.deepEqual(resumed[who],before[who]);
+   assert.equal(resumed.p.source,'woodland');assert.deepEqual(resumed[who],before.p.entry);
    assert.equal(await page.evaluate(route=>terraceQA.walk(route),route.slice(0,-1).reverse().concat([[235,267]])),true);
-   await page.keyboard.down('ArrowDown');await page.waitForFunction(()=>terraceQA.data().inside&&!terraceQA.data().p);await page.keyboard.up('ArrowDown');
-   const exited=await get();assert.equal(exited.canvas,false);assert.equal(exited.who,who);assert.deepEqual(exited[who],before[who]);
+   await page.keyboard.down('ArrowDown');await page.waitForFunction(()=>!terraceQA.data().inside&&!terraceQA.data().p);await page.keyboard.up('ArrowDown');
+   const exited=await get();assert.equal(exited.canvas,false);assert.equal(exited.who,who);assert.ok(Math.hypot(exited[who].x-before.p.entry.x,exited[who].y-before.p.entry.y)<=12,JSON.stringify(exited[who]));
    await page.evaluate(()=>terraceQA.save());
    await page.reload({waitUntil:'domcontentloaded'});await ready();
-   const returned=await get();assert.equal(returned.p,null);assert.equal(returned.inside,true);assert.equal(returned.who,who);
+   const returned=await get();assert.equal(returned.p,null);assert.equal(returned.inside,false);assert.equal(returned.who,who);
+   assert.deepEqual(await page.evaluate(w=>terraceQA.legacy(w),who),{restored:true,stump:true},'Older saves still return to the stump');
    assert.deepEqual(errors,[]);
    await page.close();
-   console.log('PASS '+who+': Great Stump entry, walk-on crossing, physical bridge, touch observation, room reload and foot return with background released.');
+   console.log('PASS '+who+': closed stump, Niko-only activation, timed woodland arch, actual tap, physical bridge, lesson, reload and dry return.');
   }
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
