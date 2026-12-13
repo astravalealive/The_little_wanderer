@@ -51,7 +51,7 @@
   ctx.beginPath();pts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
   ctx.strokeStyle=colour;ctx.lineWidth=width;ctx.lineCap='round';ctx.lineJoin='round';ctx.stroke();
  }
- function makeBackground(canvas){
+ function makeBackground(canvas,woodland=false){
   canvas.width=W*2;canvas.height=H*2;
   const ctx=canvas.getContext('2d');ctx.scale(2,2);
   let seed=3283;
@@ -116,12 +116,12 @@
    if(n%6===0){trail(ctx,[[x-5,y-2],[x,y],[x+4,y-4]],'#37684b',1.4);}
   }
   for(let i=0;i<4;i++)trail(ctx,[[220+i%2,288+i*4],[251-i%2,288+i*4]],i%2?'#7d8b6c':'#5b745e',3);
-  ctx.save();ctx.translate(gate.x,gate.y);
+  if(!woodland){ctx.save();ctx.translate(gate.x,gate.y);
   trail(ctx,[[-24,9],[-20,-5],[-18,-22],[-11,-34],[1,-38],[13,-34],[20,-23],[22,-4],[25,9]],'#394535',7);
   trail(ctx,[[-25,9],[-20,-7],[-17,-23],[-10,-34],[1,-38],[13,-33],[20,-22],[23,9]],'#7a7952',3.4);
   trail(ctx,[[-17,-15],[-9,-31],[6,-34],[15,-25]],'#9f9662',1.2);
   for(const x of [-18,19]){ctx.fillStyle='#c3d5a1';ctx.fillRect(x-1,-10,2,3);ctx.fillStyle='#8fbb8c';ctx.fillRect(x-2,-11,4,1);}
-  ctx.restore();
+  ctx.restore();}
   ctx.strokeStyle='#c4d49c';ctx.lineWidth=1.4;
   for(const [x,y] of [[-8,1],[4,2],[8,-3],[-3,-4],[0,0]]){
    const a=lightleaf.x+x,b=lightleaf.y+y;
