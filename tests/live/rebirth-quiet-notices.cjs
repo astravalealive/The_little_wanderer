@@ -18,6 +18,13 @@ const key='Proof: I wonder which real fish live past the reeds.';
       record(s){haigenLifeRecord(s,'idea');},
       records(s){return [state.haigenLetters.some(e=>e.text===s&&!e.read),state.diaryEntries.some(e=>e.text===s)]},
       prepare(){state.autonomy=false;state.resting=false;},
+      settledFire(){
+       // This duplicate-notice check needs a quiet hearth: the residents must not emit
+       // a separate lighting notice between the two controlled toast calls.
+       let f=campsiteFire();
+       if(!f){f={...firstFire,kind:'campfire'};state.structures.push(f);}
+       Object.assign(f,{loaded:true,lit:true,fuel:1700});
+      },
       ambient(){
        const old=[state.weather,state.daytime,state.coopTier,state.rooster,{...roosterMotion}];
        state.weather={mode:'clear',elapsed:1,until:1,wetness:0,rain:0};
@@ -58,7 +65,7 @@ const key='Proof: I wonder which real fish live past the reeds.';
    assert.ok(a.shown&&(width===568?a.v.top<20:a.v.left<22&&a.v.right<width*.51)&&a.v.bottom<=height,JSON.stringify({width,height,a}));assert.equal(a.pointer,'none');assert.deepEqual(a.collisions,[],JSON.stringify({width,height,a}));
    console.log('PASS quiet edge toast '+width+'x'+height+' '+JSON.stringify(a.v));
   }
-  await p.evaluate(()=>{quietQA.silence();quietQA.notify('Movement blocked.');});await p.waitForTimeout(2250);
+  await p.evaluate(()=>{quietQA.settledFire();quietQA.silence();quietQA.notify('Movement blocked.');});await p.waitForTimeout(2250);
   await p.evaluate(()=>quietQA.notify('Movement blocked.'));
   await p.waitForFunction(()=>!document.querySelector('#toast.show'),null,{timeout:1900});
   assert.deepEqual(errors,[]);

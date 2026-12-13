@@ -1,0 +1,4 @@
+# Shared head chair at First Clearing
+The north side of the hearth has a carved oak head chair. A single transient claim covers approach and seated use. Brian gets first pick when he is available nearby, with the same character-priority slot reserved for Sean Ironside if the story later brings him to camp. This does not create a second Sean or bypass his existing story whereabouts. A person already sitting is not evicted.
+When the preferred residents are out of range, Haigen and Inca can use the chair themselves by walking close and tapping it, or may choose it while at leisure. Amy may use it when free; Mam and Kev use their usual seats first. Steering stands the player up. No teleport, permanent seat ownership, inventory change or save schema.
+The chair and seated art are separate sprites, loaded when the player first sees the clearing.

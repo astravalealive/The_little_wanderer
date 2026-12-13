@@ -60,6 +60,9 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   });
   await page.goto(url.href,{waitUntil:'domcontentloaded',timeout:45000});
   await page.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.promptQA,null,{timeout:45000});
+  // Let the actual queued welcome notice arrive before timing another notice.
+  // The new-game hint gets enqueued after the engine readiness flag by design.
+  await page.evaluate(()=>new Promise(resolve=>setTimeout(resolve,900)));
   const status=()=>page.evaluate(()=>promptQA.status());
   const notice='Row back to the original mooring before you leave the lake, then step ashore on the clear bank beside the jetty.';
   await page.evaluate(text=>promptQA.notify(text),notice);
