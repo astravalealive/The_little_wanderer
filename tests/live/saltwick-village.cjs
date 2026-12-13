@@ -279,8 +279,12 @@ assert.equal(url.hostname,'127.0.0.1');
   assert.ok(atMarket.every(a=>!a.inside&&!a.moving));
   assert.ok(Math.hypot(atMarket[0].x-atMarket[1].x,atMarket[0].y-atMarket[1].y)>45);
   if(process.env.SALTWICK_QA_OUT)await p.screenshot({path:path.join(process.env.SALTWICK_QA_OUT,profile+'-market-favour.png')});
-  await atPhase(151.3,1775,7418);
-  const kept=await p.evaluate(()=>villageQA.loaded());
+  const kept=await p.evaluate(t=>{
+   villageQA.stage(t,1775,7418);
+   // Stage changes the clock, but the world may not have rendered another frame yet.
+   villageQA.read();
+   return villageQA.loaded();
+  },start-101+151.3);
   assert.equal(kept.meals.runa.food,'milk');assert.equal(kept.stock.milk,5);
   assert.equal(kept.aid.edges.liv.outcome,'kept');assert.equal(kept.aid.milkMeals,1);
   await p.locator('#interactBtn').tap();
