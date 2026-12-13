@@ -28,10 +28,15 @@ const out=process.env.REBIRTH_QA_OUT;if(out)fs.mkdirSync(out,{recursive:true});
       }
       if(!from)throw Error('No dry horizontal approach to the existing chair');
       Object.assign(state,{x:(from.x+chair.x)/2,y:chair.y+15,autonomy:false,resting:false,daytime:52});
+      // Use a warm hearth to test the seat walk, not the legitimate fire-tending
+      // job that otherwise takes priority over the chair walk.
+      const fire=campsiteFire();
+      if(fire)Object.assign(fire,{loaded:true,lit:true,fuel:900});
+      else state.structures.push({...firstFire,kind:'campfire',loaded:true,lit:true,fuel:900});
       focusGameSiblingCamera(state);
       grandBook.chair=true;grandBook.chairAt={...chair};
       Object.assign(a,from,{food:100,energy:95,lastStory:state.residentClock});
-      Object.assign(r,{task:null,retry:0,pose:'idle',anim:0,dir:'down'});
+      Object.assign(r,{task:null,retry:0,pose:'idle',anim:0,dir:'down',roamAfter:state.residentClock+15000});
       const draw=ctx.drawImage;let chairDraw=null;
       ctx.drawImage=function(img,...args){
        const t=this.getTransform();

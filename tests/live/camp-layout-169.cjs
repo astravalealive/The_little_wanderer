@@ -66,7 +66,7 @@ window.clearingQA={
  assert.equal(q.spots?.filter(Boolean).length,6,JSON.stringify(q.spots));
  assert.equal(new Set(q.spots.map(({x,y})=>x+','+y)).size,6);
  assert.ok(q.box&&Math.hypot(q.box.x-1522,q.box.y-1833)>180,JSON.stringify(q));
- assert.ok(q.spots[2].x<1522&&q.chair.x>1522&&q.spots[2].y===q.chair.y&&1522-q.spots[2].x===q.chair.x-1522,JSON.stringify(q));
+ assert.deepEqual(q.spots[2],{x:1380,y:1879});assert.ok(q.chair.x<1522&&q.chair.y<1733,JSON.stringify(q));
  await p.evaluate(()=>clearingQA.frame(1522,1777));
  if(process.env.CAMP_LAYOUT_OUT)await p.screenshot({path:process.env.CAMP_LAYOUT_OUT+'/fire-'+width+'.png'});
  await tapWorld(1522,1833);
