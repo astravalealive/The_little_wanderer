@@ -21,6 +21,7 @@ const cardinal=['down','left','right','up'];
     state.tools.bow=3;state.tools.crossbow=3;state.arrows=24;renderHotbar();
     window.__gloamPort.animalAlive=()=>false; // Known no-target lane to test each heading.
     window.archeryChecks=[];
+    window.archeryBodyCentre=()=>[state.x,haigenHeightY(state.y-36,state.y+7)];
    };
    window.archeryContactSheet=async()=>{
     await haigenSheet('haigen_green_eyes').decode();
@@ -73,13 +74,13 @@ const cardinal=['down','left','right','up'];
    const t=await page.evaluate(()=>{
     const c=archeryChecks,shot=c.find(x=>x.fresh),p=window.__gloamPort,s=p.state;
     const at=p.archeryOrigin(shot.pose.kind,shot.pose.dir,s.x,s.y);
-    return {shot,at,stages:[...new Set(c.map(x=>x.stage).filter(Boolean))],pre:c.filter(x=>!x.pose.released),arrows:s.arrows};
+    return {shot,at,centre:archeryBodyCentre(),stages:[...new Set(c.map(x=>x.stage).filter(Boolean))],pre:c.filter(x=>!x.pose.released),arrows:s.arrows};
    });
    assert.equal(t.shot.pose.dir,dir,JSON.stringify(t));assert.equal(t.shot.pose.kind,kind);
    assert.deepEqual([t.shot.fresh.x,t.shot.fresh.y],[t.at.x,t.at.y]);
    assert.deepEqual([t.shot.fresh.x,t.shot.fresh.y],t.shot.paintTip);
    assert.equal(t.shot.paintStage,'release');
-   assert.ok(Math.hypot(t.at.x-1585,t.at.y-1045)>12);
+   assert.ok(Math.hypot(t.at.x-t.centre[0],t.at.y-t.centre[1])>12);
    assert.equal(t.shot.fresh.bolt,kind==='crossbow');assert.equal(t.arrows,23);
    assert.ok(t.pre.length>=3&&t.pre.every(x=>x.arrows===24));
    assert.ok(t.stages.includes('raise')&&t.stages.includes('draw')&&(kind==='bow'||t.stages.includes('aim')),t.stages.join(','));
