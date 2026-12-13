@@ -18,7 +18,7 @@ window.whittleQA={
  gameplay(){
   const n=192,c=document.createElement('canvas');c.width=c.height=n;
   const g=c.getContext('2d',{willReadFrequently:true});
-  g.drawImage(grandArt.rest,n,0,n,n,0,0,n,n);
+  g.drawImage(kevWhittleArt,0,0,n,n,0,0,n,n);
   const orig=g.getImageData(0,0,n,n).data,hashes=[],blade=[];
   let head=0,feet=0,outside=0,firstDiff=0;
   for(let f=0;f<6;f++){
@@ -26,25 +26,29 @@ window.whittleQA={
    const test=g.getImageData(0,0,n,n).data;let hash=0,ySum=0,xSum=0,count=0;
    for(let y=0;y<n;y++)for(let x=0;x<n;x++){
     const q=(y*n+x)*4;hash=(Math.imul(hash,131)+test[q])|0;
-    if(y>62&&y<108&&x>91&&x<124&&test[q+3]>120&&test[q]>=137&&
+    if(y>=65&&y<115&&x>=51&&x<113&&test[q+3]>120&&test[q]>=146&&
        Math.abs(test[q]-test[q+1])<12&&Math.abs(test[q+1]-test[q+2])<18){
      ySum+=y;xSum+=x;count++;
     }
     if(![0,1,2,3].some(j=>test[q+j]!==orig[q+j]))continue;
-    if(!f)firstDiff++;if(y>=116)feet++;if(y<59)head++;if(x<46||x>139)outside++;
+    if(!f)firstDiff++;if(y>=123)feet++;if(y<65)head++;if((x<32||x>156)&&Math.max(test[q+3],orig[q+3])>120)outside++;
    }
    hashes.push(hash);blade.push({x:xSum/count,y:ySum/count,count});
   }
   const timing=[100,234,363,460,605,755,900].map(kevWhittleFrameAt);
+  const origins=[];
+  const fill=g.fill,stroke=g.stroke,tt=g.translate;
   let particles=0;
-  const fill=g.fill,stroke=g.stroke;
   g.fill=function(){particles++;return fill.call(this);};g.stroke=function(){particles++;return stroke.call(this);};
+  g.translate=function(x,y){origins.push([x,y]);return tt.call(this,x,y);};
   g.globalAlpha=.71;g.translate(4,9);const before=g.getTransform().toString();
   const cold=drawKevWhittle(g,176,489,true),disabled=particles;
   const idle=drawKevWhittle(g,176,351,false),noChips=particles;
-  const cut=drawKevWhittle(g,176,489,false),active=particles;
-  const tail=drawKevWhittle(g,176,901,false),ending=particles;
-  return {hashes,head,feet,outside,firstDiff,blade,timing,cold,idle,cut,tail,disabled,noChips,active,ending,
+  drawKevWhittle(g,176,418,false);const firstChips=particles,firstOrigin=origins.at(-1);
+  origins.length=0;
+  const cut=drawKevWhittle(g,176,610,false),active=particles-firstChips,travel=origins.slice(1);
+  const tail=drawKevWhittle(g,176,961,false),ending=particles-firstChips;
+  return {hashes,head,feet,outside,firstDiff,blade,timing,cold,idle,cut,tail,disabled,noChips,firstChips,firstOrigin,active,ending,travel,
    keep:before===g.getTransform().toString()&&g.globalAlpha===.71};
  }
 };`;
@@ -63,12 +67,15 @@ try{for(const [width,height,reduce] of [[390,844,false],[1024,768,false],[390,84
  await p.waitForFunction(()=>whittleQA.hasArt(),undefined,{timeout:30000});
  const a=await p.evaluate(()=>whittleQA.gameplay());console.log(width,height,reduce,a);
  assert.ok(new Set(a.hashes).size===6&&a.head===0&&a.feet===0&&a.outside===0&&a.firstDiff===0);
- assert.ok(a.blade.every(z=>z.count>20)&&a.blade[1].y+18<a.blade[4].y&&a.blade[2].x>a.blade[1].x+9,
-  'The independently painted steel rises, moves to the wood and travels down the cut');
+ assert.ok(a.blade[1].y+15<a.blade[2].y&&a.blade[3].x+9<a.blade[2].x,
+  'The raised blade meets the wood then moves left away from the holding hand');
+ assert.ok(a.blade.slice(0,4).every(z=>z.count>20&&z.x<104),'Steel stays well left of the supporting fist');
  assert.deepEqual(a.timing,[0,1,2,3,4,5,0]);
- assert.deepEqual([a.cold,a.idle,a.cut,a.tail,a.disabled,a.noChips,a.active,a.ending,a.keep],[false,true,true,true,0,0,6,6,true]);
+ assert.deepEqual([a.cold,a.idle,a.cut,a.tail,a.disabled,a.noChips,a.firstChips,a.active,a.ending,a.keep],[true,true,true,true,0,0,3,15,15,true]);
+ assert.ok(a.firstOrigin[0]>82&&a.firstOrigin[0]<92&&a.firstOrigin[1]>100&&a.firstOrigin[1]<110);
+ assert.equal(a.travel.length,5);assert.ok(a.travel.every(([x])=>x<a.firstOrigin[0]-5));
  await p.waitForFunction(()=>{const k=whittleQA.snapshot();return k.pose==='carve'&&k.task==='carve'&&k.elapsed>1100;},undefined,{timeout:45000});
- if(reduce)assert.deepEqual(await p.evaluate(()=>whittleQA.frames()),[]);
+ if(reduce)assert.deepEqual(await p.evaluate(()=>whittleQA.frames()),[0]);
  else await p.waitForFunction(()=>whittleQA.frames().length===6,undefined,{timeout:30000});
  if(process.env.WHITTLE_OUT)await p.screenshot({path:process.env.WHITTLE_OUT+'/kev-'+width+(reduce?'-reduce':'')+'.png'});
  assert.deepEqual(errors,[]);await p.close();
