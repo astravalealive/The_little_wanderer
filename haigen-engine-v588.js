@@ -2512,6 +2512,9 @@ function resumeAtRaftShore(){
 }
 // Named ferry anchors are shared by save resume, navigation, art and interaction.
 const dunesFerryRoute=[[3610,8260],[3620,8240],[3780,8000],[4040,7700],[4330,7600],[4700,7480],[5100,7350],[5400,7220],[5900,7240],[6500,7300],[7100,7390],[7330,7450]];
+// This shore path uses existing dry gaps and meets Saltglass Pass.
+const dunesLandingFootpath=[[7500,7450],[7580,7454],[7690,7470],[7882,7614],[8266,7854],[8326,7835]];
+const dunesLandingFootpathEnd=dunesLandingFootpath.at(-1);
 const dunesFerryPorts={saltwick:{x:3500,y:8260,name:'Saltwick',water:dunesFerryRoute[0],face:1},dunes:{x:7500,y:7450,name:'Eastern Dunes',water:dunesFerryRoute.at(-1),face:-1}};
 function resumeAtDunesFerry(){
  const p=dunesFerryPorts[state.dunesFerryBerth];
@@ -21126,10 +21129,34 @@ function tickDunesFerry(dt){
 }
 function drawDunesFerrySlips(drawables,zoom){
  for(const port of Object.values(dunesFerryPorts)){
-  if(Math.abs(port.x-cam.x)>W/(2*zoom)+190||Math.abs(port.y-cam.y)>H/(2*zoom)+100)continue;
   const {x,y,face:k}=port,span=Math.abs(port.water[0]-x)-7;
-  const access=k===1?[[3430,8390],[3430,8310],[3460,8260],[x,y]]:[[x,y],[7580,7454],[7690,7470],[7860,7490],[8000,7490]];
-  for(let i=1;i<access.length;i++){
+  const hw=W/(2*zoom),hh=H/(2*zoom);
+  const slipVisible=Math.abs(x-cam.x)<=hw+190&&Math.abs(y-cam.y)<=hh+100;
+  // Keep the inland path visible after the pier itself leaves the camera.
+  if(!slipVisible&&(k===1||cam.x+hw<x-25||cam.x-hw>dunesLandingFootpathEnd[0]+25
+     ||cam.y+hh<y-25||cam.y-hh>dunesLandingFootpathEnd[1]+25))continue;
+  const access=k===1?[[3430,8390],[3430,8310],[3460,8260],[x,y]]:dunesLandingFootpath;
+  if(k!==1){
+   // A single softly layered ribbon avoids the repeated stamp edges of the old track.
+   const left=[],right=[];
+   for(let i=1;i<access.length;i++){
+    const [a,b]=access[i-1],[c,d]=access[i],length=Math.hypot(c-a,d-b),n=Math.ceil(length/18);
+    for(let j=i===1?0:1;j<=n;j++){
+     const t=j/n,sx=a+(c-a)*t,sy=b+(d-b)*t;
+     const half=10+2.3*Math.sin((sx+sy)*.071)+1.4*Math.sin(sx*.127);
+     left.push([sx-(d-b)/length*half,sy+(c-a)/length*half]);
+     right.push([sx+(d-b)/length*half,sy-(c-a)/length*half]);
+    }
+   }
+   const ribbon=[...left,...right.reverse()];
+   if(ribbon.length){
+    ctx.save();
+    ctx.beginPath();ctx.moveTo(...ribbon[0]);
+    for(let i=1;i<ribbon.length;i++)ctx.lineTo(...ribbon[i]);
+    ctx.closePath();ctx.strokeStyle='#b2966b23';ctx.lineWidth=8;ctx.lineJoin='round';ctx.stroke();
+    ctx.fillStyle='#af8c5933';ctx.fill();ctx.restore();
+   }
+  }else for(let i=1;i<access.length;i++){
    const [a,b]=access[i-1],[c,d]=access[i],n=Math.ceil(Math.hypot(c-a,d-b)/17);
    for(let j=0;j<n;j++){
     const sx=a+(c-a)*j/n,sy=b+(d-b)*j/n;
@@ -21138,6 +21165,7 @@ function drawDunesFerrySlips(drawables,zoom){
     ellipse(sx+5,sy+4,4,1,'#80664446');
    }
   }
+  if(!slipVisible)continue;
   ctx.save();ctx.translate(x,y);ctx.scale(k,1);
   ellipse(15,7,43,24,'#67553a38');
   poly([[0,-21],[span,-20],[span+3,17],[-5,21]],'#352c22');
