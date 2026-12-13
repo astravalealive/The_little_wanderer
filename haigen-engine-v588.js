@@ -2531,9 +2531,14 @@ state.campClearingPicked=Array.isArray(state.campClearingPicked)?state.campClear
 function campDistance(x,y){return Math.hypot(x-cottage.x,y-cottage.y)}
 function campsiteProtected(o){return !!state.campClearingDone&&campDistance(o.x,o.y)<campProtectionRadius}
 const oldFirstFire={x:1391,y:1607};
-const firstFire={x:1488,y:1768};
-// Relocate the original home fire in existing saves without resetting its fuel.
-const homeFires=state.structures.filter(f=>f.kind==='campfire'&&campDistance(f.x,f.y)<650);const homeFire=homeFires.find(f=>dist(f,firstFire)<2)||homeFires.find(f=>dist(f,oldFirstFire)<2)||homeFires.sort((a,b)=>campDistance(a.x,a.y)-campDistance(b.x,b.y))[0];if(homeFire){homeFire.x=firstFire.x;homeFire.y=firstFire.y;}const ruins={x:2160,y:460};
+const clearing169Fire={x:1488,y:1768};
+// The former ingredient stand was here. Keep the same hearth object, not whichever spare fire is closest.
+const firstFire={x:1522,y:1833};
+const homeFires=state.structures.filter(f=>f.kind==='campfire'&&campDistance(f.x,f.y)<650);
+const homeFire=homeFires.find(f=>dist(f,firstFire)<2)||homeFires.find(f=>dist(f,clearing169Fire)<2)||
+ homeFires.find(f=>dist(f,oldFirstFire)<2)||homeFires.sort((a,b)=>campDistance(a.x,a.y)-campDistance(b.x,b.y))[0];
+if(homeFire){homeFire.x=firstFire.x;homeFire.y=firstFire.y;}
+const ruins={x:2160,y:460};
 const sacredGroveLayout=[[-215,-75,0,255],[-75,-145,1,255],[85,-140,2,265],[225,-65,3,270],[-245,75,4,270],[245,90,0,265],[-220,225,2,255],[225,235,1,260],[-155,335,3,230],[165,340,4,235],[-345,-185,2,275],[-205,-245,4,280],[-45,-270,0,270],[125,-255,3,280],[305,-205,1,275],[-390,-35,1,285],[390,-30,4,280],[-400,125,3,270],[400,130,2,280],[-365,285,0,275],[365,285,3,270],[-290,415,4,250],[290,420,1,255],[-150,475,2,240],[160,475,0,245]];
 const sacredGroveImages=Array.from({length:5},(_,i)=>{const img=new Image();img.src='./ancient_tree_0'+(i+1)+'.png';return img});
 function sacredGroveClear(o){return Math.abs(o.x-2160)<450&&o.y>155&&o.y<970}
@@ -14257,7 +14262,7 @@ let rebirthMeadowTufts=null,rebirthMeadowLast=null,rebirthCampTufts=null,rebirth
 const rebirthCampMeadowRoots=[
  [1446,1734,23],[1462,1730,15],[1438,1742,27],[1422,1734,18],[1454,1742,21],
  [1517,1899,25],[1528,1894,19],[1536,1903,28],[1527,1910,17],[1542,1896,23],
- [1608,1752,22],[1600,1758,13],[1607,1766,24],[1616,1758,18],[1598,1773,16]
+ [1688,1840,22],[1674,1833,13],[1695,1826,24],[1702,1819,18],[1709,1798,16]
 ];
 function rebirthCampMeadowVisible(zoom){
  return rebirthWoodlandMode&&!(cameraDetached&&chartSurvey)&&
@@ -24119,19 +24124,20 @@ function grandSites(){
  const used=[];const pick=(base,offsets,sleep=false)=>{const fallbacks=[];for(let radius=110;radius<=330;radius+=20)for(let i=0;i<32;i++){const t=i*Math.PI/16;fallbacks.push([Math.round(Math.cos(t)*radius),Math.round(Math.sin(t)*radius)]);}for(const [dx,dy] of [...offsets,...fallbacks]){const p={x:base.x+dx,y:base.y+dy};if(!grandStand(p.x,p.y)||used.some(q=>dist(q,p)<(sleep?115:65)))continue;if(sleep&&(dist(p,firstFire)<115||dist(p,firstFire)>290||[-85,-45,0,45,85].some(x=>[-55,-20,0,12].some(y=>{const q={x:p.x+x,y:p.y+y};const g=homeExteriorGeometry();return !grandStand(q.x,q.y)||roadDistance(q.x,q.y)<36||Math.abs(q.x-g.doorX)<g.doorHalf+60&&Math.abs(q.y-g.stepY)<95;}))))continue;used.push(p);return p;}return null;};
  const hearthPoint=([x,y])=>({x:firstFire.x+x,y:firstFire.y+y});
  const front=p=>p&&p.y>=firstFire.y+14&&grandStand(p.x,p.y);
- const clearChair=p=>front(p)&&Math.abs(p.x-firstFire.x)>=125&&p.y>=firstFire.y+62&&
-  p.y<=firstFire.y+160&&dist(p,firstFire)<=250&&
-  [-45,0,45].every(dx=>grandStand(p.x+dx,p.y)&&roadDistance(p.x+dx,p.y)>=22);
+ const safeSeat=p=>front(p)&&[-30,0,30].every(dx=>grandStand(p.x+dx,p.y)&&roadDistance(p.x+dx,p.y)>=18);
+ // Choose both seats together so the built chair and Kev's stool flank the fire.
+ const pair=[[142,46],[154,58],[166,73],[180,91],[195,110]]
+  .map(([x,y])=>[hearthPoint([-x,y]),hearthPoint([x,y])]).find(seats=>seats.every(safeSeat));
  const oldChair=grandBook.chairAt;
- const chair=(clearChair(oldChair)?oldChair:null)||
-  [[-143,73],[143,73],[-151,94],[151,94],[-165,103],[165,103],[-175,121],[175,121],[-192,138],[192,138]]
-   .map(hearthPoint).find(clearChair)||null;
+ const kevSeat=pair?.[0]||[[-150,65],[-163,95],[-175,120],[-185,145]].map(hearthPoint).find(safeSeat)||null;
+ const chair=pair?.[1]||[[150,65],[163,95],[175,120],[185,145]].map(hearthPoint).find(safeSeat)||null;
+ const nannySeat=chair;
+ if(kevSeat)used.push(kevSeat);
  if(chair)used.push(chair);
- const cook=[[82,31],[-82,31],[78,42],[-78,42],[52,59],[-52,59],[38,73],[-38,73],[0,82]]
-   .map(hearthPoint).find(p=>front(p)&&used.every(q=>dist(p,q)>=63))||null;
+ const cook=[[66,46],[-66,46],[51,67],[-51,67],[0,83]]
+  .map(hearthPoint).find(p=>front(p)&&used.every(q=>dist(p,q)>=63))||null;
  if(cook)used.push(cook);
  const fireWork=cook;
- const kevSeat=pick(firstFire,[[132,102],[-132,102],[172,77],[-172,77],[68,135],[-68,135],[0,135]]),nannySeat=chair;
  // Natural dry ground near the hearth; no new sleeping furniture.
  const spots=[[-145,175],[145,175],[0,235],[210,115],[-205,105],[-190,115],[190,115],[-125,145],[125,145],[0,180]];
  const stirAt=cook;
@@ -24218,7 +24224,26 @@ function drawKevRitualSmoke(){
  ctx.beginPath();ctx.moveTo(px-7,py+12);ctx.quadraticCurveTo(px+11,py+2,px,py-10);ctx.stroke();}
  ctx.restore();
 }
+// A local woodland walk is personal time, not an assigned chore or a teleport.
+const grandRoamOffsets={
+ kev:[[-210,-170],[-220,76],[-174,-240],[103,220],[-102,244]],
+ nanny:[[235,-96],[198,157],[138,238],[236,-206],[-97,247]]
+};
+function grandRoamGoal(id,a,leg){
+ const list=grandRoamOffsets[id];if(!list)return null;
+ const dry=p=>grandStand(p.x,p.y)&&!farmProtected(p.x,p.y)&&!campDanger(p.x,p.y);
+ let fallback=null;
+ for(let i=0;i<list.length;i++){
+  const [x,y]=list[(leg+i)%list.length],p={x:firstFire.x+x,y:firstFire.y+y},d=dist(a,p);
+  if(d<95||d>410||!dry(p))continue;
+  fallback??=p;
+  const n=Math.ceil(d/24);
+  if(Array.from({length:n-1},(_,k)=>{const t=(k+1)/n;return dry({x:a.x+(p.x-a.x)*t,y:a.y+(p.y-a.y)*t});}).every(Boolean))return p;
+ }
+ return fallback;
+}
 const grandHost={
+ roamGoal:grandRoamGoal,
  enabled:grandEnabled,sites:grandSites,stand:grandStand,night:()=>{const phase=(state.daytime%180+180)%180;return phase>=90&&phase<166;},warm:()=>!!campsiteFire()?.lit,canFire:()=>{const f=campsiteFire();return !f?state.wood>=5&&state.stone>=2&&state.twigs>=2:!f.lit&&(fireLoaded(f)||state.wood+(state.woodStorageTier?state.woodStored:0)>=3);},fire:a=>{let f=campsiteFire();if(!f){if(state.wood<5||state.stone<2||state.twigs<2||dist(a,firstFire)>112)return false;state.wood-=2;state.stone-=2;state.twigs-=2;f={...firstFire,kind:'campfire',loaded:false,lit:false,fuel:0};state.structures.push(f);}if(!fireLoaded(f)&&!loadCampfire(f,a))return false;return lightCampfire(f,a);},safe:a=>!campDanger(a.x,a.y),
  child:a=>{const candidates=[state,incaActor].filter(p=>Number.isFinite(p.x)&&!p.room&&grandStand(p.x,p.y)&&dist(a,p)<135);const p=candidates.sort((x,y)=>dist(a,x)-dist(a,y))[0];if(!p)return null;const approach=[{x:p.x-45,y:p.y+18},{x:p.x+45,y:p.y+18},{x:p.x,y:p.y+48}].find(q=>grandStand(q.x,q.y));return approach?{goal:{x:p.x,y:p.y},approach}:null;},
  gathering:(id,a)=>{
@@ -24308,8 +24333,11 @@ function interactNannyMeal(){
 const familyDinerNames={haigen:'Haigen',inca:'Inca',amy:'Amy',kev:'Grandad Kev',nanny:'Big Nanny'};
 function nannyBoxPoint(){
  const sites=grandparents.sites,fire=campsiteFire();if(!sites||!fire)return null;
- const p=sites.fireWork||sites.cook;
- return [{x:p.x+58,y:p.y+24},{x:p.x-58,y:p.y+24},{x:p.x+48,y:p.y+34},{x:p.x-48,y:p.y+34}].find(q=>grandStand(q.x,q.y)&&dist(q,fire)>=73&&dist(q,sites.chair)>=62)||null;
+ // Keep the ingredient chest beside the cooks, not in the gathering lane between the seats.
+ const occupied=[sites.chair,sites.kevSeat,sites.cook,...Object.values(sites.dinnerSeats)].filter(Boolean);
+ return [[236,38],[230,98],[-236,45],[216,-50],[220,152],[-230,108]]
+  .map(([x,y])=>({x:fire.x+x,y:fire.y+y}))
+  .find(q=>grandStand(q.x,q.y)&&!farmProtected(q.x,q.y)&&occupied.every(p=>dist(q,p)>=64))||null;
 }
 function nannyBoxNear(){
  const a=controlledSibling==='inca'?incaActor:state,p=nannyBoxPoint();

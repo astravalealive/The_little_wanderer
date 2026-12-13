@@ -1,0 +1,4 @@
+# First Clearing hearth and daytime walks
+The canonical hearth moves to the former ingredient-stand footprint (1522, 1833). Kev’s stool and Big Nanny’s seat share a horizontal line on opposite sides, with a clear way in from the south. The ingredient stand is beside the group. The garden stays where it was.
+Both previous canonical hearth locations migrate before any fallback to a nearby fire. The existing fire is kept as the same object, so fuel, lighting and any active fish roast persist. The built chair moves without requiring a new purchase.
+When they have no obligations, Kev and Big Nanny may take short dry walks around the clearing, pause, and return. The route remains subject to ordinary collision and existing danger, meal, work and sleep logic. These walks have no new inventory or save format.
