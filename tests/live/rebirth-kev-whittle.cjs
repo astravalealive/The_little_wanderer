@@ -3,36 +3,52 @@ const assert=require('node:assert/strict');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
 const root=new URL(process.env.REBIRTH_QA_URL||'http://127.0.0.1:9830/haigen.html');assert.equal(root.hostname,'127.0.0.1');
 const hook=`
+const kevLiveFrames=new Set(),kevMainDraw=ctx.drawImage;
+ctx.drawImage=function(asset,x,...rest){
+ if(asset===kevWhittleArt&&asset?.naturalWidth===1152)kevLiveFrames.add(x/192);
+ return kevMainDraw.call(this,asset,x,...rest);
+};
 window.whittleQA={
  ready(){return grandArt.rest.naturalWidth===768&&!!grandparents.sites;},
+ warm(){drawKevWhittle(document.createElement('canvas').getContext('2d'),176,0,false);},
+ hasArt(){return kevWhittleArt?.complete&&kevWhittleArt.naturalWidth===1152;},
+ frames(){return [...kevLiveFrames];},
  snapshot(){const a=grandBook.actors.kev,r=grandparents.runtime.kev;return {x:a.x,y:a.y,pose:r.pose,task:r.task?.kind,elapsed:r.task?.elapsed};},
- frame(){const a=grandBook.actors.kev;cam.x=a.x+77;cam.y=a.y-38;cameraDetached=true;},
+ frame(){const a=grandBook.actors.kev;cam.x=a.x+77;cam.y=a.y-38;cameraDetached=true;cameraLastPanAt=performance.now();},
  gameplay(){
-  const i=grandArt.rest,c=kevWhittleFrames(i);let changes=0,feet=0,head=0,outside=0;
-  const check=document.createElement('canvas');check.width=192;check.height=192;
-  const g=check.getContext('2d',{willReadFrequently:true});g.drawImage(i,192,0,192,192,0,0,192,192);
-  const orig=g.getImageData(0,0,192,192).data,h=c.getContext('2d');
-  const first=h.getImageData(0,0,192,192).data;
-  let firstDiff=0;for(let i=0;i<first.length;i++)if(first[i]!==orig[i])firstDiff++;
-  for(const f of [2,3,4,7,11]){
-   const test=h.getImageData(f*192,0,192,192).data;
-   for(let y=0;y<192;y++)for(let x=0;x<192;x++){
-    const q=(y*192+x)*4;
-    if(![0,1,2,3].some(a=>orig[q+a]!==test[q+a]))continue;
-    changes++;if(y>=121)feet++;if(y<64)head++;if(y<64||y>109||x<64||x>134)outside++;
+  const n=192,c=document.createElement('canvas');c.width=c.height=n;
+  const g=c.getContext('2d',{willReadFrequently:true});
+  g.drawImage(grandArt.rest,n,0,n,n,0,0,n,n);
+  const orig=g.getImageData(0,0,n,n).data,hashes=[],blade=[];
+  let head=0,feet=0,outside=0,firstDiff=0;
+  for(let f=0;f<6;f++){
+   g.clearRect(0,0,n,n);g.drawImage(kevWhittleArt,f*n,0,n,n,0,0,n,n);
+   const test=g.getImageData(0,0,n,n).data;let hash=0,ySum=0,xSum=0,count=0;
+   for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+    const q=(y*n+x)*4;hash=(Math.imul(hash,131)+test[q])|0;
+    if(y>62&&y<108&&x>91&&x<124&&test[q+3]>120&&test[q]>=137&&
+       Math.abs(test[q]-test[q+1])<12&&Math.abs(test[q+1]-test[q+2])<18){
+     ySum+=y;xSum+=x;count++;
+    }
+    if(![0,1,2,3].some(j=>test[q+j]!==orig[q+j]))continue;
+    if(!f)firstDiff++;if(y>=116)feet++;if(y<59)head++;if(x<46||x>139)outside++;
    }
+   hashes.push(hash);blade.push({x:xSum/count,y:ySum/count,count});
   }
+  const timing=[100,234,363,460,605,755,900].map(kevWhittleFrameAt);
   let particles=0;
   const fill=g.fill,stroke=g.stroke;
   g.fill=function(){particles++;return fill.call(this);};g.stroke=function(){particles++;return stroke.call(this);};
   g.globalAlpha=.71;g.translate(4,9);const before=g.getTransform().toString();
-  const cold=drawKevWhittle(g,i,176,332,true);const disabled=particles;
-  const idle=drawKevWhittle(g,i,176,110,false);const noChips=particles;
-  const cut=drawKevWhittle(g,i,176,332,false),active=particles;
-  const tail=drawKevWhittle(g,i,176,746,false),ending=particles;
-  return {changes,feet,head,outside,firstDiff,cold,idle,cut,tail,disabled,noChips,active,ending,keep:before===g.getTransform().toString()&&g.globalAlpha===.71};
+  const cold=drawKevWhittle(g,176,489,true),disabled=particles;
+  const idle=drawKevWhittle(g,176,351,false),noChips=particles;
+  const cut=drawKevWhittle(g,176,489,false),active=particles;
+  const tail=drawKevWhittle(g,176,901,false),ending=particles;
+  return {hashes,head,feet,outside,firstDiff,blade,timing,cold,idle,cut,tail,disabled,noChips,active,ending,
+   keep:before===g.getTransform().toString()&&g.globalAlpha===.71};
  }
 };`;
+
 (async()=>{const b=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});
 try{for(const [width,height,reduce] of [[390,844,false],[1024,768,false],[390,844,true]]){
  const p=await b.newPage({viewport:{width,height},isMobile:true,hasTouch:true,reducedMotion:reduce?'reduce':'no-preference'});const errors=[];
@@ -43,11 +59,17 @@ try{for(const [width,height,reduce] of [[390,844,false],[1024,768,false],[390,84
  await p.route('**/haigen-engine-v588.js?*',async r=>{const a=await r.fetch(),s=await a.text(),key=' window.__v127Bridge={';assert.equal(s.split(key).length,2);await r.fulfill({response:a,body:s.replace(key,hook+key)});});
  await p.goto(root.href,{waitUntil:'domcontentloaded'});
  await p.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.whittleQA?.ready(),undefined,{timeout:65000});
- await p.evaluate(()=>whittleQA.frame());
+ await p.evaluate(()=>{whittleQA.frame();whittleQA.warm();});
+ await p.waitForFunction(()=>whittleQA.hasArt(),undefined,{timeout:30000});
  const a=await p.evaluate(()=>whittleQA.gameplay());console.log(width,height,reduce,a);
- assert.ok(a.changes>550&&a.head===0&&a.feet===0&&a.outside===0&&a.firstDiff===0);
+ assert.ok(new Set(a.hashes).size===6&&a.head===0&&a.feet===0&&a.outside===0&&a.firstDiff===0);
+ assert.ok(a.blade.every(z=>z.count>20)&&a.blade[1].y+18<a.blade[4].y&&a.blade[2].x>a.blade[1].x+9,
+  'The independently painted steel rises, moves to the wood and travels down the cut');
+ assert.deepEqual(a.timing,[0,1,2,3,4,5,0]);
  assert.deepEqual([a.cold,a.idle,a.cut,a.tail,a.disabled,a.noChips,a.active,a.ending,a.keep],[false,true,true,true,0,0,6,6,true]);
- await p.waitForFunction(()=>{const k=whittleQA.snapshot();return k.pose==='carve'&&k.task==='carve'&&k.elapsed>270&&k.elapsed%820<620;},undefined,{timeout:45000});
+ await p.waitForFunction(()=>{const k=whittleQA.snapshot();return k.pose==='carve'&&k.task==='carve'&&k.elapsed>1100;},undefined,{timeout:45000});
+ if(reduce)assert.deepEqual(await p.evaluate(()=>whittleQA.frames()),[]);
+ else await p.waitForFunction(()=>whittleQA.frames().length===6,undefined,{timeout:30000});
  if(process.env.WHITTLE_OUT)await p.screenshot({path:process.env.WHITTLE_OUT+'/kev-'+width+(reduce?'-reduce':'')+'.png'});
  assert.deepEqual(errors,[]);await p.close();
  }}finally{await b.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

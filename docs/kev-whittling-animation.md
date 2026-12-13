@@ -1,0 +1,5 @@
+# Grandad Kev’s whittling pose animation
+
+The original effect warped pixels in Kev's seated frame. This replaces it with five independently painted arm and blade poses plus the approved seated base drawing. The new cells show the blade lift, meeting the top of the workpiece, travelling down the cut, finishing and lifting away. The approved face and boots remain unchanged. The six 192×192 cells are horizontally packed in one transparent 89 KB PNG, selected on discrete frame holds; neither the browser nor a shader warps the sprite.
+
+The animation uses the existing carve task and keeps the current position, scale, outfit and furniture. The shaving effect starts at the blade on the downstroke; it creates no gameplay items. In Reduced Motion, for a missing atlas, or for any other task, the approved still pose is used. There are no save, NPC behavior or inventory changes. The browser fixture tests fixed body pixels, distinct blade positions, the timed sequence, curl timing, fallback and the real NPC task at phone/tablet Chromium sizes.

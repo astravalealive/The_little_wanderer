@@ -24658,51 +24658,25 @@ function rebirthNannyFrontWalk(id,r,p,defaultArt,row){
  return rebirthNannyFrontArt.naturalWidth===768&&rebirthNannyFrontArt.naturalHeight===192?rebirthNannyFrontArt:defaultArt;
 }
 // Keep Kev's approved pose and planted boots. A tiny cached warp moves only the two hands and the workpiece.
-const kevWhittleBeat=820,kevWhittleFrameCount=12,kevWhittleContact=266;
-let kevWhittleCache=null;
-function kevWhittleEase(x){x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);}
-function kevWhittleStroke(t){
- if(t<.29)return kevWhittleEase(t/.29);
- if(t<.44)return 1-.27*kevWhittleEase((t-.29)/.15);
- return .73*(1-kevWhittleEase((t-.44)/.56));
+// Authored illustrations: rest, lift, contact, cut, finish, and return.
+const kevWhittleBeat=990,kevWhittleContact=410;
+const kevWhittleTimings=[[155,0],[311,1],[409,2],[534,3],[677,4],[850,5],[990,0]];
+let kevWhittleArt=null;
+function kevWhittleFrameAt(t){
+ return kevWhittleTimings.find(([until])=>t<until)?.[1]??0;
 }
-function kevWhittleFrames(img){
- if(kevWhittleCache)return kevWhittleCache;
- if(img.naturalWidth!==768||img.naturalHeight!==384)return null;
- const n=192,c=document.createElement('canvas'),source=document.createElement('canvas');
- c.width=n*kevWhittleFrameCount;c.height=n;source.width=source.height=n;
- const g=c.getContext('2d'),sg=source.getContext('2d',{willReadFrequently:true});if(!g||!sg)return null;
- sg.drawImage(img,n,0,n,n,0,0,n,n);
- const original=sg.getImageData(0,0,n,n).data;
- const influence=(x,y,cx,cy,rx,ry)=>{
-  const d=((x-cx)/rx)**2+((y-cy)/ry)**2,v=1-Math.min(d,1);return v*v*(3-2*v);
- };
- for(let f=0;f<kevWhittleFrameCount;f++){
-  const frame=g.createImageData(n,n),dst=frame.data;
-  dst.set(original);
-  const t=f/kevWhittleFrameCount,cut=kevWhittleStroke(t),turn=Math.sin(t*Math.PI*2)*1.7+1.1*cut;
-  for(let y=64;y<=109;y++)for(let x=64;x<=134;x++){
-   const grip=influence(x,y,118,81,13.6,17),knife=influence(x,y,99,87,27,17.8);
-   const vx=x-(4.7*cut*knife+turn*grip),vy=y-(-3.1*cut*knife+(119-x)*.10*turn*grip);
-   const xx=Math.floor(vx),yy=Math.floor(vy),fx=vx-xx,fy=vy-yy;
-   if(!fx&&!fy&&xx===x&&yy===y)continue;
-   const a=(yy*n+xx)*4,b=a+4,d=a+n*4,e=d+4,i=(y*n+x)*4;
-   const mix=j=>(original[a+j]*(1-fx)+original[b+j]*fx)*(1-fy)+(original[d+j]*(1-fx)+original[e+j]*fx)*fy;
-   for(let j=0;j<4;j++)dst[i+j]=mix(j);
-  }
-  g.putImageData(frame,f*n,0);
- }
- kevWhittleCache=c;return c;
-}
-function drawKevWhittle(g,img,sz,elapsed,reduced){
+function drawKevWhittle(g,sz,elapsed,reduced){
  if(reduced||!Number.isFinite(elapsed))return false;
- const strip=kevWhittleFrames(img);if(!strip)return false;
+ if(!kevWhittleArt){
+  kevWhittleArt=new Image();
+  kevWhittleArt.src='./assets/grandparents/kev-whittle-poses.png?v=painted1';
+ }
+ if(!kevWhittleArt.complete||kevWhittleArt.naturalWidth!==1152||kevWhittleArt.naturalHeight!==192)return false;
  const t=((elapsed%kevWhittleBeat)+kevWhittleBeat)%kevWhittleBeat,n=192,k=sz/n;
- const frame=Math.floor(t/kevWhittleBeat*kevWhittleFrameCount);
- g.drawImage(strip,frame*n,0,n,n,-sz/2,-sz*184/n,sz,sz);
+ g.drawImage(kevWhittleArt,kevWhittleFrameAt(t)*n,0,n,n,-sz/2,-sz*184/n,sz,sz);
  const age=t-kevWhittleContact;
  if(age<0||age>420)return true;
- g.save();g.translate((117-96)*k,(75-184)*k);g.scale(k,k);
+ g.save();g.translate((115-96)*k,(82-184)*k);g.scale(k,k);
  const cycle=Math.floor(elapsed/kevWhittleBeat);
  // Each shaving starts at the blade, curls away, then falls. No gameplay pickup or persistent particle state.
  for(let i=0;i<3;i++){
@@ -24752,7 +24726,7 @@ function drawGrand(id){
  if(r.dir==='left'&&!sitting)ctx.scale(-1,1);
  const walkArt=id==='nanny'?(r.dir==='down'?rebirthNannyFrontWalk(id,r,p,img,row):rebirthNannySideWalk(id,r,p,img,row)):r.dir==='up'?rebirthKevBackWalk(id,r,p,img,row):r.dir==='down'?rebirthKevFrontWalk(id,r,p,img,row):rebirthKevSideWalk(id,r,p,img,row);
  const whittled=id==='kev'&&r.pose==='carve'&&r.task?.kind==='carve'&&
-  drawKevWhittle(ctx,img,sz,r.task.elapsed,haigenReducedMotion?.matches);
+  drawKevWhittle(ctx,sz,r.task.elapsed,haigenReducedMotion?.matches);
  if(!whittled)ctx.drawImage(walkArt,column*192,walkArt===img?row*192:0,192,192,-sz/2,-sz*184/192,sz,sz);
  if(spoon){
   const phase=state.residentClock*(gesturing?.021:.008),pot=campsiteFire();
