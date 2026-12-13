@@ -5,7 +5,20 @@ const hook=`
 window.headQA={
  snapshot(){const q=headSeatPoint();return {q,session:headSeatSession?{...headSeatSession}:null,
   actor:controlledSibling==='inca'?[incaActor.x,incaActor.y]:[state.x,state.y],brian:[brianActor.x,brianActor.y],own:grandparents.sites?.chair,
-  outside:headSeatOutdoors(incaActor),position:state.uncleBrian,ready:headSeatArt.naturalWidth>0&&headBrianArt.naturalWidth>0&&headAmyArt.naturalWidth>0};},
+  layout:this.layout(),outside:headSeatOutdoors(incaActor),position:state.uncleBrian,ready:headSeatArt.naturalWidth>0&&headBrianArt.naturalWidth>0&&headAmyArt.naturalWidth>0};},
+ layout(){
+  const q=headSeatPoint(),s=grandparents.sites,save=JSON.parse(localStorage.getItem('wandererV127PreviewSave')||'{}');
+  return {q,mam:s?.chair,kev:s?.kevSeat,guests:campGuestSeats(),
+   saved:save.grandparents?.chairAt,mamActor:{x:grandBook.actors.nanny.x,y:grandBook.actors.nanny.y},pose:grandparents.runtime.nanny.pose,
+   dry:[q,s?.chair,...campGuestSeats()].filter(Boolean).every(p=>grandStand(p.x,p.y))};
+ },
+ guestPose(who){return seatedGuest(who)?.kind;},
+ stageGuest(who,kind){
+  const a=headSeatActor(who),p=campGuestSeats().find(x=>x.kind===kind);
+  endHeadSeat(who);controlledSibling=who;Object.assign(a,{x:p.x,y:p.y+8,room:null});
+  state.autonomy=false;focusGameSiblingCamera(a);cam.x=p.x;cam.y=p.y+28;
+  return this.canvas(p.x,p.y-(kind==='log'?20:44));
+ },
  mode(x){
   const p=headSeatPoint();if(!p)throw Error('no chair');
   endHeadSeat(headSeatSession?.who);for(const k of Object.keys(headSeatCooldown))delete headSeatCooldown[k];
@@ -36,13 +49,21 @@ for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
  const root=new URL(process.env.REBIRTH_QA_URL||'http://127.0.0.1:9811/haigen.html');assert.equal(root.hostname,'127.0.0.1');
  await p.goto(root.href,{waitUntil:'domcontentloaded'});
  await p.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.headQA?.snapshot().ready,undefined,{timeout:65000});
+ const layout=await p.evaluate(()=>headQA.layout());console.log(width,'Camp layout',layout);
+ assert.ok(layout.dry&&layout.q.y===layout.mam.y&&layout.q.y<1833-100);
+ assert.ok(layout.q.x-layout.mam.x>=140&&layout.q.x-layout.mam.x<=186);
+ assert.equal((layout.q.x+layout.mam.x)/2,1522);
+ assert.deepEqual(layout.kev,{x:1380,y:1879});
+ assert.deepEqual(layout.saved,layout.mam,'Old chair entitlement and new canonical position get saved');
+ assert.deepEqual(layout.guests.map(x=>x.kind),['chair','log']);
+ await p.waitForFunction(()=>{const s=headQA.layout();return Math.hypot(s.mamActor.x-s.mam.x,s.mamActor.y-s.mam.y)<8&&['sit','story'].includes(s.pose);},undefined,{timeout:25000});
  const before=await p.evaluate(()=>headQA.mode('brian'));
  assert.deepEqual(before.gate,{brian:true,haigen:false,ironside:false});
  console.log(width,'Brian starts',JSON.stringify(before));
  await p.waitForFunction(()=>headQA.snapshot().session?.who==='brian'&&headQA.snapshot().session?.seated,undefined,{timeout:15000});
  const seated=await p.evaluate(()=>headQA.snapshot());
  assert.ok(Math.hypot(seated.brian[0]-before.brian[0],seated.brian[1]-before.brian[1])>70);
- assert.deepEqual(seated.brian,[seated.q.x,seated.q.y]);assert.deepEqual(seated.own,{x:1664,y:1879});
+ assert.deepEqual(seated.brian,[seated.q.x,seated.q.y]);assert.deepEqual(seated.own,layout.mam);
  if(process.env.CAMP_LAYOUT_OUT)await p.screenshot({path:process.env.CAMP_LAYOUT_OUT+'/brian-'+width+'.png'});
  const guest=await p.evaluate(w=>headQA.mode(w),who);
  const q=guest.point;
@@ -61,6 +82,21 @@ for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
   await p.waitForFunction(()=>{const s=headQA.snapshot().session;return s?.who==='amy'&&s.seated;},undefined,{timeout:18000});
   if(process.env.CAMP_LAYOUT_OUT)await p.screenshot({path:process.env.CAMP_LAYOUT_OUT+'/amy-'+width+'.png'});
  }
+ for(const kind of ['chair','log']){
+  const pos=await p.evaluate(([w,k])=>headQA.stageGuest(w,k),[who,kind]);
+  assert.equal(await p.evaluate(([x,y])=>document.elementFromPoint(x,y)?.id,pos),'game');
+  await p.touchscreen.tap(...pos);
+  await p.waitForFunction(([w,k])=>headQA.guestPose(w)===k,[who,kind],{timeout:6000});
+  if(process.env.CAMP_LAYOUT_OUT)await p.screenshot({path:process.env.CAMP_LAYOUT_OUT+'/'+kind+'-'+width+'.png'});
+  await c.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:1}]});
+  await c.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+j.width*.41,y,id:1}]});
+  try{await p.waitForFunction(w=>!headQA.guestPose(w),who,{timeout:6000});}
+  finally{await c.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
+ }
+ await p.reload({waitUntil:'domcontentloaded'});
+ await p.waitForFunction(()=>window.__haigenWorldReady&&window.headQA?.snapshot().ready&&window.headQA?.layout().mam,undefined,{timeout:65000});
+ const loaded=await p.evaluate(w=>({layout:headQA.layout(),guest:headQA.guestPose(w)}),who);
+ assert.deepEqual(loaded.layout.mam,layout.mam);assert.deepEqual(loaded.layout.q,layout.q);assert.equal(loaded.guest,undefined);
  assert.deepEqual(err,[]);
  console.log(width,'PASS dry chair, preferred Brian, guest '+who+', release via real joystick');
  await p.close();

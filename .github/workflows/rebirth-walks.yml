@@ -1,7 +1,7 @@
 name: Rebirth grandparent walk checks
 on:
   push:
-    branches: [operation-rebirth, release-rebirth-117, release-woodland-118, release-woodland-rain-119, release-rain-tracks-120, release-river-mouth-121, release-family-wading-122, release-snow-tracks-123, dot/rebirth-rain-ci-131, rebirth-camp-layout-169, rebirth-hearth-170, rebirth-head-chair-171, rebirth-whittle-172, rebirth-whittle-172-ready, rebirth-dunes-173-ready, rebirth-dunes-173-gated, rebirth-kev-painted-174, rebirth-kev-cut-175, main]
+    branches: [operation-rebirth, release-rebirth-117, release-woodland-118, release-woodland-rain-119, release-rain-tracks-120, release-river-mouth-121, release-family-wading-122, release-snow-tracks-123, dot/rebirth-rain-ci-131, rebirth-camp-layout-169, rebirth-hearth-170, rebirth-head-chair-171, rebirth-whittle-172, rebirth-whittle-172-ready, rebirth-dunes-173-ready, rebirth-dunes-173-gated, rebirth-kev-painted-174, rebirth-kev-cut-175, rebirth-camp-pair-176, main]
     paths:
       - 'haigen*.html'
       - 'haigen-engine-v*.js'
