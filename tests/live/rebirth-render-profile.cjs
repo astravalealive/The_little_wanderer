@@ -52,7 +52,15 @@ const w=844,h=390,viewport={width:w,height:h};
    if(process.env.BREAKDOWN)await p.route('**/haigen-engine-v588.js?*',async r=>{
     const response=await r.fetch(),original=await response.body();
     assert.equal(hash(original),exactEngine,'input engine unchanged');
-    const inject=fs.readFileSync(path.join(__dirname,'rebirth-render-profile-hook.js'),'utf8');
+    let inject=fs.readFileSync(path.join(__dirname,'rebirth-render-profile-hook.js'),'utf8');
+    const variant=process.env.BUTTERFLY_TRIAL;
+    if(variant&&variant!=='base'){
+     assert.ok(['geometry','interleaved'].includes(variant),'unknown butterfly trial variant');
+     const hooks=require('./rebirth-butterfly-paint-trial.cjs').optionalHook(original.toString('utf8'));
+     inject+='\n'+hooks.geom+'\n';
+     if(variant==='geometry')inject+='drawSpeciesButterfly=(c,pose)=>trialButterflyGeometry(c,pose,ctx);\n';
+     else inject+=hooks.legacy+'\nlet labOn=false;window.labToggle=v=>{labOn=v;idleTime=0;};drawSpeciesButterfly=(c,pose)=>(labOn?trialButterflyGeometry:trialButterflyBaseline)(c,pose,ctx);\n';
+    }
     let src=original.toString('utf8');
     const impact=(key,val)=>{assert.equal(src.split(key).length,2,key);src=src.replace(key,val);};
     impact(' window.__v127Bridge={',inject+' window.__v127Bridge={');
@@ -91,7 +99,16 @@ const w=844,h=390,viewport={width:w,height:h};
    }
    await pause(mode==='timing'?1500:500);
    if(process.env.CPU_PROFILE){await cdp.send('Profiler.enable');await cdp.send('Profiler.setSamplingInterval',{interval:2000});await cdp.send('Profiler.start');}
-   const idleStart=await read();await mark('camp_idle');await pause(mode==='timing'?12000:4500);
+   async function altern(label){
+    for(const [i,v] of [false,true,true,false,true,false,false,true].entries()){
+     await p.evaluate(v=>window.labToggle(v),v);await pause(350);
+     await mark(label+'_'+i+'_'+(v?'geometry':'baseline'));await pause(3000);
+    }
+    await p.evaluate(()=>window.labToggle(false));
+   }
+   const trial=process.env.BUTTERFLY_TRIAL;
+   if(trial)assert.ok(process.env.BREAKDOWN&&mode==='timing','butterfly trials require breakdown in timing mode');
+   const idleStart=await read();await mark('camp_idle');if(trial==='interleaved')await altern('camppair');else await pause(mode==='timing'?(trial?7000:12000):4500);
    assert.ok(dist(idleStart,await read())<1,'manual player moved during camp idle');
    let travel=0,prev=idleStart,maxStep=0;
    await mark('touch_route');
@@ -110,7 +127,7 @@ const w=844,h=390,viewport={width:w,height:h};
     assert.ok(ok,JSON.stringify({leg,target,prev}));
    }
    await pause(330);const end=await read();assert.ok(dist(end,plan.end)<32&&travel>370,JSON.stringify({travel,end,expected:plan.end}));
-   await mark('wreck_idle');await pause(mode==='timing'?12000:4000);
+   await mark('wreck_idle');if(trial==='interleaved')await altern('wreckpair');else await pause(mode==='timing'?(trial?7000:12000):4000);
    assert.ok(dist(end,await read())<1,'manual player moved during wreck idle');assert.deepEqual(errs,[]);
    if(process.env.CPU_PROFILE){const {profile}=await cdp.send('Profiler.stop');fs.writeFileSync(path.join(out,'cpu-profile.json'),JSON.stringify(profile));await cdp.send('Profiler.disable');}
    const result={mode,viewport,dpr:1,address:base.href,version:manifest,engineSHA256:exactEngine,browser:browser.version(),travel,maxStep,start,end,routeLegs:plan.route.length};
