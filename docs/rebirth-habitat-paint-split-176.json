@@ -1,0 +1,366 @@
+[
+  {
+    "browser": "158.0.8127.0",
+    "viewport": {
+      "width": 844,
+      "height": 390
+    },
+    "dpr": 1,
+    "engineSHA256": "3aef0633e64c9875cda39b0bed30b95df56403176050e3a48d6252630dd6b048",
+    "travel": 1081.0565185056907,
+    "routeLegs": 5,
+    "fixedViews": {
+      "camp": [
+        1355.5379561387363,
+        1786.3053648773823,
+        0.6136,
+        1251.235478954903,
+        1658.2088850859873
+      ]
+    },
+    "windows": [
+      {
+        "view": "camp",
+        "order": 0,
+        "category": "base",
+        "frames": 32,
+        "p50": 66.6,
+        "p95": 99.9,
+        "draw": 52.142,
+        "update": 6.236
+      },
+      {
+        "view": "camp",
+        "order": 1,
+        "category": "colonies",
+        "frames": 44,
+        "p50": 33.4,
+        "p95": 83.3,
+        "draw": 35.667,
+        "update": 5.804
+      },
+      {
+        "view": "camp",
+        "order": 2,
+        "category": "fringe",
+        "frames": 27,
+        "p50": 66.7,
+        "p95": 100,
+        "draw": 60.289,
+        "update": 8.1
+      },
+      {
+        "view": "camp",
+        "order": 3,
+        "category": "both",
+        "frames": 49,
+        "p50": 33.4,
+        "p95": 50.1,
+        "draw": 28.226,
+        "update": 7.76
+      },
+      {
+        "view": "camp",
+        "order": 4,
+        "category": "both",
+        "frames": 45,
+        "p50": 33.4,
+        "p95": 66.8,
+        "draw": 33.109,
+        "update": 7.854
+      },
+      {
+        "view": "camp",
+        "order": 5,
+        "category": "fringe",
+        "frames": 32,
+        "p50": 66.7,
+        "p95": 83.4,
+        "draw": 52.3,
+        "update": 9.067
+      },
+      {
+        "view": "camp",
+        "order": 6,
+        "category": "colonies",
+        "frames": 42,
+        "p50": 49.9,
+        "p95": 83.3,
+        "draw": 35.005,
+        "update": 9.051
+      },
+      {
+        "view": "camp",
+        "order": 7,
+        "category": "base",
+        "frames": 26,
+        "p50": 66.7,
+        "p95": 100,
+        "draw": 61.663,
+        "update": 11.259
+      },
+      {
+        "view": "camp",
+        "order": 8,
+        "category": "fringe",
+        "frames": 26,
+        "p50": 66.7,
+        "p95": 100,
+        "draw": 60.807,
+        "update": 11.233
+      },
+      {
+        "view": "camp",
+        "order": 9,
+        "category": "base",
+        "frames": 30,
+        "p50": 66.6,
+        "p95": 83.4,
+        "draw": 50.255,
+        "update": 10.794
+      },
+      {
+        "view": "camp",
+        "order": 10,
+        "category": "both",
+        "frames": 49,
+        "p50": 33.4,
+        "p95": 50.1,
+        "draw": 26.924,
+        "update": 9.304
+      },
+      {
+        "view": "camp",
+        "order": 11,
+        "category": "colonies",
+        "frames": 42,
+        "p50": 49.9,
+        "p95": 66.7,
+        "draw": 32.135,
+        "update": 9.942
+      },
+      {
+        "view": "camp",
+        "order": 12,
+        "category": "colonies",
+        "frames": 44,
+        "p50": 33.4,
+        "p95": 66.7,
+        "draw": 29.511,
+        "update": 9.884
+      },
+      {
+        "view": "camp",
+        "order": 13,
+        "category": "both",
+        "frames": 47,
+        "p50": 33.4,
+        "p95": 66.7,
+        "draw": 30.971,
+        "update": 7.779
+      },
+      {
+        "view": "camp",
+        "order": 14,
+        "category": "base",
+        "frames": 29,
+        "p50": 66.6,
+        "p95": 100,
+        "draw": 57.47,
+        "update": 7.387
+      },
+      {
+        "view": "camp",
+        "order": 15,
+        "category": "fringe",
+        "frames": 27,
+        "p50": 66.6,
+        "p95": 83.3,
+        "draw": 52.964,
+        "update": 6.446
+      }
+    ]
+  },
+  {
+    "browser": "158.0.8127.0",
+    "viewport": {
+      "width": 844,
+      "height": 390
+    },
+    "dpr": 1,
+    "engineSHA256": "3aef0633e64c9875cda39b0bed30b95df56403176050e3a48d6252630dd6b048",
+    "travel": 1070.6852181111892,
+    "routeLegs": 5,
+    "fixedViews": {
+      "camp": [
+        1354.5008859705392,
+        1785.8672852243974,
+        0.6136,
+        1250.198408786706,
+        1657.7708054330024
+      ]
+    },
+    "windows": [
+      {
+        "view": "camp",
+        "order": 0,
+        "category": "both",
+        "frames": 51,
+        "p50": 33.3,
+        "p95": 66.7,
+        "draw": 31.644,
+        "update": 4.967
+      },
+      {
+        "view": "camp",
+        "order": 1,
+        "category": "base",
+        "frames": 32,
+        "p50": 66.6,
+        "p95": 83.3,
+        "draw": 52.312,
+        "update": 6.015
+      },
+      {
+        "view": "camp",
+        "order": 2,
+        "category": "colonies",
+        "frames": 46,
+        "p50": 33.4,
+        "p95": 66.7,
+        "draw": 33.257,
+        "update": 6.609
+      },
+      {
+        "view": "camp",
+        "order": 3,
+        "category": "fringe",
+        "frames": 25,
+        "p50": 83.3,
+        "p95": 100,
+        "draw": 66.112,
+        "update": 9.15
+      },
+      {
+        "view": "camp",
+        "order": 4,
+        "category": "fringe",
+        "frames": 28,
+        "p50": 66.7,
+        "p95": 99.9,
+        "draw": 56.052,
+        "update": 9.303
+      },
+      {
+        "view": "camp",
+        "order": 5,
+        "category": "colonies",
+        "frames": 41,
+        "p50": 50,
+        "p95": 83.2,
+        "draw": 36.805,
+        "update": 9.098
+      },
+      {
+        "view": "camp",
+        "order": 6,
+        "category": "base",
+        "frames": 28,
+        "p50": 83.3,
+        "p95": 83.5,
+        "draw": 56.717,
+        "update": 10.152
+      },
+      {
+        "view": "camp",
+        "order": 7,
+        "category": "both",
+        "frames": 40,
+        "p50": 50,
+        "p95": 83.3,
+        "draw": 33.139,
+        "update": 11.344
+      },
+      {
+        "view": "camp",
+        "order": 8,
+        "category": "colonies",
+        "frames": 47,
+        "p50": 33.4,
+        "p95": 50.1,
+        "draw": 28.34,
+        "update": 10.048
+      },
+      {
+        "view": "camp",
+        "order": 9,
+        "category": "both",
+        "frames": 45,
+        "p50": 33.4,
+        "p95": 66.7,
+        "draw": 30.22,
+        "update": 9.426
+      },
+      {
+        "view": "camp",
+        "order": 10,
+        "category": "fringe",
+        "frames": 28,
+        "p50": 66.7,
+        "p95": 83.4,
+        "draw": 59.145,
+        "update": 10.383
+      },
+      {
+        "view": "camp",
+        "order": 11,
+        "category": "base",
+        "frames": 27,
+        "p50": 66.7,
+        "p95": 83.4,
+        "draw": 59.604,
+        "update": 11.107
+      },
+      {
+        "view": "camp",
+        "order": 12,
+        "category": "base",
+        "frames": 27,
+        "p50": 66.7,
+        "p95": 83.4,
+        "draw": 59.332,
+        "update": 11.368
+      },
+      {
+        "view": "camp",
+        "order": 13,
+        "category": "fringe",
+        "frames": 31,
+        "p50": 66.7,
+        "p95": 83.4,
+        "draw": 51.438,
+        "update": 9.244
+      },
+      {
+        "view": "camp",
+        "order": 14,
+        "category": "both",
+        "frames": 54,
+        "p50": 33.4,
+        "p95": 50,
+        "draw": 25.724,
+        "update": 7.338
+      },
+      {
+        "view": "camp",
+        "order": 15,
+        "category": "colonies",
+        "frames": 42,
+        "p50": 33.4,
+        "p95": 66.7,
+        "draw": 30.026,
+        "update": 6.6
+      }
+    ]
+  }
+]

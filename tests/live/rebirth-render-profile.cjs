@@ -4,13 +4,15 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
 const out=process.env.OUT_DIR;assert.ok(out,'set OUT_DIR to a disposable evidence directory');fs.mkdirSync(out,{recursive:true});
 const base=new URL(process.env.REBIRTH_URL||'http://127.0.0.1:8962/haigen.html');
 assert.equal(base.hostname,'127.0.0.1');base.searchParams.set('rebirth','woodland');
-const layerOrder=(process.env.LAYER_ORDER||'base,ground,scenery,habitat,habitat,scenery,ground,base,scenery,base,habitat,ground,ground,habitat,base,scenery').split(',');
+const habitatDetail=process.env.LAYER_ABLATION==='habitat-detail';
+const layerNames=habitatDetail?['base','colonies','fringe','both']:['base','ground','scenery','habitat'];
+const layerOrder=(process.env.LAYER_ORDER||'base,ground,scenery,habitat,habitat,scenery,ground,base,scenery,base,habitat,ground,ground,habitat,base,scenery'.replace(/base|ground|scenery|habitat/g,v=>layerNames[['base','ground','scenery','habitat'].indexOf(v)])).split(',');
 const layerAblation=!!process.env.LAYER_ABLATION;
 if(layerAblation){
  assert.ok(!process.env.BASELINE_SHOTS,'capture separately to avoid perturbing layer timings');
  assert.ok(process.env.BREAKDOWN&&process.env.DIAG&&(process.env.MODES||'timing')==='timing',
   'layer ablation needs BREAKDOWN=1 DIAG=1 and timing only');
- for(const layer of ['base','ground','scenery','habitat'])
+ for(const layer of layerNames)
   assert.equal(layerOrder.filter(v=>v===layer).length,4,'expected 4 windows for '+layer);
  assert.equal(layerOrder.length,16);
 }
@@ -72,7 +74,26 @@ const w=844,h=390,viewport={width:w,height:h};
       view(){return [cam.x,cam.y,worldZoom(),state.x,state.y];}
      };
     `:'')+' window.__v127Bridge={');
-    if(layerAblation){
+    if(habitatDetail){
+     const changePaint=(start,end,omit)=>{
+      const l=src.indexOf(start),rr=src.indexOf(end,l);
+      assert.ok(l>0&&rr>l&&src.lastIndexOf(start)===l,start);
+      const code=src.substring(l,rr);
+      assert.ok(code.includes('ctx.stroke()')&&code.includes('ellipse('),start);
+      const drawing='qaLayer!=='+JSON.stringify(omit)+'&&qaLayer!=="both"';
+      const masked=code.replaceAll('ctx.stroke();','if('+drawing+')ctx.stroke();')
+       .replaceAll('ctx.fillRect(','if('+drawing+')ctx.fillRect(')
+       .replaceAll('ellipse(','qaReedEllipse('+drawing+',');
+      src=src.slice(0,l)+masked+src.slice(rr);
+     };
+     changePaint(' // V268: sheltered reed sanctuary',' // Continuous eastern bank fringe','colonies');
+     changePaint(' // Bend the eastern fringe',' if(re&&rebirthLastEastReed>=0){','fringe');
+     impact('function drawLakeHabitat(){',`function qaReedEllipse(paint,x,y,rx,ry,color){
+      if(paint){ellipse(x,y,rx,ry,color);return;}
+      ctx.fillStyle=color;ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);
+     }
+     function drawLakeHabitat(){`);
+    }else if(layerAblation){
      for(const [fn,arg,layer] of [['drawExpandedTerrain','night','ground'],['drawLakeHabitat','','habitat'],
       ['drawSceneryNearHaigen','o','scenery'],['drawWoodlandDetail','o','scenery']]){
       const signature='function '+fn+'('+arg+'){';
@@ -123,7 +144,7 @@ const w=844,h=390,viewport={width:w,height:h};
     fixedViews[label]=origin;
     for(const [i,layer] of order.entries()){
      await p.evaluate(layer=>window.qaVisualLayer.select(layer),layer);await pause(330);
-     await same();await mark(label+'_'+i+'_'+layer);await pause(2350);await same();
+     await same();await mark(label+'_'+i+'_'+layer);await pause(habitatDetail?1500:2350);await same();
     }
     await p.evaluate(()=>window.qaVisualLayer.select('base'));
    }
@@ -151,7 +172,7 @@ const w=844,h=390,viewport={width:w,height:h};
    }
    await pause(330);const end=await read();assert.ok(dist(end,plan.end)<32&&travel>370,JSON.stringify({travel,end,expected:plan.end}));
    await mark('wreck_idle');
-   if(layerAblation)await park('wreck',layerOrder.slice().reverse());else await pause(mode==='timing'?12000:4000);
+   if(layerAblation&&!habitatDetail)await park('wreck',layerOrder.slice().reverse());else await pause(habitatDetail?4000:mode==='timing'?12000:4000);
    assert.ok(dist(end,await read())<1,'manual player moved during wreck idle');await shot('wreck-full');assert.deepEqual(errs,[]);
    if(process.env.CPU_PROFILE){const {profile}=await cdp.send('Profiler.stop');fs.writeFileSync(path.join(out,'cpu-profile.json'),JSON.stringify(profile));await cdp.send('Profiler.disable');}
    const result={mode,viewport,dpr:1,address:base.href,version:manifest,engineSHA256:exactEngine,browser:browser.version(),travel,maxStep,start,end,routeLegs:plan.route.length};
