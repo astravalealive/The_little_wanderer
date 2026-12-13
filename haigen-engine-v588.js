@@ -2608,6 +2608,9 @@ for(let i=objects.length-1;i>=0;i--)if(!flowerHasHabitat(objects[i]))objects.spl
 for(let i=objects.length-1;i>=0;i--){const o=objects[i];if(['rock','tree','fir','palm','bareTree','cactus'].includes(o.type)&&islandDepth(o.x,o.y)<380)objects.splice(i,1)}
 
 // Construction plots remain unobstructed without renumbering surviving resource IDs.
+// Keep the established south woodland's tendable tree outside the new beds.
+const kitchenGardenEdgeTree=objects.find(o=>o.id===269&&o.type==='tree');
+if(kitchenGardenEdgeTree)Object.assign(kitchenGardenEdgeTree,{x:1950,y:2200});
 for(let i=objects.length-1;i>=0;i--)if(kitchenGardenVerge(objects[i])||homesteadPlots.some(p=>Math.hypot(objects[i].x-p.x,objects[i].y-p.y)<(p.kind==='jetty'?105:125)))objects.splice(i,1);
 state.eggs=Number.isFinite(state.eggs)?state.eggs:0;
 state.nestEggs=Number.isFinite(state.nestEggs)?state.nestEggs:0; // Preserve uncollected legacy eggs.
