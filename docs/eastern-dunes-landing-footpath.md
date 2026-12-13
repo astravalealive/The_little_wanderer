@@ -1,0 +1,6 @@
+# Eastern Dunes Landing to Saltglass Pass
+Job 091, second section of the Eastern Dunes access route. The ferry lands at (7500,7450). The former shore track bent east towards a blocked gap, ended abruptly and did not guide a walker to the beginning of Saltglass Pass. The new painted path goes through dry ground via (7882,7614) and (8266,7854) to the existing pass at (8326,7835). It remains visible when the pier is out of frame without drawing the pier offscreen. The Saltwick approach retains its original rendering rule.
+
+This changes visual guidance, not collision, travel, fares, unlocks, boat state, props, wildlife or save format. The existing Saltglass Pass waypoints are retained. The earlier held candidate is not reused: this change is based on Patch 172 and its newer single-save safeguards.
+
+The extended ferry browser test checks the start and join coordinates, 2,005 dry-width samples per profile, travel through all 30 outward-and-return legs, then the real Basin entrance and exit for both siblings. Haigen also traverses the ferry crossings through the game’s normal trip code. Inca’s test starts at the landing and does not imply she took the ferry. Movement uses the game’s movement functions in disposable Chromium phone/tablet profiles; actual hardware Safari remains separate.
