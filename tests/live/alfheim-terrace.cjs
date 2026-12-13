@@ -154,7 +154,11 @@ const url=process.env.GAME_PROFILE_URL||'http://127.0.0.1:8772/haigen.html';
    const exited=await get();assert.equal(exited.canvas,false);assert.equal(exited.who,who);assert.ok(Math.hypot(exited[who].x-before.p.entry.x,exited[who].y-before.p.entry.y)<=12,JSON.stringify(exited[who]));
    await page.evaluate(()=>terraceQA.save());
    await page.reload({waitUntil:'domcontentloaded'});await ready();
-   const returned=await get();assert.equal(returned.p,null);assert.equal(returned.inside,false);assert.equal(returned.who,who);
+   const returned=await get();assert.equal(returned.p,null);assert.equal(returned.inside,false);
+   // A normal outdoor reload resumes control as Haigen, not the last selected sibling.
+   // The visitor's dry arrival still persists across that reload.
+   const landing=who==='inca'?returned.positions.inca:returned.haigen;
+   assert.ok(landing&&Math.hypot(landing.x-before.p.entry.x,landing.y-before.p.entry.y)<=12,JSON.stringify(landing));
    assert.deepEqual(await page.evaluate(w=>terraceQA.legacy(w),who),{restored:true,stump:true},'Older saves still return to the stump');
    assert.deepEqual(errors,[]);
    await page.close();
