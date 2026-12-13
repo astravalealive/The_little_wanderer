@@ -28,7 +28,7 @@ assert.equal(url.hostname,'127.0.0.1');
      },
      start(kind,who,how='near'){
       incaVisit=null;visitorRoom=null;workshopInside=false;workshopSurvey=false;workshopWorldEntry=false;trollStumpInside=false;stumpTouchEntry=false;inTreasureCave=false;
-      workshopDoorCooldown=trollDoorCooldown=0;controlledSibling=who;cameraDetached=chartSurvey=how==='remote';alfheimRootWait=0;
+      workshopDoorCooldown=trollDoorCooldown=0;controlledSibling=who;cameraDetached=chartSurvey=how==='remote';
       Object.assign(workshopPlan(),{built:how!=='locked',repairStage:how==='locked'?2:3,departed:true,hammer:true,blueprint:true});
       Object.assign(incaActor,{x:500,y:740,ready:true,room:null,doorWait:0,moving:false});
       Object.assign(state,{x:400,y:750,autonomy:false,resting:false});
@@ -47,7 +47,6 @@ assert.equal(url.hostname,'127.0.0.1');
       else{joy.x=-.8;try{update(18);}finally{joy.x=0;}}
       return alfheimVisit?.who;
      },
-     leaveAlfheim(){leaveAlfheim();},
      projection(kind,part){
       const r=gameCanvas.getBoundingClientRect();
       if(kind==='room'){
@@ -87,10 +86,8 @@ assert.equal(url.hostname,'127.0.0.1');
     await local(.51,.28);await tap('room',[.516,.195]);assert.deepEqual(await scene(),['vault',who,true]);
     await local(.5,.68);await tap('room',steps);assert.deepEqual(await scene(),['vault',who,true],'Far vault steps reject touch');
     await local(.5,.83);await tap('room',steps);assert.deepEqual(await scene(),['stump',who,true]);
-    assert.equal(await p.evaluate(()=>sillQA.linkAlfheim()),who);
-    assert.deepEqual(await scene(),['alfheim',who,false]);
-    await p.evaluate(()=>sillQA.leaveAlfheim());
-    assert.deepEqual(await scene(),['stump',who,true]);
+    assert.equal(await p.evaluate(()=>sillQA.linkAlfheim()),undefined);
+    assert.deepEqual(await scene(),['stump',who,true],'The old stump root no longer opens Álfheim');
     await local(.5,.84);
    }
    await tap('room',steps);assert.deepEqual(await scene(),['outside',who,false]);
