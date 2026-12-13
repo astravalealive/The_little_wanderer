@@ -14253,12 +14253,12 @@ let rebirthMeadowTufts=null,rebirthMeadowLast=null,rebirthCampTufts=null,rebirth
 // Small irregular stands on the dry shoulders of actual hearth and clearing walks.
 const rebirthCampMeadowRoots=[
  [1446,1734,23],[1462,1730,15],[1438,1742,27],[1422,1734,18],[1454,1742,21],
- [1278,1750,25],[1286,1758,19],[1274,1766,28],[1286,1770,17],[1294,1750,23],
- [1542,1714,22],[1534,1722,13],[1550,1722,24],[1558,1714,18],[1542,1730,16]
+ [1517,1899,25],[1528,1894,19],[1536,1903,28],[1527,1910,17],[1542,1896,23],
+ [1608,1752,22],[1600,1758,13],[1607,1766,24],[1616,1758,18],[1598,1773,16]
 ];
 function rebirthCampMeadowVisible(zoom){
  return rebirthWoodlandMode&&!(cameraDetached&&chartSurvey)&&
-  Math.abs(cam.x-1416)<W/(2*zoom)+177&&Math.abs(cam.y-1741)<H/(2*zoom)+82;
+  Math.abs(cam.x-1510)<W/(2*zoom)+133&&Math.abs(cam.y-1818)<H/(2*zoom)+114;
 }
 function rebirthMeadowVisible(zoom){
  if(!rebirthWoodlandMode||cameraDetached&&chartSurvey)return false;

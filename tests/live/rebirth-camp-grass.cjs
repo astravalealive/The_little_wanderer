@@ -10,7 +10,7 @@ const probe=`
    const rgba=g.getImageData(0,0,2600,2600).data;
    const roots=rebirthCampMeadowRoots;
    const dry=roots.every(([x,y])=>drySceneryGround(x,y,7)&&autoStand(x,y)&&roadDistance(x,y)>=31&&rgba[(Math.floor(y/3)*2600+Math.floor(x/3))*4+3]<42);
-   cameraDetached=false;chartSurvey=false;cameraZoom=1.28;Object.assign(cam,{x:1416,y:1741});
+   cameraDetached=false;chartSurvey=false;cameraZoom=1.28;Object.assign(cam,{x:1504,y:1818});
    const reduce=haigenReducedMotion?.matches;
    const pts=[brianActor,grandBook.actors.kev,grandBook.actors.nanny],ids=['brian','kev','nanny'];
    const hit=ids.map(()=>0),samples=ids.map(()=>0),present=ids.map(()=>0);

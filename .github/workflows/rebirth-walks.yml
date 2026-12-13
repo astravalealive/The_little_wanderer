@@ -22,6 +22,7 @@ on:
       - 'tests/live/rebirth-quiet-notices.cjs'
       - 'tests/live/family-wading.cjs'
       - 'tests/live/camp-layout-169.cjs'
+      - 'tests/live/rebirth-camp-grass.cjs'
       - 'tests/live/rebirth-snow-tracks.cjs'
       - 'tests/live/journal-story-honesty.cjs'
       - '.github/workflows/rebirth-walks.yml'
@@ -80,6 +81,7 @@ jobs:
           node tests/live/journal-story-honesty.cjs
           node tests/live/rebirth-default-opening.cjs
           node tests/live/rebirth-loose-leaves.cjs
+          node tests/live/rebirth-camp-grass.cjs
   woodland-rain:
     runs-on: ubuntu-latest
     timeout-minutes: 8
