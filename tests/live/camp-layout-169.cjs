@@ -35,6 +35,7 @@ window.clearingQA={
    slots:[gardenSlot('cabbage',0),gardenSlot('onions',1)],seed:state.gardenSeeds.cabbage,
    roast:state.fishRoast,vegetables:state.vegetables,tier:state.gardenTier,crop: farmCropPoint('cabbage',0),
    box:nannyBoxPoint(),chair:grandBook.chairAt,spots:sites&&[sites.chair,sites.cook,sites.kevSeat,...Object.values(sites.dinnerSeats)],
+   brianSpot:sites?.dinnerSeats?.brian||null,brianDry:!!sites?.dinnerSeats?.brian&&autoStand(sites.dinnerSeats.brian.x,sites.dinnerSeats.brian.y),
    ring:ring.filter(q=>autoStand(q.x,q.y)&&!farmProtected(q.x,q.y)).length,
    lane:[1950,1980,2010,2040,2070,2100,2130,2160,2190,2220,2240].every(y=>autoStand(gardenPlot.x,y)),
    point:{x:state.x,y:state.y}};
@@ -63,8 +64,9 @@ window.clearingQA={
  assert.deepEqual(q.spare,spare);assert.equal(q.roast.elapsed,21450);
  assert.equal(q.tier,5);assert.equal(q.seed,3);assert.deepEqual(q.slots,[saved.gardenSlots.cabbage[0],saved.gardenSlots.onions[1]]);
  assert.ok(q.ring>=14&&q.lane,JSON.stringify(q));
- assert.equal(q.spots?.filter(Boolean).length,6,JSON.stringify(q.spots));
- assert.equal(new Set(q.spots.map(({x,y})=>x+','+y)).size,6);
+ assert.equal(q.spots?.filter(Boolean).length,7,JSON.stringify(q.spots));
+ assert.equal(new Set(q.spots.map(({x,y})=>x+','+y)).size,7);
+ assert.ok(q.brianSpot&&q.brianDry&&q.spots.slice(0,-1).every(p=>Math.hypot(p.x-q.brianSpot.x,p.y-q.brianSpot.y)>=56),'Brian gets one dry place without displacing earlier family seating');
  assert.ok(q.box&&Math.hypot(q.box.x-1522,q.box.y-1833)>180,JSON.stringify(q));
  assert.deepEqual(q.spots[2],{x:1380,y:1879});assert.ok(q.chair.x<1522&&q.chair.y<1733,JSON.stringify(q));
  await p.evaluate(()=>clearingQA.frame(1522,1777));

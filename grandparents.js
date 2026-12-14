@@ -9,11 +9,11 @@ const houseStages=Object.freeze([
 ]);
 const defaults={kev:{food:85,energy:88},nanny:{food:87,energy:83}};
 // A real serving ledger; shared backpack meals remain independent.
-const diners=['haigen','inca','amy','kev','nanny'], mealNames=['breakfast','supper'], ingredientKeys=['vegetables','eggs','mushrooms','berries','rawMeat','fish'];
+const diners=['haigen','inca','amy','kev','nanny','brian'], mealNames=['breakfast','supper'], ingredientKeys=['vegetables','eggs','mushrooms','berries','rawMeat','fish'];
 const baseTaste={
  haigen:{berries:2,fish:1,vegetables:-1},inca:{berries:2,mushrooms:1,rawMeat:-2},
  amy:{vegetables:2,mushrooms:2,eggs:1},kev:{rawMeat:2,fish:2,berries:-1},
- nanny:{vegetables:2,eggs:1,fish:1}
+ nanny:{vegetables:2,eggs:1,fish:1},brian:{rawMeat:2,eggs:1,fish:1}
 };
 const foodNames={berries:'berries',vegetables:'vegetables',eggs:'eggs',mushrooms:'mushrooms',fish:'fish',rawMeat:'meat'};
 function loadTastes(raw){
@@ -174,7 +174,7 @@ function create(book,host){const runtime=Object.fromEntries(ids.map(id=>[id,{id,
    if(t.stall>=1200){r.task=null;r.retry=now+1800;}
    continue;
   }
-  t.stall=0;Object.assign(a,p);r.pose='walk';r.anim+=dt;continue;}
+  t.stall=0;const sx=p.x-a.x,sy=p.y-a.y;if(Math.hypot(sx,sy)>.04)r.dir=Math.abs(sx)>Math.abs(sy)?sx>0?'right':'left':sy>0?'down':'up';Object.assign(a,p);r.pose='walk';r.anim+=dt;continue;}
  if(t.kind!=='roam')Object.assign(a,t.goal);r.pose=({sleep:'rest',social:'story',sit:'sit',carve:'carve',ritual:'ritual',story:'story',dinner:'eat',cook:meal?'stir':'idle'})[t.kind]||'idle';t.elapsed+=dt;
  if(t.kind==='cook'&&meal){meal.cook(dt);if(meal.m.phase==='ready'){remember(a,'I called everyone for '+meal.m.dish+'.');r.task=null;r.retry=now+500;host.save();}continue;}
  const duration=({sleep:9000,social:4500,sit:4500,carve:5000,seed:500,plant:1500,harvest:1800,ritual:5500,story:3500,build:4500,house:5000,mark:2000,gatherHome:2200,cook:3500,visit:2000,eat:1800,shelter:3000,roam:1600})[t.kind]||2000;
