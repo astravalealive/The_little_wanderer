@@ -1,5 +1,5 @@
 /* Inca survival priorities and daily needs decisions. */
-window.HaigenIncaSurvival=function(dt,a,m,n,{siblingTalk,sharedEncounter,campDanger,campsiteFire,dist,incaLand,incaWalkTo,incaRemember,save,berryReady,state,objects,gatheringPose,gardenPlot,farmWork,siblingLeisureTick,incaChooseActivity,nightStrength,campMealRecipe,cookCampMeal,nightForage=false,finishNightForage=()=>{},sleepCycle}){
+window.HaigenIncaSurvival=function(dt,a,m,n,{siblingTalk,sharedEncounter,campDanger,campsiteFire,dist,incaLand,incaWalkTo,incaRemember,save,berryReady,state,objects,gatheringPose,gardenPlot,farmWork,siblingLeisureTick,incaChooseActivity,nightStrength,campMealRecipe,cookCampMeal,incaArtTick,nightForage=false,finishNightForage=()=>{},sleepCycle}){
 const dark=nightStrength(),directed=!!a.activity?.directed||nightForage;
  if(a.room||!a.ready)return false;
  if(dark>.60&&(!directed||!sleepCycle.canContinue(n.energy,n.health,n.hunger))){
@@ -39,6 +39,7 @@ const dark=nightStrength(),directed=!!a.activity?.directed||nightForage;
  }
 
  if(dark>.60)return false;
+ if(incaArtTick?.(dt,a,m,n))return true;
  if(siblingLeisureTick(dt,true))return true;
  if(sharedEncounter(dt,a,m))return true;
  return incaChooseActivity(dt,a,m);
