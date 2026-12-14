@@ -24,6 +24,10 @@
   const a=ref.image;
   return a.complete&&a.naturalWidth===w&&a.naturalHeight===h;
  }
+ function warmLodge(){
+  ready(brianhouseArt,588,292);
+  brianhouseArt.image?.decode?.().catch(()=>{ /* normal draw retries once the resource is ready */ });
+ }
  const peopleOrder=['asa','runa','torsten','liv'];
  const animalOrder=['cattle','sheep','goats'];
  const kits={boathouse:0,fisher:1,bakery:2,inn:3,barn:4,cottage:5,house:5,
@@ -888,5 +892,5 @@
    q(u,v,.041,.013,i%2?'#79928b':'#bca27a');q(u,v+.007,.041,.004,'#655845');
   }
  }
- root.HaigenSaltwickArt={building,person,animal,yard,foldBrace,ground,hamletGround,civicRoomShell,barleyField,barleyBarn,eastFold,woolShelf,barnRoom,spinningApron,loomRoomDetails,office,officeRoom,loomhouse,sharedBarn,shepherdhouse,stockhouse,fisherhouse,wrighthouse,bakerhouse,farmerhouse,homeSpec,fishRack,bakehouseYard,boatyard,isStockhouse,homeDoorHit,homeWall,homeRoom,homeRoomClear};
+ root.HaigenSaltwickArt={warmLodge,building,person,animal,yard,foldBrace,ground,hamletGround,civicRoomShell,barleyField,barleyBarn,eastFold,woolShelf,barnRoom,spinningApron,loomRoomDetails,office,officeRoom,loomhouse,sharedBarn,shepherdhouse,stockhouse,fisherhouse,wrighthouse,bakerhouse,farmerhouse,homeSpec,fishRack,bakehouseYard,boatyard,isStockhouse,homeDoorHit,homeWall,homeRoom,homeRoomClear};
 })(window);

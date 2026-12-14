@@ -16475,7 +16475,36 @@ function frostholdWalls(){
  const {x,y,w,h,gate}=frosthold,l=x-w/2,t=y-h/2,b=y+h/2;
  return [[l,t,w,48],[l,t,48,h],[l+w-48,t,48,h],[l,b-48,w/2-gate/2,48],[x+gate/2,b-48,w/2-gate/2,48],[x-180,t+110,360,190]];
 }
-function drawFrostholdForeground(){if(!frostholdArtReady())return;const b=frostholdBounds(),actor=controlledSibling==='inca'&&incaActor.ready?incaActor:state,p=frostholdPixel(actor.x,actor.y);ctx.save();ctx.beginPath();let mask=false;for(const [u,v,w,h,depth] of [[55,500,145,350,850],[1330,500,150,350,850],[195,710,405,160,870],[940,710,390,160,870],[600,655,95,195,850],[840,655,100,195,850],[695,700,145,80,820]]){if(p.v>=depth||p.v<v-70||p.u<u-50||p.u>u+w+50)continue;const q=frostholdWorld(u,v);ctx.rect(q.x,q.y,w*b.w/1536,h*b.h/1024);mask=true}if(mask){ctx.clip();paintFrostholdExterior(b,true)}ctx.restore()}
+// The gate is a painted tunnel, not an opaque rectangular wall. Keep the
+// original collision and sills; cut the opening out of the foreground paint.
+function frostholdGateForeground(b,p){
+ if(p.u<660||p.u>890||p.v<625||p.v>=843)return;
+ const sx=b.w/1536,sy=b.h/1024,X=u=>b.x+u*sx,Y=v=>b.y+v*sy;
+ // Fade masonry only as the walker passes under its roof. Both transitions
+ // are continuous so crossing the threshold never slices or pops the sprite.
+ const centre=1-coastSmooth(36,75,Math.abs(p.u-768));
+ const tunnel=coastSmooth(664,715,p.v)*(1-coastSmooth(785,830,p.v));
+ ctx.save();ctx.beginPath();
+ ctx.rect(X(688),Y(665),157*sx,178*sy);
+ ctx.moveTo(X(710),Y(843));ctx.lineTo(X(710),Y(789));
+ ctx.bezierCurveTo(X(710),Y(759),X(736),Y(744),X(768),Y(744));
+ ctx.bezierCurveTo(X(800),Y(744),X(826),Y(759),X(826),Y(789));
+ ctx.lineTo(X(826),Y(843));ctx.closePath();
+ ctx.clip('evenodd');ctx.globalAlpha*=(1-.72*centre*tunnel)*(1-coastSmooth(816,843,p.v));
+ paintFrostholdExterior(b,true);ctx.restore();
+}
+function drawFrostholdForeground(){
+ if(!frostholdArtReady())return;
+ const b=frostholdBounds(),actor=controlledSibling==='inca'&&incaActor.ready?incaActor:state,p=frostholdPixel(actor.x,actor.y);
+ if(p.u<5||p.u>1530||p.v<430||p.v>=870)return;
+ ctx.save();ctx.beginPath();let mask=false;
+ for(const [u,v,w,h,depth] of [[55,500,145,350,850],[1330,500,150,350,850],[195,710,405,160,870],[940,710,390,160,870],[600,655,95,195,850],[840,655,100,195,850]]){
+  if(p.v>=depth||p.v<v-70||p.u<u-50||p.u>u+w+50)continue;
+  const q=frostholdWorld(u,v);ctx.rect(q.x,q.y,w*b.w/1536,h*b.h/1024);mask=true;
+ }
+ if(mask){ctx.clip();paintFrostholdExterior(b,true)}ctx.restore();
+ frostholdGateForeground(b,p);
+}
 const frostholdArtSolids=[[0,0,1536,210],[0,210,200,660],[1330,210,206,660],[0,870,670,154],[866,870,670,154],[195,720,400,155],[940,720,390,155],[600,655,95,195],[840,655,100,195],[450,210,250,75],[835,210,255,75],[375,440,70,100],[1090,440,70,100],[210,550,130,135],[1190,550,135,135],[470,485,100,70],[965,485,100,70]];
 function frostholdBlocked(x,y){if(frostholdArtReady()){const {u,v}=frostholdPixel(x,y);return ((u-767.5)/86)**2+((v-582.5)/46)**2<1||frostholdArtSolids.some(([a,b,w,h])=>u>a-4&&u<a+w+4&&v>b-4&&v<b+h+4)}return frostholdWalls().some(([a,b,w,h])=>x>a-10&&x<a+w+10&&y>b-10&&y<b+h+10)}
 // Shared doorway metadata for subsequent interior transitions.
@@ -22112,6 +22141,7 @@ function saltwickActionVerb(){
 function actionButtonState(){
  if(alfheimVisit&&dist(alfheimVisit,alfheimAPI.stumpApproach)<23)return {verb:'Enter Great Stump',cue:'hands',tool:'hands',secondary:'Tools unavailable',toolDisabled:true,toolReady:false};
  if(campDoorRoom){const name=campDoorRoom.kind==='ship'?'longship':campDoorRoom.kind==='brian-lodge'?'lodge':'cottage',verb=campDoorCanExit()?'Leave '+name:campDoorRoom.kind==='ship'?(longshipRepairNear()?'Restore longboat':'Tend hearth'):'Find the door';return {verb,cue:'hands',tool:'hands',secondary:'Put tools away',toolDisabled:true,toolReady:false};}
+ if(lodgeDoorAction())return {verb:'Enter Brian’s lodge',cue:'hands',tool:'hands',secondary:'Use hands',toolDisabled:true,toolReady:false};
  const tool=state.equipped||'hands',portal=nikoActionLabel(),mealVerb=nannyMealVerb()||(nannyBoxNear()?'Check Nanny’s suggestion box':null);
  const ownSeat=headSeatVerb();if(ownSeat)return {verb:ownSeat,cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  if(mealVerb)return {verb:mealVerb,cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
@@ -22149,7 +22179,11 @@ function actionButtonState(){
  else if(office)verb=office.verb;else if(verb==='Interact')verb=dunesFerryAction()||saltwickActionVerb()||(brianInviteAvailable()?'Ask Brian':incaNearbyInvite()?'Ask Inca':verb);
  return {verb,cue,tool,secondary,toolDisabled,toolReady};
 }
-function interact(){if(workshopSurvey){workshopLeave();return;}if(campDoorRoom){if(campDoorCanExit())finishCampDoor();else if(!(longshipRepairNear()&&openLongshipRepair())&&!campDoorUseHearth())notify('Walk back to the doorway.');return;}if(useHeadSeat()||interactNannyMeal()||openNannyBox())return;if(amyIntroductionAvailable(30)&&talkFamilyAmy())return;if(readRagnhildDiary())return;if(interactDuneBasin())return;if(nikoInteract())return;if(dunesFerryTrip)return;if(amyDiaryNear()&&!(amyActor.ready&&dist(nikoActor(),amyActor)<46&&!state.familyAmyMeet?.[controlledSibling])&&readAmyDiary())return;if(talkAmyAgain())return;if(lakeRescuePickUp())return;if(mountainInside){mountainInteract();return}if(useOfficeDoorAction()||stockhouseVisit)return;if(alfheimVisit){alfheimInspect();return;}if(emberInteract())return;if(brianInviteAvailable()&&actionButtonState().verb==='Ask Brian'&&openBrianInvitation())return;if(incaNearbyInvite()&&actionButtonState().verb==='Ask Inca'&&openIncaInvitation())return;if(controlledSibling==='inca'){if(!incaVisit){if(speakToNico(incaActor))return;if(stoneWithinReach('inca')){runeResearchPanel();return;}if(!beginIncaVisit()&&!inspectSaltwickVillage(incaActor)&&!inspectSaltwickHamlet(incaActor))talkFamilyAmy();}else if(incaVisit.kind==='frosthold')frostholdInteract();return;}const wp=workshopPlan();if(!workshopInside&&!homeInside&&wp.hammer&&!wp.built&&Math.hypot(state.x-wp.x,state.y-wp.y)<65){open('<h2>Workshop restoration</h2><p>Stage '+(wp.repairStage||0)+' of 3 complete.</p><p>Equip the hammer and use it here. Clear debris, then repair the frame (20 wood, 10 stone) and finish (10 wood, 5 stone).</p>');return;}if(!workshopInside&&!homeInside&&!workshopPlan().departed&&dist(state,einar)<65){talkEinar();return;}if(workshopInside){workshopLeave();return;}if(workshopEnter())return;const hearth=shipHearth(landingSite());
+function interact(){if(workshopSurvey){workshopLeave();return;}if(campDoorRoom){if(campDoorCanExit())finishCampDoor();else if(!(longshipRepairNear()&&openLongshipRepair())&&!campDoorUseHearth())notify('Walk back to the doorway.');return;}if(lodgeDoorAction()){
+ const door=campDoorAdapters().find(d=>d.id==='brian-lodge');
+ if(door&&startCampDoorWalk(door))return;
+ notify('Walk closer to the lodge entrance.');return;
+}if(useHeadSeat()||interactNannyMeal()||openNannyBox())return;if(amyIntroductionAvailable(30)&&talkFamilyAmy())return;if(readRagnhildDiary())return;if(interactDuneBasin())return;if(nikoInteract())return;if(dunesFerryTrip)return;if(amyDiaryNear()&&!(amyActor.ready&&dist(nikoActor(),amyActor)<46&&!state.familyAmyMeet?.[controlledSibling])&&readAmyDiary())return;if(talkAmyAgain())return;if(lakeRescuePickUp())return;if(mountainInside){mountainInteract();return}if(useOfficeDoorAction()||stockhouseVisit)return;if(alfheimVisit){alfheimInspect();return;}if(emberInteract())return;if(brianInviteAvailable()&&actionButtonState().verb==='Ask Brian'&&openBrianInvitation())return;if(incaNearbyInvite()&&actionButtonState().verb==='Ask Inca'&&openIncaInvitation())return;if(controlledSibling==='inca'){if(!incaVisit){if(speakToNico(incaActor))return;if(stoneWithinReach('inca')){runeResearchPanel();return;}if(!beginIncaVisit()&&!inspectSaltwickVillage(incaActor)&&!inspectSaltwickHamlet(incaActor))talkFamilyAmy();}else if(incaVisit.kind==='frosthold')frostholdInteract();return;}const wp=workshopPlan();if(!workshopInside&&!homeInside&&wp.hammer&&!wp.built&&Math.hypot(state.x-wp.x,state.y-wp.y)<65){open('<h2>Workshop restoration</h2><p>Stage '+(wp.repairStage||0)+' of 3 complete.</p><p>Equip the hammer and use it here. Clear debris, then repair the frame (20 wood, 10 stone) and finish (10 wood, 5 stone).</p>');return;}if(!workshopInside&&!homeInside&&!workshopPlan().departed&&dist(state,einar)<65){talkEinar();return;}if(workshopInside){workshopLeave();return;}if(workshopEnter())return;const hearth=shipHearth(landingSite());
  if(hearth&&!homeInside&&!mountainInside&&!trollStumpInside&&dist(state,hearth)<=112){useShipFire(hearth);return}
  if(frostholdInteract())return;if(trollStumpInside){if(!chairAction())leaveTrollRoom();return}if(trollDoorCooldown===0&&trollStumpDoorNear()){enterTrollRoom();return}if(collapseRemaining>0)return;if(talkFamilyAmy())return;
  if(!homeInside&&!visitorRoom&&!worldEditorActive&&!state.skiffAtSea){
@@ -23248,7 +23282,9 @@ function campDoorAdapters(){
  }
  for(const [id,name] of [['family-cottage','cottage'],['brian-lodge','lodge']]){
   const o=familyDoorBuilding(id);if(!o)continue;
-  doors.push({id,name,hit:(x,y)=>saltwickArt.homeDoorHit(o,x,y),feet:{x:o.x,y:o.y+35}});
+  doors.push({id,name,reach:id==='brian-lodge'?385:175,
+   hit:(x,y)=>saltwickArt.homeDoorHit(o,x,y)||id==='brian-lodge'&&Math.abs(x-o.x)<=43&&y>o.y+14&&y<=o.y+32,
+   feet:{x:o.x,y:o.y+35}});
  }
  return doors;
 }
@@ -23310,17 +23346,59 @@ function finishCampDoor(){
  campDoorRoom=null;delete state.campDoorVisit;visitorRoom=null;visitorDoor=null;visitorInnerDoor=null;
  campDoorReadyAt=performance.now()+650;releaseMovement();focusGameSiblingCamera(a);idleTime=0;save();return true;
 }
-function tapCampDoor(x,y){
- const door=campDoorAdapters().find(d=>d.hit(x,y));if(!door||chartIndoors())return false;
- const who=controlledSibling,a=who==='inca'?incaActor:state,feet=campDoorFoot(door);
- if(collapseRemaining||state.raftAfloat||state.skiffAtSea||dunesFerryTrip)return false;
- if(feet&&beginCampDoor(door,who,feet))return true;
- if(feet&&!chartSurvey&&dist(a,feet)<=175&&campDoorDryLine(a,feet)&&
-    (who==='haigen'||(a.ready&&!a.room))){
-  if(who==='haigen'){setAutonomy(false);state.resting=false;}
-  releaseMovement();focusGameSiblingCamera(a);
-  campDoorWalk={who,door:door.id,feet};idleTime=0;return true;
+function lodgeShoreLine(a,b,minLevel){
+ const n=Math.max(1,Math.ceil(dist(a,b)/4));
+ for(let i=1;i<=n;i++){
+  const x=a.x+(b.x-a.x)*i/n,y=a.y+(b.y-a.y)*i/n;
+  if(!incaWadeStand(x,y)||islandDepth(x,y)<=73||walkingLakeLevel(x,y)<minLevel)return false;
  }
+ return true;
+}
+function lodgeDryStart(a,foot){
+ const level=walkingLakeLevel(a.x,a.y);
+ if(level<.88||!incaWadeStand(a.x,a.y)||islandDepth(a.x,a.y)<=73)return null;
+ const minLevel=Math.max(.88,level-.002),ang=Math.atan2(foot.y-a.y,foot.x-a.x);
+ for(let d=5;d<=100;d+=5)for(const da of [0,-.32,.32,-.66,.66,-1,1]){
+  const p={x:a.x+Math.cos(ang+da)*d,y:a.y+Math.sin(ang+da)*d};
+  if(incaLand(p.x,p.y)&&lodgeShoreLine(a,p,minLevel))return {p,minLevel};
+ }
+ return null;
+}
+function lodgeDoorAction(){
+ const a=controlledSibling==='inca'?incaActor:state;
+ if(campDoorWalk||chartSurvey||chartIndoors()||state.raftAfloat||state.skiffAtSea||dunesFerryTrip||collapseRemaining||
+    (controlledSibling==='inca'&&(!a.ready||a.room))||a.y<brianLodge.y+3||
+    Math.hypot(a.x-brianLodge.x,a.y-brianLodge.y-35)>365)return false;
+ return true;
+}
+function startCampDoorWalk(door){
+ const who=controlledSibling,a=who==='inca'?incaActor:state,feet=campDoorFoot(door);
+ if(collapseRemaining||state.raftAfloat||state.skiffAtSea||dunesFerryTrip||chartIndoors()||!feet)return false;
+ if(!chartSurvey&&beginCampDoor(door,who,feet))return true;
+ if(chartSurvey||dist(a,feet)>(door.reach??175)||
+    (who==='inca'&&(!a.ready||a.room)))return false;
+ const shore=!incaLand(a.x,a.y)&&door.id==='brian-lodge'?lodgeDryStart(a,feet):null;
+ if(!shore&&!incaLand(a.x,a.y))return false;
+ const from=shore?.p||a;
+ let path=campDoorDryLine(from,feet)?[feet]:null;
+ if(!path&&door.id==='brian-lodge'){
+  // A bounded trip only. The last grid step and every segment must be dry.
+  const grid=awakeningRoute(feet,10,{x:from.x,y:from.y,residentRouteKey:'lodge-visitor'});
+  if(grid.length&&dist(grid.at(-1),feet)<=12){
+   const steps=[...grid,feet];
+   if(steps.every((p,i)=>campDoorDryLine(i?steps[i-1]:from,p)))path=steps;
+  }
+ }
+ if(!path)return false;
+ if(who==='haigen'){setAutonomy(false);state.resting=false;}
+ else Object.assign(a,{napping:false,moving:false,target:null,route:null});
+ releaseMovement();focusGameSiblingCamera(a);
+ campDoorWalk={who,door:door.id,feet,path:shore?[shore.p,...path]:path,shoreMin:shore?.minLevel??null};idleTime=0;return true;
+}
+function tapCampDoor(x,y){
+ const door=campDoorAdapters().find(d=>d.hit(x,y));
+ if(!door||chartIndoors()||collapseRemaining||state.raftAfloat||state.skiffAtSea||dunesFerryTrip)return false;
+ if(startCampDoorWalk(door))return true;
  if(cameraDetached){visitorRoom=door.id;visitorBuilding=familyDoorBuilding(door.id);visitorDoor=null;visitorInnerDoor=null;}
  else notify('Walk closer to the '+door.name+' entrance.');
  return true;
@@ -23338,10 +23416,17 @@ function tickCampDoorWalk(dt){
   const door=campDoorAdapters().find(d=>d.id===q.door);
   return !!door&&beginCampDoor(door,q.who,q.feet);
  }
- const d=dist(a,q.feet),step=Math.min(d,dt*.19),dx=(q.feet.x-a.x)*step/d,dy=(q.feet.y-a.y)*step/d;
+ while(q.path?.length>1&&dist(a,q.path[0])<=.3){
+  if(q.shoreMin!==null&&q.shoreMin!==undefined&&!incaLand(a.x,a.y))break;
+  q.path.shift();q.shoreMin=null;
+ }
+ const goal=q.path?.[0]||q.feet;
+ const d=dist(a,goal),step=Math.min(d,dt*.19);
+ if(d<.01)return true;
+ const dx=(goal.x-a.x)*step/d,dy=(goal.y-a.y)*step/d;
  if(step<=0)return true;
  const x=a.x+dx,y=a.y+dy;
- if(!incaLand(x,y)){campDoorWalk=null;notify('The doorway approach is blocked.');return false;}
+ if(!(q.shoreMin!=null?lodgeShoreLine(a,{x,y},q.shoreMin):campDoorDryLine(a,{x,y}))){campDoorWalk=null;notify('The doorway approach is blocked.');return false;}
  if(q.who==='inca'){Object.assign(a,{x,y,moving:true,dir:trollFacing(dx,dy),anim:a.anim+dt});incaMind().position={x,y,room:null};}
  else{const ox=a.x,oy=a.y;Object.assign(a,{x,y});trackMotion(playerMotion,ox,oy,x,y,dt);}
  Object.assign(cam,{x,y});idleTime=0;return true;
@@ -26833,6 +26918,7 @@ function frame(now){
   if(mountainInside)drawMountain();if(workshopInside)drawWorkshop();else drawCollisionAudit();}
   if(!duneBasinVisit&&!nikoVisit&&!alfheimVisit){drawWorldLandmarkName(dt,now);drawSaltwickConversation();drawWorldActionPrompt(now);}
   if(measure)diag.renderMs+=performance.now()-t;
+  if(!window.__haigenWorldReady)saltwickArt?.warmLodge?.();
   window.__haigenWorldReady=true;
   const error=$('worldError');if(error&&error.style.display!=='none'){error.style.display='none';lastWorldError='';}
  }catch(error){reportWorldError(error);}
