@@ -2287,6 +2287,10 @@ function rebirthEastShoreWeight(y,nx){
  // Material fades out upstream and before the camp jetty / nursery.
  return shoreEase((y-674)/174)*(1-shoreEase((y-1450)/132))*shoreEase((nx-.33)/.39);
 }
+// Shipwreck approach only. Use a falloff along the bank, not a new water mask.
+function landingSiltWeight(y,nx){
+ return shoreEase((y-605)/145)*(1-shoreEase((y-1150)/175))*shoreEase((nx-.48)/.38);
+}
 function paintLakeBankTile(tx,ty,spec){
  const span=shoreTileSpan,px=shoreTileResolution,ds=px/span,size=px+2,step=1/ds;
  const c=document.createElement('canvas');c.width=c.height=size;
@@ -2318,14 +2322,34 @@ function paintLakeBankTile(tx,ty,spec){
    // Interrupted rather than a uniform gold outline: darker saturated gravel
    // at the contact line, green-grey silt beneath the shallows, a damp moss edge.
    const seam=east*(1-shoreEase(Math.abs(signed)/(16+15*pocket)))*(.24+.76*pocket);
-   const a=(.59*landFade*dry+.30*wetFade*(1-dry))*(.67+patch*.36+grain*.20)+seam*.26;
-   if(a<.003)continue;
+   let a=(.59*landFade*dry+.30*wetFade*(1-dry))*(.67+patch*.36+grain*.20)+seam*.26;
    const silt=shoreEase(Math.max(0,-signed)/(water*1.25)),sand=shoreEase(Math.max(0,signed)/earth);
    const moss=east*dry*sand*(.43+.57*pocket);
    const texture=(grain-.5)*16+(patch-.5)*12,idx=(iy*size+ix)*4;
-   rgba[idx]=107+dry*12+sand*17+silt*10+texture-seam*(18+dry*11)-moss*20;
-   rgba[idx+1]=115-dry*32+sand*17+silt*22+texture*.83-seam*(9+dry*3)+moss*5;
-   rgba[idx+2]=91-dry*38+sand*12+silt*18+texture*.52-seam*(2+dry*13)-moss*3;
+   let r=107+dry*12+sand*17+silt*10+texture-seam*(18+dry*11)-moss*20;
+   let g=115-dry*32+sand*17+silt*22+texture*.83-seam*(9+dry*3)+moss*5;
+   let b=91-dry*38+sand*12+silt*18+texture*.52-seam*(2+dry*13)-moss*3;
+   if(rebirthWoodlandMode&&y>605&&y<1325&&x>360&&x<1130&&dist2<49*49){
+    const landing=landingSiltWeight(y,near.dy*Math.sqrt(near.inv));
+    if(landing>0){
+     // Oblique pockets of dark damp sand, with fine warm shingle. The
+     // colour carries across the geometric cut instead of outlining it.
+     const ripple=shoreNoise(x*.49+y*.62,y*1.17-x*.21,58);
+     const bed=shoreEase((ripple-.21)/.55);
+     const reach=signed<0?9+bed*27:10+bed*37;
+     const band=landing*(1-shoreEase(Math.abs(signed+(patch-.5)*9)/reach))*(.24+bed*.76);
+     const grit=shoreEase((grain-.48)/.34)*shoreEase((patch-.32)/.46);
+     const mix=band*.88;
+     r+=(77+bed*24+grit*57-r)*mix;
+     g+=(101+bed*14+grit*39-g)*mix;
+     b+=(83+dry*4+grit*28-b)*mix;
+     a+=(1-a)*band*(.73+grit*.19);
+    }
+   }
+   if(a<.003)continue;
+   rgba[idx]=r;
+   rgba[idx+1]=g;
+   rgba[idx+2]=b;
    rgba[idx+3]=a*255;
   }
  }
