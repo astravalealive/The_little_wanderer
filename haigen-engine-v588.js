@@ -5137,31 +5137,53 @@ const landingWreck=new Image(),landingHall=new Image();landingWreck.src='./asset
 function prepareLandingHall(p){
  if(!landingHall.src&&(p.restored||longshipStage(p)>0))landingHall.src='./assets/hall-of-visions-base.png';
 }
-let rebirthLandingStamps=null;
+let rebirthLandingTrail=null;
+function bakeRebirthLandingTrail(p,lookout){
+ // The same dry approach and anchor as Classic. Bake at two pixels per
+ // world unit so the worn clay retains grain when the player zooms in.
+ const x0=Math.floor(Math.min(p.x,lookout.x-140)-34),x1=Math.ceil(Math.max(p.x,lookout.x-140)+99);
+ const y0=Math.floor(Math.min(p.y+195,lookout.y+125)-35),y1=Math.ceil(Math.max(p.y+195,lookout.y+125)+35);
+ const w=x1-x0,h=y1-y0,scale=2;
+ if(w<1||h<1||w*h>250000||w*scale>2048||h*scale>2048)return null;
+ const stamp=document.createElement('canvas');stamp.width=stamp.height=48;
+ const b=stamp.getContext('2d'),c=document.createElement('canvas');c.width=w*scale;c.height=h*scale;
+ const g=c.getContext('2d');if(!b||!g)return null;
+ const radial=b.createRadialGradient(24,24,0,24,24,24);
+ for(const [r,a] of [[0,.30],[.48,.24],[.79,.095],[1,0]])radial.addColorStop(r,`rgba(175,149,104,${a})`);
+ b.fillStyle=radial;b.fillRect(0,0,48,48);
+ g.setTransform(scale,0,0,scale,-x0*scale,-y0*scale);
+ // Small changes in width and lateral wear keep the trail hand-worn,
+ // without producing a separate painted line or shifting the walkable path.
+ const length=Math.hypot(p.x-lookout.x+140,p.y-lookout.y+70)+85;
+ const count=Math.max(12,Math.min(126,Math.ceil(length/8)));
+ for(let i=0;i<=count;i++){
+  const t=i/count,q=landingPath(p,t),wave=Math.sin(t*18+.7),u=seeded(11391+i);
+  const rx=22+wave*4+u*4,ry=20+Math.sin(t*21.4)*4+u*3;
+  g.drawImage(stamp,q.x+wave*3-rx,q.y-ry,rx*2,ry*2);
+ }
+ // Earth grain and muted small shingle, sparsely grouped near worn edges.
+ const colours=['#6c604b','#baa880','#d4c197','#8d8061'];
+ for(let i=0;i<440;i++){
+  const k=i*13+164,q=landingPath(p,seeded(k)),u=seeded(k+1),v=seeded(k+2),n=seeded(k+4);
+  const x=q.x+(u-.5)*(36+n*8),y=q.y+(v-.5)*26;
+  const edge=Math.abs(u-.5)*2;
+  const w=.65+n*n*(2.2+edge),h=.4+seeded(k+3)*1.4;
+  g.fillStyle=colours[i%4];g.globalAlpha=(.2+seeded(k+6)*.44)*(1-edge*.36);
+  g.beginPath();g.ellipse(x,y,w,h,(u-.5)*1.8,0,Math.PI*2);g.fill();
+ }
+ return {c,x0,y0,w,h};
+}
 function drawRebirthLandingPath(ctx,p,lookout){
  const bounds=rebirthRenderBounds(ctx,4);if(!bounds)return false;
+ // Check conservative coverage before any cold bake. An old or edited
+ // save with a large span falls back without allocating a giant texture.
+ if(bounds.x1<Math.min(p.x,lookout.x-140)-34||bounds.x0>Math.max(p.x,lookout.x-140)+99||
+    bounds.y1<Math.min(p.y+195,lookout.y+125)-35||bounds.y0>Math.max(p.y+195,lookout.y+125)+35)return true;
  const key=[p.x,p.y,lookout.x,lookout.y].join(',');
- if(rebirthLandingStamps?.key!==key){
-  // Pale worn clay through the middle, quieter earth on the shoulders.
-  const ordered=[],colours=['#86745238','#a58d6655','#bca77a66','#cdb78c55'];
-  for(let i=0;i<=100;i++){
-   const q=landingPath(p,i/100);
-   for(let j=0;j<9;j++){
-    const n=seeded(i*91+j*17+613),m=seeded(i*73+j*31+82),shade=j%4;
-    ordered.push([Math.round((q.x+(n-.5)*42)/3)*3,Math.round((q.y+(m-.5)*24)/3)*3,5+n*9,4+m*7,shade]);
-   }
-  }
-  rebirthLandingStamps={key,ordered,colours};
- }
- const {ordered,colours}=rebirthLandingStamps;let shade=-1;
- ctx.save();
- // Retain author paint order so overlapping translucent marks are unchanged.
- for(const [x,y,w,h,n] of ordered){
-  if(x+w<bounds.x0||x>bounds.x1||y+h<bounds.y0||y>bounds.y1)continue;
-  if(shade!==n){shade=n;ctx.fillStyle=colours[n];}
-  ctx.fillRect(x,y,w,h);
- }
- ctx.restore();return true;
+ if(rebirthLandingTrail?.key!==key)rebirthLandingTrail={key,art:bakeRebirthLandingTrail(p,lookout)};
+ const a=rebirthLandingTrail.art;if(!a)return false;
+ ctx.save();ctx.imageSmoothingEnabled=true;ctx.drawImage(a.c,a.x0,a.y0,a.w,a.h);ctx.restore();
+ return true;
 }
 function drawLandingPath(){const p=landingSite();if(!p)return;if(rebirthWoodlandMode&&drawRebirthLandingPath(ctx,p,state.haigenLookout||p))return;ctx.save();for(let i=0;i<=100;i++){const q=landingPath(p,i/100);for(let j=0;j<9;j++){const n=seeded(i*91+j*17+613),m=seeded(i*73+j*31+82);ctx.fillStyle=['#8a755438','#a18b6655','#b49a7166','#c0a67b55'][j%4];const x=q.x+(n-.5)*42,y=q.y+(m-.5)*24;ctx.fillRect(Math.round(x/3)*3,Math.round(y/3)*3,5+n*9,4+m*7)}}ctx.restore()}
 function shipEntrance(p){return {x:p.x,y:p.y+232}}
