@@ -1,0 +1,7 @@
+# Shared rafts and Jager
+
+Either built raft can be borrowed while moored and safe to approach. The player can start a crossing as Haigen or Inca, or ask nearby Amy, Brian, Kev, Big Nanny or Niko. Reserve each hull independently and restore the crossing from its saved position. Never take a raft with a rider, an existing autonomous voyage or an active rescue. Haigen still has direct steering on the original raft. Residents visiting outside their normal routines can walk around the destination and take the same boat back once it is available; Brian keeps his independent lodge commute. Unavailable story characters are not spawned merely to travel.
+
+Brian physically walks to the Knowledge Stone once the camp is established and it is safe to do so. The Stone grants one persistent Jager. His ordinary Doberman sprite has natural ears and a docked tail; the cropped ears appear only in his magical guard form. The guard interrupts a nearby hostile attack without hurting allies and visually returns to normal after danger passes. He can follow on foot and appears aboard Brian's raft, then rejoins him on dry ground. The painted sprite is original game artwork, not a claim of exact photographic likeness.
+
+Checks exercise both hulls, dry jetty arrivals, a second borrower denied, reload and independent moorings, malformed-save recovery, Haigen's legacy steering, the physical Stone visit, transformation/reversion, and Jager’s ride. Browser checks use Chromium, not native Safari.
