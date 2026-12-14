@@ -1,5 +1,5 @@
 /* Outdoor troll routines. Live world dependencies supplied per tick. */
-window.HaigenTrollOutdoor=function({farmDimensions,gardenPlot,trollStumpHome,state,caveTrolls,farmTask,frogs,time,blockedBySolid,walkingLakeLevel,dist,atelier,artCart,nicoGround,objects,trollInterests,gardenCropRipe,notify,save,sellPainting,trollHabitats,trollFacing,islandDepth}){
+window.HaigenTrollOutdoor=function({farmDimensions,gardenPlot,trollStumpHome,state,caveTrolls,farmTask,frogs,time,blockedBySolid,walkingLakeLevel,dist,atelier,artCart,nicoGround,objects,trollInterests,gardenCropRipe,notify,save,sellPainting,artForSale,trollHabitats,trollFacing,islandDepth}){
 function trollFarmRoute(t,goal){
  const {w,h}=farmDimensions(),x=gardenPlot.x,y=gardenPlot.y,inside=p=>Math.abs(p.x-x)<w*.40&&Math.abs(p.y-y)<h*.35;
  const gate=sign=>({x,y:y+sign*h*.51}),inner=sign=>({x,y:y+sign*h*.28});
@@ -15,7 +15,7 @@ function outdoorGoal(t){
  }
  if(t.frogMeal)return {x:home.x,y:home.y+45,to:'home'};
  if(frogs.length>26&&frogs.filter(f=>f.habitat==='pond').length>18&&Date.now()>(state.nextTrollFrogHuntAt||0)&&time>(t.nextFrogHunt||0)&&!caveTrolls.some(q=>q!==t&&(q.goal?.frogId!=null||q.frogMeal))){const prey=frogs.filter(f=>f.id!==state.carriedFrogId&&!blockedBySolid(f.x,f.y)&&walkingLakeLevel(f.x,f.y)>=1).sort((a,b)=>dist(t,a)-dist(t,b))[0];if(prey)return {x:prey.x,y:prey.y,frogId:prey.id};}
- if(!t.headingHome&&(t.stops||0)>0&&Math.random()<.25&&atelier.works.some(w=>!w.buyer&&w.price<=atelier.stash))return {x:artCart.x,y:artCart.y+45,market:true};
+ if(!t.headingHome&&(t.stops||0)>0&&Math.random()<.25&&atelier.works.some(artForSale))return {x:artCart.x,y:artCart.y+45,market:true};
  if(t.headingHome||time>(t.outingUntil||Infinity)){
   
   return {x:home.x,y:home.y+45,to:'home'};
@@ -37,7 +37,7 @@ function stepWoodlandResident(t,dt){
  if(!t.farmRoute?.length&&range<(goal.to?24:9)){
  if(goal.raid){const {crop,k}=goal.raid;if(gardenCropRipe(crop,k)){state.gardenSlots[crop][k]={ready:0,picked:Date.now()};notify('A troll pinched a vegetable!');save();}t.goal=null;t.leg=null;t.headingHome=true;return;}
   if(goal.to==='home'){t.headingHome=false;t.room='mountain-return';t.goal=null;return;}
-  if(goal.market){const work=atelier.works.find(w=>!w.buyer&&w.price<=atelier.stash);if(work&&Math.random()<.7)sellPainting(work,['','','Bram','Pip','Orla','Tor'][t.sprite]);t.wait=4500;t.stops=(t.stops||0)+1;t.goal=null;return;}
+  if(goal.market){const work=atelier.works.find(artForSale);if(work&&Math.random()<.7)sellPainting(work,['','','Bram','Pip','Orla','Tor'][t.sprite]);t.wait=4500;t.stops=(t.stops||0)+1;t.goal=null;return;}
   if(goal.to==='habitat'){
    t.room='habitat';const native=trollHabitats[t.sprite];native.pos={x:t.x,y:t.y};native.scuttle=null;
    t.wait=30000+Math.random()*60000;

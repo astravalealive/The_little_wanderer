@@ -1,7 +1,7 @@
 name: Rebirth grandparent walk checks
 on:
   push:
-    branches: [operation-rebirth, release-rebirth-117, release-woodland-118, release-woodland-rain-119, release-rain-tracks-120, release-river-mouth-121, release-family-wading-122, release-snow-tracks-123, dot/rebirth-rain-ci-131, rebirth-camp-layout-169, rebirth-hearth-170, rebirth-head-chair-171, rebirth-whittle-172, rebirth-whittle-172-ready, rebirth-dunes-173-ready, rebirth-dunes-173-gated, rebirth-kev-painted-174, rebirth-kev-cut-175, rebirth-camp-pair-176, rebirth-camp-pair-176-ready, rebirth-camp-pair-176-verge, rebirth-camp-shore-177, rebirth-camp-shore-177-gated, rebirth-camp-shore-177-ready, rebirth-landing-silt-178, rebirth-landing-trail-179, rebirth-opaque-terrain-180, rebirth-inland-mask-181, rebirth-inland-ready-181, rebirth-family-homes-182, rebirth-family-homes-ready-182, 'rebirth-family-homes-*-182', 'rebirth-lodge-gate*-183', 'rebirth-rafts-jager*-184', 'rebirth-puddle-contact*-185', main]
+    branches: [operation-rebirth, release-rebirth-117, release-woodland-118, release-woodland-rain-119, release-rain-tracks-120, release-river-mouth-121, release-family-wading-122, release-snow-tracks-123, dot/rebirth-rain-ci-131, rebirth-camp-layout-169, rebirth-hearth-170, rebirth-head-chair-171, rebirth-whittle-172, rebirth-whittle-172-ready, rebirth-dunes-173-ready, rebirth-dunes-173-gated, rebirth-kev-painted-174, rebirth-kev-cut-175, rebirth-camp-pair-176, rebirth-camp-pair-176-ready, rebirth-camp-pair-176-verge, rebirth-camp-shore-177, rebirth-camp-shore-177-gated, rebirth-camp-shore-177-ready, rebirth-landing-silt-178, rebirth-landing-trail-179, rebirth-opaque-terrain-180, rebirth-inland-mask-181, rebirth-inland-ready-181, rebirth-family-homes-182, rebirth-family-homes-ready-182, 'rebirth-family-homes-*-182', 'rebirth-lodge-gate*-183', 'rebirth-rafts-jager*-184', 'rebirth-puddle-contact*-185', 'rebirth-family-life*-186', main]
     paths:
       - 'haigen*.html'
       - 'haigen-engine-v*.js'
@@ -164,3 +164,25 @@ jobs:
           node tests/live/readable-prompt.cjs
           node tests/live/family-wading.cjs
           node tests/live/rebirth-snow-tracks.cjs
+
+  family-daily-life:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright-core@1.56.1 jszip@3.10.1
+      - name: Inca’s art, Kev’s torch rounds, and the Knowledge Stone
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8940 --bind 127.0.0.1 >/tmp/rebirth-family-life-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          export GAME_PROFILE_URL=http://127.0.0.1:8940/haigen.html
+          curl -fsS --retry 5 --retry-connrefused "$GAME_PROFILE_URL" -o /dev/null
+          node tests/live/inca-art-stall.cjs
+          node tests/live/kev-camp-grounds.cjs
+          node tests/live/knowledge-stone-family.cjs

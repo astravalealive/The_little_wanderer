@@ -90,7 +90,10 @@ if(out)fs.mkdirSync(out,{recursive:true});
       let fire=campsiteFire();
       if(!fire){fire={...firstFire,kind:'campfire'};state.structures.push(fire);}
       Object.assign(fire,{loaded:true,lit:true,fuel:1200});
-      Object.assign(state,{wood,stone});
+      // The ship-only fixture is not also buying or replacing camp lamps or clearing a path.
+      state.kevGroundDay=Math.floor(state.daytime/180);
+      if(grandparents.runtime.kev.task?.kind==='grounds')grandparents.runtime.kev.task=null;
+      Object.assign(state,{wood,stone,twigs:0});
      },
      repair(){const ship=landingSite();return {stage:longshipStage(ship),restored:ship.restored,fire:ship.hearth?.loaded,wood:state.wood,stone:state.stone,tier:state.campTier,r:campDoorRoom?.who||null,out:!campDoorRoom&&incaLand(nikoActor().x,nikoActor().y)};},
      hallView(){const p=landingSite();Object.assign(cam,{x:p.x,y:p.y+230});cameraLastPanAt=performance.now();cameraDetached=true;},
@@ -231,7 +234,7 @@ if(out)fs.mkdirSync(out,{recursive:true});
    await p.waitForFunction(()=>campDoorQA.hallArtReady());
    await p.evaluate(()=>campDoorQA.hallView());
    await tap('ship','door');
-   await p.getByRole('heading',{name:'Hall of Visions',exact:true}).waitFor();
+   await p.getByRole('heading',{name:'Inca’s Hall of Visions',exact:true}).waitFor();
    if(width===390){
     const auto=await p.evaluate(()=>{campDoorQA.setup('ship','haigen',1);return campDoorQA.testAuto();});
     assert.deepEqual(auto.steps,[{before:0,after:1,wood:40,stone:10},{before:1,after:2,wood:15,stone:5},{before:2,after:3,wood:0,stone:0}]);

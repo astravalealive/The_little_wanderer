@@ -18,6 +18,8 @@ const probe=`
    const routeDebug={};
    if(rebirthWoodlandMode&&!reduce){
     state.jager={version:1,phase:'bonded'};
+    // This replay covers the ordinary camp route, not Brian’s optional Stone outing.
+    delete residentLoreRuns.brian;residentLoreBackoff.brian=state.residentClock+180000;
     const fire=campsiteFire();
     if(fire)Object.assign(fire,{lit:true,loaded:true,fuel:1200});
     else state.structures.push({...firstFire,kind:'campfire',lit:true,loaded:true,fuel:1200});
