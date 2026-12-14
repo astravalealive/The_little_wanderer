@@ -1693,6 +1693,49 @@ function cachedRebirthHabitatBed(p,z,colony){
  return values;
 }
 let rebirthLastEastReed=-1,rebirthHasEastCattail=false;
+// First Clearing’s static colony layer: give neighbouring plants space
+// without changing any reed sample, wind, water or wildlife behaviour.
+let rebirthCampReedPlan=null;
+function rebirthCampReedLayout(){
+  if(rebirthCampReedPlan)return rebirthCampReedPlan;
+  const rows=[],keep=[];
+  // Feather the change out at the north and south ends of the camp shore.
+  const height=(x,y)=>Math.max(0,Math.min(1,(y-1390)/100,(2250-y)/100,(x-780)/110,(1650-x)/120));
+  for(let z=0;z<lakeReedBeds.length;z++){
+   const n=z%4===0?12:9;
+   const p=lakeReedBeds[z];
+   if(p.x<730||p.x>1700||p.y<1350||p.y>2295)continue;
+   const data=cachedRebirthHabitatBed(p,z,n);
+   for(let i=0;i<n;i++){
+    if(!data[i*3+2])continue;
+    const x=data[i*3],y=data[i*3+1],w=height(x,y);
+    if(!w)continue;
+    const lily=i%4===0||i%7===0;
+    const flower=lily&&i%13===0;
+    const swarm=.74+.26*(.5+.5*Math.sin(y*.041+x*.016))*Math.sin(y*.021+.7)**2;
+    // Keep a looser spacing for stems; the original moving fringe remains a full layer.
+    const radius=w*(lily?13:11)/swarm;
+    rows.push({x,y,z,i,lily,flower,radius,rank:seeded(z*167+i*463+980)});
+   }
+  }
+  rows.sort((a,b)=>Number(b.flower)-Number(a.flower)||a.rank-b.rank||a.z-b.z||a.i-b.i);
+  const step=26,bins=new Map();
+  for(const p of rows){
+   const cx=Math.floor(p.x/step),cy=Math.floor(p.y/step);
+   if(!keep[p.z]){keep[p.z]=new Uint8Array(p.z%4===0?12:9);keep[p.z].fill(1);}
+   let close=false;
+   for(let yy=cy-1;yy<=cy+1;yy++)for(let xx=cx-1;xx<=cx+1;xx++)
+    for(const q of bins.get(xx+','+yy+','+p.lily)||[]){
+     const r=Math.min(p.radius,q.radius);
+     if((p.x-q.x)**2+(p.y-q.y)**2<r*r)close=true;
+    }
+   if(close){keep[p.z][p.i]=0;continue;}
+   const key=cx+','+cy+','+p.lily;
+   if(!bins.has(key))bins.set(key,[]);
+   bins.get(key).push(p);
+  }
+  rebirthCampReedPlan=keep;return keep;
+ }
 function drawLakeHabitat(){
  // A colony can extend at most 64 world units sideways and 80 vertically.
  // Keep a conservative margin for strokes and antialiasing; only skip
@@ -1708,6 +1751,8 @@ function drawLakeHabitat(){
  // V268: sheltered reed sanctuary, with broad clusters of rushes, cattails and lilies.
  // Deterministic positions keep the vegetation stable between frames.
  if(rebirthWoodlandMode&&!rebirthHabitatBeds)rebirthHabitatBeds=new Array(lakeReedBeds.length);
+ const nearCampBank=re&&cam.x+hw>780&&cam.x-hw<1650&&cam.y+hh>1390&&cam.y-hh<2250;
+ const campLayout=nearCampBank?rebirthCampReedLayout():null;
  for(let z=0;z<lakeReedBeds.length;z++){
   const p=lakeReedBeds[z],colony=z%4===0?12:9;
   if(outside?.(p))continue;
@@ -1721,6 +1766,7 @@ function drawLakeHabitat(){
     px=p.x+Math.cos(a)*rad;py=p.y+Math.sin(a)*rad*.67;
     if(!safeLakeShallows(px,py))continue;
    }
+   if(campLayout&&campLayout[z]&&!campLayout[z][n])continue;
    const lily=n%4===0||n%7===0;
    if(lily){
     ellipse(px,py,10+(n%4)*2,5+(n%3),'#4c9259');
