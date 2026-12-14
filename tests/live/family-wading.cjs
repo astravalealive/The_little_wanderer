@@ -28,7 +28,10 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:9017/haigen.ht
       },
       stageAdult(id){
        const a=familyFordActor(id),pos={x:a.x,y:a.y},r=familyFordPose(id);
-       if(id==='amy')Object.assign(amyTrip,{action:null,completes:0,holdUntil:0});
+       // Keep staged Amy available while the real menu is opened. Her usual
+       // stay-put window uses the resident clock, and a ford walk takes
+       // precedence over it. This never changes the production scheduler.
+       if(id==='amy')Object.assign(amyTrip,{action:null,completes:0,holdUntil:state.residentClock+10000});
        if(id==='brian')a.wait=2000;
        if(r!==a)Object.assign(r,{pose:'idle',task:null,retry:time+5000});
        Object.assign(incaActor,{x:pos.x+25,y:pos.y+2,ready:true,room:null});focusGameSiblingCamera(a);
