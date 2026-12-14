@@ -4,6 +4,8 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
 const out=process.env.OUT_DIR;assert.ok(out,'set OUT_DIR to a disposable evidence directory');fs.mkdirSync(out,{recursive:true});
 const base=new URL(process.env.REBIRTH_URL||'http://127.0.0.1:8962/haigen.html');
 assert.equal(base.hostname,'127.0.0.1');base.searchParams.set('rebirth','woodland');
+const shore=process.env.SHORE_TRIAL;
+if(shore)assert.ok(['paired','normal','light','pockets','stills'].includes(shore)&&process.env.BREAKDOWN&&process.env.DIAG);
 const sourceRoot=process.env.FIXTURES||path.resolve(__dirname,'../..');
 const {createHash}=require('node:crypto');
 const hash=b=>createHash('sha256').update(b).digest('hex');
@@ -54,6 +56,7 @@ const w=844,h=390,viewport={width:w,height:h};
     assert.equal(hash(original),exactEngine,'input engine unchanged');
     const inject=fs.readFileSync(path.join(__dirname,'rebirth-render-profile-hook.js'),'utf8');
     let src=original.toString('utf8');
+    if(shore)src=require('./rebirth-camp-reed-layout-hook.cjs')(src);
     const impact=(key,val)=>{assert.equal(src.split(key).length,2,key);src=src.replace(key,val);};
     impact(' window.__v127Bridge={',inject+' window.__v127Bridge={');
     impact('drawLakeFish();','{const q=performance.now();drawLakeFish();qaSectionEnd(1,q);}');
@@ -91,7 +94,24 @@ const w=844,h=390,viewport={width:w,height:h};
    }
    await pause(mode==='timing'?1500:500);
    if(process.env.CPU_PROFILE){await cdp.send('Profiler.enable');await cdp.send('Profiler.setSamplingInterval',{interval:2000});await cdp.send('Profiler.start');}
-   const idleStart=await read();await mark('camp_idle');await pause(mode==='timing'?12000:4500);
+   const setShore=n=>p.evaluate(n=>window.qaShoreSet(n),n);
+   const idleStart=await read();await mark('camp_idle');
+   if(shore==='paired'){
+    const order=process.env.SHORE_ORDER==='reverse'?[2,1,0,0,2,1,1,0,2]:[0,1,2,2,0,1,1,2,0];
+    for(const [i,n] of order.entries()){
+     await setShore(n);await pause(350);await mark('shore_'+i+'_'+n);await pause(2050);
+    }
+    await setShore(0);
+   }else if(shore==='stills'){
+    for(const n of [0,1,2]){
+     await setShore(n);await pause(500);
+     await p.screenshot({path:path.join(out,'camp-'+n+'.png'),timeout:20000});
+    }
+    await setShore(0);
+   }else{
+    if(shore)await setShore({normal:0,light:1,pockets:2}[shore]);
+    await pause(shore?4500:mode==='timing'?12000:4500);
+   }
    assert.ok(dist(idleStart,await read())<1,'manual player moved during camp idle');
    let travel=0,prev=idleStart,maxStep=0;
    await mark('touch_route');
@@ -110,10 +130,11 @@ const w=844,h=390,viewport={width:w,height:h};
     assert.ok(ok,JSON.stringify({leg,target,prev}));
    }
    await pause(330);const end=await read();assert.ok(dist(end,plan.end)<32&&travel>370,JSON.stringify({travel,end,expected:plan.end}));
-   await mark('wreck_idle');await pause(mode==='timing'?12000:4000);
+   await mark('wreck_idle');await pause(shore?3500:mode==='timing'?12000:4000);
    assert.ok(dist(end,await read())<1,'manual player moved during wreck idle');assert.deepEqual(errs,[]);
    if(process.env.CPU_PROFILE){const {profile}=await cdp.send('Profiler.stop');fs.writeFileSync(path.join(out,'cpu-profile.json'),JSON.stringify(profile));await cdp.send('Profiler.disable');}
    const result={mode,viewport,dpr:1,address:base.href,version:manifest,engineSHA256:exactEngine,browser:browser.version(),travel,maxStep,start,end,routeLegs:plan.route.length};
+   if(shore)result.shore=await p.evaluate(()=>window.qaShoreMetrics());
    if(mode==='timing'){
     if(process.env.DIAG) result.engineDiagnostic=await p.evaluate(()=>window.baselineDiag.record());
     if(process.env.BREAKDOWN)result.sections=await p.evaluate(()=>window.breakdownQA.read());
