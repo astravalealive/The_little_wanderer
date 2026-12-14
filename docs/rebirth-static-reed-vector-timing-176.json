@@ -1,0 +1,148 @@
+[
+  {
+    "travel": 1077.9703740003986,
+    "scene": {
+      "x": 1257.683767739158,
+      "y": 1660.932774172359,
+      "scene": "midgard",
+      "controlledSibling": "haigen",
+      "phase": "Morning"
+    },
+    "windows": {
+      "base": [
+        {
+          "callback": 66.7,
+          "tail": 99.9,
+          "draw": 63.097,
+          "samples": 35
+        },
+        {
+          "callback": 66.7,
+          "tail": 83.4,
+          "draw": 58.328,
+          "samples": 38
+        },
+        {
+          "callback": 66.7,
+          "tail": 116.7,
+          "draw": 66.124,
+          "samples": 33
+        },
+        {
+          "callback": 66.7,
+          "tail": 100.1,
+          "draw": 62.272,
+          "samples": 35
+        }
+      ],
+      "cache": [
+        {
+          "callback": 66.7,
+          "tail": 83.4,
+          "draw": 61.355,
+          "samples": 37
+        },
+        {
+          "callback": 66.7,
+          "tail": 99.9,
+          "draw": 62.306,
+          "samples": 35
+        },
+        {
+          "callback": 66.7,
+          "tail": 83.4,
+          "draw": 59.111,
+          "samples": 37
+        },
+        {
+          "callback": 66.7,
+          "tail": 83.4,
+          "draw": 57.377,
+          "samples": 34
+        }
+      ]
+    },
+    "cache": {
+      "hits": 3020,
+      "misses": 20,
+      "coldMs": 18.99999999953434,
+      "evictions": 0,
+      "originalOps": 2004120,
+      "vectorOps": 1770648,
+      "tiles": 0
+    }
+  },
+  {
+    "travel": 1078.152265718609,
+    "scene": {
+      "x": 1254.2412326936228,
+      "y": 1660.932774172359,
+      "scene": "midgard",
+      "controlledSibling": "haigen",
+      "phase": "Morning"
+    },
+    "windows": {
+      "base": [
+        {
+          "callback": 66.7,
+          "tail": 100,
+          "draw": 58.637,
+          "samples": 39
+        },
+        {
+          "callback": 66.7,
+          "tail": 66.8,
+          "draw": 55.159,
+          "samples": 40
+        },
+        {
+          "callback": 66.7,
+          "tail": 83.3,
+          "draw": 58.254,
+          "samples": 38
+        },
+        {
+          "callback": 66.7,
+          "tail": 83.4,
+          "draw": 57.174,
+          "samples": 37
+        }
+      ],
+      "cache": [
+        {
+          "callback": 66.6,
+          "tail": 66.8,
+          "draw": 56.25,
+          "samples": 41
+        },
+        {
+          "callback": 66.7,
+          "tail": 83.4,
+          "draw": 57.308,
+          "samples": 39
+        },
+        {
+          "callback": 66.7,
+          "tail": 133.3,
+          "draw": 58.379,
+          "samples": 37
+        },
+        {
+          "callback": 66.7,
+          "tail": 83.3,
+          "draw": 54.228,
+          "samples": 35
+        }
+      ]
+    },
+    "cache": {
+      "hits": 3140,
+      "misses": 20,
+      "coldMs": 20.300000000279397,
+      "evictions": 0,
+      "originalOps": 2083230,
+      "vectorOps": 1840542,
+      "tiles": 0
+    }
+  }
+]

@@ -56,7 +56,7 @@ const w=844,h=390,viewport={width:w,height:h};
     assert.equal(hash(original),exactEngine,'input engine unchanged');
     const inject=fs.readFileSync(path.join(__dirname,'rebirth-render-profile-hook.js'),'utf8');
     let src=original.toString('utf8');
-    if(reedTrial)src=require('./rebirth-static-reed-cache.cjs').hook(src);
+    if(reedTrial)src=require('./rebirth-static-reed-cache.cjs').hook(src,process.env.REED_RENDERER||'raster');
     const impact=(key,val)=>{assert.equal(src.split(key).length,2,key);src=src.replace(key,val);};
     impact(' window.__v127Bridge={',inject+' window.__v127Bridge={');
     impact('drawLakeFish();','{const q=performance.now();drawLakeFish();qaSectionEnd(1,q);}');

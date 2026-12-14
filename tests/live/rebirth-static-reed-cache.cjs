@@ -3,7 +3,8 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const {createHash}=require('node:crypto');
 
-function hook(source){
+function hook(source,renderer='raster'){
+ assert.ok(['raster','vector'].includes(renderer));
  const begin=' // V268: sheltered reed sanctuary';
  const end=' // Continuous eastern bank fringe';
  const l=source.indexOf(begin),r=source.indexOf(end,l);
@@ -15,6 +16,8 @@ function hook(source){
   'for(const z of indices){').replace('  if(outside?.(p))continue;','')
   .replaceAll('ctx.','g.').replaceAll('ellipse(','testOval(g,');
  const support=80,size=256;
+ const render=renderer==='vector'?'testVectorReeds':'testStaticReeds';
+ const vectorCode=renderer==='vector'?require('./rebirth-static-reed-vector-hook.cjs'):'';
  const code=`
  function testOval(g,x,y,rx,ry,color){
   g.fillStyle=color;g.beginPath();g.ellipse(x,y,rx,ry,0,0,Math.PI*2);g.fill();
@@ -62,6 +65,7 @@ function hook(source){
    }
   ctx.restore();
  }
+ ${vectorCode}
  window.qaReedToggle=(on,scale)=>{
   if(scale&&scale!==testReedScale){testReedTiles.clear();testReedScale=scale;}
   testReedOn=!!on;idleTime=0;
@@ -80,7 +84,7 @@ function hook(source){
     ctx.fillStyle='#44787b';ctx.fillRect(0,0,W,H);
     ctx.translate(W*.5,H*.5);ctx.scale(z,z);ctx.translate(-x,-y);
     ctx.lineCap='round';ctx.lineJoin='miter';
-    if(candidate)testStaticReeds();
+    if(candidate)${render}();
     else testDirect(p=>Math.abs(p.x-x)>bounds[0]||Math.abs(p.y-y)>bounds[1]);
     ctx.restore();
     return ctx.getImageData(0,0,cv.width,cv.height);
@@ -107,7 +111,7 @@ function hook(source){
  const bridge=' window.__v127Bridge={';
  assert.equal(source.split(bridge).length,2);
  return (source.slice(0,l)+
-  ' if(testReedOn&&re&&rebirthLastEastReed>=0&&ctx.globalAlpha===1&&ctx.globalCompositeOperation==="source-over"&&!ctx.getLineDash().length){testStaticReeds();}else{\n'+original+'}\n'+source.slice(r))
+  ' if(testReedOn&&re&&rebirthLastEastReed>=0&&ctx.globalAlpha===1&&ctx.globalCompositeOperation==="source-over"&&!ctx.getLineDash().length){'+render+'();}else{\n'+original+'}\n'+source.slice(r))
   .replace(bridge,code+bridge);
 }
 module.exports={hook};
@@ -117,7 +121,8 @@ if(require.main===module){
  const root=path.resolve(__dirname,'../..');
  const sha=b=>createHash('sha256').update(b).digest('hex');
  const full=fs.readFileSync(path.join(root,'haigen-engine-v588.js'));
- const source=hook(full.toString());
+ const renderer=process.env.REED_RENDERER||'raster';
+ const source=hook(full.toString(),renderer);
  const output=process.env.OUT_DIR;
  const url=new URL(process.env.REBIRTH_URL||'http://127.0.0.1:8962/haigen.html');
  assert.equal(url.hostname,'127.0.0.1');url.searchParams.set('rebirth','woodland');
@@ -134,9 +139,9 @@ if(require.main===module){
      const res=await r.fetch();assert.equal(sha(await res.body()),sha(full));await r.fulfill({response:res,body:source});
     });
     await p.goto(url.href);await p.waitForFunction(()=>window.__haigenWorldReady&&window.qaReedPixels,undefined,{timeout:65000});
-    for(const scale of [2,3]){
+    for(const scale of renderer==='vector'?[2]:[2,3]){
      const result=await p.evaluate(([v,s])=>window.qaReedPixels(v,s),[views,scale]);
-     records.push({layout:[width,height,deviceScaleFactor],...result});
+     records.push({layout:[width,height,deviceScaleFactor],renderer,...result});
      console.log(JSON.stringify(records.at(-1)));
     }
     assert.deepEqual(errors,[]);await p.context().close();
