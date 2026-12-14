@@ -7,6 +7,7 @@
  const bakerhouseArt=make('./assets/saltwick-wide-baker.webp?v=sha-c007b6151201');
  const farmerhouseArt=make('./assets/saltwick-wide-farm.webp?v=sha-6db57782cf2e');
  const sharedBarnArt=make('./assets/saltwick-wide-barn.webp?v=sha-284ea0ff9f34');
+ const brianhouseArt=make('./assets/brian-timber-lodge.webp?v=sha-501da2d4e8ae');
  const grandhouseArt=make('./assets/grandparents/cottage-home.webp?v=101');
  const shepherdhouseArt=make('./assets/saltwick-wide-shepherd.webp?v=sha-10370832bd73');
  const loomhouseArt=make('./assets/saltwick-wide-loom.webp?v=sha-1bde014031e2');
@@ -52,7 +53,8 @@
  // Office coordinates follow the permanent Saltwick ID, not the art centre.
  const office=Object.freeze({id:280007,x:2466,y:7774,w:318,h:218,ax:180,ay:213,doorHalf:32,doorHeight:108,wallLeft:165,wallRight:122,depth:79});
  const grandhouse=Object.freeze({id:280019,w:680,h:345,ax:340,ay:340,doorHalf:43,doorHeight:124,wallLeft:307,wallRight:307,depth:84});
- const homeSpec=o=>o?.id===grandhouse.id?grandhouse:o?.id===office.id?office:o?.id===loomhouse.id?loomhouse:o?.id===sharedBarn.id?sharedBarn:o?.id===shepherdhouse.id?shepherdhouse:o?.id===farmerhouse.id?farmerhouse:o?.id===stockhouse.id?stockhouse:o?.id===fisherhouse.id?fisherhouse:o?.id===wrighthouse.id?wrighthouse:o?.id===bakerhouse.id?bakerhouse:null;
+ const brianhouse=Object.freeze({id:280020,w:588,h:292,ax:291,ay:285,doorHalf:45,doorHeight:123,wallLeft:252,wallRight:265,depth:72});
+ const homeSpec=o=>o?.id===brianhouse.id?brianhouse:o?.id===grandhouse.id?grandhouse:o?.id===office.id?office:o?.id===loomhouse.id?loomhouse:o?.id===sharedBarn.id?sharedBarn:o?.id===shepherdhouse.id?shepherdhouse:o?.id===farmerhouse.id?farmerhouse:o?.id===stockhouse.id?stockhouse:o?.id===fisherhouse.id?fisherhouse:o?.id===wrighthouse.id?wrighthouse:o?.id===bakerhouse.id?bakerhouse:null;
  const isStockhouse=o=>o?.id===stockhouse.id;
  const homeDoorHit=(o,x,y)=>{
   const g=homeSpec(o);return !!g&&Math.abs(x-o.x)<=g.doorHalf&&y>=o.y-g.doorHeight&&y<=o.y+14;
@@ -99,6 +101,16 @@
  function paintStockhouse(g,o){
   const spec=homeSpec(o);
   if(!spec)return false;
+  if(spec===brianhouse){
+   if(!ready(brianhouseArt,spec.w,spec.h))return false;
+   homeApron(g,o);groundContact(g,o.x,o.y,spec.w,.86);
+   g.save();g.imageSmoothingEnabled=false;
+   // Keep the open doorway dark even where the source has translucent shadow.
+   g.fillStyle='#160f0b';g.beginPath();g.moveTo(o.x-37,o.y-13);g.lineTo(o.x-37,o.y-115);
+   g.quadraticCurveTo(o.x,o.y-132,o.x+37,o.y-115);g.lineTo(o.x+37,o.y-13);g.closePath();g.fill();
+   g.drawImage(brianhouseArt.image,Math.round(o.x-spec.ax),Math.round(o.y-spec.ay));
+   g.restore();return true;
+  }
   if(spec===grandhouse){
    if(!ready(grandhouseArt,spec.w,spec.h))return false;
    homeApron(g,o);groundContact(g,o.x,o.y,spec.w,.85);
@@ -142,12 +154,13 @@
    fish:{wall:['#494e49','#65716c','#586159'],floor:['#625f4e','#77715b','#8a8068'],light:'#bec8ae'},
    wright:{wall:['#503931','#784e3b','#694636'],floor:['#493729','#684832','#79553e'],light:'#e1bb83'},
    baker:{wall:['#665342','#9b8265','#876d58'],floor:['#605343','#84715b','#927963'],light:'#ecbb86'},
+   brian:{wall:['#392d27','#5a473d','#57483e'],floor:['#514735','#61513c','#79664d'],light:'#d9ad78'},
    stock:{wall:['#463c32','#7a6d55','#645642'],floor:['#5b523b','#746349','#887454'],light:'#dbbd83'},
    farm:{wall:['#5e4631','#8e7152','#796047'],floor:['#62503a','#7a5d42','#8d704b'],light:'#e0ac73'},
    barn:{wall:['#493930','#80644a','#604831'],floor:['#5c4936','#77604b','#886c52'],light:'#d6ba8a'},
    wool:{wall:['#4c4642','#766459','#685748'],floor:['#554d41','#6d5c49','#7e6955'],light:'#d6b191'}
   };
-  const {wall,floor,light}=styles[kind==='office'?'office':kind==='barn'?'barn':isFisher?'fish':isWright?'wright':isBaker?'baker':isFarmer?'farm':isShepherd||isWeaver?'wool':'stock'];
+  const {wall,floor,light}=styles[kind==='brian'?'brian':kind==='office'?'office':kind==='barn'?'barn':isFisher?'fish':isWright?'wright':isBaker?'baker':isFarmer?'farm':isShepherd||isWeaver?'wool':'stock'];
   q(0,0,1,1,'#272319');q(.033,.052,.934,.88,wall[0]);
   q(.067,.212,.868,.675,floor[0]);
   for(let row=0;row<17;row++){
@@ -357,6 +370,14 @@
   if(isShepherd){
    for(let k=0;k<8;k++)e(.217+(k%3)*.016,.73+Math.floor(k/3)*.012,.012,.014,k%2?'#ccc0ac':'#ad9d86');
    q(.238,.705,.012,.042,'#8f8b7c');q(.253,.706,.008,.034,'#b3a796');
+  }
+  if(kind==='brian'){
+   // Pegged shield rack and rolled hides, above existing solid furniture.
+   for(const [a,c] of [[.724,'#733e30'],[.782,'#586863'],[.838,'#8a6739']]){
+    e(a,.275,.032,.028,'#2d2622');e(a,.274,.028,.024,c);q(a-.0015,.252,.003,.043,'#b3a385');
+    e(a,.274,.007,.006,'#b4a994');
+   }
+   for(let i=0;i<3;i++){e(.187+i*.033,.738,.022,.014,'#574636');e(.190+i*.033,.735,.018,.011,'#987c5c');}
   }
   if(isWright){
    // His bench holds hand tools; the heavy timbers and production stock stay in the yard.
