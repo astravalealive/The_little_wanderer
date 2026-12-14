@@ -14638,12 +14638,26 @@ function drawRebirthRainGround(zoom){
  }
  ctx.restore();
 }
+let rebirthPuddleHitContext;
 function rebirthPuddleAt(x,y){
  const fill=rebirthPuddleRise();if(fill<.04)return null;
  for(const p of rebirthRainHollows){
   const dx=(x-p[0])/p[2],dy=(y-p[1])/p[3];
-  const m=rebirthPuddleSize(p,fill);
-  if(m>.035&&dx*dx+dy*dy<=.63*m)return {kind:'splash',depth:.12+m*.36,puddle:true};
+  // Reject most steps without a path operation. This conservative box contains
+  // every authored contour control point; wet footprints never alter footing.
+  if(Math.abs(dx)>1.14||Math.abs(dy)>1.04)continue;
+  const m=rebirthPuddleSize(p,fill);if(m<=.035)continue;
+  const scale=Math.sqrt(m);
+  if(Math.abs(dx)>1.14*scale||Math.abs(dy)>1.04*scale)continue;
+  if(!rebirthPuddleHitContext){
+   const hit=document.createElement('canvas');hit.width=hit.height=1;
+   rebirthPuddleHitContext=hit.getContext('2d');
+  }
+  // Reuse the actual filled water outline in its own unit coordinates. The
+  // tiny detached context is never transformed, so camera/HUD zoom cannot
+  // affect contact. Decorative wet soil around the outline is not a splash.
+  if(rebirthPuddleHitContext.isPointInPath(rebirthRainContours[p[4]],dx/scale,dy/scale))
+   return {kind:'splash',depth:.12+m*.36,puddle:true};
  }
  return null;
 }

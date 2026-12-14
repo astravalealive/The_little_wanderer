@@ -1,0 +1,5 @@
+# Puddle contacts follow the visible water
+
+The five authored pools had an ellipse for contact and a different, hand-drawn shape for their visible water. That made feet splash on dry notches and miss some wet lobes. The contact query now reuses the existing filled outline at the current weather-driven scale. A small bounding check avoids Canvas queries away from a puddle. The outline is queried on an untransformed detached context, independent of world zoom. This changes no puddle art, weather clock, world collision, wading, wildlife or save fields.
+
+Against an independently rasterized outline, the previous model disagreed on 5,913 of 43,191 interior/exterior samples, including 2,733 dry false positives and 3,180 wet misses. The replacement had zero disagreements at full rain, growing rain and during drying. Boot-stride samples demonstrate real wet-lobe splashes and dry-notch exclusion. The standard rain regression separately uses the touch stick, carried damp prints, animal contact shapes, reduced motion, Classic and reload. Chrome-layout tests are not native Safari sign-off.
