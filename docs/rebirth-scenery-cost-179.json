@@ -1,0 +1,1107 @@
+{
+ "base": "da4fd5be869e1dbf014bea72ccd357ba5935bc28",
+ "scenery": [
+  {
+   "width": 844,
+   "height": 390,
+   "matched": 40,
+   "stamps": 140
+  },
+  {
+   "width": 844,
+   "height": 390,
+   "name": "camp",
+   "runs": [
+    {
+     "mode": 0,
+     "p50": 33.400000000001455,
+     "p95": 66.70000000000073,
+     "n": 43,
+     "queryCalls": 88,
+     "queryMs": 2.8000000012107193,
+     "shadeCalls": 44,
+     "shadeMs": 1.3999999994412065,
+     "dryBase": 44,
+     "dryCache": 0,
+     "misses": 0
+    },
+    {
+     "mode": 3,
+     "p50": 49.900000000001455,
+     "p95": 66.70000000000073,
+     "n": 41,
+     "queryCalls": 42,
+     "queryMs": 1.1000000010244548,
+     "shadeCalls": 42,
+     "shadeMs": 0.9999999990686774,
+     "dryBase": 0,
+     "dryCache": 42,
+     "misses": 0
+    },
+    {
+     "mode": 3,
+     "p50": 33.400000000001455,
+     "p95": 83.29999999999927,
+     "n": 43,
+     "queryCalls": 44,
+     "queryMs": 1.400000000372529,
+     "shadeCalls": 44,
+     "shadeMs": 1.099999999627471,
+     "dryBase": 0,
+     "dryCache": 44,
+     "misses": 0
+    },
+    {
+     "mode": 0,
+     "p50": 33.400000000001455,
+     "p95": 100,
+     "n": 40,
+     "queryCalls": 82,
+     "queryMs": 1.900000000372529,
+     "shadeCalls": 41,
+     "shadeMs": 1.599999999627471,
+     "dryBase": 41,
+     "dryCache": 0,
+     "misses": 0
+    }
+   ]
+  },
+  {
+   "width": 844,
+   "height": 390,
+   "name": "trail",
+   "runs": [
+    {
+     "mode": 0,
+     "p50": 33.39999999999782,
+     "p95": 83.40000000000146,
+     "n": 44,
+     "queryCalls": 90,
+     "queryMs": 3.199999999254942,
+     "shadeCalls": 45,
+     "shadeMs": 1.6000000000931323,
+     "dryBase": 45,
+     "dryCache": 0,
+     "misses": 0
+    },
+    {
+     "mode": 1,
+     "p50": 50,
+     "p95": 66.59999999999854,
+     "n": 42,
+     "queryCalls": 43,
+     "queryMs": 1.9000000008381903,
+     "shadeCalls": 43,
+     "shadeMs": 1.5000000004656613,
+     "dryBase": 43,
+     "dryCache": 0,
+     "misses": 0
+    },
+    {
+     "mode": 2,
+     "p50": 33.400000000001455,
+     "p95": 50.10000000000218,
+     "n": 45,
+     "queryCalls": 92,
+     "queryMs": 2.4999999995343387,
+     "shadeCalls": 46,
+     "shadeMs": 0.6999999997206032,
+     "dryBase": 0,
+     "dryCache": 46,
+     "misses": 0
+    },
+    {
+     "mode": 3,
+     "p50": 33.400000000001455,
+     "p95": 66.59999999999854,
+     "n": 44,
+     "queryCalls": 45,
+     "queryMs": 1.2999999993480742,
+     "shadeCalls": 45,
+     "shadeMs": 1.1000000000931323,
+     "dryBase": 0,
+     "dryCache": 45,
+     "misses": 0
+    },
+    {
+     "mode": 3,
+     "p50": 49.900000000001455,
+     "p95": 66.70000000000437,
+     "n": 41,
+     "queryCalls": 42,
+     "queryMs": 1.6999999987892807,
+     "shadeCalls": 42,
+     "shadeMs": 1.3999999999068677,
+     "dryBase": 0,
+     "dryCache": 42,
+     "misses": 0
+    },
+    {
+     "mode": 2,
+     "p50": 49.900000000001455,
+     "p95": 50,
+     "n": 44,
+     "queryCalls": 90,
+     "queryMs": 2.199999999254942,
+     "shadeCalls": 45,
+     "shadeMs": 1.800000000745058,
+     "dryBase": 0,
+     "dryCache": 45,
+     "misses": 0
+    },
+    {
+     "mode": 1,
+     "p50": 49.900000000001455,
+     "p95": 100,
+     "n": 37,
+     "queryCalls": 38,
+     "queryMs": 1.3000000002793968,
+     "shadeCalls": 38,
+     "shadeMs": 1.4999999986030161,
+     "dryBase": 38,
+     "dryCache": 0,
+     "misses": 0
+    },
+    {
+     "mode": 0,
+     "p50": 33.400000000001455,
+     "p95": 50,
+     "n": 44,
+     "queryCalls": 90,
+     "queryMs": 1.6999999997206032,
+     "shadeCalls": 45,
+     "shadeMs": 1.6999999997206032,
+     "dryBase": 45,
+     "dryCache": 0,
+     "misses": 0
+    }
+   ]
+  },
+  {
+   "width": 844,
+   "height": 390,
+   "name": "wreck",
+   "runs": [
+    {
+     "mode": 0,
+     "p50": 33.30000000000291,
+     "p95": 33.400000000001455,
+     "n": 62,
+     "queryCalls": 126,
+     "queryMs": 3.5999999986961484,
+     "shadeCalls": 63,
+     "shadeMs": 3.200000001117587,
+     "dryBase": 378,
+     "dryCache": 0,
+     "misses": 0
+    },
+    {
+     "mode": 3,
+     "p50": 33.30000000000291,
+     "p95": 33.400000000001455,
+     "n": 63,
+     "queryCalls": 64,
+     "queryMs": 2.799999999348074,
+     "shadeCalls": 64,
+     "shadeMs": 1.6000000010244548,
+     "dryBase": 0,
+     "dryCache": 384,
+     "misses": 0
+    },
+    {
+     "mode": 3,
+     "p50": 33.30000000000291,
+     "p95": 50,
+     "n": 59,
+     "queryCalls": 60,
+     "queryMs": 2.3000000002793968,
+     "shadeCalls": 60,
+     "shadeMs": 2.0999999991618097,
+     "dryBase": 0,
+     "dryCache": 360,
+     "misses": 0
+    },
+    {
+     "mode": 0,
+     "p50": 33.30000000000291,
+     "p95": 33.400000000001455,
+     "n": 63,
+     "queryCalls": 128,
+     "queryMs": 4.600000001024455,
+     "shadeCalls": 64,
+     "shadeMs": 3.8000000016763806,
+     "dryBase": 384,
+     "dryCache": 0,
+     "misses": 0
+    }
+   ]
+  },
+  {
+   "width": 1024,
+   "height": 768,
+   "matched": 40,
+   "stamps": 132
+  },
+  {
+   "width": 1024,
+   "height": 768,
+   "name": "camp",
+   "runs": [
+    {
+     "mode": 0,
+     "p50": 50,
+     "p95": 100,
+     "n": 37,
+     "queryCalls": 76,
+     "queryMs": 1.5000000004656613,
+     "shadeCalls": 38,
+     "shadeMs": 0.7000000001862645,
+     "dryBase": 38,
+     "dryCache": 0,
+     "misses": 0
+    },
+    {
+     "mode": 3,
+     "p50": 50,
+     "p95": 100.09999999999854,
+     "n": 35,
+     "queryCalls": 36,
+     "queryMs": 0.7000000006519258,
+     "shadeCalls": 36,
+     "shadeMs": 0.9000000008381903,
+     "dryBase": 0,
+     "dryCache": 36,
+     "misses": 0
+    },
+    {
+     "mode": 3,
+     "p50": 50,
+     "p95": 116.60000000000218,
+     "n": 34,
+     "queryCalls": 35,
+     "queryMs": 1.3000000002793968,
+     "shadeCalls": 35,
+     "shadeMs": 1.3000000012107193,
+     "dryBase": 0,
+     "dryCache": 35,
+     "misses": 0
+    },
+    {
+     "mode": 0,
+     "p50": 50,
+     "p95": 100.10000000000218,
+     "n": 34,
+     "queryCalls": 70,
+     "queryMs": 1.1999999983236194,
+     "shadeCalls": 35,
+     "shadeMs": 1.6000000010244548,
+     "dryBase": 35,
+     "dryCache": 0,
+     "misses": 0
+    }
+   ]
+  },
+  {
+   "width": 1024,
+   "height": 768,
+   "name": "trail",
+   "runs": [
+    {
+     "mode": 0,
+     "p50": 66.60000000000218,
+     "p95": 116.70000000000073,
+     "n": 28,
+     "queryCalls": 58,
+     "queryMs": 2.0999999991618097,
+     "shadeCalls": 29,
+     "shadeMs": 1.8000000012107193,
+     "dryBase": 29,
+     "dryCache": 0,
+     "misses": 0
+    },
+    {
+     "mode": 1,
+     "p50": 66.70000000000073,
+     "p95": 83.30000000000291,
+     "n": 28,
+     "queryCalls": 29,
+     "queryMs": 1.7000000001862645,
+     "shadeCalls": 29,
+     "shadeMs": 1.0000000009313226,
+     "dryBase": 29,
+     "dryCache": 0,
+     "misses": 0
+    },
+    {
+     "mode": 2,
+     "p50": 66.60000000000218,
+     "p95": 83.40000000000146,
+     "n": 29,
+     "queryCalls": 60,
+     "queryMs": 1.5000000004656613,
+     "shadeCalls": 30,
+     "shadeMs": 1.3000000002793968,
+     "dryBase": 0,
+     "dryCache": 30,
+     "misses": 0
+    },
+    {
+     "mode": 3,
+     "p50": 66.59999999999854,
+     "p95": 66.70000000000437,
+     "n": 31,
+     "queryCalls": 32,
+     "queryMs": 1.5,
+     "shadeCalls": 32,
+     "shadeMs": 0.8000000002793968,
+     "dryBase": 0,
+     "dryCache": 32,
+     "misses": 0
+    },
+    {
+     "mode": 3,
+     "p50": 66.59999999999854,
+     "p95": 66.80000000000291,
+     "n": 31,
+     "queryCalls": 32,
+     "queryMs": 1.400000000372529,
+     "shadeCalls": 32,
+     "shadeMs": 0.9999999995343387,
+     "dryBase": 0,
+     "dryCache": 32,
+     "misses": 0
+    },
+    {
+     "mode": 2,
+     "p50": 66.59999999999854,
+     "p95": 66.70000000000437,
+     "n": 31,
+     "queryCalls": 64,
+     "queryMs": 2.1000000000931323,
+     "shadeCalls": 32,
+     "shadeMs": 0.599999999627471,
+     "dryBase": 0,
+     "dryCache": 32,
+     "misses": 0
+    },
+    {
+     "mode": 1,
+     "p50": 66.59999999999854,
+     "p95": 83.29999999999563,
+     "n": 30,
+     "queryCalls": 31,
+     "queryMs": 1.299999998882413,
+     "shadeCalls": 31,
+     "shadeMs": 1.2000000006519258,
+     "dryBase": 31,
+     "dryCache": 0,
+     "misses": 0
+    },
+    {
+     "mode": 0,
+     "p50": 66.69999999999709,
+     "p95": 83.29999999999563,
+     "n": 29,
+     "queryCalls": 60,
+     "queryMs": 1.9999999995343387,
+     "shadeCalls": 30,
+     "shadeMs": 1.6999999997206032,
+     "dryBase": 30,
+     "dryCache": 0,
+     "misses": 0
+    }
+   ]
+  },
+  {
+   "width": 1024,
+   "height": 768,
+   "name": "wreck",
+   "runs": [
+    {
+     "mode": 0,
+     "p50": 50,
+     "p95": 66.59999999999854,
+     "n": 39,
+     "queryCalls": 80,
+     "queryMs": 1.7000000001862645,
+     "shadeCalls": 40,
+     "shadeMs": 2.8000000012107193,
+     "dryBase": 200,
+     "dryCache": 0,
+     "misses": 0
+    },
+    {
+     "mode": 3,
+     "p50": 50,
+     "p95": 50,
+     "n": 42,
+     "queryCalls": 43,
+     "queryMs": 1.0000000009313226,
+     "shadeCalls": 43,
+     "shadeMs": 1.199999999254942,
+     "dryBase": 0,
+     "dryCache": 215,
+     "misses": 0
+    },
+    {
+     "mode": 3,
+     "p50": 50,
+     "p95": 66.69999999999709,
+     "n": 39,
+     "queryCalls": 40,
+     "queryMs": 0.9999999990686774,
+     "shadeCalls": 40,
+     "shadeMs": 1.7999999998137355,
+     "dryBase": 0,
+     "dryCache": 200,
+     "misses": 0
+    },
+    {
+     "mode": 0,
+     "p50": 50,
+     "p95": 66.69999999999709,
+     "n": 39,
+     "queryCalls": 80,
+     "queryMs": 2.0000000004656613,
+     "shadeCalls": 40,
+     "shadeMs": 1.6999999983236194,
+     "dryBase": 200,
+     "dryCache": 0,
+     "misses": 0
+    }
+   ]
+  }
+ ],
+ "queue": [
+  {
+   "width": 844,
+   "height": 390,
+   "matched": 56,
+   "kept": 3843
+  },
+  {
+   "width": 844,
+   "height": 390,
+   "name": "camp",
+   "runs": [
+    {
+     "mode": 0,
+     "p50": 33.400000000001455,
+     "p95": 66.59999999999854,
+     "n": 38,
+     "woodlandDetails": {
+      "calls": 39,
+      "checked": 5187,
+      "kept": 1209,
+      "ms": 14.399999998975545
+     },
+     "woodlandCritters": {
+      "calls": 39,
+      "checked": 14469,
+      "kept": 2886,
+      "ms": 9.200000000186265
+     },
+     "birds": {
+      "calls": 39,
+      "checked": 1404,
+      "kept": 519,
+      "ms": 0.8000000002793968
+     }
+    },
+    {
+     "mode": 1,
+     "p50": 50,
+     "p95": 50.099999999998545,
+     "n": 35,
+     "woodlandDetails": {
+      "calls": 36,
+      "checked": 2052,
+      "kept": 1116,
+      "ms": 5.199999999720603
+     },
+     "woodlandCritters": {
+      "calls": 36,
+      "checked": 2664,
+      "kept": 2664,
+      "ms": 3.099999999627471
+     },
+     "birds": {
+      "calls": 36,
+      "checked": 541,
+      "kept": 541,
+      "ms": 0.19999999972060323
+     }
+    },
+    {
+     "mode": 1,
+     "p50": 49.900000000001455,
+     "p95": 66.70000000000073,
+     "n": 35,
+     "woodlandDetails": {
+      "calls": 36,
+      "checked": 2052,
+      "kept": 1116,
+      "ms": 8.999999999068677
+     },
+     "woodlandCritters": {
+      "calls": 36,
+      "checked": 2664,
+      "kept": 2664,
+      "ms": 2.699999999254942
+     },
+     "birds": {
+      "calls": 36,
+      "checked": 581,
+      "kept": 581,
+      "ms": 0.3000000002793968
+     }
+    },
+    {
+     "mode": 0,
+     "p50": 33.400000000001455,
+     "p95": 66.59999999999854,
+     "n": 36,
+     "woodlandDetails": {
+      "calls": 37,
+      "checked": 4921,
+      "kept": 1147,
+      "ms": 13.499999997671694
+     },
+     "woodlandCritters": {
+      "calls": 37,
+      "checked": 13727,
+      "kept": 2738,
+      "ms": 8.300000000745058
+     },
+     "birds": {
+      "calls": 37,
+      "checked": 1332,
+      "kept": 629,
+      "ms": 1.3999999999068677
+     }
+    }
+   ]
+  },
+  {
+   "width": 844,
+   "height": 390,
+   "name": "trail",
+   "runs": [
+    {
+     "mode": 0,
+     "p50": 49.89999999999782,
+     "p95": 66.69999999999709,
+     "n": 36,
+     "woodlandDetails": {
+      "calls": 37,
+      "checked": 4921,
+      "kept": 555,
+      "ms": 10.700000003445894
+     },
+     "woodlandCritters": {
+      "calls": 37,
+      "checked": 13727,
+      "kept": 1998,
+      "ms": 9.09999999590218
+     },
+     "birds": {
+      "calls": 37,
+      "checked": 1332,
+      "kept": 370,
+      "ms": 0.9999999995343387
+     }
+    },
+    {
+     "mode": 1,
+     "p50": 50,
+     "p95": 66.70000000000073,
+     "n": 33,
+     "woodlandDetails": {
+      "calls": 34,
+      "checked": 1632,
+      "kept": 510,
+      "ms": 4.300000000745058
+     },
+     "woodlandCritters": {
+      "calls": 34,
+      "checked": 1836,
+      "kept": 1836,
+      "ms": 1.5000000009313226
+     },
+     "birds": {
+      "calls": 34,
+      "checked": 340,
+      "kept": 340,
+      "ms": 0.4999999995343387
+     }
+    },
+    {
+     "mode": 1,
+     "p50": 50,
+     "p95": 66.70000000000073,
+     "n": 31,
+     "woodlandDetails": {
+      "calls": 32,
+      "checked": 1536,
+      "kept": 480,
+      "ms": 4.800000002607703
+     },
+     "woodlandCritters": {
+      "calls": 32,
+      "checked": 1728,
+      "kept": 1728,
+      "ms": 1.8000000002793968
+     },
+     "birds": {
+      "calls": 32,
+      "checked": 320,
+      "kept": 320,
+      "ms": 0.2999999998137355
+     }
+    },
+    {
+     "mode": 0,
+     "p50": 50,
+     "p95": 66.69999999999709,
+     "n": 33,
+     "woodlandDetails": {
+      "calls": 34,
+      "checked": 4522,
+      "kept": 510,
+      "ms": 9.19999999832362
+     },
+     "woodlandCritters": {
+      "calls": 34,
+      "checked": 12614,
+      "kept": 1844,
+      "ms": 10.000000000931323
+     },
+     "birds": {
+      "calls": 34,
+      "checked": 1224,
+      "kept": 340,
+      "ms": 1.199999999254942
+     }
+    }
+   ]
+  },
+  {
+   "width": 844,
+   "height": 390,
+   "name": "wreck",
+   "runs": [
+    {
+     "mode": 0,
+     "p50": 33.30000000000291,
+     "p95": 50,
+     "n": 46,
+     "woodlandDetails": {
+      "calls": 47,
+      "checked": 6251,
+      "kept": 1034,
+      "ms": 14.80000000167638
+     },
+     "woodlandCritters": {
+      "calls": 47,
+      "checked": 17437,
+      "kept": 1974,
+      "ms": 13.19999999832362
+     },
+     "birds": {
+      "calls": 47,
+      "checked": 1692,
+      "kept": 235,
+      "ms": 1.1999999997206032
+     }
+    },
+    {
+     "mode": 1,
+     "p50": 33.30000000000291,
+     "p95": 83.30000000000291,
+     "n": 39,
+     "woodlandDetails": {
+      "calls": 40,
+      "checked": 2400,
+      "kept": 880,
+      "ms": 6.999999997671694
+     },
+     "woodlandCritters": {
+      "calls": 40,
+      "checked": 1665,
+      "kept": 1665,
+      "ms": 1.2999999998137355
+     },
+     "birds": {
+      "calls": 40,
+      "checked": 200,
+      "kept": 200,
+      "ms": 0.5000000004656613
+     }
+    },
+    {
+     "mode": 1,
+     "p50": 33.30000000000291,
+     "p95": 50,
+     "n": 48,
+     "woodlandDetails": {
+      "calls": 49,
+      "checked": 2940,
+      "kept": 1078,
+      "ms": 4.800000001210719
+     },
+     "woodlandCritters": {
+      "calls": 49,
+      "checked": 2009,
+      "kept": 2009,
+      "ms": 1.799999998882413
+     },
+     "birds": {
+      "calls": 49,
+      "checked": 245,
+      "kept": 245,
+      "ms": 0.10000000009313226
+     }
+    },
+    {
+     "mode": 0,
+     "p50": 33.30000000000291,
+     "p95": 49.900000000001455,
+     "n": 48,
+     "woodlandDetails": {
+      "calls": 49,
+      "checked": 6517,
+      "kept": 1078,
+      "ms": 14.299999999813735
+     },
+     "woodlandCritters": {
+      "calls": 49,
+      "checked": 18179,
+      "kept": 2009,
+      "ms": 12.299999998882413
+     },
+     "birds": {
+      "calls": 49,
+      "checked": 1764,
+      "kept": 245,
+      "ms": 0.6999999987892807
+     }
+    }
+   ]
+  },
+  {
+   "width": 1024,
+   "height": 768,
+   "matched": 56,
+   "kept": 3843
+  },
+  {
+   "width": 1024,
+   "height": 768,
+   "name": "camp",
+   "runs": [
+    {
+     "mode": 0,
+     "p50": 50,
+     "p95": 50.10000000000218,
+     "n": 34,
+     "woodlandDetails": {
+      "calls": 35,
+      "checked": 4655,
+      "kept": 1085,
+      "ms": 11.199999999720603
+     },
+     "woodlandCritters": {
+      "calls": 35,
+      "checked": 12985,
+      "kept": 2590,
+      "ms": 8.399999999906868
+     },
+     "birds": {
+      "calls": 35,
+      "checked": 1260,
+      "kept": 467,
+      "ms": 1.400000000372529
+     }
+    },
+    {
+     "mode": 1,
+     "p50": 50,
+     "p95": 50.099999999998545,
+     "n": 33,
+     "woodlandDetails": {
+      "calls": 34,
+      "checked": 1938,
+      "kept": 1054,
+      "ms": 5
+     },
+     "woodlandCritters": {
+      "calls": 34,
+      "checked": 2516,
+      "kept": 2516,
+      "ms": 2.1000000000931323
+     },
+     "birds": {
+      "calls": 34,
+      "checked": 512,
+      "kept": 512,
+      "ms": 0.20000000018626451
+     }
+    },
+    {
+     "mode": 1,
+     "p50": 50,
+     "p95": 50.10000000000218,
+     "n": 34,
+     "woodlandDetails": {
+      "calls": 35,
+      "checked": 1995,
+      "kept": 1085,
+      "ms": 6.199999999254942
+     },
+     "woodlandCritters": {
+      "calls": 35,
+      "checked": 2590,
+      "kept": 2590,
+      "ms": 2.200000000651926
+     },
+     "birds": {
+      "calls": 35,
+      "checked": 567,
+      "kept": 567,
+      "ms": 0.2999999993480742
+     }
+    },
+    {
+     "mode": 0,
+     "p50": 49.89999999999782,
+     "p95": 50.10000000000218,
+     "n": 35,
+     "woodlandDetails": {
+      "calls": 36,
+      "checked": 4788,
+      "kept": 1116,
+      "ms": 9
+     },
+     "woodlandCritters": {
+      "calls": 36,
+      "checked": 13356,
+      "kept": 2664,
+      "ms": 8.40000000083819
+     },
+     "birds": {
+      "calls": 36,
+      "checked": 1296,
+      "kept": 540,
+      "ms": 1.2999999993480742
+     }
+    }
+   ]
+  },
+  {
+   "width": 1024,
+   "height": 768,
+   "name": "trail",
+   "runs": [
+    {
+     "mode": 0,
+     "p50": 50.10000000000218,
+     "p95": 83.29999999999927,
+     "n": 26,
+     "woodlandDetails": {
+      "calls": 27,
+      "checked": 3591,
+      "kept": 405,
+      "ms": 6.600000002421439
+     },
+     "woodlandCritters": {
+      "calls": 27,
+      "checked": 10017,
+      "kept": 1485,
+      "ms": 6.299999998416752
+     },
+     "birds": {
+      "calls": 27,
+      "checked": 972,
+      "kept": 270,
+      "ms": 0.19999999972060323
+     }
+    },
+    {
+     "mode": 1,
+     "p50": 50,
+     "p95": 66.79999999999927,
+     "n": 26,
+     "woodlandDetails": {
+      "calls": 27,
+      "checked": 1296,
+      "kept": 405,
+      "ms": 3.100000001024455
+     },
+     "woodlandCritters": {
+      "calls": 27,
+      "checked": 1485,
+      "kept": 1485,
+      "ms": 1.1000000000931323
+     },
+     "birds": {
+      "calls": 27,
+      "checked": 270,
+      "kept": 270,
+      "ms": 0.19999999972060323
+     }
+    },
+    {
+     "mode": 1,
+     "p50": 50,
+     "p95": 66.70000000000073,
+     "n": 26,
+     "woodlandDetails": {
+      "calls": 27,
+      "checked": 1296,
+      "kept": 405,
+      "ms": 2.599999999627471
+     },
+     "woodlandCritters": {
+      "calls": 27,
+      "checked": 1485,
+      "kept": 1485,
+      "ms": 1.300000000745058
+     },
+     "birds": {
+      "calls": 27,
+      "checked": 270,
+      "kept": 270,
+      "ms": 0.10000000009313226
+     }
+    },
+    {
+     "mode": 0,
+     "p50": 50,
+     "p95": 66.70000000000437,
+     "n": 27,
+     "woodlandDetails": {
+      "calls": 28,
+      "checked": 3724,
+      "kept": 420,
+      "ms": 6.7999999998137355
+     },
+     "woodlandCritters": {
+      "calls": 28,
+      "checked": 10388,
+      "kept": 1540,
+      "ms": 6.300000000745058
+     },
+     "birds": {
+      "calls": 28,
+      "checked": 1008,
+      "kept": 280,
+      "ms": 1.1999999997206032
+     }
+    }
+   ]
+  },
+  {
+   "width": 1024,
+   "height": 768,
+   "name": "wreck",
+   "runs": [
+    {
+     "mode": 0,
+     "p50": 50,
+     "p95": 66.70000000000437,
+     "n": 28,
+     "woodlandDetails": {
+      "calls": 29,
+      "checked": 3857,
+      "kept": 638,
+      "ms": 8.599999997764826
+     },
+     "woodlandCritters": {
+      "calls": 29,
+      "checked": 10759,
+      "kept": 1218,
+      "ms": 7.100000001955777
+     },
+     "birds": {
+      "calls": 29,
+      "checked": 1044,
+      "kept": 145,
+      "ms": 1
+     }
+    },
+    {
+     "mode": 1,
+     "p50": 50.099999999998545,
+     "p95": 83.30000000000291,
+     "n": 24,
+     "woodlandDetails": {
+      "calls": 25,
+      "checked": 1500,
+      "kept": 550,
+      "ms": 3.4000000013038516
+     },
+     "woodlandCritters": {
+      "calls": 25,
+      "checked": 1050,
+      "kept": 1050,
+      "ms": 0.6999999987892807
+     },
+     "birds": {
+      "calls": 25,
+      "checked": 125,
+      "kept": 125,
+      "ms": 0.10000000009313226
+     }
+    },
+    {
+     "mode": 1,
+     "p50": 83.30000000000291,
+     "p95": 166.6999999999971,
+     "n": 16,
+     "woodlandDetails": {
+      "calls": 17,
+      "checked": 1020,
+      "kept": 374,
+      "ms": 3.700000001117587
+     },
+     "woodlandCritters": {
+      "calls": 17,
+      "checked": 699,
+      "kept": 699,
+      "ms": 1.8999999994412065
+     },
+     "birds": {
+      "calls": 17,
+      "checked": 85,
+      "kept": 85,
+      "ms": 0.10000000009313226
+     }
+    },
+    {
+     "mode": 0,
+     "p50": 100,
+     "p95": 166.70000000000437,
+     "n": 15,
+     "woodlandDetails": {
+      "calls": 16,
+      "checked": 2128,
+      "kept": 352,
+      "ms": 19.499999999068677
+     },
+     "woodlandCritters": {
+      "calls": 16,
+      "checked": 5936,
+      "kept": 656,
+      "ms": 9.400000001303852
+     },
+     "birds": {
+      "calls": 16,
+      "checked": 576,
+      "kept": 80,
+      "ms": 0.39999999990686774
+     }
+    }
+   ]
+  }
+ ]
+}
