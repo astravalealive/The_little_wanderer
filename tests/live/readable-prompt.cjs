@@ -109,6 +109,8 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   assert.equal((await status()).built,true);
   await cue('Walk onto the raft');
   await collect.tap();
+  await page.getByRole('heading',{name:'Share a raft',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Steer freely as Haigen',exact:true}).tap();
   await cue('Paddle ashore to step off');
   await collect.tap();
   await place('coop',1);

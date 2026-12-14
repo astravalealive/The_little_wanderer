@@ -15,10 +15,38 @@ const probe=`
    const pts=[brianActor,grandBook.actors.kev,grandBook.actors.nanny],ids=['brian','kev','nanny'];
    const hit=ids.map(()=>0),samples=ids.map(()=>0),present=ids.map(()=>0);
    state.daytime=48;state.autonomy=false;
+   const routeDebug={};
+   if(rebirthWoodlandMode&&!reduce){
+    state.jager={version:1,phase:'bonded'};
+    const fire=campsiteFire();
+    if(fire)Object.assign(fire,{lit:true,loaded:true,fuel:1200});
+    else state.structures.push({...firstFire,kind:'campfire',lit:true,loaded:true,fuel:1200});
+    // Replay real camp-roam legs from their normal seats/waypoints. Fresh-intro
+    // seed errands and async boot frames otherwise choose unrelated daily routes.
+    state.campClearingDone=true;grandBook.chair=true;
+    Object.assign(grandBook.garden,{paid:2,seeds:0,stage:0,bundle:0});
+    const seats=grandparents.sites||grandSites();
+    for(const [id,block] of [['kev',1],['nanny',2]]){
+     const destinations=grandRoamOffsets[id].map(([x,y])=>({x:firstFire.x+x,y:firstFire.y+y}));
+     const starts=[seats?.cook,seats?.kevSeat,seats?.chair,...destinations].filter(p=>p&&grandStand(p.x,p.y));
+     const verge=roots.slice(block*5,block*5+5);
+     let leg=null,best=Infinity;
+     for(const a of starts)for(let i=0;i<destinations.length;i++){
+      const b=grandRoamGoal(id,a,i);if(!b||!campDoorDryLine(a,b))continue;
+      const dx=b.x-a.x,dy=b.y-a.y,d=dx*dx+dy*dy;if(d<1)continue;
+      const near=Math.min(...verge.map(([x,y])=>{const t=clamp(((x-a.x)*dx+(y-a.y)*dy)/d,.1,.9);return Math.hypot(x-a.x-dx*t,y-a.y-dy*t);}));
+      if(near<best){best=near;leg={a,b};}
+     }
+     if(!leg||best>27)throw Error('No resident roam leg through '+id+' verge: '+best);
+     routeDebug[id]={leg,best};
+     Object.assign(grandBook.actors[id],leg.a,{energy:94,food:86});
+     Object.assign(grandparents.runtime[id],{task:{kind:'roam',goal:leg.b,elapsed:0,until:state.residentClock+16000},pose:'idle',retry:0});
+    }
+   }
    const zoom=worldZoom();
    if(rebirthWoodlandMode&&!reduce){
     for(let i=0;i<3000;i++){
-     time+=50;tickBrian(50);grandparents.tick(50,time);
+     time+=50;state.residentClock+=50;tickBrian(50);grandparents.tick(50,state.residentClock);
      rebirthMeadowStep(zoom,time);
      if(i%4===0)for(let j=0;j<3;j++){
       const a=rebirthResidentFoliageWalk(ids[j]);if(!a)continue;samples[j]++;
@@ -36,7 +64,7 @@ const probe=`
    const still=rebirthCampTufts?.every(p=>p.pressure===0&&p.wind===0&&p.splay===0)??true;
    Object.assign(cam,{x:3200,y:2300});rebirthMeadowStep(zoom,time+100);
    const cool=rebirthCampTufts?.every(p=>!p.visible&&p.pressure===0)??true;
-   return {dry,active,on,hit,samples,present,still,cool,original:original.every((r,i)=>r===rebirthMeadowRoots[i])};
+   return {dry,active,on,hit,samples,present,still,cool,routeDebug,original:original.every((r,i)=>r===rebirthMeadowRoots[i])};
   }
  };
 `;

@@ -15429,15 +15429,15 @@ for(let i=0;i<11;i++){
 for(let i=0;i<13;i++){const a=i*2.399,bx=pond.x+Math.cos(a)*pond.rx*lakeRadius(a)*.96,by=pond.y+Math.sin(a)*pond.ry*lakeRadius(a)*.96;ctx.strokeStyle='#4e9566';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(bx,by+9);ctx.lineTo(bx+Math.sin(time*.001+i)*5,by-22);ctx.stroke()}if(!state.raftAfloat)drawRaft();function trollDoorwayTree(o){return (o.type==='tree'||o.type==='fir'||o.type==='bareTree'||o.kind==='tree'||o.kind==='fir')&&Math.abs(o.x-trollStumpHome.x)<310&&o.y>trollStumpHome.y-120&&o.y<trollStumpHome.y+310;}
 const visible=sceneryInView(cam.x,cam.y,W/zoom/2+150,H/zoom/2+150).filter(o=>Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150&&!trollDoorwayTree(o)&&!worldEditorHidden.has(o.id)&&!o.type.startsWith('hamlet-')&&!state.removed.includes(o.id)&&canPlaceScenery(o)&&flowerHasHabitat(o)&&!campsiteProtected(o));rebirthCanopyShade(visible);drawVikingFarm();homesteadPlots.forEach(p=>{drawHomesteadPlotGround(p);drawLifeConstruction(p,false)});drawLandingPath();const drawables=[...sceneryInView(cam.x,cam.y,W/zoom/2+150,H/zoom/2+150).filter(o=>o.type==='tree'&&state.removed.includes(o.id)&&!worldEditorHidden.has(o.id)&&!campsiteProtected(o)&&canPlaceScenery(o)&&!expandedRegion(o.x,o.y)&&o.x<easternRiverX(o.y)-easternRiverWidth(o.y)).map(o=>({y:o.y,draw:()=>drawRegrowingSapling(o)})),...(state.haigenLookout?[{y:state.haigenLookout.y+65,draw:drawHaigenLookout}]:[]),...(state.fishRoast?[{y:state.fishRoast.y+5,draw:drawFishRoast}]:[]),... (landingSite()?[{y:landingSite().y+100,draw:drawLanding}]:[]),...homesteadPlots.filter(p=>homesteadTier(p)>0&&p.kind!=='jetty').map(p=>({y:homesteadSortY(p),draw:()=>drawHomesteadPlotForeground(p)})),...homesteadPlots.filter(p=>state.lifeProject?.kind===p.kind&&homesteadTier(p)===0).map(p=>({y:homesteadSortY(p),draw:()=>drawLifeConstruction(p,true)})),...remainingCampDebris().map(d=>({y:d.y,draw:()=>drawCampDebris(d)})),...state.meatDrops.filter(o=>Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150).map(o=>({y:o.y,draw:()=>drawMeatDrop(o)})),...state.stoneDrops.filter(o=>Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150).map(o=>({y:o.y,draw:()=>drawStonePiece(o)})),...state.fallen.filter(o=>!landingClear(o)&&!campsiteProtected(o)&&islandDepth(o.x,o.y)>70&&Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150).map(o=>({y:o.y,draw:()=>{ellipse(o.x,o.y+5,17,8,'#385e39');if(o.kind==='log'){ctx.save();ctx.translate(o.x,o.y);ctx.rotate((Math.abs(o.x*7+o.y*3)%9-4)*.035);ctx.fillStyle='#302f29';ctx.fillRect(-26,-10,54,22);ctx.fillStyle='#79563b';ctx.fillRect(-24,-9,49,19);ctx.fillStyle='#a47a50';ctx.fillRect(-22,-8,46,5);ctx.fillStyle='#56432f';for(let j=0;j<4;j++)ctx.fillRect(-18+j*11,-2+(j%2)*5,3,7);ellipse(25,1,10,11,'#3b322a');ellipse(25,1,8,9,'#d0ad79');ellipse(25,1,5,6,'#96734f');ellipse(25,1,2,3,'#d0ad79');ctx.restore()}else if(o.kind==='twig'){ctx.strokeStyle='#745039';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(o.x-15,o.y+9);ctx.lineTo(o.x+15,o.y-12);ctx.moveTo(o.x-6,o.y);ctx.lineTo(o.x-9,o.y-12);ctx.stroke()}else{for(let j=0;j<5;j++)ellipse(o.x+(j-2)*7,o.y+(j%2)*5,7,4,j%2?'#6da04b':'#93b85e')}}})),...visible.filter(o=>!landingClear(o)&&(o.type!=='specter'||spectorsActive())).map(o=>({y:o.type==='specter'?o.y+145:o.y,draw:()=>drawSceneryNearHaigen(o)})),...worldEditorData.placed.filter(o=>!worldEditorGroundKinds.has(o.type)&&Math.abs(o.x-cam.x)<W/zoom/2+250&&Math.abs(o.y-cam.y)<H/zoom/2+250).map(o=>({y:o.y,draw:()=>worldEditorSprite(o)})),{y:6600,draw:drawRiverwatchLighthouse},...objects.filter(o=>o.type.startsWith('hamlet-')&&!worldEditorHidden.has(o.id)&&Math.abs(o.x-cam.x)<W/zoom/2+190&&Math.abs(o.y-cam.y)<H/zoom/2+(saltwickArt?.homeSpec?.(o)?390:190)).map(o=>({y:o.y,draw:()=>drawHamletScenery(o)})),...woodlandDetails.filter(o=>!landingClear(o)&&!trollDoorwayTree(o)&&(o.kind!=='fungi'||woodlandFungiReady(o))&&canPlaceScenery(o)&&!campsiteProtected(o)&&!homesteadPlots.some(p=>Math.hypot(o.x-p.x,o.y-p.y)<120)&&Math.abs(o.x-cam.x)<1150&&Math.abs(o.y-cam.y)<900).map(o=>({y:o.y,draw:()=>drawWoodlandDetail(o)})),...woodlandCritters.filter(o=>islandDepth(o.x,o.y)>80&&Math.abs(o.x-cam.x)<1150&&Math.abs(o.y-cam.y)<900).map(o=>({y:o.y,draw:()=>{drawWoodlandCritter(o,faunaAtlasView);if(o.kind==='squirrel')rebirthMobileTrack(o,!(o.hiddenUntil>time),rebirthSmallPaw);}})),...frogs.filter(f=>Math.abs(f.x-cam.x)<1150&&Math.abs(f.y-cam.y)<900).map(f=>({y:f.y,draw:()=>drawFrog(f)})),{y:ruins.y,draw:()=>ruin(ruins.x,ruins.y)},...state.structures.filter(s=>s.kind!=='shelter'&&s.kind!=='hut'&&s.kind!=='lodge'&&s.kind!=='castle').map(s=>({y:s.y,draw:()=>structure(s)})),...((state.campTier>0||housePreviewTier>0)?[{y:homeInside?-999999:homeExteriorGeometry().sortY,draw:drawCampHome}]:[]),{y:ravenPerch.y,draw:drawRavenPerch},...(window.__gloamAddon?[{y:window.__gloamAddon.y,draw:()=>window.__gloamAddon.drawBoss()}]:[]),...(window.__thrummaw?[{y:window.__thrummaw.y,draw:()=>window.__thrummaw.creature()}]:[]),...(travelCamp&&state.resting?[{y:travelCamp.y+1,draw:drawTravelCamp}]:[]),{y:state.y+1,draw:()=>{if(homeInside||trollStumpInside)return;ctx.save();
  if(collapseRemaining<=0&&time<damageFlashUntil)ctx.globalAlpha*=Math.floor(time/95)%2===0?.34:1;
- const depth=familyWadeDepth(state.x,state.y);if(state.raftAfloat){drawRaft()}else if(state.skiffAtSea){drawSkiff();character(state.x,state.y,'boy')}else if(dunesFerryTrip){drawDunesFerry(true)}else if(depth>0){drawHaigenWading(state.x,state.y,depth);}else if(state.resting||collapseRemaining>0){drawSleepingHaigen(state.x,state.y);drawRebirthRainCrown(state,40,0);}else if(paintingNow){paintHaigen();drawRebirthRainCrown(state,105+haigenHeightLift,0);}else {character(state.x,state.y,'boy');const sitting=!playerMotion.moving&&haigenLeisure?.seat&&dist(state,haigenLeisure.seat)<=8;drawRebirthRainCrown(sitting?haigenLeisure.seat:state,sitting?73:105+haigenHeightLift,0);}ctx.restore()}},...chickens.map(h=>({y:h.y,draw:()=>{drawHen(h);rebirthMobileTrack(h,true,rebirthGroundBird);}})),...companions.filter(c=>c!==rescuePassenger()||!state.raftAfloat).map(c=>({y:c.y,draw:()=>{if(c===rescuePassenger()){drawIllustratedCompanion(c.x+32,c.y+8,c.kind,c);return}const depth=onLakeIsland(c.x,c.y)?1.1:lakeLevel(c.x,c.y);if(depth<1){ctx.save();ctx.beginPath();ctx.rect(c.x-48,c.y-85,96,87);ctx.clip();ctx.translate(0,depth<.65?21:10);character(c.x,c.y,c.kind,c);ctx.restore();ellipse(c.x,c.y+3,23,6,'#b3e4dc99');ctx.strokeStyle='#e4f7e8a9';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(c.x,c.y+3,28,9,0,0,Math.PI*2);ctx.stroke()}else {character(c.x,c.y,c.kind,c);rebirthMobileTrack(c,c.mode!=='pouncing',rebirthWildTrackSpec(c.kind));}}}))];drawables.push(...state.pondFamilies.filter(f=>f.stage!=='gather'||f.twigs>=2).map(f=>({y:f.nestY,draw:()=>drawDuckNest(f)})));
+ const depth=familyWadeDepth(state.x,state.y);if(sharedRaftAfloat('haigen')){}else if(state.raftAfloat){drawRaft()}else if(state.skiffAtSea){drawSkiff();character(state.x,state.y,'boy')}else if(dunesFerryTrip){drawDunesFerry(true)}else if(depth>0){drawHaigenWading(state.x,state.y,depth);}else if(state.resting||collapseRemaining>0){drawSleepingHaigen(state.x,state.y);drawRebirthRainCrown(state,40,0);}else if(paintingNow){paintHaigen();drawRebirthRainCrown(state,105+haigenHeightLift,0);}else {character(state.x,state.y,'boy');const sitting=!playerMotion.moving&&haigenLeisure?.seat&&dist(state,haigenLeisure.seat)<=8;drawRebirthRainCrown(sitting?haigenLeisure.seat:state,sitting?73:105+haigenHeightLift,0);}ctx.restore()}},...chickens.map(h=>({y:h.y,draw:()=>{drawHen(h);rebirthMobileTrack(h,true,rebirthGroundBird);}})),...companions.filter(c=>c!==rescuePassenger()||!state.raftAfloat).map(c=>({y:c.y,draw:()=>{if(c===rescuePassenger()){drawIllustratedCompanion(c.x+32,c.y+8,c.kind,c);return}const depth=onLakeIsland(c.x,c.y)?1.1:lakeLevel(c.x,c.y);if(depth<1){ctx.save();ctx.beginPath();ctx.rect(c.x-48,c.y-85,96,87);ctx.clip();ctx.translate(0,depth<.65?21:10);character(c.x,c.y,c.kind,c);ctx.restore();ellipse(c.x,c.y+3,23,6,'#b3e4dc99');ctx.strokeStyle='#e4f7e8a9';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(c.x,c.y+3,28,9,0,0,Math.PI*2);ctx.stroke()}else {character(c.x,c.y,c.kind,c);rebirthMobileTrack(c,c.mode!=='pouncing',rebirthWildTrackSpec(c.kind));}}}))];drawables.push(...state.pondFamilies.filter(f=>f.stage!=='gather'||f.twigs>=2).map(f=>({y:f.nestY,draw:()=>drawDuckNest(f)})));
 const faunaAtlasView=rebirthRenderBounds(ctx,2);
 drawables.push(...state.pondFamilies.flatMap(f=>f.chicks).filter(ch=>Math.abs(ch.x-cam.x)<1100&&Math.abs(ch.y-cam.y)<900).map(ch=>({y:ch.y,draw:()=>drawDuckling(ch,faunaAtlasView)})));drawables.push(...ducks.filter(d=>Math.abs(d.x-cam.x)<1100&&Math.abs(d.y-cam.y)<900).map(d=>({y:d.y,draw:()=>{drawDuck(d,faunaAtlasView);rebirthMobileTrack(d,!d.flight&&!d.air&&lakeLevel(d.x,d.y)>=1,rebirthWebbed);}})));drawables.push(...birds.filter(b=>islandDepth(b.x,b.y)>50&&Math.abs(b.x-cam.x)<1100&&Math.abs(b.y-cam.y)<900).map(b=>({y:b.y,draw:()=>drawBird(b,faunaAtlasView)})));if(state.coopTier){drawables.push({y:chickenNest.y,draw:drawChickenNest});if(state.rooster)drawables.push({y:coopPlot.y+52,draw:drawRooster})}// Queue deer and regional wildlife by ground position alongside rocks and the troll stump.
 drawIronsideTrailClue(zoom,drawables);drawDunesFerrySlips(drawables,zoom);if(!dunesFerryTrip)drawDunesFerry(false);
 drawables.push(...woodlandDeer.filter(a=>Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>{worldFaunaDraw('stag',a.x,a.y,a.face<0?'left':'right',a.walking,a.gait*150,2.1,time<a.scaredUntil?'flee':time<a.alertUntil?'alert':a.walking?'walk':'forage');rebirthMobileTrack(a,a.walking,rebirthHoof);}})));
 drawables.push(...regionalWildlife.filter(a=>animalAlive(a)&&Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>{drawWildAnimal(a);rebirthMobileTrack(a,a.walking,rebirthWildTrackSpec(a.type));}})));
-drawables.push(...beasts.filter(animalAlive).map(b=>({y:b.y,draw:()=>{drawBeast(b);rebirthMobileTrack(b,true,rebirthWildTrackSpec(b.kind));}})));for(const t of caveTrolls){if(t.room==='woods'&&Math.abs(t.x-cam.x)<1050&&Math.abs(t.y-cam.y)<800)drawables.push({y:t.y,draw:()=>{drawTrollSprite(t.sprite,t.x,t.y,trollSpriteSize,t.dir,t.walking,t.clock);rebirthRainPerson(t,123,19+(t.sprite||0),t.walking,32);}});}const tradingElf=nearbySeedElf();for(const e of elfResidents)if(e.room==='woods'&&Math.abs(e.x-cam.x)<W/(2*zoom)+180&&Math.abs(e.y-cam.y)<H/(2*zoom)+180)drawables.push({y:e.y,draw:()=>{drawOutdoorElf(e,e===tradingElf);rebirthRainPerson(e,112,13+(e.i||0),e.walking||e.moving,24);}});drawSaltwickVillage(drawables);drawSaltwickHamlet(drawables);drawSaltwickCarrier(drawables);drawDunePassScenery(drawables,zoom);drawNorthernWild(drawables,zoom);artDrawables(drawables);workshopDrawables(drawables);if(nico.ready)drawables.push({y:nico.y,draw:()=>{drawNico();rebirthRainPerson(nico,91*nikoVisualScale,4,nico.action==='walk',24*nikoVisualScale);}});{const diary=amyHome();if(diary&&Math.abs(diary.x-cam.x)<W/(2*zoom)+40&&Math.abs(diary.y-cam.y)<H/(2*zoom)+40)drawables.push({y:diary.y,draw:drawAmyDiary});}{const gate=nikoExteriorGate(),a=ELF_BRANCH_GATE;
+drawables.push(...beasts.filter(animalAlive).map(b=>({y:b.y,draw:()=>{drawBeast(b);rebirthMobileTrack(b,true,rebirthWildTrackSpec(b.kind));}})));for(const t of caveTrolls){if(t.room==='woods'&&Math.abs(t.x-cam.x)<1050&&Math.abs(t.y-cam.y)<800)drawables.push({y:t.y,draw:()=>{drawTrollSprite(t.sprite,t.x,t.y,trollSpriteSize,t.dir,t.walking,t.clock);rebirthRainPerson(t,123,19+(t.sprite||0),t.walking,32);}});}const tradingElf=nearbySeedElf();for(const e of elfResidents)if(e.room==='woods'&&Math.abs(e.x-cam.x)<W/(2*zoom)+180&&Math.abs(e.y-cam.y)<H/(2*zoom)+180)drawables.push({y:e.y,draw:()=>{drawOutdoorElf(e,e===tradingElf);rebirthRainPerson(e,112,13+(e.i||0),e.walking||e.moving,24);}});drawSaltwickVillage(drawables);drawSaltwickHamlet(drawables);drawSaltwickCarrier(drawables);drawDunePassScenery(drawables,zoom);drawNorthernWild(drawables,zoom);artDrawables(drawables);workshopDrawables(drawables);if(nico.ready&&!sharedRaftAfloat('niko'))drawables.push({y:nico.y,draw:()=>{drawNico();rebirthRainPerson(nico,91*nikoVisualScale,4,nico.action==='walk',24*nikoVisualScale);}});{const diary=amyHome();if(diary&&Math.abs(diary.x-cam.x)<W/(2*zoom)+40&&Math.abs(diary.y-cam.y)<H/(2*zoom)+40)drawables.push({y:diary.y,draw:drawAmyDiary});}{const gate=nikoExteriorGate(),a=ELF_BRANCH_GATE;
  if(Math.abs(a.x-cam.x)<W/(2*zoom)+130&&Math.abs(a.y-cam.y)<H/(2*zoom)+160)drawables.push({y:a.y+15,draw:()=>{drawElfRootClearing(a.x,a.y);drawElfBranchArch(a.x,a.y,1,gate===a);}});
- if(gate&&gate!==a&&Math.abs(gate.x-cam.x)<W/(2*zoom)+96&&Math.abs(gate.y-cam.y)<H/(2*zoom)+96)drawables.push({y:gate.y,draw:()=>drawNikoGate(gate.x,gate.y,1)});}if(wanderer.ready)drawables.push({y:wanderer.y,draw:()=>{drawWanderer();drawRebirthRainCrown(wanderer,119,3);}});drawables.push({y:trollStumpHome.y+24,draw:drawTrollStump});if(state.skiffBerth&&!state.skiffAtSea)drawSkiff();if(incaActor.ready&&!incaActor.room&&Math.abs(incaActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(incaActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:incaActor.y,draw:()=>{drawInca();const sitting=!incaActor.moving&&incaLeisure?.seat&&dist(incaActor,incaLeisure.seat)<=8;drawRebirthRainCrown(sitting?incaLeisure.seat:incaActor,incaActor.napping?37:sitting?82:119,1);}});if(amyActor.ready&&Math.abs(amyActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(amyActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:amyActor.y,draw:()=>{drawAmy();drawRebirthRainCrown(amyActor,174,2);}});queueGrandparents(drawables);queueHeadSeat(drawables,zoom);queueCampGuestSeats(drawables,zoom);queueBrianLodge(drawables,zoom);queueBrian(drawables,zoom);if(ironsideActor.ready&&Math.abs(ironsideActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(ironsideActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:ironsideActor.y,draw:()=>{drawIronside();rebirthRainPerson(ironsideActor,150,30,ironsideActor.moving);}});sacredGroveQueue(drawables);queueEmberDwarves(drawables);queueEmberArch(drawables);
+ if(gate&&gate!==a&&Math.abs(gate.x-cam.x)<W/(2*zoom)+96&&Math.abs(gate.y-cam.y)<H/(2*zoom)+96)drawables.push({y:gate.y,draw:()=>drawNikoGate(gate.x,gate.y,1)});}if(wanderer.ready)drawables.push({y:wanderer.y,draw:()=>{drawWanderer();drawRebirthRainCrown(wanderer,119,3);}});drawables.push({y:trollStumpHome.y+24,draw:drawTrollStump});if(state.skiffBerth&&!state.skiffAtSea)drawSkiff();if(incaActor.ready&&!incaActor.room&&Math.abs(incaActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(incaActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:incaActor.y,draw:()=>{drawInca();const sitting=!incaActor.moving&&incaLeisure?.seat&&dist(incaActor,incaLeisure.seat)<=8;drawRebirthRainCrown(sitting?incaLeisure.seat:incaActor,incaActor.napping?37:sitting?82:119,1);}});if(amyActor.ready&&Math.abs(amyActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(amyActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:amyActor.y,draw:()=>{drawAmy();drawRebirthRainCrown(amyActor,174,2);}});queueGrandparents(drawables);queueHeadSeat(drawables,zoom);queueCampGuestSeats(drawables,zoom);queueBrianLodge(drawables,zoom);queueBrian(drawables,zoom);queueSharedRafts(drawables,zoom);if(ironsideActor.ready&&Math.abs(ironsideActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(ironsideActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:ironsideActor.y,draw:()=>{drawIronside();rebirthRainPerson(ironsideActor,150,30,ironsideActor.moving);}});sacredGroveQueue(drawables);queueEmberDwarves(drawables);queueEmberArch(drawables);
 drawFrosthold();drawEmberMountain();drawEmberCrossing(drawables);
  const inView=(x,y,pad)=>Math.abs(x-cam.x)<=W/(2*zoom)+pad&&Math.abs(y-cam.y)<=H/(2*zoom)+pad;
  if(foodStore.ready){
@@ -16475,7 +16475,36 @@ function frostholdWalls(){
  const {x,y,w,h,gate}=frosthold,l=x-w/2,t=y-h/2,b=y+h/2;
  return [[l,t,w,48],[l,t,48,h],[l+w-48,t,48,h],[l,b-48,w/2-gate/2,48],[x+gate/2,b-48,w/2-gate/2,48],[x-180,t+110,360,190]];
 }
-function drawFrostholdForeground(){if(!frostholdArtReady())return;const b=frostholdBounds(),actor=controlledSibling==='inca'&&incaActor.ready?incaActor:state,p=frostholdPixel(actor.x,actor.y);ctx.save();ctx.beginPath();let mask=false;for(const [u,v,w,h,depth] of [[55,500,145,350,850],[1330,500,150,350,850],[195,710,405,160,870],[940,710,390,160,870],[600,655,95,195,850],[840,655,100,195,850],[695,700,145,80,820]]){if(p.v>=depth||p.v<v-70||p.u<u-50||p.u>u+w+50)continue;const q=frostholdWorld(u,v);ctx.rect(q.x,q.y,w*b.w/1536,h*b.h/1024);mask=true}if(mask){ctx.clip();paintFrostholdExterior(b,true)}ctx.restore()}
+// The gate is a painted tunnel, not an opaque rectangular wall. Keep the
+// original collision and sills; cut the opening out of the foreground paint.
+function frostholdGateForeground(b,p){
+ if(p.u<660||p.u>890||p.v<625||p.v>=843)return;
+ const sx=b.w/1536,sy=b.h/1024,X=u=>b.x+u*sx,Y=v=>b.y+v*sy;
+ // Fade masonry only as the walker passes under its roof. Both transitions
+ // are continuous so crossing the threshold never slices or pops the sprite.
+ const centre=1-coastSmooth(36,75,Math.abs(p.u-768));
+ const tunnel=coastSmooth(664,715,p.v)*(1-coastSmooth(785,830,p.v));
+ ctx.save();ctx.beginPath();
+ ctx.rect(X(688),Y(665),157*sx,178*sy);
+ ctx.moveTo(X(710),Y(843));ctx.lineTo(X(710),Y(789));
+ ctx.bezierCurveTo(X(710),Y(759),X(736),Y(744),X(768),Y(744));
+ ctx.bezierCurveTo(X(800),Y(744),X(826),Y(759),X(826),Y(789));
+ ctx.lineTo(X(826),Y(843));ctx.closePath();
+ ctx.clip('evenodd');ctx.globalAlpha*=(1-.72*centre*tunnel)*(1-coastSmooth(816,843,p.v));
+ paintFrostholdExterior(b,true);ctx.restore();
+}
+function drawFrostholdForeground(){
+ if(!frostholdArtReady())return;
+ const b=frostholdBounds(),actor=controlledSibling==='inca'&&incaActor.ready?incaActor:state,p=frostholdPixel(actor.x,actor.y);
+ if(p.u<5||p.u>1530||p.v<430||p.v>=870)return;
+ ctx.save();ctx.beginPath();let mask=false;
+ for(const [u,v,w,h,depth] of [[55,500,145,350,850],[1330,500,150,350,850],[195,710,405,160,870],[940,710,390,160,870],[600,655,95,195,850],[840,655,100,195,850]]){
+  if(p.v>=depth||p.v<v-70||p.u<u-50||p.u>u+w+50)continue;
+  const q=frostholdWorld(u,v);ctx.rect(q.x,q.y,w*b.w/1536,h*b.h/1024);mask=true;
+ }
+ if(mask){ctx.clip();paintFrostholdExterior(b,true)}ctx.restore();
+ frostholdGateForeground(b,p);
+}
 const frostholdArtSolids=[[0,0,1536,210],[0,210,200,660],[1330,210,206,660],[0,870,670,154],[866,870,670,154],[195,720,400,155],[940,720,390,155],[600,655,95,195],[840,655,100,195],[450,210,250,75],[835,210,255,75],[375,440,70,100],[1090,440,70,100],[210,550,130,135],[1190,550,135,135],[470,485,100,70],[965,485,100,70]];
 function frostholdBlocked(x,y){if(frostholdArtReady()){const {u,v}=frostholdPixel(x,y);return ((u-767.5)/86)**2+((v-582.5)/46)**2<1||frostholdArtSolids.some(([a,b,w,h])=>u>a-4&&u<a+w+4&&v>b-4&&v<b+h+4)}return frostholdWalls().some(([a,b,w,h])=>x>a-10&&x<a+w+10&&y>b-10&&y<b+h+10)}
 // Shared doorway metadata for subsequent interior transitions.
@@ -17828,11 +17857,11 @@ function update(dt){
  if(state.autonomy&&state.resting&&!homeInside&&state.campTier>1&&homeExteriorBlocked(state.x,state.y,true)){
   interruptHaigenRest();
  }
- const prevPlayerX=state.x,prevPlayerY=state.y;time+=dt;stepHaigenKnock(dt);state.daytime+=dt*.00015;const pad=controllerMove();checkShoulders();checkActions();if(dunesFerryTrip)return;const pads=navigator.getGamepads?Array.from(navigator.getGamepads()||[]):[];const connected=pads.filter(p=>p&&p.connected);const debug=$('padDebug');if(debug){const active=connected[0];debug.textContent=active?'🎮 Connected · stick '+pad.x.toFixed(2)+', '+pad.y.toFixed(2)+' · AI '+(state.autonomy?'ON':'OFF'):'🎮 No controller detected · AI '+(state.autonomy?'ON':'OFF')}const playerInput=controlledSibling!=='inca'&&(Math.hypot(pad.x,pad.y)>0.38||Math.hypot(joy.x,joy.y)>0.12||!!(keys.d||keys.a||keys.w||keys.s||keys.ArrowRight||keys.ArrowLeft||keys.ArrowUp||keys.ArrowDown));if(playerInput||isHeadSeated('haigen')||seatedGuest('haigen')){idleTime=0}else if(!state.skiffAtSea&&!state.raftAfloat&&!state.autonomy&&!state.resting){idleTime+=dt;if(idleTime>15000&&!nikoOrder){idleTime=0;setAutonomy(true,false,false)}}if(state.resting&&playerInput){state.resting=false;notify('🌤️ Haigen wakes up!')}if(playerInput)endHeadSeat('haigen');
+ const prevPlayerX=state.x,prevPlayerY=state.y;time+=dt;stepHaigenKnock(dt);state.daytime+=dt*.00015;const pad=controllerMove();checkShoulders();checkActions();if(dunesFerryTrip)return;const pads=navigator.getGamepads?Array.from(navigator.getGamepads()||[]):[];const connected=pads.filter(p=>p&&p.connected);const debug=$('padDebug');if(debug){const active=connected[0];debug.textContent=active?'🎮 Connected · stick '+pad.x.toFixed(2)+', '+pad.y.toFixed(2)+' · AI '+(state.autonomy?'ON':'OFF'):'🎮 No controller detected · AI '+(state.autonomy?'ON':'OFF')}const playerInput=controlledSibling!=='inca'&&(Math.hypot(pad.x,pad.y)>0.38||Math.hypot(joy.x,joy.y)>0.12||!!(keys.d||keys.a||keys.w||keys.s||keys.ArrowRight||keys.ArrowLeft||keys.ArrowUp||keys.ArrowDown));if(playerInput||isHeadSeated('haigen')||seatedGuest('haigen')){idleTime=0}else if(!state.skiffAtSea&&!state.raftAfloat&&!sharedRaftActorRide('haigen')&&!state.autonomy&&!state.resting){idleTime+=dt;if(idleTime>15000&&!nikoOrder){idleTime=0;setAutonomy(true,false,false)}}if(state.resting&&playerInput){state.resting=false;notify('🌤️ Haigen wakes up!')}if(playerInput)endHeadSeat('haigen');
  if(headSeatSession?.who==='haigen'&&headSeatSession.manual)tickHeadSeat('haigen',state,dt,false);
- if(state.autonomy&&playerInput){setAutonomy(false);idleTime=0;}tickLakeRescuePassenger();const rescueMotion=!(haigenKnock&&haigenKnock.remaining>0)&&lakeRescueAuto(dt,playerInput);if(!rescueMotion&&!state.raftAfloat&&state.autonomy&&!(haigenKnock&&haigenKnock.remaining>0)){autonomousTick(dt)}let dx=joy.x+pad.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0),dy=joy.y+pad.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);if(controlledSibling==='inca'){dx=0;dy=0;}else [dx,dy]=nikoGuideVector('haigen',dx,dy);let mag=Math.hypot(dx,dy);if(rescueMotion){}else if(state.raftAfloat){raftMove(dt,dx,dy)}else if(raftWalkBoard(dx,dy)){}else if(state.skiffAtSea){skiffMove(dt,dx,dy)}else if(!state.autonomy&&!state.resting&&!(haigenKnock&&haigenKnock.remaining>0)&&mag>.05){state.activity=Math.min(100,state.activity+dt*.002);state.fun=Math.min(100,state.fun+dt*.0005);dx/=Math.max(1,mag);dy/=Math.max(1,mag);const swim=walkingLakeLevel(state.x,state.y)<.82,sea=islandDepth(state.x,state.y);
+ if(state.autonomy&&playerInput){setAutonomy(false);idleTime=0;}tickLakeRescuePassenger();const rescueMotion=!(haigenKnock&&haigenKnock.remaining>0)&&lakeRescueAuto(dt,playerInput);if(!rescueMotion&&!sharedRaftActorRide('haigen')&&!state.raftAfloat&&state.autonomy&&!(haigenKnock&&haigenKnock.remaining>0)){autonomousTick(dt)}let dx=joy.x+pad.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0),dy=joy.y+pad.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);if(controlledSibling==='inca'){dx=0;dy=0;}else [dx,dy]=nikoGuideVector('haigen',dx,dy);let mag=Math.hypot(dx,dy);if(rescueMotion||sharedRaftActorRide('haigen')){}else if(state.raftAfloat){raftMove(dt,dx,dy)}else if(raftWalkBoard(dx,dy)){}else if(state.skiffAtSea){skiffMove(dt,dx,dy)}else if(!state.autonomy&&!state.resting&&!(haigenKnock&&haigenKnock.remaining>0)&&mag>.05){state.activity=Math.min(100,state.activity+dt*.002);state.fun=Math.min(100,state.fun+dt*.0005);dx/=Math.max(1,mag);dy/=Math.max(1,mag);const swim=walkingLakeLevel(state.x,state.y)<.82,sea=islandDepth(state.x,state.y);
 const pace=swim?.115:sea<0?.145-.040*clamp(sea/haigenSeaWadeFloor,0,1):.19*(1-familyWadeDepth(state.x,state.y)*.45);
-state.x=clamp(state.x+dx*dt*pace,WORLD_MIN+50,WORLD-50);state.y=clamp(state.y+dy*dt*pace,WORLD_MIN+50,WORLD-50);state.steps+=dt*.19}if(!rescueMotion&&!homeInside&&!state.skiffAtSea&&!state.raftAfloat){const safePos=resolveSolidMovement(prevPlayerX,prevPlayerY,state.x,state.y,controlledSibling==='haigen');state.x=safePos.x;state.y=safePos.y;}
+state.x=clamp(state.x+dx*dt*pace,WORLD_MIN+50,WORLD-50);state.y=clamp(state.y+dy*dt*pace,WORLD_MIN+50,WORLD-50);state.steps+=dt*.19}if(!rescueMotion&&!sharedRaftActorRide('haigen')&&!homeInside&&!state.skiffAtSea&&!state.raftAfloat){const safePos=resolveSolidMovement(prevPlayerX,prevPlayerY,state.x,state.y,controlledSibling==='haigen');state.x=safePos.x;state.y=safePos.y;}
  if(!visitorRoom&&!stockhouseExitWait&&dy<-.1&&!state.autonomy&&controlledSibling==='haigen'){
   const o=grandHomeObject();
   if(o&&Math.abs(state.x-o.x)<17&&state.y<=o.y+13&&state.y>=o.y-1&&prevPlayerY>=o.y+2&&beginStockhouseVisit(o))return;
@@ -20234,6 +20263,7 @@ function nicoThink(dt){
  return false;
 }
 function updateNico(dt){
+ if(sharedRaftActorRide('niko')||tickSharedRaftVisit('niko',dt))return;
 
  if(!nico.ready&&!placeNico())return;
  if(tickNikoOrder(dt))return;
@@ -21575,6 +21605,7 @@ function tickLakeRescuePassenger(){
  lakeRescueObserve();
 }
 function lakeRescueAuto(dt,input){
+ if(sharedRaftRide('main')||sharedRaftActorRide('haigen'))return false;
  if(input||!state.autonomy){lakeRescue.guide=null;return false;}
  if(controlledSibling!=='haigen'||state.playerInstruction||state.resting||state.health<68||state.hunger<30||
     state.energy<30||time<lakeRescue.retryAt||nightStrength()>.6||campDanger(state.x,state.y))return false;
@@ -21619,6 +21650,7 @@ function lakeRescueAuto(dt,input){
  raftSetRower(departure==='shore'?-1:1,0);raftRipple(p.x,p.y);save();return true;
 }
 function raftInteract(){
+ if(sharedRaftRide('main')){notify('The lake raft is already in use.');return true;}
  if(state.skiffAtSea||homeInside||visitorRoom||worldEditorActive)return false;
  const r=raftEnds();if(!r.ready)return false;
  if(state.raftAfloat){
@@ -21642,6 +21674,7 @@ function raftInteract(){
 }
 // Walking onto the built raft boards automatically. Stepping toward dry land docks automatically.
 function raftWalkBoard(dx,dy){
+ if(sharedRaftRide('main')||sharedRaftActorRide('haigen'))return false;
  if(!state.raftBuilt||state.raftAfloat||state.skiffAtSea||homeInside||visitorRoom||worldEditorActive||state.autonomy||state.resting)return false;
  if(Math.hypot(dx,dy)<.12)return false;
  const r=raftEnds();if(!r.ready)return false;
@@ -21791,6 +21824,7 @@ function drawRebirthRaftWake(p,afloat,now){
  ctx.restore();
 }
 function drawRaft(){
+ if(['afloat','land','board','retreat'].includes(sharedRaftRide('main')?.phase))return;
  drawRaftRipple();
  const r=raftEnds();if(!r.ready)return;
  // The first raft has a natural shore landing, with a mooring stake and cleared approach.
@@ -22110,8 +22144,10 @@ function saltwickActionVerb(){
  return target?{oven:'Check bakehouse',fold:'Check fold',person:'Check work',tally:'Village tally'}[target.kind]:null;
 }
 function actionButtonState(){
+ const shared=sharedRaftAction();if(shared)return {verb:shared,cue:'hands',tool:'hands',secondary:'Tools unavailable',toolDisabled:true,toolReady:false};
  if(alfheimVisit&&dist(alfheimVisit,alfheimAPI.stumpApproach)<23)return {verb:'Enter Great Stump',cue:'hands',tool:'hands',secondary:'Tools unavailable',toolDisabled:true,toolReady:false};
  if(campDoorRoom){const name=campDoorRoom.kind==='ship'?'longship':campDoorRoom.kind==='brian-lodge'?'lodge':'cottage',verb=campDoorCanExit()?'Leave '+name:campDoorRoom.kind==='ship'?(longshipRepairNear()?'Restore longboat':'Tend hearth'):'Find the door';return {verb,cue:'hands',tool:'hands',secondary:'Put tools away',toolDisabled:true,toolReady:false};}
+ if(lodgeDoorAction())return {verb:'Enter Brian’s lodge',cue:'hands',tool:'hands',secondary:'Use hands',toolDisabled:true,toolReady:false};
  const tool=state.equipped||'hands',portal=nikoActionLabel(),mealVerb=nannyMealVerb()||(nannyBoxNear()?'Check Nanny’s suggestion box':null);
  const ownSeat=headSeatVerb();if(ownSeat)return {verb:ownSeat,cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  if(mealVerb)return {verb:mealVerb,cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
@@ -22149,7 +22185,11 @@ function actionButtonState(){
  else if(office)verb=office.verb;else if(verb==='Interact')verb=dunesFerryAction()||saltwickActionVerb()||(brianInviteAvailable()?'Ask Brian':incaNearbyInvite()?'Ask Inca':verb);
  return {verb,cue,tool,secondary,toolDisabled,toolReady};
 }
-function interact(){if(workshopSurvey){workshopLeave();return;}if(campDoorRoom){if(campDoorCanExit())finishCampDoor();else if(!(longshipRepairNear()&&openLongshipRepair())&&!campDoorUseHearth())notify('Walk back to the doorway.');return;}if(useHeadSeat()||interactNannyMeal()||openNannyBox())return;if(amyIntroductionAvailable(30)&&talkFamilyAmy())return;if(readRagnhildDiary())return;if(interactDuneBasin())return;if(nikoInteract())return;if(dunesFerryTrip)return;if(amyDiaryNear()&&!(amyActor.ready&&dist(nikoActor(),amyActor)<46&&!state.familyAmyMeet?.[controlledSibling])&&readAmyDiary())return;if(talkAmyAgain())return;if(lakeRescuePickUp())return;if(mountainInside){mountainInteract();return}if(useOfficeDoorAction()||stockhouseVisit)return;if(alfheimVisit){alfheimInspect();return;}if(emberInteract())return;if(brianInviteAvailable()&&actionButtonState().verb==='Ask Brian'&&openBrianInvitation())return;if(incaNearbyInvite()&&actionButtonState().verb==='Ask Inca'&&openIncaInvitation())return;if(controlledSibling==='inca'){if(!incaVisit){if(speakToNico(incaActor))return;if(stoneWithinReach('inca')){runeResearchPanel();return;}if(!beginIncaVisit()&&!inspectSaltwickVillage(incaActor)&&!inspectSaltwickHamlet(incaActor))talkFamilyAmy();}else if(incaVisit.kind==='frosthold')frostholdInteract();return;}const wp=workshopPlan();if(!workshopInside&&!homeInside&&wp.hammer&&!wp.built&&Math.hypot(state.x-wp.x,state.y-wp.y)<65){open('<h2>Workshop restoration</h2><p>Stage '+(wp.repairStage||0)+' of 3 complete.</p><p>Equip the hammer and use it here. Clear debris, then repair the frame (20 wood, 10 stone) and finish (10 wood, 5 stone).</p>');return;}if(!workshopInside&&!homeInside&&!workshopPlan().departed&&dist(state,einar)<65){talkEinar();return;}if(workshopInside){workshopLeave();return;}if(workshopEnter())return;const hearth=shipHearth(landingSite());
+function interact(){if(openSharedRaft())return;if(workshopSurvey){workshopLeave();return;}if(campDoorRoom){if(campDoorCanExit())finishCampDoor();else if(!(longshipRepairNear()&&openLongshipRepair())&&!campDoorUseHearth())notify('Walk back to the doorway.');return;}if(lodgeDoorAction()){
+ const door=campDoorAdapters().find(d=>d.id==='brian-lodge');
+ if(door&&startCampDoorWalk(door))return;
+ notify('Walk closer to the lodge entrance.');return;
+}if(useHeadSeat()||interactNannyMeal()||openNannyBox())return;if(amyIntroductionAvailable(30)&&talkFamilyAmy())return;if(readRagnhildDiary())return;if(interactDuneBasin())return;if(nikoInteract())return;if(dunesFerryTrip)return;if(amyDiaryNear()&&!(amyActor.ready&&dist(nikoActor(),amyActor)<46&&!state.familyAmyMeet?.[controlledSibling])&&readAmyDiary())return;if(talkAmyAgain())return;if(lakeRescuePickUp())return;if(mountainInside){mountainInteract();return}if(useOfficeDoorAction()||stockhouseVisit)return;if(alfheimVisit){alfheimInspect();return;}if(emberInteract())return;if(brianInviteAvailable()&&actionButtonState().verb==='Ask Brian'&&openBrianInvitation())return;if(incaNearbyInvite()&&actionButtonState().verb==='Ask Inca'&&openIncaInvitation())return;if(controlledSibling==='inca'){if(!incaVisit){if(speakToNico(incaActor))return;if(stoneWithinReach('inca')){runeResearchPanel();return;}if(!beginIncaVisit()&&!inspectSaltwickVillage(incaActor)&&!inspectSaltwickHamlet(incaActor))talkFamilyAmy();}else if(incaVisit.kind==='frosthold')frostholdInteract();return;}const wp=workshopPlan();if(!workshopInside&&!homeInside&&wp.hammer&&!wp.built&&Math.hypot(state.x-wp.x,state.y-wp.y)<65){open('<h2>Workshop restoration</h2><p>Stage '+(wp.repairStage||0)+' of 3 complete.</p><p>Equip the hammer and use it here. Clear debris, then repair the frame (20 wood, 10 stone) and finish (10 wood, 5 stone).</p>');return;}if(!workshopInside&&!homeInside&&!workshopPlan().departed&&dist(state,einar)<65){talkEinar();return;}if(workshopInside){workshopLeave();return;}if(workshopEnter())return;const hearth=shipHearth(landingSite());
  if(hearth&&!homeInside&&!mountainInside&&!trollStumpInside&&dist(state,hearth)<=112){useShipFire(hearth);return}
  if(frostholdInteract())return;if(trollStumpInside){if(!chairAction())leaveTrollRoom();return}if(trollDoorCooldown===0&&trollStumpDoorNear()){enterTrollRoom();return}if(collapseRemaining>0)return;if(talkFamilyAmy())return;
  if(!homeInside&&!visitorRoom&&!worldEditorActive&&!state.skiffAtSea){
@@ -22471,7 +22511,7 @@ function haigenUseRod(){
  startHaigenAction('land',1400);
  notify('🐟 Haigen landed '+qty+' fish!');save();return true;
 }
-function useTool(){if(campDoorRoom||nikoVisit||duneBasinVisit)return;if(dunesFerryTrip)return;if(mountainInside)return;if(stockhouseVisit)return;if(alfheimVisit)return;if(emberRoom){notify('Tools stay sheathed inside the forge.');return;}if(controlledSibling==='inca')return;if(state.equipped==='hammer'&&workshopPlan().hammer){repairWorkshop();return;}if(state.skiffAtSea||collapseRemaining>0)return;if(state.autonomy)setAutonomy(false);if((state.equipped==='bow'||state.equipped==='crossbow')&&window.__gloamAddon?.useTool())return;if(window.__krakkle&&window.__krakkle.strike())return;if(window.__swampBosses&&window.__swampBosses.strike())return;if(window.__thrummaw&&window.__thrummaw.useTool&&window.__thrummaw.useTool())return;if(window.__gloamAddon&&window.__gloamAddon.useTool())return;if(state.equipped==='net'){haigenUseNet();return}if(state.equipped==='rod'){haigenUseRod();return}if(hitWildlife()){if(state.equipped!=='hands')startToolSwing(state.equipped);return}if(state.equipped!=='hands'&&state.tools[state.equipped])startToolSwing(state.equipped);if(state.equipped==='pickaxe'&&state.tools.pickaxe){const rock=objects.filter(o=>o.type==='rock'&&!state.removed.includes(o.id)&&!campsiteProtected(o)&&dist(o,state)<130).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(rock){breakBoulder(rock);return}digGround('pickaxe');return}if(state.equipped==='shovel'&&state.tools.shovel){digGround('shovel');return}if(state.equipped==='axe'&&state.tools.axe){const tree=objects.filter(o=>o.type==='tree'&&!campsiteProtected(o)&&!state.removed.includes(o.id)&&near(o,145)).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(tree){soundEffect('chop',tree);const hits=(state.treeHits[tree.id]||0)+1;state.treeHits[tree.id]=hits;if(hits>=3){harvest(tree);mindEvent('gather','tree');delete state.treeHits[tree.id];if(tree.id===runeGuardianId)memory('ᚠ Haigen cleared the guardian tree and uncovered the ancient rune stone!');const base=Date.now()+'-'+tree.id;for(const [i,kind] of ['log','log','twig','leaves'].entries())state.fallen.push({id:base+'-'+i,x:clamp(tree.x+(i-1.5)*23,WORLD_MIN+50,WORLD-50),y:clamp(tree.y+20+(i%2)*25,WORLD_MIN+50,WORLD-50),kind});notify('🌲 TIMBER! Collect logs, twigs and leaves with X.')}else notify('🪓 Chop! '+hits+'/3 hits.');save()}else{soundEffect('swing');notify('🪓 Swing! Move closer to a tree.')}}else if(state.equipped==='torch'&&state.tools.torch){soundEffect('swing');notify('🔦 Haigen raises his torch.')}else notify('✋ Equip a tool using LB/RB or the hotbar.')}let gamepadXHeld=false,gamepadRTHeld=false;let gamepadStartHeld=false,gamepadBHeld=false;
+function useTool(){if(sharedRaftActorRide(controlledSibling))return;if(campDoorRoom||nikoVisit||duneBasinVisit)return;if(dunesFerryTrip)return;if(mountainInside)return;if(stockhouseVisit)return;if(alfheimVisit)return;if(emberRoom){notify('Tools stay sheathed inside the forge.');return;}if(controlledSibling==='inca')return;if(state.equipped==='hammer'&&workshopPlan().hammer){repairWorkshop();return;}if(state.skiffAtSea||collapseRemaining>0)return;if(state.autonomy)setAutonomy(false);if((state.equipped==='bow'||state.equipped==='crossbow')&&window.__gloamAddon?.useTool())return;if(window.__krakkle&&window.__krakkle.strike())return;if(window.__swampBosses&&window.__swampBosses.strike())return;if(window.__thrummaw&&window.__thrummaw.useTool&&window.__thrummaw.useTool())return;if(window.__gloamAddon&&window.__gloamAddon.useTool())return;if(state.equipped==='net'){haigenUseNet();return}if(state.equipped==='rod'){haigenUseRod();return}if(hitWildlife()){if(state.equipped!=='hands')startToolSwing(state.equipped);return}if(state.equipped!=='hands'&&state.tools[state.equipped])startToolSwing(state.equipped);if(state.equipped==='pickaxe'&&state.tools.pickaxe){const rock=objects.filter(o=>o.type==='rock'&&!state.removed.includes(o.id)&&!campsiteProtected(o)&&dist(o,state)<130).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(rock){breakBoulder(rock);return}digGround('pickaxe');return}if(state.equipped==='shovel'&&state.tools.shovel){digGround('shovel');return}if(state.equipped==='axe'&&state.tools.axe){const tree=objects.filter(o=>o.type==='tree'&&!campsiteProtected(o)&&!state.removed.includes(o.id)&&near(o,145)).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(tree){soundEffect('chop',tree);const hits=(state.treeHits[tree.id]||0)+1;state.treeHits[tree.id]=hits;if(hits>=3){harvest(tree);mindEvent('gather','tree');delete state.treeHits[tree.id];if(tree.id===runeGuardianId)memory('ᚠ Haigen cleared the guardian tree and uncovered the ancient rune stone!');const base=Date.now()+'-'+tree.id;for(const [i,kind] of ['log','log','twig','leaves'].entries())state.fallen.push({id:base+'-'+i,x:clamp(tree.x+(i-1.5)*23,WORLD_MIN+50,WORLD-50),y:clamp(tree.y+20+(i%2)*25,WORLD_MIN+50,WORLD-50),kind});notify('🌲 TIMBER! Collect logs, twigs and leaves with X.')}else notify('🪓 Chop! '+hits+'/3 hits.');save()}else{soundEffect('swing');notify('🪓 Swing! Move closer to a tree.')}}else if(state.equipped==='torch'&&state.tools.torch){soundEffect('swing');notify('🔦 Haigen raises his torch.')}else notify('✋ Equip a tool using LB/RB or the hotbar.')}let gamepadXHeld=false,gamepadRTHeld=false;let gamepadStartHeld=false,gamepadBHeld=false;
 let menuAHeld=false, menuDirection=0, menuRepeatAt=0, menuChoice=null;
 let viewSince=null, viewOpened=false;
 const menuOpen=()=>$('overlay').classList.contains('open');
@@ -23248,7 +23288,9 @@ function campDoorAdapters(){
  }
  for(const [id,name] of [['family-cottage','cottage'],['brian-lodge','lodge']]){
   const o=familyDoorBuilding(id);if(!o)continue;
-  doors.push({id,name,hit:(x,y)=>saltwickArt.homeDoorHit(o,x,y),feet:{x:o.x,y:o.y+35}});
+  doors.push({id,name,reach:id==='brian-lodge'?385:175,
+   hit:(x,y)=>saltwickArt.homeDoorHit(o,x,y)||id==='brian-lodge'&&Math.abs(x-o.x)<=43&&y>o.y+14&&y<=o.y+32,
+   feet:{x:o.x,y:o.y+35}});
  }
  return doors;
 }
@@ -23310,17 +23352,59 @@ function finishCampDoor(){
  campDoorRoom=null;delete state.campDoorVisit;visitorRoom=null;visitorDoor=null;visitorInnerDoor=null;
  campDoorReadyAt=performance.now()+650;releaseMovement();focusGameSiblingCamera(a);idleTime=0;save();return true;
 }
-function tapCampDoor(x,y){
- const door=campDoorAdapters().find(d=>d.hit(x,y));if(!door||chartIndoors())return false;
- const who=controlledSibling,a=who==='inca'?incaActor:state,feet=campDoorFoot(door);
- if(collapseRemaining||state.raftAfloat||state.skiffAtSea||dunesFerryTrip)return false;
- if(feet&&beginCampDoor(door,who,feet))return true;
- if(feet&&!chartSurvey&&dist(a,feet)<=175&&campDoorDryLine(a,feet)&&
-    (who==='haigen'||(a.ready&&!a.room))){
-  if(who==='haigen'){setAutonomy(false);state.resting=false;}
-  releaseMovement();focusGameSiblingCamera(a);
-  campDoorWalk={who,door:door.id,feet};idleTime=0;return true;
+function lodgeShoreLine(a,b,minLevel){
+ const n=Math.max(1,Math.ceil(dist(a,b)/4));
+ for(let i=1;i<=n;i++){
+  const x=a.x+(b.x-a.x)*i/n,y=a.y+(b.y-a.y)*i/n;
+  if(!incaWadeStand(x,y)||islandDepth(x,y)<=73||walkingLakeLevel(x,y)<minLevel)return false;
  }
+ return true;
+}
+function lodgeDryStart(a,foot){
+ const level=walkingLakeLevel(a.x,a.y);
+ if(level<.88||!incaWadeStand(a.x,a.y)||islandDepth(a.x,a.y)<=73)return null;
+ const minLevel=Math.max(.88,level-.002),ang=Math.atan2(foot.y-a.y,foot.x-a.x);
+ for(let d=5;d<=100;d+=5)for(const da of [0,-.32,.32,-.66,.66,-1,1]){
+  const p={x:a.x+Math.cos(ang+da)*d,y:a.y+Math.sin(ang+da)*d};
+  if(incaLand(p.x,p.y)&&lodgeShoreLine(a,p,minLevel))return {p,minLevel};
+ }
+ return null;
+}
+function lodgeDoorAction(){
+ const a=controlledSibling==='inca'?incaActor:state;
+ if(campDoorWalk||chartSurvey||chartIndoors()||state.raftAfloat||state.skiffAtSea||dunesFerryTrip||collapseRemaining||
+    (controlledSibling==='inca'&&(!a.ready||a.room))||a.y<brianLodge.y+3||
+    Math.hypot(a.x-brianLodge.x,a.y-brianLodge.y-35)>365)return false;
+ return true;
+}
+function startCampDoorWalk(door){
+ const who=controlledSibling,a=who==='inca'?incaActor:state,feet=campDoorFoot(door);
+ if(collapseRemaining||state.raftAfloat||state.skiffAtSea||dunesFerryTrip||chartIndoors()||!feet)return false;
+ if(!chartSurvey&&beginCampDoor(door,who,feet))return true;
+ if(chartSurvey||dist(a,feet)>(door.reach??175)||
+    (who==='inca'&&(!a.ready||a.room)))return false;
+ const shore=!incaLand(a.x,a.y)&&door.id==='brian-lodge'?lodgeDryStart(a,feet):null;
+ if(!shore&&!incaLand(a.x,a.y))return false;
+ const from=shore?.p||a;
+ let path=campDoorDryLine(from,feet)?[feet]:null;
+ if(!path&&door.id==='brian-lodge'){
+  // A bounded trip only. The last grid step and every segment must be dry.
+  const grid=awakeningRoute(feet,10,{x:from.x,y:from.y,residentRouteKey:'lodge-visitor'});
+  if(grid.length&&dist(grid.at(-1),feet)<=12){
+   const steps=[...grid,feet];
+   if(steps.every((p,i)=>campDoorDryLine(i?steps[i-1]:from,p)))path=steps;
+  }
+ }
+ if(!path)return false;
+ if(who==='haigen'){setAutonomy(false);state.resting=false;}
+ else Object.assign(a,{napping:false,moving:false,target:null,route:null});
+ releaseMovement();focusGameSiblingCamera(a);
+ campDoorWalk={who,door:door.id,feet,path:shore?[shore.p,...path]:path,shoreMin:shore?.minLevel??null};idleTime=0;return true;
+}
+function tapCampDoor(x,y){
+ const door=campDoorAdapters().find(d=>d.hit(x,y));
+ if(!door||chartIndoors()||collapseRemaining||state.raftAfloat||state.skiffAtSea||dunesFerryTrip)return false;
+ if(startCampDoorWalk(door))return true;
  if(cameraDetached){visitorRoom=door.id;visitorBuilding=familyDoorBuilding(door.id);visitorDoor=null;visitorInnerDoor=null;}
  else notify('Walk closer to the '+door.name+' entrance.');
  return true;
@@ -23338,10 +23422,17 @@ function tickCampDoorWalk(dt){
   const door=campDoorAdapters().find(d=>d.id===q.door);
   return !!door&&beginCampDoor(door,q.who,q.feet);
  }
- const d=dist(a,q.feet),step=Math.min(d,dt*.19),dx=(q.feet.x-a.x)*step/d,dy=(q.feet.y-a.y)*step/d;
+ while(q.path?.length>1&&dist(a,q.path[0])<=.3){
+  if(q.shoreMin!==null&&q.shoreMin!==undefined&&!incaLand(a.x,a.y))break;
+  q.path.shift();q.shoreMin=null;
+ }
+ const goal=q.path?.[0]||q.feet;
+ const d=dist(a,goal),step=Math.min(d,dt*.19);
+ if(d<.01)return true;
+ const dx=(goal.x-a.x)*step/d,dy=(goal.y-a.y)*step/d;
  if(step<=0)return true;
  const x=a.x+dx,y=a.y+dy;
- if(!incaLand(x,y)){campDoorWalk=null;notify('The doorway approach is blocked.');return false;}
+ if(!(q.shoreMin!=null?lodgeShoreLine(a,{x,y},q.shoreMin):campDoorDryLine(a,{x,y}))){campDoorWalk=null;notify('The doorway approach is blocked.');return false;}
  if(q.who==='inca'){Object.assign(a,{x,y,moving:true,dir:trollFacing(dx,dy),anim:a.anim+dt});incaMind().position={x,y,room:null};}
  else{const ox=a.x,oy=a.y;Object.assign(a,{x,y});trackMotion(playerMotion,ox,oy,x,y,dt);}
  Object.assign(cam,{x,y});idleTime=0;return true;
@@ -23665,6 +23756,9 @@ function drawSaltwickInterior(){
     ctx.drawImage(img,576,row*192,192,192,x+s*dx,y+s*.40,s*.18,s*.18);
     ctx.restore();
    }
+  }
+  if(o.id===brianHouseId&&brianActor.inside&&state.jager?.phase==='bonded'){
+   ctx.save();ctx.translate(x+s*.63,y+s*.41);ctx.scale(s/750,s/750);paintJager(0,0,true);ctx.restore();
   }
   if(o.id===brianHouseId&&brianActor.inside&&brianAtlas?.naturalWidth){
    ctx.save();ctx.imageSmoothingEnabled=true;
@@ -24108,6 +24202,7 @@ function amyShelterFromDanger(a,home,dt,now){
  return true;
 }
 function tickAmy(dt){
+ if(sharedRaftActorRide('amy')||tickSharedRaftVisit('amy',dt))return;
  const a=amyActor,timeNow=state.residentClock,home=amyHome();if(!home)return;
  if(!a.ready){
   let old=null;try{old=JSON.parse(localStorage.getItem('haigenAmyPosition')||'null');}catch{}
@@ -24511,6 +24606,7 @@ const grandHost={
   }},
  canCook:()=>state.food<4&&!!campsiteFire()?.lit&&!!campMealRecipe(true),cook:()=>cookCampMeal(true),
  step:grandStep,shoreOuting:(id,dt)=>{
+  if(sharedRaftActorRide(id)||tickSharedRaftVisit(id,dt))return true;
   if(tickFamilyFord(id,dt)){endHeadSeat(id);return true;}
   const sites=grandparents.sites;if(!sites)return false;
   const a=grandBook.actors[id],r=grandparents.runtime[id],own=sites[id==='kev'?'kevSeat':'chair'];
@@ -24966,6 +25062,7 @@ function drawKevWhittle(g,sz,elapsed,reduced){
 }
 
 function drawGrand(id){
+ if(sharedRaftAfloat(id))return;
  const a=grandBook.actors[id],r=grandparents.runtime[id];if(!Number.isFinite(a.x)||!Number.isFinite(a.y))return;
  const spoon=id==='nanny'&&(r.pose==='stir'||state.residentClock<nannyShooUntil),gesturing=spoon&&state.residentClock<nannyShooUntil;
  if(spoon&&nannyCookArt.complete&&nannyCookArt.naturalWidth===768){
@@ -25230,6 +25327,7 @@ function brianTakePath(a,path,dt){
  a.moving=false;return 'arrived';
 }
 function startBrianVoyage(from){
+ if(sharedRaftRide('brian')||sharedRaftActorRide('brian'))return false;
  const v=brianVoyageState(),a=brianActor,d=brianPiers[from],dest=brianPiers[from==='home'?'camp':'home'];
  if(!a.ready||a.inside||!d||v.port!==from||v.phase!=='moored'||dist(a,d)>760||!state.campClearingDone||
   state.residentClock<brianVoyageRoute.retry||familyFordWalk?.id==='brian'||!brianLane()||
@@ -25312,7 +25410,7 @@ function queueBrianRaft(drawables,zoom){
    drawables.push({y:Math.min(jetty.y,brianPierTip(jetty).y)-26,draw:()=>worldDrawDock(jetty,jetty)});
   }
  }
- if(Math.abs(p.x-cam.x)>W/(2*zoom)+165||Math.abs(p.y-cam.y)>H/(2*zoom)+165)return;
+ if(['afloat','land'].includes(sharedRaftRide('brian')?.phase)||Math.abs(p.x-cam.x)>W/(2*zoom)+165||Math.abs(p.y-cam.y)>H/(2*zoom)+165)return;
  drawables.push({y:p.y,draw(){
   const lane=brianLane(),heading=afloat&&lane?Math.atan2(lane.uy,lane.ux)+(v.port==='home'?0:Math.PI):d.angle,
    phase=(time%940)/940,bob=afloat?Math.sin(time*.004)*1.35:0;
@@ -25325,7 +25423,7 @@ function queueBrianRaft(drawables,zoom){
   const timber=lakeWoodSprite('raft');ctx.save();ctx.rotate(heading-Math.PI/2);ctx.imageSmoothingEnabled=false;
   ctx.drawImage(timber,-42,-35);ctx.restore();
   if(afloat){
-   loadHeadSeatArt();
+   drawJagerRaft();loadHeadSeatArt();
    if(headBrianArt.naturalWidth){
     const h=139,w=h*headBrianArt.naturalWidth/headBrianArt.naturalHeight;
     ctx.imageSmoothingEnabled=true;ctx.drawImage(headBrianArt,-w/2,14-h,w,h);
@@ -25339,6 +25437,344 @@ function queueBrianRaft(drawables,zoom){
   ctx.restore();
  }});
 }
+// Family lending never changes the original manual controls or rescue quest.
+// Each hull has one rider and keeps its own mooring; every seat is reserved before walking.
+const sharedRaftCrew=Object.freeze({haigen:'Haigen',inca:'Inca',amy:'Amy',brian:'Brian',kev:'Grandad Kev',nanny:'Big Nanny',niko:'Niko'});
+const sharedRaftKinds=['main','brian'];
+const sharedRaftsRuntime={main:{},brian:{}};
+function sharedRaftActor(id){
+ return id==='haigen'?state:id==='inca'?incaActor:id==='niko'?nico:familyFordActor(id);
+}
+function sharedRaftRide(kind){
+ const q=state.familyRaftRides?.[kind];
+ return q&&Object.hasOwn(sharedRaftCrew,q.who)&&Number.isFinite(q.x)&&Number.isFinite(q.y)&&
+  Number.isFinite(q.progress)&&q.progress>=0&&q.progress<=1&&Number.isFinite(q.deck)&&q.deck>=0&&q.deck<=1&&
+  ['approach','board','afloat','land','retreat'].includes(q.phase)&&
+  (kind==='brian'?['home','camp']:['shore','island']).includes(q.from)?q:null;
+}
+function sharedRaftActorRide(who){
+ for(const kind of sharedRaftKinds){const q=sharedRaftRide(kind);if(q?.who===who)return q;}
+ return null;
+}
+function sharedRaftAfloat(who){return sharedRaftActorRide(who)?.phase==='afloat';}
+function sharedRaftSet(kind,q){
+ if(!state.familyRaftRides||typeof state.familyRaftRides!=='object'||Array.isArray(state.familyRaftRides))state.familyRaftRides={};
+ if(q)state.familyRaftRides[kind]=q;
+ else delete state.familyRaftRides[kind];
+ sharedRaftsRuntime[kind]={};
+}
+function sharedRaftPorts(kind,lockedFrom=null){
+ if(kind==='brian'){
+  const v=brianVoyageState(),from=lockedFrom||v.port,to=from==='home'?'camp':'home';
+  if(!brianLane()||v.phase!=='moored'||v.port!==from)return null;
+  const a=brianPiers[from],b=brianPiers[to];
+  return {from,to,a,b,waterA:brianPierTip(a),waterB:brianPierTip(b)};
+ }
+ if(!state.raftBuilt||state.raftAfloat||rescuePassenger()||lakeRescue.guide)return null;
+ const r=raftEnds();if(!r.ready)return null;
+ const from=state.raftBerth==='island'?'island':'shore',to=from==='shore'?'island':'shore';
+ if(lockedFrom&&lockedFrom!==from)return null;
+ const a=from==='shore'?r.a:r.b,b=from==='shore'?r.b:r.a,p=raftMooring(r,false);
+ // A custom stake is still available to Haigen to steer freely. Guests use only
+ // the crossing whose entire course has been checked, never a guessed short cut.
+ if(dist(p,a)>12)return null;
+ const direction=from==='shore'?-1:1;
+ const waterA={x:a.x+direction*45,y:a.y},waterB={x:b.x-direction*45,y:b.y};
+ if(lakeLevel(waterA.x,waterA.y)>=1||lakeLevel(waterB.x,waterB.y)>=1)return null;
+ return {from,to,a,b,waterA,waterB};
+}
+function sharedRaftSafe(p){return brianTransitSafety(p);}
+function sharedRaftOutside(){
+ return companionOutside()&&!nikoVisit&&!alfheimVisit&&!duneBasinVisit&&!dunesFerryTrip&&!campDoorRoom;
+}
+function sharedRaftEligible(who,p,player){
+ if(sharedRaftActorRide(who)||!p||!player)return false;
+ const a=sharedRaftActor(who);
+ if(!a||a.ready===false||!Number.isFinite(a.x)||!Number.isFinite(a.y)||a.room||a.inside||a.napping||
+  dist(a,player)>200||dist(a,p.a)>200||!sharedRaftSafe(a)||!sharedRaftSafe(p.a)||!sharedRaftSafe(p.b)||
+  familyFordWalk?.id===who)return false;
+ if(who==='niko'&&nikoOrder||who==='brian'&&brianVoyageState().phase!=='moored'||
+    (who==='kev'||who==='nanny')&&grandIsIndoors(who))return false;
+ return true;
+}
+function sharedRaftNear(kind,ports,player){
+ return dist(player,ports.a)<=145||kind==='brian'&&dist(player,ports.waterA)<=85&&brianPierUnder(player.x,player.y);
+}
+function sharedRaftBegin(kind,who,returning=false){
+ if(!returning&&!sharedRaftOutside()||!sharedRaftKinds.includes(kind)||!Object.hasOwn(sharedRaftCrew,who)||sharedRaftRide(kind))return false;
+ const p=sharedRaftPorts(kind),a=sharedRaftActor(who),player=returning?a:nikoActor();
+ if(!p||!sharedRaftNear(kind,p,player)||!sharedRaftEligible(who,p,player))return false;
+ // If already on this pier, meet its centreline without walking back to shore.
+ const dock=kind==='brian'&&brianPierUnder(a.x,a.y)?p.a:null;
+ const deck=dock?clamp(((a.x-dock.x)*dock.ux+(a.y-dock.y)*dock.uy)/dock.length,0,1):0;
+ const path=brianSafePath(a,sharedRaftMix(p.a,p.waterA,deck));
+ if(!path.length)return false;
+ // Starting a trip releases unused on-foot plans, but never another traveller.
+ endHeadSeat(who);
+ if(who==='haigen'){state.resting=false;setAutonomy(false,false,false);autoResetNav();}
+ if(who==='niko')nico.action='idle';
+ if(who==='brian'){brianCompanion=null;brianTrail=null;a.path=[];}
+ if(who==='inca'){a.target=a.route=null;a.wait=0;}
+ if(who==='amy'){amyTrip.path=null;amyTrip.retry=state.residentClock+1000;}
+ if(who==='kev'||who==='nanny'){const r=grandparents.runtime[who];r.task=null;r.retry=0;r.pose='idle';}
+ sharedRaftSet(kind,{who,from:p.from,phase:'approach',progress:0,deck,x:a.x,y:a.y});
+ sharedRaftsRuntime[kind].path=path;
+ if(!returning)close();save();
+ if(!returning)notify(sharedRaftCrew[who]+' is walking to the '+(kind==='brian'?'lodge':'lake')+' raft.');
+ return true;
+}
+function sharedRaftOptions(){
+ if(!sharedRaftOutside()||lakeRescuePickupTarget())return [];
+ const player=nikoActor();
+ return sharedRaftKinds.flatMap(kind=>{
+  if(kind==='brian'){
+   const d=brianPiers[brianVoyageState().port];if(dist(d,player)>145&&dist(brianPierTip(d),player)>85)return [];
+  }
+  const q=sharedRaftRide(kind),p=sharedRaftPorts(kind);
+  return p&&sharedRaftNear(kind,p,player)?[{kind,p,q}]:[];
+ });
+}
+function sharedRaftAction(){
+ if(sharedRaftActorRide(controlledSibling))return 'Under oar';
+ if(sharedRaftOptions().length)return 'Rafts';
+ return null;
+}
+function openSharedRaft(){
+ if(sharedRaftActorRide(controlledSibling)){notify('Finish the crossing before going ashore.');return true;}
+ const options=sharedRaftOptions();if(!options.length)return false;
+ const who=controlledSibling==='inca'?'inca':'haigen';
+ const markup=options.map(({kind,p,q})=>{
+  const title=kind==='brian'?'Lodge raft':'Lake raft';
+  const to={home:'Brian’s jetty',camp:'the camp landing',island:'the lake island',shore:'the east bank'}[p.to];
+  if(q)return '<h3>'+title+'</h3><p>'+sharedRaftCrew[q.who]+' is using it.</p>';
+  const available=Object.keys(sharedRaftCrew).filter(id=>sharedRaftEligible(id,p,nikoActor()));
+  return '<h3>'+title+'</h3><p>Cross to '+to+'.</p>'+
+   (available.length?available.map(id=>'<button type="button" class="btn" data-raft-boat="'+kind+'" data-raft-who="'+id+'">'+
+     (id===who?'Cross as ':'Ask ')+sharedRaftCrew[id]+'</button>').join(''):'<p>No trusted traveller is ready here.</p>')+
+   (kind==='main'&&who==='haigen'?'<button type="button" class="btn" id="sharedRaftManual">Steer freely as Haigen</button>':'');
+ }).join('');
+ open('<h2>Share a raft</h2><p>One traveller per crossing. Moored rafts are free to use.</p>'+markup);
+ document.querySelectorAll('[data-raft-boat]').forEach(b=>b.onclick=()=>{
+  if(!sharedRaftBegin(b.dataset.raftBoat,b.dataset.raftWho))notify('The raft or its approach is no longer clear.');
+ });
+ if($('sharedRaftManual'))$('sharedRaftManual').onclick=()=>{close();raftInteract();};
+ return true;
+}
+function sharedRaftMoveActor(q,p,walking,dx=0,dy=0){
+ const a=sharedRaftActor(q.who);if(!a)return;
+ const step=Math.hypot(p.x-q.x,p.y-q.y);
+ q.x=p.x;q.y=p.y;a.x=p.x;a.y=p.y;
+ a.moving=walking&&step>.001;
+ if(a.moving){a.dir=trollFacing(dx,dy);a.steps=((a.steps||0)+step)%40000;a.anim=(a.anim||0)+step*12;}
+ if(q.who==='haigen'&&a.moving)playerMotion.dir=a.dir;
+ if(q.who==='inca'){a.ready=true;incaMindRestored=true;incaMind().position={x:a.x,y:a.y,room:null};}
+ if(q.who==='brian'){a.ready=true;a.inside=false;saveBrian();}
+ if(q.who==='niko'){nico.ready=true;state.nicoPosition={x:a.x,y:a.y};}
+ if(q.who==='amy'){a.ready=true;state.amyLodging.position={x:a.x,y:a.y};}
+ if(q.who==='kev'||q.who==='nanny'){
+  const r=grandparents.runtime[q.who];r.pose=a.moving?'walk':'idle';r.dir=a.dir;r.anim+=(a.moving?step*12:0);
+ }
+}
+const sharedRaftMix=(a,b,t)=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
+const sharedVisitSteps={};
+function sharedRaftVisit(who){
+ const v=state.familyRaftVisits?.[who];
+ return v&&Number.isFinite(v.x)&&Number.isFinite(v.y)&&Number.isFinite(v.until)&&
+  sharedRaftKinds.includes(v.kind)&&['home','camp','shore','island'].includes(v.port)?v:null;
+}
+function sharedRaftAway(who,p){
+ if(who==='brian')return onLakeIsland(p.x,p.y);
+ if(who==='amy')return !amyCanStand(p.x,p.y);
+ if(who==='niko')return !nicoGround(p.x,p.y);
+ if(who==='kev'||who==='nanny')return !grandStand(p.x,p.y);
+ return false;
+}
+function tickSharedRaftVisit(who,dt){
+ const visit=sharedRaftVisit(who),a=sharedRaftActor(who);
+ if(!visit)return false;
+ if(!a.ready&&a.ready===false){
+  const p=storedSharedRaftPosition(who);
+  const start=p&&dist(p,visit)<=95&&autoStand(p.x,p.y)?p:visit;
+  if(!autoStand(start.x,start.y))return false;
+  Object.assign(a,{x:start.x,y:start.y,ready:true,dir:'down',moving:false});
+ }
+ const now=state.residentClock;
+ if(now>=visit.until&&now>=(sharedVisitSteps[who]?.check||0)){
+  const r=sharedVisitSteps[who]??={};
+  r.check=now+5000;
+  if(sharedRaftPorts(visit.kind)?.from===visit.port&&sharedRaftBegin(visit.kind,who,true))return true;
+ }
+ // Far from a resident’s usual walking range, let them stroll near the landing.
+ // If the raft is in use they wait there instead of snapping back to their home.
+ const r=sharedVisitSteps[who]??={},safe=(x,y)=>autoStand(x,y)&&!campDanger(x,y)&&!onJetty(x,y);
+ if(now>=(r.next||0)&&!r.goal){
+  r.next=now+9000;
+  const k=(r.count=(r.count||0)+1)%6;
+  for(let i=0;i<6;i++){
+   const angle=(i+k)*Math.PI/3,p={x:visit.x+Math.cos(angle)*51,y:visit.y+Math.sin(angle)*51};
+   if(safe(p.x,p.y)&&familyFordLine(a,p,safe)){r.goal=p;break;}
+  }
+ }
+ if(!r.goal){a.moving=false;return true;}
+ const d=dist(a,r.goal),p=sharedRaftMix(a,r.goal,d?Math.min(1,dt*.055/d):1);
+ if(!safe(p.x,p.y)){r.goal=null;a.moving=false;return true;}
+ // Reuse the persistence/pose adapter, not the raft reservation.
+ sharedRaftMoveActor({who,x:a.x,y:a.y},p,true,r.goal.x-a.x,r.goal.y-a.y);
+ if(d<=dt*.055+.001){r.goal=null;a.moving=false;}
+ return true;
+}
+function sharedRaftFoot(p,kind){return kind==='main'||autoStand(p.x,p.y);}
+let sharedRaftsHydrated=false;
+function storedSharedRaftPosition(who){
+ if(who==='inca')return incaMind().position;
+ if(who==='amy')return state.amyLodging.position;
+ if(who==='brian')return state.uncleBrian;
+ if(who==='niko')return state.nicoPosition;
+ return sharedRaftActor(who);
+}
+function recoverSharedRaft(kind,raw,seen){
+ const who=raw?.who;
+ if(Object.hasOwn(sharedRaftCrew,who)&&!seen.has(who)&&
+    !(who==='haigen'&&(state.raftAfloat||state.raftResume))&&
+    !(who==='brian'&&brianVoyageState().phase!=='moored')){
+  const pos=storedSharedRaftPosition(who);
+  // Only repair a recorded traveller stranded in the water. Never move a dry
+  // resident or the legitimate occupant of another boat on account of bad metadata.
+  if(pos&&Number.isFinite(pos.x)&&Number.isFinite(pos.y)&&lakeLevel(pos.x,pos.y)<1&&!onLakeIsland(pos.x,pos.y)){
+   const r=kind==='main'?raftEnds():null;
+   const ports=kind==='brian'?[brianPiers.home,brianPiers.camp]:r?.ready?[r.a,r.b]:[];
+   const nearest=ports.filter(p=>autoStand(p.x,p.y)).sort((a,b)=>dist(a,pos)-dist(b,pos))[0];
+   if(nearest)sharedRaftMoveActor({who,x:pos.x,y:pos.y},nearest,false);
+  }
+ }
+ sharedRaftSet(kind,null);
+}
+function sharedRaftsHydrate(){
+ if(sharedRaftsHydrated)return;
+ sharedRaftsHydrated=true;
+ const data=state.familyRaftRides;
+ if(data==null)return;
+ if(typeof data!=='object'||Array.isArray(data)){state.familyRaftRides={};save();return;}
+ const seen=new Set();let changed=false;
+ for(const kind of sharedRaftKinds){
+  if(!Object.hasOwn(data,kind))continue;
+  const raw=data[kind],q=sharedRaftRide(kind),ports=q&&sharedRaftPorts(kind,q.from);
+  if(!q||!ports||seen.has(q.who)){
+   const aliveElsewhere=sharedRaftKinds.some(k=>{
+    const other=k!==kind&&sharedRaftRide(k);
+    return !!other&&other.who===raw?.who&&!!sharedRaftPorts(k,other.from);
+   });
+   recoverSharedRaft(kind,raw,aliveElsewhere?new Set([...seen,raw.who]):seen);changed=true;continue;
+  }
+  seen.add(q.who);
+  if(q.phase==='approach'){
+   if(!autoStand(q.x,q.y)||dist(q,ports.a)>610){
+    seen.delete(q.who);recoverSharedRaft(kind,q,seen);changed=true;
+   }
+   continue;
+  }
+  const at=q.phase==='afloat'?sharedRaftMix(ports.waterA,ports.waterB,q.progress):
+   q.phase==='land'?sharedRaftMix(ports.b,ports.waterB,q.deck):sharedRaftMix(ports.a,ports.waterA,q.deck);
+  if(dist(q,at)>.002){q.x=at.x;q.y=at.y;changed=true;}
+ }
+ for(const key of Object.keys(data))if(!sharedRaftKinds.includes(key)){delete data[key];changed=true;}
+ if(changed)save();
+}
+function tickSharedRafts(dt){
+ sharedRaftsHydrate();
+ for(const kind of sharedRaftKinds){
+  const q=sharedRaftRide(kind);if(!q)continue;
+  const ports=sharedRaftPorts(kind,q.from);
+  if(!ports)continue;
+  const {a,b,waterA,waterB}=ports,r=sharedRaftsRuntime[kind];
+  if(!r.restored){sharedRaftMoveActor(q,q,false);r.restored=true;}
+  if(q.phase==='approach'){
+   if(!r.path?.length)r.path=brianSafePath({...q,residentRouteKey:'raft-'+q.who},sharedRaftMix(a,waterA,q.deck));
+   const t=r.path?.[0];
+   if(!t){sharedRaftSet(kind,null);save();continue;}
+   const d=dist(q,t),next=sharedRaftMix(q,t,d?Math.min(1,Math.min(dt,50)*.11/d):1);
+   if(!sharedRaftSafe(next)){sharedRaftSet(kind,null);save();continue;}
+   sharedRaftMoveActor(q,next,true,t.x-q.x,t.y-q.y);
+   if(d<=dt*.11+.001)r.path.shift();
+   if(!r.path.length){q.phase='board';save();}
+  }else if(q.phase==='board'||q.phase==='retreat'||q.phase==='land'){
+   if(q.phase==='board'&&campDanger(a.x,a.y))q.phase='retreat';
+   const land=q.phase==='land',out=q.phase==='board',start=land?b:a,end=land?waterB:waterA;
+   const delta=dt*(kind==='main'?.15:.11)/Math.max(1,dist(start,end)),f=clamp(q.deck+(out?1:-1)*delta,0,1);
+   const next=sharedRaftMix(start,end,f);
+   if(!sharedRaftFoot(next,kind))continue;
+   q.deck=f;sharedRaftMoveActor(q,next,kind==='brian',next.x-q.x,next.y-q.y);
+   if(out&&f===1){q.phase='afloat';q.progress=0;save();}
+   else if(!out&&f===0){
+    if(land){
+     if(kind==='brian')brianVoyageState().port=ports.to;
+     else{state.raftBerth=ports.to;state.raftDock={...b,berth:ports.to,dx:ports.to==='shore'?-1:1,dy:0};}
+    }
+    const arrived=q.who;
+    if(land){
+     const away=state.familyRaftVisits;
+     if(sharedRaftAway(arrived,b)){
+      if(!away||typeof away!=='object'||Array.isArray(away))state.familyRaftVisits={};
+      state.familyRaftVisits[arrived]={x:b.x,y:b.y,port:ports.to,kind,until:state.residentClock+95000};
+     }else if(away&&typeof away==='object')delete away[arrived];
+     delete sharedVisitSteps[arrived];
+    }
+    sharedRaftSet(kind,null);save();
+    if(arrived===controlledSibling)notify(land?'Safely ashore.':'The raft is back at its mooring.');
+   }
+  }else{
+   const before=q.progress,speed=dt*.170/Math.max(1,dist(waterA,waterB));
+   const boatReady=before<.965||sharedRaftSafe(b)&&familyFordLine(b,waterB,(x,y)=>sharedRaftFoot({x,y},kind));
+   const t=Math.min(boatReady?1:Math.max(before,.982),before+speed),p=sharedRaftMix(waterA,waterB,t);
+   if(kind==='brian'?!brianOpenWater(p.x,p.y):lakeLevel(p.x,p.y)>=1||onLakeIsland(p.x,p.y))continue;
+   q.progress=t;sharedRaftMoveActor(q,p,false);
+   if(t===1){q.phase='land';q.deck=1;save();}
+  }
+ }
+}
+function queueSharedRafts(drawables,zoom){
+ for(const kind of sharedRaftKinds){
+  const q=sharedRaftRide(kind);if(!q||q.phase==='approach'||kind==='brian'&&q.phase==='board'||kind==='brian'&&q.phase==='retreat')continue;
+  if(Math.abs(q.x-cam.x)>W/(2*zoom)+170||Math.abs(q.y-cam.y)>H/(2*zoom)+170)continue;
+  const ports=sharedRaftPorts(kind,q.from);if(!ports)continue;
+  drawables.push({y:q.y,draw(){
+   const heading=Math.atan2(ports.waterB.y-ports.waterA.y,ports.waterB.x-ports.waterA.x),phase=(time%940)/940,art=lakeWoodSprite('raft');
+   const p=kind==='brian'&&q.phase==='land'?ports.waterB:q;
+   ctx.save();ctx.translate(p.x,p.y);
+   if(q.phase==='afloat'){
+    ctx.save();ctx.rotate(heading);ctx.strokeStyle='#cbe9d178';ctx.lineWidth=1.4;
+    ctx.beginPath();ctx.moveTo(-28,-19);ctx.quadraticCurveTo(-70,0,-28,19);ctx.stroke();ctx.restore();
+   }
+   ellipse(0,5,40,15,'#28485584');
+   ctx.save();ctx.rotate(heading-Math.PI/2);ctx.drawImage(art,-42,-35);ctx.restore();
+   if(q.phase==='afloat'){
+    if(q.who==='brian'&&typeof drawJagerRaft==='function')drawJagerRaft();
+    drawSharedRaftRider(q.who);
+    const side=Math.cos(heading)<0?-1:1,pose=raftRowerPose(phase,1);
+    drawRaftPaddle(15*side,-38,side*pose.bladeX,pose.bladeY);
+   }
+   ctx.restore();
+  }});
+ }
+}
+function drawSharedRaftRider(id){
+ const frame=(f,h)=>{if(!f?.c||f.c.naturalWidth===0)return;const w=h*f.w/f.h;ctx.drawImage(f.c,f.x,f.y,f.w,f.h,-w/2,7-h,w,h);};
+ if(id==='haigen'||id==='inca'){
+  if(siblingLeisureArt.naturalWidth){
+   const f=siblingRestPoseFrame(id==='inca'?1:0,0,siblingLeisureArt);if(f){frame({...f,c:siblingLeisureArt},82);return;}}
+  if(id==='inca'){frame(incaFrames.idle.down,114);return;}
+  character(0,0,'boy');return;
+ }
+ loadHeadSeatArt();
+ const sprite=id==='brian'?headBrianArt:id==='amy'?headAmyArt:null;
+ if(sprite?.naturalWidth){frame({c:sprite,x:0,y:0,w:sprite.naturalWidth,h:sprite.naturalHeight},127);return;}
+ if(id==='nanny'||id==='kev'){frame({c:grandArt.rest,x:0,y:id==='nanny'?192:0,w:192,h:192},133);return;}
+ if(id==='niko'){
+  ctx.translate(-nico.x,-nico.y);drawNico();return;
+ }
+ if(id==='amy')frame(amyFrames.idle.down,147);
+}
+
 // Brian uses his own saved camp route. He never takes over either sibling.
 const brianDirs=['down','right','left','up'];
 const brianSpots=[[-134,198],[181,223],[228,62],[80,126],[-253,115],[-204,283],[91,315]];
@@ -25410,6 +25846,130 @@ function tickBrianHome(a,dt){
  }
  return true;
 }
+/* Jager is one saved companion; the battle silhouette is a reversible pose set. */
+const jagerArt=new Image(),jager={x:0,y:0,ready:false,moving:false,dir:'left',steps:0,guardUntil:0,scan:0,appearance:-Infinity,water:false,indoors:false};
+jagerArt.src='./assets/jager-doberman.webp?v=sha-a20ba7728cb6';
+let jagerRetry=0,jagerStoneGoal=null,jagerStoneWatch=null,jagerEscortRetry=0,jagerEscortRoute=[];
+function jagerBook(){
+ const v=state.jager;
+ if(v&&v.version===1&&['seeking','bonded'].includes(v.phase))return v;
+ return state.jager={version:1,phase:'seeking'};
+}
+function brianStoneLeg(a,dt){
+ const book=jagerBook();
+ if(book.phase==='bonded'&&time<jager.appearance+2050){a.moving=false;return true;}
+ if(book.phase==='bonded'||!jagerArt.complete||jagerArt.naturalWidth!==768||jagerArt.naturalHeight!==288||!state.campClearingDone||
+    a.inside||campDanger(a.x,a.y))return false;
+ const phase=(state.daytime%180+180)%180;
+ if(phase<39||phase>=110||dist(a,ruins)>1900||state.residentClock<jagerRetry)return false;
+ if(!jagerStoneGoal){
+  const goals=[[94,77],[-96,85],[113,38],[-115,38],[0,116]].map(([x,y])=>({x:ruins.x+x,y:ruins.y+y}));
+  jagerStoneGoal=goals.find(p=>brianDry(p.x,p.y)&&!campDanger(p.x,p.y));
+  if(!jagerStoneGoal){jagerRetry=state.residentClock+9000;return false;}
+ }
+ if(!jagerStoneWatch){endHeadSeat('brian');a.path=[];jagerStoneWatch={x:a.x,y:a.y,at:state.residentClock};}
+ if(brianWalkTo(a,jagerStoneGoal,dt,null,.122)){
+  const p=[[-57,32],[-48,56],[46,37],[41,-40]].map(([x,y])=>({x:a.x+x,y:a.y+y})).find(p=>jagerLand(p.x,p.y));
+  if(!p){jagerRetry=state.residentClock+9000;jagerStoneGoal=null;jagerStoneWatch=null;return false;}
+  Object.assign(book,{phase:'bonded',x:p.x,y:p.y});Object.assign(jager,p,{ready:true,appearance:time,steps:0});
+  jagerStoneGoal=null;jagerStoneWatch=null;a.wait=2300;a.moving=false;saveBrian();save();
+  if(dist(chartActor(),ruins)<520)notify('The stone glows. Jager steps out of the light and finds Brian.');
+  return true;
+ }
+ if(dist(a,jagerStoneWatch)>12)jagerStoneWatch={x:a.x,y:a.y,at:state.residentClock};
+ if(state.residentClock-jagerStoneWatch.at>7200){jagerRetry=state.residentClock+18000;jagerStoneGoal=null;jagerStoneWatch=null;return false;}
+ return true;
+}
+function jagerLand(x,y){return incaLand(x,y)&&!incaDoorAt({x,y});}
+function jagerLine(a,p){
+ const k=Math.max(1,Math.ceil(dist(a,p)/7));
+ for(let i=1;i<=k;i++)if(!jagerLand(a.x+(p.x-a.x)*i/k,a.y+(p.y-a.y)*i/k))return false;
+ return true;
+}
+function jagerSide(a){
+ const lead={left:[54,32],right:[-54,32],up:[44,45],down:[-43,-49]}[a.dir]||[-48,35];
+ return [lead,[-50,39],[50,39],[0,-61],[0,62]].map(([x,y])=>({x:a.x+x,y:a.y+y})).find(p=>jagerLand(p.x,p.y));
+}
+function jagerMove(p,dt,speed,reroute=true){
+ let target=p;
+ if(!jagerLine(jager,p)){
+  if(!reroute)return false;
+  while(jagerEscortRoute.length&&dist(jager,jagerEscortRoute[0])<6)jagerEscortRoute.shift();
+  if(time>=jagerEscortRetry&&(jagerEscortRoute.length===0||dist(jagerEscortRoute.at(-1),p)>70)){
+   jagerEscortRoute=awakeningRoute(p,12,{x:jager.x,y:jager.y,residentRouteKey:'jager'});
+   jagerEscortRetry=time+950;
+  }
+  target=jagerEscortRoute[0];if(!target)return false;
+ }else jagerEscortRoute=[];
+ const d=dist(jager,target);if(d<.15)return false;
+ const n=Math.min(d,dt*speed),dx=(target.x-jager.x)*n/d,dy=(target.y-jager.y)*n/d,p2={x:jager.x+dx,y:jager.y+dy};
+ if(!jagerLine(jager,p2)){jagerEscortRoute=[];return false;}
+ if(Math.abs(dx)>.12)jager.dir=dx>0?'right':'left';
+ Object.assign(jager,p2);jager.steps+=n;return true;
+}
+function jagerAfloat(){
+ return brianVoyageState().phase==='afloat'||typeof sharedRaftAfloat==='function'&&sharedRaftAfloat('brian');
+}
+function tickJager(dt){
+ const book=state.jager,a=brianActor;
+ if(book?.phase!=='bonded'||!a.ready)return;
+ jager.moving=false;
+ if(jagerAfloat()){jager.water=true;jager.indoors=false;jager.guardUntil=0;return;}
+ if(a.inside){jager.indoors=true;jager.guardUntil=0;return;}
+ const side=jagerSide(a);
+ if(!jager.ready||jager.water||jager.indoors){
+  const p=!jager.water&&!jager.indoors&&Number.isFinite(book.x)&&jagerLand(book.x,book.y)?book:side;
+  if(!p)return;
+  Object.assign(jager,{x:p.x,y:p.y,ready:true,water:false,indoors:false});
+  jagerEscortRoute=[];jagerEscortRetry=0;
+ }
+ if(time<jager.appearance+1850)return;
+ if(time>=jager.scan){
+  jager.scan=time+235;
+  jager.enemy=[...beasts,...regionalWildlife].filter(e=>animalAlive(e)&&hostileWildlife(e)&&
+    dist(e,a)<177&&dist(e,jager)<225&&!(e.residentRepelledUntil>time))
+    .sort((x,y)=>dist(jager,x)-dist(jager,y))[0]||null;
+ }
+ const enemy=jager.enemy;
+ if(enemy&&animalAlive(enemy)&&hostileWildlife(enemy)&&dist(enemy,a)<192&&dist(enemy,jager)<239&&!(enemy.residentRepelledUntil>time)){
+  jager.guardUntil=time+1750;
+  if(dist(enemy,jager)<53){
+   const angle=Math.atan2(enemy.y-a.y,enemy.x-a.x),retreat=[0,.5,-.5,1,-1].map(k=>({x:enemy.x+Math.cos(angle+k)*142,y:enemy.y+Math.sin(angle+k)*142}))
+     .find(p=>jagerLand(p.x,p.y)&&wildlifeLandStep(enemy,p.x,p.y));
+   enemy.residentRepelledUntil=time+8500;enemy.guardRetreat=retreat||{x:enemy.x,y:enemy.y};
+   enemy.attackCooldown=Math.max(enemy.attackCooldown||0,8500);enemy.windupMs=0;enemy.lungeMs=0;enemy.pause=0;
+   jager.enemy=null;
+   if(dist(chartActor(),jager)<310)notify('Jager stands between Brian and danger.');
+  }else jager.moving=jagerMove(enemy,dt,.20,false);
+ }
+ if(!jager.moving&&side&&dist(jager,side)>20)jager.moving=jagerMove(side,dt,dist(jager,a)>140?.175:.128);
+ book.x=jager.x;book.y=jager.y;
+}
+function paintJager(x,y,aboard=false){
+ if(!jagerArt.complete||!jagerArt.naturalWidth)return;
+ const battle=!aboard&&time<jager.guardUntil,fade=aboard?1:clamp((time-jager.appearance)/1580,0,1);
+ const col=!aboard&&jager.moving?Math.floor(jager.steps/14)%4:0;
+ const w=aboard?65:112,h=w*.75;
+ ctx.save();ctx.translate(x,y);if(jager.dir==='right')ctx.scale(-1,1);
+ if(!aboard&&fade<1){
+  const glow=ctx.createRadialGradient(0,-h*.32,h*.04,0,-h*.32,w*.69);
+  glow.addColorStop(0,'rgba(136,246,216,'+(.68*(1-fade))+')');glow.addColorStop(1,'rgba(75,167,171,0)');
+  ctx.fillStyle=glow;ctx.fillRect(-w*.69,-h*1.14,w*1.38,h*1.63);
+  ctx.fillStyle='rgba(148,226,214,'+(.23*(1-fade))+')';ctx.beginPath();ctx.ellipse(0,-h*.34,w*.43,h*.50,0,0,Math.PI*2);ctx.fill();
+  for(let i=0;i<6;i++){const t=time*.002+i*1.04;ctx.fillStyle='rgba(191,250,236,'+(.62*(1-fade))+')';ctx.beginPath();ctx.arc(Math.cos(t)*w*.37,Math.sin(t)*h*.33-h*.38,1.5+i%2,0,Math.PI*2);ctx.fill();}
+ }
+ ctx.globalAlpha*=.32+fade*.68;
+ if(!aboard){ctx.fillStyle='#231d1a40';ctx.beginPath();ctx.ellipse(0,0,w*.28,5,0,0,Math.PI*2);ctx.fill();}
+ ctx.drawImage(jagerArt,col*192,battle?144:0,192,144,-w*.5,-h,w,h);
+ ctx.restore();
+}
+function drawJagerRaft(){if(state.jager?.phase==='bonded')paintJager(-11,10,true);}
+function queueJager(drawables,zoom){
+ if(state.jager?.phase!=='bonded'||!jager.ready||jagerAfloat()||jager.water||jager.indoors||brianActor.inside||
+  Math.abs(jager.x-cam.x)>W/(2*zoom)+105||Math.abs(jager.y-cam.y)>H/(2*zoom)+115)return;
+ drawables.push({y:jager.y,draw:()=>paintJager(jager.x,jager.y)});
+}
+
 let brianAtlas;
 function brianStand(x,y){
  return campDistance(x,y)<540&&autoStand(x,y)&&!incaDoorAt({x,y})&&
@@ -25421,6 +25981,7 @@ function saveBrian(){
  state.uncleBrian={...state.uncleBrian,x:a.x,y:a.y,dir:a.dir,index:a.index,inside:!!a.inside};
 }
 function tickBrian(dt){
+ if(sharedRaftActorRide('brian')||tickSharedRaftVisit('brian',dt))return;
  const a=brianActor;
  if(!a.ready){
   const p=state.uncleBrian;
@@ -25434,7 +25995,7 @@ function tickBrian(dt){
  dt=Math.max(0,Math.min(50,dt));
  if(tickBrianVoyage(dt)){endHeadSeat('brian');return;}
  if(tickFamilyFord('brian',dt)){endHeadSeat('brian');return;}
- if(tickBrianCompanion(a,dt)||!a.inside&&tickBrianSupper(dt)||tickBrianHome(a,dt))return;
+ if(tickBrianCompanion(a,dt)||!a.inside&&tickBrianSupper(dt)||brianStoneLeg(a,dt)||tickBrianHome(a,dt))return;
  if(tickHeadSeat('brian',a,dt,a.wait<=650&&!a.path.length&&!!headBrianArt.naturalWidth))return;
  if(a.wait>0){a.wait-=dt;return;}
  if(!a.path.length){
@@ -25465,8 +26026,8 @@ function queueBrianLodge(drawables,zoom){
 }
 function queueBrian(drawables,zoom){
  const a=brianActor;
- queueBrianRaft(drawables,zoom);
- if(a.inside||brianVoyageState().phase==='afloat'||isHeadSeated('brian')&&headBrianArt.naturalWidth)return;
+ queueBrianRaft(drawables,zoom);queueJager(drawables,zoom);
+ if(a.inside||sharedRaftAfloat('brian')||brianVoyageState().phase==='afloat'||isHeadSeated('brian')&&headBrianArt.naturalWidth)return;
  if(!a.ready||Math.abs(a.x-cam.x)>W/(2*zoom)+215||Math.abs(a.y-cam.y)>H/(2*zoom)+215)return;
  if(!brianAtlas){brianAtlas=new Image();brianAtlas.src='./assets/uncle-brian-camp-v3.png';}
  if(!brianAtlas.complete||brianAtlas.naturalWidth!==704||brianAtlas.naturalHeight!==1040)return;
@@ -25491,6 +26052,7 @@ function queueBrian(drawables,zoom){
  }});
 }
 function drawAmy(){
+ if(sharedRaftAfloat('amy'))return;
  if(isHeadSeated('amy')&&headAmyArt.naturalWidth)return;
  const a=amyActor,frames=amyFrames.walk[a.dir],f=(a.moving&&frames?.length?frames[Math.floor(a.anim/155)%frames.length]:null)||amyFrames.idle[a.dir];if(!f)return;
  const h=178,w=amyFrameWidth(f,frames,h),feet=siblingFrameFeet(f.c,f.x,f.y,f.w,f.h),left=siblingGroundedLeft(a.x,w,feet);
@@ -26030,6 +26592,7 @@ function drawIncaVisit(left,top,w,h){
 }
 
 function tickInca(dt){
+ if(sharedRaftActorRide('inca'))return;
  if(emberDoorWalk?.who==='inca'||emberRoom?.who==='inca'||campDoorWalk?.who==='inca'||campDoorRoom?.who==='inca'||frostApproach?.who==='inca')return;
  const a=incaActor;
  incaNoticeTrailHazard(a);
@@ -26385,6 +26948,7 @@ function incaFordKit(depth,now){
  return p.wet;
 }
 function drawInca(a=incaActor,x=a.x,y=a.y+7,h=127.5){
+ if(a===incaActor&&sharedRaftAfloat('inca'))return;
  const outdoors=a===incaActor&&!a.room&&!incaVisit&&!nikoVisit&&!duneBasinVisit&&!alfheimVisit;
  const depth=outdoors?familyWadeDepth(a.x,a.y):0,now=performance.now(),kit=outdoors&&incaFordKit(depth,now);
  if(!depth&&a===incaActor&&!a.moving&&drawGathering(x,y,a.dir,true,h))return;
@@ -26820,7 +27384,7 @@ function frame(now){
   if(menuWasOpen||menuOpen())checkActions(true);
   if(menuOpen())window.__gloamAddon?.cancelArchery?.();
   window.__gloamAddon?.invalidateArchery?.();
-  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;update(dt);if(!nikoVisit&&!duneBasinVisit){advanceSaltwickNetwork();tickNorthernWild(dt);}if(siblingTalk&&siblingTalkSceneBlocked())sharedEncounter(0,incaActor,incaMind());if(workshopInside&&chosenCampCompanion.phase==='following')chosenCampCompanion.dismiss(companionFrame(),companionMovement());if(!duneBasinVisit&&!nikoVisit&&!alfheimVisit&&!workshopInside){state.residentClock+=Math.min(100,dt);tickInca(dt);if(!frostholdRoom){tickAmy(dt);if(companionOutside()||familyFordWalk?.id==='brian'||brianVoyageState().phase!=='moored')tickBrian(dt);grandparents.tick(dt,state.residentClock);maybeAutonomousDiary('haigen',state);maybeAutonomousDiary('inca',incaActor);}tickIronside(dt);tickCampRodents(dt);tickWildRabbits(dt);tickBlue(dt);}if(!nikoVisit&&!duneBasinVisit){tickIronsideTrailClue();campSteps(dt);}if(measure)diag.updateMs+=performance.now()-t}else campActionAudio?.reset();
+  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;update(dt);if(!nikoVisit&&!duneBasinVisit){advanceSaltwickNetwork();tickNorthernWild(dt);}if(siblingTalk&&siblingTalkSceneBlocked())sharedEncounter(0,incaActor,incaMind());if(workshopInside&&chosenCampCompanion.phase==='following')chosenCampCompanion.dismiss(companionFrame(),companionMovement());if(!duneBasinVisit&&!nikoVisit&&!alfheimVisit&&!workshopInside){state.residentClock+=Math.min(100,dt);tickSharedRafts(dt);tickInca(dt);if(!frostholdRoom){tickAmy(dt);if(companionOutside()||familyFordWalk?.id==='brian'||brianVoyageState().phase!=='moored')tickBrian(dt);tickJager(dt);grandparents.tick(dt,state.residentClock);maybeAutonomousDiary('haigen',state);maybeAutonomousDiary('inca',incaActor);}tickIronside(dt);tickCampRodents(dt);tickWildRabbits(dt);tickBlue(dt);}if(!nikoVisit&&!duneBasinVisit){tickIronsideTrailClue();campSteps(dt);}if(measure)diag.updateMs+=performance.now()-t}else campActionAudio?.reset();
   if(!Number.isFinite(cam.x)||!Number.isFinite(cam.y)){cam.x=Number(state.x)||1250;cam.y=Number(state.y)||1310;}
   let t=measure?performance.now():0;
   worldActionPrompt=null;worldNameBox=null;
@@ -26833,6 +27397,7 @@ function frame(now){
   if(mountainInside)drawMountain();if(workshopInside)drawWorkshop();else drawCollisionAudit();}
   if(!duneBasinVisit&&!nikoVisit&&!alfheimVisit){drawWorldLandmarkName(dt,now);drawSaltwickConversation();drawWorldActionPrompt(now);}
   if(measure)diag.renderMs+=performance.now()-t;
+  if(!window.__haigenWorldReady)saltwickArt?.warmLodge?.();
   window.__haigenWorldReady=true;
   const error=$('worldError');if(error&&error.style.display!=='none'){error.style.display='none';lastWorldError='';}
  }catch(error){reportWorldError(error);}

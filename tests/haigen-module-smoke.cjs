@@ -1017,9 +1017,14 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
  const rowing=source.slice(source.indexOf('const raftStrokeLength='),source.indexOf('function raftRipple('));
  assert.match(rowing,/function raftSetRower/);
  const saver=source.slice(source.indexOf('function save(){'),source.indexOf('setInterval(save,5000)')).replace('function save(){','function snapshotSave(){');
- vm.runInContext(rowing+boot+controls+saver+'\nthis.boatTest={raftMooring,raftWalkBoard,raftMove,resumeAtRaftShore,snapshotSave};',CT);
+ const lending=source.slice(source.indexOf('const sharedRaftCrew='),source.indexOf('function sharedRaftAfloat('));
+ assert.match(lending,/function sharedRaftActorRide/);
+ vm.runInContext(lending+rowing+boot+controls+saver+'\nthis.boatTest={raftMooring,raftWalkBoard,raftMove,resumeAtRaftShore,snapshotSave};',CT);
  const api=CT.boatTest;
  assert.equal(api.resumeAtRaftShore(),true);
+ player.familyRaftRides={main:{who:'inca',x:110,y:0,from:'shore',phase:'approach',progress:0,deck:0}};
+ assert.equal(api.raftWalkBoard(-1,0),false,'walk-on cannot take Inca’s reserved hull');
+ delete player.familyRaftRides;
  assert.equal(api.raftWalkBoard(1,0),false,'a step inland should not board');
  assert.equal(api.raftWalkBoard(-1,0),true);
  api.raftMove(50,-1,0);assert.equal(player.x,92);assert.equal(boat.stroke,12);assert.equal(boat.facing,-1);

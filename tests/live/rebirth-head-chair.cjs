@@ -43,7 +43,7 @@ window.headQA={
 for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
  const p=await b.newPage({viewport:{width,height},deviceScaleFactor:1,isMobile:true,hasTouch:true}),err=[];
  p.on('pageerror',e=>err.push(e.message));p.on('console',m=>{if(m.type()==='error'&&m.text().includes('Haigen world rendering error'))err.push(m.text())});
- await p.addInitScript(s=>{if(!sessionStorage.seat171){localStorage.setItem('wandererV127PreviewSave',JSON.stringify(s));sessionStorage.seat171=1;}},{...base,autonomy:false,x:1510,y:1650,daytime:155*180+45,campTier:2,campClearingDone:true,structures:[{kind:'campfire',x:1522,y:1833,loaded:true,lit:true,fuel:620}],grandparents:{version:1,chair:true,chairAt:{x:1664,y:1879}},lastSavedAt:Date.now()});
+ await p.addInitScript(s=>{if(!sessionStorage.seat171){localStorage.setItem('wandererV127PreviewSave',JSON.stringify(s));sessionStorage.seat171=1;}},{...base,autonomy:false,x:1510,y:1650,daytime:155*180+45,campTier:2,campClearingDone:true,jager:{version:1,phase:'bonded'},structures:[{kind:'campfire',x:1522,y:1833,loaded:true,lit:true,fuel:620}],grandparents:{version:1,chair:true,chairAt:{x:1664,y:1879}},lastSavedAt:Date.now()});
  await p.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
  await p.route('**/haigen-engine-v588.js?*',async r=>{const res=await r.fetch(),s=await res.text(),m=' window.__v127Bridge={';assert.equal(s.split(m).length,2);await r.fulfill({response:res,body:s.replace(m,hook+m)});});
  const root=new URL(process.env.REBIRTH_QA_URL||'http://127.0.0.1:9811/haigen.html');assert.equal(root.hostname,'127.0.0.1');
