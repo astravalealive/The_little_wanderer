@@ -1,1 +1,1 @@
-{"build":588,"notes":"Avoid drawing hidden base terrain under opaque woodland art","revision":180,"fingerprint":"8236fa55586b38b70ef91764949c8cf308f3e67730154e554027ce7bfda3986c"}
+{"build":588,"notes":"Skip unnecessary coastline calculations on inland woodland tiles","revision":181,"fingerprint":"8bc61f9c0ab0d52188ea3974c0a258c890e6ffdaf56c071552a753e8ee97a3ab"}

@@ -102,6 +102,7 @@ const expandedRegions=[
  {id:'rainforest',name:'Western Rainforest',x:-6500,y:-1550,w:2550,h:6000,color:'#487c5c',animals:['🐸','🦦','🪿']},
  {id:'eastDunes',name:'Eastern Dunes',x:7450,y:4850,w:3000,h:4750,color:'#dcba7d',animals:['🦂','🦎','🐍']}
 ];
+const mainlandDepthShape={cx:1200,cy:900,rx:6500,ry:7800,scale:6300,cutA:.052,cutB:.038,cutC:.023,bight:.17};
 // The ground and wardrobe sample the same gently curved biome borders.
 const biomeWarpX=220,biomeWarpYBase=180,biomeWarpYFine=75;
 function biomePosition(x,y){
@@ -432,12 +433,13 @@ function islandDepth(x,y){
  // V177: broad, irregular mainland; independent western rainforest and eastern dunes islands.
  // Existing woodland coordinates and saves remain in place.
  const smooth=(v)=>Math.max(0,Math.min(1,v));
- const irregular=(a)=>.052*Math.sin(5*a+.8)+.038*Math.cos(9*a-1.1)+.023*Math.sin(15*a+.5);
- const dx=(x-1200)/6500,dy=(y-900)/7800,a=Math.atan2(dy,dx);
+ const shape=mainlandDepthShape;
+ const irregular=(a)=>shape.cutA*Math.sin(5*a+.8)+shape.cutB*Math.cos(9*a-1.1)+shape.cutC*Math.sin(15*a+.5);
+ const dx=(x-shape.cx)/shape.rx,dy=(y-shape.cy)/shape.ry,a=Math.atan2(dy,dx);
  const north=.18*Math.exp(-Math.pow((x+700)/3000,2))*smooth((-y+1700)/3800);
  const southern=.12*Math.exp(-Math.pow((x+900)/3500,2))*smooth((y-4200)/3500);
- const eastBight=.17*Math.exp(-Math.pow((y-2200)/2500,2))*smooth((x-4000)/2500);
- const mainland=(1+irregular(a)+north+southern-eastBight-Math.hypot(dx,dy))*6300;
+ const eastBight=shape.bight*Math.exp(-Math.pow((y-2200)/2500,2))*smooth((x-4000)/2500);
+ const mainland=(1+irregular(a)+north+southern-eastBight-Math.hypot(dx,dy))*shape.scale;
  const ja=Math.atan2((y-1050)/2400,(x+6000)/1350);
  const jungle=(1+.08*Math.sin(5*ja+.3)+.035*Math.cos(9*ja)-Math.hypot((x+6000)/1350,(y-1050)/2400))*1350;
  const ea=Math.atan2((y-7200)/2250,(x-9000)/1400);
@@ -795,8 +797,18 @@ woodlandLeavesImage.onload=()=>{
  woodlandArtCache.clear();
 };
 woodlandLeavesImage.src='./woodland_leaves.png?v=473';
-function woodlandMaskOpacity(x,y){
- const bank=easternRiverX(y)-easternRiverWidth(y)-x,depth=islandDepth(x,y)-25;
+const woodlandCoastOffset=25,woodlandCoastFade=96;
+function woodlandMaskPastCoast(x0,y0,size){
+ // Conservative lower bound on any point in this chunk: each ridge term
+ // is at least minus its amplitude; the north/south terms are nonnegative.
+ // The mainland alone suffices, since islandDepth takes the maximum of all land.
+ const {cx,cy,rx,ry,scale,cutA,cutB,cutC,bight}=mainlandDepthShape;
+ const dx=Math.max(Math.abs(x0-cx),Math.abs(x0+size-cx))/rx;
+ const dy=Math.max(Math.abs(y0-cy),Math.abs(y0+size-cy))/ry;
+ return (1-cutA-cutB-cutC-bight-Math.hypot(dx,dy))*scale>woodlandCoastOffset+woodlandCoastFade+1;
+}
+function woodlandMaskOpacity(x,y,pastCoast=false){
+ const bank=easternRiverX(y)-easternRiverWidth(y)-x,depth=pastCoast?woodlandCoastFade:islandDepth(x,y)-woodlandCoastOffset;
  if(bank<=0||depth<=0||easternRiverDepth(x,y)<0)return 0;
  const p=biomePosition(x,y),clearing=woodlandClearingPaint(x,y);
  const width=136+27*Math.sin(x*.004+y*.006)+20*Math.sin(y*.013-x*.007);
@@ -807,7 +819,7 @@ function woodlandMaskOpacity(x,y){
   free=Math.min(free,coastSmooth(0,width,-d));
  }
  free+=(1-free)*clearing;
- return Math.round(255*free*coastSmooth(0,96,Math.min(bank,depth)));
+ return Math.round(255*free*coastSmooth(0,woodlandCoastFade,Math.min(bank,depth)));
 }
 // Operation Rebirth branch-only proof. This region weights existing, dry masked
 // background art; it never replaces world geometry, routes or foreground sprites.
@@ -1203,9 +1215,10 @@ function drawWoodlandArtChunk(ix,iy,returnTile=false){
  g.resetTransform();
  const mask=document.createElement('canvas');mask.width=mask.height=65;
  const m=mask.getContext('2d'),p=m.createImageData(65,65);
+ const pastCoast=rebirthWoodlandMode&&woodlandMaskPastCoast(x0,y0,size);
  let opaqueMask=true;
  for(let y=0;y<65;y++)for(let x=0;x<65;x++){
- const a=p.data[(y*65+x)*4+3]=woodlandMaskOpacity(x0+x*8,y0+y*8);
+ const a=p.data[(y*65+x)*4+3]=woodlandMaskOpacity(x0+x*8,y0+y*8,pastCoast);
  if(a!==255)opaqueMask=false;
  }
  m.putImageData(p,0,0);g.globalCompositeOperation='destination-in';g.drawImage(mask,-4,-4,520,520);
