@@ -519,18 +519,22 @@ console.log('Butterfly checks passed: above ground in flight, flower-only perchi
  const torch=vm.createContext({nordicFlameFrames:frames,nordicPostFrames:[{w:20,h:60}],time:500,nightStrength:()=>1,
   homeInside:false,visitorRoom:false,mountainInside:false,workshopInside:false,frostholdRoom:false,trollStumpInside:false,
   W:900,H:780,cam:{x:500,y:400},worldZoom:()=>1,controlledSibling:'haigen',ruins:{x:-2000,y:-2000},
-  shipHearth:()=>null,landingSite:()=>null,
-  state:{x:500,y:400,equipped:'hands',structures:[{kind:'trailLantern',x:500,y:400},{kind:'trailLantern',x:550,y:400,lit:false}]},
+  shipHearth:()=>null,landingSite:()=>null,campDistance:x=>x<600?1000:0,
+  state:{x:500,y:400,daytime:81,equipped:'hands',structures:[{kind:'trailLantern',x:500,y:400},{kind:'trailLantern',x:550,y:400,lit:false}]},
   document:{createElement:()=>({getContext:()=>mask})},
   ctx:{canvas:{width:900,height:780},save:noop,restore:noop,setTransform:noop,drawImage:noop,fillRect:noop,
    createRadialGradient:(...a)=>{seen.push(a);return {addColorStop:noop};}}});
  const mask={setTransform:noop,clearRect:noop,fillRect:noop,createRadialGradient:()=>({addColorStop:noop})};
- vm.runInContext(sourceRange('function nordicTorchFlame','function drawNordicTorch')+sourceRange('const moonMask=','const bluePet='),torch);
+ vm.runInContext(sourceRange('const kevCampLamp=','const kevLampSpots=')+sourceRange('function nordicTorchFlame','function drawNordicTorch')+sourceRange('const moonMask=','const bluePet='),torch);
  const lamp=torch.state.structures[0],out=torch.standaloneTorchNightLights(lamp,500);
  const fh=torch.nordicTorchFlame(lamp,500).fh;
  assert.ok(Math.abs(out[0][1]-(400-116-fh*.53))<.001,'halo and drawn flame share an anchor');
  assert.equal(out[1][1],383);assert.ok(out.every(l=>l[2]<100));
  assert.equal(torch.standaloneTorchNightLights(torch.state.structures[1],500).length,0);
+ const post={kind:'trailLantern',x:650,y:400,lit:true,kevLitUntil:173};
+ assert.equal(torch.standaloneTorchNightLights(post,500).length,2,'maintained camp lamp burns at dusk');
+ torch.state.daytime=173;assert.equal(torch.standaloneTorchNightLights(post,500).length,0,'camp lamp expires at dawn');
+ assert.equal(torch.standaloneTorchNightLights(lamp,500).length,2,'ordinary trail lamps retain their behaviour');
  torch.drawMoonlight();assert.equal(seen.length,2,'only lit torch supplies the two local pools');
  torch.nightStrength=()=>0;torch.drawMoonlight();assert.equal(seen.length,2,'no daytime torch contribution');
 }
@@ -902,8 +906,9 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
  assert.equal(stoneTeachings('inca')[0].source,'Taught by Haigen');
  inca.x=40;inca.room='inside';assert.equal(studyStone('inca'),false);inca.room=null;
  assert.equal(studyStone('inca'),true);assert.equal(learners.runeCuriosity,80);
- for(let i=0;i<13;i++)assert.equal(studyStone('haigen'),true);
- assert.equal(studyStone('haigen'),false);assert.equal(stoneTeachings('haigen').length,14);
+ for(let i=0;i<22;i++)assert.equal(studyStone('haigen'),true);
+ assert.equal(studyStone('haigen'),false);assert.equal(stoneTeachings('haigen').length,23);
+ assert.equal(stoneTeachings('haigen').filter(e=>e.kind==='realm lore').length,9);
  lore.state=JSON.parse(JSON.stringify(learners));
  assert.equal(studyStone('haigen'),false,'the same lessons cannot be relearned after reload');
  assert.equal(stoneTeachings('inca').length,2);

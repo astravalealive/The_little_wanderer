@@ -90,7 +90,10 @@ if(out)fs.mkdirSync(out,{recursive:true});
       let fire=campsiteFire();
       if(!fire){fire={...firstFire,kind:'campfire'};state.structures.push(fire);}
       Object.assign(fire,{loaded:true,lit:true,fuel:1200});
-      Object.assign(state,{wood,stone});
+      // The ship-only fixture is not also buying or replacing camp lamps or clearing a path.
+      state.kevGroundDay=Math.floor(state.daytime/180);
+      if(grandparents.runtime.kev.task?.kind==='grounds')grandparents.runtime.kev.task=null;
+      Object.assign(state,{wood,stone,twigs:0});
      },
      repair(){const ship=landingSite();return {stage:longshipStage(ship),restored:ship.restored,fire:ship.hearth?.loaded,wood:state.wood,stone:state.stone,tier:state.campTier,r:campDoorRoom?.who||null,out:!campDoorRoom&&incaLand(nikoActor().x,nikoActor().y)};},
      hallView(){const p=landingSite();Object.assign(cam,{x:p.x,y:p.y+230});cameraLastPanAt=performance.now();cameraDetached=true;},

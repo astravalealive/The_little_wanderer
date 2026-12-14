@@ -42,7 +42,9 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:9017/haigen.ht
        let wet=false,contacts=0,highest=0,skipped=false;
        for(let i=0;i<650&&familyFordWalk;i++){
         const f=familyFordWalk,a=f.a,prev={x:a.x,y:a.y},d=familyWadeDepth(a.x,a.y);
-        if(i===0){f.prevLead=rebirthFootContacts.length;Object.assign(cam,{x:a.x,y:a.y});}
+        if(i===0)f.prevLead=rebirthFootContacts.length;
+         // Follow the walker across the full approach, as a player would during an outing.
+         Object.assign(cam,{x:a.x,y:a.y});
         time+=50;tickFamilyFord(id,50);stepRebirthFootContacts(time);
         if(d>.09){wet=true;highest=Math.max(highest,d);contacts=Math.max(contacts,rebirthFootContacts.filter(q=>q.kind==='splash'&&dist(q,a)<110).length);}
         if(dist(a,prev)>5)skipped=true;
