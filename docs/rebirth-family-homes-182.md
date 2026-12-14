@@ -1,0 +1,7 @@
+# Family homes and the private lake shuttle
+
+The screenshot VIEW values are world-space camera centres. Brian’s lodge sill stays at (-1043, -782). The cottage sill moves 76 units north of the selected camera centre to (304, -480) so its entire stone footing and the two usable visitor exits stay dry. Building IDs 280019 and 280020 are stable tier-one homes. Old cottage investments, stock and the existing herb crop migration remain in the same save. Family seats and communal food remain at the campfire.
+
+The two doors use the shared physical camp doorway adapter: tap nearby to walk to the dry threshold, save while inside, and return to the same dry entrance. A remote map peek never moves either sibling. Interiors share solid furniture footprints with the renderer. The overnight walk routes remain separate from room coordinates. Their first leg runs east of camp, outside all six homestead silhouettes, before following the lake shore.
+
+Brian’s two piers and raft do not use the player’s built raft, berth or inventory. His trip is a saved state machine (land approach, deck, water, receiving deck, dry exit). An unsafe receiving bank keeps him afloat. The authored water lane checks all three hull-width samples every ten world units; the player’s shoreline and water depth are unchanged apart from the two deliberately walkable jetty decks. A camp visit can spend a real serving once, and an optional nearby invitation allows dry-land company. The live Chromium tests cover all three layouts; nothing here is native Safari sign-off.
