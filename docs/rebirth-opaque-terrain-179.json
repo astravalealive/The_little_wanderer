@@ -1,0 +1,836 @@
+{
+ "844": {
+  "parity": [
+   {
+    "opts": [
+     1380,
+     1720,
+     1,
+     0,
+     "normal",
+     false
+    ],
+    "changed": 0,
+    "max": 0,
+    "gt2": 0,
+    "interior": 0,
+    "pixels": 329160,
+    "base": {
+     "base": 12,
+     "skips": 0,
+     "misses": 0
+    },
+    "trial": {
+     "base": 0,
+     "skips": 12,
+     "misses": 0
+    }
+   },
+   {
+    "opts": [
+     1380.43,
+     1720.71,
+     1.127,
+     0.46,
+     "normal",
+     false
+    ],
+    "changed": 0,
+    "max": 0,
+    "gt2": 0,
+    "interior": 0,
+    "pixels": 329160,
+    "base": {
+     "base": 12,
+     "skips": 0,
+     "misses": 0
+    },
+    "trial": {
+     "base": 0,
+     "skips": 12,
+     "misses": 0
+    }
+   },
+   {
+    "opts": [
+     1026,
+     1312,
+     1,
+     0,
+     "normal",
+     false
+    ],
+    "changed": 0,
+    "max": 0,
+    "gt2": 0,
+    "interior": 0,
+    "pixels": 329160,
+    "base": {
+     "base": 12,
+     "skips": 0,
+     "misses": 6
+    },
+    "trial": {
+     "base": 0,
+     "skips": 12,
+     "misses": 0
+    }
+   },
+   {
+    "opts": [
+     1026.43,
+     1312.67,
+     1.127,
+     0.46,
+     "normal",
+     false
+    ],
+    "changed": 0,
+    "max": 0,
+    "gt2": 0,
+    "interior": 0,
+    "pixels": 329160,
+    "base": {
+     "base": 12,
+     "skips": 0,
+     "misses": 0
+    },
+    "trial": {
+     "base": 0,
+     "skips": 12,
+     "misses": 0
+    }
+   },
+   {
+    "opts": [
+     888,
+     951,
+     1,
+     0,
+     "normal",
+     false
+    ],
+    "changed": 0,
+    "max": 0,
+    "gt2": 0,
+    "interior": 0,
+    "pixels": 329160,
+    "base": {
+     "base": 8,
+     "skips": 0,
+     "misses": 0
+    },
+    "trial": {
+     "base": 0,
+     "skips": 8,
+     "misses": 0
+    }
+   },
+   {
+    "opts": [
+     888.43,
+     951.67,
+     1.127,
+     0.46,
+     "normal",
+     false
+    ],
+    "changed": 0,
+    "max": 0,
+    "gt2": 0,
+    "interior": 0,
+    "pixels": 329160,
+    "base": {
+     "base": 8,
+     "skips": 0,
+     "misses": 0
+    },
+    "trial": {
+     "base": 0,
+     "skips": 8,
+     "misses": 0
+    }
+   },
+   {
+    "opts": [
+     4050,
+     2500,
+     1,
+     0,
+     "normal",
+     false
+    ],
+    "changed": 0,
+    "max": 0,
+    "gt2": 0,
+    "interior": 0,
+    "pixels": 329160,
+    "base": {
+     "base": 8,
+     "skips": 0,
+     "misses": 8
+    },
+    "trial": {
+     "base": 5,
+     "skips": 3,
+     "misses": 0
+    }
+   },
+   {
+    "opts": [
+     1026,
+     -1400,
+     1.127,
+     0.46,
+     "normal",
+     false
+    ],
+    "changed": 0,
+    "max": 0,
+    "gt2": 0,
+    "interior": 0,
+    "pixels": 329160,
+    "base": {
+     "base": 8,
+     "skips": 0,
+     "misses": 8
+    },
+    "trial": {
+     "base": 6,
+     "skips": 2,
+     "misses": 0
+    }
+   },
+   {
+    "opts": [
+     1380,
+     1720,
+     1,
+     0,
+     "alpha",
+     false
+    ],
+    "changed": 0,
+    "max": 0,
+    "gt2": 0,
+    "interior": 0,
+    "pixels": 329160,
+    "base": {
+     "base": 12,
+     "skips": 0,
+     "misses": 0
+    },
+    "trial": {
+     "base": 12,
+     "skips": 0,
+     "misses": 0
+    }
+   },
+   {
+    "opts": [
+     1380,
+     1720,
+     1,
+     0,
+     "normal",
+     true
+    ],
+    "changed": 0,
+    "max": 0,
+    "gt2": 0,
+    "interior": 0,
+    "pixels": 329160,
+    "base": {
+     "base": 12,
+     "skips": 0,
+     "misses": 0
+    },
+    "trial": {
+     "base": 12,
+     "skips": 0,
+     "misses": 0
+    }
+   }
+  ],
+  "timings": {
+   "camp": [
+    {
+     "trial": false,
+     "frames": 43,
+     "p50": 33.399999999999636,
+     "p95": 66.69999999999891
+    },
+    {
+     "trial": true,
+     "frames": 49,
+     "p50": 33.30000000000109,
+     "p95": 50
+    },
+    {
+     "trial": true,
+     "frames": 46,
+     "p50": 33.39999999999782,
+     "p95": 50
+    },
+    {
+     "trial": false,
+     "frames": 44,
+     "p50": 33.400000000001455,
+     "p95": 50
+    }
+   ],
+   "trail": [
+    {
+     "trial": false,
+     "frames": 45,
+     "p50": 33.39999999999782,
+     "p95": 50.099999999998545
+    },
+    {
+     "trial": true,
+     "frames": 45,
+     "p50": 33.400000000001455,
+     "p95": 50.099999999998545
+    },
+    {
+     "trial": true,
+     "frames": 45,
+     "p50": 33.39999999999782,
+     "p95": 50.099999999998545
+    },
+    {
+     "trial": false,
+     "frames": 44,
+     "p50": 33.400000000001455,
+     "p95": 50
+    }
+   ],
+   "wreck": [
+    {
+     "trial": false,
+     "frames": 57,
+     "p50": 33.29999999999927,
+     "p95": 49.900000000001455
+    },
+    {
+     "trial": true,
+     "frames": 59,
+     "p50": 33.29999999999927,
+     "p95": 49.89999999999782
+    },
+    {
+     "trial": true,
+     "frames": 55,
+     "p50": 33.30000000000291,
+     "p95": 66.59999999999854
+    },
+    {
+     "trial": false,
+     "frames": 55,
+     "p50": 33.30000000000291,
+     "p95": 33.5
+    }
+   ]
+  },
+  "cold": [
+   {
+    "trial": false,
+    "ms": 468.69999999995343,
+    "base": 12,
+    "skips": 0,
+    "misses": 12
+   },
+   {
+    "trial": true,
+    "ms": 231.5,
+    "base": 0,
+    "skips": 12,
+    "misses": 0
+   },
+   {
+    "trial": true,
+    "ms": 222.39999999990687,
+    "base": 0,
+    "skips": 12,
+    "misses": 0
+   },
+   {
+    "trial": false,
+    "ms": 475.5,
+    "base": 12,
+    "skips": 0,
+    "misses": 12
+   }
+  ]
+ },
+ "1024": {
+  "parity": [
+   {
+    "opts": [
+     1380,
+     1720,
+     1,
+     0,
+     "normal",
+     false
+    ],
+    "changed": 0,
+    "max": 0,
+    "gt2": 0,
+    "interior": 0,
+    "pixels": 3145728,
+    "base": {
+     "base": 9,
+     "skips": 0,
+     "misses": 3
+    },
+    "trial": {
+     "base": 0,
+     "skips": 9,
+     "misses": 0
+    }
+   },
+   {
+    "opts": [
+     1380.43,
+     1720.71,
+     1.127,
+     0.46,
+     "normal",
+     false
+    ],
+    "changed": 0,
+    "max": 0,
+    "gt2": 0,
+    "interior": 0,
+    "pixels": 3145728,
+    "base": {
+     "base": 9,
+     "skips": 0,
+     "misses": 0
+    },
+    "trial": {
+     "base": 0,
+     "skips": 9,
+     "misses": 0
+    }
+   },
+   {
+    "opts": [
+     1026,
+     1312,
+     1,
+     0,
+     "normal",
+     false
+    ],
+    "changed": 0,
+    "max": 0,
+    "gt2": 0,
+    "interior": 0,
+    "pixels": 3145728,
+    "base": {
+     "base": 6,
+     "skips": 0,
+     "misses": 2
+    },
+    "trial": {
+     "base": 0,
+     "skips": 6,
+     "misses": 0
+    }
+   },
+   {
+    "opts": [
+     1026.43,
+     1312.67,
+     1.127,
+     0.46,
+     "normal",
+     false
+    ],
+    "changed": 0,
+    "max": 0,
+    "gt2": 0,
+    "interior": 0,
+    "pixels": 3145728,
+    "base": {
+     "base": 6,
+     "skips": 0,
+     "misses": 0
+    },
+    "trial": {
+     "base": 0,
+     "skips": 6,
+     "misses": 0
+    }
+   },
+   {
+    "opts": [
+     888,
+     951,
+     1,
+     0,
+     "normal",
+     false
+    ],
+    "changed": 0,
+    "max": 0,
+    "gt2": 0,
+    "interior": 0,
+    "pixels": 3145728,
+    "base": {
+     "base": 6,
+     "skips": 0,
+     "misses": 2
+    },
+    "trial": {
+     "base": 0,
+     "skips": 6,
+     "misses": 0
+    }
+   },
+   {
+    "opts": [
+     888.43,
+     951.67,
+     1.127,
+     0.46,
+     "normal",
+     false
+    ],
+    "changed": 0,
+    "max": 0,
+    "gt2": 0,
+    "interior": 0,
+    "pixels": 3145728,
+    "base": {
+     "base": 6,
+     "skips": 0,
+     "misses": 0
+    },
+    "trial": {
+     "base": 0,
+     "skips": 6,
+     "misses": 0
+    }
+   },
+   {
+    "opts": [
+     4050,
+     2500,
+     1,
+     0,
+     "normal",
+     false
+    ],
+    "changed": 0,
+    "max": 0,
+    "gt2": 0,
+    "interior": 0,
+    "pixels": 3145728,
+    "base": {
+     "base": 6,
+     "skips": 0,
+     "misses": 6
+    },
+    "trial": {
+     "base": 3,
+     "skips": 3,
+     "misses": 0
+    }
+   },
+   {
+    "opts": [
+     1026,
+     -1400,
+     1.127,
+     0.46,
+     "normal",
+     false
+    ],
+    "changed": 0,
+    "max": 0,
+    "gt2": 0,
+    "interior": 0,
+    "pixels": 3145728,
+    "base": {
+     "base": 4,
+     "skips": 0,
+     "misses": 4
+    },
+    "trial": {
+     "base": 2,
+     "skips": 2,
+     "misses": 0
+    }
+   },
+   {
+    "opts": [
+     1380,
+     1720,
+     1,
+     0,
+     "alpha",
+     false
+    ],
+    "changed": 0,
+    "max": 0,
+    "gt2": 0,
+    "interior": 0,
+    "pixels": 3145728,
+    "base": {
+     "base": 9,
+     "skips": 0,
+     "misses": 0
+    },
+    "trial": {
+     "base": 9,
+     "skips": 0,
+     "misses": 0
+    }
+   },
+   {
+    "opts": [
+     1380,
+     1720,
+     1,
+     0,
+     "normal",
+     true
+    ],
+    "changed": 0,
+    "max": 0,
+    "gt2": 0,
+    "interior": 0,
+    "pixels": 3145728,
+    "base": {
+     "base": 9,
+     "skips": 0,
+     "misses": 0
+    },
+    "trial": {
+     "base": 9,
+     "skips": 0,
+     "misses": 0
+    }
+   }
+  ],
+  "timings": {
+   "camp": [
+    {
+     "trial": false,
+     "frames": 12,
+     "p50": 133.39999999999964,
+     "p95": 183.39999999999964
+    },
+    {
+     "trial": true,
+     "frames": 14,
+     "p50": 116.70000000000073,
+     "p95": 166.70000000000073
+    },
+    {
+     "trial": true,
+     "frames": 15,
+     "p50": 116.70000000000073,
+     "p95": 133.40000000000146
+    },
+    {
+     "trial": false,
+     "frames": 14,
+     "p50": 133.29999999999927,
+     "p95": 149.90000000000146
+    }
+   ],
+   "trail": [
+    {
+     "trial": false,
+     "frames": 13,
+     "p50": 133.40000000000146,
+     "p95": 150
+    },
+    {
+     "trial": true,
+     "frames": 14,
+     "p50": 116.69999999999709,
+     "p95": 150
+    },
+    {
+     "trial": true,
+     "frames": 14,
+     "p50": 116.70000000000073,
+     "p95": 150.10000000000218
+    },
+    {
+     "trial": false,
+     "frames": 12,
+     "p50": 133.39999999999782,
+     "p95": 250
+    }
+   ],
+   "wreck": [
+    {
+     "trial": false,
+     "frames": 14,
+     "p50": 133.3000000000029,
+     "p95": 133.40000000000146
+    },
+    {
+     "trial": true,
+     "frames": 17,
+     "p50": 100,
+     "p95": 116.70000000000437
+    },
+    {
+     "trial": true,
+     "frames": 17,
+     "p50": 100,
+     "p95": 133.40000000000146
+    },
+    {
+     "trial": false,
+     "frames": 15,
+     "p50": 116.69999999999709,
+     "p95": 133.40000000000146
+    }
+   ]
+  },
+  "cold": [
+   {
+    "trial": false,
+    "ms": 477.89999999990687,
+    "base": 9,
+    "skips": 0,
+    "misses": 9
+   },
+   {
+    "trial": true,
+    "ms": 249.39999999990687,
+    "base": 0,
+    "skips": 9,
+    "misses": 0
+   },
+   {
+    "trial": true,
+    "ms": 216.30000000004657,
+    "base": 0,
+    "skips": 9,
+    "misses": 0
+   },
+   {
+    "trial": false,
+    "ms": 456.5999999998603,
+    "base": 9,
+    "skips": 0,
+    "misses": 9
+   }
+  ]
+ },
+ "classic": {
+  "parity": [
+   {
+    "opts": [
+     1380,
+     1720,
+     1,
+     0,
+     "normal",
+     false
+    ],
+    "changed": 0,
+    "max": 0,
+    "gt2": 0,
+    "interior": 0,
+    "pixels": 329160,
+    "base": {
+     "base": 12,
+     "skips": 0,
+     "misses": 0
+    },
+    "trial": {
+     "base": 12,
+     "skips": 0,
+     "misses": 0
+    }
+   },
+   {
+    "opts": [
+     1026.43,
+     1312.67,
+     1.127,
+     0.46,
+     "normal",
+     false
+    ],
+    "changed": 0,
+    "max": 0,
+    "gt2": 0,
+    "interior": 0,
+    "pixels": 329160,
+    "base": {
+     "base": 12,
+     "skips": 0,
+     "misses": 6
+    },
+    "trial": {
+     "base": 12,
+     "skips": 0,
+     "misses": 0
+    }
+   },
+   {
+    "opts": [
+     1380,
+     1720,
+     1,
+     0,
+     "alpha",
+     false
+    ],
+    "changed": 0,
+    "max": 0,
+    "gt2": 0,
+    "interior": 0,
+    "pixels": 329160,
+    "base": {
+     "base": 12,
+     "skips": 0,
+     "misses": 0
+    },
+    "trial": {
+     "base": 12,
+     "skips": 0,
+     "misses": 0
+    }
+   },
+   {
+    "opts": [
+     1380,
+     1720,
+     1,
+     0,
+     "normal",
+     true
+    ],
+    "changed": 0,
+    "max": 0,
+    "gt2": 0,
+    "interior": 0,
+    "pixels": 329160,
+    "base": {
+     "base": 12,
+     "skips": 0,
+     "misses": 0
+    },
+    "trial": {
+     "base": 12,
+     "skips": 0,
+     "misses": 0
+    }
+   }
+  ],
+  "timings": {},
+  "cold": []
+ }
+}

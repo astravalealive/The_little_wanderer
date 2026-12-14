@@ -1147,7 +1147,21 @@ function drawRebirthSunbreaks(above){
  }
  ctx.restore();
 }
-function drawWoodlandArtChunk(ix,iy){
+const opaqueWoodlandChunks=new WeakSet();
+let opacityCheckedFloor=null,woodlandFloorOpaque=false;
+function hasOpaqueWoodlandFloor(){
+ if(opacityCheckedFloor!==woodlandFloorTile){
+  opacityCheckedFloor=woodlandFloorTile;woodlandFloorOpaque=!!woodlandFloorTile;
+  if(woodlandFloorTile){
+   try{
+    const a=woodlandFloorTile.getContext('2d').getImageData(0,0,woodlandFloorTile.width,woodlandFloorTile.height).data;
+    for(let i=3;i<a.length;i+=4)if(a[i]!==255){woodlandFloorOpaque=false;break;}
+   }catch(_){woodlandFloorOpaque=false;}
+  }
+ }
+ return woodlandFloorOpaque;
+}
+function drawWoodlandArtChunk(ix,iy,returnTile=false){
  if(!woodlandFloorTile)return;
  const key=ix+','+iy;let cv=woodlandArtCache.get(key);
  if(!cv){
@@ -1189,12 +1203,16 @@ function drawWoodlandArtChunk(ix,iy){
  g.resetTransform();
  const mask=document.createElement('canvas');mask.width=mask.height=65;
  const m=mask.getContext('2d'),p=m.createImageData(65,65);
+ let opaqueMask=true;
  for(let y=0;y<65;y++)for(let x=0;x<65;x++){
- p.data[(y*65+x)*4+3]=woodlandMaskOpacity(x0+x*8,y0+y*8);
+ const a=p.data[(y*65+x)*4+3]=woodlandMaskOpacity(x0+x*8,y0+y*8);
+ if(a!==255)opaqueMask=false;
  }
  m.putImageData(p,0,0);g.globalCompositeOperation='destination-in';g.drawImage(mask,-4,-4,520,520);
+ if(opaqueMask)opaqueWoodlandChunks.add(cv);
  woodlandArtCache.set(key,cv);if(woodlandArtCache.size>40)woodlandArtCache.delete(woodlandArtCache.keys().next().value);
  }
+ if(returnTile)return cv;
  ctx.drawImage(cv,ix*512,iy*512,512,512);
 }
 // The authored biome warp is bounded by ±220 x and ±255 y world units.
@@ -1302,7 +1320,20 @@ function drawExpandedTerrain(night){
  ctx.save();ctx.imageSmoothingEnabled=true;
  for(let iy=Math.floor(top/islandChunkSize);iy<=Math.floor(bottom/islandChunkSize);iy++)
   for(let ix=Math.floor(left/islandChunkSize);ix<=Math.floor(right/islandChunkSize);ix++)
-   {ctx.drawImage(islandChunk(ix,iy),ix*islandChunkSize,iy*islandChunkSize,islandChunkSize,islandChunkSize);drawWoodlandArtChunk(ix,iy);}
+     {
+    const s=islandChunkSize,x=ix*s,y=iy*s;
+    // Retain the original painter for Classic and for states in which
+    // this image can blend with what is already underneath.
+    if(!rebirthWoodlandMode||ctx.globalAlpha!==1||ctx.globalCompositeOperation!=='source-over'||
+       ctx.shadowBlur||ctx.shadowOffsetX||ctx.shadowOffsetY||(ctx.filter&&ctx.filter!=='none')){
+     ctx.drawImage(islandChunk(ix,iy),x,y,s,s);drawWoodlandArtChunk(ix,iy);continue;
+    }
+    const art=drawWoodlandArtChunk(ix,iy,true);
+    // A fully covered tile cannot show its base. Misses and mixed masks
+    // still draw the original base first; no additional tile cache.
+    if(!art||!opaqueWoodlandChunks.has(art)||!hasOpaqueWoodlandFloor())ctx.drawImage(islandChunk(ix,iy),x,y,s,s);
+    if(art)ctx.drawImage(art,x,y,s,s);
+   }
  if(night>.01){ctx.fillStyle='rgba(20,31,55,'+(night*.26)+')';ctx.fillRect(left,top,right-left,bottom-top)}
  drawRiverwatchTownGround(left,right,top,bottom);
  worldEditorGround(left,right,top,bottom);
