@@ -229,19 +229,19 @@ function portrait(){
 }
 function minimap(state,now){
  if(now<lastMini)return;lastMini=now+1300;
- const cv=$('v127MiniCanvas'),g=cv.getContext('2d'),cells=28,unit=cv.width/cells;
+ const cv=$('v127MiniCanvas'),g=cv.getContext('2d'),cells=28,unit=cv.width/cells,at=state.mapFocus||state;
  for(let row=0;row<cells;row++)for(let col=0;col<cells;col++){
-  const wx=state.x+(col+.5-cells/2)*2*radius/cells;
-  const wy=state.y+(row+.5-cells/2)*2*radius/cells;
+  const wx=at.x+(col+.5-cells/2)*2*radius/cells;
+  const wy=at.y+(row+.5-cells/2)*2*radius/cells;
   let rgb=[75,115,75];
   try{rgb=engine.terrain(wx,wy)}catch(e){}
   g.fillStyle=Array.isArray(rgb)?'rgb('+rgb.slice(0,3).map(n=>Math.max(0,Math.min(255,Math.round(n)))).join(',')+')':'#5e8863';
   g.fillRect(col*unit,row*unit,Math.ceil(unit),Math.ceil(unit));
  }
- const hx=56+(1500-state.x)/radius*56,hy=56+(1500-state.y)/radius*56;
+ const hx=56+(1500-at.x)/radius*56,hy=56+(1500-at.y)/radius*56;
  if(hx>0&&hy>0&&hx<112&&hy<112){g.fillStyle='#211c18';g.fillRect(hx-4,hy-4,8,8);g.fillStyle='#ffdb8e';g.fillRect(hx-3,hy-3,6,6)}
  const discovered=window.__gloamQA?.();
- if(discovered?.discovered){const bx=56+(discovered.position.x-state.x)/radius*56,by=56+(discovered.position.y-state.y)/radius*56;
+ if(discovered?.discovered){const bx=56+(discovered.position.x-at.x)/radius*56,by=56+(discovered.position.y-at.y)/radius*56;
   if(bx>3&&bx<109&&by>3&&by<109){g.beginPath();g.arc(bx,by,4,0,Math.PI*2);g.fillStyle=discovered.defeated?'#667b62':'#ab5484';g.fill();g.strokeStyle='#f4deb6';g.lineWidth=1;g.stroke();}}
  g.beginPath();g.moveTo(56,45);g.lineTo(48,64);g.lineTo(56,60);g.lineTo(64,64);g.closePath();g.fillStyle='#fff4da';g.fill();g.strokeStyle='#21211d';g.lineWidth=1.5;g.stroke();
 }
@@ -298,7 +298,7 @@ function refreshValeHud(state){
  valeActive=!!v;
  if(!v){
   if(wasVale){
-   document.body.classList.remove('v127-vale');
+   document.body.classList.remove('v127-vale','v127-portal-switch');
    delete el.dataset.valeSibling;
    valeHud.hidden=valeVitals.hidden=true;
    for(const [i,badge] of [...el.querySelectorAll('.v127-sibling-badge > .v127-portrait')].entries()){
@@ -310,16 +310,18 @@ function refreshValeHud(state){
   return false;
  }
  const who=state.controlledSibling==='inca'?'inca':'haigen',name=who==='inca'?'Inca':'Haigen';
- document.body.classList.add('v127-vale');el.dataset.valeSibling=who;
+ document.body.classList.add('v127-vale');document.body.classList.toggle('v127-portal-switch',!basin);el.dataset.valeSibling=who;
  const place=basin?'Dunewatch Basin':'Mothlight Vale';
  valeHud.setAttribute('aria-label',place);valeHud.querySelector('strong').textContent=place;
  valeMap.setAttribute('aria-label',place+' overview');
  valeHud.hidden=valeVitals.hidden=false;
  for(const [i,badge] of [...el.querySelectorAll('.v127-sibling-badge > .v127-portrait')].entries()){
-  if(badge.disabled)continue;
-  const name=i?'Inca':'Haigen';badge.disabled=true;badge.title=name+' · '+place;badge.setAttribute('aria-label',name+' in '+place);
+  const sibling=i?'Inca':'Haigen',active=(i===1)===(who==='inca');
+  badge.disabled=basin;
+  badge.title=basin?sibling+' · '+place:active?sibling+' · '+place:'Control '+sibling+' in Midgard';
+  badge.setAttribute('aria-label',basin?sibling+' in '+place:'Control '+sibling);
  }
- for(const strip of el.querySelectorAll('.v127-sibling-badges'))strip.setAttribute('aria-label','Sibling in '+place);
+ for(const strip of el.querySelectorAll('.v127-sibling-badges'))strip.setAttribute('aria-label',basin?'Sibling in '+place:'Choose a sibling');
  valeVitals.setAttribute('aria-label',name+'’s needs');
  const stats=state.siblings?.[who]??(who==='haigen'?state:{});
  showNeeds('valeVital',stats,stats.manaMax>0?stats.manaMax:(who==='inca'?100:10),true);
