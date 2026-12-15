@@ -853,9 +853,21 @@ function paintRebirthUnderstory(g,x0,y0,size){
   const shoreLight=1-coastSmooth(.27,1.03,Math.hypot((x-1135)/310,(y-1430)/224)+edge);
   const wreckLight=1-coastSmooth(.24,1.03,Math.hypot((x-913)/259,(y-860)/186)-edge);
   const warm=Math.max(shoreLight*.77,wreckLight*.85),shade=Math.max(northShade*.78,campShade*.69)*(1-warm*.83);
-  im.data[k]=36+98*q-29*shade+57*warm;
-  im.data[k+1]=65+70*q-36*shade+28*warm;
-  im.data[k+2]=62+18*q-13*shade+3*warm;
+  // Join the existing silt and forest colours with a broad, quiet bank
+  // on this approach. The shoreline itself is still painted by the lake.
+  let damp=0,gold=0;
+  if(x>550&&x<1320&&y>720&&y<1660){
+   const run=coastSmooth(720,885,y)*(1-coastSmooth(1455,1660,y));
+   const reedSide=815+.31*(y-900)+36*Math.sin((y-886)*.0105);
+   const loam=1-coastSmooth(.28,1,Math.abs(x-reedSide)/265);
+   damp=run*loam*coastSmooth(550,655,x)*(1-coastSmooth(1210,1320,x))*(1-warm*.62);
+   const opening=1-coastSmooth(.18,1,Math.hypot((x-1045)/205,(y-1130)/295)+edge);
+   gold=opening*(1-loam*.67);
+  }
+  const ground=q*(1-damp*.36)+.35*damp*.36;
+  im.data[k]=36+98*ground-29*shade+57*warm-25*damp+39*gold;
+  im.data[k+1]=65+70*ground-36*shade+28*warm-7*damp+14*gold;
+  im.data[k+2]=62+18*ground-13*shade+3*warm+26*damp-8*gold;
   im.data[k+3]=Math.round((135+25*(1-q)+28*Math.max(warm,shade))*weight);
  }
  c.putImageData(im,0,0);g.drawImage(cv,x0,y0,size,size);
@@ -16493,7 +16505,21 @@ function tidySceneryPlacement(){
  }
  const trunks=all.filter(o=>trees.has(o.type));
  function dry(p){const margin=trees.has(p.type)?45*(p.size||1):18;return !inPond(p.x,p.y,margin)&&mountainRiverDistance(p.x,p.y)>margin&&islandDepth(p.x,p.y)>margin;}
- function move(o,valid){if(dry(o)&&valid(o))return;const x=o.x,y=o.y;for(let k=0;k<480;k++){const a=k*2.399+seeded(o.id)*6.28,r=25+Math.floor(k/12)*35;const p={...o,x:x+Math.cos(a)*r,y:y+Math.sin(a)*r};if(dry(p)&&canPlaceScenery(p)&&valid(p)){o.x=p.x;o.y=p.y;return;}}if(!dry(o)){const list=objects.includes(o)?objects:worldEditorData.placed;const i=list.indexOf(o);if(i>=0)list.splice(i,1);}}
+ // The texture-driven tidy can relocate a generated rock onto a shared
+ // family waypoint. Reserve the dry lane for relocation destinations only;
+ // existing obstacles and player edits retain their normal collision.
+ function clearFamilyLane(p){
+  if(!solidTypes.has(p.type)||worldEditorData.moves[p.id]||!worldEditorBuiltinById.has(p.id)||
+     p.x<680||p.x>2100||p.y<-150||p.y>2020)return true;
+  const radius=solidRadius(p)+18;
+  for(let i=1;i<familyDryApproach.length;i++){
+   const a=familyDryApproach[i-1],b=familyDryApproach[i],dx=b.x-a.x,dy=(b.y-a.y)*.92;
+   const x=p.x-a.x,y=(p.y-a.y)*.92,t=clamp((x*dx+y*dy)/(dx*dx+dy*dy),0,1);
+   if((x-t*dx)**2+(y-t*dy)**2<radius*radius)return false;
+  }
+  return true;
+ }
+ function move(o,valid){if(dry(o)&&valid(o))return;const x=o.x,y=o.y;for(let k=0;k<480;k++){const a=k*2.399+seeded(o.id)*6.28,r=25+Math.floor(k/12)*35;const p={...o,x:x+Math.cos(a)*r,y:y+Math.sin(a)*r};if(clearFamilyLane(p)&&dry(p)&&canPlaceScenery(p)&&valid(p)){o.x=p.x;o.y=p.y;return;}}if(!dry(o)){const list=objects.includes(o)?objects:worldEditorData.placed;const i=list.indexOf(o);if(i>=0)list.splice(i,1);}}
  for(const o of trunks)if(o!==northBankOak)move(o,p=>clearAshenLane(p)&&!onTrail(p.x,p.y,42*(p.size||1))&&!trunks.some(t=>t!==o&&Math.hypot(t.x-p.x,t.y-p.y)<70));
  for(const o of all.filter(o=>plants.has(o.type)||['rock','stump','log','twig'].includes(o.type)))move(o,p=>clearAshenLane(p)&&!onTrail(p.x,p.y,12)&&!trunks.some(t=>Math.abs(t.x-p.x)<48*(t.size||1)&&p.y>t.y-125*(t.size||1)&&p.y<t.y+12));
 }

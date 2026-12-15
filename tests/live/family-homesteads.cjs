@@ -5,6 +5,15 @@ assert.equal(url.hostname,'127.0.0.1');
 (async()=>{const b=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});
 try{await Promise.all([[390,844],[844,390],[1024,768]].map(async ([width,height])=>{
  const p=await b.newPage({viewport:{width,height},isMobile:true,hasTouch:true}),errors=[];
+ // Keep the ordinary run unseeded. The extra seeded run repeats the
+ // previously failing scenery relocation on a fresh browser context.
+ const seed=process.env.FAMILY_TRIAL_SEED;
+ if(seed!==undefined){
+  assert.ok(/^\d+$/.test(seed),'FAMILY_TRIAL_SEED must be an unsigned integer');
+  await p.addInitScript(initial=>{
+   let rng=initial>>>0;Math.random=()=>{rng=(Math.imul(1664525,rng)+1013904223)>>>0;return rng/4294967296;};
+  },Number(seed));
+ }
  p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>{if(m.type()==='error'&&m.text().includes('Haigen world rendering error'))errors.push(m.text());});
  await p.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
  await p.route('**/haigen-engine-v588.js?*',async r=>{
@@ -104,6 +113,7 @@ try{await Promise.all([[390,844],[844,390],[1024,768]].map(async ([width,height]
   console.log('PASS real tap, selected sibling, reload and dry exit',width,id);
  }
  if(width===390){
+  if(seed!==undefined)await p.waitForFunction(()=>window.__haigenTrailsReady===true,undefined,{timeout:45000});
   const run=await p.evaluate(()=>homeQA.lifecycle());
   console.log('RESIDENT TRIPS',JSON.stringify(run));
   assert.deepEqual(run.tiers,[true,true,true,true,true,true]);assert.deepEqual(run.end.inside,[true,true,true]);assert.ok(run.end.max<22&&run.end.steps>100);
