@@ -3127,6 +3127,11 @@ const beasts=[
  {kind:'boar',name:'Bristleback',homeX:EINAR_WORKSHOP_SITE.x-120,homeY:EINAR_WORKSHOP_SITE.y+113,x:EINAR_WORKSHOP_SITE.x-120,y:EINAR_WORKSHOP_SITE.y+113,angle:2.5,t:2600,mode:'rooting',cooldown:0,anim:0}
 ];
 function isWolfFang(a){return a?.identity==='greyfang';}
+// The existing fox retains his friendship/story identity and his own save slot.
+const amyFoxSave=state.amyFox=(()=>{
+ const p=state.amyFox;
+ return p&&Number.isFinite(p.x)&&Number.isFinite(p.y)?{x:p.x,y:p.y}:{x:null,y:null};
+})();
 const wolfFangSave=state.wolfFang=(()=>{const p=state.wolfFang;return p&&Number.isFinite(p.x)&&Number.isFinite(p.y)?{x:p.x,y:p.y}:{x:null,y:null};})();
 // Non-graphic wildlife encounters. Save-compatible HP, drops, poison and rescue.
 state.wildlifeHp=state.wildlifeHp&&typeof state.wildlifeHp==='object'?state.wildlifeHp:{};
@@ -3440,13 +3445,13 @@ function tickBristleback(b,dt){
 function wolfFangLand(x,y){
  return Number.isFinite(x)&&Number.isFinite(y)&&islandDepth(x,y)>65&&walkingLakeLevel(x,y)>1.045&&!wildlifeLandBlocked(x,y);
 }
-function wolfFangStep(b,target,dt,speed){
+function wolfFangStep(b,target,dt,speed,placement=wolfFangSave,routeKey='wolf-fang'){
  let goal=target;
  if(!wildlifeLandStep(b,target.x,target.y)){
   if(!b.routeGoal||dist(b.routeGoal,target)>65){b.routeGoal={...target};b.route=[];b.routeAt=0;}
   while(b.route?.length&&dist(b,b.route[0])<8)b.route.shift();
   if(!b.route?.length&&time>=(b.routeAt||0)){
-   b.route=awakeningRoute(target,24,{x:b.x,y:b.y,residentRouteKey:'wolf-fang'});b.routeAt=time+1100;
+   b.route=awakeningRoute(target,24,{x:b.x,y:b.y,residentRouteKey:routeKey});b.routeAt=time+1100;
   }
   if(!b.route?.length)return false;
   goal=b.route[0];
@@ -3456,7 +3461,18 @@ function wolfFangStep(b,target,dt,speed){
  const step=Math.min(d,dt*speed),p=wildlifeLandMove(b,b.x+dx/d*step,b.y+dy/d*step);
  if(!wolfFangLand(p.x,p.y)||dist(b,p)<.005){b.route=[];return false;}
  b.dir=wildlifeFacing(p.x-b.x,p.y-b.y,b.dir);b.x=p.x;b.y=p.y;
- wolfFangSave.x=b.x;wolfFangSave.y=b.y;return true;
+ placement.x=b.x;placement.y=b.y;return true;
+}
+function followAmyFox(c,dt){
+ const amy=amyActor;
+ if(dist(c,amy)>106){
+  const perch=[[54,29],[-54,29],[62,-30],[-62,-30],[0,70],[0,-70]]
+   .map(([dx,dy])=>({x:amy.x+dx,y:amy.y+dy})).find(p=>wolfFangLand(p.x,p.y));
+  if(perch&&wolfFangStep(c,perch,dt,dist(c,amy)>200?.15:.102,amyFoxSave,'amy-skolli')){
+   c.mode='following';c.target=null;return;
+  }
+ }
+ c.mode=amy.moving?'watching':'resting';c.target=null;
 }
 function wolfFangSide(a,b){
  const offset={right:[-85,39],left:[85,39],up:[52,88],down:[-74,-72]}[a.dir]||[-73,48];
@@ -17940,6 +17956,95 @@ function recoverAutonomousHaigen(dt,oldX,oldY){
  }
  autoDestination=null;autoPause=1800;
 }
+function tickWoodlandCompanions(dt){
+const fox=companions[1];
+if(!fox.amyPetPositionReady){
+ fox.amyPetPositionReady=true;
+ if(rescuePassenger()!==fox&&wolfFangLand(amyFoxSave.x,amyFoxSave.y)){fox.x=amyFoxSave.x;fox.y=amyFoxSave.y;}
+}
+for(const c of companions){if(c===rescuePassenger()){c.x=state.x;c.y=state.y;c.moving=false;continue;}const oldX=c.x,oldY=c.y;c.t-=dt;c.anim=(c.anim||0)+dt;const rabbit=c.kind==='rabbit',distance=dist(c,state);
+// Skölli goes back to Amy after his existing calls, deliveries and rescues.
+if(!rabbit){
+ if(amyActor.ready&&c.mode==='called'&&c.t<=0){c.mode='watching';c.target=null;}
+ const threat=beasts.find(b=>animalAlive(b)&&hostileWildlife(b)&&(dist(b,state)<255||(b.kind==='wolf'&&dist(b,companions[0])<215))&&b.mode!=='retreating'&&(!amyActor.ready||dist(b,c)<250))||
+  (!c.gift&&c.mode!=='called'&&c.mode!=='delivering'&&c.mode!=='returning'&&beasts.find(b=>animalAlive(b)&&hostileWildlife(b)&&b.mode!=='retreating'&&dist(b,c)<220));
+ if(threat){c.threatWatchUntil=0;c.gift=null;c.mode='defending';c.target={x:threat.x,y:threat.y};c.t=900}
+ else if(c.mode==='defending'){c.mode='watching';c.target=null;c.t=rand(1000,2000);c.threatWatchUntil=time+c.t}
+ else if(amyActor.ready&&!c.gift&&c.mode!=='called'&&c.mode!=='delivering'){
+  followAmyFox(c,dt);trackMotion(c,oldX,oldY,c.x,c.y,dt);continue;
+ }
+ else if(!amyActor.ready&&!c.gift&&c.mode!=='called'&&c.mode!=='delivering'&&c.mode!=='returning'&&time>=(c.threatWatchUntil||0)&&dist(c,ruins)>160){c.mode='returning';c.target={x:ruins.x+38,y:ruins.y+42};c.t=6000}
+ else if(!c.gift&&c.mode==='returning'&&dist(c,ruins)<80){
+  const safeToWatch=!beasts.some(b=>animalAlive(b)&&hostileWildlife(b)&&b.mode!=='retreating'&&dist(b,c)<220);
+  c.mode=safeToWatch&&Math.random()<.35?'watching':'resting';c.target=null;c.t=c.mode==='watching'?rand(1800,3600):rand(3200,8000)
+ }
+}
+if(c.gift){if(dist(c,state)<85){const gift=c.gift;c.gift=null;c.mode='watching';c.target=null;c.t=rand(2800,5000);if(gift==='leaves')state.leaves+=1;else if(gift==='twigs')state.twigs+=1;else if(gift==='wood')gainWood(1);else if(gift==='berries')state.berries+=1;mindEvent('gift',rabbit?'Dylan':'Skölli');notify((rabbit?'🐇 Dylan':'🦊 Skölli')+' brought Haigen '+(gift==='berries'?'some berries':gift==='leaves'?'a handful of leaves':gift==='twigs'?'a twig':'a stick')+'! 🎁');save()}
+else{c.mode='delivering';c.target={x:clamp(state.x+(rabbit?30:-35),WORLD_MIN+60,WORLD-60),y:clamp(state.y+30,WORLD_MIN+60,WORLD-60)};c.t=7000}}
+if(!c.gift&&!c.target&&(c.mode==='nibbling'||c.mode==='sniffing'||c.mode==='watching')&&c.t<=0&&time>(c.nextGiftAt||0)&&Math.random()<.075){c.gift=rabbit?(Math.random()<.7?'leaves':'twigs'):(Math.random()<.6?'wood':'berries');c.nextGiftAt=time+rand(150000,300000);c.mode='delivering';c.target={x:state.x,y:state.y};c.t=7000}
+
+// Dylan flees Greyfang with a real running animation, then resumes his normal routine.
+if(rabbit&&c.fleeUntil>time&&c.fleePredator){
+ const dx=c.x-c.fleePredator.x,dy=c.y-c.fleePredator.y,d=Math.hypot(dx,dy)||1;
+ const tx=clamp(c.x+dx/d*165,WORLD_MIN+65,WORLD-65),ty=clamp(c.y+dy/d*165,WORLD_MIN+65,WORLD-65);
+ if(lakeLevel(tx,ty)>1.025){c.mode='fleeing';c.target={x:tx,y:ty};c.t=1250;c.gift=null;}
+}
+if(rabbit&&c.mode==='fleeing'&&c.fleeUntil<=time){
+ c.mode='watching';c.target=null;c.t=rand(1100,2600);c.fleePredator=null;
+}
+if(c.mode==='called'&&c.target&&dist(c,c.target)<38){c.mode='watching';c.t=rand(1600,3200);c.target=null}
+if(!c.gift&&c.mode!=='called'&&c.mode!=='returning'&&c.mode!=='fleeing'&&rabbit&&distance>330){c.mode='returning';c.target={x:clamp(state.x+(rabbit?42:-70),WORLD_MIN+60,WORLD-60),y:clamp(state.y+55,WORLD_MIN+60,WORLD-60)};c.t=6000}
+if(c.mode==='returning'&&distance<105&&rabbit){c.mode='watching';c.target=null;c.t=rand(1300,3000)}
+if(rabbit){
+ if(c.alertForageUntil&&time>=c.alertForageUntil){
+  if(c.mode==='watching'&&c.target)c.mode='foraging';
+  c.alertForageUntil=0;
+ }else if(c.alertForageUntil&&(c.mode!=='watching'||!c.target))c.alertForageUntil=0;
+ if(c.mode==='foraging'&&c.target&&!(c.fleeUntil>time)&&time>=(c.nextPredatorAlertAt||0)&&beasts.some(b=>animalAlive(b)&&b.kind==='wolf'&&b.mode!=='retreating'&&dist(b,c)<300)&&Math.random()<.012){c.mode='watching';c.alertForageUntil=time+rand(500,950);c.nextPredatorAlertAt=time+rand(7000,12000)}
+}
+const arrived=c.target&&!(rabbit&&c.alertForageUntil>time)&&dist(c,c.target)<(c.mode==='stalking'?46:24);
+if(arrived){if(c.mode==='foraging'){c.mode='nibbling';c.postMealWatchMs=rabbit&&Math.random()<.3?rand(500,900):0;c.t=rand(2400,5200)-c.postMealWatchMs;c.target=null;c.nibbles=(c.nibbles||0)+1}
+else if(c.mode==='stalking'){c.mode='pouncing';c.t=650;c.pounceX=c.target.x;c.pounceY=c.target.y;c.target=null}
+else if(c.mode==='investigating'){c.mode='sniffing';c.t=rand(1600,3400);c.target=null}
+else if(c.mode!=='called'&&c.mode!=='returning'){c.mode='watching';c.t=rand(2600,5400);c.target=null}}
+if(rabbit&&c.mode!=='nibbling'&&c.postMealWatchMs)c.postMealWatchMs=0;
+if(rabbit&&c.mode==='nibbling'&&c.t<=0&&c.postMealWatchMs&&!c.target&&!c.gift){c.mode='watching';c.t=c.postMealWatchMs;c.postMealWatchMs=0}
+if(!rabbit&&c.mode!=='watching'&&c.threatWatchUntil)c.threatWatchUntil=0;
+if(c.t<=0&&!c.target&&!c.gift&&c.mode!=='called'&&c.mode!=='returning'&&c.mode!=='defending'&&c.mode!=='fleeing'&&(rabbit||c.mode!=='watching'||time>=(c.threatWatchUntil||0))){const nearby=objects.filter(o=>!state.removed.includes(o.id)&&dist(o,c)<(rabbit?220:310)&&!inPond(o.x,o.y,28)&&o.type!=='tree');
+const choose=types=>{const list=nearby.filter(o=>types.includes(o.type));return list.length?list[Math.floor(Math.random()*list.length)]:null};
+const roll=Math.random();c.target=null;
+if(rabbit&&roll<.42){if(c.avoidForageUntil&&time>=c.avoidForageUntil){c.avoidForageTarget=null;c.avoidForageUntil=0}const foods=nearby.filter(o=>o.type==='flower'||o.type==='bush');const alternatives=foods.filter(o=>!(c.avoidForageTarget&&o.x===c.avoidForageTarget.x&&o.y+22===c.avoidForageTarget.y));const candidates=alternatives.length?alternatives:foods;const food=candidates.length?candidates[Math.floor(Math.random()*candidates.length)]:null;if(food){c.mode='foraging';c.target={x:food.x,y:food.y+22};c.t=12000;c.nextForagePauseAt=time+rand(2500,5000)}}
+else if(!rabbit&&roll<.16&&dist(c,ruins)<110){const tx=ruins.x+rand(-75,75),ty=ruins.y+rand(-75,75);if(lakeLevel(tx,ty)>=.76&&![.25,.5,.75,1].some(t=>blockedBySolid(c.x+(tx-c.x)*t,c.y+(ty-c.y)*t)||lakeLevel(c.x+(tx-c.x)*t,c.y+(ty-c.y)*t)<.76)){c.mode='investigating';c.target={x:tx,y:ty};c.patrolTarget=c.target;c.patrolStallMs=0;c.t=5000}}
+else if(!rabbit&&roll<.35){const prey=choose(['bush','mushroom']);if(prey){c.mode='stalking';c.target={x:prey.x+rand(-25,25),y:prey.y+rand(-15,15)};c.t=12000}}
+if(!c.target){if(roll<.28&&(rabbit||!beasts.some(b=>animalAlive(b)&&hostileWildlife(b)&&b.mode!=='retreating'&&dist(b,c)<220))){c.mode='resting';c.t=rand(2800,6500)}
+else if(roll<.53){c.mode='watching';c.t=rand(2800,5200)}
+else if(roll<.77){c.mode='sniffing';c.t=rand(2400,4600)}
+else{c.mode='investigating';c.target={x:clamp(c.x+rand(-110,110),WORLD_MIN+60,WORLD-60),y:clamp(c.y+rand(-95,95),WORLD_MIN+60,WORLD-60)};c.t=5000}}}
+if(c.mode==='pouncing'&&c.t<=0){c.mode='watching';c.t=rand(2500,5000)}
+if(rabbit&&c.mode==='foraging'&&c.target&&time>=(c.nextForagePauseAt||Infinity)){c.foragePauseUntil=time+rand(450,900);c.nextForagePauseAt=time+rand(4500,8500)}
+if(c.target){const d=dist(c,c.target);if(rabbit&&((c.mode==='foraging'&&time<(c.foragePauseUntil||0))||(c.mode==='watching'&&c.alertForageUntil>time))){c.moving=false}else if(d>3){const speed=c.mode==='fleeing'?.19:c.mode==='called'?.105:c.mode==='defending'?.35:c.mode==='delivering'?.065:c.mode==='returning'?.09:c.mode==='stalking'?.027:rabbit?.044:.039;const step=Math.min(d,dt*speed);const nx=c.x+(c.target.x-c.x)/d*step,ny=c.y+(c.target.y-c.y)/d*step;const limit=rabbit?1.025:.76;if(onLakeIsland(nx,ny)||lakeLevel(nx,ny)>=limit){c.facing=c.target.x>=c.x?1:-1;c.x=nx;c.y=ny;c.moving=true}else{c.target=null;c.mode='watching';c.t=rand(1800,3500);c.moving=false}}else c.moving=false}else c.moving=false;
+if(c.mode==='pouncing'){const nx=c.x+(c.pounceX-c.x)*Math.min(1,dt*.004),ny=c.y+(c.pounceY-c.y)*Math.min(1,dt*.004);if(lakeLevel(nx,ny)> (rabbit?1.025:.76)){c.x=nx;c.y=ny}else{c.mode='watching';c.t=2500}}
+if(rabbit){
+ const foragingOrAlert=c.mode==='foraging'||(c.mode==='watching'&&c.alertForageUntil>time);
+ if(foragingOrAlert&&c.target){
+  if(c.forageTrackedTarget!==c.target){c.forageTrackedTarget=c.target;c.forageStallMs=0}
+  else if(c.mode==='foraging'&&time>=(c.foragePauseUntil||0)&&dist(c,c.target)>24){
+   const progress=dist({x:oldX,y:oldY},c.target)-dist(c,c.target);
+   c.forageStallMs=progress<.3?(c.forageStallMs||0)+dt:0;
+   if(c.forageStallMs>1800){c.avoidForageTarget={x:c.target.x,y:c.target.y};c.avoidForageUntil=time+12000;c.target=null;c.mode='watching';c.t=rand(1800,3500);c.forageTrackedTarget=null;c.forageStallMs=0}
+  }
+ }else{c.forageTrackedTarget=null;c.forageStallMs=0}
+}
+if(!rabbit){
+ if(c.mode==='investigating'&&c.target&&c.target===c.patrolTarget){
+  c.patrolStallMs=Math.hypot(c.x-oldX,c.y-oldY)<.3? (c.patrolStallMs||0)+dt:0;
+  if(c.patrolStallMs>1200){c.target=null;c.mode='watching';c.t=rand(1800,3500);c.patrolTarget=null;c.patrolStallMs=0}
+ }else{c.patrolTarget=null;c.patrolStallMs=0}
+}
+trackMotion(c,oldX,oldY,c.x,c.y,dt);
+if(!rabbit&&amyActor.ready&&wolfFangLand(c.x,c.y)){amyFoxSave.x=c.x;amyFoxSave.y=c.y;}
+}
+}
 function update(dt){
  if(duneBasinVisit){updateDuneBasin(dt);return;}
  if(nikoVisit){updateNikoVale(dt);return;}
@@ -18114,83 +18219,8 @@ window.__haigenMotionQA={
  inputX:dx,inputY:dy,worldX:state.x,worldY:state.y,
  dir:playerMotion.dir,moving:playerMotion.moving,auto:state.autonomy
 };
-for(const c of companions){if(c===rescuePassenger()){c.x=state.x;c.y=state.y;c.moving=false;continue;}const oldX=c.x,oldY=c.y;c.t-=dt;c.anim=(c.anim||0)+dt;const rabbit=c.kind==='rabbit',distance=dist(c,state);
-// V319: Skölli keeps watch at the runestone, but rushes to Haigen when danger approaches.
-if(!rabbit){
- const threat=beasts.find(b=>animalAlive(b)&&hostileWildlife(b)&&(dist(b,state)<255||(b.kind==='wolf'&&dist(b,companions[0])<215))&&b.mode!=='retreating')||
-  (!c.gift&&c.mode!=='called'&&c.mode!=='delivering'&&c.mode!=='returning'&&beasts.find(b=>animalAlive(b)&&hostileWildlife(b)&&b.mode!=='retreating'&&dist(b,c)<220));
- if(threat){c.threatWatchUntil=0;c.gift=null;c.mode='defending';c.target={x:threat.x,y:threat.y};c.t=900}
- else if(c.mode==='defending'){c.mode='watching';c.target=null;c.t=rand(1000,2000);c.threatWatchUntil=time+c.t}
- else if(!c.gift&&c.mode!=='called'&&c.mode!=='delivering'&&c.mode!=='returning'&&time>=(c.threatWatchUntil||0)&&dist(c,ruins)>160){c.mode='returning';c.target={x:ruins.x+38,y:ruins.y+42};c.t=6000}
- else if(!c.gift&&c.mode==='returning'&&dist(c,ruins)<80){
-  const safeToWatch=!beasts.some(b=>animalAlive(b)&&hostileWildlife(b)&&b.mode!=='retreating'&&dist(b,c)<220);
-  c.mode=safeToWatch&&Math.random()<.35?'watching':'resting';c.target=null;c.t=c.mode==='watching'?rand(1800,3600):rand(3200,8000)
- }
-}
-if(c.gift){if(dist(c,state)<85){const gift=c.gift;c.gift=null;c.mode='watching';c.target=null;c.t=rand(2800,5000);if(gift==='leaves')state.leaves+=1;else if(gift==='twigs')state.twigs+=1;else if(gift==='wood')gainWood(1);else if(gift==='berries')state.berries+=1;mindEvent('gift',rabbit?'Dylan':'Skölli');notify((rabbit?'🐇 Dylan':'🦊 Skölli')+' brought Haigen '+(gift==='berries'?'some berries':gift==='leaves'?'a handful of leaves':gift==='twigs'?'a twig':'a stick')+'! 🎁');save()}
-else{c.mode='delivering';c.target={x:clamp(state.x+(rabbit?30:-35),WORLD_MIN+60,WORLD-60),y:clamp(state.y+30,WORLD_MIN+60,WORLD-60)};c.t=7000}}
-if(!c.gift&&!c.target&&(c.mode==='nibbling'||c.mode==='sniffing'||c.mode==='watching')&&c.t<=0&&time>(c.nextGiftAt||0)&&Math.random()<.075){c.gift=rabbit?(Math.random()<.7?'leaves':'twigs'):(Math.random()<.6?'wood':'berries');c.nextGiftAt=time+rand(150000,300000);c.mode='delivering';c.target={x:state.x,y:state.y};c.t=7000}
-
-// Dylan flees Greyfang with a real running animation, then resumes his normal routine.
-if(rabbit&&c.fleeUntil>time&&c.fleePredator){
- const dx=c.x-c.fleePredator.x,dy=c.y-c.fleePredator.y,d=Math.hypot(dx,dy)||1;
- const tx=clamp(c.x+dx/d*165,WORLD_MIN+65,WORLD-65),ty=clamp(c.y+dy/d*165,WORLD_MIN+65,WORLD-65);
- if(lakeLevel(tx,ty)>1.025){c.mode='fleeing';c.target={x:tx,y:ty};c.t=1250;c.gift=null;}
-}
-if(rabbit&&c.mode==='fleeing'&&c.fleeUntil<=time){
- c.mode='watching';c.target=null;c.t=rand(1100,2600);c.fleePredator=null;
-}
-if(c.mode==='called'&&c.target&&dist(c,c.target)<38){c.mode='watching';c.t=rand(1600,3200);c.target=null}
-if(!c.gift&&c.mode!=='called'&&c.mode!=='returning'&&c.mode!=='fleeing'&&rabbit&&distance>330){c.mode='returning';c.target={x:clamp(state.x+(rabbit?42:-70),WORLD_MIN+60,WORLD-60),y:clamp(state.y+55,WORLD_MIN+60,WORLD-60)};c.t=6000}
-if(c.mode==='returning'&&distance<105&&rabbit){c.mode='watching';c.target=null;c.t=rand(1300,3000)}
-if(rabbit){
- if(c.alertForageUntil&&time>=c.alertForageUntil){
-  if(c.mode==='watching'&&c.target)c.mode='foraging';
-  c.alertForageUntil=0;
- }else if(c.alertForageUntil&&(c.mode!=='watching'||!c.target))c.alertForageUntil=0;
- if(c.mode==='foraging'&&c.target&&!(c.fleeUntil>time)&&time>=(c.nextPredatorAlertAt||0)&&beasts.some(b=>animalAlive(b)&&b.kind==='wolf'&&b.mode!=='retreating'&&dist(b,c)<300)&&Math.random()<.012){c.mode='watching';c.alertForageUntil=time+rand(500,950);c.nextPredatorAlertAt=time+rand(7000,12000)}
-}
-const arrived=c.target&&!(rabbit&&c.alertForageUntil>time)&&dist(c,c.target)<(c.mode==='stalking'?46:24);
-if(arrived){if(c.mode==='foraging'){c.mode='nibbling';c.postMealWatchMs=rabbit&&Math.random()<.3?rand(500,900):0;c.t=rand(2400,5200)-c.postMealWatchMs;c.target=null;c.nibbles=(c.nibbles||0)+1}
-else if(c.mode==='stalking'){c.mode='pouncing';c.t=650;c.pounceX=c.target.x;c.pounceY=c.target.y;c.target=null}
-else if(c.mode==='investigating'){c.mode='sniffing';c.t=rand(1600,3400);c.target=null}
-else if(c.mode!=='called'&&c.mode!=='returning'){c.mode='watching';c.t=rand(2600,5400);c.target=null}}
-if(rabbit&&c.mode!=='nibbling'&&c.postMealWatchMs)c.postMealWatchMs=0;
-if(rabbit&&c.mode==='nibbling'&&c.t<=0&&c.postMealWatchMs&&!c.target&&!c.gift){c.mode='watching';c.t=c.postMealWatchMs;c.postMealWatchMs=0}
-if(!rabbit&&c.mode!=='watching'&&c.threatWatchUntil)c.threatWatchUntil=0;
-if(c.t<=0&&!c.target&&!c.gift&&c.mode!=='called'&&c.mode!=='returning'&&c.mode!=='defending'&&c.mode!=='fleeing'&&(rabbit||c.mode!=='watching'||time>=(c.threatWatchUntil||0))){const nearby=objects.filter(o=>!state.removed.includes(o.id)&&dist(o,c)<(rabbit?220:310)&&!inPond(o.x,o.y,28)&&o.type!=='tree');
-const choose=types=>{const list=nearby.filter(o=>types.includes(o.type));return list.length?list[Math.floor(Math.random()*list.length)]:null};
-const roll=Math.random();c.target=null;
-if(rabbit&&roll<.42){if(c.avoidForageUntil&&time>=c.avoidForageUntil){c.avoidForageTarget=null;c.avoidForageUntil=0}const foods=nearby.filter(o=>o.type==='flower'||o.type==='bush');const alternatives=foods.filter(o=>!(c.avoidForageTarget&&o.x===c.avoidForageTarget.x&&o.y+22===c.avoidForageTarget.y));const candidates=alternatives.length?alternatives:foods;const food=candidates.length?candidates[Math.floor(Math.random()*candidates.length)]:null;if(food){c.mode='foraging';c.target={x:food.x,y:food.y+22};c.t=12000;c.nextForagePauseAt=time+rand(2500,5000)}}
-else if(!rabbit&&roll<.16&&dist(c,ruins)<110){const tx=ruins.x+rand(-75,75),ty=ruins.y+rand(-75,75);if(lakeLevel(tx,ty)>=.76&&![.25,.5,.75,1].some(t=>blockedBySolid(c.x+(tx-c.x)*t,c.y+(ty-c.y)*t)||lakeLevel(c.x+(tx-c.x)*t,c.y+(ty-c.y)*t)<.76)){c.mode='investigating';c.target={x:tx,y:ty};c.patrolTarget=c.target;c.patrolStallMs=0;c.t=5000}}
-else if(!rabbit&&roll<.35){const prey=choose(['bush','mushroom']);if(prey){c.mode='stalking';c.target={x:prey.x+rand(-25,25),y:prey.y+rand(-15,15)};c.t=12000}}
-if(!c.target){if(roll<.28&&(rabbit||!beasts.some(b=>animalAlive(b)&&hostileWildlife(b)&&b.mode!=='retreating'&&dist(b,c)<220))){c.mode='resting';c.t=rand(2800,6500)}
-else if(roll<.53){c.mode='watching';c.t=rand(2800,5200)}
-else if(roll<.77){c.mode='sniffing';c.t=rand(2400,4600)}
-else{c.mode='investigating';c.target={x:clamp(c.x+rand(-110,110),WORLD_MIN+60,WORLD-60),y:clamp(c.y+rand(-95,95),WORLD_MIN+60,WORLD-60)};c.t=5000}}}
-if(c.mode==='pouncing'&&c.t<=0){c.mode='watching';c.t=rand(2500,5000)}
-if(rabbit&&c.mode==='foraging'&&c.target&&time>=(c.nextForagePauseAt||Infinity)){c.foragePauseUntil=time+rand(450,900);c.nextForagePauseAt=time+rand(4500,8500)}
-if(c.target){const d=dist(c,c.target);if(rabbit&&((c.mode==='foraging'&&time<(c.foragePauseUntil||0))||(c.mode==='watching'&&c.alertForageUntil>time))){c.moving=false}else if(d>3){const speed=c.mode==='fleeing'?.19:c.mode==='called'?.105:c.mode==='defending'?.35:c.mode==='delivering'?.065:c.mode==='returning'?.09:c.mode==='stalking'?.027:rabbit?.044:.039;const step=Math.min(d,dt*speed);const nx=c.x+(c.target.x-c.x)/d*step,ny=c.y+(c.target.y-c.y)/d*step;const limit=rabbit?1.025:.76;if(onLakeIsland(nx,ny)||lakeLevel(nx,ny)>=limit){c.facing=c.target.x>=c.x?1:-1;c.x=nx;c.y=ny;c.moving=true}else{c.target=null;c.mode='watching';c.t=rand(1800,3500);c.moving=false}}else c.moving=false}else c.moving=false;
-if(c.mode==='pouncing'){const nx=c.x+(c.pounceX-c.x)*Math.min(1,dt*.004),ny=c.y+(c.pounceY-c.y)*Math.min(1,dt*.004);if(lakeLevel(nx,ny)> (rabbit?1.025:.76)){c.x=nx;c.y=ny}else{c.mode='watching';c.t=2500}}
-if(rabbit){
- const foragingOrAlert=c.mode==='foraging'||(c.mode==='watching'&&c.alertForageUntil>time);
- if(foragingOrAlert&&c.target){
-  if(c.forageTrackedTarget!==c.target){c.forageTrackedTarget=c.target;c.forageStallMs=0}
-  else if(c.mode==='foraging'&&time>=(c.foragePauseUntil||0)&&dist(c,c.target)>24){
-   const progress=dist({x:oldX,y:oldY},c.target)-dist(c,c.target);
-   c.forageStallMs=progress<.3?(c.forageStallMs||0)+dt:0;
-   if(c.forageStallMs>1800){c.avoidForageTarget={x:c.target.x,y:c.target.y};c.avoidForageUntil=time+12000;c.target=null;c.mode='watching';c.t=rand(1800,3500);c.forageTrackedTarget=null;c.forageStallMs=0}
-  }
- }else{c.forageTrackedTarget=null;c.forageStallMs=0}
-}
-if(!rabbit){
- if(c.mode==='investigating'&&c.target&&c.target===c.patrolTarget){
-  c.patrolStallMs=Math.hypot(c.x-oldX,c.y-oldY)<.3? (c.patrolStallMs||0)+dt:0;
-  if(c.patrolStallMs>1200){c.target=null;c.mode='watching';c.t=rand(1800,3500);c.patrolTarget=null;c.patrolStallMs=0}
- }else{c.patrolTarget=null;c.patrolStallMs=0}
-}
-trackMotion(c,oldX,oldY,c.x,c.y,dt);
-}const activePad=getGameplayPad();
+tickWoodlandCompanions(dt);
+const activePad=getGameplayPad();
 // Direct finger panning wins while held; a right-stick nudge can deliberately resume following.
 const draggingCamera=cameraTouches.size>0;
 const cameraViewBlocked=worldEditorActive||visitorRoom||homeInside||trollStumpInside||autonomousHomeVisit;
@@ -23145,7 +23175,7 @@ function lakeCensusJournal(){
   ' free-swimming fish</b> · '+life.clutches.filter(c=>!c.recruited).length+' nursery clutches</p><p>Since records began: '+
   life.hatchedFish+' fish matured · '+life.otterFish+' caught by the otter · '+life.ospreyFish+' caught by the ospreys · '+(life.rodFish+life.netFish)+' caught by Haigen ('+life.netFish+' with the net).</p></details>';
 }
-function journal(){open(`<h2>📖 The Discovery Journal</h2>${chapterJournalBlurb()}${ironsideTrailJournal()}<p>Every woodland adventure becomes part of your story.</p><p><b>🐇 Dylan friendship:</b> ${state.friends.heri}/100<br><b>🦊 Skölli friendship:</b> ${state.friends.skolli}/100</p><h3>Region: ${expandedRegion(state.x,state.y)?.name||'Haigen’s Woodlands'}</h3><p>Explore the new roads to discover six surrounding landscapes.</p>${boatwrightJournal()}${lakeCensusJournal()}${northernPackJournal()}<h3>Family at First Clearing</h3><p>Grandad Kev and Big Nanny live beside the main woodland campfire, southwest of the cottage. They walk around the hearth and rest nearby.</p><h3>Haigen's thoughts and plans</h3><p>${autoThought()}</p><p><b>Mode:</b> ${state.autonomy?'Haigen is adventuring independently':'You are in control'}</p>${trollHabitats.some(t=>state.discoveries.includes(t.name))?'<h3>Troll sightings</h3><p>'+trollHabitats.filter(t=>state.discoveries.includes(t.name)).map(t=>t.name).join(' · ')+'</p>':''}<h3>Botanical discoveries</h3><p>${state.discoveries.filter(n=>flowerKinds.some(f=>f.name===n)).map(n=>{const f=flowerKinds.find(x=>x.name===n);return f.icon+' '+n+' ('+(state.herbs[n]||0)+') · '+f.use}).join('<br>')||'Explore the woods and collect flowers with X!'}</p><h3>My diary</h3><p>Haigen writes automatically as he discovers and wonders. Open 🐦‍⬛ Raven Post for his letters.</p><p>Mood: ${mood()} · Fun: ${Math.ceil(state.fun)}/100 · Activity: ${Math.ceil(state.activity)}/100</p><textarea id="diaryText" maxlength="800" rows="3" style="width:100%;box-sizing:border-box" placeholder="Today I felt..."></textarea><button class="btn" id="diarySave">📖 Add diary entry</button>${state.diaryEntries.slice(-100).reverse().map(e=>`<p>📝 ${safeText(e.text)}</p>`).join('')}<h3>Memories</h3>${state.memories.map(m=>`<p style="border-bottom:1px solid #ffffff33;padding-bottom:9px">${safeText(m)}</p>`).join('')}`);$('diarySave').onclick=()=>{const v=$('diaryText').value.trim();if(!v)return;state.diaryEntries.push({text:v.slice(0,800),at:Date.now(),mood:mood()});save();journal()}}const recipes=[{kind:'vegetableMeal',name:'🥕 Garden vegetable stew',wood:0,stone:0,vegetables:3,desc:'Cook your vegetable harvest into a filling meal'},{kind:'meatMeal',name:'🍖 Campfire roast',wood:0,stone:0,rawMeat:1,desc:'Cook collected meat into a hearty meal'},{kind:'antidote',name:'🧪 Woodland antidote',wood:0,stone:0,medicinalMushrooms:1,herbs:1,desc:'Combine one blue medicinal mushroom and a flower to cure poison'},{kind:'eggMeal',name:'🍳 Fried eggs',wood:0,stone:0,eggs:2,desc:'Turn two eggs into one hearty meal'},{kind:'fishMeal',name:'🐟 Grilled fish',wood:0,stone:0,fish:1,desc:'Cook a fresh fish caught from the jetty'},{kind:'salve',name:'🌿 Woodland salve',wood:0,stone:0,herbs:2,mushrooms:1,desc:'A healing remedy made from wildflowers and mushrooms'},{kind:'tea',name:'🍵 Forest tea',wood:0,stone:0,herbs:1,berries:2,desc:'A restorative woodland brew'},{kind:'mushroomMeal',name:'🍄 Mushroom stew',wood:0,stone:0,mushrooms:3,desc:'A nourishing meal from gathered fungi'},{kind:'shovel',name:'🥄 Digging shovel',wood:4,stone:0,twigs:2,desc:'Dig soft earth for clay, flint and buried finds'},{kind:'pickaxe',name:'⛏️ Rough flint pickaxe',wood:5,stone:0,twigs:3,desc:'Break large boulders into small stone pieces you can collect'},{kind:'axe',name:'🪓 Stone axe',wood:2,stone:2,desc:'Collect twice as much wood'},{kind:'torch',name:'🔦 Torch',wood:2,stone:1,desc:'A useful tool for future dark adventures'},{kind:'net',name:'🦋 Catch-and-release net',wood:2,stone:0,twigs:3,leaves:2,desc:'Catch butterflies and carry a frog back to its pond before releasing it'},{kind:'meal',name:'🍲 Berry meal',wood:0,stone:0,berries:3,desc:'Prepare food from gathered berries'},{kind:'campfire',name:'🔥 Stone-ring campfire',wood:2,stone:2,twigs:2,desc:'Build a fire circle in the First Clearing'},{kind:'shelter',name:'🏕️ Leaf-and-log lean-to',wood:6,stone:0,twigs:2,leaves:3,desc:'Your first home: a woodland shelter of timber, twigs and leaves'}];recipes.push(...campStages.slice(1));function availableRecipes(){return recipes.map((r,i)=>({r,i})).filter(({r})=>!campStages.some(t=>t.kind===r.kind)||campStages[state.campTier]?.kind===r.kind)}
+function journal(){open(`<h2>📖 The Discovery Journal</h2>${chapterJournalBlurb()}${ironsideTrailJournal()}<p>Every woodland adventure becomes part of your story.</p><p><b>🐇 Dylan friendship:</b> ${state.friends.heri}/100<br><b>🦊 Skölli${amyActor.ready?' (Amy’s pet)':''} friendship:</b> ${state.friends.skolli}/100</p><h3>Region: ${expandedRegion(state.x,state.y)?.name||'Haigen’s Woodlands'}</h3><p>Explore the new roads to discover six surrounding landscapes.</p>${boatwrightJournal()}${lakeCensusJournal()}${northernPackJournal()}<h3>Family at First Clearing</h3><p>Grandad Kev and Big Nanny live beside the main woodland campfire, southwest of the cottage. They walk around the hearth and rest nearby.</p><h3>Haigen's thoughts and plans</h3><p>${autoThought()}</p><p><b>Mode:</b> ${state.autonomy?'Haigen is adventuring independently':'You are in control'}</p>${trollHabitats.some(t=>state.discoveries.includes(t.name))?'<h3>Troll sightings</h3><p>'+trollHabitats.filter(t=>state.discoveries.includes(t.name)).map(t=>t.name).join(' · ')+'</p>':''}<h3>Botanical discoveries</h3><p>${state.discoveries.filter(n=>flowerKinds.some(f=>f.name===n)).map(n=>{const f=flowerKinds.find(x=>x.name===n);return f.icon+' '+n+' ('+(state.herbs[n]||0)+') · '+f.use}).join('<br>')||'Explore the woods and collect flowers with X!'}</p><h3>My diary</h3><p>Haigen writes automatically as he discovers and wonders. Open 🐦‍⬛ Raven Post for his letters.</p><p>Mood: ${mood()} · Fun: ${Math.ceil(state.fun)}/100 · Activity: ${Math.ceil(state.activity)}/100</p><textarea id="diaryText" maxlength="800" rows="3" style="width:100%;box-sizing:border-box" placeholder="Today I felt..."></textarea><button class="btn" id="diarySave">📖 Add diary entry</button>${state.diaryEntries.slice(-100).reverse().map(e=>`<p>📝 ${safeText(e.text)}</p>`).join('')}<h3>Memories</h3>${state.memories.map(m=>`<p style="border-bottom:1px solid #ffffff33;padding-bottom:9px">${safeText(m)}</p>`).join('')}`);$('diarySave').onclick=()=>{const v=$('diaryText').value.trim();if(!v)return;state.diaryEntries.push({text:v.slice(0,800),at:Date.now(),mood:mood()});save();journal()}}const recipes=[{kind:'vegetableMeal',name:'🥕 Garden vegetable stew',wood:0,stone:0,vegetables:3,desc:'Cook your vegetable harvest into a filling meal'},{kind:'meatMeal',name:'🍖 Campfire roast',wood:0,stone:0,rawMeat:1,desc:'Cook collected meat into a hearty meal'},{kind:'antidote',name:'🧪 Woodland antidote',wood:0,stone:0,medicinalMushrooms:1,herbs:1,desc:'Combine one blue medicinal mushroom and a flower to cure poison'},{kind:'eggMeal',name:'🍳 Fried eggs',wood:0,stone:0,eggs:2,desc:'Turn two eggs into one hearty meal'},{kind:'fishMeal',name:'🐟 Grilled fish',wood:0,stone:0,fish:1,desc:'Cook a fresh fish caught from the jetty'},{kind:'salve',name:'🌿 Woodland salve',wood:0,stone:0,herbs:2,mushrooms:1,desc:'A healing remedy made from wildflowers and mushrooms'},{kind:'tea',name:'🍵 Forest tea',wood:0,stone:0,herbs:1,berries:2,desc:'A restorative woodland brew'},{kind:'mushroomMeal',name:'🍄 Mushroom stew',wood:0,stone:0,mushrooms:3,desc:'A nourishing meal from gathered fungi'},{kind:'shovel',name:'🥄 Digging shovel',wood:4,stone:0,twigs:2,desc:'Dig soft earth for clay, flint and buried finds'},{kind:'pickaxe',name:'⛏️ Rough flint pickaxe',wood:5,stone:0,twigs:3,desc:'Break large boulders into small stone pieces you can collect'},{kind:'axe',name:'🪓 Stone axe',wood:2,stone:2,desc:'Collect twice as much wood'},{kind:'torch',name:'🔦 Torch',wood:2,stone:1,desc:'A useful tool for future dark adventures'},{kind:'net',name:'🦋 Catch-and-release net',wood:2,stone:0,twigs:3,leaves:2,desc:'Catch butterflies and carry a frog back to its pond before releasing it'},{kind:'meal',name:'🍲 Berry meal',wood:0,stone:0,berries:3,desc:'Prepare food from gathered berries'},{kind:'campfire',name:'🔥 Stone-ring campfire',wood:2,stone:2,twigs:2,desc:'Build a fire circle in the First Clearing'},{kind:'shelter',name:'🏕️ Leaf-and-log lean-to',wood:6,stone:0,twigs:2,leaves:3,desc:'Your first home: a woodland shelter of timber, twigs and leaves'}];recipes.push(...campStages.slice(1));function availableRecipes(){return recipes.map((r,i)=>({r,i})).filter(({r})=>!campStages.some(t=>t.kind===r.kind)||campStages[state.campTier]?.kind===r.kind)}
 function recipeCard({r,i},attr){return `<div class="item"><div><b>${r.name}</b><div class="small">${r.desc}<br>🪵 ${r.wood} · 🪨 ${r.stone} · 🌿 ${r.twigs||0} · 🍃 ${r.leaves||0}${r.berries?' · 🍓 '+r.berries:''}${r.mushrooms?' · 🍄 '+r.mushrooms:''}${r.herbs?' · 🌼 '+r.herbs:''}${r.eggs?' · 🥚 '+r.eggs:''}${r.fish?' · 🐟 '+r.fish:''}${r.rawMeat?' · 🥩 '+r.rawMeat:''}${r.vegetables?' · 🥕 '+r.vegetables:''}${r.medicinalMushrooms?' · 🩵 '+r.medicinalMushrooms:''}</div></div><button class="btn" data-${attr}="${i}">Build</button></div>`}
 function campBuild(){const choices=availableRecipes().filter(({r})=>campStages.some(t=>t.kind===r.kind)||r.kind==='campfire');open(`<h2>🏕️ Upgrade First Clearing</h2><p><b>Earned home: Level ${state.campTier} of 5</b> · Viewing Level ${housePreviewTier||state.campTier}</p><div class="item"><div><b>🏡 House artwork preview</b><div class="small">Switch between all five designs without losing upgrades or materials.</div></div><button class="btn" id="housePrev">◀</button><button class="btn" id="houseNext">▶</button><button class="btn" id="houseEarned">Earned</button></div><p>${state.campTier>=5?'All home upgrades completed.':'Each upgrade advances to the next level once, provided you have the materials.'}</p><p class="small">You have 🪵 ${state.wood} carried · 📦 ${state.woodStored} stored · 🪨 ${state.stone} stone · 🌿 ${state.twigs} twigs · 🍃 ${state.leaves} leaves</p>${choices.map(v=>recipeCard(v,'camp-recipe')).join('')}<p class="small">Press B to return to the woodland.</p>`);document.querySelectorAll('[data-camp-recipe]').forEach(b=>b.onclick=()=>build(+b.dataset.campRecipe));$('housePrev').onclick=()=>{housePreviewTier=Math.max(1,(housePreviewTier||state.campTier)-1);campBuild()};$('houseNext').onclick=()=>{housePreviewTier=Math.min(5,(housePreviewTier||state.campTier)+1);campBuild()};$('houseEarned').onclick=()=>{housePreviewTier=0;campBuild()}}
 const craftCategories=[
