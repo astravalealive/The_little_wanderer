@@ -42,7 +42,7 @@ try{for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
   if(!stoneWithinReach(who))throw Error('Stone fixture out of range');
   runeResearchPanel();
  },
- counters(){return [state.wood,state.stone,state.twigs,state.berries,state.egg,state.fish];},
+ counters(){return [state.wood,state.stone,state.twigs,state.berries,state.eggs,state.fish];},
  studyProof(who,id){return loreBook(who)[id]?.source;},
  advance(until){
   const seen=new Set(),mageSeen=new Set(),handoffs=[],v=nikoVisit;
@@ -141,7 +141,6 @@ try{for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
  await page.goto(url.href,{waitUntil:'domcontentloaded',timeout:60000});
  await page.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.nikoQA,{},{timeout:60000});
  const wanted=who==='haigen'?'ships':'yggdrasil',expected=who==='haigen'?'clinker':'worldtree';
- const untouched=await page.evaluate(()=>nikoQA.counters());
  await page.evaluate(([w,id])=>nikoQA.studyAtStone(w,id),[who,wanted]);
  await page.locator('[data-niko-study="'+wanted+'"]').tap();
  assert.equal(await page.evaluate(([w,id])=>nikoQA.studyProof(w,id),[who,wanted]),'Knowledge Stone');
@@ -189,6 +188,8 @@ try{for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
  }
  if(!(await page.evaluate(()=>nikoQA.get().visit)))await page.getByRole('button',{name:'Enter Mothlight Vale',exact:true}).tap();
  assert.ok((await page.evaluate(()=>nikoQA.get())).visit);
+ // Midgard plays normally during the escort. Check for Vale debits only after crossing.
+ const untouched=await page.evaluate(()=>nikoQA.counters());
  const realm=await page.evaluate(()=>nikoQA.realm());assert.ok(realm.wide>1300&&realm.high>870,JSON.stringify(realm));
  assert.equal(realm.lake,'water');assert.equal(realm.dry,'meadow');
  await page.waitForSelector('body.v127-in-vale, body.v127-vale');
