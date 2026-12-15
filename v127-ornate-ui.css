@@ -692,8 +692,8 @@ body.v127-rpg.v127-vale #v127Root .v127-sibling-hud{
  grid-template-columns:48px minmax(95px,1fr);width:clamp(156px,46vw,222px);
 }
 body.v127-rpg.v127-vale #v127Root .v127-sibling-badges{grid-template-columns:48px}
-body.v127-rpg.v127-vale #v127Root[data-vale-sibling="haigen"] .v127-sibling-badge:nth-child(2),
-body.v127-rpg.v127-vale #v127Root[data-vale-sibling="inca"] .v127-sibling-badge:nth-child(1),
+body.v127-rpg.v127-vale:not(.v127-portal-switch) #v127Root[data-vale-sibling="haigen"] .v127-sibling-badge:nth-child(2),
+body.v127-rpg.v127-vale:not(.v127-portal-switch) #v127Root[data-vale-sibling="inca"] .v127-sibling-badge:nth-child(1),
 body.v127-rpg.v127-vale #v127Root .v127-sibling-gold,
 body.v127-rpg.v127-vale #v127Root .v127-vitals:not(.v127-vale-vitals),
 body.v127-rpg.v127-vale #v127Root .v127-mini,
@@ -704,6 +704,8 @@ body.v127-rpg.v127-vale #v127Root .v127-advanced,
 body.v127-rpg.v127-vale #ravenPortraits,
 body.v127-rpg.v127-vale .hotbar,
 body.v127-rpg.v127-vale .bottom #useBtn{display:none!important}
+body.v127-rpg.v127-vale.v127-portal-switch #v127Root .v127-sibling-hud{grid-template-columns:96px minmax(72px,1fr);width:clamp(177px,53vw,242px)}
+body.v127-rpg.v127-vale.v127-portal-switch #v127Root .v127-sibling-badges{grid-template-columns:repeat(2,46px)}
 body.v127-rpg.v127-vale #v127Root .v127-sibling-badge .v127-portrait:disabled{
  opacity:1;cursor:default;box-shadow:0 0 0 2px #ccb177;
 }

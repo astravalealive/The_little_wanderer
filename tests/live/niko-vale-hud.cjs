@@ -51,7 +51,8 @@ strip.firstChild.prepend(hero,name);hud.prepend(strip);
     vale:{status:'Resting at the hearth',canReturn:false,x:340,y:300,width:1200,height:800,gate:{x:90,y:213}}
    }));
    await page.waitForFunction(()=>document.body.classList.contains('v127-vale'));
-   assert.equal(await page.locator('.v127-sibling-badge:visible > .v127-portrait-name').allTextContents().then(a=>a.join(',')),'Haigen');
+   assert.equal(await page.locator('.v127-sibling-badge:visible > .v127-portrait-name').allTextContents().then(a=>a.join(',')),'Haigen,Inca');
+   assert.equal(await page.getByRole('button',{name:'Control Inca',exact:true}).isEnabled(),true);
    assert.equal(await page.locator('#valeVitalMana').evaluate(el=>el.parentElement.getAttribute('aria-valuetext')),'7/10');
    assert.equal(await page.locator('#valeVitalFood').evaluate(el=>el.parentElement.textContent),'Food 12%');
    assert.ok(await page.locator('#valeVitalFood').evaluate(el=>el.classList.contains('critical')));
@@ -70,7 +71,7 @@ strip.firstChild.prepend(hero,name);hud.prepend(strip);
    if(process.env.VALE_HUD_SCREEN_DIR)await page.screenshot({path:path.join(process.env.VALE_HUD_SCREEN_DIR,'vale-hud-'+width+'.png')});
    await page.evaluate(()=>{state.controlledSibling='inca';state.vale.status='Gathering materials';state.vale.canReturn=true;});
    await page.waitForFunction(()=>document.querySelector('#v127Root').dataset.valeSibling==='inca'&&document.querySelector('#valeVitalMana').parentElement.getAttribute('aria-valuetext')==='59/100');
-   assert.equal(await page.locator('.v127-sibling-badge:visible > .v127-portrait-name').allTextContents().then(a=>a.join(',')),'Inca');
+   assert.equal(await page.locator('.v127-sibling-badge:visible > .v127-portrait-name').allTextContents().then(a=>a.join(',')),'Haigen,Inca');
    assert.equal(await page.locator('#v127ValeReturn').textContent(),'Walk or tap through the arch');
    await page.evaluate(()=>{state.scene='midgard';delete state.vale;});
    await page.waitForFunction(()=>!document.body.classList.contains('v127-vale'));
@@ -81,7 +82,7 @@ strip.firstChild.prepend(hero,name);hud.prepend(strip);
    assert.equal(await page.locator('#v127ValeVitals').isVisible(),false);
    assert.deepEqual(errors,[]);
    await page.close();
-   console.log('PASS Vale HUD',width,height,'true meter ranges, one badge, actual map marker, no overlap, truthful controls, Midgard restored');
+   console.log('PASS Vale HUD',width,height,'true meter ranges, two selectable badges, actual map marker, no overlap, truthful controls, Midgard restored');
   }
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

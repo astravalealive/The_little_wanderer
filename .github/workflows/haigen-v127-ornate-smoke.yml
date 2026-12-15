@@ -47,6 +47,7 @@ on:
       - mothlight-vale.js
       - tests/mothlight-vale.cjs
       - tests/live/niko-vale-hud.cjs
+      - tests/live/sibling-cross-realm.cjs
       - family-resident-ai.js
       - tests/family-resident-ai.cjs
       - tests/family-resident-live.cjs
@@ -121,6 +122,7 @@ on:
       - mothlight-vale.js
       - tests/mothlight-vale.cjs
       - tests/live/niko-vale-hud.cjs
+      - tests/live/sibling-cross-realm.cjs
       - family-resident-ai.js
       - tests/family-resident-ai.cjs
       - tests/family-resident-live.cjs
@@ -366,6 +368,7 @@ jobs:
           export GAME_PROFILE_URL=http://127.0.0.1:8775/haigen.html
           node tests/mothlight-vale.cjs
           node tests/live/niko-vale-hud.cjs
+          node tests/live/sibling-cross-realm.cjs
           node tests/live/niko-portal-round-trip.cjs
           node tests/live/haigen-brain-fallback.cjs
           node tests/live/haigen-talk-scroll.cjs
