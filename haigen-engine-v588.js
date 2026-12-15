@@ -1679,6 +1679,21 @@ function nearestLakeReeds(x,y){
 }
 function safeLakeShallows(x,y){return lakeLevel(x,y)>.73&&lakeLevel(x,y)<.98&&!onLakeIsland(x,y)}
 // Sample the shelf in world coordinates so broad bays get beds across their width.
+// The landing bank has a cool, quiet margin instead of a hard pigment band.
+function landingWaterShade(x,y,depth){
+ if(x<=420||x>=1110||y<=685||y>=1645)return 0;
+ const run=coastSmooth(685,840,y)*(1-coastSmooth(1450,1645,y));
+ const bank=720+.29*(y-900)+34*Math.sin((y-886)*.0105);
+ const cross=1-coastSmooth(.26,1,Math.abs(x-bank)/256);
+ const shelf=.39+.61*coastSmooth(.52,.89,depth);
+ return run*cross*shelf*coastSmooth(420,515,x)*(1-coastSmooth(1000,1110,x));
+}
+function landingPadInk(x,y,depth){
+ const w=landingWaterShade(x,y,depth);
+ if(w===0)return null;
+ const tint=(original,target)=>'#'+original.map((c,i)=>Math.round(c+(target[i]-c)*w).toString(16).padStart(2,'0')).join('');
+ return [tint([82,134,90],[47,100,75]),tint([56,95,79],[38,70,62]),tint([137,173,114],[86,122,99])];
+}
 const lilyBeds=[];
 const lilyContour=Array.from({length:192},(_,i)=>lakeEdgePoint(i*Math.PI/96,1));
 const lakeEdgeMouth=lakeEdgePoint(-1.96,1);
@@ -1693,11 +1708,13 @@ for(let row=0;lilyMinY+row*100<lilyMaxY+50;row++){
  for(let k=0;k<5;k++){
   const theta=k*2.4+i,offset=k===0?0:23+9*k;
   const x=centre.x+Math.cos(theta)*offset,y=centre.y+Math.sin(theta)*offset*.8;
-  if(lakeLevel(x,y)>.986||lakeLevel(x+360,y+110)<.748||lakeLevel(x+610,y+160)<.46)continue;
+  const depth=lakeLevel(x,y);
+  if(depth>.986||lakeLevel(x+360,y+110)<.748||lakeLevel(x+610,y+160)<.46)continue;
   if(Math.hypot(x-lakeEdgeMouth.x,y-lakeEdgeMouth.y)<110)continue;
   if(Math.hypot((x-lakeIsland.x)/385,(y-lakeIsland.y)/330)<1)continue;
   if(Math.abs(x-1050)<80&&y>1435&&y<1660)continue;
-  pads.push({x,y,r:15+seeded(i*7+k)*8,angle:theta,bloom:k===0&&i%6===0});
+  const ink=rebirthWoodlandMode?landingPadInk(x,y,depth):null;
+  pads.push({x,y,r:15+seeded(i*7+k)*8,angle:theta,bloom:k===0&&i%6===0,ink});
  }
  if(pads.length>=2)lilyBeds.push({x:centre.x,y:centre.y,pads});
  }
@@ -1708,10 +1725,10 @@ function drawLilyBeds(zoom){
   for(const pad of bed.pads){
    ctx.save();ctx.translate(pad.x,pad.y);ctx.scale(1,.64);ctx.rotate(pad.angle);
    ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,pad.r,.45,Math.PI*2);ctx.closePath();
-   ctx.fillStyle='#52865a';ctx.fill();ctx.strokeStyle='#385f4f';ctx.lineWidth=1.8;ctx.stroke();
+   ctx.fillStyle=pad.ink?.[0]||'#52865a';ctx.fill();ctx.strokeStyle=pad.ink?.[1]||'#385f4f';ctx.lineWidth=1.8;ctx.stroke();
    for(const a of [1.2,2.5,3.8,5.2]){
     ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(Math.cos(a)*pad.r*.84,Math.sin(a)*pad.r*.84);
-    ctx.strokeStyle='#89ad72';ctx.lineWidth=1.2;ctx.stroke();
+    ctx.strokeStyle=pad.ink?.[2]||'#89ad72';ctx.lineWidth=1.2;ctx.stroke();
    }
    if(pad.bloom){
     for(let n=0;n<6;n++){const a=n*Math.PI/3;ellipse(Math.cos(a)*3.8,Math.sin(a)*3.8,3,3,'#f0d9df')}
@@ -2539,8 +2556,11 @@ function rebirthLakePigment(x,y,rim){
  const sheen=(.4+.6*shallow)*(weave*.62+mirror*.64-.34);
  // Leave the final bank fringe and its existing silt art intact.
  const edge=1-coastSmooth(.935,1.025,depth)*.70;
- return [28+62*shallow+14*sheen,68+49*shallow+18*sheen,82+19*shallow+18*sheen,
-  Math.round((.62+.13*mirror)*w*edge*255)];
+ // Tint inside the existing pigment bake, with its exact outline clip.
+ // Nothing changes in the bank, reflections, wake or actor layers.
+ const cool=landingWaterShade(x,y,depth);
+ return [28+62*shallow+14*sheen-36*cool,68+49*shallow+18*sheen-18*cool,82+19*shallow+18*sheen-28*cool,
+  Math.round((.62+.13*mirror+.19*cool)*w*edge*255)];
 }
 function* buildRebirthLakeGlaze(rim){
  const B=rebirthLakeGlazeBounds,c=document.createElement('canvas');
