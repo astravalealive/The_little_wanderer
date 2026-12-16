@@ -3546,13 +3546,46 @@ function updateWolfFang(b,dt){
     .find(p=>wolfFangLand(p.x,p.y)&&wildlifeLandStep(e,p.x,p.y));
    e.residentRepelledUntil=time+8500;e.guardRetreat=point||{x:e.x,y:e.y};e.attackCooldown=Math.max(e.attackCooldown||0,8500);
    e.windupMs=0;e.lungeMs=0;e.pause=0;b.mode='confronting';b.cooldown=1400;b.guardTarget=null;
+   b.dir=wildlifeFacing(e.x-b.x,e.y-b.y,b.dir);b.guardStrikeAt=time;
    if(outside&&dist(state,b)<420&&time>=(b.guardNoteAt||0)){b.guardNoteAt=time+10000;notify('Wolf Fang drove off the '+e.type+'.');}
    return;
   }
   if(wolfFangStep(b,e,dt,.20)){b.mode='guardianCharge';return;}
  }
- if(dist(post,b)>19&&wolfFangStep(b,post,dt,dist(post,b)>170?.175:.105)){b.mode='patrol';return;}
- b.mode='watching';b.dir=wildlifeFacing(ruins.x-b.x,ruins.y-b.y,b.dir);
+ // Hold through the visual follow-through, but keep the existing threat scan.
+ if(time<(b.guardStrikeAt??-Infinity)+680){b.mode='confronting';return;}
+ if(!e&&b.guardMealMs>0){
+  b.guardMealMs=Math.max(0,b.guardMealMs-dt);
+  b.mode='eating';return;
+ }
+ const returnGap=dist(post,b);
+ if(returnGap>19&&wolfFangStep(b,post,dt,returnGap>170?.175:.105)){
+  b.guardFastWalk=returnGap>170;b.mode='patrol';return;
+ }
+ // He dozes by the post, not on the visitor path. An active threat always
+ // takes priority, and the original scan can wake him without any delay.
+ const dozing=!e&&b.cooldown===0&&returnGap<=19&&nightStrength()>.83&&Math.floor(time/25000)%3!==2;
+ b.mode=dozing?'sleeping':'watching';b.dir=wildlifeFacing(ruins.x-b.x,ruins.y-b.y,b.dir);
+}
+function wolfFangMealOffer(who){
+ if(!stoneWithinReach(who))return null;
+ const wolf=beasts.find(isWolfFang),a=who==='inca'?incaActor:state;
+ if(!wolf?.companionReady||!animalAlive(wolf)||dist(a,wolf)>118||wolf.cooldown||wolf.guardTarget||wolf.guardMealMs>0||
+    !['watching','sleeping'].includes(wolf.mode))return null;
+ const personal=who==='inca'?incaMind().inventory:state;
+ if(Number(personal?.rawMeat)>=1)return {wolf,a,pack:personal,source:who};
+ // Inca can use Haigen’s stock only if the button explicitly offers it.
+ if(who==='inca'&&state.rawMeat>=1)return {wolf,a,pack:state,source:'haigen'};
+ return null;
+}
+function offerWolfFangMeat(who,source){
+ const offer=controlledSibling===who&&wolfFangMealOffer(who);
+ if(!offer||offer.source!==source||!haigenMayReplaceSave())return false;
+ const {wolf,a,pack}=offer;
+ pack.rawMeat--;
+ if(!save()){pack.rawMeat++;return false;}
+ wolf.guardMealMs=3400;wolf.dir=wildlifeFacing(a.x-wolf.x,a.y-wolf.y,wolf.dir);wolf.mode='eating';
+ close();notify('Wolf Fang takes the meat.');return true;
 }
 function updateBeasts(dt){
  dangerWarningCooldown=Math.max(0,dangerWarningCooldown-dt);
@@ -4206,7 +4239,52 @@ greyfangAtlas.onload=()=>{
  window.__greyfangAtlasReady=greyfangAtlasReady;
 };
 greyfangAtlas.onerror=()=>{greyfangAtlasReady=false;wolfFangCoat=null;window.__greyfangAtlasReady=false};
-greyfangAtlas.src='./assets/greyfang_approved_original_atlas.png?v=381';
+function loadGreyfangFallback(){
+ if(!greyfangAtlas.getAttribute('src'))greyfangAtlas.src='./assets/greyfang_approved_original_atlas.png?v=381';
+}
+const wolfFangGuardianAtlas=new Image();
+let wolfFangGuardianReady=false;
+wolfFangGuardianAtlas.onload=()=>{
+ wolfFangGuardianReady=wolfFangGuardianAtlas.naturalWidth===768&&wolfFangGuardianAtlas.naturalHeight===1728;
+ if(!wolfFangGuardianReady)loadGreyfangFallback();
+};
+wolfFangGuardianAtlas.onerror=()=>{wolfFangGuardianReady=false;loadGreyfangFallback();};
+wolfFangGuardianAtlas.src='./assets/wolf-fang-guardian-atlas-199.webp?v=199';
+function wolfFangGuardianFrame(b){
+ const dir=b.dir||'right',side=dir==='right'||dir==='left',rear=dir==='up';
+ const anim=Number.isFinite(b.anim)?b.anim:0;
+ const strike=time-(b.guardStrikeAt??-Infinity);
+ if(strike>=0&&strike<680){
+  const phase=strike<145?0:strike<300?1:strike<470?2:3;
+  if(side)return {row:2,col:phase,flip:dir==='left',pose:'strike'};
+  if(phase<3)return {row:7,col:(rear?2:0)+(phase===1?1:0),flip:false,pose:'strike'};
+  return {row:4,col:rear?2:0,flip:false,pose:'recover'};
+ }
+ if(b.mode==='sleeping')return {row:3,col:2+Math.floor(anim/620)%2,flip:dir==='left',pose:'sleep'};
+ if(b.mode==='eating'){
+  const c=Math.floor((3400-(b.guardMealMs||0))/280)%2;
+  return side?{row:3,col:c,flip:dir==='left',pose:'eat'}:{row:8,col:(rear?2:0)+c,flip:false,pose:'eat'};
+ }
+ const run=b.mode==='guardianCharge'||b.mode==='patrol'&&b.guardFastWalk,walk=b.mode==='patrol'||b.mode==='following'||b.mode==='retreating';
+ if(run)return {row:side?1:rear?6:5,col:Math.floor(anim/105)%4,flip:dir==='left',pose:'run'};
+ if(walk){
+  const step=Math.floor(anim/175)%4;
+  return side?{row:0,col:[2,0,3,0][step],flip:dir==='left',pose:'walk'}:{row:4,col:(rear?2:0)+step%2,flip:false,pose:'walk'};
+ }
+ return side?{row:0,col:Math.floor(anim/950)%5===4?1:0,flip:dir==='left',pose:'watch'}:{row:4,col:rear?2:0,flip:false,pose:'watch'};
+}
+function drawWolfFangGuardian(b){
+ if(!wolfFangGuardianReady)return false;
+ const {row,col,flip,pose}=wolfFangGuardianFrame(b),w=157,h=row===4||row>=5?141:157;
+ ctx.save();ctx.imageSmoothingEnabled=false;
+ ellipse(b.x,b.y+5,pose==='sleep'?46:43,pose==='sleep'?8:6,'#20342b66');
+ ctx.translate(Math.round(b.x),Math.round(b.y+5));
+ if(flip)ctx.scale(-1,1);
+ ctx.drawImage(wolfFangGuardianAtlas,col*192,row*192,192,192,-w*.5,-180*h/192,w,h);
+ ctx.restore();
+ window.__wolfFangGuardianFrame={row,col,flip,pose};
+ return true;
+}
 function drawGreyfangAtlas(b){
  if(!greyfangAtlasReady)return false;
  const dir=b.dir||'right',row=({right:0,left:1,down:2,up:3})[dir]??0;
@@ -4229,7 +4307,7 @@ function drawGreyfangAtlas(b){
 window.__greyfangAtlasStatus=()=>({ready:greyfangAtlasReady,source:'greyfang_approved_original_atlas.png',directions:4,poses:8,totalFrames:32,lastFrame:window.__greyfangAtlasFrame||null});
 
 function drawBeast(b){
- if(isWolfFang(b)&&drawGreyfangAtlas(b)){
+ if(isWolfFang(b)&&(drawWolfFangGuardian(b)||drawGreyfangAtlas(b))){
   ctx.save();ctx.textAlign='center';ctx.font='bold 12px system-ui';ctx.fillStyle='#fff0ce';
   const markY=b.y+5-119*WOLF_FANG_DRAW_Y;
   if(b.windupMs>0||b.mode==='confronting'||b.mode==='guardianCharge')ctx.fillText('!',b.x,markY);
@@ -5024,13 +5102,14 @@ function stoneTeachings(who){
 function runeResearchPanel(){
  const who=controlledSibling==='inca'?'inca':'haigen';
  if(!stoneWithinReach(who))return;
- const teachings=stoneTeachings(who),hasMore=teachings.length<ancestralLore.length;
+ const teachings=stoneTeachings(who),hasMore=teachings.length<ancestralLore.length,meal=wolfFangMealOffer(who);
  const studies=Object.entries(residentLoreProfiles).map(([id,p])=>{
   const latest=stoneTeachings(id)[0];return latest?'<p>'+safeText(p.name)+' studied '+safeText(latest.topic)+'.</p>':'';
  }).join('');
  open('<h2>ᚲ Knowledge Stone</h2><p>Wisdom of our ancestors · '+(who==='inca'?'Inca':'Haigen')+'</p>'+
   '<p>'+safeText(stoneNotice)+'</p>'+
   '<p>Wolf Fang was Grandad’s companion. He keeps watch over the stone.</p>'+
+  (meal?'<button class="btn" id="offerWolfFangMeat">Feed Wolf Fang · 1 raw meat'+(meal.source!==who?' from Haigen’s pack':'')+'</button>':'')+
   '<button class="btn" id="reflectGrandad">Pay respects to Grandad</button>'+ (reflectedToday(who)?'<p>I took some time to remember him today.</p>':'')+
   (hasMore?'<button class="btn" id="runeCurious">Study the old wisdom</button>':'<p>You know every teaching carved here.</p>')+
   '<details><summary>Ask about the Nine Realms</summary>'+ancestralLore.filter(e=>e[3]==='realm lore'&&!loreKnown(loreBook(who),e[0])).map(e=>'<button class="btn" data-realm-study="'+e[0]+'">'+safeText(e[1])+'</button>').join(' ')+'</details>'+
@@ -5052,6 +5131,8 @@ function runeResearchPanel(){
   }
   nikoValeKnowledge(who);save();runeResearchPanel();
  });
+ const feed=$('offerWolfFangMeat');
+ if(feed)feed.onclick=()=>{if(!offerWolfFangMeat(who,meal.source))notify('Wolf Fang isn’t ready to eat right now.');};
  $('reflectGrandad').onclick=()=>{const a=who==='inca'?incaActor:state;if(controlledSibling!==who)return;if(reflectGrandad(who,a))runeResearchPanel();};
  if(hasMore)$('runeCurious').onclick=()=>{if((controlledSibling==='inca'?'inca':'haigen')!==who)return;if(studyStone(who))runeResearchPanel();};
 }
@@ -24297,6 +24378,9 @@ gameCanvas.addEventListener('pointerdown',e=>{
  if(workshopDoorHit(x,y)||stumpArtDoorHit(x,y))return;
  const townDoor=authoredTownDoorTap(x,y);
  if((!townDoor||dist(state,townDoor)>160)&&incaNearbyInvite()&&Math.abs(x-incaActor.x)<=36&&y>=incaActor.y-112&&y<=incaActor.y+12){
+  // The precise stair/sill is a door even when Inca's painted silhouette
+  // overlaps it. Leave that tap to the ordinary physical entry handler.
+  if(campDoorAdapters().some(door=>door.hit(x,y)))return;
   stumpTapCapture.set(e.pointerId,{x:e.clientX,y:e.clientY,kind:'invite-inca'});return;
  }
 },true);

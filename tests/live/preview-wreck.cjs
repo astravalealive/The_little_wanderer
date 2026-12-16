@@ -18,7 +18,14 @@ assert.equal(url.hostname,'127.0.0.1');
      roof(){const p=landingSite(),e=gameCanvas.getBoundingClientRect(),z=worldZoom();return [e.left+(W/2+(p.x-cam.x)*z)*e.width/W,e.top+(H/2+(p.y-cam.y)*z)*e.height/H];},
      read(){const p=landingSite();return {art:landingFacade(p)===landingHall?'hall':'wreck',preview:landingFacadePreview,repair:longshipStage(p),restored:p.restored,wood:state.wood,stone:state.stone,save:JSON.stringify(p)};},
      stairs(){
-      const p=landingSite();Object.assign(state,{x:p.x,y:p.y+253,autonomy:false});focusGameSiblingCamera(state);
+      const p=landingSite();Object.assign(state,{x:p.x,y:p.y+253,autonomy:false});
+      // Reproduce a sibling's portrait hitbox lying directly over the
+      // stair tap. Inca otherwise wanders in and out of this fixture.
+      Object.assign(incaActor,{x:p.x-11,y:p.y+253,ready:true,room:null});
+      tickInca=()=>{};
+      const near=incaNearbyInvite()&&Math.abs(p.x-11-incaActor.x)<=36&&p.y+173>=incaActor.y-112&&p.y+173<=incaActor.y+12;
+      if(!near)throw Error('Fixture does not overlap the Inca invitation');
+      focusGameSiblingCamera(state);
       const e=gameCanvas.getBoundingClientRect(),z=worldZoom();
       return [e.left+(W/2+(p.x-11-cam.x)*z)*e.width/W,e.top+(H/2+(p.y+173-cam.y)*z)*e.height/H];
      },

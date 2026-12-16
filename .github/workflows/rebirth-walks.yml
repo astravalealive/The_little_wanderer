@@ -194,3 +194,4 @@ jobs:
           node tests/live/amy-skolli-pet.cjs
           node tests/live/wolf-fang-stone.cjs
           node tests/live/wolf-fang-style.cjs
+          node tests/live/wolf-fang-guardian-animation.cjs
