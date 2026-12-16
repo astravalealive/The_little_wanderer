@@ -5492,6 +5492,145 @@ function drawRebirthLandingPath(ctx,p,lookout){
  return true;
 }
 function drawLandingPath(){const p=landingSite();if(!p)return;if(rebirthWoodlandMode&&drawRebirthLandingPath(ctx,p,state.haigenLookout||p))return;ctx.save();for(let i=0;i<=100;i++){const q=landingPath(p,i/100);for(let j=0;j<9;j++){const n=seeded(i*91+j*17+613),m=seeded(i*73+j*31+82);ctx.fillStyle=['#8a755438','#a18b6655','#b49a7166','#c0a67b55'][j%4];const x=q.x+(n-.5)*42,y=q.y+(m-.5)*24;ctx.fillRect(Math.round(x/3)*3,Math.round(y/3)*3,5+n*9,4+m*7)}}ctx.restore()}
+// Forgotten Landing's salvage marks are ground art, not a second bank mask.
+// Follow the real lake edge out to the discarded rollers and the hull.
+let rebirthSalvageArt=null;
+function rebirthSalvageEdge(p,y){
+ let dry=p.x-125;
+ if(lakeLevel(dry,y)<1)return null;
+ for(let x=dry-18;x>=p.x-647;x-=18){
+  if(lakeLevel(x,y)>=1){dry=x;continue;}
+  let wet=x;
+  for(let j=0;j<11;j++){
+   const m=(wet+dry)*.5;if(lakeLevel(m,y)<1)wet=m;else dry=m;
+  }
+  if(onJetty(dry,y)||onLakeIsland(dry,y))return null;
+  return dry;
+ }
+ return null;
+}
+function bakeRebirthSalvage(p){
+ const y=p.y+286,end={x:p.x-166,y:p.y+174};
+ const shore=rebirthSalvageEdge(p,y),upper=rebirthSalvageEdge(p,y-38),lower=rebirthSalvageEdge(p,y+43);
+ if(shore===null||upper===null||lower===null||end.x-shore<22||end.x-shore>270||
+    Math.abs(upper-shore)>56||Math.abs(lower-shore)>56||lakeLevel(end.x,end.y)<1)return null;
+ const x0=Math.floor(Math.min(shore,upper)-58),x1=Math.ceil(Math.max(end.x,lower)+29);
+ const y0=Math.floor(end.y-43),y1=y+76,w=x1-x0,h=y1-y0;
+ if(w<50||w>435||h>285)return null;
+ const c=document.createElement('canvas');c.width=w*2;c.height=h*2;const g=c.getContext('2d');if(!g)return null;
+ g.setTransform(2,0,0,2,-x0*2,-y0*2);
+ function haze(x,qy,rx,ry,tones,alpha,angle=0){
+  g.save();g.translate(x,qy);g.rotate(angle);g.scale(rx,ry);
+  const grad=g.createRadialGradient(0,0,0,0,0,1);
+  for(const [s,col] of tones)grad.addColorStop(s,col);
+  g.globalAlpha=alpha;g.fillStyle=grad;g.fillRect(-1,-1,2,2);g.restore();
+ }
+ const mud=[[0,'#52604b'],[.42,'#646750'],[.75,'#73795870'],[1,'#73795800']];
+ const wet=[[0,'#455e50'],[.52,'#536959'],[.82,'#4d6a5955'],[1,'#4d6a5900']];
+ const clay=[[0,'#847758'],[.55,'#837a58'],[.84,'#7e72544c'],[1,'#7e725400']];
+ // Two unequal scallops: dark saturated silt visibly eats into the
+ // ruler-straight colour edge; a low gravel fan breaks it the other way.
+ // These are translucent material marks, never a new water/land surface.
+ const rim=[];
+ for(let i=0;i<=26;i++){
+  const qy=y-58+i*4.5,e=rebirthSalvageEdge(p,qy);if(e===null)continue;
+  const f=shoreEase(i/5)*shoreEase((26-i)/6);
+  const bay=1-Math.min(1,Math.abs(qy-(y-11))/38);
+  const tongue=1-Math.min(1,Math.abs(qy-(y+32))/25);
+  const n=shoreNoise(e,qy,9)-.5;
+  rim.push({y:qy,a:e-(5+4*tongue)*f,b:e+(13+24*bay+7*n)*f,tongue});
+ }
+ if(rim.length>=24){
+  const strip=(which,col,alpha)=>{
+   g.save();g.globalAlpha=alpha;g.fillStyle=col;g.beginPath();
+   rim.forEach((v,i)=>i?g.lineTo(v.a,v.y):g.moveTo(v.a,v.y));
+   for(let i=rim.length-1;i>=0;i--){const v=rim[i];g.lineTo(which(v),v.y);}
+   g.closePath();g.fill();g.restore();
+  };
+  strip(v=>v.b,'#607561',.67);
+  strip(v=>v.a+(v.b-v.a)*.79,'#486a63',.77);
+  for(const v of rim)if(v.tongue>.13){
+   const n=shoreNoise(v.a+38,v.y,7);
+   haze(v.a+4,v.y,6+9*v.tongue,4.7,clay,.22+.21*n,-.52);
+  }
+ }
+ // The few flat cobbles catch the eye where the waterline turns. They
+ // are pressed into silt, not new scenery objects or obstacles.
+ for(const [dy,dx,r] of [[-49,-4,5],[-46,4,7],[-40,11,6],[-35,3,4],[-30,14,4],[30,1,5],[36,-4,5],[40,7,6],[48,14,4]]){
+  const e=rebirthSalvageEdge(p,y+dy);if(e===null)continue;
+  const x=e+dx,sy=y+dy,submerged=lakeLevel(x,sy)<1;
+  g.save();g.translate(x,sy);g.rotate((dx%7-3)*.19);
+  g.globalAlpha=submerged?.31:.49;g.fillStyle='#39493c';
+  g.beginPath();g.ellipse(1,1,r,r*.65,0,0,Math.PI*2);g.fill();
+  g.globalAlpha=submerged?.44:.75;g.fillStyle=submerged?'#7e9380':'#99917a';
+  g.beginPath();g.moveTo(-r*.87,.3);g.lineTo(-r*.42,-r*.55);g.lineTo(r*.52,-r*.64);
+  g.lineTo(r*.91,-r*.04);g.lineTo(r*.27,r*.46);g.lineTo(-r*.56,r*.42);g.closePath();g.fill();
+  g.globalAlpha=submerged?.22:.4;g.strokeStyle='#b5a887';g.lineWidth=.8;
+  g.beginPath();g.moveTo(-r*.42,-r*.44);g.lineTo(r*.30,-r*.51);g.stroke();g.restore();
+ }
+ // Keep the existing pads and frogs above all of the new marks.
+ haze(upper+5,y-34,23,29,wet,.83,-.23);
+ haze(shore+7,y-10,29,25,mud,.84,-.36);
+ haze(shore+11,y+19,24,23,wet,.75,-.28);
+ haze(lower+11,y+44,19,23,clay,.72,-.2);
+ haze(lower+2,y+54,15,13,mud,.57,-.7);
+ const start={x:shore-4,y:y+1};
+ const curve=t=>{
+  const u=1-t;
+  return {x:u*u*start.x+2*u*t*(start.x+39)+t*t*end.x,
+   y:u*u*start.y+2*u*t*(y-65)+t*t*end.y};
+ };
+ const broad=[[0,'#807358'],[.63,'#746a51b0'],[1,'#746a5100']];
+ const keel=[[0,'#484c38'],[.36,'#544e39'],[.73,'#61533dc0'],[1,'#61533d00']];
+ for(let i=1;i<37;i++){
+  const t=i/37,q=curve(t),a=curve(t+.025),b=curve(t-.025);
+  if(q.x<shore-10||lakeLevel(q.x,q.y)<.973)continue;
+  const angle=Math.atan2(a.y-b.y,a.x-b.x),v=seeded(3571+i*41);
+  const fade=shoreEase(t/.17)*(1-.85*shoreEase((t-.75)/.25));
+  haze(q.x,q.y,12+v*5,7+v*6,broad,(.15+v*.12)*fade,angle);
+  haze(q.x+Math.sin(i*1.4)*2,q.y+(v-.5)*2,8+v*4,2.2+v*1.8,keel,(.24+v*.18)*fade,angle);
+  if(i%4!==1&&i%7!==3){
+   const f=i%5===0?-1:1,px=q.x+Math.sin(angle)*f*5,py=q.y-Math.cos(angle)*f*5;
+   haze(px,py,5+v*3,1.45,clay,.35*fade,angle);
+  }
+ }
+ // Matte flat grit, not collectible rocks. Keep anything that reads as
+ // solid on dry ground and below the real hull, away from its stairs.
+ const tones=['#a39572','#827553','#a5a085','#77775c','#b2a37b'];
+ for(let j=0;j<115;j++){
+  const k=9311+j*13,sy=y+21+(seeded(k)-.52)*86;
+  const edge=sy<y?shore+(upper-shore)*Math.min(1,(y-sy)/38):shore+(lower-shore)*Math.min(1,(sy-y)/43);
+  const x=edge+(seeded(k+1)-.28)*39,scale=.45+seeded(k+2)**3*2.7,wetness=lakeLevel(x,sy);
+  if(wetness<.956||(wetness<1&&scale>1.5))continue;
+  g.globalAlpha=(wetness<1?.17:.46)*(.45+seeded(k+4)*.55);
+  g.fillStyle=tones[j%tones.length];g.beginPath();g.ellipse(x,sy,scale,scale*.58,seeded(k+3)*2,0,Math.PI*2);g.fill();
+ }
+ for(const [t,offset,d] of [[.52,11,0],[.70,-9,3]]){
+  const q=curve(t),v=curve(t+.04),a=Math.atan2(v.y-q.y,v.x-q.x)+Math.PI*.47;
+  q.x+=Math.cos(a)*offset;q.y+=Math.sin(a)*offset;
+  if(lakeLevel(q.x,q.y)<1.005||onJetty(q.x,q.y))continue;
+  g.save();g.translate(q.x,q.y);g.rotate(a);
+  g.globalAlpha=.26;g.fillStyle='#343b2b';g.beginPath();g.ellipse(0,3,15-d,3.5,0,0,Math.PI*2);g.fill();
+  g.globalAlpha=.73;g.strokeStyle='#625640';g.lineWidth=4.2;g.lineCap='round';
+  g.beginPath();g.moveTo(-13+d,0);g.lineTo(12,-1);g.stroke();
+  g.globalAlpha=.49;g.strokeStyle='#a08b64';g.lineWidth=1.1;
+  g.beginPath();g.moveTo(-11+d,-1.3);g.lineTo(10,-2.2);g.stroke();
+  g.globalAlpha=.52;g.fillStyle='#b4a079';g.beginPath();g.ellipse(12,-1,1.3,1.7,0,0,Math.PI*2);g.fill();
+  g.restore();
+ }
+ return {c,x0,y0,w,h,shore,end};
+}
+function drawRebirthSalvage(zoom){
+ if(!rebirthWoodlandMode)return;
+ const p=state.forgottenLanding;if(p?.layout!==2||!Number.isFinite(p.x)||!Number.isFinite(p.y))return;
+ const vx=W/(2*zoom),vy=H/(2*zoom);
+ if(cam.x+vx<p.x-718||cam.x-vx>p.x-132||cam.y+vy<p.y+118||cam.y-vy>p.y+372)return;
+ const key=p.x+':'+p.y;
+ if(rebirthSalvageArt?.key!==key)rebirthSalvageArt={key,art:bakeRebirthSalvage(p)};
+ const a=rebirthSalvageArt.art;
+ if(!a||cam.x+vx<a.x0||cam.x-vx>a.x0+a.w||cam.y+vy<a.y0||cam.y-vy>a.y0+a.h)return;
+ ctx.drawImage(a.c,a.x0,a.y0,a.w,a.h);
+}
 function shipEntrance(p){return {x:p.x,y:p.y+232}}
 function shipHearth(p){
  if(!p||p.restored)return null;
@@ -15257,7 +15396,7 @@ tint.addColorStop(0,shade+'cc');tint.addColorStop(.67,shade+'77');tint.addColorS
 ctx.fillStyle=tint;ctx.fillRect(-1,-1,2,2);ctx.restore();for(const p of l.detailOffsets){const px=l.x+p.x,py=l.y+p.y;if(!expandedRegion(px,py))continue;if(l.kind==='highlands'){poly([[px-42,py+20],[px,py-62],[px+44,py+20]],p.shape?'#a6aaa0':'#c1bdb0')}else if(l.kind==='marsh'){ellipse(px,py,32,14,p.shade?'#80b9a4':'#507f6b')}else{ellipse(px,py-28,32,42,p.shade?'#477c4e':'#396a49')}}ctx.fillStyle='#f5e5b5';ctx.font='bold 20px system-ui';ctx.textAlign='center';ctx.fillText(l.name,l.x,l.y-285)}sacredGrovePath();path();drawSaltwickGround();sacredGroveGround();drawWetGround();drawEasternIslandLandmarks();if(window.__gloamAddon)window.__gloamAddon.drawGround();if(window.__thrummaw)window.__thrummaw.ground();if(window.__krakkle)window.__krakkle.draw();if(window.__swampBosses)window.__swampBosses.draw();drawCampDecor();drawDigPatches();lakeShape();ctx.fillStyle=mixColour('#69b6bd','#446b91',nightMix);ctx.fill();drawLakeBank(zoom);drawLakeDepthWash(zoom);
  // The depth wash is opaque in the middle; paint the soft lake colour above
  // it, but still below reflected stems, wildlife and the raft.
- drawRebirthLakeGlaze(zoom);drawRebirthRushReflections(zoom,nightMix);
+ drawRebirthLakeGlaze(zoom);drawRebirthRushReflections(zoom,nightMix);drawRebirthSalvage(zoom);
 drawMountainRiver(nightMix);
 // V290: persistent schooling fish. Positions and headings are advanced incrementally;
 // no trigonometric location resets, teleports, or edge-based pop-in/pop-out.
