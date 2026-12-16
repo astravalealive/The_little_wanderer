@@ -3506,39 +3506,41 @@ function followAmyFox(c,dt){
  }
  c.mode=amy.moving?'watching':'resting';c.target=null;
 }
-function wolfFangSide(a,b){
- const offset={right:[-85,39],left:[85,39],up:[52,88],down:[-74,-72]}[a.dir]||[-73,48];
- const options=[offset,[-74,49],[74,49],[0,90],[0,-90],[-90,0],[90,0]];
- return options.map(([x,y])=>({x:a.x+x,y:a.y+y})).find(p=>wolfFangLand(p.x,p.y))||null;
+// Wolf Fang keeps watch over Grandad's resting place. Keep his post to
+// one side, clear of the southern approach where visitors stop and study.
+function wolfFangStonePost(){
+ return [[-122,4],[122,4],[-128,-42],[128,-42],[-154,32],[154,32],[0,-142]]
+  .map(([dx,dy])=>({x:ruins.x+dx,y:ruins.y+dy})).find(p=>wolfFangLand(p.x,p.y))||null;
 }
 function updateWolfFang(b,dt){
- if(!amyActor.ready){b.mode='watching';return;}
  const amy=amyActor;
+ const post=wolfFangStonePost();
+ if(!post){b.mode='watching';return;}
  if(!b.companionReady){
-  const p=wolfFangLand(wolfFangSave.x,wolfFangSave.y)?wolfFangSave:wolfFangSide(amy,b);
-  if(!p)return;
+  const p=wolfFangLand(wolfFangSave.x,wolfFangSave.y)?wolfFangSave:post;
   b.x=p.x;b.y=p.y;b.companionReady=true;wolfFangSave.x=p.x;wolfFangSave.y=p.y;
  }
  b.windupMs=0;b.lungeMs=0;
  const outside=!homeInside&&!visitorRoom&&!mountainInside&&!trollStumpInside&&!emberRoom&&!workshopInside&&!frostholdRoom&&!state.skiffAtSea&&!state.raftAfloat;
- const family=[amy,...(outside?[state]:[]),...(incaActor.ready&&!incaActor.room&&!incaVisit?[incaActor]:[]),
+ const family=[...(amy.ready?[amy]:[]),...(outside?[state]:[]),...(incaActor.ready&&!incaActor.room&&!incaVisit?[incaActor]:[]),
   ...(typeof grandBook==='undefined'?[]:Object.values(grandBook.actors))].filter(p=>Number.isFinite(p.x)&&dist(p,b)<355);
+ const guards=e=>dist(e,ruins)<=205||family.some(p=>dist(e,p)<=135&&dist(e,post)<=360);
  if(time>=(b.guardScanAt||0)){
   b.guardScanAt=time+200;
   let best=null,score=Infinity;
   for(const e of regionalWildlife){
    if(!hostileWildlife(e)||!animalAlive(e)||e.residentRepelledUntil>time)continue;
    const gap=dist(e,b);
-   if(gap>270||dist(e,amy)>385||!family.some(p=>dist(e,p)<=135))continue;
-   const rank=gap+(dist(e,amy)<=135?-32:0);
+   if(gap>270||!guards(e)||!wolfFangLand(e.x,e.y))continue;
+   const rank=gap+(amy.ready&&dist(e,amy)<=135?-32:0);
    if(rank<score){score=rank;best=e;}
   }
   b.guardTarget=best;
  }
  const e=b.guardTarget;
- if(e&&b.cooldown===0&&animalAlive(e)&&!(e.residentRepelledUntil>time)){
+ if(e&&b.cooldown===0&&animalAlive(e)&&!(e.residentRepelledUntil>time)&&guards(e)){
   if(dist(e,b)<51){
-   const person=family.reduce((a,p)=>dist(p,e)<dist(a,e)?p:a,amy),dx=e.x-person.x,dy=e.y-person.y;
+   const person=family.reduce((a,p)=>dist(p,e)<dist(a,e)?p:a,ruins),dx=e.x-person.x,dy=e.y-person.y;
    let angle=Math.atan2(dy,dx);if(Math.abs(dx)+Math.abs(dy)<1)angle=Math.atan2(e.y-b.y,e.x-b.x);
    const point=[0,.55,-.55,1.1,-1.1,2.0,-2.0,Math.PI].map(off=>({x:e.x+Math.cos(angle+off)*152,y:e.y+Math.sin(angle+off)*152}))
     .find(p=>wolfFangLand(p.x,p.y)&&wildlifeLandStep(e,p.x,p.y));
@@ -3549,9 +3551,8 @@ function updateWolfFang(b,dt){
   }
   if(wolfFangStep(b,e,dt,.20)){b.mode='guardianCharge';return;}
  }
- const p=wolfFangSide(amy,b);
- if(p&&dist(p,b)>26&&wolfFangStep(b,p,dt,dist(amy,b)>170?.18:.113)){b.mode='following';return;}
- b.mode='watching';b.dir=wildlifeFacing(amy.x-b.x,amy.y-b.y,b.dir);
+ if(dist(post,b)>19&&wolfFangStep(b,post,dt,dist(post,b)>170?.175:.105)){b.mode='patrol';return;}
+ b.mode='watching';b.dir=wildlifeFacing(ruins.x-b.x,ruins.y-b.y,b.dir);
 }
 function updateBeasts(dt){
  dangerWarningCooldown=Math.max(0,dangerWarningCooldown-dt);
@@ -5002,6 +5003,7 @@ function runeResearchPanel(){
  }).join('');
  open('<h2>ᚲ Knowledge Stone</h2><p>Wisdom of our ancestors · '+(who==='inca'?'Inca':'Haigen')+'</p>'+
   '<p>'+safeText(stoneNotice)+'</p>'+
+  '<p>Wolf Fang was Grandad’s companion. He keeps watch over the stone.</p>'+
   '<button class="btn" id="reflectGrandad">Pay respects to Grandad</button>'+ (reflectedToday(who)?'<p>I took some time to remember him today.</p>':'')+
   (hasMore?'<button class="btn" id="runeCurious">Study the old wisdom</button>':'<p>You know every teaching carved here.</p>')+
   '<details><summary>Ask about the Nine Realms</summary>'+ancestralLore.filter(e=>e[3]==='realm lore'&&!loreKnown(loreBook(who),e[0])).map(e=>'<button class="btn" data-realm-study="'+e[0]+'">'+safeText(e[1])+'</button>').join(' ')+'</details>'+
