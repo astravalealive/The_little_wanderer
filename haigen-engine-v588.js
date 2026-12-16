@@ -4178,13 +4178,34 @@ function rbDrawCreature(kind,x,y,dir='right',moving=false,anim=0,scale=2){
 }
 
 // V379 Greyfang-only atlas: 4 facings × 8 intentional poses, transparent SVG cells.
-const greyfangAtlas=new Image();
-let greyfangAtlasReady=false;
+const greyfangAtlas=new Image(), WOLF_FANG_DRAW_X=1.30, WOLF_FANG_DRAW_Y=1.25;
+let greyfangAtlasReady=false,wolfFangCoat=null;
+function bakeWolfFangCoat(source){
+ // Only this guardian gets the charcoal coat. Grade the existing atlas once
+ // so every approved pose keeps its contours, paws and transparent edges.
+ const c=document.createElement('canvas');c.width=source.naturalWidth;c.height=source.naturalHeight;
+ const g=c.getContext('2d',{willReadFrequently:true});if(!g)return null;
+ g.drawImage(source,0,0);
+ const image=g.getImageData(0,0,c.width,c.height),d=image.data;
+ for(let i=0;i<d.length;i+=4){
+  if(!d[i+3])continue;
+  const r=d[i],g=d[i+1],b=d[i+2],y=.2126*r+.7152*g+.0722*b;
+  // Retain actual small amber highlights rather than painting glowing eyes
+  // onto guessed positions. Pale muzzle and neck highlights stay readable.
+  const amber=Math.max(0,Math.min(1,(r-b-21)/33))*Math.max(0,Math.min(1,(r-g-5)/22));
+  const glint=Math.max(0,(y-147)/108),l=5+.36*y+.15*y*glint;
+  d[i]=Math.round(l*(1-amber*.56)+r*amber*.56);
+  d[i+1]=Math.round((l+3)*(1-amber*.43)+g*amber*.43);
+  d[i+2]=Math.round((l+9)*(1-amber*.39)+b*amber*.39);
+ }
+ g.putImageData(image,0,0);return c;
+}
 greyfangAtlas.onload=()=>{
  greyfangAtlasReady=greyfangAtlas.naturalWidth===840&&greyfangAtlas.naturalHeight===420;
+ if(greyfangAtlasReady){try{wolfFangCoat=bakeWolfFangCoat(greyfangAtlas)}catch(_){wolfFangCoat=null;}}
  window.__greyfangAtlasReady=greyfangAtlasReady;
 };
-greyfangAtlas.onerror=()=>{greyfangAtlasReady=false;window.__greyfangAtlasReady=false};
+greyfangAtlas.onerror=()=>{greyfangAtlasReady=false;wolfFangCoat=null;window.__greyfangAtlasReady=false};
 greyfangAtlas.src='./assets/greyfang_approved_original_atlas.png?v=381';
 function drawGreyfangAtlas(b){
  if(!greyfangAtlasReady)return false;
@@ -4196,8 +4217,11 @@ function drawGreyfangAtlas(b){
  // Approved original PNG: 8 columns x 4 rows, 105 x 105 px per cell.
  const col=run?3+Math.floor(b.anim/115)%4:walk?Math.floor(b.anim/195)%8:lunge?4:alert?0:0;
  ctx.save();ctx.imageSmoothingEnabled=false;
- ellipse(b.x,b.y+5,36,6,'#203b3255');
- ctx.drawImage(greyfangAtlas,col*105,row*105,105,105,Math.round(b.x-54),Math.round(b.y-99),108,108);
+ ellipse(b.x,b.y+5,36*WOLF_FANG_DRAW_X,6*WOLF_FANG_DRAW_Y,'#203b3255');
+ // Grow around the original ground contact, not the top-left or camera.
+ const w=108*WOLF_FANG_DRAW_X,h=108*WOLF_FANG_DRAW_Y,anchorY=b.y+5;
+ ctx.drawImage(wolfFangCoat||greyfangAtlas,col*105,row*105,105,105,
+  Math.round(b.x-w*.5),Math.round(anchorY-104*WOLF_FANG_DRAW_Y),w,h);
  ctx.restore();
  window.__greyfangAtlasFrame={dir,row,col,mode:b.mode,chasingDylan:b.mode==='chasingRabbit',loaded:true};
  return true;
@@ -4207,10 +4231,11 @@ window.__greyfangAtlasStatus=()=>({ready:greyfangAtlasReady,source:'greyfang_app
 function drawBeast(b){
  if(isWolfFang(b)&&drawGreyfangAtlas(b)){
   ctx.save();ctx.textAlign='center';ctx.font='bold 12px system-ui';ctx.fillStyle='#fff0ce';
-  if(b.windupMs>0||b.mode==='confronting'||b.mode==='guardianCharge')ctx.fillText('!',b.x,b.y-114);
+  const markY=b.y+5-119*WOLF_FANG_DRAW_Y;
+  if(b.windupMs>0||b.mode==='confronting'||b.mode==='guardianCharge')ctx.fillText('!',b.x,markY);
   if(animalHp(b)<(wildlifeHealth[b.kind]||7)){
-   ctx.fillStyle='#263b33';ctx.fillRect(b.x-27,b.y-112,54,7);
-   ctx.fillStyle='#de9774';ctx.fillRect(b.x-26,b.y-111,52*animalHp(b)/(wildlifeHealth[b.kind]||7),5);
+   ctx.fillStyle='#263b33';ctx.fillRect(b.x-27,markY+2,54,7);
+   ctx.fillStyle='#de9774';ctx.fillRect(b.x-26,markY+3,52*animalHp(b)/(wildlifeHealth[b.kind]||7),5);
   }
   ctx.restore();return;
  }

@@ -193,3 +193,4 @@ jobs:
           node tests/live/knowledge-stone-family.cjs
           node tests/live/amy-skolli-pet.cjs
           node tests/live/wolf-fang-stone.cjs
+          node tests/live/wolf-fang-style.cjs
