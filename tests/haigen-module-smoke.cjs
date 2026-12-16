@@ -1016,7 +1016,7 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
  let saved,blocked=false,boats=0;
  const CT=vm.createContext({state:player,lakeLevel,onLakeIsland,interruptedRaft:null,raft:boat,raftEnds:()=>boat,
   homeInside:false,visitorRoom:false,worldEditorActive:false,blockedBySolid:()=>blocked,notify(){},raftRipple(){boats++;},save(){},
-  normalizeFoodInventory(){},saveAlfheimVisit(){},stumpPositionReady:false,skiffDeparture:null,window:{},haigenSaveBaseline:null,haigenSaveConflict:false,localStorage:{getItem(){return saved?JSON.stringify(saved):null;},setItem(k,v){saved=JSON.parse(v);}}});
+  normalizeFoodInventory(){},saveAlfheimVisit(){},stumpPositionReady:false,skiffDeparture:null,window:{__haigenWorldReady:true},haigenSaveBaseline:null,haigenSaveConflict:false,localStorage:{getItem(){return saved?JSON.stringify(saved):null;},setItem(k,v){saved=JSON.parse(v);}}});
  const boot=source.slice(source.indexOf('function resumeAtRaftShore(){'),source.indexOf('const dunesFerryRoute='));
  const controls=source.slice(source.indexOf('function raftMooring('),source.indexOf('function drawRaft(){'));
  const rowing=source.slice(source.indexOf('const raftStrokeLength='),source.indexOf('function raftRipple('));
