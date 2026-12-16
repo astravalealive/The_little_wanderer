@@ -166,6 +166,7 @@ jobs:
           node tests/live/family-wading.cjs
           node tests/live/rebirth-snow-tracks.cjs
           node tests/live/rebirth-landing-salvage.cjs
+          node tests/live/rebirth-landing-footpath.cjs
           JSZIP_FILE="$PWD/node_modules/jszip/dist/jszip.min.js" node tests/live/startup-error-preservation.cjs
 
   family-daily-life:

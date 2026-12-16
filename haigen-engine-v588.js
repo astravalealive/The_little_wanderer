@@ -5446,11 +5446,26 @@ function prepareLandingHall(p){
  if(!landingHall.src&&(p.restored||longshipStage(p)>0))landingHall.src='./assets/hall-of-visions-base.png';
 }
 let rebirthLandingTrail=null;
+// The authored footpath joins the last dry bend to the wreck steps. Old
+// relocated landings retain their existing approach and collision.
+function rebirthLandingFootpath(p){return p.x===960&&p.y===500;}
+function rebirthLandingFootpathPoint(p,t){
+ const u=1-t;
+ return {x:p.x-21*u*u*u-147*u*u*t-105*u*t*t,y:p.y+549-317*t};
+}
+function rebirthLandingTrailBounds(p,lookout){
+ const footpath=rebirthLandingFootpath(p);
+ return {
+  x0:Math.floor(Math.min(p.x,lookout.x-140,footpath?p.x-64:p.x)-34),
+  x1:Math.ceil(Math.max(p.x,lookout.x-140)+99),
+  y0:Math.floor(Math.min(p.y+195,lookout.y+125)-35),
+  y1:Math.ceil(Math.max(p.y+(footpath?549:195),lookout.y+125)+35)
+ };
+}
 function bakeRebirthLandingTrail(p,lookout){
  // The same dry approach and anchor as Classic. Bake at two pixels per
  // world unit so the worn clay retains grain when the player zooms in.
- const x0=Math.floor(Math.min(p.x,lookout.x-140)-34),x1=Math.ceil(Math.max(p.x,lookout.x-140)+99);
- const y0=Math.floor(Math.min(p.y+195,lookout.y+125)-35),y1=Math.ceil(Math.max(p.y+195,lookout.y+125)+35);
+ const {x0,y0,x1,y1}=rebirthLandingTrailBounds(p,lookout);
  const w=x1-x0,h=y1-y0,scale=2;
  if(w<1||h<1||w*h>250000||w*scale>2048||h*scale>2048)return null;
  const stamp=document.createElement('canvas');stamp.width=stamp.height=48;
@@ -5469,6 +5484,27 @@ function bakeRebirthLandingTrail(p,lookout){
   const rx=22+wave*4+u*4,ry=20+Math.sin(t*21.4)*4+u*3;
   g.drawImage(stamp,q.x+wave*3-rx,q.y-ry,rx*2,ry*2);
  }
+ if(rebirthLandingFootpath(p)){
+  // A warm narrow ribbon rather than a road. It dissolves into the fork,
+  // and stops exactly where footsteps meet the steps instead of the hull.
+  const dry=(x,y)=>lakeLevel(x,y)>1.025&&!onLakeIsland(x,y);
+  for(let i=0;i<=52;i++){
+   const t=i/52,q=rebirthLandingFootpathPoint(p,t),n=seeded(61283+i*19);
+   const edge=coastSmooth(0,.19,t)*(1-.46*coastSmooth(.86,1,t)),rx=16+n*6+5*Math.sin(t*11)**2;
+   if(!dry(q.x,q.y)||!dry(q.x-rx-4,q.y)||!dry(q.x+rx+4,q.y))continue;
+   g.globalAlpha=edge*(.56+n*.36);
+   g.drawImage(stamp,q.x+(n-.5)*7-rx,q.y-15,rx*2,30);
+   if(i%2!==0)continue;
+   for(let j=0;j<5;j++){
+    const r=seeded(79003+i*31+j*73),v=seeded(73063+i*43+j*79),x=q.x+(v-.5)*30,y=q.y+(r-.5)*10;
+    if(!dry(x,y))continue;
+    g.globalAlpha=edge*(.18+.3*v);
+    g.fillStyle=j%3===0?'#736650':j%3===1?'#aa9871':'#92845f';
+    g.beginPath();g.ellipse(x,y,.8+r*2.6,.35+v*.8,-.25,0,Math.PI*2);g.fill();
+   }
+  }
+  g.globalAlpha=1;
+ }
  // Earth grain and muted small shingle, sparsely grouped near worn edges.
  const colours=['#6c604b','#baa880','#d4c197','#8d8061'];
  for(let i=0;i<440;i++){
@@ -5485,8 +5521,11 @@ function drawRebirthLandingPath(ctx,p,lookout){
  const bounds=rebirthRenderBounds(ctx,4);if(!bounds)return false;
  // Check conservative coverage before any cold bake. An old or edited
  // save with a large span falls back without allocating a giant texture.
- if(bounds.x1<Math.min(p.x,lookout.x-140)-34||bounds.x0>Math.max(p.x,lookout.x-140)+99||
-    bounds.y1<Math.min(p.y+195,lookout.y+125)-35||bounds.y0>Math.max(p.y+195,lookout.y+125)+35)return true;
+ const footpath=rebirthLandingFootpath(p);
+ if(bounds.x1<Math.floor(Math.min(p.x,lookout.x-140,footpath?p.x-64:p.x)-34)||
+    bounds.x0>Math.ceil(Math.max(p.x,lookout.x-140)+99)||
+    bounds.y1<Math.floor(Math.min(p.y+195,lookout.y+125)-35)||
+    bounds.y0>Math.ceil(Math.max(p.y+(footpath?549:195),lookout.y+125)+35))return true;
  const key=[p.x,p.y,lookout.x,lookout.y].join(',');
  if(rebirthLandingTrail?.key!==key)rebirthLandingTrail={key,art:bakeRebirthLandingTrail(p,lookout)};
  const a=rebirthLandingTrail.art;if(!a)return false;
