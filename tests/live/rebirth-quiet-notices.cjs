@@ -18,12 +18,20 @@ const key='Proof: I wonder which real fish live past the reeds.';
       record(s){haigenLifeRecord(s,'idea');},
       records(s){return [state.haigenLetters.some(e=>e.text===s&&!e.read),state.diaryEntries.some(e=>e.text===s)]},
       prepare(){state.autonomy=false;state.resting=false;},
-      settledFire(){
-       // This duplicate-notice check needs a quiet hearth: the residents must not emit
-       // a separate lighting notice between the two controlled toast calls.
-       let f=campsiteFire();
-       if(!f){f={...firstFire,kind:'campfire'};state.structures.push(f);}
-       Object.assign(f,{loaded:true,lit:true,fuel:1700});
+      proveDuplicate(){
+       // Earlier checks exercised the live inbox and HUD. Freeze simulation
+       // for this one contract so a resident cannot replace the owned toast.
+       // Schedule and inspect its duplicate in the same document, not across
+       // two host-to-browser calls separated by a wall-clock sleep.
+       pageSuspended=true;
+       const message='Movement blocked.',toast=document.getElementById('toast');
+       silenceWorldToast();notify(message);
+       const original=toastTimer,shown=()=>toast.classList.contains('show')&&toast.textContent===message;
+       const initial=shown();
+       return new Promise(resolve=>setTimeout(()=>{
+        const before=shown();notify(message);
+        resolve({initial,before,after:shown(),sameTimer:toastTimer===original});
+       },1000));
       },
       ambient(){
        const old=[state.weather,state.daytime,state.coopTier,state.rooster,{...roosterMotion}];
@@ -65,9 +73,9 @@ const key='Proof: I wonder which real fish live past the reeds.';
    assert.ok(a.shown&&(width===568?a.v.top<20:a.v.left<22&&a.v.right<width*.51)&&a.v.bottom<=height,JSON.stringify({width,height,a}));assert.equal(a.pointer,'none');assert.deepEqual(a.collisions,[],JSON.stringify({width,height,a}));
    console.log('PASS quiet edge toast '+width+'x'+height+' '+JSON.stringify(a.v));
   }
-  await p.evaluate(()=>{quietQA.settledFire();quietQA.silence();quietQA.notify('Movement blocked.');});await p.waitForTimeout(2250);
-  await p.evaluate(()=>quietQA.notify('Movement blocked.'));
-  await p.waitForFunction(()=>!document.querySelector('#toast.show'),null,{timeout:1900});
+  assert.deepEqual(await p.evaluate(()=>quietQA.proveDuplicate()),{initial:true,before:true,after:true,sameTimer:true});
+  await p.waitForFunction(()=>!document.querySelector('#toast.show'),null,{timeout:4200});
+  assert.equal(await p.locator('#toast').textContent(),'Movement blocked.');
   assert.deepEqual(errors,[]);
   console.log('PASS raven is still in the actual Adventure Menu inbox and diary, disconnected status hidden with coordinates, repeated toast does not extend time');
  }finally{await browser.close();}
