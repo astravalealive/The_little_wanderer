@@ -9,6 +9,8 @@ assert.equal(url.hostname,'127.0.0.1');
   const page=await b.newPage({viewport:{width,height},isMobile:true,hasTouch:true,deviceScaleFactor:2}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
+  // Exercise the previous shipped atlas on the real new-art failure path.
+  await page.route('**/wolf-fang-guardian-atlas-199.webp?*',r=>r.abort());
   await page.route('**/haigen-engine-v588.js?*',async r=>{
    const response=await r.fetch(),s=process.env.CANDIDATE_JS?fs.readFileSync(process.env.CANDIDATE_JS,'utf8'):await response.text(),marker=' window.__v127Bridge={';
    assert.equal(s.split(marker).length,2);
