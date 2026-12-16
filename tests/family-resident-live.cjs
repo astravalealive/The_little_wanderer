@@ -95,6 +95,63 @@ try{
    return {home,allyWarned,amy:residentBook.actors.amy.diary,seen:ironsideActor.ready};
   },
   known(who){return {person:residentBook.actors[who].memory,route:fieldBook(who)};},
+  resetDiaryReader(who){
+   const home=amyHome(),a=nikoActor(who);
+   state.autonomy=false;controlledSibling=who;state.familyAmyMeet[who]=true;
+   Object.assign(a,{x:home.x-20,y:home.y,ready:true,napping:false,room:null});focusGameSiblingCamera(a);
+  },
+  renewWolf(who,observe){
+   const home=amyHome(),amy=residentBook.actors.amy;
+   const old=amy.diary.find(e=>e.tag==='wolfTrail');
+   if(!old)throw Error('Missing first actual wolf observation');
+   if(!observe){
+    const delta=residentAI.tags.wolfTrail.ttl+8000;
+    state.residentClock+=delta;state.daytime+=delta*.00015;
+   }else{
+    const wolf={id:900001,type:'wolf',x:old.location.x,y:old.location.y};
+    Object.assign(amyActor,{x:home.x+100,y:home.y,ready:true,wait:0});
+    regionalWildlife.push(wolf);
+    try{amyInspectWood(amyActor);}finally{regionalWildlife.pop();}
+   }
+   Object.assign(amyActor,home);amyTrip.action=null;amyTrip.retry=state.residentClock+50000;
+   this.resetDiaryReader(who);tickAmy(80);
+   return {count:amy.diary.filter(e=>e.tag==='wolfTrail').length,note:amy.diary.find(e=>e.tag==='wolfTrail').at,
+    observed:amy.memory.find(e=>e.tag==='wolfTrail').at,position:old.location};
+  },
+  routeClearance(who,point){
+   const a=nikoActor(who),book=fieldBook(who),saved=book.slice(),spot={x:a.x,y:a.y};
+   const dry=who==='inca'?incaLand:autoStand;
+   const clearance=(origin,path)=>{
+    let min=dist(origin,point),ok=true,from=origin;
+    for(const to of path){
+     const steps=Math.max(1,Math.ceil(dist(from,to)/8));
+     for(let i=1;i<=steps;i++){
+      const t=i/steps,x=from.x+(to.x-from.x)*t,y=from.y+(to.y-from.y)*t;
+      min=Math.min(min,Math.hypot(x-point.x,y-point.y));ok=ok&&dry(x,y);
+     }
+     from=to;
+    }
+    return {min,ok};
+   };
+   try{
+    for(const r of [280,336,392])for(let i=0;i<12;i++){
+     const t=i*Math.PI/6,dx=Math.cos(t)*r,dy=Math.sin(t)*r;
+     const from={x:point.x-dx,y:point.y-dy},to={x:point.x+dx,y:point.y+dy};
+     if(!dry(from.x,from.y)||!dry(to.x,to.y))continue;
+     Object.assign(a,from);book.splice(0,book.length,...saved.filter(e=>e.source!=='amy-diary'));awakeningRoutes.clear();
+     const baseline=awakeningRoute(to,25,a);
+     if(!baseline.length)continue;
+     const control=clearance(from,baseline);if(!control.ok||control.min>130)continue;
+     book.splice(0,book.length,...saved);awakeningRoutes.clear();
+     const aware=awakeningRoute(to,25,a);
+     if(!aware.length)continue;
+     const informed=clearance(from,aware);
+     if(informed.ok&&informed.min>control.min+35&&dist(aware.at(-1),to)<=25)
+      return {control:Math.round(control.min),informed:Math.round(informed.min),checkedDry:true};
+    }
+    return null;
+   }finally{book.splice(0,book.length,...saved);Object.assign(a,spot);awakeningRoutes.clear();}
+  },
   cell(){
    frostholdRoom={id:'cells',x:240,y:340};
    for(let j=0;j<1700;j++){state.residentClock+=50;tickIronside(50);}
@@ -152,6 +209,26 @@ try{
  await p.locator('#closeBtn').tap();
  await p.evaluate(()=>residentQA.save());await p.reload({waitUntil:'domcontentloaded'});await ready();
  assert.deepEqual(await p.evaluate(w=>residentQA.known(w),who),known);
+ const expired=await p.evaluate(w=>residentQA.renewWolf(w,false),who);
+ assert.equal(expired.count,1);assert.equal(expired.observed,expired.note,'waiting must not freshen the record');
+ await p.getByRole('button',{name:'Read Amy’s diary',exact:true}).tap();
+ assert.equal((await p.evaluate(w=>residentQA.known(w),who)).person.find(e=>e.tag==='wolfTrail').at,expired.note);
+ await p.locator('#closeBtn').tap();
+ const renewed=await p.evaluate(w=>residentQA.renewWolf(w,true),who);
+ assert.equal(renewed.count,1,'renewal replaces the expired record rather than duplicating it');
+ assert.ok(renewed.observed>expired.note,'Amy actually observed the staged hostile wolf again');
+ assert.equal(renewed.note,renewed.observed,'document renewed actual sighting');
+ await p.getByRole('button',{name:'Read Amy’s diary',exact:true}).tap();
+ await p.getByRole('heading',{name:'Amy’s diary',exact:true}).waitFor();
+ const learnedAgain=await p.evaluate(w=>residentQA.known(w),who);
+ const renewedMemory=learnedAgain.person.filter(e=>e.tag==='wolfTrail'&&e.author==='amy');
+ assert.deepEqual(renewedMemory.map(e=>[e.at,e.via,e.location]),[[renewed.observed,'diary',renewed.position]]);
+ assert.ok(learnedAgain.route.some(e=>e.source==='amy-diary'&&e.observed>known.route.find(r=>r.source==='amy-diary').observed+200));
+ const route=await p.evaluate(({who,point})=>residentQA.routeClearance(who,point),{who,point:renewed.position});
+ assert.ok(route?.checkedDry&&route.informed>route.control+35,JSON.stringify(route));
+ await p.locator('#closeBtn').tap();await p.evaluate(()=>residentQA.save());await p.reload({waitUntil:'domcontentloaded'});await ready();
+ assert.deepEqual(await p.evaluate(w=>residentQA.known(w),who),learnedAgain);
+ console.log('PASS actual diary re-read renews one warning, keeps dry alternate planner route and survives reload',who,route);
  const cell=await p.evaluate(()=>residentQA.cell());
  assert.ok(cell.hidden&&cell.cell.patched&&cell.cell.inspected,JSON.stringify(cell));
  assert.ok(cell.cell.x>=170&&cell.cell.x<=197&&cell.cell.y>=146&&cell.cell.y<=312);

@@ -180,11 +180,19 @@
   improveTrust(b,from,3);improveTrust(a,to,1);b.decisionAt=null;
   return true;
  }
+ // A repeated read never renews a warning. Only a newer physical observation
+ // may replace the already-expired warning for that author and trail cell.
+ function replacesExpiredWolf(old,seen,now){
+  return seen.tag==='wolfTrail'&&old.at<seen.at&&now-old.at>tags.wolfTrail.ttl;
+ }
  function writeDiary(book,author,{now,atHome=false,home,location}={}){
   const a=actor(book,author),time=stamp(now),loc=visitPoint(location);
   if(!a||atHome!==true||time===null||!isId(home)||!loc)return false;
-  const note=a.memory.slice().reverse().find(e=>e.author===author&&e.via==='firsthand'&&recent(time,e)&&!a.diary.some(d=>sameFact(d,e)));
+  const note=a.memory.slice().reverse().find(e=>e.author===author&&e.via==='firsthand'&&recent(time,e)&&
+   !a.diary.some(d=>sameFact(d,e)&&!replacesExpiredWolf(d,e,time)));
   if(!note)return false;
+  const old=a.diary.findIndex(d=>sameFact(d,note));
+  if(old>=0)a.diary.splice(old,1);
   a.diary.push({...note,location:visitPoint(note.location),home,homeLocation:loc,writtenAt:time});
   if(a.diary.length>DIARY_LIMIT)a.diary.shift();return true;
  }
@@ -196,11 +204,11 @@
  function learnDiary(book,author,learner,{now,nearHome=false,home}={}){
   const b=actor(book,learner),time=stamp(now);
   if(!b||time===null||learner===author)return false;
-  const found=readDiary(book,author,{nearHome,home}).filter(e=>recent(time,e)&&time>=e.writtenAt&&!b.memory.some(m=>sameFact(m,e)))
+  const found=readDiary(book,author,{nearHome,home}).filter(e=>recent(time,e)&&time>=e.writtenAt&&!b.memory.some(m=>sameFact(m,e)&&(m.via==='firsthand'||!replacesExpiredWolf(m,e,time))))
    .sort((a,b)=>tags[b.tag].priority-tags[a.tag].priority||b.writtenAt-a.writtenAt)[0];
   if(!found)return false;
   const {tag,at,location}=found;
-  addMemory(b,{tag,at,location,author,source:author,via:'diary'});
+  if(!addMemory(b,{tag,at,location,author,source:author,via:'diary'}))return false;
   improveTrust(b,author,1);b.decisionAt=null;return true;
  }
  return Object.freeze({VERSION,THINK_MS,MEMORY_LIMIT,DIARY_LIMIT,TRUST_LIMIT,ROSTER_LIMIT,ACTIONS,profiles,tags,load,advance,decide,record,share,writeDiary,readDiary,learnDiary});
