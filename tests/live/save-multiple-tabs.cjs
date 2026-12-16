@@ -41,6 +41,7 @@ assert.equal(url.hostname,'127.0.0.1');
      ${read}
      const state=readHaigenSave(localStorage,false,raw=>{haigenSaveBaseline=raw});
      function gameSaveSnapshot(){return state;}
+     window.__haigenWorldReady=true; // This fixture stands in for an already-rendered peer.
      ${write}
      window.saveQA={
       get(){return state;},save(wood){state.wood=wood;return writeGameSave(true);},

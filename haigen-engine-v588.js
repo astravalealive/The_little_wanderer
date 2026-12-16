@@ -4460,6 +4460,8 @@ function alfheimPortalRoute(start,target){
 }
 function save(){return writeGameSave(false);}
 function writeGameSave(verify){
+ // A half-started world must not persist a partially restored adventure.
+ if(!window.__haigenWorldReady)return false;
  if(window.__haigenSaveOwnerBlocked){
   window.__haigenLastSaveError='Another game tab owns this save, or this page was restored from history.';
   return false;
@@ -4473,7 +4475,7 @@ function writeGameSave(verify){
  catch(e){window.__haigenLastSaveError=String(e&&e.message||e);return false;}
 }
 function haigenMayReplaceSave(){
- if(window.__haigenSaveOwnerBlocked||window.__haigenSaveWriteBlocked||haigenSaveConflict||
+ if(!window.__haigenWorldReady||window.__haigenSaveOwnerBlocked||window.__haigenSaveWriteBlocked||haigenSaveConflict||
     (typeof nikoValeSaveProtected==='function'&&nikoValeSaveProtected()))return false;
  if(haigenSaveBaseline===undefined)throw Error('Cannot verify the original save.');
  if(localStorage.getItem('wandererV127PreviewSave')===haigenSaveBaseline)return true;
@@ -5113,7 +5115,7 @@ runeKnowledgeBtn.className='btn';runeKnowledgeBtn.id='runeKnowledgeBtn';
 runeKnowledgeBtn.textContent='🪨 Study runestone';
 runeKnowledgeBtn.style.cssText='position:fixed;left:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 67px);z-index:9;font-size:12px;padding:7px;display:none';
 runeKnowledgeBtn.onclick=runeResearchPanel;document.body.appendChild(runeKnowledgeBtn);
-setInterval(()=>{runeKnowledgeBtn.style.display=stoneWithinReach(controlledSibling==='inca'?'inca':'haigen')?'block':'none'},600);
+// This UI refresh is installed only after the engine has completed startup.
 
 // V310: direct, persistent two-way conversations with Haigen (local rule-based dialogue).
 state.haigenConversations=Array.isArray(state.haigenConversations)?state.haigenConversations:[];
@@ -28816,4 +28818,5 @@ if(!window.__isolatedForgeReview&&!chartIndoors()&&!dunesFerryTrip&&!state.skiff
   haigenSaveOwner='history';window.__haigenSaveOwnerBlocked=true;release();
  });
  addEventListener('pageshow',event=>{if(event.persisted&&haigenSaveOwner==='history')offerHaigenSaveOwnerNotice();});
+setInterval(()=>{runeKnowledgeBtn.style.display=stoneWithinReach(controlledSibling==='inca'?'inca':'haigen')?'block':'none'},600);
 requestAnimationFrame(frame);/* Clean Slate: retired one-off destructive survival test. */if(new URLSearchParams(location.search).get('activateHaigen')==='1'&&!state.autonomy){setAutonomy(true,true);}if(!alfheimVisit&&state.returnReport.length)setTimeout(showReturnReport,350);setTimeout(()=>notify(nikoVisit?'Mothlight Vale · Return through the arch':alfheimVisit?'Álfheim · Lightleaf Terrace':emberRoom?'Ember Mountain · '+emberInteriorAPI.area(emberRoom.x,emberRoom.y):!state.campClearingDone?'🏕️ First task: clear 7 brush piles at camp with X Collect.':woodlandOpeningHint()?.line||(state.story.oldStreamQuestRetired?'🌲 Welcome back! Explore the Great Lake and the woodland trails.':state.story.stage===0?'🌲 Welcome! Explore the forest and listen for something strange near the pond.':'🌲 Welcome back! 📜 The Silent Pond quest awaits.')),700)})();
