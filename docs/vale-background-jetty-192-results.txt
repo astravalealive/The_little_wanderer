@@ -1,0 +1,2 @@
+390 844 {"before":3,"reloaded":3,"natural":4,"complete":15,"used":{"wood":10,"stone":2,"fibre":4},"walkableWaterTiles":8,"oneProject":1,"touchDeck":[22,6]}
+1024 768 {"before":3,"reloaded":3,"natural":4,"complete":15,"used":{"wood":10,"stone":2,"fibre":4},"walkableWaterTiles":8,"oneProject":1,"touchDeck":[22,6]}
