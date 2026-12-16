@@ -5440,10 +5440,36 @@ function landingPath(p,t){const l=state.haigenLookout||p;return {x:p.x+(l.x-140-
 function landingClear(o){const p=landingSite();if(!p)return false;if(Math.abs(o.x-p.x)<390&&Math.abs(o.y-p.y)<275)return true;for(let t=0;t<=1;t+=.1){const q=landingPath(p,t);if(Math.hypot(o.x-q.x,o.y-q.y)<65)return true}return false}
 function landingBlocked(x,y){const p=landingSite();return !!p&&Math.abs(x-p.x)<365&&y>p.y-310&&y<p.y+210}
 const landingWreck=new Image(),landingHall=new Image();landingWreck.src='./assets/hall-of-visions-wreck.png';
-// The restored facade is not needed by a new camp. Start loading it when
-// repairs begin (or when restoring a saved repair), not on every fresh boot.
+// Session-only art controls: never written to the adventure or layout save.
+let landingFacadePreview=null;
 function prepareLandingHall(p){
- if(!landingHall.src&&(p.restored||longshipStage(p)>0))landingHall.src='./assets/hall-of-visions-base.png';
+ if(!landingHall.src&&(p.restored||longshipStage(p)>0||state.devKitEnabled&&landingFacadePreview==='hall'))landingHall.src='./assets/hall-of-visions-base.png';
+}
+function landingFacade(p){
+ const preview=state.devKitEnabled&&landingFacadePreview;
+ if(preview==='wreck')return landingWreck;
+ if((preview==='hall'||p.restored)&&landingHall.naturalWidth)return landingHall;
+ return landingWreck;
+}
+function landingPreviewMenu(){
+ const p=landingSite();if(!state.devKitEnabled||!p)return;
+ const selected=landingFacadePreview||'earned';
+ const choices=[['hall','Repaired Hall'],['wreck','Wreck exterior'],['earned','Your actual repair stage']];
+ open('<h2>Building preview · Inca’s wreck</h2><p>Only the outside appearance changes. Your repairs, materials and entrances stay as they are.</p><div class="item">'+
+  choices.map(([value,label])=>'<button class="btn" data-landing-facade="'+value+'" aria-pressed="'+(value===selected)+'">'+label+'</button>').join('')+
+  '</div><p><button class="btn" id="landingPreviewOff">Exit preview mode</button></p>');
+ $('modalBody').querySelectorAll('[data-landing-facade]').forEach(btn=>btn.onclick=()=>{
+  landingFacadePreview=btn.dataset.landingFacade;prepareLandingHall(p);close();
+  notify((choices.find(c=>c[0]===landingFacadePreview)?.[1]||'Building')+' preview · Tap the wreck roof to change it.');
+ });
+ $('landingPreviewOff').onclick=()=>{landingFacadePreview=null;close();notify('Building preview off. Your adventure is unchanged.');};
+}
+function tapLandingFacadePreview(x,y){
+ if(!state.devKitEnabled||!landingFacadePreview)return false;
+ const p=landingSite();if(!p)return false;
+ const art=landingFacade(p),h=art.naturalWidth?700*art.naturalHeight/art.naturalWidth:360;
+ if(Math.abs(x-p.x)>266||y<p.y+195-h*.91||y>p.y+114)return false;
+ landingPreviewMenu();return true;
 }
 let rebirthLandingTrail=null;
 // The authored footpath joins the last dry bend to the wreck steps. Old
@@ -5682,8 +5708,8 @@ function finishSharedHome(){
  state.structures=state.structures.filter(q=>!campStages.some(t=>t.kind===q.kind));
  housePreviewTier=0;
 }
-function drawLanding(){const p=landingSite();if(!p)return;prepareLandingHall(p);const a=p.restored&&landingHall.naturalWidth?landingHall:landingWreck;if(a.complete&&a.naturalWidth){const h=700*a.naturalHeight/a.naturalWidth;rebirthBuildingContact(p.x,p.y+195,700,h);ctx.drawImage(rebirthMaterialArt(a,p.x,p.y,'timber'),p.x-350,p.y+195-h,700,h);}
- if(!p.restored&&a.naturalWidth){
+function drawLanding(){const p=landingSite();if(!p)return;prepareLandingHall(p);const a=landingFacade(p);if(a.complete&&a.naturalWidth){const h=700*a.naturalHeight/a.naturalWidth;rebirthBuildingContact(p.x,p.y+195,700,h);ctx.drawImage(rebirthMaterialArt(a,p.x,p.y,'timber'),p.x-350,p.y+195-h,700,h);}
+ if(!p.restored&&a===landingWreck&&a.naturalWidth){
   const h=700*a.naturalHeight/a.naturalWidth;
   drawShipContents(p,p.x-350,p.y+195-h,700,h);
  }
@@ -23332,7 +23358,8 @@ function devKit(){
  open('<h2>🧰 DEV KIT · World Builder</h2><p class="small">Development sandbox: every weapon and item is available immediately. Boss testing can be reset without changing the quest or your saved world.</p>'+
  '<p><b>Access:</b> '+(state.devKitEnabled?'Enabled':'Disabled')+'</p>'+
  '<button class="btn" data-dev-action="toggle">'+(state.devKitEnabled?'Disable new developer grants':'Enable developer access')+'</button> '+
- '<button class="btn" data-dev-action="everything">Unlock all tools + refill items</button>'+ 
+ '<button class="btn" data-dev-action="everything">Unlock all tools + refill items</button>'+
+ '<button class="btn" data-dev-action="buildings" '+(state.devKitEnabled?'':'disabled')+'>Building previews</button>'+
  '<button class="btn" data-dev-action="bigTrolls" aria-pressed="'+!!state.bigTrollMode+'">Big Troll Mode · '+(state.bigTrollMode?'On':'Off')+'</button>'+
  '<h3>🌿 Boss testing</h3><div class="item"><div><b>Gloamjaw</b><div class="small">Restore his 180 HP, clear the previous attack and reset his awareness. Reusable after every defeat.</div></div><button class="btn" data-dev-action="reviveGloamjaw">Revive Boss</button></div>'+
  '<h3>⚔️ Weapons & tools</h3><div style="display:flex;flex-wrap:wrap;gap:4px">'+gear+'</div>'+
@@ -23362,9 +23389,10 @@ function devKit(){
   const action=btn.dataset.devAction;
   if(action==='toggle'){
    state.devKitEnabled=!state.devKitEnabled;setCameraZoom(cameraZoom);
-   if(state.devKitEnabled)devProvisionEquipment();
+   if(state.devKitEnabled)devProvisionEquipment();else landingFacadePreview=null;
   }else if(action==='bigTrolls'){state.bigTrollMode=!state.bigTrollMode;}
   else if(!state.devKitEnabled)return;
+  else if(action==='buildings'){landingPreviewMenu();return;}
   else if(action==='everything'){devProvisionEquipment();devRefillStock();}
   else if(action==='reviveGloamjaw'){
    if(!window.__gloamAddon?.revive?.()){notify('🌿 Gloamjaw is not ready yet.');return}
@@ -24328,6 +24356,7 @@ gameCanvas.addEventListener('pointerup',e=>{
   Math.abs(wx-p.x)<(p.kind==='log'?61:53)&&wy>=p.y-(p.kind==='log'?44:p.kind==='chair'?111:158)&&wy<=p.y+9);
  if(chair&&useHeadSeat(chair))return;
  if(tapCampDoor(wx,wy))return;
+ if(tapLandingFacadePreview(wx,wy))return;
  if(tapFrostholdExterior(wx,wy))return;
  if(tapWorkshopOrStump(wx,wy))return;
  if(tapAuthoredTownDoor(authoredTownDoorTap(wx,wy)))return;
