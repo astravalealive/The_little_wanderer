@@ -36,6 +36,7 @@ on:
       - 'tests/live/rebirth-main-campfire.cjs'
       - 'tests/live/rebirth-torch-seating.cjs'
       - 'tests/live/rebirth-camp-conversations.cjs'
+      - 'tests/live/amy-daytime-rounds.cjs'
       - 'tests/live/ember-camp-dave.cjs'
       - 'tests/live/ember-kitchen.cjs'
       - 'tests/ember-kitchen.cjs'
@@ -94,6 +95,7 @@ jobs:
           export GAME_PROFILE_URL=http://127.0.0.1:8927/haigen.html
           curl -fsS --retry 5 --retry-connrefused "$GAME_PROFILE_URL" -o /dev/null
           node tests/live/family-homesteads.cjs
+          node tests/live/amy-daytime-rounds.cjs
           FAMILY_TRIAL_SEED=3 node tests/live/family-homesteads.cjs
           node tests/live/brian-lake-voyage.cjs
           node tests/live/lodge-entry-distance.cjs
