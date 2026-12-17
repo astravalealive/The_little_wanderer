@@ -185,11 +185,18 @@
  function replacesExpiredWolf(old,seen,now){
   return seen.tag==='wolfTrail'&&old.at<seen.at&&now-old.at>tags.wolfTrail.ttl;
  }
+ function unfiledDiaryNote(a,author,time){
+  return a.memory.slice().reverse().find(e=>e.author===author&&e.via==='firsthand'&&recent(time,e)&&
+   !a.diary.some(d=>sameFact(d,e)&&!replacesExpiredWolf(d,e,time)));
+ }
+ function hasDiaryNote(book,author,now){
+  const a=actor(book,author),time=stamp(now);
+  return !!(a&&time!==null&&unfiledDiaryNote(a,author,time));
+ }
  function writeDiary(book,author,{now,atHome=false,home,location}={}){
   const a=actor(book,author),time=stamp(now),loc=visitPoint(location);
   if(!a||atHome!==true||time===null||!isId(home)||!loc)return false;
-  const note=a.memory.slice().reverse().find(e=>e.author===author&&e.via==='firsthand'&&recent(time,e)&&
-   !a.diary.some(d=>sameFact(d,e)&&!replacesExpiredWolf(d,e,time)));
+  const note=unfiledDiaryNote(a,author,time);
   if(!note)return false;
   const old=a.diary.findIndex(d=>sameFact(d,note));
   if(old>=0)a.diary.splice(old,1);
@@ -211,5 +218,5 @@
   if(!addMemory(b,{tag,at,location,author,source:author,via:'diary'}))return false;
   improveTrust(b,author,1);b.decisionAt=null;return true;
  }
- return Object.freeze({VERSION,THINK_MS,MEMORY_LIMIT,DIARY_LIMIT,TRUST_LIMIT,ROSTER_LIMIT,ACTIONS,profiles,tags,load,advance,decide,record,share,writeDiary,readDiary,learnDiary});
+ return Object.freeze({VERSION,THINK_MS,MEMORY_LIMIT,DIARY_LIMIT,TRUST_LIMIT,ROSTER_LIMIT,ACTIONS,profiles,tags,load,advance,decide,record,share,hasDiaryNote,writeDiary,readDiary,learnDiary});
 });
