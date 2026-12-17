@@ -17,6 +17,8 @@ on:
       - 'ember-interior.js'
       - 'ember-forge.js'
       - 'ember-trade.js'
+      - 'saltwick-life.js'
+      - 'saltwick-village-art.js'
       - 'tests/live/forge-review.cjs'
       - 'tests/live/isolated-placement-rehearsal.cjs'
       - 'tests/live/commons-art-review.cjs'
@@ -62,7 +64,6 @@ jobs:
           export JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")"
           export GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html
           FORGE_QA_OUT=/tmp/forge-review node tests/live/forge-review.cjs
-          node tests/live/isolated-placement-rehearsal.cjs
           COMMONS_QA_OUT=/tmp/forge-review node tests/live/commons-art-review.cjs
           FORGE_QA_OUT=/tmp/forge-review node tests/live/ember-vault-review.cjs
           EMBER_CHAMBERS_QA=1 COMMONS_QA_OUT=/tmp/forge-painted node tests/live/commons-art-review.cjs
@@ -77,6 +78,26 @@ jobs:
           node tests/live/door-sibling-parity.cjs
           node tests/live/ember-trade.cjs
           node tests/live/ember-supply.cjs
+  placement-controls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright-core@1.56.1 jszip@3.10.1
+      - name: Exercise isolated building copies on phone and tablet
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8766 --bind 127.0.0.1 >/tmp/placement-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8766/forge-review.html -o /dev/null
+          export JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")"
+          export GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html
+          node tests/live/isolated-placement-rehearsal.cjs
   interior-controls:
     runs-on: ubuntu-latest
     timeout-minutes: 6

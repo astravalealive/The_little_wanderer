@@ -730,15 +730,24 @@
     }
    }
  }
- let inlandGround=null;
- function hamletGround(g,paths){
-  if(!inlandGround){
-   inlandGround=document.createElement('canvas');inlandGround.width=632;inlandGround.height=629;
-   const q=inlandGround.getContext('2d');q.scale(.58,.58);q.translate(-400,-5440);
+ const inlandGroundImages=new WeakMap();
+ function hamletGround(g,paths,rehearsal=false){
+  let cache=inlandGroundImages.get(paths);
+  if(!cache){
+   const c=document.createElement('canvas'),scale=.58;
+   // The ordinary map retains the exact original raster bounds and pixels.
+   const x=rehearsal?Math.min(400,...paths[0].map(p=>p[0]-32)):400;
+   const y=rehearsal?Math.min(5440,...paths[0].map(p=>p[1]-32)):5440;
+   const right=rehearsal?Math.max(400+632/scale,...paths[0].map(p=>p[0]+32)):400+632/scale;
+   const bottom=rehearsal?Math.max(5440+629/scale,...paths[0].map(p=>p[1]+32)):5440+629/scale;
+   c.width=rehearsal?Math.ceil((right-x)*scale):632;c.height=rehearsal?Math.ceil((bottom-y)*scale):629;
+   const q=c.getContext('2d');q.scale(scale,scale);q.translate(-x,-y);
    // Player-sized lanes connect thresholds to the real work sites, not scenery.
    paintFootTracks(q,paths.filter((_,i)=>i!==4&&i!==5));
+   cache={c,x,y,scale};inlandGroundImages.set(paths,cache);
   }
-  g.drawImage(inlandGround,400,5440,inlandGround.width/.58,inlandGround.height/.58);
+  const {c,x,y,scale}=cache;
+  g.drawImage(c,x,y,c.width/scale,c.height/scale);
  }
  const groundImages=new WeakMap(),emptyCommutes={};
  function ground(g,commutes=emptyCommutes){

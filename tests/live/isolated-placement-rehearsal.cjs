@@ -1,11 +1,11 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
+const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
 const live=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8976/haigen.html');
 assert.equal(live.hostname,'127.0.0.1');
 const key='wandererV127PreviewSave';
 (async()=>{
- const b=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});
+ const b=process.env.WEBKIT_EXE?await webkit.launch({headless:true,executablePath:process.env.WEBKIT_EXE}):await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});
  try{for(const [width,height] of [[390,844],[1024,768]]){
   const ctx=await b.newContext({viewport:{width,height},hasTouch:true,isMobile:true}),errors=[];
   ctx.on('page',p=>p.on('pageerror',e=>errors.push(e.message)));
@@ -36,6 +36,39 @@ const key='wandererV127PreviewSave';
       focusGameSiblingCamera(a);
       return {label:officeDoorAction()?.verb??null,sound:harbourFootfall(x,y+12),
        unchangedSibling:who==='inca'?[state.x,state.y]:[incaActor.x,incaActor.y]};
+     },
+     farmhouse(who){
+      const o=labHouse(24000),g=saltwickArt.homeSpec(o),layout=isolatedFarmhouseLayout||inlandFarm.layout;
+      if(who){
+       controlledSibling=who;stockhouseExitWait=0;incaActor.doorWait=0;
+       const a=who==='inca'?incaActor:state;
+       Object.assign(a,{x:o.x,y:o.y+27,ready:true,room:null,resting:false,napping:false,autonomy:false});
+       focusGameSiblingCamera(a);
+      }
+      const coords=m=>[Math.round(m.x),Math.round(m.y)],view=(f,t,l=layout)=>inlandFarm.view(f,t,l);
+      const f=inlandFarm.create({version:1,cursor:15,sown:0,grain:10,seed:3}),p=saltwickLife.create({version:1,cursor:15,stock:{grain:0}});
+      const ordinary=[0,25,36,96,108,141.99,154].map(t=>coords(view(f,t).person));
+      const supply=[];
+      let fixed=0,attempts=0,bad=[];
+      for(const t of [16,19,27,29,44,55,60,104,106,113,120.99,122]){
+       saltwickLife.advanceNetwork(p,f,t);
+       const now=view(f,t),original=view(f,t,inlandFarm.layout);
+       supply.push({t,at:coords(now.person),activity:now.person.activity,accepted:now.supply.accepted,inside:now.person.inside});
+       const display=m=>JSON.stringify({...m,x:Math.round(m.x*1000),y:Math.round(m.y*1000)});
+       if(t>=29&&t<=106&&display(now.person)===display(original.person))fixed++;
+       if(JSON.stringify({flock:now.flock,loom:now.loom,stock:now.stock,supply:now.supply})!==
+          JSON.stringify({flock:original.flock,loom:original.loom,stock:original.stock,supply:original.supply}))bad.push(t);
+      }
+      for(let j=1;j<=2;j++){
+       const [x,y]=layout.home[j-1],[u,v]=layout.home[j];
+       for(let i=0;i<=40;i++)for(const dx of [-8,0,8]){
+        const X=x+(u-x)*i/40+dx,Y=y+(v-y)*i/40;
+        attempts++;if(!drySceneryGround(X,Y,5)||blockedBySolid(X,Y,true))bad.push([X,Y]);
+       }
+      }
+      return {at:[o.x,o.y],room:visitorRoom?(visitorBuilding?.id??null):null,
+       canonical:[g.x,g.y],oldDoor:authoredTownDoorTap(g.x,g.y-42)?.id??null,newDoor:authoredTownDoorTap(o.x,o.y-42)?.id??null,
+       doorTap:toScreen(o.x,o.y-46),ordinary,supply,fixed,attempts,bad};
      },
      track(){const o=labHouse();return toScreen(o.x,o.y-46);},
      leave(){const d=visitorDoor,r=gameCanvas.getBoundingClientRect();return d&&[r.left+(d.x+d.w/2)*r.width/gameCanvas.width,r.top+(d.y+d.h/2)*r.height/gameCanvas.height];},
@@ -75,7 +108,7 @@ const key='wandererV127PreviewSave';
   };
   const tap=async(p,[x,y])=>{assert.equal(await p.evaluate(([x,y])=>document.elementFromPoint(x,y)?.id,[x,y]),'game',JSON.stringify({width,x,y}));await p.touchscreen.tap(x,y);};
   const link=survey.getByRole('link',{name:'Test move in a copy'});
-  for(const {id,name,x,y,work} of names){
+  for(const {id,name,x,y,work} of (process.env.FARMHOUSE_ONLY?[]:names)){
    await pick(name);
    for(let i=0;i<3;i++)await survey.getByRole('button',{name:'Move preview east'}).tap();
    assert.match(await link.getAttribute('href'),new RegExp('review=placement&building='+id+'&dx=96&dy=0$'));
@@ -116,6 +149,7 @@ const key='wandererV127PreviewSave';
    await regular.bringToFront();
    await survey.getByRole('button',{name:'Done',exact:true}).tap();
   }
+  if(!process.env.FARMHOUSE_ONLY){
   await pick('Harbour Office');
   for(let i=0;i<3;i++)await survey.getByRole('button',{name:'Move preview east'}).tap();
   assert.match(await link.getAttribute('href'),/review=placement&building=280007&dx=96&dy=0$/);
@@ -145,6 +179,42 @@ const key='wandererV127PreviewSave';
   await regular.bringToFront();
   assert.deepEqual((await regular.evaluate(()=>rehearsalQA.info(280007))).at,[2466,7774]);
   await survey.getByRole('button',{name:'Done',exact:true}).tap();
+  }
+  await pick('Sigrid’s farmhouse');
+  for(let i=0;i<3;i++)await survey.getByRole('button',{name:'Move preview west'}).tap();
+  assert.match(await link.getAttribute('href'),/review=placement&building=24000&dx=-96&dy=0$/);
+  const [farm]=await Promise.all([ctx.waitForEvent('page'),link.tap()]);
+  await ready(farm);
+  assert.equal(await farm.locator('#placementRehearsalStatus').getAttribute('data-result'),'placed',await farm.locator('#placementRehearsalStatus').innerText());
+  const routes=await farm.evaluate(()=>rehearsalQA.farmhouse());
+  assert.deepEqual(routes.at,[559,5510]);assert.deepEqual(routes.canonical,[655,5510]);
+  assert.equal(routes.oldDoor,null);assert.equal(routes.newDoor,24000);
+  assert.deepEqual(routes.ordinary[0],[559,5518]);assert.deepEqual(routes.ordinary[2],[850,5999]);
+  assert.deepEqual(routes.ordinary[4],[938,6421]);assert.deepEqual(routes.ordinary[6],[559,5518]);
+  assert.deepEqual(routes.supply[0].at,[559,5518]);assert.equal(routes.supply[5].accepted,2);
+  assert.equal(routes.fixed,6);assert.deepEqual(routes.supply.at(-1).at,[559,5518]);
+  assert.equal(routes.attempts,246);assert.deepEqual(routes.bad,[]);
+  for(const who of ['haigen','inca']){
+   await tap(farm,(await farm.evaluate(w=>rehearsalQA.farmhouse(w),who)).doorTap);
+   await farm.waitForFunction(()=>rehearsalQA.info(24000).room===24000&&rehearsalQA.leave());
+   if(process.env.FARMHOUSE_SCREENSHOTS)await farm.screenshot({path:process.env.FARMHOUSE_SCREENSHOTS+'/farm-'+width+'-'+who+'.png'});
+   await tap(farm,await farm.evaluate(()=>rehearsalQA.leave()));
+   await farm.waitForFunction(()=>rehearsalQA.info(24000).room===null);
+  }
+  assert.equal(await farm.evaluate(()=>rehearsalQA.save()),true);
+  await farm.reload();await ready(farm);
+  assert.equal(await farm.locator('#placementRehearsalStatus').getAttribute('data-result'),'placed');
+  assert.deepEqual((await farm.evaluate(()=>rehearsalQA.farmhouse())).at,[559,5510]);
+  assert.notEqual(await farm.evaluate(k=>JSON.parse(localStorage.getItem(k)).wood,key),37);
+  const badFarm=new URL(farm.url());badFarm.searchParams.set('dx','0');badFarm.searchParams.set('dy','128');
+  await farm.goto(badFarm.href);await ready(farm);
+  assert.equal(await farm.locator('#placementRehearsalStatus').getAttribute('data-result'),'rejected');
+  assert.match(await farm.locator('#placementRehearsalStatus').innerText(),/approach is blocked/i);
+  assert.deepEqual((await farm.evaluate(()=>rehearsalQA.farmhouse())).at,[655,5510]);
+  await farm.close();await regular.bringToFront();
+  assert.deepEqual((await regular.evaluate(()=>rehearsalQA.farmhouse())).at,[655,5510]);
+  await survey.getByRole('button',{name:'Done',exact:true}).tap();
+  console.log('PASS Sigrid same-side resident and sibling entrance, dry join, fixed farm and supply endpoints, temporary storage',width,height);
   assert.equal(await regular.evaluate(k=>localStorage.getItem(k),key),before);
   assert.equal(await regular.evaluate(()=>sessionStorage.getItem('rehearsal-canonical-session')),'unchanged');
   assert.deepEqual(errors,[]);

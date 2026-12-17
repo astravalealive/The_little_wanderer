@@ -8159,7 +8159,7 @@ const saltwickTrail=Object.freeze([[680,4130],[646,4360],[718,4630],[850,4900],[
 const saltwickLife=window.HaigenSaltwickLife,saltwickArt=window.HaigenSaltwickArt;
 const saltwickResidents=saltwickLife?.create(state.saltwickLife,state.daytime);
  const inlandFarm=saltwickLife?.hamlet,hamletFarm=inlandFarm?.create(state.saltwickHamlet,state.daytime);
- let hamletViewTime=-1,hamletViewCache=null;
+ let hamletViewTime=-1,hamletViewCache=null,hamletViewLayout=null,isolatedFarmhouseLayout=null;
  function advanceSaltwickNetwork(){
   if(!hamletFarm||!saltwickResidents)return;
   if(Math.floor(state.daytime)<=Math.min(hamletFarm.cursor,saltwickResidents.cursor))return;
@@ -8171,9 +8171,10 @@ const saltwickResidents=saltwickLife?.create(state.saltwickLife,state.daytime);
  }
  function saltwickHamletView(){
   if(!hamletFarm)return null;
-  if(hamletViewTime!==state.daytime){
+  const layout=isolatedFarmhouseLayout||inlandFarm.layout;
+  if(hamletViewTime!==state.daytime||hamletViewLayout!==layout){
    advanceSaltwickNetwork();
-   hamletViewCache=inlandFarm.view(hamletFarm,state.daytime);hamletViewTime=state.daytime;
+   hamletViewCache=inlandFarm.view(hamletFarm,state.daytime,layout);hamletViewTime=state.daytime;hamletViewLayout=layout;
   }
   return hamletViewCache;
  }
@@ -8181,7 +8182,7 @@ const saltwickResidents=saltwickLife?.create(state.saltwickLife,state.daytime);
   if(!saltwickArt||!hamletFarm||Math.abs(cam.x-900)>W/(2*worldZoom())+560||
      Math.abs(cam.y-5930)>H/(2*worldZoom())+620)return;
   const q=saltwickHamletView(),a=q.person,f=q.flock,fold=inlandFarm.fold;
-  saltwickArt.hamletGround?.(ctx,inlandFarm.paths);
+  saltwickArt.hamletGround?.(ctx,isolatedFarmhouseLayout?.paths||inlandFarm.paths,!!isolatedFarmhouseLayout);
   saltwickArt.eastFold?.(ctx,fold,f.grass,'rear');
   list.push({y:(fold.top+fold.gateY-fold.gateHalf)/2,draw:()=>saltwickArt.eastFold?.(ctx,fold,0,'east-north')},
    {y:(fold.bottom+fold.gateY+fold.gateHalf)/2,draw:()=>saltwickArt.eastFold?.(ctx,fold,0,'east-south')},
@@ -29757,9 +29758,26 @@ if(!window.__isolatedForgeReview&&!chartIndoors()&&!dunesFerryTrip&&!state.skiff
 function placementRehearsalTarget(o){
  if(!o||worldEditorBuiltinById.get(o.id)!==o||!authoredTownDoorSpec(o))return null;
  if(o.id===saltwickArt?.office?.id)return {office:true};
+ if(o.id===24000&&inlandFarm?.farmhouseLayout)return {farmhouse:true};
  // Use the same four homes that own the anchored routes, not a second list.
  const resident=saltwickHomeRouteKeys.find(key=>saltwickHomes[key]===o.id);
  return resident?{resident}:null;
+}
+function rehearseFarmhouseLayout(o){
+ const b=buildingSurveyBox(o),f=inlandFarm.field;
+ if(b.left<f.x+f.w/2+14&&b.right>f.x-f.w/2-14&&b.top<f.y+f.h/2+14&&b.bottom>f.y-f.h/2-14)return null;
+ const fold=inlandFarm.fold;
+ if(b.left<fold.right+12&&b.right>fold.left-12&&b.top<fold.bottom+12&&b.bottom>fold.top-12)return null;
+ // Reject a moved wall on an existing lane, including the barley supply route.
+ const keepLanes=paths=>paths.every(path=>path.slice(1).every(([x,y],j)=>{
+  const [u,v]=path[j],n=Math.max(1,Math.ceil(Math.hypot(x-u,y-v)/4));
+  if(Math.max(x,u)<b.left-12||Math.min(x,u)>b.right+12||Math.max(y,v)<b.top-12||Math.min(y,v)>b.bottom+12)return true;
+  for(let i=0;i<=n;i++)for(const dx of [-8,0,8])for(const dy of [-5,0,5]){
+   if(saltwickArt.homeWall(o,u+(x-u)*i/n+dx,v+(y-v)*i/n+dy))return false;
+  }
+  return true;
+ }));
+ return inlandFarm.farmhouseLayout(o.x,o.y,saltwickHomeJoinClear,keepLanes);
 }
 function applyIsolatedPlacementRehearsal(){
  const p=window.__haigenPlacementReview,notice=$('placementRehearsalStatus');
@@ -29778,12 +29796,14 @@ function applyIsolatedPlacementRehearsal(){
  }
  Object.assign(o,{x:candidate.x,y:candidate.y});
  const approachClear=Array.from({length:14},(_,i)=>o.y+12+i*4).every(y=>!blockedBySolid(o.x,y,true)&&drySceneryGround(o.x,y,5));
- const siteReady=target.office?harbourFootfall(o.x,o.y+12)==='plank':
+ const farmhouse=target.farmhouse?rehearseFarmhouseLayout(o):null;
+ const siteReady=target.farmhouse?!!farmhouse:target.office?harbourFootfall(o.x,o.y+12)==='plank':
   saltwickResolvedLayout().people[target.resident]!==saltwickLayout.people[target.resident];
  if(!siteReady||!approachClear){
   Object.assign(o,original);saltwickResolvedLayout();
   setStatus('rejected','Placement rehearsal · The approach is blocked. Nothing moved.');return;
  }
+ if(farmhouse)isolatedFarmhouseLayout=farmhouse;
  state.x=o.x;state.y=o.y+64;state.autonomy=false;state.resting=false;
  focusGameSiblingCamera(state);
  setStatus('placed',(buildingSurveyNames[o.id]||'Building')+' moved in this copy only. Close this tab to return.');
