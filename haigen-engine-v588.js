@@ -589,13 +589,15 @@ function emberCrossingDeck(x,y){
 }
 function islandTerrainRGB(x,y,regionIndices=null){
  // Job 233: ~12% calmer base woodland green (LTTP-readable field, not vivid soup).
- let red=138,green=168,blue=108,snow=0,waste=0,desert=0,downs=0,coast=0,dunes=0,rainforest=0,cover=0;
+ let red=138,green=168,blue=108,snow=0,waste=0,desert=0,downs=0,coast=0,dunes=0,cover=0;
  const regions=regionIndices?.length??biomePalette.length;
  const p=regions?biomePosition(x,y):null,clearing=regions?woodlandClearingPaint(x,y):0;
  // First gameplay region has visual priority in the overlap, but its
  // coverage is continuous. Only the palette moves; regions do not.
  for(let j=regions-1;j>=0;j--){
-  const i=regionIndices?regionIndices[j]:j,r=biomePalette[i],gate=r.id==='desert'?coastSmooth(5770,5850,x):1;
+  const i=regionIndices?regionIndices[j]:j,r=biomePalette[i];
+  if(r.id==='rainforest')continue; // Western woodland uses the ordinary ground palette.
+  const gate=r.id==='desert'?coastSmooth(5770,5850,x):1;
   const w=terrainBlend(r,x,y,p,i)*gate*(1-clearing);
   if(w<=0)continue;
   const grain=floorRelief(x,y,r.id);
@@ -607,9 +609,9 @@ function islandTerrainRGB(x,y,regionIndices=null){
   }
   red+=(R+grain*.75-red)*w;green+=(G+grain-green)*w;blue+=(B+grain*.68-blue)*w;
   const retain=1-w;
-  cover=cover+(1-cover)*w;snow*=retain;waste*=retain;desert*=retain;downs*=retain;coast*=retain;dunes*=retain;rainforest*=retain;
+  cover=cover+(1-cover)*w;snow*=retain;waste*=retain;desert*=retain;downs*=retain;coast*=retain;dunes*=retain;
   if(r.id==='snow')snow=w;else if(r.id==='wasteland')waste=w;else if(r.id==='desert')desert=w;
-  else if(r.id==='downs')downs=w;else if(r.id==='coast')coast=w;else if(r.id==='eastDunes')dunes=w;else if(r.id==='rainforest')rainforest=w;
+  else if(r.id==='downs')downs=w;else if(r.id==='coast')coast=w;else if(r.id==='eastDunes')dunes=w;
  }
  const river=easternRiverDepth(x,y);
  const d=islandDepth(x,y);
@@ -696,11 +698,6 @@ function islandTerrainRGB(x,y,regionIndices=null){
  // Decorative colour only; existing island shapes, bridges and objects are unchanged.
  const easternIslandGrain=dunes*Math.sin(x*.0048+y*.0024)*Math.cos(y*.0042-x*.0021)*3.1*coastSmooth(85,330,d);
  red+=easternIslandGrain;green+=easternIslandGrain*.82;blue+=easternIslandGrain*.57;
- // Western Rainforest: restrained moss-and-damp-earth tones feather into existing ground.
- // Colour only; forest objects, waterways, paths and terrain geometry stay unchanged.
- const rainforestEdge=rainforest;
- const rainforestGrain=Math.sin(x*.0048+y*.0025)*Math.cos(y*.004-x*.0022)*3.2*rainforestEdge;
- red+=rainforestGrain*.63;green+=rainforestGrain;blue+=rainforestGrain*.7;
  const woodlandBank=(1-coastSmooth(700,1400,x))*(1-coastSmooth(350,900,Math.abs(y-1700)));
  const beach=coastSmooth(125-60*woodlandBank,540-320*woodlandBank,d);
  const shore=[232-20*snow-35*waste+5*desert,205+18*snow-30*waste,157+49*snow-15*waste-8*desert];
@@ -814,6 +811,7 @@ function woodlandMaskOpacity(x,y,pastCoast=false){
  const width=136+27*Math.sin(x*.004+y*.006)+20*Math.sin(y*.013-x*.007);
  let free=1;
  for(const r of expandedRegions){
+  if(r.id==='rainforest')continue; // Same dry woodland texture, not a distinct jungle floor.
   const d=paintedBiomeDistance(r,p);
   if(d<=-width)continue;
   free=Math.min(free,coastSmooth(0,width,-d));
@@ -15142,14 +15140,14 @@ function overhaulBiomeFloor(nightMix){
   downs:['#8cae61','#587a45','#b4bf75'],desert:['#d4b577','#b68e59','#f2d99a'],
   coast:['#d5bd87','#9f9771','#eee0ae'],wasteland:['#77736c','#504e4b','#9a8875'],
   snow:['#b7cbd0','#8da5af','#eff4eb'],fen:['#4c6a59','#34594d','#81937a'],
-  rainforest:['#285b43','#1c4938','#63936b'],eastDunes:['#d6b47c','#ad8b56','#efd49a']
+  eastDunes:['#d6b47c','#ad8b56','#efd49a']
  };
  const minX=Math.floor((cam.x-extentX)/cell),maxX=Math.ceil((cam.x+extentX)/cell);
  const minY=Math.floor((cam.y-extentY)/cell),maxY=Math.ceil((cam.y+extentY)/cell);
  ctx.save();ctx.globalAlpha*=1-nightMix*.34;ctx.lineCap='round';
  for(let gy=minY;gy<=maxY;gy++)for(let gx=minX;gx<=maxX;gx++){
   const x=gx*cell+hash(gx,gy,1)*cell,y=gy*cell+hash(gx,gy,2)*cell;
-  const r=woodlandSurfaceRegion(x,y);if(!r||!drySceneryGround(x,y,48))continue;
+  const r=woodlandSurfaceRegion(x,y);if(!r||r.id==='rainforest'||!drySceneryGround(x,y,48))continue;
   const id=r.id,p=palettes[id]||['#577c4f','#385b40','#8b9b5e'];
   ctx.globalAlpha=(1-nightMix*.34)*coastSmooth(0,150,biomeMargin(r,biomePosition(x,y)));
   // Cluster instead of uniform noise: one broad footprint, then local grouped details.
@@ -24400,7 +24398,8 @@ function cancelPageInput(){
  window.__gloamAddon?.cancelArchery?.();
  releaseMovement();padNeedsNeutral=true;viewSince=null;viewOpened=false;menuDirection=0;
  const ids=new Set([...cameraTouches.keys(),...worldEditorTouches.keys()]);
- cameraTouches.clear();stumpTapCapture.clear();homesteadTap.clear();pinchDistance=0;
+ cameraTouches.clear();stumpTapCapture.clear();mountainTapCapture.clear();
+ homesteadTap.clear();emberTapStarts.clear();pinchDistance=0;
  worldEditorTouches.clear();editorCancelHold();editorPinchDistance=0;worldEditorDrag=null;
  for(const id of ids)if(gameCanvas.hasPointerCapture(id))gameCanvas.releasePointerCapture(id);
  look.x=0;look.y=0;rightStickFollowing=false;cameraReleaseAt=-Infinity;
@@ -25110,9 +25109,14 @@ gameCanvas.addEventListener('pointercancel',e=>{stumpTapCapture.delete(e.pointer
 const homesteadTap=new Map();
 gameCanvas.addEventListener('pointerdown',e=>{
  if(nikoVisit||duneBasinVisit||mountainInside)return;
+ // A new primary touch starts a fresh sequence even if an interrupted old
+ // touch never delivered a final event. A second finger still cancels the tap.
+ if(e.pointerType==='touch'&&e.isPrimary===true){
+  for(const [id,p] of homesteadTap)if(p.pointerType==='touch')discardWorldPointer({pointerId:id});
+ }
  const valid=e.isPrimary!==false&&e.button===0&&homesteadTap.size===0;
  for(const p of homesteadTap.values())p.valid=false;
- homesteadTap.set(e.pointerId,{x:e.clientX,y:e.clientY,valid});
+ homesteadTap.set(e.pointerId,{x:e.clientX,y:e.clientY,valid,pointerType:e.pointerType});
 });
 gameCanvas.addEventListener('pointermove',e=>{
  const p=homesteadTap.get(e.pointerId);
@@ -25181,10 +25185,18 @@ gameCanvas.addEventListener('pointerup',e=>{
  if(Math.abs(wx-artCart.x)<=58&&wy>=artCart.y-128&&wy<=artCart.y+9){artGallery();return}
  tappedBuildable(wx,wy);
 });
-gameCanvas.addEventListener('pointercancel',e=>homesteadTap.delete(e.pointerId));
-
-gameCanvas.addEventListener('pointercancel',stopCameraPointer);
-gameCanvas.addEventListener('lostpointercapture',stopCameraPointer);
+function discardWorldPointer(e){
+ homesteadTap.delete(e.pointerId);stumpTapCapture.delete(e.pointerId);
+ mountainTapCapture.delete(e.pointerId);emberTapStarts.delete(e.pointerId);
+ stopCameraPointer(e);
+}
+gameCanvas.addEventListener('pointercancel',discardWorldPointer);
+gameCanvas.addEventListener('lostpointercapture',discardWorldPointer);
+// If capture left the playfield, finishing over a HUD or outside the canvas
+// cannot leave an old pointer blocking every subsequent door tap.
+for(const event of ['pointerup','pointercancel'])document.addEventListener(event,e=>{
+ if(e.target!==gameCanvas)discardWorldPointer(e);
+},true);
 gameCanvas.addEventListener('wheel',e=>{e.preventDefault();setCameraZoom(cameraZoom*Math.exp(-e.deltaY*.001))},{passive:false});
 let lastWorldError='';
 function reportWorldError(error){
@@ -29661,7 +29673,6 @@ if(!state.duneBasinVisit&&!state.nikoVisit&&!alfheimAPI?.restore(state.alfheimVi
  gameCanvas.addEventListener('pointermove',emberTapMove,true);
  gameCanvas.addEventListener('pointerup',emberTap,true);
  gameCanvas.addEventListener('pointercancel',e=>emberTapStarts.delete(e.pointerId),true);
- gameCanvas.addEventListener('lostpointercapture',e=>{if(emberTapStarts.get(e.pointerId)?.room)emberTapStarts.delete(e.pointerId);},true);
  restoreEmberVisit();
  window.__v127Bridge={
   focusHaigen:()=>{cam.x=state.x;cam.y=state.y;cameraDetached=true;return true},

@@ -49,6 +49,18 @@ const scenes=[['corner',-1603.553,3181.817],['fen',-2585,2950],['downs',-1470,41
     assert.ok(a.rgb.every((v,j)=>Math.abs(v-b.rgb[j])<=22),JSON.stringify({ci,a,b}));
    }
   }
+  if(process.env.FLOOR_EXPECT_WOODLAND){
+   const q=await p.evaluate(()=>{
+    const central=qaFloors.sample(-5490,1650);
+    const shore=Array.from({length:87},(_,i)=>qaFloors.sample(-7690+i*12,1050));
+    return {central,shore};
+   });
+   assert.equal(q.central.region,'rainforest','region identity and wildlife routing stay put');
+   assert.equal(q.central.mask,255,'existing woodland artwork now covers the dry inland floor');
+   assert.ok(q.shore.some(p=>p.depth<0)&&q.shore.some(p=>p.mask>0&&p.mask<255)&&q.shore.some(p=>p.mask===255));
+   assert.ok(q.shore.filter(p=>p.depth<0).every(p=>p.mask===0),'woodland paint never spills into the sea');
+   console.log(JSON.stringify({name,shorePass:true,wet:q.shore.filter(p=>p.depth<0).length,feather:q.shore.filter(p=>p.mask>0&&p.mask<255).length}));
+  }
   assert.deepEqual(errors,[]);await p.close();
  }
  }finally{await b.close();}

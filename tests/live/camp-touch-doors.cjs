@@ -1,12 +1,12 @@
 /* Touch only the cottage doorway or the wreck's real steps, with the right owner. */
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
+const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
 const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8801/haigen.html');
 assert.equal(url.hostname,'127.0.0.1');const out=process.env.CAMP_DOOR_QA_OUT;
 if(out)fs.mkdirSync(out,{recursive:true});
 (async()=>{
- const b=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});
+ const b=process.env.WEBKIT_EXE?await webkit.launch({executablePath:process.env.WEBKIT_EXE}):await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});
  try{
  for(const [width,height,tiers] of (process.env.FIRST_ONLY?[[390,844,[2]]]:[[390,844,[2,5]],[844,390,[3,4]],[1024,768,[5]]]).filter(([w])=>!process.env.CAMP_TOUCH_WIDTH||w===Number(process.env.CAMP_TOUCH_WIDTH))){
   const p=await b.newPage({viewport:{width,height},isMobile:true,hasTouch:true,deviceScaleFactor:3}),errors=[];
@@ -15,7 +15,7 @@ if(out)fs.mkdirSync(out,{recursive:true});
   p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>{if(m.type()==='error'&&m.text().includes('Haigen world rendering error'))errors.push(m.text());});
   await p.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
   await p.route('**/haigen-engine-v588.js?*',async r=>{
-   const response=await r.fetch(),raw=await response.text(),mark=' window.__v127Bridge={';assert.ok(raw.includes(mark));
+   const response=await r.fetch(),raw=process.env.CAMP_DOOR_ENGINE?fs.readFileSync(process.env.CAMP_DOOR_ENGINE,'utf8'):await response.text(),mark=' window.__v127Bridge={';assert.ok(raw.includes(mark));
    await r.fulfill({response,body:raw.replace(mark,`
     let campTapBefore=null,campTapReport=null,campTouchPoint=null;
     gameCanvas.addEventListener('pointerdown',e=>{
@@ -29,6 +29,18 @@ if(out)fs.mkdirSync(out,{recursive:true});
     gameCanvas.addEventListener('pointerup',()=>{campTapBefore=doorPair();},true);
     gameCanvas.addEventListener('pointerup',()=>{campTapReport={before:campTapBefore,after:doorPair()};});
     window.campDoorQA={
+     loseTap(kind){
+      const id=90567,event=new PointerEvent(kind,{pointerId:id,pointerType:'touch',bubbles:true});
+      // An OS or UI interruption can end capture without a canvas pointer-up.
+      // Model the already-registered gesture, then emit the native event.
+      homesteadTap.set(id,{valid:true,x:92,y:150});
+      cameraTouches.set(id,{x:92,y:150});
+      if(kind==='pointerup')document.body.dispatchEvent(event);else gameCanvas.dispatchEvent(event);
+      return {queued:homesteadTap.has(id),camera:cameraTouches.has(id)};
+     },
+     stalePrimary(){
+      homesteadTap.set(90568,{valid:true,x:92,y:150,pointerType:'touch'});
+     },
      pointerPair(){return campTapReport;},
      touchPoint(){return campTouchPoint;},
      expected(kind,part){
@@ -92,7 +104,10 @@ if(out)fs.mkdirSync(out,{recursive:true});
       Object.assign(fire,{loaded:true,lit:true,fuel:1200});
       // The ship-only fixture is not also buying or replacing camp lamps or clearing a path.
       state.kevGroundDay=Math.floor(state.daytime/180);
-      if(grandparents.runtime.kev.task?.kind==='grounds')grandparents.runtime.kev.task=null;
+      // The fixture starts with his chair already made. Otherwise Kev can
+      // spend four real logs while loading art between repair assertions.
+      grandBook.chair=true;grandBook.chairAt??={...grandparents.sites.chair};
+      if(['grounds','build'].includes(grandparents.runtime.kev.task?.kind))grandparents.runtime.kev.task=null;
       Object.assign(state,{wood,stone,twigs:0});
      },
      repair(){const ship=landingSite();return {stage:longshipStage(ship),restored:ship.restored,fire:ship.hearth?.loaded,wood:state.wood,stone:state.stone,tier:state.campTier,r:campDoorRoom?.who||null,out:!campDoorRoom&&incaLand(nikoActor().x,nikoActor().y)};},
@@ -148,6 +163,15 @@ if(out)fs.mkdirSync(out,{recursive:true});
    const before=await p.evaluate(([who,tier])=>campDoorQA.setup('home',who,tier),[who,tier]);
    await tap('home','roof');assert.equal((await snap()).physical,null,'Roof is not a doorway');
    const actual=await p.evaluate(([who,tier])=>campDoorQA.setup('home',who,tier),[who,tier]);
+   if(tier===tiers[0]){
+    // First hydrate a genuinely missed capture termination. The next event
+    // is a real touchscreen tap, not a direct invocation of the door.
+    const kind=who==='inca'?'pointerup':'lostpointercapture';
+    const lost=await p.evaluate(ev=>campDoorQA.loseTap(ev),kind);
+    if(process.env.CAMP_DOOR_EXPECT_RECOVERY!=='0')assert.deepEqual(lost,{queued:false,camera:false},kind);
+    // A missing event altogether must not poison the next new primary touch.
+    if(process.env.CAMP_DOOR_EXPECT_RECOVERY!=='0')await p.evaluate(()=>campDoorQA.stalePrimary());
+   }
    await tap('home','door');
    const entered=await snap();assert.equal(entered.physical?.who,who,JSON.stringify({width,tier,who,entered}));
    assert.equal(entered.physical?.kind,'home');await checkPointerPair(who);still(actual,entered,who);
