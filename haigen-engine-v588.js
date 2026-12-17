@@ -10698,7 +10698,44 @@ function campfireArtOpacity(f,main){
   amyActor.ready&&!amyActor.room&&behind(amyActor)||
   ['kev','nanny'].some(id=>!grandIsIndoors(id)&&behind(grandBook.actors[id]))) ? .58 : 1;
 }
+// Original portable/indoor frames stay in use everywhere except First Clearing.
+// Atlas cutouts keep the established stone footprint and fuel-bed coordinates.
+const woodlandHearthArt=new Image();
+woodlandHearthArt.decoding='async';
+woodlandHearthArt.src='./assets/first-clearing-hearth-v1.webp';
+const woodlandHearthCuts={
+ ring:[0,0,312,216],
+ wood:[320,0,170,108],
+ char:[320,112,170,108]
+};
+function drawRealisticMainHearth(s){
+ const a=woodlandHearthArt;
+ if(!a.complete||a.naturalWidth!==840||a.naturalHeight!==660)return false;
+ const {ring,wood,char}=woodlandHearthCuts,x=s.x,y=s.y;
+ const dab=(cut,left,top,w,h)=>ctx.drawImage(a,...cut,left,top,w,h);
+ ctx.save();
+ ctx.imageSmoothingEnabled=true;
+ dab(ring,x-78,y-108,156,108);
+ if(s.lit===true){
+  dab(char,x-42.5,y-79,85,54);
+  // The baked flame cycle never slides at the bed. Reduced motion takes one cel.
+  const calm=haigenReducedMotion?.matches,t=calm?0:time,k=Math.floor(t/112)%8;
+  dab([(k%4)*210,224+Math.floor(k/4)*218,208,216],x-52,y-133,104,108);
+  if(!calm){
+   for(let i=0;i<6;i++){
+    const lifetime=1450+i*173,phase=(t+i*419)%lifetime/lifetime;
+    const px=x+Math.sin(i*27.31)*24+Math.sin(phase*4+i*1.2)*7*phase;
+    const py=y-38-phase*(44+i*6);
+    ctx.fillStyle='rgba(246,166,83,'+(.62*phase*(1-phase)*4)+')';
+    ctx.fillRect(px,py,1.25,1.25);
+   }
+  }
+ }else if(fireLoaded(s))dab(wood,x-42.5,y-79,85,54);
+ ctx.restore();
+ return true;
+}
 function drawLayeredCampfire(s){
+ if(isMainCampfire(s)&&drawRealisticMainHearth(s)){drawIronCookset(s);return true;}
  const [stone,wood,burning]=campfireArt;
  const main=isMainCampfire(s),ready=campfireArt.every(i=>i.complete&&i.naturalWidth);
  if(!ready&&!main)return false;

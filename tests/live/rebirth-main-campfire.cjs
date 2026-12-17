@@ -16,7 +16,7 @@ const out=process.env.REBIRTH_QA_OUT;if(out)fs.mkdirSync(out,{recursive:true});
    assert.equal(source.split(mark).length,2);
    await r.fulfill({response,body:source.replace(mark,`
     window.mainFireQA={
-     ready:()=>campfireArt.every(i=>i.complete&&i.naturalWidth)&&fishRoastArt.complete&&fishRoastArt.naturalWidth,
+     ready:()=>campfireArt.every(i=>i.complete&&i.naturalWidth)&&woodlandHearthArt.complete&&woodlandHearthArt.naturalWidth===840&&fishRoastArt.complete&&fishRoastArt.naturalWidth,
      setup(night=false){
       const f=campsiteFire()||{...firstFire,kind:'campfire'};
       if(!state.structures.includes(f))state.structures.push(f);
@@ -82,6 +82,15 @@ const out=process.env.REBIRTH_QA_OUT;if(out)fs.mkdirSync(out,{recursive:true});
       proof.stock=stock===state.wood;pageSuspended=false;
       return proof;
      },
+     motion(){
+      const f=campsiteFire(),original={lit:f.lit,clock:time},draw=ctx.drawImage,cel=[];
+      try{
+       f.lit=true;
+       ctx.drawImage=function(i,x,y,...args){if(i===woodlandHearthArt&&y>=224)cel.push([x,y]);};
+       for(const stamp of [0,112,4*112,7*112]){time=stamp;drawRealisticMainHearth(f);}
+      }finally{f.lit=original.lit;time=original.clock;ctx.drawImage=draw;}
+      return cel;
+     },
      measure(){
       const f=campsiteFire(),origin={x:f.x,y:f.y},other={...f,x:f.x+210};
       const poses=[{loaded:false,lit:false},{loaded:true,lit:false},{loaded:true,lit:true}];
@@ -91,7 +100,7 @@ const out=process.env.REBIRTH_QA_OUT;if(out)fs.mkdirSync(out,{recursive:true});
        const all=[];
        for(const pose of poses){
         const slots=[];Object.assign(fire,pose);
-        ctx.drawImage=function(i,...a){if(campfireArt.includes(i)){const [x,y,w,h]=a.slice(-4);slots.push([campfireArt.indexOf(i),x-fire.x,y-fire.y,w,h]);}};
+        ctx.drawImage=function(i,...a){if(campfireArt.includes(i)){const [x,y,w,h]=a.slice(-4);slots.push([campfireArt.indexOf(i),x-fire.x,y-fire.y,w,h]);}else if(i===woodlandHearthArt){const [sx,sy]=a,[x,y,w,h]=a.slice(-4);slots.push([sy>=224?'flame':sx===0?'ring':sy===112?'char':'wood',x-fire.x,y-fire.y,w,h]);}};
         try{drawLayeredCampfire(fire);}finally{ctx.drawImage=draw;}
         all.push(slots);
        }
@@ -112,9 +121,13 @@ const out=process.env.REBIRTH_QA_OUT;if(out)fs.mkdirSync(out,{recursive:true});
   await p.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&mainFireQA.ready(),undefined,{timeout:65000});
   await p.evaluate(()=>mainFireQA.setup());
   const [main,other,near,normal,xy]=await p.evaluate(()=>mainFireQA.measure());
-  assert.deepEqual(main.frames,[[[0,-78,-108,156,108]],[[0,-78,-108,156,108],[1,-42.5,-79,85,54]],[[0,-78,-108,156,108],[2,-52,-133,104,108]]]);
+  assert.deepEqual(main.frames,[[['ring',-78,-108,156,108]],[['ring',-78,-108,156,108],['wood',-42.5,-79,85,54]],[['ring',-78,-108,156,108],['char',-42.5,-79,85,54],['flame',-52,-133,104,108]]]);
   assert.deepEqual(other.frames,[[[0,-45,-74.5,90,74.5]],[[0,-45,-74.5,90,74.5],[1,-25,-61,50,36]],[[0,-45,-74.5,90,74.5],[2,-26.5,-83,53,58]]]);
   assert.deepEqual(main.light,[-24,328]);assert.deepEqual(other.light,[-18,245]);assert.equal(near,1);assert.equal(normal,1);
+  assert.deepEqual(await p.evaluate(()=>mainFireQA.motion()),[[0,224],[210,224],[0,442],[630,442]]);
+  await p.emulateMedia({reducedMotion:'reduce'});
+  assert.deepEqual(await p.evaluate(()=>mainFireQA.motion()),[[0,224],[0,224],[0,224],[0,224]]);
+  await p.emulateMedia({reducedMotion:'no-preference'});
   async function tap(){const q=await p.evaluate(()=>mainFireQA.target());await p.touchscreen.tap(q.x,q.y);}
   if(out)await p.screenshot({path:path.join(out,`fire-cold-${width}.png`)});
   await tap();assert.deepEqual(await p.evaluate(()=>mainFireQA.status()),{wood:7,loaded:true,lit:false,...xy});
