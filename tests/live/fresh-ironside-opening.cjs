@@ -53,7 +53,7 @@ const saveKey='wandererV127PreviewSave';
         inventory:qaOpeningInventory.map(k=>state[k]||0),gifts:[...qaOpeningGifts],
         answer:siblingMemoryAnswer('haigen','Where is Dad?')}),
        route:(dest,reach)=>awakeningRoute(dest,reach),
-       nearAmy:()=>Math.hypot(state.x-amyActor.x,state.y-amyActor.y)<=25&&!chartIndoors()
+       nearAmy:()=>amyIntroductionAvailable()
       };
      `+mark)});
     });
@@ -116,7 +116,7 @@ const saveKey='wandererV127PreviewSave';
      }else{
       let spoken=false;
       for(let retry=0;retry<4&&!spoken;retry++){
-       const walk=await go('amy',21);
+       const walk=await go('amy',39); // Inside the live 46-unit conversation range without clipping her chair.
        if(!await page.evaluate(()=>openingQA.nearAmy()))continue;
        const speak=page.getByRole('button',{name:'Speak to Amy',exact:true});
        if(!await speak.isVisible())continue;
