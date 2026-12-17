@@ -135,7 +135,7 @@ const testHaigen={x:0,y:0,vegetables:0,autonomy:true,gardenTier:1,farmDutyTurn:'
 const testInca={x:0,y:0,ready:true};
 let ripe=false,planted=false,reserve=2,clock=1000;const poses=[],plans=[];
 const fc=vm.createContext({state:testHaigen,incaActor:testInca,incaVisit:false,controlledSibling:'haigen',homeInside:false,visitorRoom:false,
- playerMotion:{},gardenCrops:['peas'],gardenPlot:{x:0,y:0},gatheringUntil:[0,0],performance:{now:()=>clock},time:1000,nightStrength:()=>0,campDanger:()=>false,
+ vegetableBasket:()=>0,vegetableBasketLimit:4,playerMotion:{},gardenCrops:['peas'],gardenPlot:{x:0,y:0},gatheringUntil:[0,0],performance:{now:()=>clock},time:1000,nightStrength:()=>0,campDanger:()=>false,
  dist:(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),farmPlans:()=>({}),farmDimensions:()=>({w:360,h:250}),gardenCapacity:()=>1,
  gardenCropRipe:()=>ripe,farmOccupied:()=>planted,autoGardenCanSow:()=>reserve>=2,farmCropPoint:()=>({x:20,y:10}),
  gardenPlant:()=>{reserve--;planted=true;return true;},harvestGarden:()=>{ripe=false;planted=false;testHaigen.vegetables++;reserve++;return true;},

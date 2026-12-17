@@ -32,7 +32,7 @@ const fixture={...base,daytime:0,gardenTier:1,vegetables:4,gardenSeeds:{},
    await r.fulfill({response,body:body.replace(mark,`
     window.choreQA={
      garden(){state.autonomy=false;state.x=gardenPlot.x;state.y=gardenPlot.y+90;focusGameSiblingCamera(state);},
-     check(){return {vegetables:state.vegetables,seed:state.gardenSeeds.turnips,crop:gardenSlot('turnips',0),
+     check(){return {basket:vegetableBasket(),vegetables:state.vegetables,seed:state.gardenSeeds.turnips,crop:gardenSlot('turnips',0),
        carried:state.wood,stored:state.woodStored,claim:campChoreClaims.get('store')?.owner??null,
        turn:state.campChoreNext.store,entries:(state.campChoreJournal||[]).filter(e=>e.job==='store')};},
      runInca(distance){
@@ -69,14 +69,16 @@ const fixture={...base,daytime:0,gardenTier:1,vegetables:4,gardenSeeds:{},
   assert.equal((await state()).vegetables,4);
   await stageGarden();await pick.tap();
   const justPicked=await saved();
-  assert.equal(justPicked.vegetables,5);
+  assert.equal(justPicked.vegetables,4);
+  assert.equal(justPicked.gardenBaskets.haigen,1);
   assert.equal(justPicked.gardenSeeds.turnips,1);
   assert.equal(justPicked.gardenSlots.turnips[0].ready,0);
   assert.ok(justPicked.gardenSlots.turnips[0].picked>0);
   if(process.env.CHORE_CAPTURE)await page.screenshot({path:process.env.CHORE_CAPTURE+'-harvest.png'});
   await reload();await stageGarden();
   assert.equal(await pick.isDisabled(),true,'the same ripe slot must remain spent');
-  assert.equal((await state()).vegetables,5);
+  assert.equal((await state()).vegetables,4);
+  assert.equal((await state()).basket,1);
   assert.equal((await state()).seed,1);
   await page.getByRole('button',{name:'Close panel'}).tap();
   const approach=await page.evaluate(()=>choreQA.runInca(230));
@@ -96,8 +98,8 @@ const fixture={...base,daytime:0,gardenTier:1,vegetables:4,gardenSeeds:{},
   await reload();
   await page.evaluate(()=>choreQA.runInca(72));
   const restored=await state();
-  assert.deepEqual([restored.carried,restored.stored,restored.entries,restored.vegetables],[20,80,after.entries,5]);
+  assert.deepEqual([restored.carried,restored.stored,restored.entries,restored.vegetables,restored.basket],[20,80,after.entries,4,1]);
   assert.deepEqual(errors,[]);
-  console.log('PASS: ripe crop before and after touch harvest reload; one seed and vegetable; Inca timber claim before reload and one conserved deposit afterward.');
+  console.log('PASS: ripe crop before and after touch harvest reload; one seed and one carried vegetable; Inca timber claim before reload and one conserved deposit afterward.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

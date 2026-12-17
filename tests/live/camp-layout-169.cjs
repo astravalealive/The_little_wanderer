@@ -33,7 +33,7 @@ window.clearingQA={
    .map(([dx,dy])=>({x:firstFire.x+dx*132,y:firstFire.y+dy*132}));
   return {fire:f?{...f}:null,anchors:[firstFire,gardenPlot],spare:state.structures.find(o=>o.x===1668&&o.y===1518),
    slots:[gardenSlot('cabbage',0),gardenSlot('onions',1)],seed:state.gardenSeeds.cabbage,
-   roast:state.fishRoast,vegetables:state.vegetables,tier:state.gardenTier,crop: farmCropPoint('cabbage',0),
+   roast:state.fishRoast,vegetables:state.vegetables,basket:vegetableBasket(),tier:state.gardenTier,crop: farmCropPoint('cabbage',0),
    box:nannyBoxPoint(),chair:grandBook.chairAt,spots:sites&&[sites.chair,sites.cook,sites.kevSeat,...Object.values(sites.dinnerSeats)],
    brianSpot:sites?.dinnerSeats?.brian||null,brianDry:!!sites?.dinnerSeats?.brian&&autoStand(sites.dinnerSeats.brian.x,sites.dinnerSeats.brian.y),
    ring:ring.filter(q=>autoStand(q.x,q.y)&&!farmProtected(q.x,q.y)).length,
@@ -84,11 +84,11 @@ window.clearingQA={
  await tapWorld(1550,2240);
  await p.getByRole('button',{name:'Plant or harvest crops',exact:true}).tap();
  await p.locator('[data-pick="cabbage:0"]').tap();
- const h=await read();assert.equal(h.vegetables,9);assert.equal(h.seed,4);assert.equal(h.slots[0].ready,0);assert.equal(h.slots[1].ready,sowAt);
+ const h=await read();assert.equal(h.vegetables,8);assert.equal(h.basket,1);assert.equal(h.seed,4);assert.equal(h.slots[0].ready,0);assert.equal(h.slots[1].ready,sowAt);
  await p.reload({waitUntil:'domcontentloaded'});await ready();
  const recovered=await read();
  assert.equal(recovered.fire.x,1522);assert.equal(recovered.fire.y,1833);assert.equal(recovered.fire.lit,true);
- assert.deepEqual(recovered.spare,spare);assert.equal(recovered.vegetables,9);assert.equal(recovered.slots[0].ready,0);assert.equal(recovered.slots[1].ready,sowAt);
+ assert.deepEqual(recovered.spare,spare);assert.equal(recovered.vegetables,8);assert.equal(recovered.basket,1);assert.equal(recovered.slots[0].ready,0);assert.equal(recovered.slots[1].ready,sowAt);
  const roam=await p.evaluate(()=>clearingQA.roam());
  console.log('roam',width,JSON.stringify(roam));
  assert.ok(roam.every(r=>r.walk>65&&r.spans>5&&r.dry&&r.return),JSON.stringify(roam));
