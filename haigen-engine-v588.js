@@ -10430,9 +10430,10 @@ function drawIronCookset(s){
  if(s.lit){ctx.strokeStyle='rgba(230,211,185,.35)';ctx.lineWidth=2;for(let i=0;i<2;i++){const k=Math.sin(time*.008+i*2);ctx.beginPath();ctx.moveTo(i*8-4,-67);ctx.quadraticCurveTo(7*k+i*6-4,-75,i*8-6,-82);ctx.stroke();}}
  ctx.restore();
 }
-function campfireArtOpacity(f){
+const isMainCampfire=f=>f.kind==='campfire'&&dist(f,firstFire)<2;
+function campfireArtOpacity(f,main){
  // Keep the hearth in correct depth order without hiding someone who walks behind it.
- const behind=a=>a&&Number.isFinite(a.x)&&Math.abs(a.x-f.x)<57&&a.y>=f.y-66&&a.y<f.y+1;
+ const behind=a=>a&&Number.isFinite(a.x)&&Math.abs(a.x-f.x)<(main?69:57)&&a.y>=f.y-(main?82:66)&&a.y<f.y+1;
  return (behind(state)&&!homeInside&&!visitorRoom&&!state.skiffAtSea||
   incaActor.ready&&!incaActor.room&&behind(incaActor)||
   amyActor.ready&&!amyActor.room&&behind(amyActor)||
@@ -10440,12 +10441,32 @@ function campfireArtOpacity(f){
 }
 function drawLayeredCampfire(s){
  const [stone,wood,burning]=campfireArt;
- if(!campfireArt.every(i=>i.complete&&i.naturalWidth))return false;
+ const main=isMainCampfire(s),ready=campfireArt.every(i=>i.complete&&i.naturalWidth);
+ if(!ready&&!main)return false;
  const x=s.x,y=s.y;
- ctx.save();ctx.globalAlpha*=campfireArtOpacity(s);ctx.imageSmoothingEnabled=false;
- ctx.drawImage(stone,x-45,y-74.5,90,74.5);
- if(s.lit===true){const frame=Math.floor(performance.now()/120)%8;ctx.drawImage(burning,frame*106,0,106,116,x-26.5,y-83,53,58);}
- else if(fireLoaded(s))ctx.drawImage(wood,x-25,y-61,50,36);
+ ctx.save();ctx.globalAlpha*=campfireArtOpacity(s,main);ctx.imageSmoothingEnabled=false;
+ if(ready){
+  // Keep the centre, front edge and fuel bed anchored. Only the authored hearth grows.
+  const ringW=main?114:90,ringH=main?83:74.5;
+  ctx.drawImage(stone,x-ringW/2,y-ringH,ringW,ringH);
+  if(s.lit===true){
+   const frame=Math.floor(performance.now()/120)%8,w=main?72:53,h=main?78:58;
+   ctx.drawImage(burning,frame*106,0,106,116,x-w/2,y-25-h,w,h);
+  }else if(fireLoaded(s)){
+   const w=main?62:50,h=main?41:36;
+   ctx.drawImage(wood,x-w/2,y-25-h,w,h);
+  }
+ }else{
+  // A cold hearth should still look cold while the main hearth art loads.
+  ellipse(x,y-15,48,19,'#453b33');
+  for(let i=0;i<10;i++)ellipse(x+Math.cos(i*Math.PI/5)*47,y-15+Math.sin(i*Math.PI/5)*17,9,6,'#827769');
+  if(fireLoaded(s)){ctx.fillStyle='#6f4a2d';ctx.fillRect(x-24,y-32,48,13);}
+  if(s.lit===true){
+   const flicker=Math.sin(time*.009)*5;
+   poly([[x-23,y-25],[x-17,y-52],[x+flicker,y-89],[x+22,y-48],[x+27,y-25]],'#e8752b');
+   poly([[x-13,y-25],[x+1,y-60],[x+13,y-25]],'#ffd37b');
+  }
+ }
  drawIronCookset(s);ctx.restore();return true;
 }
 const nordicPosts=new Image(),nordicFlames=new Image();
@@ -28288,6 +28309,10 @@ function drawCollisionAudit(){
 let lastRavenTick=-Infinity;
 // Screen-space moonlight mask, with warm local light cutouts.
 const moonMask=document.createElement('canvas');
+function campfireNightLight(f,now){
+ const main=isMainCampfire(f);
+ return [f.x,f.y-(main?24:18),(main?289:245)+8*Math.sin(now*.007),'255,168,65'];
+}
 function drawMoonlight(){
  const n=nightStrength();if(n<.015||visitorRoom||homeInside||mountainInside||workshopInside||frostholdRoom||trollStumpInside)return;
  const w=ctx.canvas.width,h=ctx.canvas.height,z=worldZoom(),sx=w/W,sy=h/H;
@@ -28296,7 +28321,7 @@ function drawMoonlight(){
  const g=moonMask.getContext('2d');g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,mw,mh);
  g.globalCompositeOperation='source-over';const twilight=Math.sin(Math.PI*n);const red=Math.round(12+22*twilight),green=Math.round(23+5*twilight),blue=Math.round(55-10*twilight);g.fillStyle='rgba('+red+','+green+','+blue+','+(n*.60)+')';g.fillRect(0,0,mw,mh);
  const lights=[];
- for(const f of state.structures){if(f.kind==='campfire'&&f.lit)lights.push([f.x,f.y-18,245+8*Math.sin(time*.007),'255,168,65']);if(f.kind==='trailLantern')lights.push(...standaloneTorchNightLights(f,time));}
+ for(const f of state.structures){if(f.kind==='campfire'&&f.lit)lights.push(campfireNightLight(f,time));if(f.kind==='trailLantern')lights.push(...standaloneTorchNightLights(f,time));}
  if(state.equipped==='torch'&&controlledSibling!=='inca'&&!state.raftAfloat&&!state.skiffAtSea&&!familyWadeDepth(state.x,state.y))lights.push([state.x,state.y-45,185,'255,174,76']);lights.push([ruins.x,ruins.y-65,155,'95,190,255']);const hearth=shipHearth(landingSite());if(hearth?.lit)lights.push([hearth.x,hearth.y-18,175,'255,168,65']);
  g.globalCompositeOperation='destination-out';
  for(const [x,y,r,,cut=.98] of lights){const px=((x-cam.x)*z+W/2)*sx/3,py=((y-cam.y)*z+H/2)*sy/3,rr=r*z*sx/3;if(px+rr<0||py+rr<0||px-rr>mw||py-rr>mh)continue;const a=g.createRadialGradient(px,py,0,px,py,rr);a.addColorStop(0,'rgba(0,0,0,'+cut+')');a.addColorStop(.35,'rgba(0,0,0,'+(cut*.837)+')');a.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=a;g.fillRect(px-rr,py-rr,rr*2,rr*2);}
