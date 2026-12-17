@@ -14,20 +14,22 @@ assert.equal(url.hostname,'127.0.0.1');
   await p.route('**/haigen-engine-v588.js?*',async r=>{
    const response=await r.fetch(),raw=await response.text(),mark=' window.__v127Bridge={';assert.ok(raw.includes(mark));
    await r.fulfill({response,body:raw.replace(mark,`
-    const loadedMarket={receipt:{...wandererReceipt},position:state.wandererPosition,news:state.wandererTrailNews};
+    const loadedMarket={receipt:{...wandererReceipt},position:state.wandererPosition,news:state.wandererTrailNews,kit:structuredClone(wandererKit)};
     window.wandererQA={
      loaded:()=>loadedMarket,
      read(){return {point:[wanderer.x,wanderer.y],receipt:{...wandererReceipt},
       news:state.wandererTrailNews||null,key:wanderer.marketStop,greeting:wanderer.greeting,
+      kit:structuredClone(wandererKit),action:wanderer.action,isLit:wandererMarket.flame(wandererKit,state.daytime),
+      blocked:(()=>{const c=wandererMarket.activeCamp(wandererKit,state.daytime);if(!c)return false;const q=wandererMarket.stops[c.key];return blockedBySolid(q.x+34,q.y+15)})(),
       gold:atelier.purse,food:state.food,far:Math.hypot(wanderer.x-cam.x,wanderer.y-cam.y),plan:farmPlans()[2]===true,
       seed:gardenCrops.map(c=>state.gardenSeeds[c]||0),allDry:nicoGround(wanderer.x,wanderer.y)}},
      away(){state.autonomy=false;state.resting=false;autoDestination=null;joy={x:0,y:0};cam.x=state.x=3600;cam.y=state.y=2700;cameraDetached=true;},
      near(){state.autonomy=false;state.resting=false;autoDestination=null;joy={x:0,y:0};controlledSibling='haigen';
       cam.x=state.x=wanderer.x;cam.y=state.y=wanderer.y+35;cameraDetached=false;},
      seed(t,x,y){
-      this.away();state.daytime=t;state.weather.rain=0;delete state.wandererTrailNews;
+      this.away();state.daytime=t;state.weather.rain=0;delete state.wandererTrailNews;Object.assign(wandererKit,wandererMarket.provision());
       Object.assign(wandererReceipt,wandererMarket.restore());
-      Object.assign(wanderer,{x,y,ready:false,target:null,wait:0,marketStop:'',greeting:0,greetAgain:0,greeted:false,scoutCheck:0,skippedScout:''});
+      Object.assign(wanderer,{x,y,ready:false,target:null,wait:0,marketStop:'',greeting:0,greetAgain:0,greeted:false,scoutCheck:0,skippedScout:'',campCheck:0});
       state.wandererPosition={x,y};atelier.purse=0;state.food=0;state.gardenTier=1;state.farmBlueprints={};
      },
      weather(n){state.weather.rain=n;},
@@ -53,7 +55,10 @@ assert.equal(url.hostname,'127.0.0.1');
       cam.x=oldX;cam.y=oldY;
       return counts;
      },
+     sleepPose(){time+=1600;},
      money(n){atelier.purse=n;},
+     supplies(food,gold){state.food=food;wandererKit.gold=gold;},
+     frameCamp(){cam.x=wanderer.x+8;cam.y=wanderer.y-65;draw();},
      freeze(){pageSuspended=true;save();return this.read();}
     };
    `+mark)});});
@@ -71,10 +76,25 @@ assert.equal(url.hostname,'127.0.0.1');
   assert.ok(Math.hypot(ordinary.point[0]-1570,ordinary.point[1]-1050)<3);
   assert.equal(ordinary.receipt.site,''); 
   const night=await p.evaluate(()=>wandererQA.run(160,700));
-  assert.ok(Math.hypot(night.point[0]-1305,night.point[1]-990)<3);
+  assert.ok(Math.hypot(night.point[0]-1150,night.point[1]-840)<3&&night.dry&&night.max<8,JSON.stringify(night));
+  assert.equal(night.isLit,true);assert.equal(night.blocked,true);assert.equal(night.kit.wood,1);
+  assert.equal(night.kit.meals,2,'meal must warm before consumption');
+  const eaten=await p.evaluate(()=>wandererQA.run(161,20));
+  assert.equal(eaten.kit.meals,1);assert.ok(eaten.kit.food>night.kit.food);
+  assert.equal(eaten.action,'eat');
+  const asleep=await p.evaluate(()=>{wandererQA.sleepPose();return wandererQA.run(161,2)});
+  assert.equal(asleep.action,'sleep');
+  await p.evaluate(()=>wandererQA.frameCamp());
+  if(process.env.WANDERER_CAMP_SCREENSHOT)await p.screenshot({path:process.env.WANDERER_CAMP_SCREENSHOT});
+  const campSave=await p.evaluate(()=>{wandererQA.away();return wandererQA.freeze()});
+  await p.reload({waitUntil:'domcontentloaded'});await ready();
+  assert.deepEqual(await p.evaluate(()=>wandererQA.loaded().kit),campSave.kit);
+  const campReturn=await p.evaluate(()=>{wandererQA.away();return wandererQA.run(162,30)});
+  assert.equal(campReturn.kit.meals,1);assert.equal(campReturn.kit.wood,1);
+  assert.equal(campReturn.isLit,true);
   await p.waitForFunction(()=>window.__haigenTrailsReady);
   const dawn=await p.evaluate(()=>wandererQA.dawn());
-  assert.ok(dawn.every(r=>r.trader>0&&r.stall>0&&r.allDry&&r.max<8),JSON.stringify(dawn));
+  assert.ok(dawn.every(r=>r.stall>0&&r.allDry&&r.max<8)&&dawn.slice(1).every(r=>r.trader>0),JSON.stringify(dawn));
   assert.ok(dawn[0].delta>0&&dawn[0].delta<8,'leaves his rest spot at dawn in real steps');
   assert.ok(dawn.slice(1).every(r=>Math.hypot(r.point[0]-1410,r.point[1]-930)<3),'reaches his morning stall and keeps it through daylight');
   console.log('Dawn visibility and route:',JSON.stringify(dawn));
@@ -108,6 +128,15 @@ assert.equal(url.hostname,'127.0.0.1');
   const wet=await p.evaluate(()=>{wandererQA.seed(42,1410,930);wandererQA.weather(.94);return wandererQA.run(63,500)});
   assert.deepEqual(wet.point,[1410,930]);assert.equal(wet.news,null);assert.equal(wet.key,'stall');
   console.log('Both trails completed, greeting released, shop conversation held, reports reload, storms postpone the outing.');
+  const eastCamp=await p.evaluate(()=>{wandererQA.seed(320,1570,1050);return wandererQA.run(336,700)});
+  assert.ok(Math.hypot(eastCamp.point[0]-1850,eastCamp.point[1]-800)<3&&eastCamp.dry&&eastCamp.max<8,JSON.stringify(eastCamp));
+  assert.equal(eastCamp.kit.camp.key,'campEast');assert.equal(eastCamp.kit.wood,1);
+  const rainCamp=await p.evaluate(()=>{wandererQA.weather(.95);return wandererQA.run(337,120)});
+  assert.equal(rainCamp.isLit,false);assert.equal(rainCamp.blocked,false);
+  const nextSunrise=await p.evaluate(()=>{wandererQA.weather(0);return wandererQA.run(353,760)});
+  assert.equal(nextSunrise.kit.camp,null);assert.equal(nextSunrise.isLit,false);
+  assert.ok(Math.hypot(nextSunrise.point[0]-1410,nextSunrise.point[1]-930)<3);
+  console.log('Private camps alternate and pack away; one fuel and meal survive reload without duplication.');
   await p.evaluate(()=>{wandererQA.seed(42,1470,970);wandererQA.run(42,360)});
   await visit();
   assert.ok(await p.locator('[data-wanderer=b0]').isDisabled());
@@ -123,6 +152,16 @@ assert.equal(url.hostname,'127.0.0.1');
   await p.locator('#buyFarmPlan').tap();
   assert.equal(await p.evaluate(()=>wandererQA.read().plan),true);
   assert.equal(await p.evaluate(()=>wandererQA.read().gold),1);
+  const purchase=await p.evaluate(()=>wandererQA.read());
+  assert.equal(purchase.kit.gold,37,'meal, seed and plan pay the Wanderer');
+  await p.locator('[data-wanderer=s5]').tap();
+  const sale=await p.evaluate(()=>wandererQA.read());
+  assert.equal(sale.food,0);assert.equal(sale.gold,4);
+  assert.equal(sale.kit.gold,34);assert.equal(sale.kit.meals,purchase.kit.meals+1);
+  await close();
+  await p.evaluate(()=>wandererQA.supplies(1,0));
+  await visit();assert.ok(await p.locator('[data-wanderer=s5]').isDisabled());
+  assert.equal((await p.evaluate(()=>wandererQA.read())).food,1);
   await close();
   const beforeSave=await p.evaluate(()=>wandererQA.freeze());
   await p.reload({waitUntil:'domcontentloaded'});await ready();

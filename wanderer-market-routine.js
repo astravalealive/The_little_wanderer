@@ -6,7 +6,7 @@
  const point=(x,y)=>Object.freeze({x,y});
  const stops=Object.freeze({stall:point(1410,930),lane:point(1570,1050),rest:point(1305,990),
   westBend:point(1290,892),westTrail:point(1190,846),
-  eastBend:point(1650,1040),eastTrail:point(1780,985)});
+  eastBend:point(1650,1040),eastTrail:point(1780,985),campWest:point(1150,840),campEast:point(1850,800)});
  const journeys=Object.freeze({
   westBend:Object.freeze({side:'west',start:55,end:70}),
   westTrail:Object.freeze({side:'west',start:55,end:70}),
@@ -48,7 +48,7 @@
  // A small reachable detour, with bounded checks and no teleport from old saves.
  function target(pos,goal,dry){
   const remaining=near(pos,goal);
-  if(!Number.isFinite(remaining)||remaining>620)return null;
+  if(!Number.isFinite(remaining)||remaining>760)return null;
   const clear=p=>{
    const n=Math.max(1,Math.ceil(near(pos,p)/12));
    for(let i=1;i<=n;i++)if(!dry(pos.x+(p.x-pos.x)*i/n,pos.y+(p.y-pos.y)*i/n))return false;
@@ -77,6 +77,45 @@
   if(report.side==='east')return 'I made it to the far bend in the eastern woods today.';
   return '';
  }
+ const campKey=k=>k==='campWest'||k==='campEast';
+ const cap=(v,a,b,f)=>Number.isFinite(v)?Math.min(b,Math.max(a,v)):f;
+ const int=(v,a,b,f)=>Math.floor(cap(v,a,b,f));
+ const night=t=>Number.isFinite(t)&&t>=0&&t%180>=144&&t%180<171;
+ function provision(raw){
+  const v=raw?.version===1?raw:{},stamp=n=>Number.isSafeInteger(n)&&n>=0&&n<=100000000?n:-1,c=v.camp;
+  return {version:1,gold:int(v.gold,0,Number.MAX_SAFE_INTEGER,24),meals:int(v.meals,0,4,2),
+   berries:int(v.berries,0,6,0),wood:int(v.wood,0,4,2),food:cap(v.food,0,100,67),sleep:cap(v.sleep,0,100,72),
+   litDay:stamp(v.litDay),mealDay:stamp(v.mealDay),
+   camp:campKey(c?.key)&&stamp(c.day)>=0?{key:c.key,day:c.day,until:cap(c.until,c.day*180,c.day*180+171,0),warmAt:cap(c.warmAt,0,c.day*180+171,0)}:null};
+ }
+ function camps(t){return day(t)%2===0?['campWest','campEast']:['campEast','campWest'];}
+ function activeCamp(v,t){
+  const c=v?.camp;return night(t)&&campKey(c?.key)&&c.day===day(t)?c:null;
+ }
+ function flame(v,t){const c=activeCamp(v,t);return !!c&&c.until>t;}
+ function pay(v,n){if(!Number.isSafeInteger(n)||n<1||v.gold<n)return false;v.gold-=n;return true;}
+ function earn(v,n){if(Number.isSafeInteger(n)&&n>0)v.gold=Math.min(Number.MAX_SAFE_INTEGER,v.gold+n);}
+ function tend(v,t,elapsed,arrived,key,wet){
+  const ms=cap(elapsed,0,150,0);
+  v.food=Math.max(0,v.food-ms*.000043);
+  v.sleep=arrived?Math.min(100,v.sleep+ms*.00068):Math.max(0,v.sleep-ms*.000055);
+  if(!night(t)||!arrived||!campKey(key)){v.camp=null;return '';}
+  const d=day(t);let c=activeCamp(v,t),event='';
+  if(!c||c.key!==key)v.camp=c={key,day:d,until:0,warmAt:0};
+  if(wet)c.until=0;
+  if(!wet&&!flame(v,t)&&v.wood>0&&v.litDay!==d){
+   v.wood--;v.litDay=d;c.until=Math.min(d*180+171,t+19);event='fire';
+  }
+  if(v.food<76&&v.mealDay!==d&&v.meals){
+   if(!c.warmAt)c.warmAt=t+(flame(v,t)?.43:.20);
+   if(t>=c.warmAt){
+    v.meals--;v.mealDay=d;v.food=Math.min(100,v.food+(flame(v,t)?52:42));c.warmAt=0;return 'meal';
+   }
+   return event||'warming';
+  }
+  return event;
+ }
+ function snack(v){if(v.food>44||v.berries<3)return false;v.berries-=3;v.food=Math.min(100,v.food+27);return true;}
  function line(s,t){
   if(!Number.isFinite(t)||t<0)return '';
   const m=remembered(s,t);
@@ -84,5 +123,5 @@
    :m==='lane'?'I’m coming back to the woodland lane this afternoon. We traded there last time.'
    :'Try Inca’s stall in the morning or the woodland lane later. I walk the trails between stops.';
  }
- return {stops,journeys,restore,stop,record,target,line,greet,trailNews};
+ return {stops,journeys,restore,stop,record,target,line,greet,trailNews,provision,camps,activeCamp,flame,pay,earn,tend,snack};
 });

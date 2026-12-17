@@ -6823,11 +6823,15 @@ function autoCampSpot(){
 }
 function drawTravelCamp(){
  if(!travelCamp||!state.resting)return;
- const p=travelCamp,t=performance.now()*.005;
+ drawSmallTrailFire(travelCamp,true);
+}
+function drawSmallTrailFire(p,lit){
+ const t=performance.now()*.005;
  ctx.save();ctx.translate(p.x+34,p.y+10);
  ctx.fillStyle='#372f28';ctx.beginPath();ctx.ellipse(0,5,27,11,0,0,Math.PI*2);ctx.fill();
  for(let i=0;i<7;i++){const a=i*Math.PI*2/7;ctx.fillStyle='#77736c';ctx.beginPath();ctx.arc(Math.cos(a)*19,Math.sin(a)*9+3,5,0,Math.PI*2);ctx.fill()}
  ctx.strokeStyle='#68432c';ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(-12,4);ctx.lineTo(12,-5);ctx.moveTo(12,4);ctx.lineTo(-12,-5);ctx.stroke();
+ if(!lit){ctx.restore();return;}
  ctx.shadowColor='#ff9e37';ctx.shadowBlur=18;
  ctx.fillStyle='#f38a2d';ctx.beginPath();ctx.moveTo(-9,1);ctx.quadraticCurveTo(-12,-15,Math.sin(t)*5,-25);ctx.quadraticCurveTo(14,-10,9,1);ctx.fill();
  ctx.fillStyle='#ffe5a0';ctx.beginPath();ctx.moveTo(-4,0);ctx.lineTo(1,-13-Math.sin(t)*3);ctx.lineTo(5,0);ctx.fill();
@@ -16493,7 +16497,7 @@ drawables.push(...woodlandDeer.filter(a=>Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y
 drawables.push(...regionalWildlife.filter(a=>animalAlive(a)&&Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>{drawWildAnimal(a);rebirthMobileTrack(a,a.walking,rebirthWildTrackSpec(a.type));}})));
 drawables.push(...beasts.filter(animalAlive).map(b=>({y:b.y,draw:()=>{drawBeast(b);rebirthMobileTrack(b,true,rebirthWildTrackSpec(b.kind));}})));for(const t of caveTrolls){if(t.room==='woods'&&Math.abs(t.x-cam.x)<1050&&Math.abs(t.y-cam.y)<800)drawables.push({y:t.y,draw:()=>{drawTrollSprite(t.sprite,t.x,t.y,trollSpriteSize,t.dir,t.walking,t.clock);rebirthRainPerson(t,123,19+(t.sprite||0),t.walking,32);}});}const tradingElf=nearbySeedElf();for(const e of elfResidents)if(e.room==='woods'&&Math.abs(e.x-cam.x)<W/(2*zoom)+180&&Math.abs(e.y-cam.y)<H/(2*zoom)+180)drawables.push({y:e.y,draw:()=>{drawOutdoorElf(e,e===tradingElf);rebirthRainPerson(e,112,13+(e.i||0),e.walking||e.moving,24);}});drawSaltwickVillage(drawables);drawSaltwickHamlet(drawables);drawSaltwickCarrier(drawables);drawDunePassScenery(drawables,zoom);drawNorthernWild(drawables,zoom);artDrawables(drawables);workshopDrawables(drawables);if(nico.ready&&!sharedRaftAfloat('niko'))drawables.push({y:nico.y,draw:()=>{drawNico();rebirthRainPerson(nico,91*nikoVisualScale,4,nico.action==='walk',24*nikoVisualScale);}});{const diary=amyHome();if(diary&&Math.abs(diary.x-cam.x)<W/(2*zoom)+40&&Math.abs(diary.y-cam.y)<H/(2*zoom)+40)drawables.push({y:diary.y,draw:drawAmyDiary});}{const gate=nikoExteriorGate(),a=ELF_BRANCH_GATE;
  if(Math.abs(a.x-cam.x)<W/(2*zoom)+130&&Math.abs(a.y-cam.y)<H/(2*zoom)+160)drawables.push({y:a.y+15,draw:()=>{drawElfRootClearing(a.x,a.y);drawElfBranchArch(a.x,a.y,1,gate===a);}});
- if(gate&&gate!==a&&Math.abs(gate.x-cam.x)<W/(2*zoom)+96&&Math.abs(gate.y-cam.y)<H/(2*zoom)+96)drawables.push({y:gate.y,draw:()=>drawNikoGate(gate.x,gate.y,1)});}if(wanderer.ready)drawables.push({y:wanderer.y,draw:()=>{drawWanderer();drawRebirthRainCrown(wanderer,119,3);}});drawables.push({y:trollStumpHome.y+24,draw:drawTrollStump});if(state.skiffBerth&&!state.skiffAtSea)drawSkiff();if(incaActor.ready&&!siblingAway('inca')&&!incaActor.room&&Math.abs(incaActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(incaActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:incaActor.y,draw:()=>{drawInca();const sitting=!incaActor.moving&&incaLeisure?.seat&&dist(incaActor,incaLeisure.seat)<=8;drawRebirthRainCrown(sitting?incaLeisure.seat:incaActor,incaActor.napping?37:sitting?82:119,1);}});if(amyActor.ready&&Math.abs(amyActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(amyActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:amyActor.y,draw:()=>{drawAmy();drawRebirthRainCrown(amyActor,174,2);}});queueGrandparents(drawables);queueHeadSeat(drawables,zoom);queueCampGuestSeats(drawables,zoom);queueBrianLodge(drawables,zoom);queueBrian(drawables,zoom);queueSharedRafts(drawables,zoom);if(ironsideActor.ready&&Math.abs(ironsideActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(ironsideActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:ironsideActor.y,draw:()=>{drawIronside();rebirthRainPerson(ironsideActor,150,30,ironsideActor.moving);}});sacredGroveQueue(drawables);queueEmberDwarves(drawables);queueEmberArch(drawables);
+ if(gate&&gate!==a&&Math.abs(gate.x-cam.x)<W/(2*zoom)+96&&Math.abs(gate.y-cam.y)<H/(2*zoom)+96)drawables.push({y:gate.y,draw:()=>drawNikoGate(gate.x,gate.y,1)});}if(wanderer.ready)queueWanderer(drawables,zoom);drawables.push({y:trollStumpHome.y+24,draw:drawTrollStump});if(state.skiffBerth&&!state.skiffAtSea)drawSkiff();if(incaActor.ready&&!siblingAway('inca')&&!incaActor.room&&Math.abs(incaActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(incaActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:incaActor.y,draw:()=>{drawInca();const sitting=!incaActor.moving&&incaLeisure?.seat&&dist(incaActor,incaLeisure.seat)<=8;drawRebirthRainCrown(sitting?incaLeisure.seat:incaActor,incaActor.napping?37:sitting?82:119,1);}});if(amyActor.ready&&Math.abs(amyActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(amyActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:amyActor.y,draw:()=>{drawAmy();drawRebirthRainCrown(amyActor,174,2);}});queueGrandparents(drawables);queueHeadSeat(drawables,zoom);queueCampGuestSeats(drawables,zoom);queueBrianLodge(drawables,zoom);queueBrian(drawables,zoom);queueSharedRafts(drawables,zoom);if(ironsideActor.ready&&Math.abs(ironsideActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(ironsideActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:ironsideActor.y,draw:()=>{drawIronside();rebirthRainPerson(ironsideActor,150,30,ironsideActor.moving);}});sacredGroveQueue(drawables);queueEmberDwarves(drawables);queueEmberArch(drawables);
 drawFrosthold();drawEmberMountain();drawEmberCrossing(drawables);
  const inView=(x,y,pad)=>Math.abs(x-cam.x)<=W/(2*zoom)+pad&&Math.abs(y-cam.y)<=H/(2*zoom)+pad;
  if(foodStore.ready){
@@ -19077,7 +19081,7 @@ function clearMainHearthOccupants(){
   if(best){Object.assign(a,best);sync?.();}
  }
 }
-function blockedBySolid(x,y,haigenWading=false){if(mainHearthBlocks(x,y))return true;if(Math.hypot((x-2288)/32,(y-1216)/18)<1)return true;if(foodStoreBlocked(x,y))return true;if(emberMountainBlocked(x,y)||(emberLavaAt(x,y)&&!emberCrossingDeck(x,y)))return true;if(workshopExteriorBlocked(x,y))return true;if(sacredGroveBlocked(x,y))return true;if(landingBlocked(x,y))return true;if(frostholdBlocked(x,y))return true;if(window.__gloamAddon?.arena(x,y))return false;
+function blockedBySolid(x,y,haigenWading=false){if(mainHearthBlocks(x,y)||wandererFireBlocks(x,y))return true;if(Math.hypot((x-2288)/32,(y-1216)/18)<1)return true;if(foodStoreBlocked(x,y))return true;if(emberMountainBlocked(x,y)||(emberLavaAt(x,y)&&!emberCrossingDeck(x,y)))return true;if(workshopExteriorBlocked(x,y))return true;if(sacredGroveBlocked(x,y))return true;if(landingBlocked(x,y))return true;if(frostholdBlocked(x,y))return true;if(window.__gloamAddon?.arena(x,y))return false;
  if(saltwickFenceBlocked(x,y)||easternRiverWalkBlocked(x,y))return true;
  if(worldEditorBuildingBlocks(x,y)||inlandFarm?.fenceBlocked?.(x,y))return true;
  if(islandDepth(x,y)<(haigenWading===true?haigenSeaWadeFloor:-105))return true; // Deep water is still boat-only.
@@ -21410,8 +21414,21 @@ function drawWanderer(){
  const col=wanderer.action==='walk'?1+Math.floor(time/250)%2:0;
  const size=160;
  ctx.save();ctx.imageSmoothingEnabled=false;
+ if(wanderer.action==='sleep'){
+  ctx.translate(wanderer.x,wanderer.y-3);
+  ellipse(0,1,40,14,'#292b2369');
+  ctx.fillStyle='#59604a';ctx.strokeStyle='#a29477';ctx.lineWidth=2;
+  ctx.beginPath();ctx.roundRect(-35,-13,70,22,7);ctx.fill();ctx.stroke();
+  ctx.save();ctx.translate(19,-2);ctx.rotate(-Math.PI/2+.10);
+  ctx.drawImage(wandererArt,0,0,256,256,-43,-82,86,86);ctx.restore();
+  ctx.restore();return;
+ }
  ellipse(wanderer.x,wanderer.y,13,5,'#1a312b67');
- ctx.drawImage(wandererArt,col*256,row*256,256,256,wanderer.x-size/2,wanderer.y-size*228/256,size,size);
+ if(wanderer.action==='eat'){
+  ctx.drawImage(wandererArt,0,0,256,198,wanderer.x-64,wanderer.y-94,128,99);
+  ellipse(wanderer.x+15,wanderer.y-32,12,5,'#593724');
+  ellipse(wanderer.x+15,wanderer.y-34,9,3,'#d6a260');
+ }else ctx.drawImage(wandererArt,col*256,row*256,256,256,wanderer.x-size/2,wanderer.y-size*228/256,size,size);
  ctx.restore();
 }
 function drawWandererGreeting(){
@@ -21423,16 +21440,49 @@ function drawWandererGreeting(){
 const wanderer={x:0,y:0,ready:false,dir:'down',action:'idle',wait:0,target:null,tradeWait:0,greetAgain:0,greeting:0,scoutCheck:0};
 const wandererMarket=window.HaigenWandererRoutine;
 const wandererReceipt=state.wandererMarket=wandererMarket.restore(state.wandererMarket);
+const wandererKit=state.wandererProvisions=wandererMarket.provision(state.wandererProvisions);
+function wandererFireBlocks(x,y){
+ const api=window.HaigenWandererRoutine,kit=state.wandererProvisions,t=state.daytime;
+ if(!kit?.camp||!api?.flame(kit,t))return false;
+ const p=api.stops[kit.camp.key];return Math.hypot(x-p.x-34,y-p.y-15)<19;
+}
+function queueWanderer(drawables,z){
+ const c=wandererMarket.activeCamp(wandererKit,state.daytime);
+ if(c){
+  const p=wandererMarket.stops[c.key];
+  if(Math.abs(p.x-cam.x)<W/(2*z)+90&&Math.abs(p.y-cam.y)<H/(2*z)+90)
+   drawables.push({y:p.y+15,draw:()=>drawSmallTrailFire(p,wandererMarket.flame(wandererKit,state.daytime))});
+ }
+ if(Math.abs(wanderer.x-cam.x)<W/(2*z)+170&&Math.abs(wanderer.y-cam.y)<H/(2*z)+170)
+  drawables.push({y:wanderer.y,draw:()=>{drawWanderer();if(wanderer.action!=='sleep')drawRebirthRainCrown(wanderer,119,3);}});
+}
+function wandererGoodsFits(field,qty){
+ return field==='food'?wandererKit.meals+qty<=4:field==='wood'?wandererKit.wood+qty<=4:true;
+}
+function wandererForage(){
+ if(wandererKit.berries<=3){
+  const o=sceneryInView(wanderer.x,wanderer.y,55,55).find(o=>o.type==='bush'&&dist(o,wanderer)<47&&berryReady(o)&&!landingClear(o)&&!worldEditorHidden.has(o.id)&&canPlaceScenery(o)&&!campsiteProtected(o));
+  if(o){state.harvestedAt[o.id]=Date.now();state.removed=state.removed.filter(id=>id!==o.id);wandererKit.berries+=3;save();}
+ }
+ if(wandererKit.wood<=2){
+  const o=woodlandDetails.find(o=>o.kind==='log'&&dist(o,wanderer)<59&&looseWoodReady(o)&&canPlaceScenery(o)&&!landingClear(o)&&!campsiteProtected(o));
+  if(o){state.looseWoodTaken[o.seed]=Date.now();wandererKit.wood+=2;save();}
+ }
+ if(wandererMarket.snack(wandererKit))save();
+}
 const wandererDry=(x,y)=>nicoGround(x,y)&&autoStand(x,y);
 const wandererGoods=[['vegetables',3,2,6],['eggs',2,2,4],['berries',5,1,10],['mushrooms',3,2,6],['fish',1,2,2]];
 function wandererTrade(field,qty,price,buy){
  const wallet=Number(atelier.purse)||0, count=Number(state[field])||0;
- if(buy?wallet<price:count<qty)return false;
+ if(buy?wallet<price:count<qty||!wandererGoodsFits(field,qty)||!wandererMarket.pay(wandererKit,price))return false;
+ if(buy)wandererMarket.earn(wandererKit,price);
+ else if(field==='food')wandererKit.meals+=qty;
+ else if(field==='wood')wandererKit.wood+=qty;
  state[field]=count+(buy?qty:-qty);atelier.purse=wallet+(buy?-price:price);livingSocial('The Wanderer','trade',(buy?'Bought ':'Sold ')+qty+' '+field+' for '+price+' gold.');
- if(wandererMarket.record(wandererReceipt,state.daytime,wanderer,state))save();return true;
+ wandererMarket.record(wandererReceipt,state.daytime,wanderer,state);save();return true;
 }
 
-function wandererBuySeed(crop){if(!gardenCrops.includes(crop)||!wanderer.ready||homeInside||dist(wanderer,state)>=100||!(atelier.purse>=2))return false;atelier.purse-=2;state.gardenSeeds[crop]++;livingSocial('The Wanderer','seed','Bought '+crop+' seed for 2 gold.');return true;}
+function wandererBuySeed(crop){if(!gardenCrops.includes(crop)||!wanderer.ready||homeInside||dist(wanderer,state)>=100||!(atelier.purse>=2))return false;atelier.purse-=2;wandererMarket.earn(wandererKit,2);state.gardenSeeds[crop]++;livingSocial('The Wanderer','seed','Bought '+crop+' seed for 2 gold.');save();return true;}
 
 // Workshop preview uses local coordinates only; no changes to earned state.
 const abandonedWorkshopArt=new Image();abandonedWorkshopArt.src='./assets/workshop_abandoned.png';
@@ -21548,20 +21598,20 @@ function buyWorkshopPlan(){return false;}
 function farmPlans(){return state.farmBlueprints??={};}
 function farmPlanPrice(t){return [0,0,8,15,24,36][t]||0;}
 function rotatingFarmPlan(){const day=Math.max(0,Math.floor(state.daytime/180));const t=2+Math.floor(day/2)%4;return day>=2*(t-2)&&!farmPlans()[t]&&state.gardenTier<t?t:0;}
-function buyFarmPlan(t){if(t!==rotatingFarmPlan()||!t||!wanderer.ready||homeInside||dist(wanderer,state)>=100||atelier.purse<farmPlanPrice(t))return false;atelier.purse-=farmPlanPrice(t);farmPlans()[t]=true;livingSocial('The Wanderer','blueprint','Purchased farm level '+t+' blueprint.');save();return true;}
+function buyFarmPlan(t){if(t!==rotatingFarmPlan()||!t||!wanderer.ready||homeInside||dist(wanderer,state)>=100||atelier.purse<farmPlanPrice(t))return false;atelier.purse-=farmPlanPrice(t);wandererMarket.earn(wandererKit,farmPlanPrice(t));farmPlans()[t]=true;livingSocial('The Wanderer','blueprint','Purchased farm level '+t+' blueprint.');save();return true;}
 function upgradeFarm(){const t=state.gardenTier+1;if(t<2||t>5||!farmPlans()[t])return false;const i=t-1;if(!homesteadCost([0,10,16,24,32][i],[0,4,7,10,14][i],[0,2,4,6,8][i]))return false;state.gardenTier=t;relocateFarmStructures();state.gardenReadyAt=Math.min(state.gardenReadyAt,Date.now()+gardenGrowthMs());save();return true;}
 function wandererShop(message=''){
  const trailNews=wandererMarket.trailNews(state.daytime,state.wandererTrailNews);
  const farmOffer=rotatingFarmPlan();
- const goods=[['food',1,3],['wood',5,4],['stone',3,4],['berries',5,3]];
- const buttons=(rows,buy)=>rows.map(([f,q,p],i)=>'<button class="btn" data-wanderer="'+(buy?'b':'s')+i+'" '+((buy?(Number(atelier.purse)||0)<p:(Number(state[f])||0)<q)?'disabled':'')+'>'+ (buy?'Buy ':'Sell ')+q+' '+f+' · '+p+' gold</button>').join(' ');
- open('<h2>The Wanderer</h2><p>'+wandererMarket.line(wandererReceipt,state.daytime)+'</p>'+(trailNews?'<p>'+trailNews+'</p>':'')+'<p>Coin purse: '+atelier.purse+' gold</p><h3>Buy supplies</h3>'+buttons(goods,true)+'<h3>Seeds · 2 gold each</h3>'+gardenCrops.map(c=>'<button class="btn" data-wseed="'+c+'" '+(atelier.purse<2?'disabled':'')+'>Buy '+c+' seed</button>').join(' ')+'<h3>Rotating blueprints</h3>'+(farmOffer?'<button class="btn" id="buyFarmPlan">Farm level '+farmOffer+' blueprint · '+farmPlanPrice(farmOffer)+' gold</button>':'<p>No new farm plans in this shipment.</p>')+'<h3>Sell produce</h3>'+buttons(wandererGoods,false)+'<p>'+message+'</p>');
+ const goods=[['food',1,3],['wood',5,4],['stone',3,4],['berries',5,3]], purchases=[...wandererGoods,['food',1,3],['wood',1,1]];
+ const buttons=(rows,buy)=>rows.map(([f,q,p],i)=>'<button class="btn" data-wanderer="'+(buy?'b':'s')+i+'" '+((buy?(Number(atelier.purse)||0)<p:(Number(state[f])||0)<q||wandererKit.gold<p||!wandererGoodsFits(f,q))?'disabled':'')+'>'+ (buy?'Buy ':'Sell ')+q+' '+f+' · '+p+' gold</button>').join(' ');
+ open('<h2>The Wanderer</h2><p>'+wandererMarket.line(wandererReceipt,state.daytime)+'</p>'+(trailNews?'<p>'+trailNews+'</p>':'')+'<p>Your purse: '+atelier.purse+' gold · Wanderer: '+wandererKit.gold+' gold</p><h3>Buy supplies</h3>'+buttons(goods,true)+'<h3>Seeds · 2 gold each</h3>'+gardenCrops.map(c=>'<button class="btn" data-wseed="'+c+'" '+(atelier.purse<2?'disabled':'')+'>Buy '+c+' seed</button>').join(' ')+'<h3>Rotating blueprints</h3>'+(farmOffer?'<button class="btn" id="buyFarmPlan">Farm level '+farmOffer+' blueprint · '+farmPlanPrice(farmOffer)+' gold</button>':'<p>No new farm plans in this shipment.</p>')+'<h3>Sell produce</h3>'+buttons(purchases,false)+'<p>'+message+'</p>');
  const farmButton=$('buyFarmPlan');if(farmButton)farmButton.onclick=()=>{if(buyFarmPlan(farmOffer))wandererShop('Farm blueprint purchased.');};
  const planButton=$('modalBody').querySelector('[data-workshop-plan]');if(planButton)planButton.onclick=()=>{if(buyWorkshopPlan())wandererShop('Every great builder starts somewhere, lad. Take this hammer too!');};
  $('modalBody').querySelectorAll('[data-wseed]').forEach(b=>b.onclick=()=>{if(wandererBuySeed(b.dataset.wseed))wandererShop('Seed purchased.')});
  $('modalBody').querySelectorAll('[data-wanderer]').forEach(b=>b.onclick=()=>{
   if(!wanderer.ready||dist(wanderer,state)>=100||homeInside)return;
-  const id=b.dataset.wanderer,buy=id[0]==='b',row=(buy?goods:wandererGoods)[Number(id.slice(1))];
+  const id=b.dataset.wanderer,buy=id[0]==='b',row=(buy?goods:purchases)[Number(id.slice(1))];
   if(row&&wandererTrade(row[0],row[1],row[2],buy))wandererShop('Trade complete.');
  });
 }
@@ -21607,6 +21657,7 @@ function speakToSeedElf(elf=nearbySeedElf()){
 }
 function speakToWanderer(){
  if(!wanderer.ready||homeInside||dist(wanderer,state)>=85)return false;
+ if(wanderer.action==='sleep'){notify('The Wanderer is asleep. Try again at dawn.');return true;}
  wandererShop();return true;
 }
 
@@ -21626,6 +21677,28 @@ function updateWanderer(dt){
  wanderer.greetAgain=Math.max(0,wanderer.greetAgain-dt);
  const nearby=!homeInside&&!siblingAway(controlledSibling)&&dist(wanderer,state)<85;
  const trading=nearby&&$('overlay').classList.contains('open')&&!!$('modalBody').querySelector('[data-wanderer]');
+ let key=wandererMarket.stop(wandererReceipt,state.daytime);
+ const day=Math.floor(state.daytime/180),night=key==='rest';
+ if(night){
+  wanderer.campCheck=Math.max(0,(wanderer.campCheck||0)-dt);
+  if(!wanderer.campCheck||wanderer.campDay!==day){
+   wanderer.campCheck=2400;wanderer.campDay=day;
+   const healthy=k=>{const p=wandererMarket.stops[k];return safeTravelCamp(p.x,p.y)&&wandererDry(p.x,p.y)&&
+    (wandererMarket.activeCamp(wandererKit,state.daytime)?.key===k&&wandererMarket.flame(wandererKit,state.daytime)||wandererDry(p.x+34,p.y+15));};
+   wanderer.campSite=wandererMarket.camps(state.daytime).find(healthy)||'';
+  }
+  key=wanderer.campSite||'lane';
+ }
+ const bed=night&&wanderer.campSite&&wandererMarket.stops[wanderer.campSite];
+ const resting=!!bed&&dist(wanderer,bed)<3;
+ const hadCamp=!!wandererKit.camp;
+ const action=wandererMarket.tend(wandererKit,state.daytime,dt,resting,key,state.weather.rain>.69);
+ if(action==='meal')wanderer.mealPoseUntil=time+1500;
+ if(action==='fire'||action==='meal'||hadCamp!==!!wandererKit.camp)save();
+ if(resting&&!trading){
+  wanderer.action=action==='warming'||time<wanderer.mealPoseUntil?'eat':'sleep';
+  wanderer.target=null;wanderer.wait=0;return;
+ }
  const pause=wandererMarket.greet(wanderer,nearby,trading,dt);
  if(nearby&&state.autonomy&&!menuOpen()&&!wanderer.tradeWait){
   wanderer.tradeWait=30000;
@@ -21638,8 +21711,7 @@ function updateWanderer(dt){
   else if(state.hunger<55&&(state.food||0)<1&&wandererTrade('food',1,3,true))notify('Haigen bought a meal from the Wanderer.');
  }
  if(pause){wanderer.action='idle';wanderer.dir=trollFacing(state.x-wanderer.x,state.y-wanderer.y);return;}
- let key=wandererMarket.stop(wandererReceipt,state.daytime);
- const journey=wandererMarket.journeys[key],day=Math.floor(state.daytime/180);
+ const journey=wandererMarket.journeys[key];
  if(journey){
   const stamp=day+':'+journey.side;
   wanderer.scoutCheck=Math.max(0,wanderer.scoutCheck-dt);
@@ -21680,6 +21752,8 @@ function updateWanderer(dt){
  const step=Math.min(d,dt*.045),x=wanderer.x+dx/d*step,y=wanderer.y+dy/d*step;
  if(!(wanderer.marketPath?wandererDry(x,y):nicoGround(x,y))){wanderer.target=null;wanderer.wait=1000;wanderer.action='idle';return}
  Object.assign(wanderer,{x,y,dir:trollFacing(dx,dy),action:'walk'});state.wandererPosition={x,y};
+ wanderer.forageCheck=Math.max(0,(wanderer.forageCheck||0)-dt);
+ if(!wanderer.forageCheck){wanderer.forageCheck=1400;if(!night)wandererForage();}
 }
 
 // Lightweight independent mage: no player HUD or survival simulation.
@@ -28823,6 +28897,10 @@ function drawMoonlight(){
  const g=moonMask.getContext('2d');g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,mw,mh);
  g.globalCompositeOperation='source-over';const twilight=Math.sin(Math.PI*n);const red=Math.round(12+22*twilight),green=Math.round(23+5*twilight),blue=Math.round(55-10*twilight);g.fillStyle='rgba('+red+','+green+','+blue+','+(n*.60)+')';g.fillRect(0,0,mw,mh);
  const lights=[];
+ const travelKit=state.wandererProvisions;
+ if(travelKit?.camp&&window.HaigenWandererRoutine?.flame(travelKit,state.daytime)){
+  const p=window.HaigenWandererRoutine.stops[travelKit.camp.key];lights.push([p.x+34,p.y-3,108+3*Math.sin(time*.007),'255,163,62',.94,.37]);
+ }
  for(const f of state.structures){if(f.kind==='campfire'&&f.lit)lights.push(campfireNightLight(f,time));if(f.kind==='trailLantern')lights.push(...standaloneTorchNightLights(f,time));}
  if(state.equipped==='torch'&&controlledSibling!=='inca'&&!state.raftAfloat&&!state.skiffAtSea&&!familyWadeDepth(state.x,state.y))lights.push([state.x,state.y-45,185,'255,174,76']);lights.push([ruins.x,ruins.y-65,155,'95,190,255']);const hearth=shipHearth(landingSite());if(hearth?.lit)lights.push([hearth.x,hearth.y-18,175,'255,168,65']);
  g.globalCompositeOperation='destination-out';
