@@ -22,6 +22,7 @@ window.wreckClueTest={
   const p=state.forgottenLanding,q=rebirthSalvageArt?.art;
   return {x:a.x,y:a.y,cx:cam.x,cy:cam.y,zoom:cameraZoom,scene:!!chartIndoors(),
    detached:cameraDetached,active:!!landingClueLook,clue:!!landingClueContext(),
+   stairs:{x:W/2+(p.x-cam.x)*worldZoom(),y:H/2+(p.y+184-cam.y)*worldZoom()},
    seen:landingClueSeen,shore:q?.shore,shoreY:p?.y+270,dry:walkingLakeLevel(a.x,a.y),danger:campDanger(a.x,a.y)};
  }
 };
@@ -55,6 +56,11 @@ window.wreckClueTest={
  });
  const box=await card.boundingBox();
    assert.ok(box&&box.x>=0&&box.y>=0&&box.x+box.width<=v.width+1&&box.y+box.height<=v.height+1,JSON.stringify({layout,box}));
+   const stairsHit=await p.evaluate(()=>{
+    const q=wreckClueTest.snap().stairs;
+    return document.elementFromPoint(q.x,q.y)?.closest('#landingClue')?.id;
+   });
+   assert.equal(stairsHit,undefined,'clue must never catch the stairs tap');
    if(process.env.QA_SCREENSHOTS)await p.screenshot({path:process.env.QA_SCREENSHOTS+'/'+layout+'.png',timeout:12000});
    const press=card.getByRole('button',{name:action==='peek'?'Check it out':'Not now'});
    assert.ok((await press.boundingBox()).height>=44);

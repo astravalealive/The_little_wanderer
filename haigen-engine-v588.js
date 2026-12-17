@@ -6084,7 +6084,7 @@ function landingClueContext(){
  const art=rebirthSalvageArt?.key===p.x+':'+p.y&&rebirthSalvageArt.art;
  if(!art||!landingFacade(p).naturalWidth||uiPanelOpen()||sharedRaftActorRide(who)||walkingLakeLevel(actor.x,actor.y)<1||campDanger(actor.x,actor.y))return null;
  // Aim at the first readable cut in the mud, not the hull or a destination marker.
- return {who,actor,x:art.shore+15,y:p.y+270};
+ return {who,actor,landing:p,x:art.shore+15,y:p.y+270};
 }
 function hideLandingClueCard(){
  if(landingClueCard)landingClueCard.style.display='none';
@@ -6116,12 +6116,12 @@ function renderLandingClueCard(now){
  if(!landingClueCard){
   const card=document.createElement('aside');
   card.id='landingClue';card.setAttribute('aria-label','A clue at Forgotten Landing');
-  card.style.cssText='position:fixed;z-index:9;box-sizing:border-box;width:min(250px,calc(100vw - 24px));padding:8px 9px;color:#fff2cb;background:rgba(26,34,26,.92);border:1px solid #c6a370;border-radius:11px;box-shadow:0 2px 9px #0007;font:600 14px/1.25 system-ui;touch-action:manipulation';
+  card.style.cssText='position:fixed;z-index:9;box-sizing:border-box;width:min(250px,calc(100vw - 24px));padding:8px 9px;color:#fff2cb;background:rgba(26,34,26,.92);border:1px solid #c6a370;border-radius:11px;box-shadow:0 2px 9px #0007;font:600 14px/1.25 system-ui;pointer-events:none';
   const line=document.createElement('div');line.textContent='Something heavy was dragged up from the lake.';
   const options=document.createElement('div');options.style.cssText='display:flex;gap:6px;margin-top:3px';
   const button=(text,action)=>{
    const btn=document.createElement('button');btn.type='button';btn.textContent=text;
-   btn.style.cssText='box-sizing:border-box;flex:1;min-height:44px;padding:3px 4px;border:1px solid #a68556;border-radius:7px;background:#57452d;color:#fff2cb;font:700 13px system-ui;touch-action:manipulation';
+   btn.style.cssText='box-sizing:border-box;flex:1;min-height:44px;padding:3px 4px;border:1px solid #a68556;border-radius:7px;background:#57452d;color:#fff2cb;font:700 13px system-ui;pointer-events:auto;touch-action:manipulation';
    btn.addEventListener('click',action);options.appendChild(btn);
   };
   button('Check it out',openLandingClueLook);
@@ -6134,8 +6134,20 @@ function renderLandingClueCard(now){
  card.style.display='block';
  card.style.width=W>H&&H<520?'214px':'min(250px,calc(100vw - 24px))';
  const w=card.offsetWidth,h=card.offsetHeight;
+ const project=({left,right,top,bottom},pad=16)=>({
+  left:W/2+(left-cam.x)*z-pad,right:W/2+(right-cam.x)*z+pad,
+  top:H/2+(top-cam.y)*z-pad,bottom:H/2+(bottom-cam.y)*z+pad
+ });
+ // Leave actual world tap targets available, including when viewed at an angle
+ // or at a different zoom. The card's copy itself is never interactive.
  const hazards=[...getWorldNameHud(now),worldNameBox,worldHudRect($('haigenSpeech'),frame),
+  project(shipStairBounds(clue.landing),22),
+  project({left:artCart.x-58,right:artCart.x+58,top:artCart.y-128,bottom:artCart.y+9}),
   {left:ax-33*z,right:ax+33*z,top:ay-95*z,bottom:ay+12}].filter(Boolean);
+ if(state.devKitEnabled&&landingFacadePreview){
+  const p=clue.landing,im=landingFacade(p),h=700*im.naturalHeight/im.naturalWidth;
+  hazards.push(project({left:p.x-266,right:p.x+266,top:p.y+195-h*.91,bottom:p.y+114}));
+ }
  // In landscape the lower HUD is tall; use the open sides of the avatar.
  const lefts=[ax-w/2,ax+42,ax-w-42,W/2-w/2,ax+80,ax-w-80,ax+118,ax-w-118];
  const tops=[ay-94*z-h-12,ay+24,ay-h/2,ay-64*z-h-5,ay-h-12,ay-h*.75,ay-h*.32];
@@ -6147,6 +6159,7 @@ function renderLandingClueCard(now){
  }
  hideLandingClueCard();
 }
+function shipStairBounds(p){return {left:p.x-77,right:p.x+54,top:p.y+150,bottom:p.y+214}}
 function shipEntrance(p){return {x:p.x,y:p.y+232}}
 const shipHearthArt={x:.65,y:.71};
 function shipHearthGlow(p){
@@ -25030,7 +25043,8 @@ function campDoorAdapters(){
  const ship=landingSite();
  if(ship&&!ship.restored){
   // 700-world-pixel artwork: the actual exterior stairs are x≈278–398, bottom 42 px.
-  doors.push({id:'ship',name:'longship',hit:(x,y)=>x>=ship.x-77&&x<=ship.x+54&&y>=ship.y+150&&y<=ship.y+214,feet:shipEntrance(ship)});
+  const b=shipStairBounds(ship);
+  doors.push({id:'ship',name:'longship',hit:(x,y)=>x>=b.left&&x<=b.right&&y>=b.top&&y<=b.bottom,feet:shipEntrance(ship)});
  }
  for(const [id,name] of [['family-cottage','cottage'],['brian-lodge','lodge']]){
   const o=familyDoorBuilding(id);if(!o)continue;
