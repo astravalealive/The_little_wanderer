@@ -127,5 +127,21 @@ assert.equal(shared.farm.supply.messageBarley,2);assert.equal(shared.farm.supply
 assert.equal(shared.farm.supply.messageCloth,1);
 assert.match(jump(shared,227.2).loom.weaver.activity,/Checking the barley receipt/);
 assert.equal(shared.farm.supply.heardAt,227);
+const talking=setup({patch:{wool:4}});
+const utterance=(g,t,shown)=>v.hamlet.talk(jump(g,t),t,shown);
+assert.match(utterance(talking,102.5).text,/both measures/);
+assert.equal(utterance(talking,104.5).speaker.id,'hallvard');
+assert.equal(utterance(talking,104.5,id=>id!==24003),null);
+assert.equal(utterance(talking,107.5),null);
+assert.equal(utterance(talking,227.5).thought,true);
+assert.equal(utterance(talking,232),null);
+const notEnough=setup({grain:6,patch:{wool:0}});
+assert.equal(utterance(notEnough,102.5),null);
+const noSale=setup();jump(noSale,40);noSale.port.stock.grain=v.CAP.grain;
+assert.match(utterance(noSale,102.5).text,/couldn’t take/);
+const work=setup({portGrain:5,patch:{wool:4}});
+assert.match(utterance(work,109).text,/dry shelf/);assert.match(utterance(work,112).text,/wool ready/);
+const ev=jump(work,110);ev.flock.shepherd={...ev.flock.shepherd,x:3000};
+assert.equal(v.hamlet.talk(ev,110),null);
 console.log('Barley carriage: productive days, actual load and bake, regular harvest protection, partial and rejected return, ownership, save, shared receipt and offscreen simulation passed.');
 }

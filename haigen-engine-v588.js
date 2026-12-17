@@ -8353,14 +8353,31 @@ function saltwickView(layout=saltwickResolvedLayout()){
  }
  return saltwickViewCache;
 }
+const hamletTalkShown=id=>!worldEditorHidden.has(id);
+function drawInlandSaltwickConversation(t){
+ // Skip schedule and metrics work except near this specific hamlet and window.
+ if(!inlandFarm?.talk||!((t>=47&&t<51)||(t>=102&&t<114))||
+    Math.abs(cam.x-950)>575||Math.abs(cam.y-6200)>710||
+    collapseRemaining>0||siblingTalk||campDoorRoom)return;
+ const q=inlandFarm.talk(saltwickHamletView(),state.daytime,hamletTalkShown);
+ if(!q)return;
+ const z=worldZoom(),{speaker}=q,anchor=W/2+(speaker.x-cam.x)*z,head=H/2+(speaker.y-130-cam.y)*z;
+ if(anchor<18||anchor>W-18||head<40||head>H-85)return;
+ for(const id of ['haigenSpeech','incaSpeech']){
+  const el=$(id);
+  if(el?.style.visibility==='visible'&&Math.abs(anchor-parseFloat(el.style.left))<155&&Math.abs(head-parseFloat(el.style.top))<78)return;
+ }
+ drawResidentBubble(speaker.name+': '+q.text,anchor,head,q.thought);
+}
 function drawSaltwickConversation(){
  const t=state.daytime%180;
  const atBakehouse=t>=104&&t<106&&Math.abs(cam.x-1677)<=520&&Math.abs(cam.y-7448)<=500;
  const atFold=t>=116&&t<121&&Math.abs(cam.x-1440)<=520&&Math.abs(cam.y-7773)<=500;
  const atByre=t>=113&&t<115&&Math.abs(cam.x-1750)<=510&&Math.abs(cam.y-7730)<=490;
- if(!saltwickResidents||(!atBakehouse&&!atFold&&!atByre)||
+ if(!saltwickResidents||
     emberRoom||frostholdRoom||homeInside||workshopInside||trollStumpInside||mountainInside||
     visitorRoom||incaVisit||worldEditorActive||menuOpen())return;
+ if(!atBakehouse&&!atFold&&!atByre){drawInlandSaltwickConversation(t);return;}
  const a=saltwickView()?.people.find(a=>a.speech);if(!a)return;
  const z=worldZoom(),anchor=W/2+(a.x-cam.x)*z,head=H/2+(a.y-136-cam.y)*z;
  if(anchor<15||anchor>W-15||head<38||head>H-85)return;

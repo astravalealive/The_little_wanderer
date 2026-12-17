@@ -1,10 +1,10 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
+const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
 const url=new URL(process.env.REBIRTH_QA_URL||'http://127.0.0.1:8968/haigen.html');
 assert.equal(url.hostname,'127.0.0.1');
 (async()=>{
- const b=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});
+ const b=process.env.WEBKIT_EXE?await webkit.launch({executablePath:process.env.WEBKIT_EXE}):await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});
  try{for(const [w,h] of [[390,844],[1024,768]]){
   const p=await b.newPage({viewport:{width:w,height:h},isMobile:true,hasTouch:true}),errors=[];
   p.on('pageerror',e=>errors.push(e.message));
@@ -73,6 +73,37 @@ assert.equal(url.hostname,'127.0.0.1');
       const ids=campTalkRoster().map(a=>a.id);
       return ids;
      },
+     inland(proof=true){
+      this.reset();collapseRemaining=0;
+      const farm=inlandFarm.create({version:1,cursor:15,sown:0,grain:10,seed:3,wool:4,cloth:1});
+      const port=saltwickLife.create({version:1,cursor:15,stock:{grain:0}});
+      Object.assign(hamletFarm,farm);Object.assign(saltwickResidents,port);
+      Object.assign(state,{x:938,y:6519,daytime:15});
+      cameraDetached=true;chartSurvey=true;cameraReleaseAt=Infinity;
+      Object.assign(cam,{x:925,y:6470});
+      const sampleAt=(t)=>{state.daytime=t;return saltwickHamletView();};
+      const fill=ctx.fillText,stroke=ctx.stroke;
+      let words=[],panels=[];
+      ctx.fillText=function(s,x,y){words.push({s,x,y});return fill.call(this,s,x,y);};
+      ctx.stroke=function(...a){panels.push(this.fillStyle);return stroke.apply(this,a);};
+      const get=()=>{
+       words=[];panels=[];
+       const saved=JSON.stringify([inlandFarm.snapshot(hamletFarm),saltwickLife.snapshot(saltwickResidents)]);
+       drawSaltwickConversation();
+       const unchanged=saved===JSON.stringify([inlandFarm.snapshot(hamletFarm),saltwickLife.snapshot(saltwickResidents)]);
+       return {text:words.map(w=>w.s).join(' '),words,panels,unchanged};
+      };
+      try{
+       const seen=sampleAt(102.75),lead=get();
+       sampleAt(104.75);const reply=get();
+       worldEditorHidden.add(24003);const hidden=get();worldEditorHidden.delete(24003);
+       cam.x+=900;const offscreen=get();cam.x-=900;
+       sampleAt(107.2);const left=get();
+       const next=sampleAt(227.25);Object.assign(cam,{x:next.loom.weaver.x,y:next.loom.weaver.y+30});
+       const thought=get();
+       return {lead,reply,hidden,offscreen,left,thought,accepted:seen.supply.accepted,heard:next.supply.heardAt,parcel:next.loom.parcel};
+      }finally{ctx.fillText=fill;ctx.stroke=stroke;if(!proof)this.reset();}
+     },
      preview(){this.reset();drawCampResidentConversation(performance.now());}
     };`+m)});
   });
@@ -94,6 +125,17 @@ assert.equal(url.hostname,'127.0.0.1');
    await p.evaluate(()=>familyTalkQA.preview());
    await p.screenshot({path:process.env.CAMP_TALK_QA_OUT+'/camp-chat-'+w+'.png'});
   }
+  const inland=await p.evaluate(()=>familyTalkQA.inland());
+  assert.match(inland.lead.text,/Sigrid: Runa took both measures/);assert.match(inland.reply.text,/Hallvard: I’ll leave the tally/);
+  assert.match(inland.thought.text,/Tove: Runa has barley/);assert.equal(inland.accepted,2);assert.equal(inland.parcel,2);assert.equal(inland.heard,227);
+  for(const key of ['hidden','offscreen','left'])assert.equal(inland[key].text,'',key);
+  for(const key of ['lead','reply','thought']){
+   assert.ok(inland[key].unchanged);
+   assert.ok(inland[key].words.every(v=>v.x>10&&v.x<w-10&&v.y>=50&&v.y<h-90));
+  }
+  assert.ok(inland.thought.panels.some(x=>x.includes('0.8')));
+  if(process.env.CAMP_TALK_QA_OUT)await p.screenshot({path:process.env.CAMP_TALK_QA_OUT+'/inland-thought-'+w+'.png'});
+  console.log('PASS actual barley tally, close by replies, and Tove’s wool errand thought',w,h);
   assert.deepEqual(errors,[]);
   console.log('PASS real camp speech and thought rendering, seven present friends, evidence gates, distance cancellation and no replay',w,h);
   await p.close();

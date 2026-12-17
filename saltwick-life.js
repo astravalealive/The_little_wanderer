@@ -726,7 +726,34 @@
    pose.activity='Checking the barley receipt before bringing the wool home';
   return {weaver:{id:'tove',name:'Tove',job:'Weaver',...pose},parcel:q.parcel,fibre:q.fibre,yarn:q.yarn,cloth:q.cloth};
  }
- const hamlet=Object.freeze({create:hamletCreate,advance:hamletAdvance,snapshot:q=>({...q,supply:{...q.supply},fleece:[...q.fleece]}),view:hamletView,
+ // Presentation only: real people, known stocks and receipts. Looking away
+ // or hiding the relevant building never creates a new conversation or event.
+ function hamletTalk(q,time,shown=()=>true){
+  if(!q)return null;
+  const p=phase(time),morning=Math.floor(atTime(time)/DAY)*DAY;
+  const a=shown(24000)?q.person:null,b=shown(24003)?q.flock.shepherd:null,
+   c=shown(24005)?q.loom.weaver:null;
+  const outside=x=>x&&!x.inside&&Number.isFinite(x.x)&&Number.isFinite(x.y);
+  const nearby=(x,y)=>outside(x)&&outside(y)&&Math.hypot(x.x-y.x,x.y-y.y)<=126;
+  const line=(speaker,text,thought=false)=>({speaker,text,thought});
+  if(!shown(24006))return null;
+  if(p>=47&&p<51&&outside(c)&&q.loom.parcel>0&&q.supply.heardAt===morning+47){
+   return line(c,q.supply.messageBarley>0?'Runa has barley, and I’ve got wool to spin.':'I’d best get this wool back to the loom.',true);
+  }
+  if(!nearby(a,b))return null;
+  if(p>=102&&p<106&&a.supplyTrip&&a.activity==='Sharing the delivery tally at the barn'&&q.supply.loaded>0){
+   if(p<104){
+    const n=q.supply.accepted;
+    return line(a,n===0?'Runa couldn’t take the barley.':n===1?'Runa took one measure of barley.':'Runa took both measures of barley.');
+   }
+   if(q.supply.seenAt===morning+104)return line(b,'I’ll leave the tally here for Tove.');
+  }
+  if(p>=108&&p<114&&!a.supplyTrip&&q.stock.grain>0&&q.flock.wool>0){
+   return p<111?line(a,'There’s barley on the dry shelf.'):line(b,'And wool ready for Tove.');
+  }
+  return null;
+ }
+ const hamlet=Object.freeze({create:hamletCreate,advance:hamletAdvance,snapshot:q=>({...q,supply:{...q.supply},fleece:[...q.fleece]}),view:hamletView,talk:hamletTalk,
   homes:hamletHomes,barleyPath,layout:defaultHamletLayout,farmhouseLayout,paths:hamletPaths,loom:loomPlace,field:hamletField,barn:hamletPlace,wool:woolPlace,fold:hamletFold,fenceBlocked:hamletFenceBlocked,cap:hamletCap});
  return Object.freeze({DAY,PEOPLE,HERDS,CAP,create,advance,advanceNetwork,snapshot,view,hamlet});
 });
