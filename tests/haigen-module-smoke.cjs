@@ -522,16 +522,17 @@ console.log('Butterfly checks passed: above ground in flight, flower-only perchi
 
 {
  const seen=[],frames=Array.from({length:6},(_,i)=>({w:30,h:22+i,x:0,y:0}));
+ const wreckArt={naturalWidth:700,naturalHeight:420};
  const torch=vm.createContext({nordicFlameFrames:frames,nordicPostFrames:[{w:302,h:867},{w:298,h:871},{w:294,h:874},{w:297,h:874}],time:500,nightStrength:()=>1,
   homeInside:false,visitorRoom:false,mountainInside:false,workshopInside:false,frostholdRoom:false,trollStumpInside:false,
   W:900,H:780,cam:{x:500,y:400},worldZoom:()=>1,controlledSibling:'haigen',ruins:{x:-2000,y:-2000},
-  shipHearth:()=>null,landingSite:()=>null,campDistance:x=>x<600?1000:0,
+  landingWreck:wreckArt,landingFacade:()=>wreckArt,landingSite:()=>null,campDistance:x=>x<600?1000:0,
   state:{x:500,y:400,daytime:81,equipped:'hands',structures:[{kind:'trailLantern',x:500,y:400},{kind:'trailLantern',x:550,y:400,lit:false}]},
   document:{createElement:()=>({getContext:()=>mask})},
   ctx:{canvas:{width:900,height:780},save:noop,restore:noop,setTransform:noop,drawImage:noop,fillRect:noop,
    createRadialGradient:(...a)=>{seen.push(a);return {addColorStop:noop};}}});
  const mask={setTransform:noop,clearRect:noop,fillRect:noop,createRadialGradient:()=>({addColorStop:noop})};
- vm.runInContext(sourceRange('const kevCampLamp=','const kevLampSpots=')+sourceRange('const nordicTorchCups=','function drawNordicTorch')+sourceRange('const moonMask=','const bluePet='),torch);
+ vm.runInContext(sourceRange('const shipHearthArt=','function shipHearth(p)')+sourceRange('const kevCampLamp=','const kevLampSpots=')+sourceRange('const nordicTorchCups=','function drawNordicTorch')+sourceRange('const moonMask=','const bluePet='),torch);
  const lamp=torch.state.structures[0],out=torch.standaloneTorchNightLights(lamp,500);
  const flame=torch.nordicTorchFlame(lamp,500),mount=torch.nordicTorchMount(lamp);
  assert.ok(Math.abs(out[0][1]-(flame.y+flame.fh*.47))<.001,'halo and drawn flame share a vertical anchor');
@@ -546,6 +547,13 @@ console.log('Butterfly checks passed: above ground in flight, flower-only perchi
  assert.equal(torch.standaloneTorchNightLights(lamp,500).length,2,'ordinary trail lamps retain their behaviour');
  torch.drawMoonlight();assert.equal(seen.length,2,'only lit torch supplies the two local pools');
  torch.nightStrength=()=>0;torch.drawMoonlight();assert.equal(seen.length,2,'no daytime torch contribution');
+ const ship={x:500,y:400,hearth:{x:500,y:632,lit:true}};
+ const hearthLight=torch.shipHearthGlow(ship);
+ assert.ok(Math.abs(hearthLight.x-605)<.001&&Math.abs(hearthLight.y-455.2)<.001,
+  'wreck hearth light belongs over the painted ring, not the stored stair anchor');
+ assert.equal(ship.hearth.y,632,'does not move the saved hearth anchor');
+ assert.equal(torch.shipHearthGlow({...ship,restored:true}),null,'restored hall has no wreck glow');
+ assert.equal(torch.shipHearthGlow({...ship,hearth:{lit:false}}),null,'unlit ring has no glow');
 }
 console.log('Torch lighting checks passed: unlit stays dark, local flame and ground pools share the night mask.');
 
@@ -570,7 +578,7 @@ console.log('Camp prop checks passed: muted timber, preserved transparency and s
   performance:{now:()=>670},shipHearth:()=>null,campfireArt:[null,{},{}],fireLoaded:()=>false,
   ellipse:noop,poly:noop,landingWreck:{naturalWidth:1522},
   ctx:{save:noop,restore:noop,translate:noop,scale:noop,transform:noop,fillRect:noop,drawImage:(...a)=>calls.push(a)}});
- vm.runInContext(sourceRange('const longshipStages=','function landingWork(dt){')+
+ vm.runInContext(sourceRange('const shipHearthArt=','function shipHearth(p)')+sourceRange('const longshipStages=','function landingWork(dt){')+
   sourceRange('function incaLyingPlacement','function drawShipRoom'),sc);
  for(const bounds of [[0,0,700,420],[80,60,1060,636]]){
   const [left,top,w,h]=bounds;
