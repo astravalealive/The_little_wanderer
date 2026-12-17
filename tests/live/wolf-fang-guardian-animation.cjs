@@ -46,7 +46,9 @@ assert.equal(url.hostname,'127.0.0.1');
      restAndWake(){
       const w=beasts.find(isWolfFang);time+=25000;state.daytime=126;
       w.guardMealMs=0;w.guardStrikeAt=undefined;w.cooldown=0;w.guardTarget=null;w.guardScanAt=time+10000;
-      updateWolfFang(w,50);const rest=wolfFangGuardianFrame(w).pose;
+      w.guardRoutine=null;
+      for(let i=0;i<320&&w.mode!=='sleeping';i++){time+=50;w.anim+=50;updateWolfFang(w,50);}
+      const rest=wolfFangGuardianFrame(w).pose;
       const q=[[-37,0],[36,0],[0,40],[0,-34]].map(([x,y])=>({x:w.x+x,y:w.y+y})).find(p=>wolfFangLand(p.x,p.y)&&dist(p,ruins)<=205);
       const attacker={...q,type:'wolf',id:921992,windupMs:50,lungeMs:30};
       regionalWildlife.push(attacker);w.guardScanAt=0;

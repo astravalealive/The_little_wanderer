@@ -3512,6 +3512,76 @@ function wolfFangStonePost(){
  return [[-122,4],[122,4],[-128,-42],[128,-42],[-154,32],[154,32],[0,-142]]
   .map(([dx,dy])=>({x:ruins.x+dx,y:ruins.y+dy})).find(p=>wolfFangLand(p.x,p.y))||null;
 }
+const wolfFangPatrolOffsets=[[-182,59],[-176,-91],[-56,-154],[100,-140],[190,-29],[169,82],[-104,116]];
+const wolfFangStoneBeds=[[-105,106],[105,106],[-131,84],[126,84],[-83,128],[84,128]];
+function wolfFangClearStation(x,y){
+ // Keep the path to Grandad’s memorial clear even when Wolf Fang lies down.
+ return !(Math.abs(x-ruins.x)<74&&y>ruins.y+18&&y<ruins.y+233)&&wolfFangLand(x,y);
+}
+function wolfFangWarmBed(){
+ const fires=state.structures
+  .filter(f=>f.kind==='campfire'&&f.lit===true&&Number.isFinite(f.x)&&Number.isFinite(f.y)&&dist(f,ruins)<=1650)
+  .sort((a,b)=>dist(a,ruins)-dist(b,ruins)).slice(0,6);
+ for(const fire of fires){
+  for(const [dx,dy] of [[82,35],[-82,35],[102,-35],[-102,-35],[0,86],[0,-96]]){
+   const x=fire.x+dx,y=fire.y+dy;
+   if(wolfFangClearStation(x,y)&&!campDanger(x,y))return {x,y,fire};
+  }
+ }
+ return null;
+}
+function wolfFangRoutine(b,post,dt){
+ const r=b.guardRoutine||={leg:0,wait:time+2600,goal:null,rest:null,restNight:-1,retryAt:0,returning:false};
+ const night=Math.floor(state.daytime/180),dark=nightStrength()>.84;
+ if(r.rest&&(!dark||(r.rest.fire&&(r.rest.fire.lit!==true||!state.structures.includes(r.rest.fire)))||
+   (time>r.rest.deadline&&!Number.isFinite(r.rest.arrived))||
+   (Number.isFinite(r.rest.arrived)&&time-r.rest.arrived>(r.rest.fire?15000:23000))))r.rest=null;
+ if(!r.rest&&dist(b,post)>310)r.returning=true;
+ if(!r.rest&&r.returning){
+  if(dist(b,post)>17){b.mode=wolfFangStep(b,post,dt,.173)?'patrol':'watching';b.guardFastWalk=true;return;}
+  r.returning=false;r.wait=time+2600;
+ }
+ if(!r.rest&&dark&&b.cooldown===0&&time>=r.retryAt&&r.restNight!==night){
+  const front=wolfFangStoneBeds.map(([dx,dy])=>({x:ruins.x+dx,y:ruins.y+dy}))
+   .filter(p=>wolfFangClearStation(p.x,p.y)&&!campDanger(p.x,p.y)).sort((a,c)=>dist(a,b)-dist(c,b))[0];
+  // Most nights he beds down at the Stone. On one night in three he
+  // favours real warmth if a lit, reachable fire is available.
+  const goal=night%3===1?wolfFangWarmBed()||front:front;
+  if(goal){r.rest={...goal,deadline:time+34000};r.restNight=night;r.goal=null;}
+  else r.retryAt=time+3500;
+ }
+ if(r.rest){
+  const goal=r.rest;
+  if(dist(b,goal)<=10){
+   goal.arrived??=time;
+   b.mode='sleeping';
+   const facing=goal.fire||ruins;b.dir=wildlifeFacing(facing.x-b.x,facing.y-b.y,b.dir);
+  }else{
+   b.guardFastWalk=dist(b,goal)>340;
+   b.mode=wolfFangStep(b,goal,dt,b.guardFastWalk?.172:.094)?'patrol':'watching';
+  }
+  return;
+ }
+ if(r.goal&&(dist(b,r.goal)<=13||time>=r.goal.deadline)){
+  r.goal=null;r.wait=time+3700+(r.leg%3)*1650;
+ }
+ if(!r.goal&&time>=r.wait){
+  for(let n=0;n<wolfFangPatrolOffsets.length;n++){
+   const [dx,dy]=wolfFangPatrolOffsets[r.leg++%wolfFangPatrolOffsets.length],x=ruins.x+dx,y=ruins.y+dy;
+   if(wolfFangClearStation(x,y)&&Math.hypot(x-b.x,y-b.y)>48){
+    r.goal={x,y,deadline:time+8500};break;
+   }
+  }
+  if(!r.goal)r.wait=time+3400;
+ }
+ b.guardFastWalk=false;
+ b.mode=r.goal&&wolfFangStep(b,r.goal,dt,.084)?'patrol':'watching';
+ if(b.mode==='watching'){
+  // Pause and look outward; the wolf is not just staring at the Stone.
+  const dx=b.x-ruins.x,dy=b.y-ruins.y;
+  b.dir=wildlifeFacing(dx,dy,b.dir);
+ }
+}
 function updateWolfFang(b,dt){
  const amy=amyActor;
  const post=wolfFangStonePost();
@@ -3524,14 +3594,19 @@ function updateWolfFang(b,dt){
  const outside=!homeInside&&!visitorRoom&&!mountainInside&&!trollStumpInside&&!emberRoom&&!workshopInside&&!frostholdRoom&&!state.skiffAtSea&&!state.raftAfloat;
  const family=[...(amy.ready?[amy]:[]),...(outside?[state]:[]),...(incaActor.ready&&!incaActor.room&&!incaVisit?[incaActor]:[]),
   ...(typeof grandBook==='undefined'?[]:Object.values(grandBook.actors))].filter(p=>Number.isFinite(p.x)&&dist(p,b)<355);
- const guards=e=>dist(e,ruins)<=205||family.some(p=>dist(e,p)<=135&&dist(e,post)<=360);
+ const atFire=!!b.guardRoutine?.rest?.fire||dist(b,post)>310;
+ const guards=e=>dist(e,ruins)<=220||family.some(p=>dist(e,p)<=135&&dist(e,post)<=360)||
+  atFire&&(e.windupMs>0||e.lungeMs>0)&&dist(e,b)<130;
  if(time>=(b.guardScanAt||0)){
   b.guardScanAt=time+200;
   let best=null,score=Infinity;
   for(const e of regionalWildlife){
    if(!hostileWildlife(e)||!animalAlive(e)||e.residentRepelledUntil>time)continue;
    const gap=dist(e,b);
-   if(gap>270||!guards(e)||!wolfFangLand(e.x,e.y))continue;
+   // Hear hostile movement across the clearing while out on the perimeter,
+   // but never react to an outsider across the map from a distant fire.
+   const range=dist(b,ruins)<=280&&dist(e,ruins)<=220?450:270;
+   if(gap>range||!guards(e)||!wolfFangLand(e.x,e.y))continue;
    const rank=gap+(amy.ready&&dist(e,amy)<=135?-32:0);
    if(rank<score){score=rank;best=e;}
   }
@@ -3539,6 +3614,7 @@ function updateWolfFang(b,dt){
  }
  const e=b.guardTarget;
  if(e&&b.cooldown===0&&animalAlive(e)&&!(e.residentRepelledUntil>time)&&guards(e)){
+  if(b.guardRoutine){b.guardRoutine.rest=null;b.guardRoutine.goal=null;b.guardRoutine.wait=time+5200;b.guardRoutine.retryAt=time+12000;}
   if(dist(e,b)<51){
    const person=family.reduce((a,p)=>dist(p,e)<dist(a,e)?p:a,ruins),dx=e.x-person.x,dy=e.y-person.y;
    let angle=Math.atan2(dy,dx);if(Math.abs(dx)+Math.abs(dy)<1)angle=Math.atan2(e.y-b.y,e.x-b.x);
@@ -3558,14 +3634,9 @@ function updateWolfFang(b,dt){
   b.guardMealMs=Math.max(0,b.guardMealMs-dt);
   b.mode='eating';return;
  }
- const returnGap=dist(post,b);
- if(returnGap>19&&wolfFangStep(b,post,dt,returnGap>170?.175:.105)){
-  b.guardFastWalk=returnGap>170;b.mode='patrol';return;
- }
- // He dozes by the post, not on the visitor path. An active threat always
- // takes priority, and the original scan can wake him without any delay.
- const dozing=!e&&b.cooldown===0&&returnGap<=19&&nightStrength()>.83&&Math.floor(time/25000)%3!==2;
- b.mode=dozing?'sleeping':'watching';b.dir=wildlifeFacing(ruins.x-b.x,ruins.y-b.y,b.dir);
+ // Do not start a nap while a hostile is still in the area.
+ if(e){if(b.guardRoutine)b.guardRoutine.rest=null;b.mode='watching';b.dir=wildlifeFacing(e.x-b.x,e.y-b.y,b.dir);return;}
+ wolfFangRoutine(b,post,dt);
 }
 function wolfFangMealOffer(who){
  if(!stoneWithinReach(who))return null;

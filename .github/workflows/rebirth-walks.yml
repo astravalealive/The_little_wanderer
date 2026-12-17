@@ -195,3 +195,4 @@ jobs:
           node tests/live/wolf-fang-stone.cjs
           node tests/live/wolf-fang-style.cjs
           node tests/live/wolf-fang-guardian-animation.cjs
+          node tests/live/wolf-fang-patrol.cjs
