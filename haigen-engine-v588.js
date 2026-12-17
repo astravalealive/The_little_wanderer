@@ -5723,7 +5723,7 @@ function refreshBuildingSurvey(){
  $('buildingSurveyStatus').style.color=d.rejected?'#ffc5ad':'#f5e5b1';
  const rehearsal=$('buildingSurveyRehearsal');
  if(rehearsal){
-  const available=moved&&!d.rejected&&!!placementRehearsalResident(d.source);
+  const available=moved&&!d.rejected&&!!placementRehearsalTarget(d.source);
   rehearsal.hidden=!available;
   if(available){
    const dx=d.candidate.x-d.source.x,dy=d.candidate.y-d.source.y;
@@ -23160,9 +23160,13 @@ function useCampfire(fire){
 // Present the verbs the existing inputs perform; never run interactions to discover a label.
 const actionToolNames=Object.freeze({hands:'Use hands',hammer:'Use hammer',axe:'Chop',torch:'Raise torch',
  shovel:'Dig',pickaxe:'Mine or dig',rod:'Cast line',net:'Sweep net',slingshot:'Use slingshot',bow:'Use bow',crossbow:'Use crossbow'});
+function saltwickOfficeObject(){
+ const o=worldEditorBuiltinById.get(saltwickArt?.office?.id);
+ return o&&!worldEditorHidden.has(o.id)?o:null;
+}
 function officeDoorAction(){
- const office=saltwickArt?.office;
- if(!office||worldEditorHidden.has(office.id)||worldEditorActive||collapseRemaining>0)return null;
+ const office=saltwickOfficeObject();
+ if(!office||worldEditorActive||collapseRemaining>0)return null;
  const inc=controlledSibling==='inca';
  if(visitorRoom==='saltwick'&&visitorBuilding?.id===office.id){
   const a=inc?incaVisit:stockhouseVisit;
@@ -23174,8 +23178,7 @@ function officeDoorAction(){
     a.y<office.y+2||a.y>office.y+64)return null;
  if(inc){if(incaDoorAt(a)?.town?.id!==office.id||performance.now()<(a.doorWait||0))return null;}
  else if(stockhouseExitWait)return null;
- const building=worldEditorBuiltinBuildings.find(o=>o.id===office.id);
- return building?{verb:'Enter office',building}:null;
+ return {verb:'Enter office',building:office};
 }
 function useOfficeDoorAction(){
  const a=officeDoorAction();if(!a)return false;
@@ -29064,8 +29067,8 @@ function soundEffect(kind,source){
 }
 function harbourFootfall(x,y){
  if(x<1000||x>3500||y<6930||y>8520||expandedRegion(x,y)?.id!=='coast'||islandDepth(x,y)<15)return null;
- const o=saltwickArt?.office;
- if(o&&!worldEditorHidden.has(o.id)){
+ const o=saltwickOfficeObject();
+ if(o){
   const d=y-o.y,j=Math.floor((d-1)/5);
   if(j>=0&&j<6&&x>=o.x-40-j*2&&x<=o.x+38+j*2)return 'plank';
  }
@@ -29309,18 +29312,19 @@ if(!window.__isolatedForgeReview&&!chartIndoors()&&!dunesFerryTrip&&!state.skiff
  addEventListener('pageshow',event=>{if(event.persisted&&haigenSaveOwner==='history')offerHaigenSaveOwnerNotice();});
 // Only the page whose temporary Storage was installed before boot may
 // rehearse a real move. Never apply proposal coordinates in the ordinary game.
-function placementRehearsalResident(o){
- // A harbour office or generic footprint has no resident commute to validate.
- // Use the same four homes that actually own the anchored routes, not a second list.
+function placementRehearsalTarget(o){
  if(!o||worldEditorBuiltinById.get(o.id)!==o||!authoredTownDoorSpec(o))return null;
- return saltwickHomeRouteKeys.find(key=>saltwickHomes[key]===o.id)??null;
+ if(o.id===saltwickArt?.office?.id)return {office:true};
+ // Use the same four homes that own the anchored routes, not a second list.
+ const resident=saltwickHomeRouteKeys.find(key=>saltwickHomes[key]===o.id);
+ return resident?{resident}:null;
 }
 function applyIsolatedPlacementRehearsal(){
  const p=window.__haigenPlacementReview,notice=$('placementRehearsalStatus');
  if(window.__isolatedForgeReview!==true||!p||!notice)return;
  const setStatus=(result,line)=>{notice.dataset.result=result;notice.textContent=line;};
- const o=worldEditorBuiltinById.get(p.id),resident=placementRehearsalResident(o);
- if(!resident){
+ const o=worldEditorBuiltinById.get(p.id),target=placementRehearsalTarget(o);
+ if(!target){
   setStatus('rejected','This building is preview-only. Nothing moved in the copy.');return;
  }
  if(p.dx%32||p.dy%32||!(Math.hypot(p.dx,p.dy)>0&&Math.hypot(p.dx,p.dy)<=768)){
@@ -29331,9 +29335,10 @@ function applyIsolatedPlacementRehearsal(){
   setStatus('rejected','Placement rehearsal · Wet or crowded spot. Nothing moved.');return;
  }
  Object.assign(o,{x:candidate.x,y:candidate.y});
- const route=saltwickResolvedLayout().people[resident];
  const approachClear=Array.from({length:14},(_,i)=>o.y+12+i*4).every(y=>!blockedBySolid(o.x,y,true)&&drySceneryGround(o.x,y,5));
- if(route===saltwickLayout.people[resident]||!approachClear){
+ const siteReady=target.office?harbourFootfall(o.x,o.y+12)==='plank':
+  saltwickResolvedLayout().people[target.resident]!==saltwickLayout.people[target.resident];
+ if(!siteReady||!approachClear){
   Object.assign(o,original);saltwickResolvedLayout();
   setStatus('rejected','Placement rehearsal · The approach is blocked. Nothing moved.');return;
  }

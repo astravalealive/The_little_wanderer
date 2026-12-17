@@ -21,12 +21,21 @@ const key='wandererV127PreviewSave';
      return [r.left+(W/2+(x-cam.x)*z)*r.width/W,r.top+(H/2+(y-cam.y)*z)*r.height/H];};
     window.rehearsalQA={
      info(id){
-      const o=labHouse(id),g=saltwickArt.homeSpec(o),resident=placementRehearsalResident(o);
+      const o=labHouse(id),g=saltwickArt.homeSpec(o),resident=placementRehearsalTarget(o)?.resident;
       const view=t=>saltwickLife.view(saltwickResidents,t,saltwickResolvedLayout()).people.find(a=>a.id===resident);
       const atHome=view(0),atWork=view(100);
       return {at:[o.x,o.y],actor:[state.x,state.y],owner:haigenSaveOwner,room:visitorBuilding?.id??null,
        oldDoor:authoredTownDoorTap(g.x,g.y-42)?.id??null,newDoor:authoredTownDoorTap(o.x,o.y-42)?.id??null,
        home:atHome?[atHome.x,atHome.y]:null,out:atWork?[atWork.x,atWork.y]:null};
+     },
+     officeMove(who,old=false){
+      const o=labHouse(280007),g=saltwickArt.office,x=old?g.x:o.x,y=old?g.y:o.y;
+      controlledSibling=who;stockhouseExitWait=0;incaActor.doorWait=0;
+      const a=who==='inca'?incaActor:state;
+      Object.assign(a,{x,y:y+(who==='inca'?13:27),ready:true,room:null,resting:false,napping:false,autonomy:false});
+      focusGameSiblingCamera(a);
+      return {label:officeDoorAction()?.verb??null,sound:harbourFootfall(x,y+12),
+       unchangedSibling:who==='inca'?[state.x,state.y]:[incaActor.x,incaActor.y]};
      },
      track(){const o=labHouse();return toScreen(o.x,o.y-46);},
      leave(){const d=visitorDoor,r=gameCanvas.getBoundingClientRect();return d&&[r.left+(d.x+d.w/2)*r.width/gameCanvas.width,r.top+(d.y+d.h/2)*r.height/gameCanvas.height];},
@@ -94,10 +103,11 @@ const key='wandererV127PreviewSave';
     await lab.goto(blocked.href);await ready(lab);
     assert.equal(await lab.locator('#placementRehearsalStatus').getAttribute('data-result'),'rejected');
     assert.deepEqual((await lab.evaluate(()=>rehearsalQA.info())).at,[1500,6965]);
-    const unsupported=new URL(lab.url());unsupported.searchParams.set('building','280007');unsupported.searchParams.set('dx','96');
+    const surveyOnly=await regular.evaluate(()=>rehearsalQA.info(24006));
+    const unsupported=new URL(lab.url());unsupported.searchParams.set('building','24006');unsupported.searchParams.set('dx','96');
     await lab.goto(unsupported.href);await ready(lab);
     assert.match(await lab.locator('#placementRehearsalStatus').innerText(),/preview-only/);
-    assert.deepEqual((await lab.evaluate(()=>rehearsalQA.info())).at,[2466,7774]);
+    assert.deepEqual((await lab.evaluate(()=>rehearsalQA.info())).at,surveyOnly.at);
     const malformed=new URL(lab.url());malformed.searchParams.set('dx','21');
     await lab.goto(malformed.href);
     await lab.getByText('This browser could not open an isolated review.',{exact:false}).waitFor();
@@ -107,8 +117,33 @@ const key='wandererV127PreviewSave';
    await survey.getByRole('button',{name:'Done',exact:true}).tap();
   }
   await pick('Harbour Office');
-  for(let i=0;i<2;i++)await survey.getByRole('button',{name:'Move preview north'}).tap();
-  assert.equal(await regular.locator('#buildingSurveyRehearsal').isVisible(),false);
+  for(let i=0;i<3;i++)await survey.getByRole('button',{name:'Move preview east'}).tap();
+  assert.match(await link.getAttribute('href'),/review=placement&building=280007&dx=96&dy=0$/);
+  const [office]=await Promise.all([ctx.waitForEvent('page'),link.tap()]);
+  await ready(office);
+  assert.equal(await office.locator('#placementRehearsalStatus').getAttribute('data-result'),'placed');
+  assert.deepEqual((await office.evaluate(()=>rehearsalQA.info())).at,[2562,7774]);
+  for(const who of ['haigen','inca']){
+   const former=await office.evaluate(w=>rehearsalQA.officeMove(w,true),who);
+   assert.equal(former.label,null);assert.notEqual(former.sound,'plank');
+   const now=await office.evaluate(w=>rehearsalQA.officeMove(w,false),who);
+   assert.equal(now.label,'Enter office');assert.equal(now.sound,'plank');
+   const control=office.locator('#interactBtn');
+   await office.waitForFunction(()=>document.getElementById('interactBtn')?.innerText.includes('Enter office'));
+   await control.tap();
+   await office.waitForFunction(()=>rehearsalQA.info().room===280007&&document.getElementById('interactBtn')?.innerText.includes('Step outside'));
+   await control.tap();
+   await office.waitForFunction(()=>rehearsalQA.info().room===null);
+   if(who==='inca')assert.deepEqual((await office.evaluate(()=>rehearsalQA.info())).actor,now.unchangedSibling);
+  }
+  assert.equal(await office.evaluate(()=>rehearsalQA.save()),true);
+  assert.equal(await office.evaluate(k=>JSON.parse(localStorage.getItem(k)).wood,key),37);
+  await office.reload();await ready(office);
+  assert.equal(await office.locator('#placementRehearsalStatus').getAttribute('data-result'),'placed');
+  assert.notEqual(await office.evaluate(k=>JSON.parse(localStorage.getItem(k)).wood,key),37);
+  await office.close();
+  await regular.bringToFront();
+  assert.deepEqual((await regular.evaluate(()=>rehearsalQA.info(280007))).at,[2466,7774]);
   await survey.getByRole('button',{name:'Done',exact:true}).tap();
   assert.equal(await regular.evaluate(k=>localStorage.getItem(k),key),before);
   assert.equal(await regular.evaluate(()=>sessionStorage.getItem('rehearsal-canonical-session')),'unchanged');
