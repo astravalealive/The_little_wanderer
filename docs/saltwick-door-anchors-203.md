@@ -1,0 +1,7 @@
+# Saltwick building entrances share their position (Patch 203)
+
+The existing nine authored Saltwick walk-in entrances now read their coordinates from the same building objects as the exterior art, walls and tap-to-enter interaction. Shape, width, approach direction, interaction reach, entry and return rules, and the normal world layout stay unchanged. Hidden buildings have no door action. Camp family entrances retain their existing logic.
+
+A disposable replay reproduced the bug from Patch 202: when Åsa’s cottage object was 96 world units east of the normal position, tapping the moved doorway worked but walking at the old, invisible sill still entered and walking at the moved sill did not. The placement test proves that Haigen walks in at the real sill and cannot walk in at the old one. Inca can tap the new sill without moving Haigen; both use the normal interior and exit. The new tests compare the previous walk trigger and the new trigger at 28,215 unshifted points per layout, reject hidden entrances, and exercise the real joystick and canvas taps in disposable phone portrait, phone landscape and tablet Chromium contexts.
+
+No building moves in the playable layout. The Dev Kit survey remains temporary and does not write positions. NPC home-route endpoints still need to move as a unit with the building before real relocation can be offered. Native Safari and the owner's save were not used.

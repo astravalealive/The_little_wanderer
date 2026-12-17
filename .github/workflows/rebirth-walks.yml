@@ -32,6 +32,7 @@ on:
       - 'tests/live/preview-camp-buildings.cjs'
       - 'tests/live/preview-wreck.cjs'
       - 'tests/live/building-placement-survey.cjs'
+      - 'tests/live/saltwick-shared-door-anchor.cjs'
       - '.github/workflows/rebirth-walks.yml'
 permissions:
   contents: read
@@ -146,7 +147,7 @@ jobs:
           fi
   river-and-notices:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -173,6 +174,7 @@ jobs:
           node tests/live/preview-wreck.cjs
           node tests/live/preview-camp-buildings.cjs
           node tests/live/building-placement-survey.cjs
+          node tests/live/saltwick-shared-door-anchor.cjs
           JSZIP_FILE="$PWD/node_modules/jszip/dist/jszip.min.js" node tests/live/startup-error-preservation.cjs
 
   family-daily-life:

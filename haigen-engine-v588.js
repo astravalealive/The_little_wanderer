@@ -18812,10 +18812,8 @@ state.x=clamp(state.x+dx*dt*pace,WORLD_MIN+50,WORLD-50);state.y=clamp(state.y+dy
  if(!visitorRoom&&!stockhouseExitWait&&dy<-.1&&!state.autonomy&&controlledSibling==='haigen'){
   const o=grandHomeObject();
   if(o&&Math.abs(state.x-o.x)<17&&state.y<=o.y+13&&state.y>=o.y-1&&prevPlayerY>=o.y+2&&beginStockhouseVisit(o))return;
-  for(const g of [saltwickArt?.office,saltwickArt?.stockhouse,saltwickArt?.fisherhouse,saltwickArt?.wrighthouse,saltwickArt?.bakerhouse,saltwickArt?.farmerhouse,saltwickArt?.shepherdhouse,saltwickArt?.sharedBarn,saltwickArt?.loomhouse]){
-   if(g&&Math.abs(state.x-g.x)<g.doorHalf-6&&state.y<=g.y+13&&state.y>=g.y-1&&prevPlayerY>=g.y+2&&
-     beginStockhouseVisit(worldEditorBuiltinBuildings.find(o=>o.id===g.id&&!worldEditorHidden.has(o.id))))return;
-  }
+  const townDoor=authoredTownWalkDoor(state.x,state.y,prevPlayerY);
+  if(townDoor&&beginStockhouseVisit(townDoor))return;
  }
 // Homestead collision and persistent entry/exit. Door is the only passage.
 if(state.campTier>0){
@@ -24541,12 +24539,28 @@ function setVisitorDoorBounds(cx,cy,width,height){
  const w=Math.max(54*scale,width),h=Math.max(44*scale,height);
  visitorDoor={x:cx-w/2,y:cy-h/2,w,h};
 }
+// Reserve walk-in access for the existing nine authored entrances. Their
+// dimensions come from the art, but world positions come only from the object
+// that the tap hit test, exterior renderer and walls already use.
+const authoredTownWalkIds=[280007,280011,280012,280004,280013,24000,24003,24006,24005];
+function authoredTownDoorSpec(o){
+ return o&&!worldEditorHidden.has(o.id)?saltwickArt?.homeSpec?.(o):null;
+}
+function authoredTownWalkDoor(x,y,previousY){
+ if(!saltwickArt)return null;
+ for(const id of authoredTownWalkIds){
+  const o=worldEditorBuiltinById.get(id);
+  const spec=authoredTownDoorSpec(o);
+  if(spec&&Math.abs(x-o.x)<spec.doorHalf-6&&y<=o.y+13&&y>=o.y-1&&previousY>=o.y+2)return o;
+ }
+ return null;
+}
 // Use the same sill and exact doorway hit shape as the actual authored facade.
 function authoredTownDoorTap(x,y){
  if(!saltwickArt)return null;
  const grand=grandHomeObject();
  const pool=grand?[grand,...worldEditorBuiltinBuildings,...worldEditorData.placed]:[...worldEditorBuiltinBuildings,...worldEditorData.placed];
- return pool.find(o=>!worldEditorHidden.has(o.id)&&saltwickArt.homeDoorHit(o,x,y))||null;
+ return pool.find(o=>authoredTownDoorSpec(o)&&saltwickArt.homeDoorHit(o,x,y))||null;
 }
 function incaTownDoorApproach(o){
  const a=incaActor,sill={x:o.x,y:o.y+17};
