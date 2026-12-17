@@ -518,6 +518,18 @@
   [[630,6138],[655,6129],[712,6129],[726,6136],[724,6163]],
   [[603,6095],[655,6129],[712,6129],[726,6145],[727,6178]]
  ]);
+ const hamletPaths=Object.freeze([hamletHome,hamletBarn,shepherdHome,shepherdBarn,...sheepPaths,loomHome,loomBarn]);
+ const defaultHamletLayout=Object.freeze({home:hamletHome,journey:hamletPath,paths:hamletPaths});
+ function farmhouseLayout(x,y,clear,lanesClear){
+  if(!Number.isFinite(x)||!Number.isFinite(y)||typeof clear!=='function'||typeof lanesClear!=='function')return null;
+  const h=hamletHomes[24000],dx=x-h.x,dy=y-h.y;
+  if(Math.hypot(dx,dy)>768)return null;
+  if(!dx&&!dy)return defaultHamletLayout;
+  const a=[x,y+8],b=[x,y+42],junction=hamletHome[2];
+  const home=[a,b,...hamletHome.slice(2)],paths=[home,...hamletPaths.slice(1)];
+  if(!clear(a,b)||!clear(b,junction)||!lanesClear([home.slice(2),...paths.slice(1),barleyPath]))return null;
+  return {home,journey:[...home,...hamletBarn.slice(1)],paths};
+ }
  function hamletFenceBlocked(x,y){
   const {left:l,right:r,top:t,bottom:b,gateY:g,gateHalf:h}=hamletFold;
   if(x<l-4||x>r+4||y<t-4||y>b+4)return false;
@@ -629,30 +641,31 @@
    if(p===47&&places.loom!==false&&farm.loomDay===day&&farm.parcel>0&&q.seenAt>q.heardAt&&t-q.seenAt<=DAY*3)q.heardAt=t;
   }
  }
- function supplyPose(q,time){
+ function supplyPose(q,time,{home,journey}){
   const f=q.supply,p=phase(time),day=Math.floor(atTime(time)/DAY);
   if(f.day!==day||p<BARLEY.leave)return null;
-  if(p>=BARLEY.home)return {...stationary(hamletHome[0]),inside:true,homeAction:p>=153?'sleep':'hearth',
+  if(p>=BARLEY.home)return {...stationary(home[0]),inside:true,homeAction:p>=153?'sleep':'hearth',
    activity:'At home after the barley run',supplyTrip:true};
   const range=(a,b)=>(p-a)/(b-a);
   let pos,activity;
-  if(p<BARLEY.load){pos=along(compile(hamletPath),range(BARLEY.leave,BARLEY.load));activity='Going to collect barley';}
+  if(p<BARLEY.load){pos=along(compile(journey),range(BARLEY.leave,BARLEY.load));activity='Going to collect barley';}
   else if(!f.loaded&&p<45){
-   pos=along(compile(hamletPath),range(BARLEY.load,45),true);activity='Heading home without a parcel';
-  }else if(!f.loaded)return {...stationary(hamletHome[0]),inside:true,homeAction:'hearth',activity:'At home after checking the barn',supplyTrip:true};
+   pos=along(compile(journey),range(BARLEY.load,45),true);activity='Heading home without a parcel';
+  }else if(!f.loaded)return {...stationary(home[0]),inside:true,homeAction:'hearth',activity:'At home after checking the barn',supplyTrip:true};
   else if(p<BARLEY.arrive){pos=along(compile(barleyPath),range(BARLEY.load,BARLEY.arrive));activity='Carrying barley to Runa';}
   else if(p<BARLEY.back){pos={...stationary(barleyPath.at(-1)),dir:'up'};
    activity=f.accepted?'Handing barley over at the bakehouse':'Bakehouse cannot take the parcel';}
   else if(p<BARLEY.barn){pos=along(compile(barleyPath),range(BARLEY.back,BARLEY.barn),true);activity=f.cargo?'Taking the remaining barley back':'Walking back from Saltwick';}
   else if(p<BARLEY.leaveBarn){pos=stationary(barleyPath[0]);activity='Sharing the delivery tally at the barn';}
-  else{pos=along(compile(hamletPath),range(BARLEY.leaveBarn,BARLEY.home),true);activity='Heading home from the barn';}
+  else{pos=along(compile(journey),range(BARLEY.leaveBarn,BARLEY.home),true);activity='Heading home from the barn';}
   return {...pos,inside:false,activity,supplyTrip:true,barleySack:f.cargo>0};
  }
- function hamletView(q,time){
+ function hamletView(q,time,layout=defaultHamletLayout){
+  const {home,journey}=layout;
   const p=phase(time);
   const field=q.sown<0?'fallow':hamletRipe(q,time)?'ripe':Math.floor(time/DAY)===Math.floor(q.sown/DAY)?'sown':'growing';
-  let pose={...stationary(hamletHome[0]),inside:true,homeAction:p<19||p>=153?'sleep':'hearth',activity:'At home'};
-  if(p>=25&&p<36)pose={...along(compile(hamletHome),(p-25)/11),activity:'Walking to the barley plot'};
+  let pose={...stationary(home[0]),inside:true,homeAction:p<19||p>=153?'sleep':'hearth',activity:'At home'};
+  if(p>=25&&p<36)pose={...along(compile(home),(p-25)/11),activity:'Walking to the barley plot'};
   else if(p>=36&&p<94){
    let activity='Checking the field',action=null;
    if(p<48&&hamletSow(q)){activity='Sowing barley by hand';action='sow';}
@@ -660,11 +673,11 @@
    else if(field==='ripe'&&q.grain+8>hamletCap.grain)activity='Barn is too full for the next harvest';
    else if(field==='fallow'&&q.seed<3&&!q.cut)activity='Not enough seed to sow';
    else if(q.cut){activity='Bundling the cut barley';action='sheaf';}
-   pose={...stationary(hamletHome.at(-1)),activity,action};
+   pose={...stationary(home.at(-1)),activity,action};
   }else if(p>=94&&p<105)pose={...along(compile(hamletBarn),(p-94)/11),activity:q.cut?'Carrying barley to the barn':'Checking the barn',action:q.cut?'sheaf':null};
   else if(p>=105&&p<122)pose={...stationary(hamletBarn.at(-1)),activity:q.cut?'Barn is full':'Sorting barley at the barn'};
-  else if(p>=122&&p<142)pose={...along(compile(hamletPath),(p-122)/20,true),activity:'Walking home'};
-  pose=supplyPose(q,time)||pose;
+  else if(p>=122&&p<142)pose={...along(compile(journey),(p-122)/20,true),activity:'Walking home'};
+  pose=supplyPose(q,time,layout)||pose;
   return {field,stock:{seed:q.seed,grain:q.grain,cut:q.cut},supply:{...q.supply},flock:hamletFlockView(q,time),loom:hamletLoomView(q,time),person:{id:'sigrid',name:'Sigrid',job:'Barley grower',...pose}};
  }
  function hamletFlockView(q,time){
@@ -714,6 +727,6 @@
   return {weaver:{id:'tove',name:'Tove',job:'Weaver',...pose},parcel:q.parcel,fibre:q.fibre,yarn:q.yarn,cloth:q.cloth};
  }
  const hamlet=Object.freeze({create:hamletCreate,advance:hamletAdvance,snapshot:q=>({...q,supply:{...q.supply},fleece:[...q.fleece]}),view:hamletView,
-  homes:hamletHomes,barleyPath,paths:Object.freeze([hamletHome,hamletBarn,shepherdHome,shepherdBarn,...sheepPaths,loomHome,loomBarn]),loom:loomPlace,field:hamletField,barn:hamletPlace,wool:woolPlace,fold:hamletFold,fenceBlocked:hamletFenceBlocked,cap:hamletCap});
+  homes:hamletHomes,barleyPath,layout:defaultHamletLayout,farmhouseLayout,paths:hamletPaths,loom:loomPlace,field:hamletField,barn:hamletPlace,wool:woolPlace,fold:hamletFold,fenceBlocked:hamletFenceBlocked,cap:hamletCap});
  return Object.freeze({DAY,PEOPLE,HERDS,CAP,create,advance,advanceNetwork,snapshot,view,hamlet});
 });
