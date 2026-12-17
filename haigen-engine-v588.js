@@ -24544,7 +24544,7 @@ function lakeCensusJournal(){
   ' free-swimming fish</b> · '+life.clutches.filter(c=>!c.recruited).length+' nursery clutches</p><p>Since records began: '+
   life.hatchedFish+' fish matured · '+life.otterFish+' caught by the otter · '+life.ospreyFish+' caught by the ospreys · '+(life.rodFish+life.netFish)+' caught by Haigen ('+life.netFish+' with the net).</p></details>';
 }
-function journal(){open(`<h2>📖 The Discovery Journal</h2>${chapterJournalBlurb()}${ironsideTrailJournal()}<p>Every woodland adventure becomes part of your story.</p><p><b>🐇 Dylan friendship:</b> ${state.friends.heri}/100<br><b>🦊 Skölli${amyActor.ready?' (Amy’s pet)':''} friendship:</b> ${state.friends.skolli}/100</p><h3>Region: ${expandedRegion(state.x,state.y)?.name||'Haigen’s Woodlands'}</h3><p>Explore the new roads to discover six surrounding landscapes.</p>${boatwrightJournal()}${lakeCensusJournal()}${northernPackJournal()}<h3>Family at First Clearing</h3><p>Grandad Kev and Big Nanny live beside the main woodland campfire, southwest of the cottage. They walk around the hearth and rest nearby.</p><h3>Haigen's thoughts and plans</h3><p>${autoThought()}</p><p><b>Mode:</b> ${state.autonomy?'Haigen is adventuring independently':'You are in control'}</p>${trollHabitats.some(t=>state.discoveries.includes(t.name))?'<h3>Troll sightings</h3><p>'+trollHabitats.filter(t=>state.discoveries.includes(t.name)).map(t=>t.name).join(' · ')+'</p>':''}<h3>Botanical discoveries</h3><p>${state.discoveries.filter(n=>flowerKinds.some(f=>f.name===n)).map(n=>{const f=flowerKinds.find(x=>x.name===n);return f.icon+' '+n+' ('+(state.herbs[n]||0)+') · '+f.use}).join('<br>')||'Explore the woods and collect flowers with X!'}</p><h3>My diary</h3><p>Haigen writes automatically as he discovers and wonders. Open 🐦‍⬛ Raven Post for his letters.</p><p>Mood: ${mood()} · Fun: ${Math.ceil(state.fun)}/100 · Activity: ${Math.ceil(state.activity)}/100</p><textarea id="diaryText" maxlength="800" rows="3" style="width:100%;box-sizing:border-box" placeholder="Today I felt..."></textarea><button class="btn" id="diarySave">📖 Add diary entry</button>${state.diaryEntries.slice(-100).reverse().map(e=>`<p>📝 ${safeText(e.text)}</p>`).join('')}<h3>Memories</h3>${state.memories.map(m=>`<p style="border-bottom:1px solid #ffffff33;padding-bottom:9px">${safeText(m)}</p>`).join('')}`);$('diarySave').onclick=()=>{const v=$('diaryText').value.trim();if(!v)return;state.diaryEntries.push({text:v.slice(0,800),at:Date.now(),mood:mood()});save();journal()}}const recipes=[{kind:'vegetableMeal',name:'🥕 Garden vegetable stew',wood:0,stone:0,vegetables:3,desc:'Cook your vegetable harvest into a filling meal'},{kind:'meatMeal',name:'🍖 Campfire roast',wood:0,stone:0,rawMeat:1,desc:'Cook collected meat into a hearty meal'},{kind:'antidote',name:'🧪 Woodland antidote',wood:0,stone:0,medicinalMushrooms:1,herbs:1,desc:'Combine one blue medicinal mushroom and a flower to cure poison'},{kind:'eggMeal',name:'🍳 Fried eggs',wood:0,stone:0,eggs:2,desc:'Turn two eggs into one hearty meal'},{kind:'fishMeal',name:'🐟 Grilled fish',wood:0,stone:0,fish:1,desc:'Cook a fresh fish caught from the jetty'},{kind:'salve',name:'🌿 Woodland salve',wood:0,stone:0,herbs:2,mushrooms:1,desc:'A healing remedy made from wildflowers and mushrooms'},{kind:'tea',name:'🍵 Forest tea',wood:0,stone:0,herbs:1,berries:2,desc:'A restorative woodland brew'},{kind:'mushroomMeal',name:'🍄 Mushroom stew',wood:0,stone:0,mushrooms:3,desc:'A nourishing meal from gathered fungi'},{kind:'shovel',name:'🥄 Digging shovel',wood:4,stone:0,twigs:2,desc:'Dig soft earth for clay, flint and buried finds'},{kind:'pickaxe',name:'⛏️ Rough flint pickaxe',wood:5,stone:0,twigs:3,desc:'Break large boulders into small stone pieces you can collect'},{kind:'axe',name:'🪓 Stone axe',wood:2,stone:2,desc:'Collect twice as much wood'},{kind:'torch',name:'🔦 Torch',wood:2,stone:1,desc:'A useful tool for future dark adventures'},{kind:'net',name:'🦋 Catch-and-release net',wood:2,stone:0,twigs:3,leaves:2,desc:'Catch butterflies and carry a frog back to its pond before releasing it'},{kind:'meal',name:'🍲 Berry meal',wood:0,stone:0,berries:3,desc:'Prepare food from gathered berries'},{kind:'campfire',name:'🔥 Stone-ring campfire',wood:2,stone:2,twigs:2,desc:'Build a fire circle in the First Clearing'},{kind:'shelter',name:'🏕️ Leaf-and-log lean-to',wood:6,stone:0,twigs:2,leaves:3,desc:'Your first home: a woodland shelter of timber, twigs and leaves'}];recipes.push(...campStages.slice(1));function availableRecipes(){return recipes.map((r,i)=>({r,i})).filter(({r})=>!campStages.some(t=>t.kind===r.kind)||campStages[state.campTier]?.kind===r.kind)}
+function journal(){open(`<h2>📖 The Discovery Journal</h2>${chapterJournalBlurb()}${ironsideTrailJournal()}<p>Every woodland adventure becomes part of your story.</p><p><b>🐇 Dylan friendship:</b> ${state.friends.heri}/100<br><b>🦊 Skölli${amyActor.ready?' (Amy’s pet)':''} friendship:</b> ${state.friends.skolli}/100</p><h3>Region: ${expandedRegion(state.x,state.y)?.name||'Haigen’s Woodlands'}</h3><p>Explore the new roads to discover six surrounding landscapes.</p>${boatwrightJournal()}${lakeCensusJournal()}${northernPackJournal()}<h3>Family at First Clearing</h3><p>Grandad Kev and Big Nanny live beside the main woodland campfire, southwest of the cottage. They walk around the hearth and rest nearby. Kev carries a crossbow; his ordinary camp tools are separate.</p><h3>Haigen's thoughts and plans</h3><p>${autoThought()}</p><p><b>Mode:</b> ${state.autonomy?'Haigen is adventuring independently':'You are in control'}</p>${trollHabitats.some(t=>state.discoveries.includes(t.name))?'<h3>Troll sightings</h3><p>'+trollHabitats.filter(t=>state.discoveries.includes(t.name)).map(t=>t.name).join(' · ')+'</p>':''}<h3>Botanical discoveries</h3><p>${state.discoveries.filter(n=>flowerKinds.some(f=>f.name===n)).map(n=>{const f=flowerKinds.find(x=>x.name===n);return f.icon+' '+n+' ('+(state.herbs[n]||0)+') · '+f.use}).join('<br>')||'Explore the woods and collect flowers with X!'}</p><h3>My diary</h3><p>Haigen writes automatically as he discovers and wonders. Open 🐦‍⬛ Raven Post for his letters.</p><p>Mood: ${mood()} · Fun: ${Math.ceil(state.fun)}/100 · Activity: ${Math.ceil(state.activity)}/100</p><textarea id="diaryText" maxlength="800" rows="3" style="width:100%;box-sizing:border-box" placeholder="Today I felt..."></textarea><button class="btn" id="diarySave">📖 Add diary entry</button>${state.diaryEntries.slice(-100).reverse().map(e=>`<p>📝 ${safeText(e.text)}</p>`).join('')}<h3>Memories</h3>${state.memories.map(m=>`<p style="border-bottom:1px solid #ffffff33;padding-bottom:9px">${safeText(m)}</p>`).join('')}`);$('diarySave').onclick=()=>{const v=$('diaryText').value.trim();if(!v)return;state.diaryEntries.push({text:v.slice(0,800),at:Date.now(),mood:mood()});save();journal()}}const recipes=[{kind:'vegetableMeal',name:'🥕 Garden vegetable stew',wood:0,stone:0,vegetables:3,desc:'Cook your vegetable harvest into a filling meal'},{kind:'meatMeal',name:'🍖 Campfire roast',wood:0,stone:0,rawMeat:1,desc:'Cook collected meat into a hearty meal'},{kind:'antidote',name:'🧪 Woodland antidote',wood:0,stone:0,medicinalMushrooms:1,herbs:1,desc:'Combine one blue medicinal mushroom and a flower to cure poison'},{kind:'eggMeal',name:'🍳 Fried eggs',wood:0,stone:0,eggs:2,desc:'Turn two eggs into one hearty meal'},{kind:'fishMeal',name:'🐟 Grilled fish',wood:0,stone:0,fish:1,desc:'Cook a fresh fish caught from the jetty'},{kind:'salve',name:'🌿 Woodland salve',wood:0,stone:0,herbs:2,mushrooms:1,desc:'A healing remedy made from wildflowers and mushrooms'},{kind:'tea',name:'🍵 Forest tea',wood:0,stone:0,herbs:1,berries:2,desc:'A restorative woodland brew'},{kind:'mushroomMeal',name:'🍄 Mushroom stew',wood:0,stone:0,mushrooms:3,desc:'A nourishing meal from gathered fungi'},{kind:'shovel',name:'🥄 Digging shovel',wood:4,stone:0,twigs:2,desc:'Dig soft earth for clay, flint and buried finds'},{kind:'pickaxe',name:'⛏️ Rough flint pickaxe',wood:5,stone:0,twigs:3,desc:'Break large boulders into small stone pieces you can collect'},{kind:'axe',name:'🪓 Stone axe',wood:2,stone:2,desc:'Collect twice as much wood'},{kind:'torch',name:'🔦 Torch',wood:2,stone:1,desc:'A useful tool for future dark adventures'},{kind:'net',name:'🦋 Catch-and-release net',wood:2,stone:0,twigs:3,leaves:2,desc:'Catch butterflies and carry a frog back to its pond before releasing it'},{kind:'meal',name:'🍲 Berry meal',wood:0,stone:0,berries:3,desc:'Prepare food from gathered berries'},{kind:'campfire',name:'🔥 Stone-ring campfire',wood:2,stone:2,twigs:2,desc:'Build a fire circle in the First Clearing'},{kind:'shelter',name:'🏕️ Leaf-and-log lean-to',wood:6,stone:0,twigs:2,leaves:3,desc:'Your first home: a woodland shelter of timber, twigs and leaves'}];recipes.push(...campStages.slice(1));function availableRecipes(){return recipes.map((r,i)=>({r,i})).filter(({r})=>!campStages.some(t=>t.kind===r.kind)||campStages[state.campTier]?.kind===r.kind)}
 function recipeCard({r,i},attr){return `<div class="item"><div><b>${r.name}</b><div class="small">${r.desc}<br>🪵 ${r.wood} · 🪨 ${r.stone} · 🌿 ${r.twigs||0} · 🍃 ${r.leaves||0}${r.berries?' · 🍓 '+r.berries:''}${r.mushrooms?' · 🍄 '+r.mushrooms:''}${r.herbs?' · 🌼 '+r.herbs:''}${r.eggs?' · 🥚 '+r.eggs:''}${r.fish?' · 🐟 '+r.fish:''}${r.rawMeat?' · 🥩 '+r.rawMeat:''}${r.vegetables?' · 🥕 '+r.vegetables:''}${r.medicinalMushrooms?' · 🩵 '+r.medicinalMushrooms:''}</div></div><button class="btn" data-${attr}="${i}">Build</button></div>`}
 function campBuild(){const choices=availableRecipes().filter(({r})=>campStages.some(t=>t.kind===r.kind)||r.kind==='campfire');open(`<h2>🏕️ Upgrade First Clearing</h2><p><b>Earned home: Level ${state.campTier} of 5</b> · Viewing Level ${housePreviewTier||state.campTier}</p><div class="item"><div><b>🏡 House artwork preview</b><div class="small">Switch between all five designs without losing upgrades or materials.</div></div><button class="btn" id="housePrev">◀</button><button class="btn" id="houseNext">▶</button><button class="btn" id="houseEarned">Earned</button></div><p>${state.campTier>=5?'All home upgrades completed.':'Each upgrade advances to the next level once, provided you have the materials.'}</p><p class="small">You have 🪵 ${state.wood} carried · 📦 ${state.woodStored} stored · 🪨 ${state.stone} stone · 🌿 ${state.twigs} twigs · 🍃 ${state.leaves} leaves</p>${choices.map(v=>recipeCard(v,'camp-recipe')).join('')}<p class="small">Press B to return to the woodland.</p>`);document.querySelectorAll('[data-camp-recipe]').forEach(b=>b.onclick=()=>build(+b.dataset.campRecipe));$('housePrev').onclick=()=>{housePreviewTier=Math.max(1,(housePreviewTier||state.campTier)-1);campBuild()};$('houseNext').onclick=()=>{housePreviewTier=Math.min(5,(housePreviewTier||state.campTier)+1);campBuild()};$('houseEarned').onclick=()=>{housePreviewTier=0;campBuild()}}
 const craftCategories=[
@@ -26914,6 +26914,83 @@ function nannyNordicWalk(row){
  return nannyNordicWalkArt.naturalWidth===768&&nannyNordicWalkArt.naturalHeight===576?
   {art:nannyNordicWalkArt,row:row===3?1:row===4?2:0}:null;
 }
+// Kev's own woodland equipment, independent of player inventory and saved chores.
+const kevEquipment=Object.freeze({weapon:'crossbow'});
+const kevGuard={nextScan:0,readyAt:0,shot:null};
+function kevGuardReady(a,r){
+ return a&&r&&Number.isFinite(a.x)&&Number.isFinite(a.y)&&
+  ['idle','walk'].includes(r.pose)&&!grandIsIndoors('kev')&&!sharedRaftAfloat('kev')&&
+  familyFordWalk?.id!=='kev'&&!familyWadeDepth(a.x,a.y);
+}
+function kevCrossbowClear(a,e){
+ const dx=e.x-a.x,dy=e.y-a.y,len=Math.hypot(dx,dy);
+ if(len<52||len>182)return false;
+ // Do not fire past scenery or a nearby family member in the draw lane.
+ for(let i=18;i<len-14;i+=12)if(!autoStand(a.x+dx*i/len,a.y+dy*i/len))return false;
+ const people=[grandBook.actors.nanny,amyActor.ready?amyActor:null,
+  incaActor.ready&&!incaActor.room&&!incaVisit?incaActor:null,
+  !homeInside&&!visitorRoom&&!campDoorRoom?state:null,brianActor.ready&&!brianActor.inside?brianActor:null];
+ return !people.some(p=>{
+  if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y))return false;
+  const t=((p.x-a.x)*dx+(p.y-a.y)*dy)/(len*len);
+  return t>0&&t<1&&Math.hypot(p.x-a.x-dx*t,p.y-a.y-dy*t)<25;
+ });
+}
+function tickKevCrossbow(){
+ const a=grandBook.actors.kev,r=grandparents.runtime.kev;
+ if(kevGuard.shot&&time>=kevGuard.shot.until)kevGuard.shot=null;
+ if(time<kevGuard.nextScan||time<kevGuard.readyAt)return;
+ kevGuard.nextScan=time+230;
+ if(kevEquipment.weapon!=='crossbow'||!kevGuardReady(a,r))return;
+ let enemy=null;
+ for(const group of [beasts,regionalWildlife])for(const e of group){
+  if(!(e.windupMs>0||e.lungeMs>0)||!hostileWildlife(e)||!animalAlive(e)||
+     e.residentRepelledUntil>time||e.bristleRepelledUntil>time||!kevCrossbowClear(a,e))continue;
+  if(!enemy||dist(a,e)<dist(a,enemy))enemy=e;
+ }
+ if(!enemy)return;
+ kevGuard.readyAt=time+9000;
+ kevGuard.shot={x:a.x,y:a.y,tx:enemy.x,ty:enemy.y,at:time,until:time+440,dir:wildlifeFacing(enemy.x-a.x,enemy.y-a.y,r.dir)};
+ bristlebackRepel(enemy,a); // Existing non-lethal ally response; no loot or player ammo.
+ if(dist(state,a)<300&&!homeInside&&!visitorRoom)notify('Kev drove off danger with his crossbow.');
+}
+function paintKevCrossbow(g){
+ const stroke=(pts,color,w)=>{
+  g.beginPath();pts.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));
+  g.strokeStyle=color;g.lineWidth=w;g.stroke();
+ };
+ g.lineCap='round';g.lineJoin='round';
+ stroke([[0,24],[0,-22]],'#25211c',9);
+ stroke([[0,23],[0,-21]],'#88613e',5.5);
+ stroke([[-1,21],[-1,-19]],'#c69864',1.5);
+ const bow=[[-23,-9],[-15,-15],[-6,-18],[0,-18],[6,-18],[15,-15],[23,-9]];
+ stroke(bow,'#25262a',7);stroke(bow,'#7f8a87',4);stroke(bow.map(([x,y])=>[x,y-1]),'#bac2b5',1.25);
+ stroke([[-23,-9],[0,4],[23,-9]],'#302926',2.1);
+ stroke([[-23,-9],[0,4],[23,-9]],'#d1b88f',.85);
+}
+function drawKevCarry(g,dir,grounded){
+ g.save();
+ if(grounded){g.translate(49,-26);g.rotate(.26);g.scale(.88,.88);}
+ else if(dir==='up'){g.translate(11,-79);g.rotate(-.48);}
+ else if(dir==='left'||dir==='right'){g.translate(-34,-73);g.rotate(-.51);g.scale(.88,.88);}
+ else{g.translate(31,-70);g.rotate(.53);g.scale(.92,.92);}
+ paintKevCrossbow(g);g.restore();
+}
+function drawKevCrossbowGuard(g,a){
+ const shot=kevGuard.shot;
+ if(!shot||time>=shot.until)return false;
+ const dx=shot.tx-shot.x,dy=shot.ty-shot.y,l=Math.hypot(dx,dy)||1;
+ g.save();g.translate(a.x,a.y);
+ g.translate(dx/l*29,-76+dy/l*9);g.rotate(Math.atan2(dy,dx)+Math.PI/2);
+ paintKevCrossbow(g);g.restore();
+ if(haigenReducedMotion?.matches)return true;
+ const age=clamp((time-shot.at)/210,0,1);
+ if(age>=1)return true;
+ const muzzleX=shot.x+dx/l*51,muzzleY=shot.y-76+dy/l*31;
+ const x=muzzleX+(shot.tx-muzzleX)*age,y=muzzleY+(shot.ty-46-muzzleY)*age;
+ g.save();g.strokeStyle='#bba17e';g.lineWidth=2;g.beginPath();
+ g.moveTo(x-dx/l*16,y-dy/l*16);g.lineTo(x,y);g.stroke();g.restore();return true;
+}
 function drawGrand(id){
  if(sharedRaftAfloat(id))return;
  const a=grandBook.actors[id],r=grandparents.runtime[id];if(!Number.isFinite(a.x)||!Number.isFinite(a.y))return;
@@ -26927,9 +27004,12 @@ function drawGrand(id){
   ctx.restore();return;
  }
  const sitting=spoon||['sit','carve','ritual','story','rest'].includes(r.pose),img=sitting?grandArt.rest:grandArt.walk;if(!img.complete||!img.naturalWidth)return;
- const row=sitting?(id==='kev'?0:1):(id==='kev'?0:3)+({right:0,left:0,up:1,down:2}[r.dir]??2);
+ const kevGuardPose=id==='kev'&&kevGuard.shot&&time<kevGuard.shot.until;
+ const facing=kevGuardPose?kevGuard.shot.dir:r.dir;
+ const row=sitting?(id==='kev'?0:1):(id==='kev'?0:3)+({right:0,left:0,up:1,down:2}[facing]??2);
  const column=spoon?1:sitting?({sit:0,carve:1,ritual:2,story:1,rest:3}[r.pose]??0):r.pose==='walk'?Math.floor(r.anim/165)%4:1;
  const p=a,sz=id==='kev'?176:166;
+ const showKevCrossbow=id==='kev'&&kevEquipment.weapon==='crossbow'&&!kevGuardPose&&r.pose!=='rest'&&familyFordWalk?.id!=='kev';
  if(familyFordWalk?.id===id&&familyFordWalk.phase!=='approach'){
   const art=id==='nanny'?(r.dir==='down'?rebirthNannyFrontWalk(id,r,p,img,row):rebirthNannySideWalk(id,r,p,img,row)):r.dir==='up'?rebirthKevBackWalk(id,r,p,img,row):r.dir==='down'?rebirthKevFrontWalk(id,r,p,img,row):rebirthKevSideWalk(id,r,p,img,row);
   const f={c:art,x:column*192,y:art===img?row*192:0,w:192,h:192};
@@ -26943,12 +27023,13 @@ function drawGrand(id){
  }
  ctx.save();ctx.translate(p.x,p.y);ctx.imageSmoothingEnabled=false;
  if(r.pose==='rest'){ctx.fillStyle='rgba(24,19,12,.24)';ctx.beginPath();ctx.ellipse(0,-12,sz*.38,sz*.12,0,0,Math.PI*2);ctx.fill();}
- if(r.dir==='left'&&!sitting)ctx.scale(-1,1);
+ if(facing==='left'&&!sitting)ctx.scale(-1,1);
  const walkingWardrobe=id==='nanny'&&!sitting?nannyNordicWalk(row):null;
  const walkArt=walkingWardrobe?.art||(id==='nanny'?(r.dir==='down'?rebirthNannyFrontWalk(id,r,p,img,row):rebirthNannySideWalk(id,r,p,img,row)):r.dir==='up'?rebirthKevBackWalk(id,r,p,img,row):r.dir==='down'?rebirthKevFrontWalk(id,r,p,img,row):rebirthKevSideWalk(id,r,p,img,row));
  const whittled=id==='kev'&&r.pose==='carve'&&r.task?.kind==='carve'&&
   drawKevWhittle(ctx,sz,r.task.elapsed,haigenReducedMotion?.matches);
  if(!whittled)ctx.drawImage(walkArt,(id==='kev'&&r.pose==='carve'?0:column)*192,walkingWardrobe?walkingWardrobe.row*192:walkArt===img?row*192:0,192,192,-sz/2,-sz*184/192,sz,sz);
+ if(showKevCrossbow)drawKevCarry(ctx,facing,sitting);
  if(spoon){
   const phase=state.residentClock*(gesturing?.021:.008),pot=campsiteFire();
   const direction=gesturing?-1:Math.sign((pot?.x||p.x+1)-p.x)||1;
@@ -26964,6 +27045,7 @@ function drawGrand(id){
   ctx.fillStyle='#302f2b';ctx.fillRect(23,-12,17,23);ctx.fillStyle='#80776a';ctx.fillRect(25,-12,13,6);ctx.restore();
  }
  ctx.restore();
+ if(kevGuardPose)drawKevCrossbowGuard(ctx,a);
 }
 function queueGrandparents(drawables){
  if(!grandEnabled()||!grandparents.sites)return;
@@ -29399,7 +29481,7 @@ function frame(now){
   if(menuWasOpen||menuOpen())checkActions(true);
   if(menuOpen())window.__gloamAddon?.cancelArchery?.();
   window.__gloamAddon?.invalidateArchery?.();
-  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;clearMainHearthOccupants();update(dt);backgroundPortal(dt);if(!nikoVisit&&!duneBasinVisit){advanceSaltwickNetwork();tickNorthernWild(dt);}if(siblingTalk&&siblingTalkSceneBlocked())sharedEncounter(0,incaActor,incaMind());if(workshopInside&&chosenCampCompanion.phase==='following')chosenCampCompanion.dismiss(companionFrame(),companionMovement());if(!duneBasinVisit&&!nikoVisit&&!alfheimVisit&&!workshopInside){state.residentClock+=Math.min(100,dt);tickSharedRafts(dt);tickInca(dt);if(!frostholdRoom){tickAmy(dt);if(companionOutside()||familyFordWalk?.id==='brian'||brianVoyageState().phase!=='moored')tickBrian(dt);tickJager(dt);grandparents.tick(dt,state.residentClock);if(!siblingAway('haigen'))maybeAutonomousDiary('haigen',state);if(!siblingAway('inca'))maybeAutonomousDiary('inca',incaActor);}tickIronside(dt);tickCampRodents(dt);tickWildRabbits(dt);tickBlue(dt);}if(!nikoVisit&&!duneBasinVisit){tickIronsideTrailClue();campSteps(dt);}if(measure)diag.updateMs+=performance.now()-t}else campActionAudio?.reset();
+  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;clearMainHearthOccupants();update(dt);backgroundPortal(dt);if(!nikoVisit&&!duneBasinVisit){advanceSaltwickNetwork();tickNorthernWild(dt);}if(siblingTalk&&siblingTalkSceneBlocked())sharedEncounter(0,incaActor,incaMind());if(workshopInside&&chosenCampCompanion.phase==='following')chosenCampCompanion.dismiss(companionFrame(),companionMovement());if(!duneBasinVisit&&!nikoVisit&&!alfheimVisit&&!workshopInside){state.residentClock+=Math.min(100,dt);tickSharedRafts(dt);tickInca(dt);if(!frostholdRoom){tickAmy(dt);if(companionOutside()||familyFordWalk?.id==='brian'||brianVoyageState().phase!=='moored')tickBrian(dt);tickJager(dt);tickKevCrossbow();grandparents.tick(dt,state.residentClock);if(!siblingAway('haigen'))maybeAutonomousDiary('haigen',state);if(!siblingAway('inca'))maybeAutonomousDiary('inca',incaActor);}tickIronside(dt);tickCampRodents(dt);tickWildRabbits(dt);tickBlue(dt);}if(!nikoVisit&&!duneBasinVisit){tickIronsideTrailClue();campSteps(dt);}if(measure)diag.updateMs+=performance.now()-t}else campActionAudio?.reset();
   if(!Number.isFinite(cam.x)||!Number.isFinite(cam.y)){cam.x=Number(state.x)||1250;cam.y=Number(state.y)||1310;}
   let t=measure?performance.now():0;
   worldActionPrompt=null;worldNameBox=null;
