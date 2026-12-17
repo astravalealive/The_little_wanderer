@@ -1,11 +1,11 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
+const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
 const url=new URL(process.env.REBIRTH_QA_URL||'http://127.0.0.1:8925/haigen.html');
 assert.equal(url.hostname,'127.0.0.1');
 const out=process.env.REBIRTH_QA_OUT;if(out)fs.mkdirSync(out,{recursive:true});
 (async()=>{
- const b=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});
+ const b=process.env.WEBKIT_EXE?await webkit.launch({executablePath:process.env.WEBKIT_EXE}):await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});
  try{for(const [width,height] of [[390,844],[1024,768]]){
   const p=await b.newPage({viewport:{width,height},isMobile:true,hasTouch:true,deviceScaleFactor:2}),errors=[];
   p.on('pageerror',e=>errors.push(e.message));
@@ -16,7 +16,7 @@ const out=process.env.REBIRTH_QA_OUT;if(out)fs.mkdirSync(out,{recursive:true});
    assert.equal(source.split(mark).length,2);
    await r.fulfill({response,body:source.replace(mark,`
     window.mainFireQA={
-     ready:()=>campfireArt.every(i=>i.complete&&i.naturalWidth),
+     ready:()=>campfireArt.every(i=>i.complete&&i.naturalWidth)&&fishRoastArt.complete&&fishRoastArt.naturalWidth,
      setup(night=false){
       const f=campsiteFire()||{...firstFire,kind:'campfire'};
       if(!state.structures.includes(f))state.structures.push(f);
@@ -24,11 +24,25 @@ const out=process.env.REBIRTH_QA_OUT;if(out)fs.mkdirSync(out,{recursive:true});
       Object.assign(state,{x:f.x,y:f.y+82,wood:10,woodStored:0,autonomy:false,resting:false,daytime:night?122:54,emberCookset:'installed'});
       focusGameSiblingCamera(state);cam.x=f.x;cam.y=f.y-12;
      },
-     target(){
+     target(dy=-7){
       const f=campsiteFire(),r=gameCanvas.getBoundingClientRect(),z=worldZoom();
-      return {x:r.left+(W/2+(f.x-cam.x)*z)*r.width/W,y:r.top+(H/2+(f.y-cam.y-7)*z)*r.height/H};
+      return {x:r.left+(W/2+(f.x-cam.x)*z)*r.width/W,y:r.top+(H/2+(f.y-cam.y+dy)*z)*r.height/H};
      },
      status(){const f=campsiteFire();return {wood:state.wood,loaded:fireLoaded(f),lit:f.lit,x:f.x,y:f.y};},
+     fishPrep(){
+      const f=campsiteFire();
+      state.fish=1;state.food=10;state.fishRoast=null;state.hunger=100;state.autonomy=false;
+      Object.assign(state,{x:f.x,y:f.y+82});
+      focusGameSiblingCamera(state);
+     },
+     fish(over){
+      const f=campsiteFire(),p=state.fishRoast;
+      if(over&&p){p.elapsed=over-10;fishRoastTick(25);}
+      const original=ctx.drawImage,frames=[];
+      ctx.drawImage=function(a,...q){if(a===fishRoastArt)frames.push(q);return original.call(this,a,...q);};
+      try{drawFishRoast();}finally{ctx.drawImage=original;}
+      return {frames,stage:fishRoastStage(),fish:state.fish,food:state.food,roasting:!!p,w:fishRoastArt.naturalWidth/4,h:fishRoastArt.naturalHeight,fire:[f.x,f.y]};
+     },
      measure(){
       const f=campsiteFire(),origin={x:f.x,y:f.y},other={...f,x:f.x+210};
       const poses=[{loaded:false,lit:false},{loaded:true,lit:false},{loaded:true,lit:true}];
@@ -59,9 +73,9 @@ const out=process.env.REBIRTH_QA_OUT;if(out)fs.mkdirSync(out,{recursive:true});
   await p.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&mainFireQA.ready(),undefined,{timeout:65000});
   await p.evaluate(()=>mainFireQA.setup());
   const [main,other,near,normal,xy]=await p.evaluate(()=>mainFireQA.measure());
-  assert.deepEqual(main.frames,[[[0,-57,-83,114,83]],[[0,-57,-83,114,83],[1,-31,-66,62,41]],[[0,-57,-83,114,83],[2,-36,-103,72,78]]]);
+  assert.deepEqual(main.frames,[[[0,-78,-108,156,108]],[[0,-78,-108,156,108],[1,-42.5,-79,85,54]],[[0,-78,-108,156,108],[2,-52,-133,104,108]]]);
   assert.deepEqual(other.frames,[[[0,-45,-74.5,90,74.5]],[[0,-45,-74.5,90,74.5],[1,-25,-61,50,36]],[[0,-45,-74.5,90,74.5],[2,-26.5,-83,53,58]]]);
-  assert.deepEqual(main.light,[-24,289]);assert.deepEqual(other.light,[-18,245]);assert.equal(near,.58);assert.equal(normal,1);
+  assert.deepEqual(main.light,[-24,328]);assert.deepEqual(other.light,[-18,245]);assert.equal(near,.58);assert.equal(normal,1);
   async function tap(){const q=await p.evaluate(()=>mainFireQA.target());await p.touchscreen.tap(q.x,q.y);}
   if(out)await p.screenshot({path:path.join(out,`fire-cold-${width}.png`)});
   await tap();assert.deepEqual(await p.evaluate(()=>mainFireQA.status()),{wood:7,loaded:true,lit:false,...xy});
@@ -75,7 +89,42 @@ const out=process.env.REBIRTH_QA_OUT;if(out)fs.mkdirSync(out,{recursive:true});
    await tap();await tap();
    await p.screenshot({path:path.join(out,`fire-night-${width}.png`)});
   }
+  await p.evaluate(()=>mainFireQA.fishPrep());
+  const flame=await p.evaluate(()=>mainFireQA.target(-104));
+  assert.equal(await p.evaluate(({x,y})=>document.elementFromPoint(x,y)?.id,flame),'game');
+  await p.touchscreen.tap(flame.x,flame.y);
+  assert.match(await p.locator('#toast').innerText(),/campfire is burning/i);
+  const interact=p.locator('#interactBtn');
+  await p.waitForFunction(()=>document.getElementById('interactBtn')?.getAttribute('aria-label')==='Cook at fire');
+  await interact.tap();
+  const raw=await p.evaluate(()=>mainFireQA.fish());
+  const warming=await p.evaluate(()=>mainFireQA.fish(15000));
+  const cooked=await p.evaluate(()=>mainFireQA.fish(30000));
+  assert.equal(raw.fish,0);assert.equal(raw.food,10);
+  assert.deepEqual([raw.stage,warming.stage,cooked.stage],[0,1,2]);
+  for(const [stage,q] of [raw,warming,cooked].entries()){
+   const [sx,sy,sw,sh,x,y,w,h]=q.frames[0];
+   assert.deepEqual([sx,sy,sw,sh],[stage*raw.w,0,raw.w,raw.h]);
+   assert.deepEqual([x,y,w,h],raw.frames[0].slice(4));
+   assert.ok(Math.abs(x+w*.67-raw.fire[0])<.01);
+   assert.ok(Math.abs(y+h*.985-raw.fire[1]-1)<.01);
+  }
+  if(out)await p.screenshot({path:path.join(out,`fish-aligned-${width}.png`)});
+  await interact.tap();
+  const collected=await p.evaluate(()=>mainFireQA.fish());
+  assert.equal(collected.roasting,false);assert.equal(collected.food,11);assert.equal(collected.fish,0);
+  await p.evaluate(()=>mainFireQA.fishPrep());
+  await interact.tap();
+  const burnt=await p.evaluate(()=>mainFireQA.fish(75000));
+  assert.equal(burnt.stage,3);
+  assert.deepEqual(burnt.frames[0].slice(0,4),[3*raw.w,0,raw.w,raw.h]);
+  assert.deepEqual(burnt.frames[0].slice(4),raw.frames[0].slice(4));
+  await interact.tap();
+  const discarded=await p.evaluate(()=>mainFireQA.fish());
+  assert.equal(discarded.roasting,false);assert.equal(discarded.food,10);assert.equal(discarded.fish,0);
+
   assert.deepEqual(errors,[]);
+  console.log('PASS shared fish and stake anchor through cooking and exactly one collected fish',width,height);
   console.log('PASS main hearth scales, unchanged portable fire, overlap fade, touch fuel/light and reload',width,height);
   await p.close();
  }}finally{await b.close();}

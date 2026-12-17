@@ -173,12 +173,18 @@ assert.deepEqual(rdraw[0].slice(0,6),[0,0,256,700,0,0]);assert.equal(rdraw[1],'c
 rc.state={coopTier:1};const entrance=rc.coopEntrance();assert.equal(rc.coopTapped(entrance.x,entrance.y),true);assert.equal(rc.coopTapped(entrance.x+130,entrance.y),false);
 const fire={kind:'campfire',x:12,y:0},fly={kind:'firefly',x:1,y:0};
 const fireState={x:0,y:0,structures:[fly,fire]},fireReports=[];
-const ic=vm.createContext({state:fireState,homeInside:false,visitorRoom:false,notify:v=>fireReports.push(v),dist:(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),
+const ic=vm.createContext({state:fireState,campsiteFire:()=>null,homeInside:false,visitorRoom:false,notify:v=>fireReports.push(v),dist:(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),
  fireLoaded:f=>!!f.loaded,loadCampfire:f=>{f.loaded=true;return true;},lightCampfire:f=>{f.lit=true;}});
 vm.runInContext(sourceRange('function campfireAt(x,y,reach)', 'function interact(){'),ic);
 assert.equal(ic.campfireAt(0,0,112),fire);assert.equal(ic.tapCampfire(1,0),true);assert.equal(fire.loaded,true);
 assert.equal(ic.tapCampfire(1,0),true);assert.equal(fire.lit,true);
 assert.equal(ic.tapCampfire(90,0),false);
+ic.campsiteFire=()=>fire;
+assert.equal(ic.tapCampfire(fire.x,fire.y-118),true);
+assert.match(fireReports.at(-1),/campfire is burning/);
+fire.lit=false;
+assert.equal(ic.tapCampfire(fire.x,fire.y-118),false);
+
 console.log('Camp rendering checks passed: single real-size food store, fixed banner anchor, coop entrance, and firefly overlap.');
 const fx=vm.createContext({});vm.runInContext(sourceRange('function fireflyVisibleAtDusk(', 'function drawWoodlandCritter('),fx);
 assert.equal(fx.fireflyVisibleAtDusk(true,true,0),false);

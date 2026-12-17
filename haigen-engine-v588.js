@@ -7734,7 +7734,20 @@ function fishRoastTick(dt){const p=state.fishRoast;if(!p)return;const f=campsite
   save();return;
  }
  if(f?.lit&&p.elapsed<75000){p.elapsed+=Math.min(dt,100);if(p.elapsed>=75000){p.elapsed=75000;livingMemory('I left my fish over the fire too long. Next time I must collect it sooner.')}}}
-function drawFishRoast(){const p=state.fishRoast,a=fishRoastArt;if(!p||!a.complete||!a.naturalWidth)return;const w=a.naturalWidth/4,h=a.naturalHeight;ctx.drawImage(a,fishRoastStage()*w,0,w,h,p.x-65,p.y-115,125,125*h/w)}
+// Each atlas cell contains the complete stake, ties and fish. Seat the
+// common stake tip on the ground and the fish over the centre of the fuel bed.
+function fishRoastPlacement(p,w,h){
+ const main=dist(p,firstFire)<2,width=main?172:125,scale=width/w;
+ return {x:p.x-(main?w*.67*scale:65),y:main?p.y+1-h*.985*scale:p.y-115,w:width,h:h*scale};
+}
+function drawFishRoast(){
+ const p=state.fishRoast,a=fishRoastArt;
+ if(!p||!a.complete||!a.naturalWidth)return;
+ const w=a.naturalWidth/4,h=a.naturalHeight,box=fishRoastPlacement(p,w,h);
+ ctx.save();ctx.imageSmoothingEnabled=false;
+ ctx.drawImage(a,fishRoastStage()*w,0,w,h,box.x,box.y,box.w,box.h);
+ ctx.restore();
+}
 function interactFishRoast(f){
  if(!f||f!==campsiteFire()||homeInside||dist(state,f)>160){notify('Take the fish to the campsite fire.');return false}
  const p=state.fishRoast;
@@ -10543,7 +10556,7 @@ function drawIronCookset(s){
 const isMainCampfire=f=>f.kind==='campfire'&&dist(f,firstFire)<2;
 function campfireArtOpacity(f,main){
  // Keep the hearth in correct depth order without hiding someone who walks behind it.
- const behind=a=>a&&Number.isFinite(a.x)&&Math.abs(a.x-f.x)<(main?69:57)&&a.y>=f.y-(main?82:66)&&a.y<f.y+1;
+ const behind=a=>a&&Number.isFinite(a.x)&&Math.abs(a.x-f.x)<(main?91:57)&&a.y>=f.y-(main?111:66)&&a.y<f.y+1;
  return (behind(state)&&!homeInside&&!visitorRoom&&!state.skiffAtSea||
   incaActor.ready&&!incaActor.room&&behind(incaActor)||
   amyActor.ready&&!amyActor.room&&behind(amyActor)||
@@ -10557,24 +10570,24 @@ function drawLayeredCampfire(s){
  ctx.save();ctx.globalAlpha*=campfireArtOpacity(s,main);ctx.imageSmoothingEnabled=false;
  if(ready){
   // Keep the centre, front edge and fuel bed anchored. Only the authored hearth grows.
-  const ringW=main?114:90,ringH=main?83:74.5;
+  const ringW=main?156:90,ringH=main?108:74.5;
   ctx.drawImage(stone,x-ringW/2,y-ringH,ringW,ringH);
   if(s.lit===true){
-   const frame=Math.floor(performance.now()/120)%8,w=main?72:53,h=main?78:58;
+   const frame=Math.floor(performance.now()/120)%8,w=main?104:53,h=main?108:58;
    ctx.drawImage(burning,frame*106,0,106,116,x-w/2,y-25-h,w,h);
   }else if(fireLoaded(s)){
-   const w=main?62:50,h=main?41:36;
+   const w=main?85:50,h=main?54:36;
    ctx.drawImage(wood,x-w/2,y-25-h,w,h);
   }
  }else{
   // A cold hearth should still look cold while the main hearth art loads.
-  ellipse(x,y-15,48,19,'#453b33');
-  for(let i=0;i<10;i++)ellipse(x+Math.cos(i*Math.PI/5)*47,y-15+Math.sin(i*Math.PI/5)*17,9,6,'#827769');
-  if(fireLoaded(s)){ctx.fillStyle='#6f4a2d';ctx.fillRect(x-24,y-32,48,13);}
+  ellipse(x,y-30,65,31,'#453b33');
+  for(let i=0;i<12;i++)ellipse(x+Math.cos(i*Math.PI/6)*65,y-30+Math.sin(i*Math.PI/6)*29,11,8,'#827769');
+  if(fireLoaded(s)){ctx.fillStyle='#6f4a2d';ctx.fillRect(x-36,y-43,72,17);}
   if(s.lit===true){
    const flicker=Math.sin(time*.009)*5;
-   poly([[x-23,y-25],[x-17,y-52],[x+flicker,y-89],[x+22,y-48],[x+27,y-25]],'#e8752b');
-   poly([[x-13,y-25],[x+1,y-60],[x+13,y-25]],'#ffd37b');
+   poly([[x-39,y-25],[x-29,y-65],[x+flicker,y-125],[x+33,y-59],[x+41,y-25]],'#e8752b');
+   poly([[x-23,y-25],[x+1,y-78],[x+20,y-25]],'#ffd37b');
   }
  }
  drawIronCookset(s);ctx.restore();return true;
@@ -23512,7 +23525,12 @@ function campfireAt(x,y,reach){
 }
 function tapCampfire(x,y){
  if(homeInside||visitorRoom||state.skiffAtSea||state.raftAfloat)return false;
- const fire=campfireAt(x,y,65);
+ const main=campsiteFire(),dx=main?x-main.x:Infinity,dy=main?y-main.y:Infinity;
+ // The upper flame and stone rim are valid tap targets too, while actual
+ // reach to tend the fire remains the existing 112 world units.
+ const mainHit=main&&(Math.pow(dx/78,2)+Math.pow((dy+53)/55,2)<=1||
+   main.lit&&dy>=-126&&dy<=-24&&Math.abs(dx)<39);
+ const fire=campfireAt(x,y,65)||(mainHit?main:null);
  if(!fire)return false;
  if(dist(state,fire)>112)notify('Move closer to the firepit.');
  else if(installFirstCookset(fire))return true;
@@ -28696,7 +28714,7 @@ let lastRavenTick=-Infinity;
 const moonMask=document.createElement('canvas');
 function campfireNightLight(f,now){
  const main=isMainCampfire(f);
- return [f.x,f.y-(main?24:18),(main?289:245)+8*Math.sin(now*.007),'255,168,65'];
+ return [f.x,f.y-(main?24:18),(main?328:245)+8*Math.sin(now*.007),'255,168,65'];
 }
 function drawMoonlight(){
  const n=nightStrength();if(n<.015||visitorRoom||homeInside||mountainInside||workshopInside||frostholdRoom||trollStumpInside)return;
