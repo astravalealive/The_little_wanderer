@@ -5668,6 +5668,116 @@ function campFacadeTap(x,y){
  }
  return false;
 }
+// Development-only placement survey. Proposals are independent copies, never
+// installed in the world, solid buckets, NPC routines, or either save.
+let buildingSurvey=null,buildingSurveyPanel=null;
+const buildingSurveyNames={
+ 280007:"Harbour Office",280011:"Ragnhild’s stockhouse",280012:"Åsa’s cottage",280004:"Torsten’s house",
+ 280013:"Runa’s bakehouse",24000:"Farmhouse",24003:"Shepherd’s house",24005:"Loom house",24006:"Shared barn",
+ 280019:"Grandparents’ cottage",280020:"Brian’s lodge"
+};
+function buildingSurveySources(){
+ return [grandHomeObject(),brianHomeObject(),...worldEditorBuiltinBuildings,...worldEditorData.placed]
+  .filter((o,i,list)=>o&&list.findIndex(p=>p?.id===o.id)===i&&!worldEditorHidden.has(o.id)&&saltwickArt?.homeSpec(o));
+}
+function buildingSurveyBox(o){
+ const g=saltwickArt.homeSpec(o);
+ return {left:o.x-g.wallLeft,right:o.x+g.wallRight,top:o.y-g.depth,bottom:o.y+2};
+}
+function buildingSurveyCheck(o){
+ const g=saltwickArt.homeSpec(o),b=buildingSurveyBox(o);
+ // Probe the actual foundation and a short apron, not the decorative roof.
+ for(let iy=0;iy<=4;iy++)for(let ix=0;ix<=10;ix++){
+  const x=b.left+(b.right-b.left)*ix/10,y=b.top+(b.bottom-b.top)*iy/4;
+  if(!drySceneryGround(x,y,12))return 'Foundation reaches water or unsafe ground.';
+ }
+ for(const dx of [-.7,0,.7])for(const dy of [12,26,44,64]){
+  if(!drySceneryGround(o.x+g.doorHalf*dx,o.y+dy,12))return 'Door approach reaches water or unsafe ground.';
+ }
+ for(const other of [...buildingSurveySources(),...worldEditorBuiltinBuildings,...worldEditorData.placed]){
+  if(other.id===o.id||worldEditorHidden.has(other.id)||!other.type.startsWith('hamlet-'))continue;
+  const a=saltwickArt.homeSpec(other)?buildingSurveyBox(other):{left:other.x-82,right:other.x+82,top:other.y-62,bottom:other.y+7};
+  if(b.left<a.right+18&&b.right>a.left-18&&b.top<a.bottom+18&&b.bottom>a.top-18||
+     o.x+g.doorHalf>a.left-12&&o.x-g.doorHalf<a.right+12&&o.y<=a.bottom&&o.y+64>=a.top)
+   return 'Too close to another building or its foundation.';
+ }
+ return '';
+}
+function buildingSurveyFocus(){
+ const a=buildingSurvey?.candidate;
+ if(!a||chartIndoors())return;
+ setCameraZoom(1);
+ cam.x=a.x;cam.y=a.y-(H>W?158:104);
+ cameraDetached=true;chartSurvey=true;cameraReleaseAt=Infinity;
+}
+function stopBuildingSurvey(returnToPlayer=false){
+ if(!buildingSurvey)return;
+ buildingSurvey=null;buildingSurveyPanel?.remove();buildingSurveyPanel=null;
+ if(returnToPlayer&&!chartIndoors())focusGameSiblingCamera(chartActor());
+}
+function refreshBuildingSurvey(){
+ const d=buildingSurvey;if(!d)return;
+ const moved=d.source.x!==d.candidate.x||d.source.y!==d.candidate.y;
+ $('buildingSurveyPosition').textContent='Sill '+d.candidate.x+', '+d.candidate.y;
+ $('buildingSurveyStatus').textContent=d.rejected||(moved?'Dry foundation and approach. Still a preview.':'Current location. The real building stays here.');
+ $('buildingSurveyStatus').style.color=d.rejected?'#ffc5ad':'#f5e5b1';
+}
+function stepBuildingSurvey(dx,dy){
+ const d=buildingSurvey;if(!d||!state.devKitEnabled||chartIndoors())return;
+ if(!dx&&!dy){d.candidate={...d.source};d.rejected='';buildingSurveyFocus();refreshBuildingSurvey();return;}
+ const p={...d.candidate,x:d.candidate.x+dx,y:d.candidate.y+dy};
+ d.rejected=Math.hypot(p.x-d.source.x,p.y-d.source.y)>768?'Survey limit reached (768 world units).':buildingSurveyCheck(p);
+ if(!d.rejected){d.candidate=p;buildingSurveyFocus();}
+ refreshBuildingSurvey();
+}
+function startBuildingSurvey(o){
+ if(!state.devKitEnabled||chartIndoors()||!buildingSurveySources().includes(o))return;
+ stopBuildingSurvey();
+ buildingSurvey={source:o,candidate:{...o},rejected:''};
+ const panel=document.createElement('section');buildingSurveyPanel=panel;panel.id='buildingSurveyPanel';
+ panel.setAttribute('aria-label','Building placement survey');
+ panel.style.cssText='position:fixed;z-index:27;left:max(8px,env(safe-area-inset-left));top:clamp(86px,18vh,155px);width:min(178px,43vw);padding:8px;border:1px solid #c5a26a;border-radius:10px;background:#162920f2;color:#fff3cb;font:600 12px/1.3 system-ui;pointer-events:auto;box-sizing:border-box';
+ panel.innerHTML='<style>body:has(#buildingSurveyPanel) .bottom,body:has(#buildingSurveyPanel) .hotbar{visibility:hidden}</style><strong>'+safeText(buildingSurveyNames[o.id]||'Building '+o.id)+'</strong><div>Placement preview only</div><div id="buildingSurveyPosition"></div>'+
+  '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:3px;margin:6px 0">'+
+  [['North','↑',0,-32],['West','←',-32,0],['South','↓',0,32],['East','→',32,0]].map(([name,icon,x,y],i)=>
+   '<button class="btn" style="margin:0;padding:0;min-width:0;min-height:44px;'+(i===0?'grid-column:2;':i===1?'grid-column:1;':'')+
+   '" aria-label="Move preview '+name.toLowerCase()+'" data-survey-nudge="'+x+','+y+'">'+icon+'</button>').join('')+'</div>'+
+  '<div id="buildingSurveyStatus" role="status"></div><div style="display:flex;gap:4px;margin-top:6px">'+
+  '<button class="btn" id="buildingSurveyReset" style="margin:0;min-height:44px;padding:4px">Reset</button>'+
+  '<button class="btn" id="buildingSurveyClose" style="margin:0;min-height:44px;padding:4px">Done</button></div>';
+ document.body.append(panel);
+ panel.querySelectorAll('[data-survey-nudge]').forEach(b=>b.onclick=()=>stepBuildingSurvey(...b.dataset.surveyNudge.split(',').map(Number)));
+ $('buildingSurveyReset').onclick=()=>stepBuildingSurvey(0,0);
+ $('buildingSurveyClose').onclick=()=>stopBuildingSurvey(true);
+ close();releaseMovement();buildingSurveyFocus();refreshBuildingSurvey();
+}
+function buildingSurveyMenu(){
+ if(!state.devKitEnabled)return;
+ if(chartIndoors()){notify('Go outside to use the placement survey.');return;}
+ const sites=buildingSurveySources().sort((a,b)=>(a.id>=280019&&a.id<=280020?0:1)-(b.id>=280019&&b.id<=280020?0:1)||a.id-b.id);
+ open('<h2>Building placement survey</h2><p>Try positions for authored homes and buildings with known doorways. The real building stays put and proposed positions aren’t saved.</p>'+
+  sites.map(o=>'<p><button class="btn" data-survey-building="'+o.id+'">'+safeText(buildingSurveyNames[o.id]||'Building '+o.id)+'</button></p>').join('')+
+  '<p><button class="btn" id="surveyBackToBuild">Back to previews</button></p>');
+ $('surveyBackToBuild').onclick=()=>landingPreviewMenu(true);
+ $('modalBody').querySelectorAll('[data-survey-building]').forEach(b=>b.onclick=()=>startBuildingSurvey(sites.find(o=>o.id===Number(b.dataset.surveyBuilding))));
+}
+function drawBuildingSurvey(){
+ if(!buildingSurvey)return;
+ if(!state.devKitEnabled||chartIndoors()){stopBuildingSurvey();return;}
+ const {source:o,candidate:p}=buildingSurvey,g=saltwickArt.homeSpec(p),b=buildingSurveyBox(p),z=worldZoom();
+ if(Math.abs(cam.x-p.x)>W/z/2+g.w||Math.abs(cam.y-p.y)>H/z/2+g.h)return;
+ ctx.save();ctx.translate(W/2,H/2);ctx.scale(z,z);ctx.translate(-cam.x,-cam.y);
+ if(p.x!==o.x||p.y!==o.y){
+  ctx.save();ctx.globalAlpha=.65;drawHamletScenery(p);ctx.restore();
+  ctx.strokeStyle='#ffddb2';ctx.lineWidth=2.5;ctx.setLineDash([7,7]);
+  ctx.beginPath();ctx.moveTo(o.x,o.y+12);ctx.lineTo(p.x,p.y+12);ctx.stroke();
+ }
+ ctx.setLineDash([7,5]);ctx.lineWidth=3;ctx.strokeStyle='#ffe0a0';
+ ctx.strokeRect(b.left,b.top,b.right-b.left,b.bottom-b.top);
+ ctx.strokeRect(p.x-g.doorHalf,p.y+2,g.doorHalf*2,62);
+ ctx.setLineDash([]);ellipse(p.x,p.y+3,7,4,'#fff5c1');ctx.restore();
+}
+
 function prepareLandingHall(p){
  if(!landingHall.src&&(p.restored||longshipStage(p)>0||state.devKitEnabled&&landingFacadePreview==='hall'))landingHall.src='./assets/hall-of-visions-base.png';
 }
@@ -5687,9 +5797,10 @@ function landingPreviewMenu(all=false){
   '</div><p><button class="btn" id="landingPreviewOff">Exit preview mode</button></p>':'')+
   (all?'<h3>First Clearing</h3>'+Object.entries(campPreviewStages).map(([kind,[name,levels]])=>'<p><button class="btn" data-camp-facade="'+kind+'">'+name+
    (campFacadePreview(kind)?' · '+levels[campFacadePreview(kind)-1]+' preview':'')+'</button></p>').join('')+
-   '<p><button class="btn" id="clearBuildingPreviews">Reset all previews</button></p>':'<p><button class="btn" id="backToPreviews">All building previews</button></p>'));
+   '<p><button class="btn" id="openBuildingSurvey">Building placement survey</button></p><p><button class="btn" id="clearBuildingPreviews">Reset all previews</button></p>':'<p><button class="btn" id="backToPreviews">All building previews</button></p>'));
  $('modalBody').querySelectorAll('[data-camp-facade]').forEach(btn=>btn.onclick=()=>editCampFacade(btn.dataset.campFacade));
- if($('clearBuildingPreviews'))$('clearBuildingPreviews').onclick=()=>{clearBuildingPreviews();landingPreviewMenu(true);};
+ if($('openBuildingSurvey'))$('openBuildingSurvey').onclick=buildingSurveyMenu;
+ if($('clearBuildingPreviews'))$('clearBuildingPreviews').onclick=()=>{clearBuildingPreviews();stopBuildingSurvey(true);landingPreviewMenu(true);};
  if($('backToPreviews'))$('backToPreviews').onclick=()=>landingPreviewMenu(true);
  $('modalBody').querySelectorAll('[data-landing-facade]').forEach(btn=>btn.onclick=()=>{
   landingFacadePreview=btn.dataset.landingFacade;prepareLandingHall(p);close();
@@ -23633,7 +23744,7 @@ function devKit(){
   const action=btn.dataset.devAction;
   if(action==='toggle'){
    state.devKitEnabled=!state.devKitEnabled;setCameraZoom(cameraZoom);
-   if(state.devKitEnabled)devProvisionEquipment();else clearBuildingPreviews();
+   if(state.devKitEnabled)devProvisionEquipment();else {clearBuildingPreviews();stopBuildingSurvey(true);}
   }else if(action==='bigTrolls'){state.bigTrollMode=!state.bigTrollMode;}
   else if(!state.devKitEnabled)return;
   else if(action==='buildings'){landingPreviewMenu(true);return;}
@@ -28445,6 +28556,7 @@ function frame(now){
   else if(visitorRoom==='stump'||visitorRoom==='vault')drawTrollStumpInterior(true);
   else if(!state.autonomy&&!cameraDetached&&!autonomousHomeVisit){drawHomeInteriorScene();drawTrollStumpInterior()}
   if(mountainInside)drawMountain();if(workshopInside)drawWorkshop();else drawCollisionAudit();}
+  if(buildingSurvey)drawBuildingSurvey();
   if(!duneBasinVisit&&!nikoVisit&&!alfheimVisit){drawWorldLandmarkName(dt,now);drawSaltwickConversation();drawWorldActionPrompt(now);}
   if(measure)diag.renderMs+=performance.now()-t;
   if(!window.__haigenWorldReady)saltwickArt?.warmLodge?.();
