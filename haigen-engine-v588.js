@@ -8290,19 +8290,55 @@ const saltwickLayout={
   goats:[saltwickHerdPath(1330,7609,1274,1380,7840),saltwickHerdPath(1328,7708,1285,1169,7773)]
  }
 };
+// Residents use the same home objects as the player doors. Only the already
+// authored doorstep and apron translate; all work, social and lane points stay put.
+const saltwickHomeRouteKeys=['asa','runa','torsten','liv'];
+let saltwickHomeRouteCache=null,saltwickRouteGroundRevision=0;
+function saltwickHomeJoinClear(a,b){
+ const n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/4));
+ for(let i=0;i<=n;i++){
+  const x=a[0]+(b[0]-a[0])*i/n,y=a[1]+(b[1]-a[1])*i/n;
+  for(const side of [-8,0,8]){
+   if(!drySceneryGround(x+side,y,5)||blockedBySolid(x+side,y,true))return false;
+  }
+ }
+ return true;
+}
+function saltwickResolvedLayout(){
+ let moved=null;
+ for(const key of saltwickHomeRouteKeys){
+  const id=saltwickHomes[key],o=worldEditorBuiltinById.get(id),g=authoredTownDoorSpec(o);
+  if(!g||(o.x===g.x&&o.y===g.y)||![g.x,g.y,o.x,o.y].every(Number.isFinite))continue;
+  (moved??=[]).push([key,o.x-g.x,o.y-g.y]);
+ }
+ if(!moved){saltwickHomeRouteCache=null;return saltwickLayout;}
+ const marks=saltwickRouteGroundRevision+':'+moved.flat().join(',');
+ if(saltwickHomeRouteCache?.marks===marks)return saltwickHomeRouteCache.layout;
+ let people=null;
+ for(const [key,dx,dy] of moved){
+  const route=saltwickLayout.people[key];
+  if(Math.hypot(dx,dy)>768||route.length<3)continue;
+  const a=[route[0][0]+dx,route[0][1]+dy],b=[route[1][0]+dx,route[1][1]+dy];
+  if(!saltwickHomeJoinClear(a,b)||!saltwickHomeJoinClear(b,route[2]))continue;
+  (people??={...saltwickLayout.people})[key]=[a,b,...route.slice(2)];
+ }
+ const layout=people?{...saltwickLayout,people}:saltwickLayout;
+ saltwickHomeRouteCache={marks,layout};
+ return layout;
+}
 function saltwickFenceBlocked(x,y){
  const {x:l,y:t,w,h}=saltwickFold,r=l+w,b=t+h;
  if(x<l-5||x>r+5||y<t-5||y>b+5)return false;
  if(Math.abs(x-l)<=5||Math.abs(x-r)<=5||Math.abs(y-t)<=5)return true;
  return Math.abs(y-b)<=5&&Math.abs(x-(l+w/2))>=15;
 }
-let saltwickViewTime=-1,saltwickViewCache=null;
-function saltwickView(){
+let saltwickViewTime=-1,saltwickViewCache=null,saltwickViewLayout=null;
+function saltwickView(layout=saltwickResolvedLayout()){
  if(!saltwickResidents)return null;
- if(saltwickViewTime!==state.daytime){
-  advanceSaltwickNetwork();
-  saltwickViewCache=saltwickLife.view(saltwickResidents,state.daytime,saltwickLayout);
-  saltwickViewTime=state.daytime;
+ if(saltwickViewTime!==state.daytime||saltwickViewLayout!==layout){
+  if(saltwickViewTime!==state.daytime)advanceSaltwickNetwork();
+  saltwickViewCache=saltwickLife.view(saltwickResidents,state.daytime,layout);
+  saltwickViewTime=state.daytime;saltwickViewLayout=layout;
  }
  return saltwickViewCache;
 }
@@ -8338,9 +8374,10 @@ function drawSaltwickConversation(){
 function drawSaltwickVillage(list){
  if(!saltwickArt||!saltwickResidents||Math.abs(cam.x-1700)>W/(2*worldZoom())+850||
     Math.abs(cam.y-7505)>H/(2*worldZoom())+790)return;
- saltwickArt.ground(ctx,saltwickLayout.people);
+ const layout=saltwickResolvedLayout();
+ saltwickArt.ground(ctx,layout.people);
  saltwickArt.yard(ctx,saltwickFold);
- const local=saltwickView(),visible=a=>Math.abs(a.x-cam.x)<W/(2*worldZoom())+120&&Math.abs(a.y-cam.y)<H/(2*worldZoom())+140;
+ const local=saltwickView(layout),visible=a=>Math.abs(a.x-cam.x)<W/(2*worldZoom())+120&&Math.abs(a.y-cam.y)<H/(2*worldZoom())+140;
  if(visible({x:1370,y:7749}))list.push({y:7749,draw:()=>saltwickArt.foldBrace(ctx,1370,7749,local.fold.wear>=2)});
  if(visible({x:1550,y:7365}))list.push({y:7365.01,draw:()=>saltwickArt.fishRack?.(ctx,1550,7365,local.stock.fish)});
  if(visible({x:1610,y:7875})&&!worldEditorHidden.has(280009))list.push({y:7908,draw:()=>saltwickArt.boatyard?.(ctx,1610,7875,local.stock)});
@@ -17112,6 +17149,7 @@ const northBankOak=objects.find(o=>o.id===136&&o.type==='tree');
 if(northBankOak)Object.assign(northBankOak,{x:865,y:1015,size:1.95});
 let sceneryTidied=false;
 function rebuildWorldEditorSolids(){
+ saltwickRouteGroundRevision++;
  saltwickVergeHidden.clear();
  if(!sceneryTidied&&window.__haigenTrailsReady){sceneryTidied=true;tidySceneryPlacement();}
  for(const o of objects)if(o.y>=4150&&o.y<=8490&&o.x>=550&&o.x<=3510&&
@@ -26375,7 +26413,7 @@ function advanceRagnhildDiary(){
  if(q.fold.outcome==='done'&&Number.isFinite(q.fold.spentAt)&&q.fold.spentAt>=0&&previous.repair!==q.fold.spentAt){
   previous.repair=q.fold.spentAt;residentAI.record(residentBook,'ragnhild',{now:clock,action:'repair',outcome:'done',target:'livestock-fold',tag:'repairDone',location:here});
  }
- const a=saltwickLife.view(q,state.daytime,saltwickLayout).people.find(x=>x.id==='liv');
+ const a=saltwickLife.view(q,state.daytime,saltwickResolvedLayout()).people.find(x=>x.id==='liv');
  if(a?.inside&&residentAI.writeDiary(residentBook,'ragnhild',{now:clock,atHome:true,home:'stockkeepers-cottage',location:home}))save();
 }
 const RAG_REMOTE_NOTE={x:.69,y:.69};

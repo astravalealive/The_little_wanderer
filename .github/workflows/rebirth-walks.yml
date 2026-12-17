@@ -33,6 +33,7 @@ on:
       - 'tests/live/preview-wreck.cjs'
       - 'tests/live/building-placement-survey.cjs'
       - 'tests/live/saltwick-shared-door-anchor.cjs'
+      - 'tests/live/saltwick-resident-home-anchor.cjs'
       - '.github/workflows/rebirth-walks.yml'
 permissions:
   contents: read
@@ -175,6 +176,7 @@ jobs:
           node tests/live/preview-camp-buildings.cjs
           node tests/live/building-placement-survey.cjs
           node tests/live/saltwick-shared-door-anchor.cjs
+          node tests/live/saltwick-resident-home-anchor.cjs
           JSZIP_FILE="$PWD/node_modules/jszip/dist/jszip.min.js" node tests/live/startup-error-preservation.cjs
 
   family-daily-life:

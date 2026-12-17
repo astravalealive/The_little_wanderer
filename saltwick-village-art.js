@@ -740,8 +740,10 @@
   }
   g.drawImage(inlandGround,400,5440,inlandGround.width/.58,inlandGround.height/.58);
  }
- let groundImage=null;
- function ground(g,commutes){
+ const groundImages=new WeakMap(),emptyCommutes={};
+ function ground(g,commutes=emptyCommutes){
+  const paths=commutes&&typeof commutes==='object'?commutes:emptyCommutes;
+  let groundImage=groundImages.get(paths);
   if(!groundImage){
    const c=document.createElement('canvas');c.width=950;c.height=980;
    const q=c.getContext('2d');q.scale(.56,.56);q.translate(-760,-6770);
@@ -750,7 +752,7 @@
    q.save();q.translate(0,7770);q.scale(1,.53);q.translate(0,-7770);
    r(q,1078,7578,384,384,patch);q.restore();
    const tracks=[
-    ...Object.values(commutes||{}),
+    ...Object.values(paths),
     [[1550,7392],[1550,7450],[1680,7474],[1780,7460],[1910,7480],[2040,7415],[2075,7323]],
     [[1910,7480],[1930,7550],[1888,7640],[1840,7694],[1555,7730],[1410,7760],[1280,7760]],
     [[1555,7730],[1530,7790],[1468,7850],[1480,7910],[1610,7910]],
@@ -765,7 +767,7 @@
    for(const [x,y,w] of [[1585,7421,40],[1775,7369,36],[1610,7910,49]]){
     q.save();q.translate(x,y);trestle(q,w);q.restore();
    }
-   groundImage=c;
+   groundImage=c;groundImages.set(paths,c);
   }
   g.drawImage(groundImage,760,6770,groundImage.width/.56,groundImage.height/.56);
  }
