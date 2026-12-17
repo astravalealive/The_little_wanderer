@@ -29,6 +29,8 @@ on:
       - 'tests/live/rebirth-camp-grass.cjs'
       - 'tests/live/rebirth-snow-tracks.cjs'
       - 'tests/live/journal-story-honesty.cjs'
+      - 'tests/live/preview-camp-buildings.cjs'
+      - 'tests/live/preview-wreck.cjs'
       - '.github/workflows/rebirth-walks.yml'
 permissions:
   contents: read
@@ -168,6 +170,7 @@ jobs:
           node tests/live/rebirth-landing-salvage.cjs
           node tests/live/rebirth-landing-footpath.cjs
           node tests/live/preview-wreck.cjs
+          node tests/live/preview-camp-buildings.cjs
           JSZIP_FILE="$PWD/node_modules/jszip/dist/jszip.min.js" node tests/live/startup-error-preservation.cjs
 
   family-daily-life:
