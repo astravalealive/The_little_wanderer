@@ -12018,7 +12018,7 @@ function spareFireCrowdsLonghouse(x,y){
  if(!Number.isFinite(x)||!Number.isFinite(y)||Math.hypot(x-cottage.x,y-cottage.y)>345)return false;
  for(let tier=2;tier<=5;tier++){
   const g=homeExteriorGeometry(tier);
-  if(Math.abs(x-g.doorX)<g.doorHalf+83&&y>=g.stepY-36&&y-74.5<=g.stepY+64)return true;
+  if(Math.abs(x-g.doorX)<g.doorHalf+83&&y>=g.stepY-36&&y-74.5<=g.stepY)return true;
  }
  return false;
 }

@@ -8,7 +8,7 @@ window.longhouseFireQA={
  info(){
   const near=state.structures.find(f=>f.id==='door-ring'),distant=state.structures.find(f=>f.id==='distant');
   const main=campsiteFire(),g=homeExteriorGeometry();
-  return {near,distant,main,roast:state.fishRoast,
+  return {near,distant,main,spare:state.structures.find(f=>f.id==='clear-spare'),roast:state.fishRoast,
    oldEncroaches:typeof spareFireCrowdsLonghouse==='function'&&spareFireCrowdsLonghouse(1620,1450),
    newEncroaches:near&&typeof spareFireCrowdsLonghouse==='function'&&spareFireCrowdsLonghouse(near.x,near.y),
    newLegal:near&&autoStand(near.x,near.y),tier:state.campTier,wood:state.wood,stone:state.stone,twigs:state.twigs,
@@ -44,6 +44,7 @@ window.longhouseFireQA={
      structures:[
       {kind:'campfire',id:'main',x:1522,y:1833,loaded:true,lit:true,fuel:500},
       {kind:'campfire',id:'door-ring',x:1620,y:1450,loaded,lit:loaded,fuel:loaded?450:0},
+      {kind:'campfire',id:'clear-spare',x:1668,y:1518,loaded:true,lit:false,fuel:121},
       {kind:'campfire',id:'distant',x:3400,y:450,loaded:false,lit:false,fuel:0},
       {kind:'trailLantern',id:'side-lantern',x:1650,y:1530,lit:false}
      ],fishRoast:loaded?{x:1522,y:1833,elapsed:320}:null
@@ -60,6 +61,7 @@ window.longhouseFireQA={
    assert.equal(before.tier,tier);assert.equal(before.main.id,'main');
    assert.deepEqual([before.main.x,before.main.y,before.main.lit],[1522,1833,true]);
    assert.deepEqual([before.distant.x,before.distant.y],[3400,450]);
+   assert.deepEqual([before.spare.x,before.spare.y,before.spare.fuel],[1668,1518,121]);
    if(old){
     assert.deepEqual([before.near.x,before.near.y],[1620,1450]); 
    }else{
@@ -68,7 +70,7 @@ window.longhouseFireQA={
     assert.equal(before.near.loaded,loaded);assert.equal(before.near.lit,loaded);
     if(loaded)assert.deepEqual([before.roast.x,before.roast.y],[1522,1833]);
     const placement=await page.evaluate(()=>longhouseFireQA.buildOnSteps());
-    assert.equal(placement.ringCount,3);assert.equal(placement.toast,'Leave the longhouse steps clear.');
+    assert.equal(placement.ringCount,4);assert.equal(placement.toast,'Leave the longhouse steps clear.');
     const after=await get();assert.deepEqual([after.wood,after.stone,after.twigs],[before.wood,before.stone,before.twigs]);
     await page.evaluate(()=>longhouseFireQA.persist());
     await page.reload({waitUntil:'domcontentloaded'});
