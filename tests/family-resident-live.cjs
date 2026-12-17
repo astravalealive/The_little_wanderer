@@ -21,6 +21,11 @@ try{
    Object.assign(amyTrip,{action:null,goal:null,path:null,retry:0,completes:0,holdUntil:0,scoutAfter:0,scoutIndex:0});
    Object.assign(residentBook.actors.amy.needs,{food:83,energy:89,health:94});
    const bag=state.amyLodging,stock=bag.berries,stamps={...state.harvestedAt};bag.berries=0;
+   // This fixture checks the no-chores scout fallback, not an optional
+   // Knowledge Stone outing. Fresh-story autoplay can place Haigen either
+   // side of the 240-unit company gate by the time Playwright starts.
+   const lore={previous:residentLoreRuns.amy,backoff:residentLoreBackoff.amy};
+   delete residentLoreRuns.amy;residentLoreBackoff.amy=state.residentClock+90000;
    for(const row of objects)if(row.type==='bush'&&dist(cottage,row)<670)state.harvestedAt[row.id]=Date.now();
    try{
     const noChores=!amyWorkTarget(amyActor,'gather')&&!amyWorkTarget(amyActor,'tend');
@@ -34,7 +39,11 @@ try{
     let nightScout=false,rested=false;
     for(let i=0;i<750;i++){state.residentClock+=50;tickAmy(50);nightScout||=amyTrip.action==='scout';rested||=amyTrip.action==='rest';}
     return {noChores,away,scouted,nightScout,rested,stoodDry,atHome:dist(home,amyActor)<28,food:bag.berries};
-   }finally{bag.berries=stock;state.harvestedAt=stamps;}
+   }finally{
+    bag.berries=stock;state.harvestedAt=stamps;
+    if(lore.previous)residentLoreRuns.amy=lore.previous;else delete residentLoreRuns.amy;
+    if(lore.backoff!==undefined)residentLoreBackoff.amy=lore.backoff;else delete residentLoreBackoff.amy;
+   }
   },
   threatenedLodgings(){
    const home=amyHome(), book=residentBook.actors.amy, bag=state.amyLodging;

@@ -2690,7 +2690,7 @@ function campsiteProtected(o){return !!state.campClearingDone&&campDistance(o.x,
 const oldFirstFire={x:1391,y:1607};
 const clearing169Fire={x:1488,y:1768};
 // The former ingredient stand was here. Keep the same hearth object, not whichever spare fire is closest.
-const firstFire={x:1522,y:1833};
+const firstFire={x:1522,y:1833},hearthFootprint={rx:88,ry:58,up:55};
 const homeFires=state.structures.filter(f=>f.kind==='campfire'&&campDistance(f.x,f.y)<650);
 const homeFire=homeFires.find(f=>dist(f,firstFire)<2)||homeFires.find(f=>dist(f,clearing169Fire)<2)||
  homeFires.find(f=>dist(f,oldFirstFire)<2)||homeFires.sort((a,b)=>campDistance(a.x,a.y)-campDistance(b.x,b.y))[0];
@@ -10559,8 +10559,9 @@ function drawIronCookset(s){
 }
 const isMainCampfire=f=>f.kind==='campfire'&&dist(f,firstFire)<2;
 function campfireArtOpacity(f,main){
+ if(main)return 1;
  // Keep the hearth in correct depth order without hiding someone who walks behind it.
- const behind=a=>a&&Number.isFinite(a.x)&&Math.abs(a.x-f.x)<(main?91:57)&&a.y>=f.y-(main?111:66)&&a.y<f.y+1;
+ const behind=a=>a&&Number.isFinite(a.x)&&Math.abs(a.x-f.x)<57&&a.y>=f.y-66&&a.y<f.y+1;
  return (behind(state)&&!homeInside&&!visitorRoom&&!state.skiffAtSea||
   incaActor.ready&&!incaActor.room&&behind(incaActor)||
   amyActor.ready&&!amyActor.room&&behind(amyActor)||
@@ -19047,13 +19048,39 @@ function drawFrosthold(){if(frostholdArtReady()){
  for(const d of frostholdDoors){if(d.id==='keep')continue;rect(d.x-24,d.y-30,48,30,'#415968');rect(d.x-14,d.y-25,28,25,'#785b43');rect(d.x-24,d.y-30,48,5,'#e4eff2')}
  ctx.restore();
 }
-// Collide with the coal bed, not the decorative ring and sparks. The low
-// visible lip, pot approach, guest seats and existing routes remain outside.
+// The enlarged ring is 156 by 108 world units. Block the stones as
+// well as the coals, but leave the actual pot/seat/door approaches clear.
+// All dimensions below are world units and independent of camera zoom.
 function mainHearthBlocks(x,y){
- const dx=x-firstFire.x,dy=y-(firstFire.y-49);
- return Math.abs(dx)<59&&Math.abs(dy)<32&&dx*dx/(59*59)+dy*dy/(32*32)<1&&!!campsiteFire();
+ const {rx,ry,up}=hearthFootprint,dx=x-firstFire.x,dy=y-(firstFire.y-up);
+ return Math.abs(dx)<rx&&Math.abs(dy)<ry&&dx*dx/(rx*rx)+dy*dy/(ry*ry)<1&&!!campsiteFire();
 }
-let mainHearthOccupants=null,mainHearthOccupantCheck=-Infinity;
+function blueHearthClear(x,y){
+ // Allow a warm spot beside the ring without projecting the cat's chest
+ // or head through the sprite when he settles on its near side.
+ if(Math.abs(x-firstFire.x)>125||Math.abs(y-firstFire.y)>120)return true;
+ return [[-27,0],[27,0],[-27,-40],[27,-40],[0,-56],[0,7]].every(([dx,dy])=>!mainHearthBlocks(x+dx,y+dy))&&!mainHearthBlocks(x,y);
+}
+function hearthRimPoint(a,legal){
+ const {rx,ry,up}=hearthFootprint;
+ let best=null,range=Infinity;
+ for(const margin of [12,28,48,72]){
+  for(let i=0;i<24;i++){
+   const q=i*Math.PI/12,x=firstFire.x+Math.cos(q)*(rx+margin),y=firstFire.y-up+Math.sin(q)*(ry+margin);
+   const d=Math.hypot(x-a.x,y-a.y);
+   if(d<range&&legal(x,y)){best={x,y};range=d;}
+  }
+  if(best)break;
+ }
+ return best;
+}
+function kevHearthPostObscures(x,y){
+ // Mounted torches project 132 units upwards. A south post can cover
+ // the fire in the picture even when its footing is well outside it.
+ return Math.abs(x-firstFire.x)<113&&y>=firstFire.y-14&&y<=firstFire.y+140;
+}
+const hearthPostSpots=[[1400,1920],[1390,1955],[1644,1920],[1658,1955],[1385,1982],[1660,1982]];
+let mainHearthOccupants=null,mainHearthOccupantCheck=-Infinity,mainHearthPostCheck=-Infinity;
 function clearMainHearthOccupants(){
  if(time<mainHearthOccupantCheck||chartIndoors()||!campsiteFire())return;
  mainHearthOccupantCheck=time+160;
@@ -19063,22 +19090,26 @@ function clearMainHearthOccupants(){
   [amyActor,()=>amyActor.ready&&!amyActor.room&&!sharedRaftActorRide('amy'),()=>{amyTrip.path=null;state.amyLodging.position={x:amyActor.x,y:amyActor.y};}],
   [brianActor,()=>brianActor.ready&&!brianActor.inside&&!sharedRaftActorRide('brian'),()=>{brianActor.path=[];saveBrian();}],
   [grandBook.actors.kev,()=>!grandIsIndoors('kev')],
-  [grandBook.actors.nanny,()=>!grandIsIndoors('nanny')]
+  [grandBook.actors.nanny,()=>!grandIsIndoors('nanny')],
+  [bluePet,()=>bluePet.ready&&!bluePet.sheltered,()=>{bluePet.goal=null;bluePet.comfortTarget=false;bluePet.progress=null;bluePet.wait=0;},blueHearthClear,blueClear]
  ];
- for(const [a,eligible,sync] of slots){
-  if(!mainHearthBlocks(a.x,a.y)||!eligible())continue;
-  // An old save may already stand in the newly solid spot. Use the
-  // nearest checked dry point just outside the ring, not a camp reset.
-  let best=null,range=Infinity;
-  for(const margin of [12,26,40]){
-   for(let i=0;i<16;i++){
-    const q=i*Math.PI/8,x=firstFire.x+Math.cos(q)*(59+margin),y=firstFire.y-49+Math.sin(q)*(32+margin);
-    const d=Math.hypot(x-a.x,y-a.y);
-    if(d<range&&autoStand(x,y)){best={x,y};range=d;}
-   }
-   if(best)break;
+ for(const [a,eligible,sync,clear=(x,y)=>!mainHearthBlocks(x,y),legal=autoStand] of slots){
+  if(clear(a.x,a.y)||!eligible())continue;
+  const p=hearthRimPoint(a,legal);
+  if(p){Object.assign(a,p);sync?.();}
+ }
+ for(const a of companions)if(mainHearthBlocks(a.x,a.y)){
+  const p=hearthRimPoint(a,(x,y)=>autoStand(x,y)&&!wildlifeLandBlocked(x,y));
+  if(p)Object.assign(a,p);
+ }
+ if(time>=mainHearthPostCheck){
+  mainHearthPostCheck=time+4500;
+  for(const f of state.structures){
+   if(f.kind!=='trailLantern'||f.kevPost!==true||!kevHearthPostObscures(f.x,f.y))continue;
+   const pts=hearthPostSpots.map(([x,y])=>({x,y})).sort((a,b)=>dist(a,f)-dist(b,f));
+   const p=pts.find(({x,y})=>placementAllowed(x,y)&&!kevHearthPostObscures(x,y));
+   if(p){Object.assign(f,p);save();}
   }
-  if(best){Object.assign(a,best);sync?.();}
  }
 }
 function blockedBySolid(x,y,haigenWading=false){if(mainHearthBlocks(x,y)||wandererFireBlocks(x,y))return true;if(Math.hypot((x-2288)/32,(y-1216)/18)<1)return true;if(foodStoreBlocked(x,y))return true;if(emberMountainBlocked(x,y)||(emberLavaAt(x,y)&&!emberCrossingDeck(x,y)))return true;if(workshopExteriorBlocked(x,y))return true;if(sacredGroveBlocked(x,y))return true;if(landingBlocked(x,y))return true;if(frostholdBlocked(x,y))return true;if(window.__gloamAddon?.arena(x,y))return false;
@@ -26258,7 +26289,7 @@ function torchPostBurning(p){
 const kevLampSpots=[
  [[1586,1656],[1590,1664],[1635,1681],[1647,1588]],
  [[1318,1695],[1280,1750],[1335,1792],[1320,1650]],
- [[1478,1915],[1587,1960],[1640,1905],[1441,1990]],
+ hearthPostSpots,
 ];
 function kevGroundApproach(a,p){
  const candidates=[[0,43],[-44,0],[44,0],[0,-44],[-40,35],[40,35],[-40,-35],[40,-35]];
@@ -26293,7 +26324,7 @@ function kevGroundJob(a,now){
   if(posts.length<3&&kevPostSupplies(false))for(let i=0;i<kevLampSpots.length;i++){
    if(posts.some(p=>p.id==='kev-camp-post-'+i||dist(p,{x:kevLampSpots[i][0][0],y:kevLampSpots[i][0][1]})<175))continue;
    for(const [x,y] of kevLampSpots[i]){
-    const p={x,y,id:'kev-camp-post-'+i};if(!placementAllowed(x,y)||posts.some(q=>dist(p,q)<215))continue;
+    const p={x,y,id:'kev-camp-post-'+i};if(kevHearthPostObscures(x,y)||!placementAllowed(x,y)||posts.some(q=>dist(p,q)<215))continue;
     const job=add('place',p,i);if(job)return job;
    }
   }
@@ -26315,7 +26346,7 @@ function kevDoGroundJob(a,j,now){
   return 'I cleared a '+p.type+' that was blocking a camp path.';
  }
  if(j.kind==='place'){
-  if(!kevPostSupplies(false)||!placementAllowed(p.x,p.y)||state.structures.filter(kevCampLamp).length>=3||state.structures.some(q=>kevCampLamp(q)&&dist(p,q)<215))return '';
+  if(!kevPostSupplies(false)||kevHearthPostObscures(p.x,p.y)||!placementAllowed(p.x,p.y)||state.structures.filter(kevCampLamp).length>=3||state.structures.some(q=>kevCampLamp(q)&&dist(p,q)<215))return '';
   state.wood--;state.stone-=2;state.twigs--;state.structures.push({...p,kind:'trailLantern',lit:false,kevPost:true,kevBurns:0});
   return 'I put up a torch post beside the camp path.';
  }
@@ -29091,8 +29122,11 @@ function drawCampRodent(p){
  ctx.strokeStyle='#8e7266';ctx.lineWidth=1.7;ctx.beginPath();ctx.moveTo(-7,-3);const wag=Math.sin(p.phase*1.7),tip=Math.sin(p.phase*1.7-1.2);ctx.bezierCurveTo(-11,-5+wag*2,-16,-5+wag*5,-20,-3+tip*7);ctx.stroke();
  ellipse(-2,-5,8,5,'#69605a');ellipse(6,-5,5,4,'#82756b');ellipse(3,-9,3,3,'#a58b83');ellipse(8,-6,1.2,1.2,'#171716');ctx.restore();
 }
+function blueFireOffsets(fire){
+ return isMainCampfire(fire)?[[119,10],[-119,10],[113,44],[-113,44],[0,84]]:[[55,35],[-55,35],[65,0],[-65,0],[0,65]];
+}
 function blueClear(x,y){
- return [[0,0],[-15,0],[15,0],[0,-10],[0,10],[0,-35]].every(([dx,dy])=>autoStand(x+dx,y+dy));
+ return blueHearthClear(x,y)&&[[0,0],[-15,0],[15,0],[0,-10],[0,10],[0,-35]].every(([dx,dy])=>autoStand(x+dx,y+dy));
 }
 function blueDropCatch(b,x,y){
  const p=b.catchItem;if(!p)return;
@@ -29187,7 +29221,7 @@ function tickBlue(dt){
  if(b.wait>0){b.progress=null;return;}
  if(comfort&&!b.goal){
  const base=comfort==='shelter'?cottage:warmFire;
- const offsets=comfort==='shelter'?[[0,105],[65,85],[-65,85],[0,145]]:[[55,35],[-55,35],[65,0],[-65,0],[0,65]];
+ const offsets=comfort==='shelter'?[[0,105],[65,85],[-65,85],[0,145]]:blueFireOffsets(base);
  const spots=offsets.map(([x,y])=>({x:base.x+x,y:base.y+y})).filter(p=>blueClear(p.x,p.y)).sort((a,c)=>dist(a,b)-dist(c,b));
  if(spots.length){b.goal=spots[0];b.prey=null;b.comfortTarget=true;}
  }
@@ -29203,7 +29237,7 @@ function tickBlue(dt){
  const prey=pool.filter(([a])=>animalMayTarget(b,a)&&!(a.hiddenUntil>time)&&dist(a,b)<330).sort((a,c)=>dist(a[0],b)-dist(c[0],b))[0];
  if(prey&&!(b.recoverUntil>time)&&!(b.avoid&&b.avoid.until>time&&dist(prey[0],b.avoid)<90)&&Math.random()<(b.hunger>35?.85:.5)){b.prey=prey[0];b.preyKind=prey[1];b.goal=b.prey;b.huntUntil=time+8500;}
  else if(sleepers.length&&Math.random()<.75){const a=sleepers[0];b.goal={x:a.x+30,y:a.y+18};}
- else if(fire&&Math.random()<.55)b.goal={x:fire.x+55,y:fire.y+35};
+ else if(fire&&Math.random()<.55)b.goal=blueFireOffsets(fire).map(([x,y])=>({x:fire.x+x,y:fire.y+y})).filter(p=>blueClear(p.x,p.y)).sort((a,c)=>dist(a,b)-dist(c,b))[0]||null;
  else {for(let i=0;i<12;i++){const a=Math.random()*Math.PI*2,r=70+Math.random()*260,x=cottage.x+Math.cos(a)*r,y=cottage.y+Math.sin(a)*r;if(blueClear(x,y)){b.goal={x,y};break;}}}
  if(!b.goal){b.wait=500;return;}
  }
