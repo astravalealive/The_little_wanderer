@@ -21414,7 +21414,13 @@ function drawWanderer(){
  ctx.drawImage(wandererArt,col*256,row*256,256,256,wanderer.x-size/2,wanderer.y-size*228/256,size,size);
  ctx.restore();
 }
-const wanderer={x:0,y:0,ready:false,dir:'down',action:'idle',wait:0,target:null,tradeWait:0};
+function drawWandererGreeting(){
+ if(!wanderer.ready||wanderer.greeting<=0||dist(wanderer,state)>=85||campTalkBlocked())return;
+ const z=worldZoom(),x=W/2+(wanderer.x-cam.x)*z,y=H/2+(wanderer.y-145-cam.y)*z;
+ const journey=wandererMarket.journeys[wanderer.marketStop];
+ drawResidentBubble(journey?'Heading '+journey.side+' to see how the trail looks.':'Fancy a trade before I move on?',x,y);
+}
+const wanderer={x:0,y:0,ready:false,dir:'down',action:'idle',wait:0,target:null,tradeWait:0,greetAgain:0,greeting:0,scoutCheck:0};
 const wandererMarket=window.HaigenWandererRoutine;
 const wandererReceipt=state.wandererMarket=wandererMarket.restore(state.wandererMarket);
 const wandererDry=(x,y)=>nicoGround(x,y)&&autoStand(x,y);
@@ -21545,10 +21551,11 @@ function rotatingFarmPlan(){const day=Math.max(0,Math.floor(state.daytime/180));
 function buyFarmPlan(t){if(t!==rotatingFarmPlan()||!t||!wanderer.ready||homeInside||dist(wanderer,state)>=100||atelier.purse<farmPlanPrice(t))return false;atelier.purse-=farmPlanPrice(t);farmPlans()[t]=true;livingSocial('The Wanderer','blueprint','Purchased farm level '+t+' blueprint.');save();return true;}
 function upgradeFarm(){const t=state.gardenTier+1;if(t<2||t>5||!farmPlans()[t])return false;const i=t-1;if(!homesteadCost([0,10,16,24,32][i],[0,4,7,10,14][i],[0,2,4,6,8][i]))return false;state.gardenTier=t;relocateFarmStructures();state.gardenReadyAt=Math.min(state.gardenReadyAt,Date.now()+gardenGrowthMs());save();return true;}
 function wandererShop(message=''){
+ const trailNews=wandererMarket.trailNews(state.daytime,state.wandererTrailNews);
  const farmOffer=rotatingFarmPlan();
  const goods=[['food',1,3],['wood',5,4],['stone',3,4],['berries',5,3]];
  const buttons=(rows,buy)=>rows.map(([f,q,p],i)=>'<button class="btn" data-wanderer="'+(buy?'b':'s')+i+'" '+((buy?(Number(atelier.purse)||0)<p:(Number(state[f])||0)<q)?'disabled':'')+'>'+ (buy?'Buy ':'Sell ')+q+' '+f+' · '+p+' gold</button>').join(' ');
- open('<h2>The Wanderer</h2><p>'+wandererMarket.line(wandererReceipt,state.daytime)+'</p><p>Coin purse: '+atelier.purse+' gold</p><h3>Buy supplies</h3>'+buttons(goods,true)+'<h3>Seeds · 2 gold each</h3>'+gardenCrops.map(c=>'<button class="btn" data-wseed="'+c+'" '+(atelier.purse<2?'disabled':'')+'>Buy '+c+' seed</button>').join(' ')+'<h3>Rotating blueprints</h3>'+(farmOffer?'<button class="btn" id="buyFarmPlan">Farm level '+farmOffer+' blueprint · '+farmPlanPrice(farmOffer)+' gold</button>':'<p>No new farm plans in this shipment.</p>')+'<h3>Sell produce</h3>'+buttons(wandererGoods,false)+'<p>'+message+'</p>');
+ open('<h2>The Wanderer</h2><p>'+wandererMarket.line(wandererReceipt,state.daytime)+'</p>'+(trailNews?'<p>'+trailNews+'</p>':'')+'<p>Coin purse: '+atelier.purse+' gold</p><h3>Buy supplies</h3>'+buttons(goods,true)+'<h3>Seeds · 2 gold each</h3>'+gardenCrops.map(c=>'<button class="btn" data-wseed="'+c+'" '+(atelier.purse<2?'disabled':'')+'>Buy '+c+' seed</button>').join(' ')+'<h3>Rotating blueprints</h3>'+(farmOffer?'<button class="btn" id="buyFarmPlan">Farm level '+farmOffer+' blueprint · '+farmPlanPrice(farmOffer)+' gold</button>':'<p>No new farm plans in this shipment.</p>')+'<h3>Sell produce</h3>'+buttons(wandererGoods,false)+'<p>'+message+'</p>');
  const farmButton=$('buyFarmPlan');if(farmButton)farmButton.onclick=()=>{if(buyFarmPlan(farmOffer))wandererShop('Farm blueprint purchased.');};
  const planButton=$('modalBody').querySelector('[data-workshop-plan]');if(planButton)planButton.onclick=()=>{if(buyWorkshopPlan())wandererShop('Every great builder starts somewhere, lad. Take this hammer too!');};
  $('modalBody').querySelectorAll('[data-wseed]').forEach(b=>b.onclick=()=>{if(wandererBuySeed(b.dataset.wseed))wandererShop('Seed purchased.')});
@@ -21616,26 +21623,45 @@ function updateWanderer(dt){
  dt=wildlifeBudget(wanderer,dt,false);
  if(!dt)return;
  wanderer.tradeWait=Math.max(0,wanderer.tradeWait-dt);
- if(!homeInside&&dist(wanderer,state)<85){
-  wanderer.action='idle';wanderer.dir=trollFacing(state.x-wanderer.x,state.y-wanderer.y);
-  if(state.autonomy&&!wanderer.tradeWait){
-   wanderer.tradeWait=30000;
-   const surplus=wandererGoods.find(([f,q,p,reserve])=>(Number(state[f])||0)>=q+reserve);
-   const seed=state.gardenTier&&gardenCrops.find(c=>!state.gardenSeeds[c]&&gardenEmptySlot(c)!==undefined);
-   if(buyWorkshopPlan())notify('Haigen bought his workshop blueprint and received a hammer.');
-   else if(rotatingFarmPlan()===state.gardenTier+1&&buyFarmPlan(rotatingFarmPlan()))notify('Haigen purchased a farm blueprint.');
-   else if(seed&&wandererBuySeed(seed))notify('Haigen bought '+seed+' seed.');
-   else if(surplus&&wandererTrade(surplus[0],surplus[1],surplus[2],false))notify('Haigen sold '+surplus[0]+' to the Wanderer.');
-   else if(state.hunger<55&&(state.food||0)<1&&wandererTrade('food',1,3,true))notify('Haigen bought a meal from the Wanderer.');
-  }
-  return;
+ wanderer.greetAgain=Math.max(0,wanderer.greetAgain-dt);
+ const nearby=!homeInside&&!siblingAway(controlledSibling)&&dist(wanderer,state)<85;
+ const trading=nearby&&$('overlay').classList.contains('open')&&!!$('modalBody').querySelector('[data-wanderer]');
+ const pause=wandererMarket.greet(wanderer,nearby,trading,dt);
+ if(nearby&&state.autonomy&&!menuOpen()&&!wanderer.tradeWait){
+  wanderer.tradeWait=30000;
+  const surplus=wandererGoods.find(([f,q,p,reserve])=>(Number(state[f])||0)>=q+reserve);
+  const seed=state.gardenTier&&gardenCrops.find(c=>!state.gardenSeeds[c]&&gardenEmptySlot(c)!==undefined);
+  if(buyWorkshopPlan())notify('Haigen bought his workshop blueprint and received a hammer.');
+  else if(rotatingFarmPlan()===state.gardenTier+1&&buyFarmPlan(rotatingFarmPlan()))notify('Haigen purchased a farm blueprint.');
+  else if(seed&&wandererBuySeed(seed))notify('Haigen bought '+seed+' seed.');
+  else if(surplus&&wandererTrade(surplus[0],surplus[1],surplus[2],false))notify('Haigen sold '+surplus[0]+' to the Wanderer.');
+  else if(state.hunger<55&&(state.food||0)<1&&wandererTrade('food',1,3,true))notify('Haigen bought a meal from the Wanderer.');
  }
- const key=wandererMarket.stop(wandererReceipt,state.daytime),stop=wandererMarket.stops[key];
+ if(pause){wanderer.action='idle';wanderer.dir=trollFacing(state.x-wanderer.x,state.y-wanderer.y);return;}
+ let key=wandererMarket.stop(wandererReceipt,state.daytime);
+ const journey=wandererMarket.journeys[key],day=Math.floor(state.daytime/180);
+ if(journey){
+  const stamp=day+':'+journey.side;
+  wanderer.scoutCheck=Math.max(0,wanderer.scoutCheck-dt);
+  if(wanderer.scoutStamp!==stamp||wanderer.scoutKey!==key||!wanderer.scoutCheck){
+   wanderer.scoutStamp=stamp;wanderer.scoutKey=key;wanderer.scoutCheck=1700;
+   const p=wandererMarket.stops[key];
+   if(state.weather.rain>.72||!wandererDry(p.x,p.y)||campDanger(p.x,p.y)||campDanger(wanderer.x,wanderer.y))wanderer.skippedScout=stamp;
+  }
+  if(wanderer.skippedScout===stamp)key=journey.side==='west'?'stall':'lane';
+ }
+ const stop=wandererMarket.stops[key];
  if(wanderer.marketStop!==key){wanderer.marketStop=key;wanderer.wait=0;wanderer.target=null;}
  if(wanderer.wait>0){wanderer.wait-=dt;wanderer.action='idle';return}
  if(!wanderer.target){
   const gap=dist(wanderer,stop);
-  if(gap<2){wanderer.wait=1400;wanderer.action='idle';return;}
+  if(gap<2){
+   if(key==='westTrail'||key==='eastTrail'){
+    const side=wandererMarket.journeys[key].side;
+    if(state.wandererTrailNews?.day!==day||state.wandererTrailNews.side!==side)state.wandererTrailNews={day,side};
+   }
+   wanderer.wait=1400;wanderer.action='idle';return;
+  }
   wanderer.target=wandererMarket.target(wanderer,stop,wandererDry);
   wanderer.marketPath=!!wanderer.target;
   if(!wanderer.target&&(gap>620||!wandererDry(wanderer.x,wanderer.y))){
@@ -29181,7 +29207,7 @@ function frame(now){
   else if(!state.autonomy&&!cameraDetached&&!autonomousHomeVisit){drawHomeInteriorScene();drawTrollStumpInterior()}
   if(mountainInside)drawMountain();if(workshopInside)drawWorkshop();else drawCollisionAudit();}
   if(buildingSurvey)drawBuildingSurvey();
-  if(!duneBasinVisit&&!nikoVisit&&!alfheimVisit){drawWorldLandmarkName(dt,now);drawSaltwickConversation();drawCampResidentConversation(now);drawWorldActionPrompt(now);}
+  if(!duneBasinVisit&&!nikoVisit&&!alfheimVisit){drawWorldLandmarkName(dt,now);drawSaltwickConversation();drawWandererGreeting();drawCampResidentConversation(now);drawWorldActionPrompt(now);}
   if(measure)diag.renderMs+=performance.now()-t;
   if(!window.__haigenWorldReady)saltwickArt?.warmLodge?.();
   window.__haigenWorldReady=true;

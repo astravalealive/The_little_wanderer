@@ -23,4 +23,15 @@ A.ok(around&&around!==end);
 A.equal(R.target(start,end,()=>false),null);
 A.equal(R.target({x:3900,y:1400},end,()=>true),null,'old distant merchant does not teleport');
 A.equal(R.restore({version:1,site:'unknown',day:0}).day,-1);
+for(const [t,key] of [[54,'stall'],[55,'westBend'],[61,'westTrail'],[70,'stall'],
+ [100,'eastBend'],[108,'eastTrail'],[119,'lane'],[144,'rest']])A.equal(R.stop(R.restore(),t),key);
+A.equal(R.stop(m,288),'eastTrail','a preferred market does not cancel the trip');
+A.equal(R.trailNews(65,{day:0,side:'west'}),'I walked the west trail beyond the cart today.');
+A.equal(R.trailNews(245,{day:0,side:'west'}),'','stale news is not reported as today');
+A.equal(R.trailNews(65,{day:0,side:'invented'}),'');
+const guest={greetAgain:0};
+A.equal(R.greet(guest,true,false,50),true);
+for(let t=0;t<65;t++)R.greet(guest,true,false,50);
+A.equal(R.greet(guest,true,false,50),false,'the player cannot freeze a passer-by by standing still');
+A.equal(R.greet(guest,true,true,50),true,'an actual conversation holds the trader');
 console.log('Wanderer: predictable daylight stops and rest, observed real-transaction slot, no same-day redirection, expiry, reload, detour and legacy behavior.');

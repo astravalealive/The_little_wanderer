@@ -1,9 +1,11 @@
 'use strict';
-const assert=require('node:assert/strict'),{chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
+const assert=require('node:assert/strict'),{chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
 const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.html');
 assert.equal(url.hostname,'127.0.0.1');
 (async()=>{
- const b=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});
+ const engine=process.env.WANDERER_WEBKIT?'webkit':'chromium';
+ const b=await (engine==='webkit'?webkit.launch({headless:true,...(process.env.WEBKIT_EXE?{executablePath:process.env.WEBKIT_EXE}:{})}):
+  chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})}));
  try{
   const size=process.env.WANDERER_TABLET?{width:1024,height:768}:{width:390,height:844};
   const p=await b.newPage({viewport:size,hasTouch:true,isMobile:true}),errors=[];
@@ -12,24 +14,26 @@ assert.equal(url.hostname,'127.0.0.1');
   await p.route('**/haigen-engine-v588.js?*',async r=>{
    const response=await r.fetch(),raw=await response.text(),mark=' window.__v127Bridge={';assert.ok(raw.includes(mark));
    await r.fulfill({response,body:raw.replace(mark,`
-    const loadedMarket={receipt:{...wandererReceipt},position:state.wandererPosition};
+    const loadedMarket={receipt:{...wandererReceipt},position:state.wandererPosition,news:state.wandererTrailNews};
     window.wandererQA={
      loaded:()=>loadedMarket,
      read(){return {point:[wanderer.x,wanderer.y],receipt:{...wandererReceipt},
+      news:state.wandererTrailNews||null,key:wanderer.marketStop,greeting:wanderer.greeting,
       gold:atelier.purse,food:state.food,far:Math.hypot(wanderer.x-cam.x,wanderer.y-cam.y),plan:farmPlans()[2]===true,
       seed:gardenCrops.map(c=>state.gardenSeeds[c]||0),allDry:nicoGround(wanderer.x,wanderer.y)}},
      away(){state.autonomy=false;state.resting=false;autoDestination=null;joy={x:0,y:0};cam.x=state.x=3600;cam.y=state.y=2700;cameraDetached=true;},
      near(){state.autonomy=false;state.resting=false;autoDestination=null;joy={x:0,y:0};controlledSibling='haigen';
       cam.x=state.x=wanderer.x;cam.y=state.y=wanderer.y+35;cameraDetached=false;},
      seed(t,x,y){
-      this.away();state.daytime=t;
+      this.away();state.daytime=t;state.weather.rain=0;delete state.wandererTrailNews;
       Object.assign(wandererReceipt,wandererMarket.restore());
-      Object.assign(wanderer,{x,y,ready:false,target:null,wait:0,marketStop:''});
+      Object.assign(wanderer,{x,y,ready:false,target:null,wait:0,marketStop:'',greeting:0,greetAgain:0,greeted:false,scoutCheck:0,skippedScout:''});
       state.wandererPosition={x,y};atelier.purse=0;state.food=0;state.gardenTier=1;state.farmBlueprints={};
      },
-     run(t,n){state.daytime=t;let max=0;for(let i=0;i<n;i++){
-      const x=wanderer.x,y=wanderer.y;updateWanderer(50);max=Math.max(max,Math.hypot(wanderer.x-x,wanderer.y-y));
-     }return {...this.read(),max};},
+     weather(n){state.weather.rain=n;},
+     run(t,n){state.daytime=t;let max=0,dry=true;for(let i=0;i<n;i++){
+      const x=wanderer.x,y=wanderer.y;updateWanderer(50);dry=dry&&wandererDry(wanderer.x,wanderer.y);max=Math.max(max,Math.hypot(wanderer.x-x,wanderer.y-y));
+     }return {...this.read(),max,dry};},
      dawn(){
       const oldX=cam.x,oldY=cam.y;
       cam.x=artCart.x;cam.y=artCart.y+58;
@@ -76,6 +80,34 @@ assert.equal(url.hostname,'127.0.0.1');
   console.log('Dawn visibility and route:',JSON.stringify(dawn));
 
 
+  await p.evaluate(()=>{wandererQA.seed(42,1410,930);wandererQA.run(42,5);wandererQA.near()});
+  const hello=await p.evaluate(()=>wandererQA.run(55,20));
+  assert.deepEqual(hello.point,[1410,930]);assert.ok(hello.greeting>0);
+  const westBend=await p.evaluate(()=>wandererQA.run(56,360));
+  assert.ok(Math.hypot(westBend.point[0]-1290,westBend.point[1]-892)<3&&westBend.dry&&westBend.max<8,JSON.stringify(westBend));
+  assert.equal(westBend.news,null,'a route intention is not a trail report');
+  const west=await p.evaluate(()=>wandererQA.run(63,360));
+  assert.ok(Math.hypot(west.point[0]-1190,west.point[1]-846)<3&&west.dry&&west.max<8,JSON.stringify(west));
+  assert.deepEqual(west.news,{day:0,side:'west'});
+  const eastBend=await p.evaluate(()=>{wandererQA.away();wandererQA.run(90,660);return wandererQA.run(101,340)});
+  assert.ok(Math.hypot(eastBend.point[0]-1650,eastBend.point[1]-1040)<3&&eastBend.dry&&eastBend.max<8,JSON.stringify(eastBend));
+  const east=await p.evaluate(()=>wandererQA.run(109,360));
+  assert.ok(Math.hypot(east.point[0]-1780,east.point[1]-985)<3&&east.dry&&east.max<8,JSON.stringify(east));
+  assert.deepEqual(east.news,{day:0,side:'east'});
+  await visit();
+  assert.match(await p.locator('#modalBody').innerText(),/far bend in the eastern woods today/);
+  const openShopPosition=await p.evaluate(()=>wandererQA.run(125,120));
+  assert.deepEqual(openShopPosition.point,east.point,'an open shop is an explicit trade stop');
+  if(process.env.WANDERER_SCREENSHOT)await p.screenshot({path:process.env.WANDERER_SCREENSHOT});
+  await close();
+  const back=await p.evaluate(()=>wandererQA.run(125,420));
+  assert.ok(Math.hypot(back.point[0]-1570,back.point[1]-1050)<3&&back.dry,JSON.stringify(back));
+  const report=await p.evaluate(()=>wandererQA.freeze());
+  await p.reload({waitUntil:'domcontentloaded'});await ready();
+  assert.deepEqual(await p.evaluate(()=>wandererQA.loaded().news),report.news);
+  const wet=await p.evaluate(()=>{wandererQA.seed(42,1410,930);wandererQA.weather(.94);return wandererQA.run(63,500)});
+  assert.deepEqual(wet.point,[1410,930]);assert.equal(wet.news,null);assert.equal(wet.key,'stall');
+  console.log('Both trails completed, greeting released, shop conversation held, reports reload, storms postpone the outing.');
   await p.evaluate(()=>{wandererQA.seed(42,1470,970);wandererQA.run(42,360)});
   await visit();
   assert.ok(await p.locator('[data-wanderer=b0]').isDisabled());
