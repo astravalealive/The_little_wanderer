@@ -5721,6 +5721,15 @@ function refreshBuildingSurvey(){
  $('buildingSurveyPosition').textContent='Sill '+d.candidate.x+', '+d.candidate.y;
  $('buildingSurveyStatus').textContent=d.rejected||(moved?'Dry foundation and approach. Still a preview.':'Current location. The real building stays here.');
  $('buildingSurveyStatus').style.color=d.rejected?'#ffc5ad':'#f5e5b1';
+ const rehearsal=$('buildingSurveyRehearsal');
+ if(rehearsal){
+  const available=moved&&d.source.id===280012&&!d.rejected;
+  rehearsal.hidden=!available;
+  if(available){
+   const dx=d.candidate.x-d.source.x,dy=d.candidate.y-d.source.y;
+   rehearsal.href='./forge-review.html?'+new URLSearchParams({review:'placement',building:String(d.source.id),dx:String(dx),dy:String(dy)});
+  }else rehearsal.removeAttribute('href');
+ }
 }
 function stepBuildingSurvey(dx,dy){
  const d=buildingSurvey;if(!d||!state.devKitEnabled||chartIndoors())return;
@@ -5737,14 +5746,15 @@ function startBuildingSurvey(o){
  const panel=document.createElement('section');buildingSurveyPanel=panel;panel.id='buildingSurveyPanel';
  panel.setAttribute('aria-label','Building placement survey');
  panel.style.cssText='position:fixed;z-index:27;left:max(8px,env(safe-area-inset-left));top:clamp(86px,18vh,155px);width:min(178px,43vw);padding:8px;border:1px solid #c5a26a;border-radius:10px;background:#162920f2;color:#fff3cb;font:600 12px/1.3 system-ui;pointer-events:auto;box-sizing:border-box';
- panel.innerHTML='<style>body:has(#buildingSurveyPanel) .bottom,body:has(#buildingSurveyPanel) .hotbar{visibility:hidden}</style><strong>'+safeText(buildingSurveyNames[o.id]||'Building '+o.id)+'</strong><div>Placement preview only</div><div id="buildingSurveyPosition"></div>'+
+ panel.innerHTML='<style>#buildingSurveyRehearsal[hidden]{display:none!important}body:has(#buildingSurveyPanel) .bottom,body:has(#buildingSurveyPanel) .hotbar{visibility:hidden}</style><strong>'+safeText(buildingSurveyNames[o.id]||'Building '+o.id)+'</strong><div>Placement preview only</div><div id="buildingSurveyPosition"></div>'+
   '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:3px;margin:6px 0">'+
   [['North','↑',0,-32],['West','←',-32,0],['South','↓',0,32],['East','→',32,0]].map(([name,icon,x,y],i)=>
    '<button class="btn" style="margin:0;padding:0;min-width:0;min-height:44px;'+(i===0?'grid-column:2;':i===1?'grid-column:1;':'')+
    '" aria-label="Move preview '+name.toLowerCase()+'" data-survey-nudge="'+x+','+y+'">'+icon+'</button>').join('')+'</div>'+
   '<div id="buildingSurveyStatus" role="status"></div><div style="display:flex;gap:4px;margin-top:6px">'+
   '<button class="btn" id="buildingSurveyReset" style="margin:0;min-height:44px;padding:4px">Reset</button>'+
-  '<button class="btn" id="buildingSurveyClose" style="margin:0;min-height:44px;padding:4px">Done</button></div>';
+  '<button class="btn" id="buildingSurveyClose" style="margin:0;min-height:44px;padding:4px">Done</button></div>'+
+  '<a class="btn" id="buildingSurveyRehearsal" style="margin:6px 0 0;padding:7px 4px;text-align:center" target="_blank" rel="noopener noreferrer" hidden>Test move in a copy</a>';
  document.body.append(panel);
  panel.querySelectorAll('[data-survey-nudge]').forEach(b=>b.onclick=()=>stepBuildingSurvey(...b.dataset.surveyNudge.split(',').map(Number)));
  $('buildingSurveyReset').onclick=()=>stepBuildingSurvey(0,0);
@@ -29297,5 +29307,31 @@ if(!window.__isolatedForgeReview&&!chartIndoors()&&!dunesFerryTrip&&!state.skiff
   haigenSaveOwner='history';window.__haigenSaveOwnerBlocked=true;release();
  });
  addEventListener('pageshow',event=>{if(event.persisted&&haigenSaveOwner==='history')offerHaigenSaveOwnerNotice();});
+// Only the page whose temporary Storage was installed before boot may
+// rehearse a real move. Never apply proposal coordinates in the ordinary game.
+function applyIsolatedPlacementRehearsal(){
+ const p=window.__haigenPlacementReview,notice=$('placementRehearsalStatus');
+ if(window.__isolatedForgeReview!==true||!p||!notice)return;
+ const setStatus=(result,line)=>{notice.dataset.result=result;notice.textContent=line;};
+ const o=worldEditorBuiltinById.get(280012);
+ if(p.id!==280012||!o||p.dx%32||p.dy%32||!(Math.hypot(p.dx,p.dy)>0&&Math.hypot(p.dx,p.dy)<=768)){
+  setStatus('rejected','Placement rehearsal · Invalid proposal. Nothing moved.');return;
+ }
+ const original={x:o.x,y:o.y},candidate={...o,x:o.x+p.dx,y:o.y+p.dy};
+ if(buildingSurveyCheck(candidate)){
+  setStatus('rejected','Placement rehearsal · Wet or crowded spot. Nothing moved.');return;
+ }
+ Object.assign(o,{x:candidate.x,y:candidate.y});
+ const route=saltwickResolvedLayout().people.asa;
+ const approachClear=Array.from({length:14},(_,i)=>o.y+12+i*4).every(y=>!blockedBySolid(o.x,y,true)&&drySceneryGround(o.x,y,5));
+ if(route===saltwickLayout.people.asa||!approachClear){
+  Object.assign(o,original);saltwickResolvedLayout();
+  setStatus('rejected','Placement rehearsal · The approach is blocked. Nothing moved.');return;
+ }
+ state.x=o.x;state.y=o.y+64;state.autonomy=false;state.resting=false;
+ focusGameSiblingCamera(state);
+ setStatus('placed','Åsa’s cottage moved in this copy only. Close this tab to return.');
+}
+applyIsolatedPlacementRehearsal();
 setInterval(()=>{runeKnowledgeBtn.style.display=stoneWithinReach(controlledSibling==='inca'?'inca':'haigen')?'block':'none'},600);
 requestAnimationFrame(frame);/* Clean Slate: retired one-off destructive survival test. */if(new URLSearchParams(location.search).get('activateHaigen')==='1'&&!state.autonomy){setAutonomy(true,true);}if(!alfheimVisit&&state.returnReport.length)setTimeout(showReturnReport,350);setTimeout(()=>notify(nikoVisit?'Mothlight Vale · Return through the arch':alfheimVisit?'Álfheim · Lightleaf Terrace':emberRoom?'Ember Mountain · '+emberInteriorAPI.area(emberRoom.x,emberRoom.y):!state.campClearingDone?'🏕️ First task: clear 7 brush piles at camp with X Collect.':woodlandOpeningHint()?.line||(state.story.oldStreamQuestRetired?'🌲 Welcome back! Explore the Great Lake and the woodland trails.':state.story.stage===0?'🌲 Welcome! Explore the forest and listen for something strange near the pond.':'🌲 Welcome back! 📜 The Silent Pond quest awaits.')),700)})();
