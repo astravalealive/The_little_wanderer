@@ -5723,7 +5723,7 @@ function refreshBuildingSurvey(){
  $('buildingSurveyStatus').style.color=d.rejected?'#ffc5ad':'#f5e5b1';
  const rehearsal=$('buildingSurveyRehearsal');
  if(rehearsal){
-  const available=moved&&d.source.id===280012&&!d.rejected;
+  const available=moved&&!d.rejected&&!!placementRehearsalResident(d.source);
   rehearsal.hidden=!available;
   if(available){
    const dx=d.candidate.x-d.source.x,dy=d.candidate.y-d.source.y;
@@ -29309,12 +29309,21 @@ if(!window.__isolatedForgeReview&&!chartIndoors()&&!dunesFerryTrip&&!state.skiff
  addEventListener('pageshow',event=>{if(event.persisted&&haigenSaveOwner==='history')offerHaigenSaveOwnerNotice();});
 // Only the page whose temporary Storage was installed before boot may
 // rehearse a real move. Never apply proposal coordinates in the ordinary game.
+function placementRehearsalResident(o){
+ // A harbour office or generic footprint has no resident commute to validate.
+ // Use the same four homes that actually own the anchored routes, not a second list.
+ if(!o||worldEditorBuiltinById.get(o.id)!==o||!authoredTownDoorSpec(o))return null;
+ return saltwickHomeRouteKeys.find(key=>saltwickHomes[key]===o.id)??null;
+}
 function applyIsolatedPlacementRehearsal(){
  const p=window.__haigenPlacementReview,notice=$('placementRehearsalStatus');
  if(window.__isolatedForgeReview!==true||!p||!notice)return;
  const setStatus=(result,line)=>{notice.dataset.result=result;notice.textContent=line;};
- const o=worldEditorBuiltinById.get(280012);
- if(p.id!==280012||!o||p.dx%32||p.dy%32||!(Math.hypot(p.dx,p.dy)>0&&Math.hypot(p.dx,p.dy)<=768)){
+ const o=worldEditorBuiltinById.get(p.id),resident=placementRehearsalResident(o);
+ if(!resident){
+  setStatus('rejected','This building is preview-only. Nothing moved in the copy.');return;
+ }
+ if(p.dx%32||p.dy%32||!(Math.hypot(p.dx,p.dy)>0&&Math.hypot(p.dx,p.dy)<=768)){
   setStatus('rejected','Placement rehearsal · Invalid proposal. Nothing moved.');return;
  }
  const original={x:o.x,y:o.y},candidate={...o,x:o.x+p.dx,y:o.y+p.dy};
@@ -29322,15 +29331,15 @@ function applyIsolatedPlacementRehearsal(){
   setStatus('rejected','Placement rehearsal · Wet or crowded spot. Nothing moved.');return;
  }
  Object.assign(o,{x:candidate.x,y:candidate.y});
- const route=saltwickResolvedLayout().people.asa;
+ const route=saltwickResolvedLayout().people[resident];
  const approachClear=Array.from({length:14},(_,i)=>o.y+12+i*4).every(y=>!blockedBySolid(o.x,y,true)&&drySceneryGround(o.x,y,5));
- if(route===saltwickLayout.people.asa||!approachClear){
+ if(route===saltwickLayout.people[resident]||!approachClear){
   Object.assign(o,original);saltwickResolvedLayout();
   setStatus('rejected','Placement rehearsal · The approach is blocked. Nothing moved.');return;
  }
  state.x=o.x;state.y=o.y+64;state.autonomy=false;state.resting=false;
  focusGameSiblingCamera(state);
- setStatus('placed','Åsa’s cottage moved in this copy only. Close this tab to return.');
+ setStatus('placed',(buildingSurveyNames[o.id]||'Building')+' moved in this copy only. Close this tab to return.');
 }
 applyIsolatedPlacementRehearsal();
 setInterval(()=>{runeKnowledgeBtn.style.display=stoneWithinReach(controlledSibling==='inca'?'inca':'haigen')?'block':'none'},600);

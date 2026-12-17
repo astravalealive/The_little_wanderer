@@ -16,14 +16,18 @@ const key='wandererV127PreviewSave';
   await ctx.route('**/haigen-engine-v588.js?*',async r=>{
    const res=await r.fetch(),s=await res.text(),m=' window.__v127Bridge={';assert.equal(s.split(m).length,2);
    await r.fulfill({response:res,body:s.replace(m,`
-    const labHouse=()=>worldEditorBuiltinById.get(280012);
+    const labHouse=(id=window.__haigenPlacementReview?.id??280012)=>worldEditorBuiltinById.get(id);
     const toScreen=(x,y)=>{const r=gameCanvas.getBoundingClientRect(),z=worldZoom();
      return [r.left+(W/2+(x-cam.x)*z)*r.width/W,r.top+(H/2+(y-cam.y)*z)*r.height/H];};
     window.rehearsalQA={
-     info(){const o=labHouse();return {at:[o.x,o.y],actor:[state.x,state.y],owner:haigenSaveOwner,room:visitorBuilding?.id??null,
-      oldDoor:authoredTownDoorTap(1500,6923)?.id??null,newDoor:authoredTownDoorTap(o.x,o.y-42)?.id??null,
-      home:saltwickLife.view(saltwickResidents,0,saltwickResolvedLayout()).people.find(a=>a.id==='asa').x,
-      out:saltwickLife.view(saltwickResidents,100,saltwickResolvedLayout()).people.find(a=>a.id==='asa').x};},
+     info(id){
+      const o=labHouse(id),g=saltwickArt.homeSpec(o),resident=placementRehearsalResident(o);
+      const view=t=>saltwickLife.view(saltwickResidents,t,saltwickResolvedLayout()).people.find(a=>a.id===resident);
+      const atHome=view(0),atWork=view(100);
+      return {at:[o.x,o.y],actor:[state.x,state.y],owner:haigenSaveOwner,room:visitorBuilding?.id??null,
+       oldDoor:authoredTownDoorTap(g.x,g.y-42)?.id??null,newDoor:authoredTownDoorTap(o.x,o.y-42)?.id??null,
+       home:atHome?[atHome.x,atHome.y]:null,out:atWork?[atWork.x,atWork.y]:null};
+     },
      track(){const o=labHouse();return toScreen(o.x,o.y-46);},
      leave(){const d=visitorDoor,r=gameCanvas.getBoundingClientRect();return d&&[r.left+(d.x+d.w/2)*r.width/gameCanvas.width,r.top+(d.y+d.h/2)*r.height/gameCanvas.height];},
      save(){
@@ -45,41 +49,67 @@ const key='wandererV127PreviewSave';
   assert.deepEqual(normal.at,[1500,6965]);assert.notEqual(normal.owner,'isolated');
   const before=await regular.evaluate(k=>localStorage.getItem(k),key);
   assert.equal(before,seed);
-  await regular.locator('#v127Gear').tap();
-  const more=regular.locator('.v127-advanced');if(!await more.evaluate(e=>e.open))await more.locator('summary').tap();
-  await regular.getByRole('button',{name:'Developer testing'}).tap();
-  await regular.getByRole('button',{name:'Building previews',exact:true}).tap();
-  await regular.getByRole('button',{name:'Building placement survey',exact:true}).tap();
-  await regular.getByRole('button',{name:'Åsa’s cottage',exact:true}).tap();
+  const names=[
+   {id:280012,name:'Åsa’s cottage',x:1500,y:6965,work:[1585,7421]},
+   {id:280013,name:'Runa’s cottage',x:2340,y:7040,work:[1775,7369]},
+   {id:280004,name:'Torsten’s cottage',x:1980,y:8190,work:[1610,7910]},
+   {id:280011,name:'Ragnhild’s cottage',x:1090,y:7382,work:[1350,7766]}
+  ];
   const survey=regular.getByRole('region',{name:'Building placement survey'});
-  for(let i=0;i<3;i++)await survey.getByRole('button',{name:'Move preview east'}).tap();
+  const pick=async name=>{
+   await regular.locator('#v127Gear').tap();
+   const more=regular.locator('.v127-advanced');if(!await more.evaluate(e=>e.open))await more.locator('summary').tap();
+   await regular.getByRole('button',{name:'Developer testing'}).tap();
+   await regular.getByRole('button',{name:'Building previews',exact:true}).tap();
+   await regular.getByRole('button',{name:'Building placement survey',exact:true}).tap();
+   await regular.getByRole('button',{name,exact:true}).tap();
+  };
+  const tap=async(p,[x,y])=>{assert.equal(await p.evaluate(([x,y])=>document.elementFromPoint(x,y)?.id,[x,y]),'game',JSON.stringify({width,x,y}));await p.touchscreen.tap(x,y);};
   const link=survey.getByRole('link',{name:'Test move in a copy'});
-  assert.match(await link.getAttribute('href'),/review=placement&building=280012&dx=96&dy=0$/);
-  const [lab]=await Promise.all([ctx.waitForEvent('page'),link.tap()]);
-  await ready(lab);
-  assert.equal(await lab.locator('#placementRehearsalStatus').getAttribute('data-result'),'placed');
-  const moved=await lab.evaluate(()=>rehearsalQA.info());
-  assert.deepEqual(moved.at,[1596,6965]);assert.equal(moved.home,1596);assert.equal(moved.oldDoor,null);assert.equal(moved.newDoor,280012);
-  assert.equal(moved.owner,'isolated');assert.equal(await lab.evaluate(()=>window.opener),null);
-  assert.equal(await lab.evaluate(()=>sessionStorage.getItem('rehearsal-canonical-session')),null);
-  const tap=async(p,[x,y])=>{assert.equal(await p.evaluate(([x,y])=>document.elementFromPoint(x,y)?.id,[x,y]),'game');await p.touchscreen.tap(x,y);};
-  await tap(lab,await lab.evaluate(()=>rehearsalQA.track()));
-  await lab.waitForFunction(()=>rehearsalQA.info().room===280012&&rehearsalQA.leave());
-  await tap(lab,await lab.evaluate(()=>rehearsalQA.leave()));
-  assert.equal(await lab.evaluate(()=>rehearsalQA.save()),true);
-  assert.equal(await lab.evaluate(k=>JSON.parse(localStorage.getItem(k)).wood,key),37);
-  assert.equal(await regular.evaluate(k=>localStorage.getItem(k),key),before);
-  assert.deepEqual((await regular.evaluate(()=>rehearsalQA.info())).at,[1500,6965]);
-  await lab.reload();await ready(lab);
-  assert.equal(await lab.locator('#placementRehearsalStatus').getAttribute('data-result'),'placed');
-  assert.notEqual(await lab.evaluate(k=>JSON.parse(localStorage.getItem(k)).wood,key),37);
-  const blocked=new URL(lab.url());blocked.searchParams.set('dx','-96');
-  await lab.goto(blocked.href);await ready(lab);
-  assert.equal(await lab.locator('#placementRehearsalStatus').getAttribute('data-result'),'rejected');
-  assert.deepEqual((await lab.evaluate(()=>rehearsalQA.info())).at,[1500,6965]);
-  const malformed=new URL(lab.url());malformed.searchParams.set('dx','21');
-  await lab.goto(malformed.href);
-  await lab.getByText('This browser could not open an isolated review.',{exact:false}).waitFor();
+  for(const {id,name,x,y,work} of names){
+   await pick(name);
+   for(let i=0;i<3;i++)await survey.getByRole('button',{name:'Move preview east'}).tap();
+   assert.match(await link.getAttribute('href'),new RegExp('review=placement&building='+id+'&dx=96&dy=0$'));
+   const [lab]=await Promise.all([ctx.waitForEvent('page'),link.tap()]);
+   await ready(lab);
+   assert.match(await lab.locator('#placementRehearsalStatus').innerText(),/moved in this copy only/);
+   assert.equal(await lab.locator('#placementRehearsalStatus').getAttribute('data-result'),'placed');
+   const moved=await lab.evaluate(()=>rehearsalQA.info());
+   assert.deepEqual(moved.at,[x+96,y]);assert.deepEqual(moved.home,[x+96,y+7]);assert.deepEqual(moved.out,work);
+   assert.equal(moved.oldDoor,null);assert.equal(moved.newDoor,id);
+   assert.equal(moved.owner,'isolated');assert.equal(await lab.evaluate(()=>window.opener),null);
+   assert.equal(await lab.evaluate(()=>sessionStorage.getItem('rehearsal-canonical-session')),null);
+   await tap(lab,await lab.evaluate(()=>rehearsalQA.track()));
+   await lab.waitForFunction(i=>rehearsalQA.info().room===i&&rehearsalQA.leave(),id);
+   await tap(lab,await lab.evaluate(()=>rehearsalQA.leave()));
+   assert.equal(await lab.evaluate(()=>rehearsalQA.save()),true);
+   assert.equal(await lab.evaluate(k=>JSON.parse(localStorage.getItem(k)).wood,key),37);
+   assert.equal(await regular.evaluate(k=>localStorage.getItem(k),key),before);
+   assert.deepEqual((await regular.evaluate(i=>rehearsalQA.info(i),id)).at,[x,y]);
+   await lab.reload();await ready(lab);
+   assert.equal(await lab.locator('#placementRehearsalStatus').getAttribute('data-result'),'placed');
+   assert.notEqual(await lab.evaluate(k=>JSON.parse(localStorage.getItem(k)).wood,key),37);
+   if(id===280012){
+    const blocked=new URL(lab.url());blocked.searchParams.set('dx','-96');
+    await lab.goto(blocked.href);await ready(lab);
+    assert.equal(await lab.locator('#placementRehearsalStatus').getAttribute('data-result'),'rejected');
+    assert.deepEqual((await lab.evaluate(()=>rehearsalQA.info())).at,[1500,6965]);
+    const unsupported=new URL(lab.url());unsupported.searchParams.set('building','280007');unsupported.searchParams.set('dx','96');
+    await lab.goto(unsupported.href);await ready(lab);
+    assert.match(await lab.locator('#placementRehearsalStatus').innerText(),/preview-only/);
+    assert.deepEqual((await lab.evaluate(()=>rehearsalQA.info())).at,[2466,7774]);
+    const malformed=new URL(lab.url());malformed.searchParams.set('dx','21');
+    await lab.goto(malformed.href);
+    await lab.getByText('This browser could not open an isolated review.',{exact:false}).waitFor();
+   }
+   await lab.close();
+   await regular.bringToFront();
+   await survey.getByRole('button',{name:'Done',exact:true}).tap();
+  }
+  await pick('Harbour Office');
+  for(let i=0;i<2;i++)await survey.getByRole('button',{name:'Move preview north'}).tap();
+  assert.equal(await regular.locator('#buildingSurveyRehearsal').isVisible(),false);
+  await survey.getByRole('button',{name:'Done',exact:true}).tap();
   assert.equal(await regular.evaluate(k=>localStorage.getItem(k),key),before);
   assert.equal(await regular.evaluate(()=>sessionStorage.getItem('rehearsal-canonical-session')),'unchanged');
   assert.deepEqual(errors,[]);
