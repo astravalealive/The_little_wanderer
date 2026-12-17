@@ -97,7 +97,7 @@
  const crewHomes=[[6680,2600],[6900,2570],[6760,2780],[6860,2830]];
  const basicModes=['yard','approach','arriving','work','leaving','descending'];
  const EAST_QUARTERS='east-living-1';
- const crewModes=[...basicModes,'toMeal','meal','fromMeal','toBed','mealToBed','sleep','fromBed','supply'];
+ const crewModes=[...basicModes,'toMeal','meal','fromMeal','toBed','mealToBed','sleep','fromBed','supply','toCook','cook','fromCook'];
  const crewIndoorPaths=[
   [[638,785],[637,655],[637,550],[638,448],[638,406],[653,372],idle.brokkr],
   [[638,785],[638,662],[640,560],[642,452],[640,409],[609,377],[549,374],idle.sindri],
@@ -163,6 +163,10 @@
   const mealToBed=withoutDuplicates([meal,...hall,...(east?[[hall.at(-1)[0],bed[1]]]:[[bed[0],995]]),bed]);
   const toBed=toMeal.concat(mealToBed.slice(1));
   const paths={toMeal,mealToBed,toBed,fromMeal:toMeal.slice().reverse(),fromBed:toBed.slice().reverse()};
+  if(east&&commons.cook?.length){
+   paths.toCook=withoutDuplicates([...toMeal.slice(0,-1),...commons.cook]);
+   paths.fromCook=paths.toCook.slice().reverse();
+  }
   const ms=Object.fromEntries(Object.entries(paths).map(([id,path])=>[id,Math.ceil(length(path)/.095)]));
   return byDwarf[i]={meal,bed,paths,ms};
  }
@@ -181,18 +185,19 @@
    return 'The pantry is empty. The crew can work a charge to make more trade stock.';
   return 'The pantry is empty. Food has to come from outside the mountain.';
  }
- function duty(crew,work,dt,outdoors,commons,extraWork=false,prioritizeTrade=false,counterClerk=null,showroomCall=false,supplyVisitor=null){
+ function duty(crew,work,dt,outdoors,commons,extraWork=false,prioritizeTrade=false,counterClerk=null,showroomCall=false,supplyVisitor=null,kitchen=null){
 
   if(!Number.isFinite(dt)||dt<=0)return;
   if(!commons||!needsPantryBreak(crew))crew.emptyBreak=0;
   else if(work?.phase==='idle'&&!prioritizeTrade)
    crew.emptyBreak=Math.min(HUNGER_BREAK_MS,crew.emptyBreak+Math.min(dt,50));
   const wants=extraWork||!!work&&(work.phase!=='idle'||(work.ore>0&&work.bars<BAR_LIMIT));
+  const edible=d=>crew.provisions-(d.id===2?(kitchen?.animal()||0):0);
   const scarce=commons&&crew.provisions>0&&crew.provisions<crew.people.length;
   let seats=null;
   if(scarce){
    const queued=crew.people.filter(d=>d.mode==='toMeal').length;
-   const candidates=crew.people.filter(d=>d!==counterClerk&&d.mode==='work'&&quartersPaths(commons,d.id)&&
+   const candidates=crew.people.filter(d=>d!==counterClerk&&d.mode==='work'&&quartersPaths(commons,d.id)&&edible(d)>0&&
     (d.id===3?d.elapsed+dt>=9600:!work||work.phase==='idle')&&d.hunger>=29+d.id*6);
    candidates.sort((a,b)=>b.hunger-a.hunger||a.id-b.id);
    seats=candidates.slice(0,Math.max(0,crew.provisions-queued));
@@ -207,7 +212,7 @@
    }
    const id=d.id,watch=id===3,q=quartersPaths(d.mode==='work'?commons:actorCommons(commons,d),id);
    const change=mode=>{
-    if(d.mode==='work'&&(mode==='toMeal'||mode==='toBed')&&commons?.layout===EAST_QUARTERS)d.quarters=EAST_QUARTERS;
+    if(d.mode==='work'&&(mode==='toMeal'||mode==='toBed'||mode==='toCook')&&commons?.layout===EAST_QUARTERS)d.quarters=EAST_QUARTERS;
     d.mode=mode;d.elapsed=0;d.nav=null;d.leg=-1;d.target=null;d.path=[];d.moving=false;};
    if(!basicModes.includes(d.mode)&&!q)change('work');
    const hungry=29+id*6,tired=40+id*5;
@@ -231,13 +236,21 @@
     const working=underway||watch;
     d.hunger=Math.min(100,d.hunger+dt*(working?.0011:.00038));
     d.fatigue=Math.min(100,d.fatigue+dt*(working?.0010:.00030));
-    if(!underway&&q&&d.hunger>=hungry&&crew.provisions>0&&(!seats||seats.includes(d)))change('toMeal');
+    if(!underway&&q?.paths.toCook&&d.id===kitchen?.lead&&d.id!==supplyVisitor)change('toCook');
+    else if(!underway&&q&&(d.hunger>=hungry&&edible(d)>0&&(!seats||seats.includes(d))||kitchen?.observe?.(d.id)))change('toMeal');
     else if(!underway&&q&&d.fatigue>=tired)change('toBed');
     else if(!underway&&d.id===supplyVisitor&&!showroomCall&&!crew.people.some(other=>other.mode==='leaving'||other.mode==='descending'))change('leaving');
     else if((watch?!showroomCall&&d.elapsed>=44000:!wants&&d.elapsed>=breakDelay[id])&&
      !crew.people.some(other=>other.mode==='approach'||other.mode==='arriving'||other.mode==='leaving'))change('leaving');
+   }else if(d.mode==='toCook'){
+    if(!q.paths.toCook)change('work');
+    else if(d.elapsed>=q.ms.toCook)change(kitchen?.start(d.id)?'cook':'fromCook');
+   }else if(d.mode==='cook'){
+    if(!kitchen?.active(d.id))change(q.paths.fromCook?'fromCook':'work');
+   }else if(d.mode==='fromCook'){
+    if(!q.paths.fromCook||d.elapsed>=q.ms.fromCook)change('work');
    }else if(d.mode==='toMeal'&&d.elapsed>=q.ms.toMeal){
-    if(crew.provisions>0){crew.provisions--;crew.mealsServed=Math.min(MEALS_LIMIT,crew.mealsServed+1);change('meal');}
+    if(edible(d)>0){if(d.id!==2)kitchen?.takeAnimal();crew.provisions--;crew.mealsServed=Math.min(MEALS_LIMIT,crew.mealsServed+1);change('meal');}
     else change(d.fatigue>=tired?'mealToBed':'fromMeal');
    }else if(d.mode==='meal'&&d.elapsed>=7400){
     d.hunger=5;change(d.fatigue>=tired?'mealToBed':'fromMeal');
@@ -275,6 +288,7 @@
    if(i===3&&d.mode==='work'&&d.elapsed<9600)pose=at(watchPath,d.elapsed/9600);
    const routeCommons=actorCommons(commons,d),q=quartersPaths(routeCommons,i);
    if(q?.paths[d.mode])pose=at(q.paths[d.mode],d.elapsed/q.ms[d.mode]);
+   if(q&&d.mode==='cook'&&q.paths.toCook)pose={...still(q.paths.toCook.at(-1),'left'),activity:'cooking',anim:d.elapsed};
    if(q&&d.mode==='meal')pose={...still(q.meal),activity:'eating',anim:d.elapsed};
    if(q&&d.mode==='sleep')pose={...still(q.bed),activity:'sleeping',anim:d.elapsed,sleepPoint:routeCommons?.sleep?.[i]};
    return {...pose,id:i,variant:d.variant,name:d.name,working:d.mode==='work'};

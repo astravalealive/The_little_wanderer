@@ -19,7 +19,7 @@ assert.equal(url.hostname,'127.0.0.1');
       state.emberTrade={...emberTrade.clean(null),active:true,gold:8};
       state.emberForgeWork=emberForge.clean(null);
       Object.assign(state.emberForgeWork,{ore:0,bars:0});
-      atelier.purse=4;emberCrew.provisions=0;
+      atelier.purse=4;emberCrew.provisions=0;Object.assign(emberKitchen,emberKitchenAPI.clean(null));
       Object.assign(state.emberCampVisit,emberCampAPI.restore(null,emberCampRoute));
       state.emberSupply.kind='idle';
       const d=emberCrew.people[2];
@@ -46,7 +46,7 @@ assert.equal(url.hostname,'127.0.0.1');
      read(id=2){
       const q=state.emberCampVisit,d=emberCrew.people[id],l=state.emberTrade;
       return {kind:q.kind,id:q.id,cargo:q.cargo,packed:q.bought,arrived:q.delivered,
-       paid:q.paid,gold:l?.gold,purse:atelier.purse,food:state.food,veg:state.vegetables,meat:state.rawMeat,fish:state.fish,stock:emberCrew.provisions,x:d.x,y:d.y,
+       paid:q.paid,gold:l?.gold,purse:atelier.purse,food:state.food,veg:state.vegetables,meat:state.rawMeat,fish:state.fish,stock:emberCrew.provisions,ingredients:{...emberKitchen.stock},x:d.x,y:d.y,
        visitMode:d.mode,copies:emberCrew.people.filter(a=>a.id===id).length,inside:emberForge.insideCrew(emberCrew,state.emberForgeWork).some(a=>a.id===id),
        saltwick:state.emberSupply.kind};
      },
@@ -80,7 +80,7 @@ assert.equal(url.hostname,'127.0.0.1');
   const resumed=await p.evaluate(()=>daveVisitQA.read());
   assert.deepEqual([resumed.kind,resumed.id,resumed.food,resumed.veg,resumed.purse,resumed.cargo,resumed.stock],['visiting',2,4,5,6,1,0]);
   const home=await p.evaluate(()=>daveVisitQA.run('idle'));console.log('return',w,home);
-  assert.equal(home.kind,'idle');assert.equal(home.visitMode,'yard');assert.equal(home.stock,1);assert.equal(home.cargo,0);
+  assert.equal(home.kind,'idle');assert.equal(home.visitMode,'yard');assert.equal(home.stock,0);assert.equal(home.ingredients.vegetables,1);assert.equal(home.cargo,0);
   assert.ok(home.minDry&&home.max<5.51&&home.walked>=setup.length-6);
   assert.deepEqual([home.food,home.veg,home.purse,home.gold,home.arrived],[4,5,6,6,1]);
   if(w===1024)for(const [visits,id] of [[2,0],[5,1],[8,3]]){
@@ -101,6 +101,7 @@ assert.equal(url.hostname,'127.0.0.1');
    const back=await p.evaluate(g=>daveVisitQA.run('idle',g),id);
    assert.equal(back.visitMode,'yard');assert.equal(back.arrived,id===0?2:0);assert.equal(back.paid,id===0?4:0);
    assert.ok(back.walked>=setup.length-6&&back.minDry&&back.max<5.51);
+   if(id===0)assert.deepEqual([back.ingredients.rawMeat,back.ingredients.fish,back.stock],[1,1,0]);
    console.log('PASS other real dwarf can visit and return without food or duplicate',id);
   }
   assert.deepEqual(errors,[]);

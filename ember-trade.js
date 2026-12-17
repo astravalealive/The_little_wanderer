@@ -153,13 +153,14 @@
  const validCrew=id=>Number.isInteger(id)&&id>=0&&id<4;
  function restoreCamp(raw,trail){
   const q=raw?.version===1?raw:{};
-  const camp={version:1,kind:'idle',id:null,distance:0,cargo:0,wait:0,blocked:0,
+  const camp={version:1,kind:'idle',id:null,distance:0,cargo:0,packed:[],wait:0,blocked:0,
    nextDay:safe(q.nextDay,unbounded),visits:safe(q.visits),bought:safe(q.bought),delivered:safe(q.delivered),paid:safe(q.paid)};
   if(!validCrew(q.id)||!['assemble','outbound','visiting','return','unloading'].includes(q.kind)||!trail.total)return camp;
   camp.kind=q.kind;camp.id=q.id;
   camp.distance=q.kind==='visiting'?trail.total:q.kind==='assemble'||q.kind==='unloading'?0:
    Number.isFinite(q.distance)?Math.max(0,Math.min(trail.total,q.distance)):0;
   camp.cargo=['visiting','return','unloading'].includes(q.kind)?safe(q.cargo,CAMP_LIMIT):0;
+  camp.packed=Array.isArray(q.packed)?q.packed.slice(0,camp.cargo).map(k=>campMixed.includes(k)?k:null):[];
   camp.wait=safe(q.wait,q.kind==='assemble'?CAMP_ASSEMBLE:CAMP_WAIT);
   return camp;
  }
@@ -196,12 +197,13 @@
  function campBuyIngredient(camp,market,wallet,crew,player,ingredient){
   if(!campTradeAvailable(camp,market,wallet,crew,player,ingredient)||!int(camp.paid,MAX-RATION_PRICE))return false;
   player[ingredient]--;wallet.purse+=RATION_PRICE;market.gold-=RATION_PRICE;
-  camp.cargo++;camp.bought=Math.min(MAX,camp.bought+1);camp.paid+=RATION_PRICE;
+  while(camp.packed.length<camp.cargo)camp.packed.push(null);
+  camp.packed.push(ingredient);camp.cargo++;camp.bought=Math.min(MAX,camp.bought+1);camp.paid+=RATION_PRICE;
   return true;
  }
- function tickCamp(camp,trail,dt,crew,clear,keepAssembling=true){
+ function tickCamp(camp,trail,dt,crew,clear,keepAssembling=true,deliverIngredient=null){
   if(!trail.total||!Number.isFinite(dt)||dt<=0||camp.kind==='idle')return false;
-  const elapsed=Math.min(50,dt),finish=()=>Object.assign(camp,{kind:'idle',id:null,distance:0,wait:0,cargo:0,blocked:0});
+  const elapsed=Math.min(50,dt),finish=()=>Object.assign(camp,{kind:'idle',id:null,distance:0,wait:0,cargo:0,packed:[],blocked:0});
   if(camp.kind==='assemble'){
    camp.wait+=elapsed;
    if(!keepAssembling||camp.wait>=CAMP_ASSEMBLE){finish();return true;}
@@ -214,8 +216,14 @@
   }
   if(camp.kind==='unloading'){
    if(!int(crew.provisions,PANTRY_LIMIT))return false;
-   const amount=Math.min(camp.cargo,PANTRY_LIMIT-crew.provisions);
-   if(amount>0){crew.provisions+=amount;camp.cargo-=amount;camp.delivered=Math.min(MAX,camp.delivered+amount);}
+   let amount=0;
+   while(camp.cargo>0){
+    const ingredient=camp.packed[0];
+    if(ingredient&&deliverIngredient){if(!deliverIngredient(ingredient))break;}
+    else{if(crew.provisions>=PANTRY_LIMIT)break;crew.provisions++;}
+    camp.packed.shift();camp.cargo--;amount++;
+   }
+   camp.delivered=Math.min(MAX,camp.delivered+amount);
    if(!camp.cargo){finish();return true;}
    return amount>0;
   }
@@ -237,5 +245,36 @@
  }
  const campVisit=Object.freeze({restore:restoreCamp,order:campOrder,canRequest:campCanRequest,request:requestCamp,
   launch:launchCamp,pose:campPose,ingredients:campIngredients,canBuy:campTradeAvailable,buy:campBuyIngredient,tick:tickCamp,CAMP_LIMIT});
- return {supply,campVisit,COOKSET_PRICE,canBuyCookset,buyCookset,installCookset,HINGE_PRICE,RATION_PRICE,STOCK_LIMIT,PANTRY_LIMIT,CRAFT_MS,clean,wants,beforeNextCharge,tick,canBuy,canSell,buy,sell,playerHinges};
+ const KITCHEN_TIME=6200;
+ const cookNames=Object.freeze({vegetables:'vegetable stew',rawMeat:'meat stew',fish:'fish stew'});
+ const hasIngredient=k=>campMixed.includes(k);
+ function cleanKitchen(raw){
+  const q=raw?.version===1?raw:{};
+  const valid=hasIngredient(q.batch?.key)&&(q.batch.cook===null||validCrew(q.batch.cook)&&q.batch.cook!==2);
+  return {version:1,stock:Object.fromEntries(campMixed.map(k=>[k,safe(q.stock?.[k],PANTRY_LIMIT)])),
+   batch:valid?{key:q.batch.key,cook:q.batch.cook,left:safe(q.batch.left,KITCHEN_TIME)}:null,
+   animal:safe(q.animal,PANTRY_LIMIT),serial:safe(q.serial),last:hasIngredient(q.last)?q.last:null,
+   protest:safe(q.protest),lastCook:validCrew(q.lastCook)?q.lastCook:null};
+ }
+ const rawKitchen=k=>campMixed.reduce((n,key)=>n+k.stock[key],0)+(k.batch?1:0);
+ const kitchenCount=(k,crew)=>rawKitchen(k)+crew.provisions;
+ function stockKitchen(k,crew,key){
+  if(!hasIngredient(key)||kitchenCount(k,crew)>=PANTRY_LIMIT)return false;
+  k.stock[key]++;return true;
+ }
+ function beginKitchen(k,key,cook){
+  if(!hasIngredient(key)||k.batch||k.stock[key]<1||cook!==null&&(!validCrew(cook)||cook===2))return false;
+  k.stock[key]--;k.batch={key,cook,left:KITCHEN_TIME};k.serial=Math.min(MAX,k.serial+1);k.last=key;k.lastCook=cook;
+  return true;
+ }
+ function tickKitchen(k,crew,dt){
+  if(!k.batch||!Number.isFinite(dt)||dt<=0)return false;
+  k.batch.left=Math.max(0,k.batch.left-Math.min(50,dt));
+  if(k.batch.left>0||crew.provisions>=PANTRY_LIMIT)return false;
+  crew.provisions++;if(k.batch.key!=='vegetables')k.animal++;k.batch=null;
+  return true;
+ }
+ const kitchen=Object.freeze({clean:cleanKitchen,stock:stockKitchen,begin:beginKitchen,tick:tickKitchen,
+  count:kitchenCount,raw:rawKitchen,names:cookNames});
+ return {supply,campVisit,kitchen,COOKSET_PRICE,canBuyCookset,buyCookset,installCookset,HINGE_PRICE,RATION_PRICE,STOCK_LIMIT,PANTRY_LIMIT,CRAFT_MS,clean,wants,beforeNextCharge,tick,canBuy,canSell,buy,sell,playerHinges};
 });

@@ -8363,23 +8363,29 @@ function drawSaltwickConversation(){
  const a=saltwickView()?.people.find(a=>a.speech);if(!a)return;
  const z=worldZoom(),anchor=W/2+(a.x-cam.x)*z,head=H/2+(a.y-136-cam.y)*z;
  if(anchor<15||anchor>W-15||head<38||head>H-85)return;
+ drawResidentBubble(a.name+': '+a.speech,anchor,head,false);
+}
+function drawResidentBubble(message,anchor,head,thought=false){
+ const top=W<500?105:70,bottom=H-(W<500?160:94);
+ if(!message||anchor<12||anchor>W-12||head<24||head>bottom+38||bottom-top<65)return false;
  ctx.save();ctx.setTransform(gameCanvas.width/W,0,0,gameCanvas.height/H,0,0);
- const textSize=W<500?16:19,pad=10,step=textSize+4;
- ctx.font='600 '+textSize+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
- const lines=[''];
- for(const word of (a.name+': '+a.speech).split(' ')){
+ const size=W<500?15:17,pad=9,step=size+4,lines=[''];
+ ctx.font='600 '+size+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+ for(const word of message.split(' ')){
   const i=lines.length-1,trial=lines[i]?lines[i]+' '+word:word;
-  if(lines[i]&&ctx.measureText(trial).width>Math.min(235,W*.61))lines.push(word);
+  if(lines[i]&&ctx.measureText(trial).width>Math.min(241,W*.65))lines.push(word);
   else lines[i]=trial;
  }
- const width=Math.max(...lines.map(t=>ctx.measureText(t).width))+2*pad,height=lines.length*step+2*pad;
- const x=clamp(anchor,width/2+8,W-width/2-8);
- const y=clamp(head,height+9,H-80),tail=clamp(anchor,x-width/2+9,x+width/2-9);
- ctx.fillStyle='#1b2428';ctx.strokeStyle='#c8b38b';ctx.lineWidth=1.5;
+ const width=Math.max(...lines.map(line=>ctx.measureText(line).width))+2*pad,height=lines.length*step+2*pad;
+ const x=clamp(anchor,width/2+8,W-width/2-8),y=clamp(head,top+height,bottom);
+ if(y>head+36){ctx.restore();return false;}
+ const tail=clamp(anchor,x-width/2+9,x+width/2-9),fill=thought?'rgba(35,31,48,.80)':'rgba(25,33,36,.84)';
+ ctx.fillStyle=fill;ctx.strokeStyle=thought?'#9e8897':'#c8b38b';ctx.lineWidth=1.25;
  ctx.beginPath();ctx.roundRect(x-width/2,y-height,width,height,9);ctx.fill();ctx.stroke();
- poly([[tail-6,y-1],[tail+6,y-1],[tail,y+7]],'#1b2428');
- ctx.fillStyle='#fff3d8';lines.forEach((t,i)=>ctx.fillText(t,x,y-height+pad+step*(i+.5)));
- ctx.restore();
+ if(thought){for(let i=0;i<2;i++){ctx.beginPath();ctx.arc(tail+i*4,y+4+i*5,3-i,0,Math.PI*2);ctx.fill();}}
+ else poly([[tail-5,y-.3],[tail+5,y-.3],[tail,y+7]],fill);
+ ctx.fillStyle='#fff3d8';lines.forEach((line,i)=>ctx.fillText(line,x,y-height+pad+step*(i+.5)));
+ ctx.restore();return true;
 }
 function drawSaltwickVillage(list){
  if(!saltwickArt||!saltwickResidents||Math.abs(cam.x-1700)>W/(2*worldZoom())+850||
@@ -17835,6 +17841,76 @@ const emberForge=window.HaigenEmberForge,emberTrade=window.HaigenEmberTrade;
 const emberShop=window.HaigenEmberShowroom;
 let emberClerk=null;
 const emberCrew=emberForge.cleanCrew(state.emberCrew,state.emberForgeWork&&emberForge.clean(state.emberForgeWork));
+const emberKitchenAPI=emberTrade.kitchen;
+const emberKitchen=state.emberKitchen=emberKitchenAPI.clean(state.emberKitchen);
+emberKitchen.animal=Math.min(emberKitchen.animal,emberCrew.provisions);
+const emberCookHearth=emberInteriorAPI.housing?.props.find(o=>o.type==='cookHearth');
+let emberKitchenSpeech=[],emberKitchenSpeakerUntil=0;
+const emberKitchenRooms=()=>emberForge.commonsFor(emberInteriorAPI);
+function emberKitchenLead(){
+ if(!emberCookHearth||emberKitchen.batch||!emberKitchenAPI.raw(emberKitchen)||emberCrew.provisions>3||
+    emberCrew.people.some(d=>['toCook','cook','fromCook'].includes(d.mode)))return null;
+ return [0,1,3].find(id=>{
+  const d=emberCrew.people[id];return d.mode==='work'&&d.fatigue<58&&!(id===3&&(emberClerk||emberShopCalled()));
+ })??null;
+}
+function emberKitchenBegin(type,id){
+ if(!emberCookHearth||!emberKitchenAPI.begin(emberKitchen,type,id))return false;
+ const line=type==='vegetables'?'I’ll get the veg stew going.':type==='fish'?'Fish stew for supper.':'I’m putting meat in the pot.';
+ const speaker=id===null?controlledSibling:id;
+ emberKitchenSpeech=[{id:speaker,text:line,thought:false}];
+ emberKitchenSpeakerUntil=emberCrewTime+4600;
+ return true;
+}
+function emberKitchenHasKitchen(item){
+ const room=emberRoom,o=emberCookHearth;
+ return !!(item?.label==='Cook hearth'&&o&&room&&!room.guest&&room.who===controlledSibling&&
+  emberInteriorAPI.area(room.x,room.y)==='East Mess Hall'&&dist(o,room)<110);
+}
+function openEmberKitchen(item,message=''){
+ if(!emberKitchenHasKitchen(item))return false;
+ const summary=emberKitchen.batch?'Simmering: '+emberKitchenAPI.names[emberKitchen.batch.key]+'.':'The pot is empty.';
+ const labels={vegetables:'vegetable stew',rawMeat:'meat stew',fish:'fish stew'};
+ open('<h2>Forge cookpot</h2><p>'+summary+'</p>'+
+  '<p>Ready portions: '+emberCrew.provisions+' · '+emberKitchen.animal+' with meat or fish.</p>'+
+  (message?'<p>'+message+'</p>':'')+
+  Object.keys(labels).map(k=>'<div class="item"><span>On the shelf: '+emberKitchen.stock[k]+'</span> '+
+   '<button class="btn" data-forge-stew="'+k+'" '+(emberKitchen.batch||!emberKitchen.stock[k]?'disabled':'')+
+   '>Cook '+labels[k]+'</button></div>').join(''));
+ document.querySelectorAll('[data-forge-stew]').forEach(btn=>btn.onclick=()=>{
+  if(!emberKitchenHasKitchen(emberShopTarget())||!haigenMayReplaceSave())return;
+  const key=btn.dataset.forgeStew,old=emberKitchenAPI.clean(emberKitchen);
+  if(!emberKitchenBegin(key,null))return;
+  if(!writeGameSave(true)){Object.assign(emberKitchen,old);emberKitchenSpeech=[];openEmberKitchen(item,'Couldn’t save. No ingredient was used.');return;}
+  openEmberKitchen(item);
+ });
+ return true;
+}
+function tickEmberKitchen(dt,work){
+ if(!emberCookHearth)return;
+ const cooking=emberKitchen.batch;
+ const key=cooking?.key||emberKitchen.last;
+ if(!key)return;
+ const finished=!!cooking&&emberKitchenAPI.tick(emberKitchen,emberCrew,dt);
+ if(finished)save();
+ if(key==='vegetables'?!finished:emberKitchen.protest>=emberKitchen.serial||!cooking&&emberKitchen.animal<=0)return;
+ const d=emberForge.insideCrew(emberCrew,work,emberKitchenRooms()).find(p=>p.id===2&&p.activity!=='sleeping');
+ if(!d||emberInteriorAPI.area(d.x,d.y)!=='East Mess Hall')return;
+ if(key==='vegetables'){
+  if(cooking.cook!==null)emberKitchenSpeech=[{id:cooking.cook,text:'Veg stew’s ready, Dave.',thought:false},{id:2,text:'Now you’re talking.',thought:false}];
+  else emberKitchenSpeech=[{id:2,text:'Good, veg stew made it onto the menu.',thought:false}];
+  emberKitchenSpeakerUntil=emberCrewTime+emberKitchenSpeech.length*3600;
+  return;
+ }
+ emberKitchen.protest=emberKitchen.serial;
+ const gripe=emberKitchen.last==='fish'?'Fish in the shared pot? Leave me out of that.':'Meat in the shared pot? I’ll wait for the veg, then.';
+ const prior=emberCrewTime<emberKitchenSpeakerUntil?emberKitchenSpeech.slice(0,1):[];
+ emberKitchenSpeech=[...prior,{id:2,text:gripe,thought:false}];
+ if(emberKitchen.lastCook!==null&&emberKitchen.lastCook!==2)
+  emberKitchenSpeech.push({id:emberKitchen.lastCook,text:'I’ll let Dave know when the veg’s ready.',thought:true});
+ emberKitchenSpeakerUntil=emberCrewTime+emberKitchenSpeech.length*3600;
+ save();
+}
 var emberSaveRoster=()=>{state.emberCrew=emberForge.snapshotCrew(emberCrew);};
 let emberCrewTime=0;
 for(const d of emberCrew.people){
@@ -17954,14 +18030,14 @@ function emberCampCandidate(){
 }
 function tickEmberCampVisitor(dt){
  const c=state.emberCampVisit,trade=state.emberTrade,existing=state.emberSupply;
- if(emberCampAPI.canRequest(c,state.daytime,trade,emberCrew,
+ if(emberCampAPI.canRequest(c,state.daytime,trade,{provisions:emberKitchenAPI.count(emberKitchen,emberCrew)},
     existing.kind==='idle'&&!worldEditorActive&&state.campClearingDone)&&emberCampOpenForDeparture()){
   const actor=emberCampCandidate();
   if(actor&&emberCampAPI.request(c,actor.id,state.daytime))save();
  }
  if(c.kind==='idle')return;
  const d=emberCrew.people[c.id],prev=c.kind;
- const keep=!!(trade?.active&&trade.gold>=emberTrade.RATION_PRICE&&emberCrew.provisions<=2);
+ const keep=!!(trade?.active&&trade.gold>=emberTrade.RATION_PRICE&&emberKitchenAPI.count(emberKitchen,emberCrew)<=2);
  if(prev==='assemble'&&keep&&d?.mode==='yard'){
   const target=emberCampRoute.spans[0].a;
   const crew=emberCrew.people.filter(v=>!emberForge.inRoom(v)&&v.mode!=='supply');
@@ -17975,7 +18051,7 @@ function tickEmberCampVisitor(dt){
    d.campNav=null;alignEmberCampActor();save();return;
   }
  }
- const saved=emberCampAPI.tick(c,emberCampRoute,dt,emberCrew,autoStand,keep);
+ const saved=emberCampAPI.tick(c,emberCampRoute,dt,emberCrew,autoStand,keep,key=>emberKitchenAPI.stock(emberKitchen,emberCrew,key));
  if(prev!=='assemble')alignEmberCampActor();
  else if(c.kind==='idle'&&d){d.campNav=null;d.campRetry=0;}
  if(saved)save();
@@ -17992,29 +18068,29 @@ function openEmberCampGuest(message=''){
  const d=emberCampGuestNear();
  if(!d)return false;
  const c=state.emberCampVisit,l=state.emberTrade,browse=controlledSibling==='inca';
- const goods=emberCampAPI.ingredients(d.id);
+ const goods=emberCampAPI.ingredients(d.id),pantry={provisions:emberKitchenAPI.count(emberKitchen,emberCrew)};
  const detail=d.id===2?'Good to see you again. Got any vegetables for the Forge?':
   'Dave told me this was a good place to ask. We’re after vegetables, meat or fish for the Forge.';
  const stock=c.cargo>=emberCampAPI.CAMP_LIMIT?'My satchel’s full for this trip.':
   !l?.gold||l.gold<emberTrade.RATION_PRICE?'We’re short on coin now.':
-  emberCrew.provisions+c.cargo>=emberTrade.PANTRY_LIMIT?'Our pantry won’t take any more.':
+  pantry.provisions+c.cargo>=emberTrade.PANTRY_LIMIT?'Our pantry won’t take any more.':
   !goods.some(k=>state[k]>0)?'You aren’t carrying any of the ingredients I need.':'';
  const labels={vegetables:'vegetable',rawMeat:'raw meat',fish:'fish'};
  open('<h2>'+safeText(d.name)+' · Visiting First Clearing</h2><p>'+detail+'</p>'+
-  '<p> Your purse: <b>'+atelier.purse+'</b> gold · Packed: '+c.cargo+' / '+emberCampAPI.CAMP_LIMIT+'</p>'+
+  '<p>Your purse: <b>'+atelier.purse+'</b> gold · Packed: '+c.cargo+' / '+emberCampAPI.CAMP_LIMIT+'</p>'+
   (browse?'<p>Haigen handles the settlement’s supplies and trade purse.</p>':'')+
   (stock?'<p>'+stock+'</p>':'')+(message?'<p>'+message+'</p>':'')+
   goods.map(k=>'<div class="item"><span>On hand: '+(Math.max(0,Math.floor(Number(state[k])||0)))+'</span> '+
-   '<button data-ember-camp-ingredient="'+k+'" class="btn" '+(!browse&&emberCampAPI.canBuy(c,l,atelier,emberCrew,state,k)?'':'disabled')+
+   '<button data-ember-camp-ingredient="'+k+'" class="btn" '+(!browse&&emberCampAPI.canBuy(c,l,atelier,pantry,state,k)?'':'disabled')+
    '>Sell '+(k==='vegetables'?'a ':k==='fish'?'a ':'')+labels[k]+' · '+emberTrade.RATION_PRICE+' gold</button></div>').join(''));
  let done=false;
  document.querySelectorAll('[data-ember-camp-ingredient]').forEach(button=>button.onclick=()=>{
   if(done||controlledSibling!=='haigen'||emberCampGuestNear()!==d||!haigenMayReplaceSave())return;
-  const k=button.dataset.emberCampIngredient,quantity=state[k],gold=l.gold,purse=atelier.purse,{cargo,bought,paid}=c;
-  if(!emberCampAPI.buy(c,l,atelier,emberCrew,state,k))return;
+  const k=button.dataset.emberCampIngredient,quantity=state[k],gold=l.gold,purse=atelier.purse,{cargo,bought,paid}=c,packed=c.packed.slice();
+  if(!emberCampAPI.buy(c,l,atelier,{provisions:emberKitchenAPI.count(emberKitchen,emberCrew)},state,k))return;
   done=true;
   if(!writeGameSave(true)){
-   Object.assign(c,{cargo,bought,paid});state[k]=quantity;l.gold=gold;atelier.purse=purse;
+   Object.assign(c,{cargo,bought,paid,packed});state[k]=quantity;l.gold=gold;atelier.purse=purse;
    openEmberCampGuest('Couldn’t save the trade. No ingredient was taken.');return;
   }
   openEmberCampGuest('Packed for the Forge. They’ll use it for provisions when the trader gets home.');
@@ -18189,8 +18265,19 @@ function tickEmberCrew(dt){
  emberCrewTime+=dt;
  tickEmberCampVisitor(dt);
  const work=state.emberForgeWork,trade=state.emberTrade;
- emberForge.duty(emberCrew,work,dt,walkEmberDuty,emberForge.commonsFor(emberInteriorAPI),emberTrade.wants(trade,work),
-  emberTrade.beforeNextCharge(trade,work,emberCrew),tickEmberShowroom(dt),emberShopCalled(),state.emberCampVisit.kind==='assemble'?state.emberCampVisit.id:null);
+ const kitchen={lead:emberKitchenLead(),animal:()=>Math.min(emberCrew.provisions,emberKitchen.animal),
+  takeAnimal:()=>{if(emberKitchen.animal>0)emberKitchen.animal--;},
+  active:id=>emberKitchen.batch?.cook===id,
+  observe:id=>id===2&&emberKitchen.protest<emberKitchen.serial&&
+   ['rawMeat','fish'].includes(emberKitchen.last)&&(!!emberKitchen.batch||emberKitchen.animal>0),
+  start:id=>{
+   const key=['vegetables','rawMeat','fish'].find(k=>emberKitchen.stock[k]>0);
+   if(!key||!emberKitchenBegin(key,id))return false;
+   save();return true;
+  }};
+ emberForge.duty(emberCrew,work,dt,walkEmberDuty,emberKitchenRooms(),emberTrade.wants(trade,work),
+  emberTrade.beforeNextCharge(trade,work,emberCrew),tickEmberShowroom(dt),emberShopCalled(),state.emberCampVisit.kind==='assemble'?state.emberCampVisit.id:null,kitchen);
+ tickEmberKitchen(dt,work);
  if(trade&&work)emberTrade.tick(trade,work,dt,emberForge.crewReady(emberCrew));
  tickEmberSupply(dt);
 }
@@ -18392,7 +18479,7 @@ function emberInteract(){
   if(t?.type==='inspect'){if(t.ledger){
    const {ore,bars}=emberForgeWork();
    notify('Ore Vault Ledger · '+ore+' iron ore in the bins, '+bars+' finished iron '+(bars===1?'bar':'bars')+' on the forge rack.');
-  }else if(t.label==='Ore tally')showEmberForgeTally();else notify(t.line);return true;}
+  }else if(t.label==='Ore tally')showEmberForgeTally();else if(!openEmberKitchen(t))notify(t.line);return true;}
   notify('Walk to a gate, workbench or ore tally to inspect it.');return true;
  }
  const a=controlledSibling==='inca'?incaActor:state;
@@ -18554,6 +18641,34 @@ function drawEmberShowroomDisplay(spec){
  });
  ctx.restore();
 }
+function drawEmberCookpot(o,batch){
+ const x=o.x+2,y=o.y-12;
+ ctx.save();ctx.translate(x,y);ctx.lineCap='round';
+ const pen=(points,color,w)=>{ctx.strokeStyle=color;ctx.lineWidth=w;ctx.beginPath();points.forEach(([a,b],i)=>i?ctx.lineTo(a,b):ctx.moveTo(a,b));ctx.stroke();};
+ // Feet and hook sit on the existing hearth, never on the walkable aisle.
+ pen([[-32,13],[-2,-74],[31,12]],'#221b1c',4.3);
+ pen([[-30,10],[-2,-73],[29,10]],'#776856',1.35);
+ pen([[-2,-73],[0,-41]],'#332a26',2.8);
+ ctx.strokeStyle='#1e1918';ctx.lineWidth=3;ctx.beginPath();ctx.arc(0,-33,22,Math.PI,0);ctx.stroke();
+ const iron=ctx.createLinearGradient(-30,-43,31,-14);iron.addColorStop(0,'#716756');iron.addColorStop(.46,'#373035');iron.addColorStop(1,batch?'#8c5337':'#53433e');
+ ctx.fillStyle=iron;ctx.strokeStyle='#231e1e';ctx.lineWidth=2.2;ctx.beginPath();ctx.moveTo(-29,-36);ctx.bezierCurveTo(-27,-22,-23,-12,0,-12);ctx.bezierCurveTo(23,-12,27,-22,29,-36);ctx.closePath();ctx.fill();ctx.stroke();
+ ellipse(0,-36,29,7,'#938470');ellipse(0,-36,25,4.8,batch?.key==='vegetables'?'#7b7347':batch?'#854f39':'#272525');
+ if(batch){
+  const reduced=!!haigenReducedMotion?.matches;
+  for(let i=0;i<3;i++){
+   const t=reduced?.5:(emberClock/1400+i/3)%1,y=-43-24*t,x=(i-1)*9+Math.sin(t*4+i)*4;
+   ctx.globalAlpha=.33*(1-t);pen([[x-2,y+5],[x+3,y],[x-1,y-6]],'#f5d4ae',2);
+  }
+ }
+ ctx.restore();
+}
+function drawEmberKitchenSpeech(people,v,room){
+ if(emberCrewTime>=emberKitchenSpeakerUntil||!emberKitchenSpeech.length||room.guest||uiPanelOpen())return;
+ const t=clamp(emberKitchenSpeech.length-1-Math.floor((emberKitchenSpeakerUntil-emberCrewTime)/3600),0,emberKitchenSpeech.length-1);
+ const line=emberKitchenSpeech[t],a=typeof line.id==='number'?people.find(d=>d.id===line.id):room.who===line.id?room:null;
+ if(!a)return;
+ drawResidentBubble(line.text,v.x+a.x*v.z,v.y+(a.y-110)*v.z-8,line.thought);
+}
 function drawEmberInterior(){
  const room=emberRoom,scene=emberInteriorAPI,v=emberView();
  ctx.save();ctx.fillStyle='#1a151b';ctx.fillRect(0,0,W,H);ctx.translate(v.x,v.y);ctx.scale(v.z,v.z);
@@ -18599,6 +18714,7 @@ function drawEmberInterior(){
   }
   drawCarriedForgeGoods(d);if(d.working)drawEmberHammer(d,work);
  }}));
+ if(emberCookHearth&&rooms)entries.push({y:emberCookHearth.y+7,draw:()=>drawEmberCookpot(emberCookHearth,emberKitchen.batch)});
  if(shopOpen&&scene.showroom&&(W-v.x)/v.z>=970&&-v.x/v.z<1205&&(H-v.y)/v.z>=780&&-v.y/v.z<828)
   entries.push({y:817,draw:()=>drawEmberShowroomDisplay(scene.showroom)});
  entries.push({y:room.y,draw:()=>{
@@ -18612,6 +18728,7 @@ function drawEmberInterior(){
  }});
  entries.sort((a,b)=>a.y-b.y).forEach(a=>a.draw());
  ctx.restore();
+ drawEmberKitchenSpeech(people,v,room);
  const near=scene.target(room.x,room.y,shopOpen);
  if(near?.type==='inspect'||near?.type==='showroom'){
   ctx.save();ctx.font='bold '+Math.max(16,Math.min(21,20*v.z))+'px Georgia';ctx.textAlign='center';

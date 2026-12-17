@@ -73,6 +73,7 @@
  };
  const housingCommons={
   entry:[[1848,191],[1936,191],[1975,191],[1975,170]],
+  cook:[[1995,170],[1995,257]],
   ...Object.fromEntries(Object.entries(commons).filter(([kind])=>kind!=='entry')
    .map(([kind,points])=>[kind,points.map(housingPoint)]))
  };
