@@ -116,12 +116,13 @@ function load(raw){const old=raw?.version===1?raw:{},out={version:1,chair:old.ch
 function create(book,host){const runtime=Object.fromEntries(ids.map(id=>[id,{id,dir:'down',anim:0,pose:'idle',task:null,retry:0,roamAfter:null,roamLeg:0}]));let sites=null;const meal=host.meals?mealService(book,host.meals):null;
  const remember=(a,text)=>{if(a.memories.at(-1)!==text)a.memories=[...a.memories,text].slice(-16);};
  function tick(dt,now){if(!host.enabled())return;sites=sites||host.sites();if(!sites)return;dt=clamp(dt,0,100);meal?.tick();host.groundWear?.();
- for(const id of ids){const a=book.actors[id],r=runtime[id],home=sites[id];if(host.shoreOuting?.(id,dt))continue;if(!finite(a.x)||!finite(a.y)||!host.stand(a.x,a.y)){Object.assign(a,home);r.task=null;}
+ for(const id of ids){const a=book.actors[id],r=runtime[id],home=sites[id];r.hearth=null;if(host.shoreOuting?.(id,dt))continue;if(!finite(a.x)||!finite(a.y)||!host.stand(a.x,a.y)){Object.assign(a,home);r.task=null;}
  a.food=clamp(a.food-dt*.000025,0,100);a.energy=clamp(a.energy-dt*.000024,0,100);
  const garden=book.garden,day=host.gardenDay?.()??0;
  if(id==='kev'&&garden.stage>0&&garden.stage<3&&day>garden.day){garden.stage=Math.min(3,garden.stage+Math.floor(day-garden.day));garden.day=day;host.save();}
  if(id==='kev'&&r.task?.kind==='seed'){const goal=host.seedGoal?.(a);if(goal)r.task.goal=goal;else{r.task=null;r.pose='idle';}}
  const night=host.night(),safe=host.safe(a),child=host.child(a),indoor=host.indoorSleep?.(id),warm=host.warm?.()===true,sleepGoal=indoor||(warm?(Object.hasOwn(sites,id+'Sleep')?sites[id+'Sleep']:home):null);
+ const hearth=host.eveningHearth?.(id,a,sites)||null;
 
  // Kev's dusk route is interruptible by danger, hunger, travel and doors.
  if(id==='kev'&&safe&&a.food>=48&&a.energy>27){
@@ -150,7 +151,15 @@ function create(book,host){const runtime=Object.fromEntries(ids.map(id=>[id,{id,
  }
  if(r.task?.kind==='grounds'){host.groundRetry?.(r.task.ground,now);r.task=null;r.pose='idle';}
  if(id==='nanny'&&safe&&!night&&r.pose!=='rest')host.requestCookset?.(a);
- const social=night&&safe&&warm&&a.energy>42&&r.pose!=='rest'&&host.gathering?.(id,a)===true;
+ const offer=typeof host.eveningHearth==='function'?hearth:host.gathering?.(id,a)===true;
+ const social=night&&safe&&warm&&a.food>=36&&a.energy>32&&(r.pose!=='rest'||r.task?.kind==='social')&&!!offer;
+ // A porch conversation or daylight stroll cannot keep a willing guest from the circle.
+ if(hearth&&social&&r.task&&['roam','story','visit','sit','ritual','carve'].includes(r.task.kind)){
+  r.task=null;r.pose='idle';r.retry=0;
+ }
+ if(hearth&&social&&a.food<46&&host.food()>0&&r.task?.kind==='social'){
+  r.task=null;r.pose='idle';r.retry=0;
+ }
  if(r.task&&(!safe&&r.task.kind!=='shelter'||r.task.kind==='sleep'&&(!night||social||!sleepGoal||dist(r.task.goal,sleepGoal)>8)||r.task.kind==='wait'&&(!night||sleepGoal)||night&&!['sleep','eat','shelter','fire','wait'].includes(r.task.kind)&&!(social&&['social','story','visit','sit','dinner','cook','ritual','carve'].includes(r.task.kind))||r.task.kind==='social'&&!social)){r.task=null;r.pose='idle';r.retry=0;}
  // Leisure never blocks supper, urgent needs, or Nanny starting her cooking.
  if(r.task?.kind==='roam'&&(now>=r.task.until||!host.safe(r.task.goal)||
@@ -159,12 +168,14 @@ function create(book,host){const runtime=Object.fromEntries(ids.map(id=>[id,{id,
   r.task=null;r.pose='idle';r.retry=0;
  }
  if(r.pose==='rest'&&(!night||!sleepGoal))r.pose='idle';
+ if(r.task?.kind==='social'&&hearth&&(meal?.available(id)&&a.food<94||id==='nanny'&&meal?.canCook())){r.task=null;r.pose='idle';r.retry=0;}
  if(r.task?.kind==='cook'&&meal&&!meal.canCook()){r.task=null;r.pose='idle';r.retry=0;}
  if(!r.task&&now>=r.retry){let kind='sit',goal=sites[id+'Seat']||home,homeJob;
  if(!safe){kind='shelter';goal=home;}
  else if((!night||social)&&a.food<94&&meal?.available(id)){kind='dinner';goal=sites[id==='nanny'?'cook':'kevSeat']||sites.cook;}
  else if(social&&id==='nanny'&&meal?.canCook()){kind='cook';goal=sites.stirAt||sites.cook;}
- else if(social){kind='social';goal=sites[id+'Seat']||home;}
+ else if(social&&a.food<46&&host.food()>0){kind='eat';goal=home;}
+ else if(social){kind='social';goal=hearth?.seat||sites[id+'Seat']||home;}
  else if(night&&sleepGoal){kind='sleep';goal=sleepGoal;}
  else if(a.food<48&&host.food()>0){kind='eat';goal=home;}
  else if((night||id==='nanny')&&!warm&&host.canFire?.()&&(sites.fireWork||sites.cook)){kind='fire';goal=sites.fireWork||sites.cook;}
@@ -203,6 +214,19 @@ function create(book,host){const runtime=Object.fromEntries(ids.map(id=>[id,{id,
   }
   t.stall=0;const sx=p.x-a.x,sy=p.y-a.y;if(Math.hypot(sx,sy)>.04)r.dir=Math.abs(sx)>Math.abs(sy)?sx>0?'right':'left':sy>0?'down':'up';Object.assign(a,p);r.pose='walk';r.anim+=dt;continue;}
  if(t.kind!=='roam')Object.assign(a,t.goal);r.pose=({sleep:'rest',social:'story',sit:'sit',carve:'carve',ritual:'ritual',story:'story',dinner:'eat',cook:meal?'stir':'idle'})[t.kind]||'idle';t.elapsed+=dt;
+ // In a scheduled circle they stay put until the fire goes out or bedtime.
+ // The transient pose is only exposed on a seat they have physically reached.
+ if(t.kind==='social'&&hearth){
+  const beat=t.elapsed%22000, first=t.elapsed<22000;
+  const teller=hearth.day%2===0?'nanny':'kev';
+  const mode=hearth.nap&&first&&beat>=12000&&beat<17200?'nap':
+   hearth.drink&&beat>=7500&&beat<11500?'drink':
+    id===teller&&beat<6800?'story':'listen';
+  r.pose=mode==='nap'?'rest':mode==='story'?'story':'sit';
+  r.hearth={mode,day:hearth.day,age:mode==='drink'?beat-7500:mode==='nap'?beat-12000:beat};
+  if(mode==='nap')a.energy=clamp(a.energy+dt*.0011,0,100);
+  continue;
+ }
  if(t.kind==='cook'&&meal){meal.cook(dt);if(meal.m.phase==='ready'){remember(a,'I called everyone for '+meal.m.dish+'.');r.task=null;r.retry=now+500;host.save();}continue;}
  const duration=({sleep:9000,social:4500,sit:4500,carve:5000,seed:500,plant:1500,harvest:1800,ritual:5500,story:3500,build:4500,house:5000,mark:2000,gatherHome:2200,cook:3500,visit:2000,eat:1800,shelter:3000,roam:1600})[t.kind]||2000;
  if(t.elapsed<duration)continue;

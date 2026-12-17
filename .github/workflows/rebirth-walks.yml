@@ -225,3 +225,26 @@ jobs:
           node tests/live/wolf-fang-style.cjs
           node tests/live/wolf-fang-guardian-animation.cjs
           node tests/live/wolf-fang-patrol.cjs
+
+  family-hearth-evening:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright-core@1.56.1 jszip@3.10.1
+      - name: Camp defence, tankard pose and physical indoor bedtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8918 --bind 127.0.0.1 >/tmp/hearth-evening-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          export REBIRTH_QA_URL=http://127.0.0.1:8918/haigen.html
+          export JSZIP_FILE="$PWD/node_modules/jszip/dist/jszip.min.js"
+          curl -fsS --retry 5 --retry-connrefused "$REBIRTH_QA_URL" -o /dev/null
+          node tests/live/nanny-defence.cjs
+          node tests/live/grandparents-evening.cjs
+          node tests/live/brian-evening.cjs
