@@ -147,5 +147,92 @@
   return '';
  }
  const supply=Object.freeze({route,restore:restoreSupply,tick:runSupply,pose:suppliesAt,caption:supplyCaption});
- return {supply,COOKSET_PRICE,canBuyCookset,buyCookset,installCookset,HINGE_PRICE,RATION_PRICE,STOCK_LIMIT,PANTRY_LIMIT,CRAFT_MS,clean,wants,beforeNextCharge,tick,canBuy,canSell,buy,sell,playerHinges};
+ // A visit is owned by one of the four actual crew IDs. Food belongs to
+ // that traveller until it physically reaches the Forge yard.
+ const CAMP_LIMIT=2,CAMP_WAIT=32000,CAMP_ASSEMBLE=72000,CAMP_BLOCK=4800,CAMP_RETRY=2;
+ const validCrew=id=>Number.isInteger(id)&&id>=0&&id<4;
+ function restoreCamp(raw,trail){
+  const q=raw?.version===1?raw:{};
+  const camp={version:1,kind:'idle',id:null,distance:0,cargo:0,wait:0,blocked:0,
+   nextDay:safe(q.nextDay,unbounded),visits:safe(q.visits),bought:safe(q.bought),delivered:safe(q.delivered),paid:safe(q.paid)};
+  if(!validCrew(q.id)||!['assemble','outbound','visiting','return','unloading'].includes(q.kind)||!trail.total)return camp;
+  camp.kind=q.kind;camp.id=q.id;
+  camp.distance=q.kind==='visiting'?trail.total:q.kind==='assemble'||q.kind==='unloading'?0:
+   Number.isFinite(q.distance)?Math.max(0,Math.min(trail.total,q.distance)):0;
+  camp.cargo=['visiting','return','unloading'].includes(q.kind)?safe(q.cargo,CAMP_LIMIT):0;
+  camp.wait=safe(q.wait,q.kind==='assemble'?CAMP_ASSEMBLE:CAMP_WAIT);
+  return camp;
+ }
+ function campOrder(visits){
+  const alternatives=[0,1,3],offset=Math.floor(visits/3)%alternatives.length;
+  const ordered=alternatives.slice(offset).concat(alternatives.slice(0,offset));
+  return visits%3===2?[ordered[0],2,...ordered.slice(1)]:[2,...ordered];
+ }
+ function campCanRequest(camp,daytime,market,crew,offered){
+  const phase=daytime%180;
+  return offered&&camp.kind==='idle'&&market?.active&&int(market.gold)&&market.gold>=RATION_PRICE&&
+   int(crew?.provisions,2)&&Math.floor(daytime/180)>=camp.nextDay&&phase>=18&&phase<88;
+ }
+ function requestCamp(camp,id,daytime){
+  if(camp.kind!=='idle'||!validCrew(id))return false;
+  Object.assign(camp,{kind:'assemble',id,distance:0,wait:0,blocked:0,nextDay:Math.floor(daytime/180)+CAMP_RETRY});return true;
+ }
+ function launchCamp(camp){
+  if(camp.kind!=='assemble')return false;
+  camp.kind='outbound';camp.wait=0;camp.visits=Math.min(MAX,camp.visits+1);return true;
+ }
+ function campPose(camp,trail){
+  if(['idle','assemble'].includes(camp.kind))return null;
+  const q=suppliesAt({kind:camp.kind==='return'||camp.kind==='unloading'?'return':'outbound',
+   distance:camp.distance,cargo:camp.cargo,blockedMs:camp.blocked},trail);
+  return q&&{...q,walking:['outbound','return'].includes(camp.kind)&&q.walking,dir:camp.kind==='visiting'?'down':q.dir};
+ }
+ function campTradeAvailable(camp,market,wallet,crew,meals){
+  return camp.kind==='visiting'&&camp.cargo<CAMP_LIMIT&&canSell(market,{food:meals},wallet,{provisions:crew.provisions+camp.cargo});
+ }
+ function campBuyMeal(camp,market,wallet,crew,player){
+  if(!campTradeAvailable(camp,market,wallet,crew,player.food)||!int(camp.paid,MAX-RATION_PRICE))return false;
+  player.food--;wallet.purse+=RATION_PRICE;market.gold-=RATION_PRICE;
+  camp.cargo++;camp.bought=Math.min(MAX,camp.bought+1);camp.paid+=RATION_PRICE;
+  return true;
+ }
+ function tickCamp(camp,trail,dt,crew,clear,keepAssembling=true){
+  if(!trail.total||!Number.isFinite(dt)||dt<=0||camp.kind==='idle')return false;
+  const elapsed=Math.min(50,dt),finish=()=>Object.assign(camp,{kind:'idle',id:null,distance:0,wait:0,cargo:0,blocked:0});
+  if(camp.kind==='assemble'){
+   camp.wait+=elapsed;
+   if(!keepAssembling||camp.wait>=CAMP_ASSEMBLE){finish();return true;}
+   return false;
+  }
+  if(camp.kind==='visiting'){
+   camp.wait+=elapsed;
+   if(camp.wait>=CAMP_WAIT){camp.wait=0;camp.kind='return';return true;}
+   return false;
+  }
+  if(camp.kind==='unloading'){
+   if(!int(crew.provisions,PANTRY_LIMIT))return false;
+   const amount=Math.min(camp.cargo,PANTRY_LIMIT-crew.provisions);
+   if(amount>0){crew.provisions+=amount;camp.cargo-=amount;camp.delivered=Math.min(MAX,camp.delivered+amount);}
+   if(!camp.cargo){finish();return true;}
+   return amount>0;
+  }
+  const forward=camp.kind==='outbound',distance=camp.distance;
+  const seg=trail.spans.find(p=>forward?p.end>distance:p.end>=distance)||trail.spans.at(-1);
+  const stride=elapsed*PACE;
+  const next=forward?Math.min(seg.end,distance+stride):Math.max(seg.start,distance-stride);
+  const nextDistance=!forward&&next===distance&&next>0?Math.max(0,next-.001):next;
+  const current=campPose(camp,trail),target=campPose({...camp,distance:nextDistance},trail);
+  if(!current||!target||!clear(target.x,target.y)||!clear((target.x+current.x)/2,(target.y+current.y)/2)){
+   camp.blocked=Math.min(CAMP_BLOCK,camp.blocked+elapsed);
+   if(forward&&camp.blocked>=CAMP_BLOCK){camp.kind='return';camp.blocked=0;return true;}
+   return false;
+  }
+  camp.distance=nextDistance;camp.blocked=0;
+  if(forward&&camp.distance===trail.total){camp.kind='visiting';camp.wait=0;return true;}
+  if(!forward&&camp.distance===0){camp.kind='unloading';return true;}
+  return false;
+ }
+ const campVisit=Object.freeze({restore:restoreCamp,order:campOrder,canRequest:campCanRequest,request:requestCamp,
+  launch:launchCamp,pose:campPose,canBuy:campTradeAvailable,buy:campBuyMeal,tick:tickCamp,CAMP_LIMIT});
+ return {supply,campVisit,COOKSET_PRICE,canBuyCookset,buyCookset,installCookset,HINGE_PRICE,RATION_PRICE,STOCK_LIMIT,PANTRY_LIMIT,CRAFT_MS,clean,wants,beforeNextCharge,tick,canBuy,canSell,buy,sell,playerHinges};
 });

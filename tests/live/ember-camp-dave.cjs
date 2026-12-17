@@ -1,0 +1,98 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
+const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8935/haigen.html');
+assert.equal(url.hostname,'127.0.0.1');
+(async()=>{
+ const b=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});
+ try{for(const [w,h] of [[390,844],[1024,768]]){
+  const p=await b.newPage({viewport:{width:w,height:h},isMobile:true,hasTouch:true}),errors=[];
+  p.on('pageerror',e=>errors.push(e.message));
+  await p.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
+  await p.route('**/haigen-engine-v588.js?*',async r=>{
+   const response=await r.fetch(),source=await response.text(),m=' window.__v127Bridge={';
+   assert.equal(source.split(m).length,2);
+   await r.fulfill({response,body:source.replace(m,`
+    window.daveVisitQA={
+     setup(){
+      Object.assign(state,{daytime:41,food:4,autonomy:false,resting:false,campClearingDone:true});
+      state.emberTrade={...emberTrade.clean(null),active:true,gold:8};
+      state.emberForgeWork=emberForge.clean(null);
+      Object.assign(state.emberForgeWork,{ore:0,bars:0});
+      atelier.purse=4;emberCrew.provisions=0;
+      Object.assign(state.emberCampVisit,emberCampAPI.restore(null,emberCampRoute));
+      state.emberSupply.kind='idle';
+      const d=emberCrew.people[2];
+      Object.assign(d,{mode:'work',elapsed:0,leg:-1,hunger:20,fatigue:3});
+      return {roster:emberCrew.people.map(d=>d.name),length:emberCampRoute.total,
+       blocked:emberCampRoute.spans.flatMap(s=>Array.from({length:Math.ceil(s.len/2)+1},(_,i)=>i/Math.ceil(s.len/2)).map(t=>[s.a.x+t*s.dx,s.a.y+t*s.dy]).filter(([x,y])=>!autoStand(x,y))).slice(0,15)};
+     },
+     nextGuest(visits){
+      this.setup();state.emberCampVisit.visits=visits;
+      for(const d of emberCrew.people)Object.assign(d,{mode:'work',elapsed:d.id===3?12000:0,leg:-1,hunger:20,fatigue:3,campNav:null});
+     },
+     run(to,id=2){
+      let walked=0,steps=0,max=0,minDry=true;
+      while(state.emberCampVisit.kind!==to&&steps++<4300){
+       const d=emberCrew.people[id],active=d.mode==='supply',prev={x:d.x,y:d.y};
+       tickEmberCrew(50);
+       if(active&&d.mode==='supply'){
+        const stride=dist(prev,d);walked+=stride;max=Math.max(max,stride);minDry&&=autoStand(d.x,d.y);
+       }
+      }
+      state.daytime=92; // no other visit may begin during assertions
+      return {walked,steps,max,minDry,...this.read(id)};
+     },
+     read(id=2){
+      const q=state.emberCampVisit,d=emberCrew.people[id],l=state.emberTrade;
+      return {kind:q.kind,id:q.id,cargo:q.cargo,packed:q.bought,arrived:q.delivered,
+       paid:q.paid,gold:l?.gold,purse:atelier.purse,food:state.food,stock:emberCrew.provisions,x:d.x,y:d.y,
+       visitMode:d.mode,copies:emberCrew.people.filter(a=>a.id===id).length,inside:emberForge.insideCrew(emberCrew,state.emberForgeWork).some(a=>a.id===id),
+       saltwick:state.emberSupply.kind};
+     },
+     approach(){
+      const d=emberCrew.people[2];state.x=d.x+37;state.y=d.y+24;focusGameSiblingCamera(state);
+      cam.x=d.x;cam.y=d.y-25;
+      return actionButtonState().verb;
+     },
+     target(){
+      const d=emberCrew.people[2],r=gameCanvas.getBoundingClientRect(),z=worldZoom();
+      return {x:r.left+(W/2+(d.x-cam.x)*z)*r.width/W,y:r.top+(H/2+(d.y-cam.y-55)*z)*r.height/H};
+     }
+    };`+m)});
+  });
+  await p.goto(url.href,{waitUntil:'domcontentloaded'});
+  const ready=()=>p.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.daveVisitQA,undefined,{timeout:50000});
+  await ready();
+  const setup=await p.evaluate(()=>daveVisitQA.setup());assert.equal(setup.roster[2],'Dave Ironroot');
+  assert.ok(setup.length>4000);assert.deepEqual(setup.blocked,[]);
+  const there=await p.evaluate(()=>daveVisitQA.run('visiting'));console.log('arrival',w,there);
+  assert.equal(there.kind,'visiting');assert.equal(there.id,2);assert.equal(there.copies,1);assert.equal(there.inside,false);
+  assert.ok(there.minDry&&there.max<5.51&&there.walked>=setup.length-6);assert.equal(there.stock,0);
+  assert.equal(await p.evaluate(()=>daveVisitQA.approach()),'Trade for provisions');
+  const q=await p.evaluate(()=>daveVisitQA.target());await p.touchscreen.tap(q.x,q.y);
+  await p.getByRole('heading',{name:'Dave Ironroot · Visiting First Clearing'}).waitFor({timeout:4000});
+  await p.getByRole('button',{name:'Sell a prepared meal · 2 gold'}).tap();
+  const sold=await p.evaluate(()=>daveVisitQA.read());
+  assert.deepEqual([sold.food,sold.purse,sold.gold,sold.cargo,sold.stock,sold.arrived,sold.packed,sold.paid],[3,6,6,1,0,0,1,2]);
+  await p.reload({waitUntil:'domcontentloaded'});await ready();
+  const resumed=await p.evaluate(()=>daveVisitQA.read());
+  assert.deepEqual([resumed.kind,resumed.id,resumed.food,resumed.purse,resumed.cargo,resumed.stock],['visiting',2,3,6,1,0]);
+  const home=await p.evaluate(()=>daveVisitQA.run('idle'));console.log('return',w,home);
+  assert.equal(home.kind,'idle');assert.equal(home.visitMode,'yard');assert.equal(home.stock,1);assert.equal(home.cargo,0);
+  assert.ok(home.minDry&&home.max<5.51&&home.walked>=setup.length-6);
+  assert.deepEqual([home.food,home.purse,home.gold,home.arrived],[3,6,6,1]);
+  if(w===1024)for(const [visits,id] of [[2,0],[5,1],[8,3]]){
+   const guest=await p.evaluate(([v,g])=>{daveVisitQA.nextGuest(v);return daveVisitQA.run('visiting',g);},[visits,id]);
+   assert.equal(guest.kind,'visiting');assert.equal(guest.id,id);assert.equal(guest.copies,1);assert.equal(guest.inside,false);
+   assert.ok(guest.walked>=setup.length-6&&guest.minDry&&guest.max<5.51);
+   const back=await p.evaluate(g=>daveVisitQA.run('idle',g),id);
+   assert.equal(back.visitMode,'yard');assert.equal(back.arrived,0);assert.equal(back.paid,0);
+   assert.ok(back.walked>=setup.length-6&&back.minDry&&back.max<5.51);
+   console.log('PASS other real dwarf can visit and return without food or duplicate',id);
+  }
+  assert.deepEqual(errors,[]);
+  console.log('PASS real Dave one-roster two bridges, touch exchange and delivery after save reload',w,h);
+  await p.close();
+ }}finally{await b.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

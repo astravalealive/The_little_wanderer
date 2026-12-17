@@ -97,7 +97,7 @@
  const crewHomes=[[6680,2600],[6900,2570],[6760,2780],[6860,2830]];
  const basicModes=['yard','approach','arriving','work','leaving','descending'];
  const EAST_QUARTERS='east-living-1';
- const crewModes=[...basicModes,'toMeal','meal','fromMeal','toBed','mealToBed','sleep','fromBed'];
+ const crewModes=[...basicModes,'toMeal','meal','fromMeal','toBed','mealToBed','sleep','fromBed','supply'];
  const crewIndoorPaths=[
   [[638,785],[637,655],[637,550],[638,448],[638,406],[653,372],idle.brokkr],
   [[638,785],[638,662],[640,560],[642,452],[640,409],[609,377],[549,374],idle.sindri],
@@ -105,7 +105,7 @@
   [[638,785],[660,693],idle.watch]
  ];
  const yardDelay=[500,4100,7700,2700],breakDelay=[13000,16700,20200,8000];
- const inRoom=d=>d.mode!=='yard'&&d.mode!=='approach'&&d.mode!=='descending';
+ const inRoom=d=>d.mode!=='yard'&&d.mode!=='approach'&&d.mode!=='descending'&&d.mode!=='supply';
  function length(path){let n=0;for(let i=1;i<path.length;i++)n+=Math.hypot(path[i][0]-path[i-1][0],path[i][1]-path[i-1][1]);return n;}
  const indoorMs=crewIndoorPaths.map(path=>Math.ceil(length(path)/.095));
  const watchPath=[idle.watch,[763,678],[743,715],[694,709],[722,659],idle.watch];
@@ -181,7 +181,7 @@
    return 'The pantry is empty. The crew can work a charge to make more trade stock.';
   return 'The pantry is empty. Food has to come from outside the mountain.';
  }
- function duty(crew,work,dt,outdoors,commons,extraWork=false,prioritizeTrade=false,counterClerk=null,showroomCall=false){
+ function duty(crew,work,dt,outdoors,commons,extraWork=false,prioritizeTrade=false,counterClerk=null,showroomCall=false,supplyVisitor=null){
 
   if(!Number.isFinite(dt)||dt<=0)return;
   if(!commons||!needsPantryBreak(crew))crew.emptyBreak=0;
@@ -198,6 +198,7 @@
    seats=candidates.slice(0,Math.max(0,crew.provisions-queued));
   }
   for(const d of crew.people){
+   if(d.mode==='supply'){d.hunger=Math.min(100,d.hunger+dt*.00021);continue;}
    if(d===counterClerk&&d.id===3&&d.mode==='work'){
     // Hold the real watch's patrol clock while serving, not his physical needs.
     d.hunger=Math.min(100,d.hunger+dt*.00063);
@@ -212,6 +213,7 @@
    const hungry=29+id*6,tired=40+id*5;
    d.elapsed=Math.min(120000,d.elapsed+dt);
    if(d.mode==='yard'){
+    if(d.id===supplyVisitor)continue; // The outside route owns the same roster actor.
     // The fourth dwarf patrols even when the forge is cold.
     if(((wants&&!watch&&d.elapsed>=yardDelay[id])||(watch&&(showroomCall||d.elapsed>=17000)))&&
      !crew.people.some(other=>other.mode==='leaving'||other.mode==='descending'))change('approach');
@@ -231,6 +233,7 @@
     d.fatigue=Math.min(100,d.fatigue+dt*(working?.0010:.00030));
     if(!underway&&q&&d.hunger>=hungry&&crew.provisions>0&&(!seats||seats.includes(d)))change('toMeal');
     else if(!underway&&q&&d.fatigue>=tired)change('toBed');
+    else if(!underway&&d.id===supplyVisitor&&!showroomCall&&!crew.people.some(other=>other.mode==='leaving'||other.mode==='descending'))change('leaving');
     else if((watch?!showroomCall&&d.elapsed>=44000:!wants&&d.elapsed>=breakDelay[id])&&
      !crew.people.some(other=>other.mode==='approach'||other.mode==='arriving'||other.mode==='leaving'))change('leaving');
    }else if(d.mode==='toMeal'&&d.elapsed>=q.ms.toMeal){

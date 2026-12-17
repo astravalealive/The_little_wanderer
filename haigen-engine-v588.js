@@ -17894,10 +17894,110 @@ function restoreEmberSupply(raw){
  return {...emberTrade.supply.restore(raw,emberSupplyTrail),routeRevision:2};
 }
 state.emberSupply=restoreEmberSupply(state.emberSupply);
+const emberCampAPI=emberTrade.campVisit;
+const emberCampRoute=(()=>{
+ const p=emberSupplyTrail.spans.map(span=>span.a);
+ const campTurn=p.findIndex(a=>a.x===2200&&a.y===1300);
+ const yardTurn=p.findIndex(a=>a.x===6645&&a.y===2441);
+ // Reuse both real bridge crossings. Only the last dry woodland leg
+ // diverges from the established Saltwick delivery road.
+ if(campTurn<0||yardTurn<=campTurn)return emberTrade.supply.route([]);
+ const campWalk=[[2128,1344],[2072,1400],[2016,1456],[1960,1512],[1904,1568],
+  [1848,1624],[1792,1680],[1736,1680],[1722,1747],[1720,1800],[1730,1815]].map(([x,y])=>({x,y}));
+ return emberTrade.supply.route([...p.slice(campTurn,yardTurn+1).reverse(),...campWalk]);
+})();
+state.emberCampVisit=emberCampAPI.restore(state.emberCampVisit,emberCampRoute);
+function alignEmberCampActor(){
+ const c=state.emberCampVisit,subject=emberCrew.people[c.id],trip=emberCampAPI.pose(c,emberCampRoute);
+ for(const d of emberCrew.people)if(d.mode==='supply'&&(d!==subject||!trip)){
+  d.mode='yard';d.elapsed=0;d.leg=-1;d.nav=null;d.target=null;d.path=[];d.lastTick=emberCrewTime;
+ }
+ if(subject&&trip){
+  subject.mode='supply';
+  Object.assign(subject,{x:trip.x,y:trip.y,dir:trip.dir==='up'?'back':trip.dir==='down'?'front':trip.dir,moving:trip.walking,gait:trip.gait});
+ }
+}
+alignEmberCampActor();
+function emberCampOpenForDeparture(){
+ const start=emberCampRoute.spans[0]?.a,last=emberCampRoute.spans.at(-1);
+ if(!start||!last||!autoStand(start.x,start.y))return false;
+ return autoStand(last.a.x+last.dx,last.a.y+last.dy);
+}
+function emberCampCandidate(){
+ return emberCampAPI.order(state.emberCampVisit.visits).map(id=>emberCrew.people[id]).find(d=>
+  d.fatigue<55&&d.hunger<92&&['yard','work'].includes(d.mode)&&!(d.id===3&&(emberClerk||emberShopCalled())));
+}
+function tickEmberCampVisitor(dt){
+ const c=state.emberCampVisit,trade=state.emberTrade,existing=state.emberSupply;
+ if(emberCampAPI.canRequest(c,state.daytime,trade,emberCrew,
+    existing.kind==='idle'&&!worldEditorActive&&state.campClearingDone)&&emberCampOpenForDeparture()){
+  const actor=emberCampCandidate();
+  if(actor&&emberCampAPI.request(c,actor.id,state.daytime))save();
+ }
+ if(c.kind==='idle')return;
+ const d=emberCrew.people[c.id],prev=c.kind;
+ const keep=!!(trade?.active&&trade.gold>=emberTrade.RATION_PRICE&&emberCrew.provisions<=2);
+ if(prev==='assemble'&&keep&&d?.mode==='yard'){
+  const target=emberCampRoute.spans[0].a;
+  const crew=emberCrew.people.filter(v=>!emberForge.inRoom(v)&&v.mode!=='supply');
+  if(!d.campNav?.length&&emberCrewTime>=(d.campRetry||0)){
+   d.campNav=dist(d,target)<=6?[target]:awakeningRoute(target,6,d);d.campRetry=emberCrewTime+900;
+   const last=d.campNav.at(-1);if(last&&dist(last,target)>.1&&dist(last,target)<=6)d.campNav.push(target);
+  }
+  d.moving=false;
+  if(d.campNav?.length&&emberDwarfWalk(d,d.campNav[0],dt,crew))d.campNav.shift();
+  if(dist(d,target)<.1&&emberCampAPI.launch(c)){
+   d.campNav=null;alignEmberCampActor();save();return;
+  }
+ }
+ const saved=emberCampAPI.tick(c,emberCampRoute,dt,emberCrew,autoStand,keep);
+ if(prev!=='assemble')alignEmberCampActor();
+ else if(c.kind==='idle'&&d){d.campNav=null;d.campRetry=0;}
+ if(saved)save();
+}
+function emberCampGuestNear(){
+ const c=state.emberCampVisit;
+ if(c.kind!=='visiting'||homeInside||visitorRoom||mountainInside||workshopInside||trollStumpInside||frostholdRoom||
+    emberRoom||alfheimVisit||campDoorRoom||collapseRemaining>0||worldEditorActive)return null;
+ const isInca=controlledSibling==='inca',d=emberCrew.people[c.id],a=isInca?incaActor:state;
+ if(isInca?incaVisit||incaActor.room||incaActor.sharedRaft:state.skiffAtSea||state.raftAfloat)return null;
+ return d&&dist(d,a)<=112?d:null;
+}
+function openEmberCampGuest(message=''){
+ const d=emberCampGuestNear();
+ if(!d)return false;
+ const c=state.emberCampVisit,l=state.emberTrade,browse=controlledSibling==='inca';
+ const can=!browse&&emberCampAPI.canBuy(c,l,atelier,emberCrew,state.food);
+ const detail=d.id===2?'Good to see you again. The Forge pantry’s running low.':'Dave told me this was a good place to ask. The Forge pantry’s running low.';
+ const stock=c.cargo>=emberCampAPI.CAMP_LIMIT?'My satchel’s full for this trip.':!l?.gold||l.gold<emberTrade.RATION_PRICE?'We’re short on coin now.':emberCrew.provisions+c.cargo>=emberTrade.PANTRY_LIMIT?'Our pantry won’t take any more.':!state.food?'A cooked meal is what we’re after.':'';
+ open('<h2>'+safeText(d.name)+' · Visiting First Clearing</h2><p>'+detail+'</p>'+
+  '<p>Prepared meals: <b>'+state.food+'</b> · Your purse: <b>'+atelier.purse+'</b> gold</p>'+
+  '<p>Meals packed for the Forge: '+c.cargo+' / '+emberCampAPI.CAMP_LIMIT+'.</p>'+
+  (browse?'<p>Haigen keeps the settlement’s meal stock and trade purse.</p>':'')+
+  (stock?'<p>'+stock+'</p>':'')+(message?'<p>'+message+'</p>':'')+
+  '<button id="sellEmberCampMeal" class="btn" '+(can?'':'disabled')+'>Sell a prepared meal · '+emberTrade.RATION_PRICE+' gold</button>');
+ let done=false;
+ $('sellEmberCampMeal').onclick=()=>{
+  if(done||controlledSibling!=='haigen'||emberCampGuestNear()!==d||!haigenMayReplaceSave())return;
+  const food=state.food,gold=l.gold,purse=atelier.purse,{cargo,bought,paid}=c;
+  if(!emberCampAPI.buy(c,l,atelier,emberCrew,state))return;
+  done=true;
+  if(!writeGameSave(true)){
+   Object.assign(c,{cargo,bought,paid});state.food=food;l.gold=gold;atelier.purse=purse;
+   openEmberCampGuest('Couldn’t save the trade. No meal was taken.');return;
+  }
+  openEmberCampGuest('Meal packed. It reaches the pantry when '+(d.id===2?'Dave':'the trader')+' walks home.');
+ };
+ return true;
+}
+function tapEmberCampGuest(x,y){
+ const d=emberCampGuestNear();
+ return !!(d&&Math.abs(x-d.x)<=31&&y>=d.y-100&&y<=d.y+13&&openEmberCampGuest());
+}
 function tickEmberSupply(dt){
  const s=state.emberSupply,market=state.emberTrade;
  if(!saltwickResidents||!market)return;
- if(s.kind==='idle'&&(!market.active||emberCrew.provisions>2||market.gold<emberTrade.RATION_PRICE||
+ if(s.kind==='idle'&&(state.emberCampVisit.kind!=='idle'||!market.active||emberCrew.provisions>2||market.gold<emberTrade.RATION_PRICE||
   Math.floor(state.daytime/180)<s.nextDay||state.daytime%180<96||state.daytime%180>=112))return;
  advanceSaltwickNetwork();
  if(emberTrade.supply.tick(s,emberSupplyTrail,dt,state.daytime,saltwickResidents,market,emberCrew,autoStand,
@@ -18056,9 +18156,10 @@ function showEmberShowroom(message=''){
 function tickEmberCrew(dt){
  // No session runs off the page clock. Background/off-camera visitors still use this same roster.
  emberCrewTime+=dt;
+ tickEmberCampVisitor(dt);
  const work=state.emberForgeWork,trade=state.emberTrade;
  emberForge.duty(emberCrew,work,dt,walkEmberDuty,emberForge.commonsFor(emberInteriorAPI),emberTrade.wants(trade,work),
-  emberTrade.beforeNextCharge(trade,work,emberCrew),tickEmberShowroom(dt),emberShopCalled());
+  emberTrade.beforeNextCharge(trade,work,emberCrew),tickEmberShowroom(dt),emberShopCalled(),state.emberCampVisit.kind==='assemble'?state.emberCampVisit.id:null);
  if(trade&&work)emberTrade.tick(trade,work,dt,emberForge.crewReady(emberCrew));
  tickEmberSupply(dt);
 }
@@ -18106,11 +18207,15 @@ function showEmberForgeTally(donated=false){
  const foodLine=emberForge.pantryLine(emberCrew,work,account,emberTrade.beforeNextCharge(account,work,emberCrew));
  const supply=state.emberSupply;
  const saltwickLine=emberTrade.supply.caption(supply);
+ const campVisit=state.emberCampVisit,campGuest=emberCrew.people[campVisit.id];
+ const campLine=campGuest?campGuest.name+(campVisit.kind==='assemble'?' is preparing to leave for First Clearing.':
+  campVisit.kind==='outbound'?' is on the road to First Clearing.':campVisit.kind==='visiting'?' is visiting First Clearing.':
+  campVisit.kind==='return'?' is walking back to the Forge.':' is putting the cargo away.'):'';
  const accounts='<details id="emberTradeLedger"><summary>Ember trade ledger</summary><p>Dwarf purse: <b>'+
   account.gold+'</b> gold · Hinge sets ready: <b>'+account.hinges+'</b>'+(account.reserved?' · One on the bench':'')+
   '</p><p>Player trades recorded: '+account.sold+' hinge sets sold and '+account.rationsBought+
   ' prepared meals bought. Meals served from the pantry since records began: '+emberCrew.mealsServed+
-  '.</p><p>Saltwick deliveries: '+supply.delivered+' fish portions · Paid to Saltwick: '+supply.sellerGold+' gold. '+saltwickLine+'</p></details>';
+  '.</p><p>Saltwick deliveries: '+supply.delivered+' fish portions · Paid to Saltwick: '+supply.sellerGold+' gold. '+saltwickLine+'</p><p>First Clearing: '+campVisit.delivered+' meals brought home · '+campVisit.paid+' gold paid. '+campLine+'</p></details>';
  open('<h2>Ore Stores · Forge tally</h2><p>Iron available: <b>'+work.ore+'</b> · Finished bars: <b>'+work.bars+'</b></p>'+
   '<p>'+(foodLine||emberForge.describe(work))+'</p>'+(emberInteriorAPI.commons?'<p>Mess Hall provisions: <b>'+emberCrew.provisions+'</b></p>':'')+
   (saltwickLine?'<p id="emberSupplyLine">'+saltwickLine+'</p>':'')+accounts+(emberRoom?.guest?'':(donated?'<p>Dave added one iron to the ore bins.</p>':
@@ -23264,6 +23369,7 @@ function actionButtonState(){
  }
  const office=officeDoorAction(),pet=lakeRescuePickupTarget();
  if(pet)verb='Rescue '+pet.name;
+ else if(emberCampGuestNear())verb='Trade for provisions';
  else if(office)verb=office.verb;else if(artStallNear())verb='View paintings';else if(verb==='Interact')verb=dunesFerryAction()||saltwickActionVerb()||(jagerPetNear()?'Pet Jager':brianInviteAvailable()?'Ask Brian':incaNearbyInvite()?'Ask Inca':verb);
  return {verb,cue,tool,secondary,toolDisabled,toolReady};
 }
@@ -23271,7 +23377,7 @@ function interact(){if(openSharedRaft())return;if(workshopSurvey){workshopLeave(
  const door=campDoorAdapters().find(d=>d.id==='brian-lodge');
  if(door&&startCampDoorWalk(door))return;
  notify('Walk closer to the lodge entrance.');return;
-}if(useHeadSeat()||interactNannyMeal()||openNannyBox())return;if(amyIntroductionAvailable(30)&&talkFamilyAmy())return;if(readRagnhildDiary())return;if(interactDuneBasin())return;if(nikoInteract())return;if(dunesFerryTrip)return;if(amyDiaryNear()&&!(amyActor.ready&&dist(nikoActor(),amyActor)<46&&!state.familyAmyMeet?.[controlledSibling])&&readAmyDiary())return;if(talkAmyAgain())return;if(lakeRescuePickUp())return;if(mountainInside){mountainInteract();return}if(useOfficeDoorAction()||stockhouseVisit)return;if(alfheimVisit){alfheimInspect();return;}if(emberInteract())return;if(artStallNear()){artGallery();return;}if(jagerPetNear()&&actionButtonState().verb==='Pet Jager'&&petJager())return;if(brianInviteAvailable()&&actionButtonState().verb==='Ask Brian'&&openBrianInvitation())return;if(incaNearbyInvite()&&actionButtonState().verb==='Ask Inca'&&openIncaInvitation())return;if(controlledSibling==='inca'){if(!incaVisit){if(speakToNico(incaActor))return;if(stoneWithinReach('inca')){runeResearchPanel();return;}if(!beginIncaVisit()&&!inspectSaltwickVillage(incaActor)&&!inspectSaltwickHamlet(incaActor))talkFamilyAmy();}else if(incaVisit.kind==='frosthold')frostholdInteract();return;}const wp=workshopPlan();if(!workshopInside&&!homeInside&&wp.hammer&&!wp.built&&Math.hypot(state.x-wp.x,state.y-wp.y)<65){open('<h2>Workshop restoration</h2><p>Stage '+(wp.repairStage||0)+' of 3 complete.</p><p>Equip the hammer and use it here. Clear debris, then repair the frame (20 wood, 10 stone) and finish (10 wood, 5 stone).</p>');return;}if(!workshopInside&&!homeInside&&!workshopPlan().departed&&dist(state,einar)<65){talkEinar();return;}if(workshopInside){workshopLeave();return;}if(workshopEnter())return;const hearth=shipHearth(landingSite());
+}if(openEmberCampGuest()||useHeadSeat()||interactNannyMeal()||openNannyBox())return;if(amyIntroductionAvailable(30)&&talkFamilyAmy())return;if(readRagnhildDiary())return;if(interactDuneBasin())return;if(nikoInteract())return;if(dunesFerryTrip)return;if(amyDiaryNear()&&!(amyActor.ready&&dist(nikoActor(),amyActor)<46&&!state.familyAmyMeet?.[controlledSibling])&&readAmyDiary())return;if(talkAmyAgain())return;if(lakeRescuePickUp())return;if(mountainInside){mountainInteract();return}if(useOfficeDoorAction()||stockhouseVisit)return;if(alfheimVisit){alfheimInspect();return;}if(emberInteract())return;if(artStallNear()){artGallery();return;}if(jagerPetNear()&&actionButtonState().verb==='Pet Jager'&&petJager())return;if(brianInviteAvailable()&&actionButtonState().verb==='Ask Brian'&&openBrianInvitation())return;if(incaNearbyInvite()&&actionButtonState().verb==='Ask Inca'&&openIncaInvitation())return;if(controlledSibling==='inca'){if(!incaVisit){if(speakToNico(incaActor))return;if(stoneWithinReach('inca')){runeResearchPanel();return;}if(!beginIncaVisit()&&!inspectSaltwickVillage(incaActor)&&!inspectSaltwickHamlet(incaActor))talkFamilyAmy();}else if(incaVisit.kind==='frosthold')frostholdInteract();return;}const wp=workshopPlan();if(!workshopInside&&!homeInside&&wp.hammer&&!wp.built&&Math.hypot(state.x-wp.x,state.y-wp.y)<65){open('<h2>Workshop restoration</h2><p>Stage '+(wp.repairStage||0)+' of 3 complete.</p><p>Equip the hammer and use it here. Clear debris, then repair the frame (20 wood, 10 stone) and finish (10 wood, 5 stone).</p>');return;}if(!workshopInside&&!homeInside&&!workshopPlan().departed&&dist(state,einar)<65){talkEinar();return;}if(workshopInside){workshopLeave();return;}if(workshopEnter())return;const hearth=shipHearth(landingSite());
  if(hearth&&!homeInside&&!mountainInside&&!trollStumpInside&&dist(state,hearth)<=112){useShipFire(hearth);return}
  if(frostholdInteract())return;if(trollStumpInside){if(!chairAction())leaveTrollRoom();return}if(trollDoorCooldown===0&&trollStumpDoorNear()){enterTrollRoom();return}if(collapseRemaining>0)return;if(talkFamilyAmy())return;
  if(!homeInside&&!visitorRoom&&!worldEditorActive&&!state.skiffAtSea){
@@ -24326,7 +24432,7 @@ function tapCampLevelEditor(x,y){
  return false;
 }
 function tappedBuildable(wx,wy){
- if(tapCampfire(wx,wy))return true;
+ if(tapEmberCampGuest(wx,wy)||tapCampfire(wx,wy))return true;
  const hx=cottage.x+35,hy=cottage.y-10,t=state.campTier;
  const w=t>=5?375:t===4?322:t===3?260:225;
  const h=t>=5?246:t===4?215:t===3?185:158;
@@ -24815,7 +24921,7 @@ gameCanvas.addEventListener('pointerup',e=>{
   }
   return;
  }
- if(tapCampfire(wx,wy))return;
+ if(tapEmberCampGuest(wx,wy)||tapCampfire(wx,wy))return;
  if(tapCampLevelEditor(wx,wy))return;
  if(visitTappedBuilding(wx,wy))return;
  if(Math.abs(wx-artCart.x)<=58&&wy>=artCart.y-128&&wy<=artCart.y+9){artGallery();return}
