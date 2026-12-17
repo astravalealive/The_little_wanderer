@@ -6070,7 +6070,92 @@ function drawRebirthSalvage(zoom){
  if(!a||cam.x+vx<a.x0||cam.x-vx>a.x0+a.w||cam.y+vy<a.y0||cam.y-vy>a.y0+a.h)return;
  ctx.drawImage(a.c,a.x0,a.y0,a.w,a.h);
 }
+// Local, optional environmental clues. Nothing here writes to the adventure save.
+let landingClueCard=null,landingClueSeen=false,landingClueLook=null,landingClueNextLayout=0;
+function landingClueContext(){
+ if(!rebirthWoodlandMode||!companionOutside()||chartIndoors()||campDoorRoom||cameraDetached||
+    chartSurvey||buildingSurvey||cameraTouches.size||dunesFerryTrip||
+    Math.hypot(look.x,look.y)>8)return null;
+ const who=controlledSibling,actor=who==='inca'?incaActor:state;
+ if(siblingAway(who)||(who==='inca'?(!actor.ready||actor.room||actor.napping||incaVisit):state.autonomy||state.resting))return null;
+ const p=state.forgottenLanding;
+ if(p?.layout!==2||!Number.isFinite(p.x)||!Number.isFinite(p.y)||
+    Math.hypot(actor.x-(p.x-166),actor.y-(p.y+174))>285)return null;
+ const art=rebirthSalvageArt?.key===p.x+':'+p.y&&rebirthSalvageArt.art;
+ if(!art||!landingFacade(p).naturalWidth||uiPanelOpen()||sharedRaftActorRide(who)||walkingLakeLevel(actor.x,actor.y)<1||campDanger(actor.x,actor.y))return null;
+ // Aim at the first readable cut in the mud, not the hull or a destination marker.
+ return {who,actor,x:art.shore+15,y:p.y+270};
+}
+function hideLandingClueCard(){
+ if(landingClueCard)landingClueCard.style.display='none';
+}
+function openLandingClueLook(){
+ const clue=landingClueContext();
+ if(landingClueSeen||!clue||!landingClueCard||landingClueCard.style.display==='none')return;
+ landingClueSeen=true;
+ landingClueLook={who:clue.who,x:clue.x,y:clue.y,expires:performance.now()+2100,
+  instant:!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches};
+ hideLandingClueCard();
+}
+function activeLandingClueLook(manual){
+ const q=landingClueLook;
+ if(!q)return null;
+ if(manual||performance.now()>=q.expires||controlledSibling!==q.who||!landingClueContext()){
+  landingClueLook=null;return null;
+ }
+ return q;
+}
+function renderLandingClueCard(now){
+ if(landingClueLook&&(controlledSibling!==landingClueLook.who||chartIndoors()||uiPanelOpen()))landingClueLook=null;
+ if(landingClueSeen)return;
+ if(landingClueCard?.style.display==='block'&&(uiPanelOpen()||chartIndoors()||cameraDetached||cameraTouches.size)){hideLandingClueCard();return;}
+ if(now<landingClueNextLayout)return;
+ landingClueNextLayout=now+135;
+ const clue=landingClueContext();
+ if(!clue){hideLandingClueCard();return;}
+ if(!landingClueCard){
+  const card=document.createElement('aside');
+  card.id='landingClue';card.setAttribute('aria-label','A clue at Forgotten Landing');
+  card.style.cssText='position:fixed;z-index:9;box-sizing:border-box;width:min(250px,calc(100vw - 24px));padding:8px 9px;color:#fff2cb;background:rgba(26,34,26,.92);border:1px solid #c6a370;border-radius:11px;box-shadow:0 2px 9px #0007;font:600 14px/1.25 system-ui;touch-action:manipulation';
+  const line=document.createElement('div');line.textContent='Something heavy was dragged up from the lake.';
+  const options=document.createElement('div');options.style.cssText='display:flex;gap:6px;margin-top:3px';
+  const button=(text,action)=>{
+   const btn=document.createElement('button');btn.type='button';btn.textContent=text;
+   btn.style.cssText='box-sizing:border-box;flex:1;min-height:44px;padding:3px 4px;border:1px solid #a68556;border-radius:7px;background:#57452d;color:#fff2cb;font:700 13px system-ui;touch-action:manipulation';
+   btn.addEventListener('click',action);options.appendChild(btn);
+  };
+  button('Check it out',openLandingClueLook);
+  button('Not now',()=>{landingClueSeen=true;hideLandingClueCard();});
+  card.append(line,options);document.body.appendChild(card);landingClueCard=card;
+ }
+ const card=landingClueCard,frame=gameCanvas.getBoundingClientRect(),z=worldZoom();
+ const ax=W/2+(clue.actor.x-cam.x)*z,ay=H/2+(clue.actor.y-cam.y)*z;
+ if(ax<5||ax>W-5||ay<5||ay>H-5){hideLandingClueCard();return;}
+ card.style.display='block';
+ card.style.width=W>H&&H<520?'214px':'min(250px,calc(100vw - 24px))';
+ const w=card.offsetWidth,h=card.offsetHeight;
+ const hazards=[...getWorldNameHud(now),worldNameBox,worldHudRect($('haigenSpeech'),frame),
+  {left:ax-33*z,right:ax+33*z,top:ay-95*z,bottom:ay+12}].filter(Boolean);
+ // In landscape the lower HUD is tall; use the open sides of the avatar.
+ const lefts=[ax-w/2,ax+42,ax-w-42,W/2-w/2,ax+80,ax-w-80,ax+118,ax-w-118];
+ const tops=[ay-94*z-h-12,ay+24,ay-h/2,ay-64*z-h-5,ay-h-12,ay-h*.75,ay-h*.32];
+ if(W>H&&H<520)for(let y=Math.floor(H*.22);y<=H*.66;y+=12)tops.push(y);
+ for(const top of tops)for(const ideal of lefts){
+  const left=clamp(ideal,12,W-w-12);
+  if(top<12||top+h>H-12||hazards.some(r=>left<r.right&&left+w>r.left&&top<r.bottom&&top+h>r.top))continue;
+  card.style.left=frame.left+left+'px';card.style.top=frame.top+top+'px';return;
+ }
+ hideLandingClueCard();
+}
 function shipEntrance(p){return {x:p.x,y:p.y+232}}
+const shipHearthArt={x:.65,y:.71};
+function shipHearthGlow(p){
+ // The old save uses the outdoor landing point to account for a sibling's
+ // indoor position. The visible flame and light belong on the painted ring.
+ if(!p?.hearth?.lit||p.restored||landingFacade(p)!==landingWreck||!landingWreck.naturalWidth)return null;
+ const h=700*landingWreck.naturalHeight/landingWreck.naturalWidth;
+ return {x:p.x+700*(shipHearthArt.x-.5),y:p.y+195-h*(1-shipHearthArt.y)-18};
+}
 function shipHearth(p){
  if(!p||p.restored)return null;
  return p.hearth??={...shipEntrance(p),loaded:true,lit:false,fuel:0};
@@ -19488,6 +19573,8 @@ const cameraViewBlocked=worldEditorActive||visitorRoom||homeInside||trollStumpIn
 if(draggingCamera)cameraLastPanAt=performance.now();
 const stickActive=updateRightStickCamera(dt,activePad,!draggingCamera&&!cameraViewBlocked);
 const cameraHolding=!draggingCamera&&performance.now()-cameraReleaseAt<950;
+const clueLook=activeLandingClueLook(draggingCamera||stickActive||!!(keys.d||keys.a||keys.w||keys.s||
+ keys.ArrowRight||keys.ArrowLeft||keys.ArrowUp||keys.ArrowDown)||Math.hypot(pad.x+joy.x,pad.y+joy.y)>.12);
 if(cameraDetached&&!draggingCamera&&!cameraHolding&&!cameraViewBlocked&&
    (controlledSibling==='inca'?(Math.hypot(pad.x+joy.x,pad.y+joy.y)>.12||!!(keys.d||keys.a||keys.w||keys.s||keys.ArrowRight||keys.ArrowLeft||keys.ArrowUp||keys.ArrowDown)):(playerInput||(state.autonomy&&!chartSurvey&&performance.now()-cameraLastPanAt>=CAMERA_IDLE_RETURN_MS)))){
  cameraDetached=false;
@@ -19495,7 +19582,7 @@ if(cameraDetached&&!draggingCamera&&!cameraHolding&&!cameraViewBlocked&&
 if(!cameraDetached)chartSurvey=false;
 if(!draggingCamera&&!cameraHolding&&!cameraDetached&&!cameraViewBlocked){
  const zoom=Math.max(.01,worldZoom());
- const follow=1-Math.exp(-dt/240);
+ const follow=clueLook?.instant?1:1-Math.exp(-dt/240);
  // A small screen-relative zone prevents camera motion on every footstep.
  const zoneX=rightStickFollowing?0:Math.min(64,W*.08)/zoom;
  const zoneY=rightStickFollowing?0:Math.min(48,H*.07)/zoom;
@@ -19503,8 +19590,8 @@ if(!draggingCamera&&!cameraHolding&&!cameraDetached&&!cameraViewBlocked){
  const focusActor=controlledSibling==='inca'&&incaActor.ready?incaActor:state;
   const focusX=focusActor.x+look.x;
   const focusY=focusActor.y+look.y-portraitLift+rebirthLandscapeLift(focusActor,zoom,zoneY);
- const targetX=clamp(focusX-clamp(focusX-cam.x,-zoneX,zoneX),WORLD_MIN,WORLD);
- const targetY=clamp(focusY-clamp(focusY-cam.y,-zoneY,zoneY),WORLD_MIN,WORLD);
+ const targetX=clamp(clueLook?clueLook.x:focusX-clamp(focusX-cam.x,-zoneX,zoneX),WORLD_MIN,WORLD);
+ const targetY=clamp(clueLook?clueLook.y:focusY-clamp(focusY-cam.y,-zoneY,zoneY),WORLD_MIN,WORLD);
  cam.x+=(targetX-cam.x)*follow;
  cam.y+=(targetY-cam.y)*follow;
  if(Math.abs(cam.x-targetX)<.25)cam.x=targetX;
@@ -23703,11 +23790,6 @@ function drawFrostholdRoom(){
  ctx.restore();
 }
 
-function useShipFire(f){
- if(dist(state,f)>112||homeInside){notify('Bring Haigen to the longship entrance to tend the hearth.');return}
- if(f.lit){notify('The longship hearth is burning.');return}
- if(!tendFire(f,state))notify('Need 3 wood in the wood store.');
-}
 function findEinarPouch(){const p=workshopPlan();if(!p.metEinar||p.pouch||p.departed||Math.hypot(state.x-EINAR_POUCH_SITE.x,state.y-EINAR_POUCH_SITE.y)>45)return false;p.pouch=true;recordDigPatch(state.x,state.y);memory('I found Astrid’s leather pouch, with her ring and a lock of hair.');notify('Found Astrid’s keepsake. Return it to Einar.');save();return true;}
 function einarRoutineNote(){const line=einarBrain.line(einarState,state.daytime);return line?'<p>'+line+'</p>':'';}
 function talkEinar(){const p=workshopPlan();if(p.pouch&&!p.departed){p.blueprint=true;p.hammer=true;p.departed=true;renderHotbar();memory('Einar entrusted me with his workshop, hammer and plans.');open('<h2>Einar</h2><p>You found her. Thank you, lad. Take my hammer and plans. The workshop is yours. Give it a new life.</p>');save();return;}p.metEinar=true;open('<h2>Einar, the carpenter</h2><p>My workshop has been cold since Astrid passed. I lost her little leather pouch in the soft ground southwest of the workshop. I cannot leave without it. Would you look for it?</p>'+einarRoutineNote());save();}
@@ -23827,9 +23909,9 @@ function actionButtonState(){
  else if(tool==='net'&&lakeLevel(state.x,state.y)<1&&fishableWaterAt(state.x,state.y)==='lake'&&wetToolFooting(state.x,state.y,'lake'))secondary='Sweep net';
  if(controlledSibling==='haigen'&&rbWoodland(state.x,state.y)&&!toolDisabled&&
     !homeInside&&!visitorRoom&&!worldEditorActive&&!workshopInside&&!mountainInside&&!frostholdRoom&&!trollStumpInside){
-  const wp=workshopPlan(),hearth=shipHearth(landingSite());
+  const wp=workshopPlan();
   const otherTarget=(dist(state,wp)<65&&wp.hammer&&!wp.built)||
-    (!wp.departed&&dist(state,einar)<65)||(hearth&&dist(state,hearth)<=112);
+    (!wp.departed&&dist(state,einar)<65);
   const nearAmy=amyActor.ready&&dist(state,amyActor)<=46&&!state.familyAmyMeet?.haigen;
   if(!otherTarget&&!nearAmy){
    const fire=campfireAt(state.x,state.y,112);
@@ -23852,8 +23934,7 @@ function interact(){if(openSharedRaft())return;if(workshopSurvey){workshopLeave(
  if(openEmberCampGuest())return;
  if(headSeatVerb()==='Stand up'&&useHeadSeat())return;
  if(talkFamilyAmy())return;
- if(useHeadSeat()||interactNannyMeal()||openNannyBox())return;if(readRagnhildDiary())return;if(interactDuneBasin())return;if(nikoInteract())return;if(dunesFerryTrip)return;if(amyDiaryNear()&&!(amyActor.ready&&dist(nikoActor(),amyActor)<46&&!state.familyAmyMeet?.[controlledSibling])&&readAmyDiary())return;if(talkAmyAgain())return;if(lakeRescuePickUp())return;if(mountainInside){mountainInteract();return}if(useOfficeDoorAction()||stockhouseVisit)return;if(alfheimVisit){alfheimInspect();return;}if(emberInteract())return;if(artStallNear()){artGallery();return;}if(jagerPetNear()&&actionButtonState().verb==='Pet Jager'&&petJager())return;if(brianInviteAvailable()&&actionButtonState().verb==='Ask Brian'&&openBrianInvitation())return;if(incaNearbyInvite()&&actionButtonState().verb==='Ask Inca'&&openIncaInvitation())return;if(companionOutside()&&foodStoreReach(nikoActor())&&openFoodStore())return;if(controlledSibling==='inca'){if(!incaVisit){if(gardenMenuNear()){gardenHarvestMenu();return;}if(speakToNico(incaActor))return;if(stoneWithinReach('inca')){runeResearchPanel();return;}if(!beginIncaVisit()&&!inspectSaltwickVillage(incaActor)&&!inspectSaltwickHamlet(incaActor))talkFamilyAmy();}else if(incaVisit.kind==='frosthold')frostholdInteract();return;}const wp=workshopPlan();if(!workshopInside&&!homeInside&&wp.hammer&&!wp.built&&Math.hypot(state.x-wp.x,state.y-wp.y)<65){open('<h2>Workshop restoration</h2><p>Stage '+(wp.repairStage||0)+' of 3 complete.</p><p>Equip the hammer and use it here. Clear debris, then repair the frame (20 wood, 10 stone) and finish (10 wood, 5 stone).</p>');return;}if(!workshopInside&&!homeInside&&!workshopPlan().departed&&dist(state,einar)<65){talkEinar();return;}if(workshopInside){workshopLeave();return;}if(workshopEnter())return;const hearth=shipHearth(landingSite());
- if(hearth&&!homeInside&&!mountainInside&&!trollStumpInside&&dist(state,hearth)<=112){useShipFire(hearth);return}
+ if(useHeadSeat()||interactNannyMeal()||openNannyBox())return;if(readRagnhildDiary())return;if(interactDuneBasin())return;if(nikoInteract())return;if(dunesFerryTrip)return;if(amyDiaryNear()&&!(amyActor.ready&&dist(nikoActor(),amyActor)<46&&!state.familyAmyMeet?.[controlledSibling])&&readAmyDiary())return;if(talkAmyAgain())return;if(lakeRescuePickUp())return;if(mountainInside){mountainInteract();return}if(useOfficeDoorAction()||stockhouseVisit)return;if(alfheimVisit){alfheimInspect();return;}if(emberInteract())return;if(artStallNear()){artGallery();return;}if(jagerPetNear()&&actionButtonState().verb==='Pet Jager'&&petJager())return;if(brianInviteAvailable()&&actionButtonState().verb==='Ask Brian'&&openBrianInvitation())return;if(incaNearbyInvite()&&actionButtonState().verb==='Ask Inca'&&openIncaInvitation())return;if(companionOutside()&&foodStoreReach(nikoActor())&&openFoodStore())return;if(controlledSibling==='inca'){if(!incaVisit){if(gardenMenuNear()){gardenHarvestMenu();return;}if(speakToNico(incaActor))return;if(stoneWithinReach('inca')){runeResearchPanel();return;}if(!beginIncaVisit()&&!inspectSaltwickVillage(incaActor)&&!inspectSaltwickHamlet(incaActor))talkFamilyAmy();}else if(incaVisit.kind==='frosthold')frostholdInteract();return;}const wp=workshopPlan();if(!workshopInside&&!homeInside&&wp.hammer&&!wp.built&&Math.hypot(state.x-wp.x,state.y-wp.y)<65){open('<h2>Workshop restoration</h2><p>Stage '+(wp.repairStage||0)+' of 3 complete.</p><p>Equip the hammer and use it here. Clear debris, then repair the frame (20 wood, 10 stone) and finish (10 wood, 5 stone).</p>');return;}if(!workshopInside&&!homeInside&&!workshopPlan().departed&&dist(state,einar)<65){talkEinar();return;}if(workshopInside){workshopLeave();return;}if(workshopEnter())return;
  if(frostholdInteract())return;if(trollStumpInside){if(!chairAction())leaveTrollRoom();return}if(trollDoorCooldown===0&&trollStumpDoorNear()){enterTrollRoom();return}if(collapseRemaining>0)return;if(talkFamilyAmy())return;
  if(!homeInside&&!visitorRoom&&!worldEditorActive&&!state.skiffAtSea){
   const nearest=campfireAt(state.x,state.y,112);
@@ -25104,11 +25185,12 @@ function tickCampDoorWalk(dt){
 }
 function campDoorCanExit(){return !!campDoorRoom&&Math.abs(campDoorRoom.x-.5)<.14&&campDoorRoom.y>=.79;}
 function campDoorUseHearth(){
- const v=campDoorRoom,f=shipHearth(landingSite());
+ const v=campDoorRoom||incaVisit,f=shipHearth(landingSite());
  if(v?.kind!=='ship'||!f)return false;
- if(Math.hypot(v.x-.65,v.y-.71)>.20){notify('Walk closer to the longship hearth.');return true;}
+ // The stair/exit lane is not in reach; use the clear floor beside the ring.
+ if(Math.hypot(v.x-shipHearthArt.x,v.y-shipHearthArt.y)>.16){notify('Walk closer to the longship hearth.');return true;}
  if(f.lit){notify('The longship hearth is burning.');return true;}
- if(!tendFire(f,v.who==='inca'?incaActor:state))notify('Need 3 wood in the wood store.');
+ if(!tendFire(f,(v.who||controlledSibling)==='inca'?incaActor:state))notify('Need 3 wood in the wood store.');
  return true;
 }
 function tickCampDoorRoom(dt){
@@ -25370,8 +25452,7 @@ gameCanvas.addEventListener('pointerup',e=>{
    if(!f){finishIncaVisit();visitorRoom=null;artGallery(null,true);return}
    if(campDoorRoom&&shipRepairHit&&Math.hypot((x-shipRepairHit.x)/shipRepairHit.rx,(y-shipRepairHit.y)/shipRepairHit.ry)<1){openLongshipRepair();return;}
    if(shipFireHit&&Math.hypot((x-shipFireHit.x)/shipFireHit.rx,(y-shipFireHit.y)/shipFireHit.ry)<1){
-    if(!campDoorRoom)useShipFire(f);
-    else campDoorUseHearth();
+    campDoorUseHearth();
    }
    return;
   }
@@ -28858,7 +28939,7 @@ let shipFireHit=null,shipRepairHit=null;
 function drawShipContents(p,left,top,w,h){
  const f=shipHearth(p);
  // Match the stone ring already painted into the wreck.
- const cx=left+w*.65,cy=top+h*.71;
+ const cx=left+w*shipHearthArt.x,cy=top+h*shipHearthArt.y;
  const img=f?.lit?campfireArt[2]:campfireArt[1];
  if(f&&fireLoaded(f)&&img?.naturalWidth){
   const sw=f.lit?106:img.naturalWidth,sh=f.lit?116:img.naturalHeight;
@@ -28911,7 +28992,7 @@ function drawShipRoom(){
  ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#17221d';ctx.fillRect(0,0,cw,ch);
  if(landingWreck.naturalWidth)ctx.drawImage(rebirthMaterialArt(landingWreck,p.x,p.y,'timber'),left,top,w,h);
  drawShipContents(p,left,top,w,h);
- shipFireHit={x:left+w*.65,y:top+h*.69,rx:w*.10,ry:h*.17};
+ shipFireHit={x:left+w*shipHearthArt.x,y:top+h*(shipHearthArt.y-.02),rx:w*.10,ry:h*.17};
  shipRepairHit={x:left+w*longshipRepairSpot.x,y:top+h*longshipRepairSpot.y,rx:w*.082,ry:h*.115};
  ctx.textAlign='center';ctx.fillStyle='#f3d9a1';ctx.font='bold '+Math.max(15,ch*.032)+'px Georgia';
  ctx.fillText('Inca’s Longship · '+longshipStage(p)+' / 3 repairs',cw/2,Math.max(22,top-8));
@@ -29188,7 +29269,7 @@ function drawMoonlight(){
   const p=window.HaigenWandererRoutine.stops[travelKit.camp.key];lights.push([p.x+34,p.y-3,108+3*Math.sin(time*.007),'255,163,62',.94,.37]);
  }
  for(const f of state.structures){if(f.kind==='campfire'&&f.lit)lights.push(campfireNightLight(f,time));if(f.kind==='trailLantern')lights.push(...standaloneTorchNightLights(f,time));}
- if(state.equipped==='torch'&&controlledSibling!=='inca'&&!state.raftAfloat&&!state.skiffAtSea&&!familyWadeDepth(state.x,state.y))lights.push([state.x,state.y-45,185,'255,174,76']);lights.push([ruins.x,ruins.y-65,155,'95,190,255']);const hearth=shipHearth(landingSite());if(hearth?.lit)lights.push([hearth.x,hearth.y-18,175,'255,168,65']);
+ if(state.equipped==='torch'&&controlledSibling!=='inca'&&!state.raftAfloat&&!state.skiffAtSea&&!familyWadeDepth(state.x,state.y))lights.push([state.x,state.y-45,185,'255,174,76']);lights.push([ruins.x,ruins.y-65,155,'95,190,255']);const hearth=shipHearthGlow(landingSite());if(hearth)lights.push([hearth.x,hearth.y,175,'255,168,65']);
  g.globalCompositeOperation='destination-out';
  for(const [x,y,r,,cut=.98] of lights){const px=((x-cam.x)*z+W/2)*sx/3,py=((y-cam.y)*z+H/2)*sy/3,rr=r*z*sx/3;if(px+rr<0||py+rr<0||px-rr>mw||py-rr>mh)continue;const a=g.createRadialGradient(px,py,0,px,py,rr);a.addColorStop(0,'rgba(0,0,0,'+cut+')');a.addColorStop(.35,'rgba(0,0,0,'+(cut*.837)+')');a.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=a;g.fillRect(px-rr,py-rr,rr*2,rr*2);}
  ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.imageSmoothingEnabled=true;ctx.drawImage(moonMask,0,0,w,h);
@@ -29645,11 +29726,12 @@ function frame(now){
   if(mountainInside)drawMountain();if(workshopInside)drawWorkshop();else drawCollisionAudit();}
   if(buildingSurvey)drawBuildingSurvey();
   if(!duneBasinVisit&&!nikoVisit&&!alfheimVisit){drawWorldLandmarkName(dt,now);drawSaltwickConversation();drawWandererGreeting();drawCampResidentConversation(now);drawWorldActionPrompt(now);}
+  renderLandingClueCard(now);
   if(measure)diag.renderMs+=performance.now()-t;
   if(!window.__haigenWorldReady)saltwickArt?.warmLodge?.();
   window.__haigenWorldReady=true;
   const error=$('worldError');if(error&&error.style.display!=='none'){error.style.display='none';lastWorldError='';}
- }catch(error){reportWorldError(error);}
+ }catch(error){hideLandingClueCard();reportWorldError(error);}
  if(measure){diag.frameMs.push(performance.now()-frameStart);if(diag.frameMs.length>60)diag.frameMs.shift();diag.frameGapMs.push(frameGap);if(diag.frameGapMs.length>60)diag.frameGapMs.shift();diag.frames++;if(now-diag.lastPanel>=500){diag.lastPanel=now;diag.renderPanel()}}
  requestAnimationFrame(frame);
 }// Same-origin GitHub Pages version check. Updates are opt-in, never interrupt play.
