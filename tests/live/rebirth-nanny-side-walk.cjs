@@ -26,7 +26,7 @@ const out=process.env.REBIRTH_QA_OUT;if(out)fs.mkdirSync(out,{recursive:true});
       if(!nannyQaHooks){
        const old=ctx.drawImage;
        ctx.drawImage=function(img,...args){
-        if(img===rebirthNannySideArt&&img?.naturalWidth){
+        if(img===nannyNordicWalkArt&&img?.naturalWidth){
          const r=grandparents.runtime.nanny,a=grandBook.actors.nanny;
          nannyQaFrames.push([args[0]/192,r.dir,a.x,a.y,ctx.getTransform().a<0,args[1],args[7]]);
         }
@@ -64,7 +64,7 @@ const out=process.env.REBIRTH_QA_OUT;if(out)fs.mkdirSync(out,{recursive:true});
    if(out)await page.screenshot({path:path.join(out,width+'x'+height+'-'+dir+'.png')});
    await page.waitForFunction(p=>Math.abs(nannyQA.result().x-p)<12,from.goal.x,{timeout:13000});
    const r=await page.evaluate(()=>nannyQA.result());assert.ok(r.dry&&Math.abs(r.x-from.x)>230);
-   assert.ok(r.frames.every(f=>f[1]===dir&&f[4]===(dir==='left')&&f[5]===0&&f[6]===166));
+   assert.ok(r.frames.every(f=>f[1]===dir&&f[4]===(dir==='left')&&f[5]===192&&f[6]===166));
    console.log('PASS all four Big Nanny frames during real '+dir+' walk',width,height,Math.round(Math.abs(r.x-from.x)));
   }
   assert.deepEqual(errors,[]);await page.close();

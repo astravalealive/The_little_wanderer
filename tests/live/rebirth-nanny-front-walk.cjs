@@ -26,7 +26,7 @@ const out=process.env.REBIRTH_QA_OUT;if(out)fs.mkdirSync(out,{recursive:true});
       if(!nannyQaHooks){
        const old=ctx.drawImage;
        ctx.drawImage=function(img,...args){
-        if(img===rebirthNannyFrontArt&&img?.naturalWidth){
+        if(img===nannyNordicWalkArt&&img?.naturalWidth){
          const r=grandparents.runtime.nanny,a=grandBook.actors.nanny;
          nannyQaFrames.push([args[0]/192,r.dir,a.x,a.y,ctx.getTransform().a<0,args[1],args[6],args[7],args[5]]);
         }
@@ -36,11 +36,11 @@ const out=process.env.REBIRTH_QA_OUT;if(out)fs.mkdirSync(out,{recursive:true});
       }
       return nannyQaRoute;
      },
-     start(){
-      const {x,y,y1}=nannyQaRoute,a=grandBook.actors.nanny,r=grandparents.runtime.nanny;
+     start(dir='down'){
+      const {x,y:bottom,y1:top}=nannyQaRoute,y=dir==='up'?top:bottom,y1=dir==='up'?bottom:top,a=grandBook.actors.nanny,r=grandparents.runtime.nanny;
       Object.assign(a,{x,y,food:90,energy:85});
       const goal={x,y:y1};
-      Object.assign(r,{pose:'walk',dir:'down',anim:0,retry:0,task:{kind:'visit',goal,elapsed:0}});
+      Object.assign(r,{pose:'walk',dir,anim:0,retry:0,task:{kind:'visit',goal,elapsed:0}});
       nannyQaFrames=[];return {y:a.y,goal};
      },
      result(){
@@ -58,14 +58,16 @@ const out=process.env.REBIRTH_QA_OUT;if(out)fs.mkdirSync(out,{recursive:true});
   await page.goto(url.href,{waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&nannyQA?.ready(),undefined,{timeout:65000});
   await page.evaluate(()=>nannyQA.route());assert.ok(await page.evaluate(()=>nannyQA.defaultPoses()&&nannyQA.classic()));
-  const from=await page.evaluate(()=>nannyQA.start());
-  await page.waitForFunction(y=>{const r=nannyQA.result();return new Set(r.frames.map(f=>f[0])).size===4&&r.y-y>85;},from.y,{timeout:13000});
-  if(out)await page.screenshot({path:path.join(out,width+'x'+height+'-front.png')});
+  for(const dir of ['down','up']){
+  const from=await page.evaluate(d=>nannyQA.start(d),dir);
+  await page.waitForFunction(y=>{const r=nannyQA.result();return new Set(r.frames.map(f=>f[0])).size===4&&Math.abs(r.y-y)>85;},from.y,{timeout:13000});
+  if(out)await page.screenshot({path:path.join(out,width+'x'+height+'-'+dir+'.png')});
   await page.waitForFunction(p=>Math.abs(nannyQA.result().y-p)<12,from.goal.y,{timeout:13000});
   const r=await page.evaluate(()=>nannyQA.result());
-  assert.ok(r.dry&&r.y-from.y>210&&Math.abs(r.x-from.goal.x)<1);
-  assert.ok(r.frames.every(f=>f[1]==='down'&&!f[4]&&f[5]===0&&f[6]===166&&f[7]===166&&Math.abs(f[8]+166*184/192)<.001));
-  console.log('PASS all four Nanny front frames during southbound walk',width,height,Math.round(r.y-from.y));
+  assert.ok(r.dry&&Math.abs(r.y-from.y)>210&&Math.abs(r.x-from.goal.x)<1);
+  assert.ok(r.frames.every(f=>f[1]===dir&&!f[4]&&f[5]===(dir==='down'?0:384)&&f[6]===166&&f[7]===166&&Math.abs(f[8]+166*184/192)<.001));
+  console.log('PASS all four Nordic Nanny frames during '+dir+' walk',width,height,Math.round(r.y-from.y));
+  }
   assert.deepEqual(errors,[]);await page.close();
  }}finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

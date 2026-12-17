@@ -25759,8 +25759,8 @@ function tickAmy(dt){
 const grandBook=state.grandparents=window.HaigenGrandparents.load(state.grandparents);
 const grandArt={walk:new Image(),rest:new Image()};
 const nannyChairArt=new Image();nannyChairArt.src='./assets/grandparents/nanny-carved-chair.png';
-const nannyCookArt=new Image();nannyCookArt.src='./assets/grandparents/nanny-cook.png?v=94';
-grandArt.walk.src='./assets/grandparents/walk.png?v=94';grandArt.rest.src='./assets/grandparents/rest.png?v=94';
+const nannyCookArt=new Image();nannyCookArt.src='./assets/grandparents/nanny-cook-nordic.png?v=sha-082dc71e03db';
+grandArt.walk.src='./assets/grandparents/walk.png?v=94';grandArt.rest.src='./assets/grandparents/rest-nordic.png?v=sha-6cec04bd57f1';
 const moonleafArt=new Image();moonleafArt.src='./assets/grandparents/moonleaf.png?v=94';
 const grandConstructionArt=new Image();grandConstructionArt.src='./assets/grandparents/cottage-construction.webp?v=99';
 const grandHouseId=280019,brianHouseId=280020;
@@ -26662,6 +26662,18 @@ function drawKevWhittle(g,sz,elapsed,reduced){
  g.restore();return true;
 }
 
+// Keep all three walking directions in one versioned sheet. The old sheets
+// remain as the loading fallback and for the separate river-crossing poses.
+let nannyNordicWalkArt=null;
+function nannyNordicWalk(row){
+ if(row<3||row>5)return null;
+ if(!nannyNordicWalkArt){
+  nannyNordicWalkArt=new Image();nannyNordicWalkArt.decoding='async';
+  nannyNordicWalkArt.src='./assets/grandparents/nanny-nordic-walk.png?v=sha-e1e852fb3850';
+ }
+ return nannyNordicWalkArt.naturalWidth===768&&nannyNordicWalkArt.naturalHeight===576?
+  {art:nannyNordicWalkArt,row:row===3?1:row===4?2:0}:null;
+}
 function drawGrand(id){
  if(sharedRaftAfloat(id))return;
  const a=grandBook.actors[id],r=grandparents.runtime[id];if(!Number.isFinite(a.x)||!Number.isFinite(a.y))return;
@@ -26692,10 +26704,11 @@ function drawGrand(id){
  ctx.save();ctx.translate(p.x,p.y);ctx.imageSmoothingEnabled=false;
  if(r.pose==='rest'){ctx.fillStyle='rgba(24,19,12,.24)';ctx.beginPath();ctx.ellipse(0,-12,sz*.38,sz*.12,0,0,Math.PI*2);ctx.fill();}
  if(r.dir==='left'&&!sitting)ctx.scale(-1,1);
- const walkArt=id==='nanny'?(r.dir==='down'?rebirthNannyFrontWalk(id,r,p,img,row):rebirthNannySideWalk(id,r,p,img,row)):r.dir==='up'?rebirthKevBackWalk(id,r,p,img,row):r.dir==='down'?rebirthKevFrontWalk(id,r,p,img,row):rebirthKevSideWalk(id,r,p,img,row);
+ const walkingWardrobe=id==='nanny'&&!sitting?nannyNordicWalk(row):null;
+ const walkArt=walkingWardrobe?.art||(id==='nanny'?(r.dir==='down'?rebirthNannyFrontWalk(id,r,p,img,row):rebirthNannySideWalk(id,r,p,img,row)):r.dir==='up'?rebirthKevBackWalk(id,r,p,img,row):r.dir==='down'?rebirthKevFrontWalk(id,r,p,img,row):rebirthKevSideWalk(id,r,p,img,row));
  const whittled=id==='kev'&&r.pose==='carve'&&r.task?.kind==='carve'&&
   drawKevWhittle(ctx,sz,r.task.elapsed,haigenReducedMotion?.matches);
- if(!whittled)ctx.drawImage(walkArt,(id==='kev'&&r.pose==='carve'?0:column)*192,walkArt===img?row*192:0,192,192,-sz/2,-sz*184/192,sz,sz);
+ if(!whittled)ctx.drawImage(walkArt,(id==='kev'&&r.pose==='carve'?0:column)*192,walkingWardrobe?walkingWardrobe.row*192:walkArt===img?row*192:0,192,192,-sz/2,-sz*184/192,sz,sz);
  if(spoon){
   const phase=state.residentClock*(gesturing?.021:.008),pot=campsiteFire();
   const direction=gesturing?-1:Math.sign((pot?.x||p.x+1)-p.x)||1;

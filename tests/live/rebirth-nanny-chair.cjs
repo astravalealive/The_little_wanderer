@@ -17,7 +17,7 @@ const out=process.env.REBIRTH_QA_OUT;if(out)fs.mkdirSync(out,{recursive:true});
    await r.fulfill({response,body:source.replace(mark,`
     const nannyChairQAFrames=[];
     window.nannyChairQA={
-     ready(){return !!grandparents.sites?.chair&&[nannyChairArt,grandArt.walk,grandArt.rest].every(a=>a.naturalWidth);},
+     ready(){return !!grandparents.sites?.chair&&[nannyChairArt,grandArt.walk,grandArt.rest,nannyCookArt].every(a=>a.naturalWidth);},
      stage(){
       const chair=grandparents.sites.chair,a=grandBook.actors.nanny,r=grandparents.runtime.nanny;
       // Start outside the arrival radius; use the existing chair's authored anchor.
@@ -41,7 +41,7 @@ const out=process.env.REBIRTH_QA_OUT;if(out)fs.mkdirSync(out,{recursive:true});
       ctx.drawImage=function(img,...args){
        const t=this.getTransform();
        if(img===nannyChairArt)chairDraw={x:t.e,y:t.f};
-       if(r.task?.kind==='sit'&&(img===rebirthNannySideArt||img===grandArt.rest&&args[1]===192)){
+       if(r.task?.kind==='sit'&&(img===nannyNordicWalkArt&&r.pose==='walk'||img===grandArt.rest&&args[1]===192)){
         nannyChairQAFrames.push({sprite:img===grandArt.rest?'seated':'side',pose:r.pose,dir:r.dir,
          x:a.x,y:a.y,w:args[6],h:args[7],offset:args[5],frame:args[0]/192,row:args[1],
          screen:{x:t.e,y:t.f},chairDraw,dry:grandStand(a.x,a.y)});
@@ -50,7 +50,21 @@ const out=process.env.REBIRTH_QA_OUT;if(out)fs.mkdirSync(out,{recursive:true});
       };
       return {from,chair};
      },
-     result(){return nannyChairQAFrames.slice();}
+     result(){return nannyChairQAFrames.slice();},
+     wardrobe(){
+      const r=grandparents.runtime.nanny,a=grandBook.actors.nanny;
+      const prior={pose:r.pose,dir:r.dir},before={x:a.x,y:a.y};
+      const old=ctx.drawImage,used=[];
+      ctx.drawImage=function(img,...args){
+       if(img===nannyNordicWalkArt||img===nannyCookArt||img===grandArt.rest)
+        used.push([new URL(img.src).pathname.split('/').at(-1),args[1]]);
+       return old.call(this,img,...args);
+      };
+      try{
+       for(const pose of ['idle','sit','rest','stir']){r.pose=pose;r.dir='down';drawGrand('nanny');}
+       return {used,unchanged:before.x===a.x&&before.y===a.y};
+      }finally{ctx.drawImage=old;Object.assign(r,prior);}
+     }
     };
    `+mark)});
   });
@@ -65,7 +79,7 @@ const out=process.env.REBIRTH_QA_OUT;if(out)fs.mkdirSync(out,{recursive:true});
   const firstSeat=frames.findIndex(f=>f.sprite==='seated');assert.ok(firstSeat>0);
   const walking=frames.slice(0,firstSeat),lastWalk=walking.at(-1),seat=frames[firstSeat];
   const dir=from.x<chair.x?'right':'left';
-  assert.ok(walking.every(f=>f.pose==='walk'&&f.dir===dir&&f.row===0));
+  assert.ok(walking.every(f=>f.pose==='walk'&&f.dir===dir&&f.row===192));
   assert.equal(new Set(walking.map(f=>f.frame)).size,4,'all four actual new side frames precede the sit');
   assert.ok(Math.abs(seat.x-from.x)>100,'real movement to the chair');
   assert.ok(Math.abs(seat.x-lastWalk.x)<=10.1,'sit transition within normal arrival tolerance');
@@ -73,6 +87,9 @@ const out=process.env.REBIRTH_QA_OUT;if(out)fs.mkdirSync(out,{recursive:true});
   assert.deepEqual([seat.x,seat.y],[chair.x,chair.y]);
   assert.ok(seat.chairDraw&&Math.hypot(seat.screen.x-seat.chairDraw.x,seat.screen.y-seat.chairDraw.y)<.1,'separate chair and sitter share anchor');
   assert.ok(frames.every(f=>f.dry&&f.w===166&&f.h===166&&Math.abs(f.offset+166*184/192)<.001),'size and draw offset stay fixed');
+  const wardrobe=await page.evaluate(()=>nannyChairQA.wardrobe());
+  assert.deepEqual(wardrobe.used,[['nanny-nordic-walk.png',0],['rest-nordic.png',192],['rest-nordic.png',192],['nanny-cook-nordic.png',0]]);
+  assert.equal(wardrobe.unchanged,true);
   assert.deepEqual(errors,[]);
   console.log('PASS natural side-walk to front-facing separate chair',width,height,JSON.stringify({distance:Math.abs(seat.x-from.x),lastStep:Number(Math.abs(seat.x-lastWalk.x).toFixed(2)),frames:new Set(walking.map(f=>f.frame)).size}));
   await page.close();
