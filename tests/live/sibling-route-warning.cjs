@@ -134,6 +134,9 @@ assert.equal(url.hostname,'127.0.0.1');
       const clearance=this.clearance(path,f.origin,f.centre);
       let min=Infinity,arrived=false;
       for(let i=0;i<900;i++){
+       // The test steps navigation directly, without the usual frame loop.
+       // Give collision retries the elapsed time they have during real play.
+       time+=32;
        if(autoTravel(f.target,32,45,.14)){arrived=true;break;}
        tickIronsideTrailClue();
        min=Math.min(min,dist(state,f.centre));

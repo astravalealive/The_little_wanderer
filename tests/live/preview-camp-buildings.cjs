@@ -22,7 +22,7 @@ const sampling=`
    Object.assign(state,{campTier:earned?2:0,coopTier:earned?1:0,woodStorageTier:earned?1:0,gardenTier:earned?2:0,
     campClearingDone:earned,wood:14,woodStored:earned?9:0,stone:12,twigs:15,autonomy:false,resting:false,daytime:70,devKitEnabled:true});
    // Pause unrelated camp workers that otherwise spend or collect these materials.
-   state.weather={mode:'clear'};state.henCount=0;syncChickens();tickInca=()=>{};tickBrian=()=>{};tickAmy=()=>{};grandparents.tick=()=>{};
+   state.weather={mode:'clear'};state.henCount=0;syncChickens();tickInca=()=>{};tickBrian=()=>{};tickAmy=()=>{};grandparents.tick=()=>{};tickWoodlandCompanions=()=>{};
    incaActor.ready=false;
   },
   status(){

@@ -13361,7 +13361,7 @@ function familyFordFind(a){
 function familyFordCanInvite(id,player){
  const a=familyFordActor(id),r=familyFordPose(id);
  if(!a||!r||!Number.isFinite(a.x)||!Number.isFinite(a.y)||dist(a,player)>155||campDanger(a.x,a.y)||!familyFordDry(a.x,a.y))return false;
- if(id==='amy')return a.ready&&amyCanStand(a.x,a.y)&&!['gather','tend','eat','recover','shelter'].includes(amyTrip.action)&&!amyTrip.completes;
+ if(id==='amy')return a.ready&&amyCanStand(a.x,a.y)&&!['gather','tend','deliver','eat','recover','shelter'].includes(amyTrip.action)&&!amyTrip.completes;
  if(id==='brian')return a.ready&&brianStand(a.x,a.y);
  return !!grandparents.sites&&grandStand(a.x,a.y)&&!grandIsIndoors(id)&&!['rest','stir'].includes(r.pose)&&(!r.task||['sit','wait','story','walk'].includes(r.task.kind));
 }
@@ -19043,7 +19043,41 @@ function drawFrosthold(){if(frostholdArtReady()){
  for(const d of frostholdDoors){if(d.id==='keep')continue;rect(d.x-24,d.y-30,48,30,'#415968');rect(d.x-14,d.y-25,28,25,'#785b43');rect(d.x-24,d.y-30,48,5,'#e4eff2')}
  ctx.restore();
 }
-function blockedBySolid(x,y,haigenWading=false){if(Math.hypot((x-2288)/32,(y-1216)/18)<1)return true;if(foodStoreBlocked(x,y))return true;if(emberMountainBlocked(x,y)||(emberLavaAt(x,y)&&!emberCrossingDeck(x,y)))return true;if(workshopExteriorBlocked(x,y))return true;if(sacredGroveBlocked(x,y))return true;if(landingBlocked(x,y))return true;if(frostholdBlocked(x,y))return true;if(window.__gloamAddon?.arena(x,y))return false;
+// Collide with the coal bed, not the decorative ring and sparks. The low
+// visible lip, pot approach, guest seats and existing routes remain outside.
+function mainHearthBlocks(x,y){
+ const dx=x-firstFire.x,dy=y-(firstFire.y-49);
+ return Math.abs(dx)<59&&Math.abs(dy)<32&&dx*dx/(59*59)+dy*dy/(32*32)<1&&!!campsiteFire();
+}
+let mainHearthOccupants=null,mainHearthOccupantCheck=-Infinity;
+function clearMainHearthOccupants(){
+ if(time<mainHearthOccupantCheck||chartIndoors()||!campsiteFire())return;
+ mainHearthOccupantCheck=time+160;
+ const slots=mainHearthOccupants??=[
+  [state,()=>!state.raftAfloat&&!state.skiffAtSea&&!dunesFerryTrip,()=>autoResetNav()],
+  [incaActor,()=>incaActor.ready&&!incaActor.room&&!sharedRaftActorRide('inca'),()=>{incaActor.route=null;incaMind().position={x:incaActor.x,y:incaActor.y,room:null};}],
+  [amyActor,()=>amyActor.ready&&!amyActor.room&&!sharedRaftActorRide('amy'),()=>{amyTrip.path=null;state.amyLodging.position={x:amyActor.x,y:amyActor.y};}],
+  [brianActor,()=>brianActor.ready&&!brianActor.inside&&!sharedRaftActorRide('brian'),()=>{brianActor.path=[];saveBrian();}],
+  [grandBook.actors.kev,()=>!grandIsIndoors('kev')],
+  [grandBook.actors.nanny,()=>!grandIsIndoors('nanny')]
+ ];
+ for(const [a,eligible,sync] of slots){
+  if(!mainHearthBlocks(a.x,a.y)||!eligible())continue;
+  // An old save may already stand in the newly solid spot. Use the
+  // nearest checked dry point just outside the ring, not a camp reset.
+  let best=null,range=Infinity;
+  for(const margin of [12,26,40]){
+   for(let i=0;i<16;i++){
+    const q=i*Math.PI/8,x=firstFire.x+Math.cos(q)*(59+margin),y=firstFire.y-49+Math.sin(q)*(32+margin);
+    const d=Math.hypot(x-a.x,y-a.y);
+    if(d<range&&autoStand(x,y)){best={x,y};range=d;}
+   }
+   if(best)break;
+  }
+  if(best){Object.assign(a,best);sync?.();}
+ }
+}
+function blockedBySolid(x,y,haigenWading=false){if(mainHearthBlocks(x,y))return true;if(Math.hypot((x-2288)/32,(y-1216)/18)<1)return true;if(foodStoreBlocked(x,y))return true;if(emberMountainBlocked(x,y)||(emberLavaAt(x,y)&&!emberCrossingDeck(x,y)))return true;if(workshopExteriorBlocked(x,y))return true;if(sacredGroveBlocked(x,y))return true;if(landingBlocked(x,y))return true;if(frostholdBlocked(x,y))return true;if(window.__gloamAddon?.arena(x,y))return false;
  if(saltwickFenceBlocked(x,y)||easternRiverWalkBlocked(x,y))return true;
  if(worldEditorBuildingBlocks(x,y)||inlandFarm?.fenceBlocked?.(x,y))return true;
  if(islandDepth(x,y)<(haigenWading===true?haigenSeaWadeFloor:-105))return true; // Deep water is still boat-only.
@@ -23606,9 +23640,11 @@ function actionButtonState(){
  if(campDoorRoom){const name=campDoorRoom.kind==='ship'?'longship':campDoorRoom.kind==='brian-lodge'?'lodge':'cottage',verb=campDoorCanExit()?'Leave '+name:campDoorRoom.kind==='ship'?(longshipRepairNear()?'Restore longboat':'Tend hearth'):'Find the door';return {verb,cue:'hands',tool:'hands',secondary:'Put tools away',toolDisabled:true,toolReady:false};}
  if(lodgeDoorAction())return {verb:'Enter Brian’s lodge',cue:'hands',tool:'hands',secondary:'Use hands',toolDisabled:true,toolReady:false};
  const tool=state.equipped||'hands',portal=nikoActionLabel(),mealVerb=nannyMealVerb()||(nannyBoxNear()?'Check Nanny’s suggestion box':null);
- const ownSeat=headSeatVerb();if(ownSeat)return {verb:ownSeat,cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
+ const ownSeat=headSeatVerb();
+ if(ownSeat==='Stand up')return {verb:ownSeat,cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
+ if(amyIntroductionAvailable())return {verb:'Speak to Amy',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
+ if(ownSeat)return {verb:ownSeat,cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  if(mealVerb)return {verb:mealVerb,cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
- if(amyIntroductionAvailable(30))return {verb:'Speak to Amy',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  if(portal)return {verb:portal,cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  if(dunesFerryTrip)return {verb:'Under sail',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  if(ragnhildDiaryNear())return {verb:'Read Ragnhild’s diary',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
@@ -23647,7 +23683,11 @@ function interact(){if(openSharedRaft())return;if(workshopSurvey){workshopLeave(
  const door=campDoorAdapters().find(d=>d.id==='brian-lodge');
  if(door&&startCampDoorWalk(door))return;
  notify('Walk closer to the lodge entrance.');return;
-}if(openEmberCampGuest()||useHeadSeat()||interactNannyMeal()||openNannyBox())return;if(amyIntroductionAvailable(30)&&talkFamilyAmy())return;if(readRagnhildDiary())return;if(interactDuneBasin())return;if(nikoInteract())return;if(dunesFerryTrip)return;if(amyDiaryNear()&&!(amyActor.ready&&dist(nikoActor(),amyActor)<46&&!state.familyAmyMeet?.[controlledSibling])&&readAmyDiary())return;if(talkAmyAgain())return;if(lakeRescuePickUp())return;if(mountainInside){mountainInteract();return}if(useOfficeDoorAction()||stockhouseVisit)return;if(alfheimVisit){alfheimInspect();return;}if(emberInteract())return;if(artStallNear()){artGallery();return;}if(jagerPetNear()&&actionButtonState().verb==='Pet Jager'&&petJager())return;if(brianInviteAvailable()&&actionButtonState().verb==='Ask Brian'&&openBrianInvitation())return;if(incaNearbyInvite()&&actionButtonState().verb==='Ask Inca'&&openIncaInvitation())return;if(controlledSibling==='inca'){if(!incaVisit){if(speakToNico(incaActor))return;if(stoneWithinReach('inca')){runeResearchPanel();return;}if(!beginIncaVisit()&&!inspectSaltwickVillage(incaActor)&&!inspectSaltwickHamlet(incaActor))talkFamilyAmy();}else if(incaVisit.kind==='frosthold')frostholdInteract();return;}const wp=workshopPlan();if(!workshopInside&&!homeInside&&wp.hammer&&!wp.built&&Math.hypot(state.x-wp.x,state.y-wp.y)<65){open('<h2>Workshop restoration</h2><p>Stage '+(wp.repairStage||0)+' of 3 complete.</p><p>Equip the hammer and use it here. Clear debris, then repair the frame (20 wood, 10 stone) and finish (10 wood, 5 stone).</p>');return;}if(!workshopInside&&!homeInside&&!workshopPlan().departed&&dist(state,einar)<65){talkEinar();return;}if(workshopInside){workshopLeave();return;}if(workshopEnter())return;const hearth=shipHearth(landingSite());
+}
+ if(openEmberCampGuest())return;
+ if(headSeatVerb()==='Stand up'&&useHeadSeat())return;
+ if(talkFamilyAmy())return;
+ if(useHeadSeat()||interactNannyMeal()||openNannyBox())return;if(readRagnhildDiary())return;if(interactDuneBasin())return;if(nikoInteract())return;if(dunesFerryTrip)return;if(amyDiaryNear()&&!(amyActor.ready&&dist(nikoActor(),amyActor)<46&&!state.familyAmyMeet?.[controlledSibling])&&readAmyDiary())return;if(talkAmyAgain())return;if(lakeRescuePickUp())return;if(mountainInside){mountainInteract();return}if(useOfficeDoorAction()||stockhouseVisit)return;if(alfheimVisit){alfheimInspect();return;}if(emberInteract())return;if(artStallNear()){artGallery();return;}if(jagerPetNear()&&actionButtonState().verb==='Pet Jager'&&petJager())return;if(brianInviteAvailable()&&actionButtonState().verb==='Ask Brian'&&openBrianInvitation())return;if(incaNearbyInvite()&&actionButtonState().verb==='Ask Inca'&&openIncaInvitation())return;if(controlledSibling==='inca'){if(!incaVisit){if(speakToNico(incaActor))return;if(stoneWithinReach('inca')){runeResearchPanel();return;}if(!beginIncaVisit()&&!inspectSaltwickVillage(incaActor)&&!inspectSaltwickHamlet(incaActor))talkFamilyAmy();}else if(incaVisit.kind==='frosthold')frostholdInteract();return;}const wp=workshopPlan();if(!workshopInside&&!homeInside&&wp.hammer&&!wp.built&&Math.hypot(state.x-wp.x,state.y-wp.y)<65){open('<h2>Workshop restoration</h2><p>Stage '+(wp.repairStage||0)+' of 3 complete.</p><p>Equip the hammer and use it here. Clear debris, then repair the frame (20 wood, 10 stone) and finish (10 wood, 5 stone).</p>');return;}if(!workshopInside&&!homeInside&&!workshopPlan().departed&&dist(state,einar)<65){talkEinar();return;}if(workshopInside){workshopLeave();return;}if(workshopEnter())return;const hearth=shipHearth(landingSite());
  if(hearth&&!homeInside&&!mountainInside&&!trollStumpInside&&dist(state,hearth)<=112){useShipFire(hearth);return}
  if(frostholdInteract())return;if(trollStumpInside){if(!chairAction())leaveTrollRoom();return}if(trollDoorCooldown===0&&trollStumpDoorNear()){enterTrollRoom();return}if(collapseRemaining>0)return;if(talkFamilyAmy())return;
  if(!homeInside&&!visitorRoom&&!worldEditorActive&&!state.skiffAtSea){
@@ -25539,7 +25579,7 @@ const residentBook=state.familyResidents=residentAI.load(state.familyResidents,r
 state.residentClock=clamp(Number(state.residentClock)||0,0,9e13);
 const amyLodging=state.amyLodging&&typeof state.amyLodging==='object'&&!Array.isArray(state.amyLodging)?state.amyLodging:{};
 state.amyLodging={berries:clamp(Math.floor(Number(amyLodging.berries)||0),0,8),position:Number.isFinite(amyLodging.position?.x)&&Number.isFinite(amyLodging.position?.y)?{x:amyLodging.position.x,y:amyLodging.position.y}:null,tended:Array.isArray(amyLodging.tended)?amyLodging.tended.filter(Number.isSafeInteger).slice(-32):[]};
-const amyTrip={clock:0,retry:0,action:null,goal:null,path:null,holdUntil:0,observeAt:0,scoutAfter:0,scoutIndex:0,failedWork:new Map()};
+const amyTrip={clock:0,retry:0,action:null,goal:null,path:null,holdUntil:0,greetAfter:0,observeAt:0,scoutAfter:0,scoutIndex:0,failedWork:new Map()};
 let amyLease=null;
 const amyRefuge={goal:null,retry:0,settled:false};
 function amyHome(){
@@ -25629,7 +25669,10 @@ function amyWorkTarget(a,kind){
  return null;
 }
 function amyScoutTarget(a,home){
- const offsets=[[178,32],[112,156],[-138,112],[-202,45],[194,-98],[40,220]];
+ // Prefer a real circuit outside the seating area, with the shorter
+ // familiar landmarks retained where the longer outings are blocked.
+ const offsets=[[308,170],[172,330],[-290,162],[-370,18],[310,-180],[62,398],
+  [178,32],[112,156],[-138,112],[-202,45],[194,-98],[40,220]];
  for(let n=0;n<offsets.length;n++){
   const i=(amyTrip.scoutIndex+n)%offsets.length,[x,y]=offsets[i],p={x:home.x+x,y:home.y+y};
   if(dist(a,p)<84||!amyCanStand(p.x,p.y)||campDanger(p.x,p.y)||!amyDryLine(a,p)||!amyDryLine(p,home))continue;
@@ -25706,43 +25749,64 @@ function tickAmy(dt){
    {ready:true,residentRouteKey:'amy'});state.amyLodging.position={x:a.x,y:a.y};
  }
  a.moving=false;
- residentAI.advance(residentBook,'amy',dt,{activity:amyTrip.completes?(['gather','tend'].includes(amyTrip.action)?'working':'idle'):amyTrip.goal&&dist(a,amyTrip.goal)>=19?'moving':'idle'});
+ residentAI.advance(residentBook,'amy',dt,{activity:amyTrip.completes?(['gather','tend','deliver'].includes(amyTrip.action)?'working':'idle'):amyTrip.goal&&dist(a,amyTrip.goal)>=19?'moving':'idle'});
  if(tickFamilyFord('amy',dt))return;
  if(a.wait>0){a.wait-=dt;return;}
  if(amyTrip.holdUntil>timeNow)return;
  if(amyShelterFromDanger(a,home,dt,timeNow))return;
+ // Give approaching siblings a short chance to say hello. It is a
+ // cooldown, not a camp assignment: Amy resumes the same job if ignored.
+ if(timeNow>=amyTrip.greetAfter&&amyIntroductionAvailable(52)&&!cameraDetached&&
+    !campDanger(chartActor().x,chartActor().y)){
+  const guest=chartActor();
+  amyTrip.greetAfter=timeNow+10000;amyTrip.holdUntil=timeNow+2500;
+  a.dir=trollFacing(guest.x-a.x,guest.y-a.y);return;
+ }
  if(!amyTrip.action&&amyTrip.retry<=timeNow&&dinnerWalk('amy',a,dt)){endHeadSeat('amy');return;}
  const readyToLearn=!amyTrip.action&&amyTrip.retry<=timeNow&&residentBook.actors.amy.needs.food>=55&&residentBook.actors.amy.needs.energy>=56&&residentBook.actors.amy.needs.health>=68;
- if(residentLoreTick('amy',a,dt,readyToLearn,amyCanStand,amyWalk,()=>{a.moving=false;a.dir=trollFacing(ruins.x-a.x,ruins.y-a.y);}))return;
- if(!amyTrip.action&&amyTrip.retry<=timeNow&&tickHeadSeat('amy',a,dt,!!headAmyArt.naturalWidth))return;
+ const learn=()=>residentLoreTick('amy',a,dt,readyToLearn,amyCanStand,amyWalk,()=>{a.moving=false;a.dir=trollFacing(ruins.x-a.x,ruins.y-a.y);});
+ const needs=residentBook.actors.amy.needs,night=nightStrength()>.55,safe=!campDanger(a.x,a.y);
+ const choosing=!amyTrip.action&&amyTrip.retry<=timeNow;
+ const hasNew=choosing&&residentAI.hasDiaryNote(residentBook,'amy',timeNow);
+ const activeDay=safe&&!night&&needs.energy>=41&&needs.health>=52,berries=state.amyLodging.berries;
+ const box=choosing&&activeDay&&berries>=3&&needs.food>=41&&grandparents.meal?.offer('amy','berries')?nannyBoxPoint():null;
+ const deliver=box&&!campDanger(box.x,box.y)&&amyCanStand(box.x,box.y)&&amyDryLine(a,box)?box:null;
+ // Keep the scheduled Stone visit, except when Amy is already handling
+ // a delivery or a genuine note she needs to take home.
+ if((residentLoreRuns.amy||!hasNew&&!deliver)&&learn())return;
+ // An existing break may finish, but do not claim the chair before
+ // checking whether a healthy Amy has something useful to do.
+ if(!amyTrip.action&&headSeatSession?.who==='amy'&&tickHeadSeat('amy',a,dt,false))return;
  if(amyTrip.action)endHeadSeat('amy');
  if(amyTrip.observeAt<=timeNow){amyTrip.observeAt=timeNow+3100;amyInspectWood(a);}
  if(dist(a,home)<27&&residentAI.writeDiary(residentBook,'amy',{now:timeNow,atHome:true,home:'amy-lodging',location:home}))save();
- const needs=residentBook.actors.amy.needs,night=nightStrength()>.55,safe=!campDanger(a.x,a.y);
- if(['gather','tend','scout'].includes(amyTrip.action)&&(night||!safe||needs.energy<25||needs.health<35||campDanger(amyTrip.goal.x,amyTrip.goal.y))){
+ if(['gather','tend','deliver','scout'].includes(amyTrip.action)&&(night||!safe||needs.energy<25||needs.health<35||campDanger(amyTrip.goal.x,amyTrip.goal.y))){
   Object.assign(amyTrip,{action:'shelter',goal:home,path:null,completes:0,scoutAfter:timeNow+30000});
  }
  if(!safe&&amyTrip.action!=='shelter'){amyTrip.action='shelter';amyTrip.goal=home;amyTrip.path=null;amyTrip.completes=0;}
  if(!amyTrip.action&&amyTrip.retry<=timeNow){
-  const atHome=dist(a,home)<30,berries=state.amyLodging.berries;
-  const tend=safe&&!night&&amyWorkTarget(a,'tend'),gather=safe&&!night&&berries<6&&amyWorkTarget(a,'gather');
-  const scout=safe&&!night&&!tend&&!gather&&timeNow>=amyTrip.scoutAfter&&needs.energy>=42&&needs.health>=50&&amyScoutTarget(a,home);
+  const atHome=dist(a,home)<30;
+  const tend=activeDay&&!deliver&&amyWorkTarget(a,'tend'),gather=activeDay&&!deliver&&berries<6&&amyWorkTarget(a,'gather');
+  const scout=activeDay&&!deliver&&!tend&&!gather&&timeNow>=amyTrip.scoutAfter&&amyScoutTarget(a,home);
   const available=['idle','shelter','rest'];
   if(scout)available.push('scout');
-  if(berries>0||state.food>2)available.push('eat');
+  if(needs.food<73&&(berries>0||state.food>2))available.push('eat');
   if(needs.health<78)available.push('recover');
   if(tend)available.push('tend');
   if(gather)available.push('gather');
-  const hasNew=residentBook.actors.amy.memory.some(e=>e.via==='firsthand'&&!residentBook.actors.amy.diary.some(d=>d.tag===e.tag&&d.at===e.at));
-  const activeDay=safe&&!night&&needs.energy>=41&&needs.health>=52;
   const action=activeDay&&!berries&&state.food<=2&&gather&&needs.food<47?'gather':
    safe&&!night&&needs.food<46&&(berries>0||state.food>2)?'eat':
+   deliver?'deliver':
    hasNew&&!atHome&&safe&&needs.food>=32&&needs.energy>=40?'shelter':
    activeDay&&needs.food>=32&&tend?'tend':
    activeDay&&gather?'gather':
    activeDay&&scout&&needs.food>=32?'scout':
    residentAI.decide(residentBook,'amy',{now:timeNow,enabled:true,safe,night,location:a,available});
-  Object.assign(amyTrip,{action,goal:action==='tend'?tend:action==='gather'?gather:action==='scout'?scout:home,path:null,completes:0});
+  if(!deliver&&!tend&&!gather&&!scout&&
+     (action==='idle'||action==='shelter'||action==='rest'&&needs.energy>=60)&&!hasNew){
+   if(needs.energy>=48&&needs.food>=47&&tickHeadSeat('amy',a,dt,!!headAmyArt.naturalWidth))return;
+  }
+  Object.assign(amyTrip,{action,goal:action==='deliver'?deliver:action==='tend'?tend:action==='gather'?gather:action==='scout'?scout:home,path:null,completes:0});
   if(action==='scout'){amyTrip.scoutIndex=scout.index+1;amyTrip.scoutAfter=timeNow+30000;}
  }
  const {action,goal}=amyTrip;if(!action||!goal)return;
@@ -25755,7 +25819,7 @@ function tickAmy(dt){
   amyRecord(action,'blocked',null,action==='scout'?'blockedRoute':null,goal);Object.assign(amyTrip,{action:null,goal:null,path:null,completes:0,retry:timeNow+1200});return;
  }
  if(!arrived)return;
- if(!amyTrip.completes){if(goal.resource)a.dir=trollFacing(goal.resource.x-a.x,goal.resource.y-a.y);amyTrip.completes=timeNow+({gather:1500,tend:2800,rest:11000,recover:9000,eat:1800}[action]||1600);return;}
+ if(!amyTrip.completes){if(goal.resource)a.dir=trollFacing(goal.resource.x-a.x,goal.resource.y-a.y);amyTrip.completes=timeNow+({gather:1500,tend:2800,deliver:850,rest:11000,recover:9000,eat:1800}[action]||1600);return;}
  if(timeNow<amyTrip.completes)return;
  const bag=state.amyLodging,resource=goal.resource;
  if(action==='gather'&&bag.berries<8&&resource?.type==='bush'&&berryReady(resource)){
@@ -25766,7 +25830,13 @@ function tickAmy(dt){
    state.harvestedAt[resource.id]-=Math.max(0,Math.min(2*60*60*1000,regrowMs.tree-age-60000));
    bag.tended=[...bag.tended,resource.id].slice(-32);amyRecord('tend','done','sapling','woodlandTended',resource);
   }
- }else if(action==='scout'){amyRecord('scout','done','woodland',null,goal);amyInspectWood(a);}
+ }else if(action==='deliver'){
+  const box=nannyBoxPoint();
+  if(box&&dist(a,box)<26&&dist(goal,box)<2&&!campDanger(box.x,box.y)){
+   const count=grandparents.meal?.deliver('amy','berries',bag,Math.max(0,Math.min(3,bag.berries-2)))||0;
+   if(count)amyRecord('gather','done','supper-berries',null,box);
+  }
+ }else if(action==='scout'){amyRecord('scout','done','woodland','dryPath',goal);amyInspectWood(a);}
  else if(action==='eat'&&(bag.berries>0||state.food>2)){if(bag.berries>0){bag.berries--;amyRecord('eat','done','berries',null,home,36);}else{state.food--;amyRecord('eat','done','camp meal',null,home,50);}}
  else if(['rest','recover'].includes(action))amyRecord(action,'done','hearth',null,home,action==='rest'?43:24);
  else if(['idle','shelter'].includes(action))amyRecord(action,'done','home',null,home);
@@ -26889,7 +26959,7 @@ function talkAmyAgain(){
  if(!amyFollowUpAvailable())return false;
  const action=amyTrip.action,warn=amyRefuge.goal||campDanger(amyActor.x,amyActor.y),line=warn?
   'Careful. I’m staying clear of the wildlife until it moves on.':
-  {tend:'I’m checking the woodland where trees were cut. The young growth needs looking after.',gather:'I’m looking for ripe berries for the camp.',scout:'I’m taking a look around the woods.',eat:'I’m heading back for something to eat.',recover:'I need a little time to recover.',rest:'I’m taking a rest before I head out again.',shelter:'I’m heading back to the lodgings.'}[action]||
+  {tend:'I’m checking the woodland where trees were cut. The young growth needs looking after.',gather:'I’m looking for ripe berries for the camp.',deliver:'I’m taking these berries to Nanny’s ingredient box.',scout:'I’m taking a look around the woods.',eat:'I’m heading back for something to eat.',recover:'I need a little time to recover.',rest:'I’m taking a rest before I head out again.',shelter:'I’m heading back to the lodgings.'}[action]||
   'Let’s keep an eye on the young trees around camp. The woods need time to grow back.';
  amyTrip.holdUntil=state.residentClock+1200;
  open('<h2>Amy</h2><p>“'+safeText(line)+'”</p>');
@@ -27809,8 +27879,7 @@ function siblingLeisureTick(dt,isInca){
   const n=isInca?incaMind().needs:state;
   if(state.autonomy&&n.hunger>62&&n.energy>40&&n.health>65&&tickHeadSeat(who,a,dt,true))return true;
  }
- // Leisure is optional: a missed request must not abort the world frame
- // or block controls and doors. Leave any dormant leisure state untouched.
+ // Optional downtime must not interrupt the world update if its request failed.
  const leisure=window.HaigenSiblingLeisure;
  if(typeof leisure!=='function')return false;
  return leisure(dt,isInca,{incaActor,state,incaMind,dist,controlledSibling,campDanger,incaVisit,homeInside,paintingNow,campsiteFire,walkingLakeLevel,autoStand,incaWalkTo,autoTravel,autoResetNav,think,playerMotion,incaRemember,mindWrite,haigenMind,save},{get incaLeisure(){return incaLeisure},set incaLeisure(v){incaLeisure=v},get haigenLeisure(){return haigenLeisure},set haigenLeisure(v){haigenLeisure=v},get incaLeisureNext(){return incaLeisureNext},set incaLeisureNext(v){incaLeisureNext=v},get haigenLeisureNext(){return haigenLeisureNext},set haigenLeisureNext(v){haigenLeisureNext=v},get autoDestination(){return autoDestination},set autoDestination(v){autoDestination=v}});}
@@ -29100,7 +29169,7 @@ function frame(now){
   if(menuWasOpen||menuOpen())checkActions(true);
   if(menuOpen())window.__gloamAddon?.cancelArchery?.();
   window.__gloamAddon?.invalidateArchery?.();
-  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;update(dt);backgroundPortal(dt);if(!nikoVisit&&!duneBasinVisit){advanceSaltwickNetwork();tickNorthernWild(dt);}if(siblingTalk&&siblingTalkSceneBlocked())sharedEncounter(0,incaActor,incaMind());if(workshopInside&&chosenCampCompanion.phase==='following')chosenCampCompanion.dismiss(companionFrame(),companionMovement());if(!duneBasinVisit&&!nikoVisit&&!alfheimVisit&&!workshopInside){state.residentClock+=Math.min(100,dt);tickSharedRafts(dt);tickInca(dt);if(!frostholdRoom){tickAmy(dt);if(companionOutside()||familyFordWalk?.id==='brian'||brianVoyageState().phase!=='moored')tickBrian(dt);tickJager(dt);grandparents.tick(dt,state.residentClock);if(!siblingAway('haigen'))maybeAutonomousDiary('haigen',state);if(!siblingAway('inca'))maybeAutonomousDiary('inca',incaActor);}tickIronside(dt);tickCampRodents(dt);tickWildRabbits(dt);tickBlue(dt);}if(!nikoVisit&&!duneBasinVisit){tickIronsideTrailClue();campSteps(dt);}if(measure)diag.updateMs+=performance.now()-t}else campActionAudio?.reset();
+  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;clearMainHearthOccupants();update(dt);backgroundPortal(dt);if(!nikoVisit&&!duneBasinVisit){advanceSaltwickNetwork();tickNorthernWild(dt);}if(siblingTalk&&siblingTalkSceneBlocked())sharedEncounter(0,incaActor,incaMind());if(workshopInside&&chosenCampCompanion.phase==='following')chosenCampCompanion.dismiss(companionFrame(),companionMovement());if(!duneBasinVisit&&!nikoVisit&&!alfheimVisit&&!workshopInside){state.residentClock+=Math.min(100,dt);tickSharedRafts(dt);tickInca(dt);if(!frostholdRoom){tickAmy(dt);if(companionOutside()||familyFordWalk?.id==='brian'||brianVoyageState().phase!=='moored')tickBrian(dt);tickJager(dt);grandparents.tick(dt,state.residentClock);if(!siblingAway('haigen'))maybeAutonomousDiary('haigen',state);if(!siblingAway('inca'))maybeAutonomousDiary('inca',incaActor);}tickIronside(dt);tickCampRodents(dt);tickWildRabbits(dt);tickBlue(dt);}if(!nikoVisit&&!duneBasinVisit){tickIronsideTrailClue();campSteps(dt);}if(measure)diag.updateMs+=performance.now()-t}else campActionAudio?.reset();
   if(!Number.isFinite(cam.x)||!Number.isFinite(cam.y)){cam.x=Number(state.x)||1250;cam.y=Number(state.y)||1310;}
   let t=measure?performance.now():0;
   worldActionPrompt=null;worldNameBox=null;

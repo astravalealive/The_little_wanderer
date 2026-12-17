@@ -43,6 +43,31 @@ const out=process.env.REBIRTH_QA_OUT;if(out)fs.mkdirSync(out,{recursive:true});
       try{drawFishRoast();}finally{ctx.drawImage=original;}
       return {frames,stage:fishRoastStage(),fish:state.fish,food:state.food,roasting:!!p,w:fishRoastArt.naturalWidth/4,h:fishRoastArt.naturalHeight,fire:[f.x,f.y]};
      },
+     footing(){
+      pageSuspended=true;
+      const f=campsiteFire(),y=f.y-49;
+      state.autonomy=false;state.resting=false;
+      const start={x:f.x+95,y},goal={x:f.x-93,y};
+      const props=[headSeatPoint(),nannyBoxPoint(),grandparents.sites?.cook,grandparents.sites?.nannySeat].filter(Boolean);
+      const proof={centre:blockedBySolid(f.x,y),edges:[start,goal,{x:f.x,y:f.y+70}].map(q=>mainHearthBlocks(q.x,q.y)),props:props.map(q=>mainHearthBlocks(q.x,q.y))};
+      Object.assign(incaActor,start,{ready:true,room:null});
+      moveIncaOutside(-135,0,50,false);
+      proof.incaGap=incaActor.x-f.x;proof.incaDry=incaLand(incaActor.x,incaActor.y);
+      controlledSibling='haigen';Object.assign(state,start);
+      autoResetNav();autoRouteRetryAt=0;blockedAutoGoals.clear();awakeningRoutes.clear();
+      let visited=false,arrived=false;
+      for(let i=0;i<250;i++){
+       time+=32;
+       if(autoTravel(goal,32,16,.14)){arrived=true;break;}
+       if(mainHearthBlocks(state.x,state.y))visited=true;
+      }
+      proof.arrived=arrived;proof.coals=!visited;
+      Object.assign(state,{x:f.x,y});mainHearthOccupantCheck=-Infinity;
+      const stock=state.wood;clearMainHearthOccupants();
+      proof.escaped=autoStand(state.x,state.y)&&dist(state,{x:f.x,y})<=102;
+      proof.stock=stock===state.wood;pageSuspended=false;
+      return proof;
+     },
      measure(){
       const f=campsiteFire(),origin={x:f.x,y:f.y},other={...f,x:f.x+210};
       const poses=[{loaded:false,lit:false},{loaded:true,lit:false},{loaded:true,lit:true}];
@@ -123,6 +148,9 @@ const out=process.env.REBIRTH_QA_OUT;if(out)fs.mkdirSync(out,{recursive:true});
   const discarded=await p.evaluate(()=>mainFireQA.fish());
   assert.equal(discarded.roasting,false);assert.equal(discarded.food,10);assert.equal(discarded.fish,0);
 
+  const footing=await p.evaluate(()=>mainFireQA.footing());
+  assert.ok(footing.centre&&footing.incaGap>=58&&footing.incaDry&&footing.arrived&&footing.coals&&footing.escaped&&footing.stock,JSON.stringify(footing));
+  assert.ok([...footing.edges,...footing.props].every(v=>!v),JSON.stringify(footing));
   assert.deepEqual(errors,[]);
   console.log('PASS shared fish and stake anchor through cooking and exactly one collected fish',width,height);
   console.log('PASS main hearth scales, unchanged portable fire, overlap fade, touch fuel/light and reload',width,height);

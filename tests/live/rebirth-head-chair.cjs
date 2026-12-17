@@ -12,6 +12,9 @@ window.headQA={
    saved:save.grandparents?.chairAt,mamActor:{x:grandBook.actors.nanny.x,y:grandBook.actors.nanny.y},pose:grandparents.runtime.nanny.pose,
    dry:[q,s?.chair,...campGuestSeats()].filter(Boolean).every(p=>grandStand(p.x,p.y))};
  },
+ amyBreak(){return {at:[amyActor.x,amyActor.y],trip:{action:amyTrip.action,goal:amyTrip.goal,retry:amyTrip.retry},session:headSeatSession,
+  gate:headSeatAvailable('amy',headSeatPoint(),amyActor),needs:residentBook.actors.amy.needs,
+  clock:state.residentClock,daytime:state.daytime,lore:residentLoreRuns.amy,m:grandparents.meal.m.phase};},
  guestPose(who){return seatedGuest(who)?.kind;},
  stageGuest(who,kind){
   const a=headSeatActor(who),p=campGuestSeats().find(x=>x.kind===kind);
@@ -29,7 +32,17 @@ window.headQA={
   if(x==='inca'){
    controlledSibling='inca';Object.assign(incaActor,{x:p.x,y:p.y+8,ready:true,room:null,napping:false});focusGameSiblingCamera(incaActor);
   }
-  if(x==='amy'){Object.assign(amyActor,{x:p.x+84,y:p.y+32,wait:0,ready:true});Object.assign(amyTrip,{action:null,retry:0,holdUntil:0});}
+  if(x==='amy'){
+   Object.assign(amyActor,{x:p.x+84,y:p.y+32,wait:0,ready:true});
+   // This is a quiet chair break: a full pantry and the end of a round.
+   state.daytime=Math.floor(state.daytime/180)*180+45;
+   state.amyLodging.berries=6;state.removed=[];grandparents.meal.m.stash.berries=24;
+   grandparents.tick=()=>{}; // The cooking and chair jobs are tested separately.
+   delete residentLoreRuns.amy;residentLoreBackoff.amy=state.residentClock+50000;
+   Object.assign(residentBook.actors.amy,{memory:[],diary:[]});
+   Object.assign(residentBook.actors.amy.needs,{food:85,energy:81,health:96});
+   Object.assign(amyTrip,{action:null,goal:null,path:null,retry:0,holdUntil:0,scoutAfter:state.residentClock+50000});
+  }
   if(x==='brian')Object.assign(brianActor,{x:p.x+85,y:p.y+35,wait:0,ready:true,path:[],moving:false});
   return {gate:this.gate(),point:p,brian:[brianActor.x,brianActor.y],chair:grandparents.sites?.chair};
  },
@@ -79,7 +92,8 @@ for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
  finally{await c.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
  if(who==='haigen'){
   await p.evaluate(()=>headQA.mode('amy'));
-  await p.waitForFunction(()=>{const s=headQA.snapshot().session;return s?.who==='amy'&&s.seated;},undefined,{timeout:18000});
+  try{await p.waitForFunction(()=>{const s=headQA.snapshot().session;return s?.who==='amy'&&s.seated;},undefined,{timeout:18000});}
+  catch(e){console.error('Amy quiet break state',await p.evaluate(()=>headQA.amyBreak()));throw e;}
   if(process.env.CAMP_LAYOUT_OUT)await p.screenshot({path:process.env.CAMP_LAYOUT_OUT+'/amy-'+width+'.png'});
  }
  for(const kind of ['chair','log']){
