@@ -96,6 +96,7 @@ jobs:
           curl -fsS --retry 5 --retry-connrefused "$GAME_PROFILE_URL" -o /dev/null
           node tests/live/family-homesteads.cjs
           node tests/live/amy-daytime-rounds.cjs
+          JSZIP_FILE="$PWD/node_modules/jszip/dist/jszip.min.js" node tests/live/garden-vegetable-baskets.cjs
           FAMILY_TRIAL_SEED=3 node tests/live/family-homesteads.cjs
           node tests/live/brian-lake-voyage.cjs
           node tests/live/lodge-entry-distance.cjs

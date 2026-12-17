@@ -2826,14 +2826,26 @@ function gardenSlot(crop,k){return state.gardenSlots[crop]?.[k]||null}
 function gardenCropProgress(crop,k=0){const s=gardenSlot(crop,k);return s?.ready?Math.max(0,Math.min(1,1-(s.ready-Date.now())/gardenCropGrowth(crop))):0}
 function gardenCropRipe(crop,k){if(!state.gardenTier)return false;if(k===undefined)return Array.from({length:gardenCapacity()},(_,i)=>i).some(i=>gardenCropRipe(crop,i));if(!gardenCrops.includes(crop)||!Number.isInteger(k)||k<0||k>=gardenCapacity())return false;const s=gardenSlot(crop,k);return Number.isFinite(s?.ready)&&s.ready>0&&Date.now()>=s.ready}
 function gardenRipe(){return gardenCrops.some(c=>gardenCropRipe(c))}
+// The First Clearing vegetable pilot is deliberately separate from the legacy
+// shared food counters. Old produce is already pantry stock; no migration debit.
+const vegetableBasketLimit=4;
+function vegetableBasket(inca=false){
+ const n=state.gardenBaskets?.[inca?'inca':'haigen'];
+ return Number.isSafeInteger(n)&&n>0?n:0;
+}
+function setVegetableBasket(inca,n){
+ const baskets=state.gardenBaskets;
+ if(!baskets||typeof baskets!=='object'||Array.isArray(baskets))state.gardenBaskets={};
+ state.gardenBaskets[inca?'inca':'haigen']=n;
+}
 function gardenHarvestAmount(){return 1}
 function gardenEmptySlot(crop){return Array.from({length:gardenCapacity()},(_,i)=>i).find(i=>!farmOccupied(i))}
 function autoGardenCanSow(crop){return Number.isFinite(state.gardenSeeds[crop])&&state.gardenSeeds[crop]>=2;}
 function harvestGarden(crop,k,inca=false){
  crop=crop||gardenCrops.find(c=>gardenCropRipe(c));if(!gardenCrops.includes(crop))return false;
  if(k===undefined)k=Array.from({length:gardenCapacity()},(_,i)=>i).find(i=>gardenCropRipe(crop,i));
- if(!gardenCropRipe(crop,k))return false;
- normalizeFoodInventory();const seeds=Number(state.gardenSeeds[crop]);state.gardenSlots[crop][k]={ready:0,picked:Date.now()};state.vegetables++;state.gardenSeeds[crop]=(Number.isFinite(seeds)?Math.max(0,Math.floor(seeds)):0)+1;gatheringPose(inca);save();return true;
+ if(!gardenCropRipe(crop,k)||vegetableBasket(inca)>=vegetableBasketLimit)return false;
+ const seeds=Number(state.gardenSeeds[crop]);state.gardenSlots[crop][k]={ready:0,picked:Date.now()};setVegetableBasket(inca,vegetableBasket(inca)+1);state.gardenSeeds[crop]=(Number.isFinite(seeds)?Math.max(0,Math.floor(seeds)):0)+1;gatheringPose(inca);save();return true;
 }
 function gardenCropVisualStage(crop,k=0){const s=gardenSlot(crop,k);if(gardenCropRipe(crop,k))return 'ripe';if(s?.ready)return gardenCropProgress(crop,k)<.28?'planted':'growing';return s?.picked&&Date.now()-s.picked<900?'picked':'empty'}
 function farmDimensions(tier=Math.max(1,Math.min(5,state.gardenTier||1))){const w=[360,440,520,600,680][tier-1],im=vikingFarmImages[tier-1];return {w,h:w*(im?.naturalWidth?im.naturalHeight/im.naturalWidth:.75)};}
@@ -2897,6 +2909,8 @@ function farmWork(actor,dt,inca=false,harvestOnly=false){
  if(performance.now()<gatheringUntil[inca?1:0]){if(inca)actor.moving=false;else playerMotion.moving=false;return true;}
  if(inca?time<incaFarmCooldown:time<farmRouteCooldown)return false;
  if(!inca&&!harvestOnly&&state.gardenTier>0&&state.gardenTier<5&&farmPlans()[state.gardenTier+1]&&dist(actor,gardenPlot)<100&&upgradeFarm()){notify('Haigen expanded the farm using his blueprint.');return true;}
+ const basket=vegetableBasket(inca);
+ if(basket&&(harvestOnly||basket>=vegetableBasketLimit||!gardenRipe()||state.vegetables>=30))return walkGardenBasket(actor,dt,inca);
  const task=farmTask(inca,harvestOnly);if(!task||state.vegetables>=30)return false;
  let route=inca?actor.farmApproach:farmRouteAttempt;
  if(!farmDutyAllows(inca,route?.id===task.id))return false;
@@ -2929,10 +2943,16 @@ function gardenPlant(crop,k){
  if(!Number.isInteger(k)||k<0||k>=gardenCapacity()||farmOccupied(k))return false;
  state.gardenSeeds[crop]--;state.gardenSlots[crop][k]={ready:Date.now()+gardenCropGrowth(crop),picked:0};save();return true;
 }
+function gardenMenuNear(actor=nikoActor()){
+ return companionOutside()&&!campDoorRoom&&state.gardenTier>0&&Math.abs(actor.x-gardenPlot.x)<235&&Math.abs(actor.y-gardenPlot.y)<180;
+}
 function gardenHarvestMenu(){
- open('<h2>Viking farm · Level '+state.gardenTier+'</h2>'+gardenCrops.map(c=>'<h3>'+safeText(c)+' · '+state.gardenSeeds[c]+' seeds</h3>'+Array.from({length:gardenCapacity()},(_,k)=>'<div class="item"><span>Position '+(k+1)+' · '+gardenCropVisualStage(c,k)+'</span><button class="btn" data-plant="'+c+':'+k+'" '+(gardenSlot(c,k)?.ready||!state.gardenSeeds[c]?'disabled':'')+'>Plant</button><button class="btn" data-pick="'+c+':'+k+'" '+(gardenCropRipe(c,k)?'':'disabled')+'>Pick</button></div>').join('')).join(''));
- document.querySelectorAll('[data-plant]').forEach(b=>b.onclick=()=>{const [c,k]=b.dataset.plant.split(':');gardenPlant(c,Number(k));gardenHarvestMenu()});
- document.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>{const [c,k]=b.dataset.pick.split(':');harvestGarden(c,Number(k));gardenHarvestMenu()});
+ const owner=controlledSibling,inca=owner==='inca',basket=vegetableBasket(inca);
+ if(!gardenMenuNear())return;
+ open('<h2>Viking farm · Level '+state.gardenTier+'</h2><p>Vegetable basket: '+basket+' / '+vegetableBasketLimit+'. Carry picked vegetables to the food store.</p>'+gardenCrops.map(c=>'<h3>'+safeText(c)+' · '+state.gardenSeeds[c]+' seeds</h3>'+Array.from({length:gardenCapacity()},(_,k)=>'<div class="item"><span>Position '+(k+1)+' · '+gardenCropVisualStage(c,k)+'</span><button class="btn" data-plant="'+c+':'+k+'" '+(farmOccupied(k)||!state.gardenSeeds[c]?'disabled':'')+'>Plant</button><button class="btn" data-pick="'+c+':'+k+'" '+(gardenCropRipe(c,k)&&basket<vegetableBasketLimit?'':'disabled')+'>Pick</button></div>').join('')).join(''));
+ const valid=()=>owner===controlledSibling&&gardenMenuNear()&&$('overlay').classList.contains('open');
+ document.querySelectorAll('[data-plant]').forEach(b=>b.onclick=()=>{if(!valid())return;const [c,k]=b.dataset.plant.split(':');gardenPlant(c,Number(k));gardenHarvestMenu()});
+ document.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>{if(!valid())return;const [c,k]=b.dataset.pick.split(':');harvestGarden(c,Number(k),inca);gardenHarvestMenu()});
 }
 function gardenSeedTrade(){
  if(Math.hypot(state.x-cottage.x,state.y-cottage.y)>450)return;
@@ -7557,8 +7577,8 @@ function autoFreedomTick(dt){
  }
  if(job.kind==='garden'){
   if(!state.gardenTier||!gardenRipe())return finish();
-  const vegetables=state.vegetables;
-  if(farmWork(state,dt,false,true))return state.vegetables>vegetables?finish('The vegetables I planted are ready. I can cook with these.'):true;
+  const basket=vegetableBasket();
+  if(farmWork(state,dt,false,true))return vegetableBasket()>basket?finish('I picked a vegetable. It needs to go to the food store.'):true;
   return finish();
  }
  if(job.kind==='net'){
@@ -7810,7 +7830,7 @@ function hungerDrive(dt){
   }
   state[meal[0]]-=meal[1];state.food++;startHaigenAction('cook',1100);autoPause=1200;state.autoSteps++;livingMemory('I returned to camp and cooked '+meal[2]+'.');notify('🍲 Haigen cooked '+meal[2]+'.');return true;
  }
- if(state.gardenTier&&gardenRipe()){const vegetables=state.vegetables;if(farmWork(state,dt,false,true)){if(state.vegetables>vegetables)livingMemory('I harvested vegetables because I needed food.');return true;}}
+ if(state.gardenTier&&(gardenRipe()||vegetableBasket())){const basket=vegetableBasket();if(farmWork(state,dt,false,true)){if(vegetableBasket()>basket)livingMemory('I picked vegetables to take to the food store.');return true;}}
  if(wanderer.ready&&atelier.purse>=3&&dist(state,wanderer)<450){autoPlan('buy a meal from the travelling trader','survival-buy');if(dist(state,wanderer)>=85){autoTravel(wanderer,dt,75);return true}if(wandererTrade('food',1,3,true)){autoPause=800;return true}}
  if(hungerTarget&&(state.removed.includes(hungerTarget.id)||(hungerTarget.type==='bush'&&!berryReady(hungerTarget)))){hungerTarget=null;hungerRouteAge=0}
  if(hungerTarget){hungerRouteAge+=dt;if(hungerRouteAge>25000){autoIgnore.set(hungerTarget.id,Date.now()+30000);hungerTarget=null;hungerRouteAge=0;autoResetNav()}}
@@ -11549,7 +11569,7 @@ function interactHomestead(){
  if(state.coopTier&&Math.hypot(state.x-chickenNest.x,state.y-chickenNest.y)<56&&state.nestEggs){
   const n=state.nestEggs;state.eggs+=n;state.nestEggs=0;notify('🥚 Collected '+n+' eggs!');save();return true;
  }
- if(state.gardenTier&&Math.abs(state.x-gardenPlot.x)<225&&Math.abs(state.y-gardenPlot.y)<155){gardenHarvestMenu();return true}
+ if(gardenMenuNear(state)){gardenHarvestMenu();return true}
  const p=buildInteractionPlots.filter(p=>dist(state,p.kind==='coop'&&state.coopTier?coopEntrance():p)<(p.kind==='garden'?235:108)).sort((a,b)=>dist(state,a)-dist(state,b))[0];
  if(p){homesteadMenu(p.kind);return true}return false;
 }
@@ -23781,6 +23801,8 @@ function actionButtonState(){
  if(ragnhildDiaryNear())return {verb:'Read Ragnhild’s diary',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  const basin=duneBasinAction();if(basin)return {verb:basin,cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  if(amyDiaryNear()&&!(amyActor.ready&&dist(nikoActor(),amyActor)<46&&!state.familyAmyMeet?.[controlledSibling]))return {verb:'Read Amy’s diary',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
+ if(foodStoreReach(nikoActor())&&companionOutside())return {verb:'Food store',cue:'pack',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
+ if(controlledSibling==='inca'&&gardenMenuNear())return {verb:'Viking farm',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  if(amyFollowUpAvailable())return {verb:'Talk to Amy',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  if(mountainInside)return {verb:mountainPrompt()||'Interact',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  const toolDisabled=controlledSibling==='inca'||!!(emberRoom||alfheimVisit||stockhouseVisit||state.skiffAtSea||
@@ -23800,7 +23822,6 @@ function actionButtonState(){
    const fire=campfireAt(state.x,state.y,112);
    if(fire){cue='torch';verb=state.emberCookset==='carried'&&fire===campsiteFire()?'Set up iron pot':!fireLoaded(fire)?'Fuel fire':!fire.lit?'Light fire':
     (state.fish||state.fishRoast||state.berries>=2)?'Cook at fire':'Check fire';}
-   else if(foodStore?.ready&&dist(state,foodStore)<=112){cue='pack';verb='Food store';}
    else if(!campsiteFire()&&dist(state,firstFire)<=112){cue='torch';verb='Campfire site';}
   }
  }
@@ -23818,13 +23839,12 @@ function interact(){if(openSharedRaft())return;if(workshopSurvey){workshopLeave(
  if(openEmberCampGuest())return;
  if(headSeatVerb()==='Stand up'&&useHeadSeat())return;
  if(talkFamilyAmy())return;
- if(useHeadSeat()||interactNannyMeal()||openNannyBox())return;if(readRagnhildDiary())return;if(interactDuneBasin())return;if(nikoInteract())return;if(dunesFerryTrip)return;if(amyDiaryNear()&&!(amyActor.ready&&dist(nikoActor(),amyActor)<46&&!state.familyAmyMeet?.[controlledSibling])&&readAmyDiary())return;if(talkAmyAgain())return;if(lakeRescuePickUp())return;if(mountainInside){mountainInteract();return}if(useOfficeDoorAction()||stockhouseVisit)return;if(alfheimVisit){alfheimInspect();return;}if(emberInteract())return;if(artStallNear()){artGallery();return;}if(jagerPetNear()&&actionButtonState().verb==='Pet Jager'&&petJager())return;if(brianInviteAvailable()&&actionButtonState().verb==='Ask Brian'&&openBrianInvitation())return;if(incaNearbyInvite()&&actionButtonState().verb==='Ask Inca'&&openIncaInvitation())return;if(controlledSibling==='inca'){if(!incaVisit){if(speakToNico(incaActor))return;if(stoneWithinReach('inca')){runeResearchPanel();return;}if(!beginIncaVisit()&&!inspectSaltwickVillage(incaActor)&&!inspectSaltwickHamlet(incaActor))talkFamilyAmy();}else if(incaVisit.kind==='frosthold')frostholdInteract();return;}const wp=workshopPlan();if(!workshopInside&&!homeInside&&wp.hammer&&!wp.built&&Math.hypot(state.x-wp.x,state.y-wp.y)<65){open('<h2>Workshop restoration</h2><p>Stage '+(wp.repairStage||0)+' of 3 complete.</p><p>Equip the hammer and use it here. Clear debris, then repair the frame (20 wood, 10 stone) and finish (10 wood, 5 stone).</p>');return;}if(!workshopInside&&!homeInside&&!workshopPlan().departed&&dist(state,einar)<65){talkEinar();return;}if(workshopInside){workshopLeave();return;}if(workshopEnter())return;const hearth=shipHearth(landingSite());
+ if(useHeadSeat()||interactNannyMeal()||openNannyBox())return;if(readRagnhildDiary())return;if(interactDuneBasin())return;if(nikoInteract())return;if(dunesFerryTrip)return;if(amyDiaryNear()&&!(amyActor.ready&&dist(nikoActor(),amyActor)<46&&!state.familyAmyMeet?.[controlledSibling])&&readAmyDiary())return;if(talkAmyAgain())return;if(lakeRescuePickUp())return;if(mountainInside){mountainInteract();return}if(useOfficeDoorAction()||stockhouseVisit)return;if(alfheimVisit){alfheimInspect();return;}if(emberInteract())return;if(artStallNear()){artGallery();return;}if(jagerPetNear()&&actionButtonState().verb==='Pet Jager'&&petJager())return;if(brianInviteAvailable()&&actionButtonState().verb==='Ask Brian'&&openBrianInvitation())return;if(incaNearbyInvite()&&actionButtonState().verb==='Ask Inca'&&openIncaInvitation())return;if(companionOutside()&&foodStoreReach(nikoActor())&&openFoodStore())return;if(controlledSibling==='inca'){if(!incaVisit){if(gardenMenuNear()){gardenHarvestMenu();return;}if(speakToNico(incaActor))return;if(stoneWithinReach('inca')){runeResearchPanel();return;}if(!beginIncaVisit()&&!inspectSaltwickVillage(incaActor)&&!inspectSaltwickHamlet(incaActor))talkFamilyAmy();}else if(incaVisit.kind==='frosthold')frostholdInteract();return;}const wp=workshopPlan();if(!workshopInside&&!homeInside&&wp.hammer&&!wp.built&&Math.hypot(state.x-wp.x,state.y-wp.y)<65){open('<h2>Workshop restoration</h2><p>Stage '+(wp.repairStage||0)+' of 3 complete.</p><p>Equip the hammer and use it here. Clear debris, then repair the frame (20 wood, 10 stone) and finish (10 wood, 5 stone).</p>');return;}if(!workshopInside&&!homeInside&&!workshopPlan().departed&&dist(state,einar)<65){talkEinar();return;}if(workshopInside){workshopLeave();return;}if(workshopEnter())return;const hearth=shipHearth(landingSite());
  if(hearth&&!homeInside&&!mountainInside&&!trollStumpInside&&dist(state,hearth)<=112){useShipFire(hearth);return}
  if(frostholdInteract())return;if(trollStumpInside){if(!chairAction())leaveTrollRoom();return}if(trollDoorCooldown===0&&trollStumpDoorNear()){enterTrollRoom();return}if(collapseRemaining>0)return;if(talkFamilyAmy())return;
  if(!homeInside&&!visitorRoom&&!worldEditorActive&&!state.skiffAtSea){
   const nearest=campfireAt(state.x,state.y,112);
   if(nearest){useCampfire(nearest);return}
-  if(foodStore?.ready&&dist(state,foodStore)<=112){openFoodStore();return;}
   if(!campsiteFire()&&dist(state,firstFire)<=112){notify('Open Build to make a campfire in this fire pit.');return}
  }
  if(!homeInside&&!visitorRoom&&!worldEditorActive&&!state.skiffAtSea&&window.__gloamAddon?.disturbBloom?.())return;
@@ -24481,7 +24501,7 @@ function backpack(){
   return '<h3>'+group.title+'</h3>'+lines;
  }).join('');
  const store=state.woodStorageTier?'<p class="small">📦 Wood shed (not carried): '+n(state.woodStored)+' / '+n(woodStoreLimit())+'</p>':'';
- open('<h2>🎒 Haigen’s Backpack</h2><p>Coin purse · '+atelier.purse+' gold</p><p class="small">Everything he is carrying, grouped by type. Backpack space limits and upgrades are not active yet, so existing saves keep their resources.</p>'+store+contents);
+ open('<h2>🎒 Haigen’s Backpack</h2><p>Coin purse · '+atelier.purse+' gold</p><p class="small">Haigen’s vegetable basket: '+vegetableBasket()+' / '+vegetableBasketLimit+'. The food list below uses the shared camp supplies.</p>'+store+contents);
  if(state.mothCharm){
   const button=document.createElement('button');button.className='btn';button.textContent='Cast mothlight · 1 mana ('+(state.mana||0)+' available)';
   button.disabled=!(state.mana>=1)||state.mothlightMs>0;
@@ -25358,8 +25378,9 @@ gameCanvas.addEventListener('pointerup',e=>{
  if(tapFrostholdExterior(wx,wy))return;
  if(tapWorkshopOrStump(wx,wy))return;
  if(tapAuthoredTownDoor(authoredTownDoorTap(wx,wy)))return;
- if(tapJager(wx,wy))return;
+ if(tapJager(wx,wy)||tapFoodStore(wx,wy))return;
  if(controlledSibling==='inca'){
+  if(gardenMenuNear()&&farmProtected(wx,wy,0)){gardenHarvestMenu();return;}
   if(!incaVisit&&Math.hypot(wx-incaActor.x,wy-incaActor.y)<100){
    const near=incaDoorAt(incaActor);
    if(near?.kind==='home'||near?.kind==='frosthold'||near?.kind==='stump'||near?.kind==='workshop'||(near?.kind==='ship'&&!landingSite()?.restored))return;
@@ -28239,6 +28260,7 @@ function incaThink(dt,a){
  if(dist(a,woodPlot)>112){a.storeTravel=(a.storeTravel||0)+dt;if(a.storeTravel<15000){m.thought='I should put our spare timber away.';incaWalkTo(woodPlot,dt,105);return true;}a.storeTravel=0;a.storeRetry=time+30000;releaseCampChore('store','inca');}
  else{releaseCampChore('store','inca');const count=Math.min(Math.floor(state.wood)-3,Math.floor(woodStoreLimit()-state.woodStored));if(count>0){state.wood-=count;state.woodStored+=count;finishCampChore('store','inca',count);a.storeTravel=0;a.choreRestUntil=time+20000;a.foodPause=1200;a.moving=false;gatheringPose(true,1000);incaRemember(m,'Stored '+count+' timber for camp.','camp');save();return true;}a.storeTravel=0;a.storeRetry=time+30000;}
  }else a.storeTravel=0;
+ if(a.ready&&!a.activity&&!a.target&&!a.foodPause&&!a.room&&n.energy>40&&n.hunger>35&&nightStrength()<=.60&&!campDanger(a.x,a.y)&&vegetableBasket(true)&&(vegetableBasket(true)>=vegetableBasketLimit||!gardenRipe())&&walkGardenBasket(a,dt,true))return true;
  return window.HaigenIncaSurvival(dt,a,m,n,{siblingTalk,sharedEncounter,campDanger,campsiteFire,dist,incaLand,incaWalkTo,incaRemember,save,berryReady,state,objects,gatheringPose,gardenPlot,farmWork,siblingLeisureTick,incaChooseActivity,nightStrength,campMealRecipe,cookCampMeal,incaArtTick,nightForage:time<incaNightForageUntil,finishNightForage:()=>{incaNightForageUntil=0},sleepCycle});
 }
 
@@ -28976,7 +28998,7 @@ function blueFrame(img,col,row,cols,rows){
  g.putImageData(d,0,0);const f={c,l,t,w:Math.max(1,r-l+1),h:Math.max(1,b-t+1)};blueFrames.set(key,f);return f;
 }
 
-const foodStoreSize={w:390,h:230};
+const foodStoreSize={w:390,h:230},foodStoreReachDistance=112;
 var foodStore={x:2276,y:2144,ready:false};
 const campRodents=[];
 function rodentOutsidePoint(angle,radius){
@@ -28991,7 +29013,77 @@ function initFoodStore(){
  foodStore.ready=true;
  for(let i=0;i<5;i++){const a=i*2.4,p=rodentOutsidePoint(a,145)||rodentOutsidePoint(a,240);if(!p)continue;campRodents.push({kind:i<3?'mouse':'rat',...p,homeAngle:a,hiddenUntil:0,nextTheft:time+30000+i*12000,dir:1,phase:i*2});}
 }
-function openFoodStore(){normalizeFoodInventory();const items=[['Prepared meals','food'],['Vegetables','vegetables'],['Berries','berries'],['Mushrooms','mushrooms'],['Fish','fish'],['Eggs','eggs']];open('<h2>Camp food store</h2><p>Shared camp supplies. Harvests are already counted here; no second deposit is needed.</p>'+items.map(([label,key])=>'<div class="item"><span>'+label+'</span><strong>'+state[key]+'</strong></div>').join(''));}
+function foodStoreReach(actor){return !!(foodStore?.ready&&actor&&dist(actor,foodStore)<=foodStoreReachDistance);}
+function tapFoodStore(x,y){
+ if(!companionOutside()||!foodStore?.ready||Math.abs(x-foodStore.x)>167||y<foodStore.y-219||y>foodStore.y+8)return false;
+ if(!openFoodStore())notify('Move closer to the food store.');
+ return true;
+}
+function transferGardenVegetables(actor,inca,take=false){
+ if(actor!==(inca?incaActor:state)||!foodStoreReach(actor)||(inca&&(!actor.ready||actor.room)))return 0;
+ normalizeFoodInventory();
+ const n=vegetableBasket(inca),count=take?Math.min(state.vegetables,Math.max(0,vegetableBasketLimit-n)):-n;
+ if(!count)return 0;
+ setVegetableBasket(inca,n+count);state.vegetables-=count;save();
+ return Math.abs(count);
+}
+const basketRoutes={haigen:null,inca:null};
+function walkGardenBasket(actor,dt,inca){
+ const owner=inca?'inca':'haigen';
+ if(!foodStore?.ready||!vegetableBasket(inca)||dist(actor,foodStore)>1250||campDanger(foodStore.x,foodStore.y))return false;
+ if(!inca&&(state.playerInstruction||state.resting||homeInside||visitorRoom))return false;
+ if(inca&&(actor.room||incaVisit||incaOutingBusy()||incaNightCommitment(actor)))return false;
+ const old=basketRoutes[owner];
+ if(foodStoreReach(actor)){
+  const count=transferGardenVegetables(actor,inca);
+  basketRoutes[owner]=null;
+  if(count){
+   if(inca){actor.moving=false;actor.route=null;incaRemember(state.incaMind,'Put '+count+' garden vegetables into the food store.','farming');}
+   else{autoResetNav();playerMotion.moving=false;state.autoSteps++;autoPause=900;}
+   gatheringPose(inca,900);save();
+  }
+  return !!count;
+ }
+ if(old?.retryUntil>time)return false;
+ if(!old||old.retryUntil||time-old.last>1000){
+  const gate=farmGateRoute(actor,'basket');
+  basketRoutes[owner]={stage:gate.stage===2?0:2,entry:gate.entry,gate:gate.gate,at:time,last:time};
+ }
+ const route=basketRoutes[owner];
+ if(time-route.at>26000||farmRouteStalled(route,actor)){
+  basketRoutes[owner]={retryUntil:time+20000};
+  if(!inca)autoResetNav();else actor.route=null;
+  return false;
+ }
+ route.last=time;
+ if(inca)state.incaMind.thought='I should take these vegetables to the food store.';
+ else autoPlan('carry the vegetables to the food store','vegetable-basket');
+ if(route.stage<2){
+  if(farmLocalWalk(actor,route.stage===0?route.entry:route.gate,dt,inca))route.stage++;
+ }else{
+  const apron={id:'food-store-south',x:foodStore.x,y:foodStore.y+72};
+  if(inca)incaWalkTo(apron,dt,25);else autoTravel(apron,dt,25);
+ }
+ return true;
+}
+function openFoodStore(){
+ const owner=controlledSibling,inca=owner==='inca',actor=nikoActor();
+ if(!companionOutside()||!foodStoreReach(actor))return false;
+ normalizeFoodInventory();
+ const items=[['Prepared meals','food'],['Vegetables','vegetables'],['Berries','berries'],['Mushrooms','mushrooms'],['Fish','fish'],['Eggs','eggs'],['Raw meat','rawMeat']];
+ const basket=vegetableBasket(inca),name=inca?'Inca':'Haigen';
+ open('<h2>Camp food store</h2><p>Shared pantry. Garden vegetables count here only after delivery.</p>'+
+  items.map(([label,key])=>'<div class="item" data-pantry="'+key+'"><span>'+label+'</span><strong>'+Math.max(0,Math.floor(Number(state[key])||0))+'</strong></div>').join('')+
+  '<h3>'+name+'’s vegetable basket</h3><p id="vegetableBasketCount">'+basket+' / '+vegetableBasketLimit+' carried</p>'+
+  '<p><button class="btn" id="storeVegetables" '+(!basket?'disabled':'')+'>Put vegetables away</button> '+
+  '<button class="btn" id="takeVegetables" '+(basket>=vegetableBasketLimit||!state.vegetables?'disabled':'')+'>Fill basket from store</button></p>'+
+  '<p class="small">Only vegetables use the basket for now. The rest still use the existing camp supplies.</p>');
+ for(const [id,take] of [['storeVegetables',false],['takeVegetables',true]])$(id).onclick=()=>{
+  if(owner!==controlledSibling||!companionOutside()||!foodStoreReach(actor)||!$('overlay').classList.contains('open'))return;
+  transferGardenVegetables(actor,inca,take);openFoodStore();
+ };
+ return true;
+}
 function foodStoreBlocked(x,y){return foodStore&&foodStore.ready&&Math.abs(x-foodStore.x)<96&&y>foodStore.y-65&&y<foodStore.y+8;}
 function tickCampRodents(dt){
  initFoodStore();
