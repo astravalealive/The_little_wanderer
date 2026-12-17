@@ -32,6 +32,7 @@ on:
       - 'tests/live/preview-camp-buildings.cjs'
       - 'tests/live/preview-wreck.cjs'
       - 'tests/live/building-placement-survey.cjs'
+      - 'tests/live/jager-independent-companion.cjs'
       - 'tests/live/saltwick-shared-door-anchor.cjs'
       - 'tests/live/saltwick-resident-home-anchor.cjs'
       - '.github/workflows/rebirth-walks.yml'
@@ -69,7 +70,7 @@ jobs:
           node tests/live/rebirth-kev-whittle.cjs
   family-homes:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -91,6 +92,7 @@ jobs:
           node tests/live/lodge-entry-distance.cjs
           node tests/live/shared-family-rafts.cjs
           node tests/live/jager-stone-guard.cjs
+          node tests/live/jager-independent-companion.cjs
   woodland-motion:
     runs-on: ubuntu-latest
     timeout-minutes: 8
