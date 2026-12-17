@@ -187,12 +187,15 @@
    distance:camp.distance,cargo:camp.cargo,blockedMs:camp.blocked},trail);
   return q&&{...q,walking:['outbound','return'].includes(camp.kind)&&q.walking,dir:camp.kind==='visiting'?'down':q.dir};
  }
- function campTradeAvailable(camp,market,wallet,crew,meals){
-  return camp.kind==='visiting'&&camp.cargo<CAMP_LIMIT&&canSell(market,{food:meals},wallet,{provisions:crew.provisions+camp.cargo});
+ const campVeg=Object.freeze(['vegetables']),campMixed=Object.freeze(['vegetables','rawMeat','fish']),campNone=Object.freeze([]);
+ const campIngredients=id=>!validCrew(id)?campNone:id===2?campVeg:campMixed;
+ function campTradeAvailable(camp,market,wallet,crew,player,ingredient){
+  return camp.kind==='visiting'&&camp.cargo<CAMP_LIMIT&&campIngredients(camp.id).includes(ingredient)&&
+   canSell(market,{food:player?.[ingredient]},wallet,{provisions:crew.provisions+camp.cargo});
  }
- function campBuyMeal(camp,market,wallet,crew,player){
-  if(!campTradeAvailable(camp,market,wallet,crew,player.food)||!int(camp.paid,MAX-RATION_PRICE))return false;
-  player.food--;wallet.purse+=RATION_PRICE;market.gold-=RATION_PRICE;
+ function campBuyIngredient(camp,market,wallet,crew,player,ingredient){
+  if(!campTradeAvailable(camp,market,wallet,crew,player,ingredient)||!int(camp.paid,MAX-RATION_PRICE))return false;
+  player[ingredient]--;wallet.purse+=RATION_PRICE;market.gold-=RATION_PRICE;
   camp.cargo++;camp.bought=Math.min(MAX,camp.bought+1);camp.paid+=RATION_PRICE;
   return true;
  }
@@ -233,6 +236,6 @@
   return false;
  }
  const campVisit=Object.freeze({restore:restoreCamp,order:campOrder,canRequest:campCanRequest,request:requestCamp,
-  launch:launchCamp,pose:campPose,canBuy:campTradeAvailable,buy:campBuyMeal,tick:tickCamp,CAMP_LIMIT});
+  launch:launchCamp,pose:campPose,ingredients:campIngredients,canBuy:campTradeAvailable,buy:campBuyIngredient,tick:tickCamp,CAMP_LIMIT});
  return {supply,campVisit,COOKSET_PRICE,canBuyCookset,buyCookset,installCookset,HINGE_PRICE,RATION_PRICE,STOCK_LIMIT,PANTRY_LIMIT,CRAFT_MS,clean,wants,beforeNextCharge,tick,canBuy,canSell,buy,sell,playerHinges};
 });

@@ -15,7 +15,7 @@ assert.equal(url.hostname,'127.0.0.1');
    await r.fulfill({response,body:source.replace(m,`
     window.daveVisitQA={
      setup(){
-      Object.assign(state,{daytime:41,food:4,autonomy:false,resting:false,campClearingDone:true});
+      Object.assign(state,{daytime:41,food:4,vegetables:6,rawMeat:3,fish:3,autonomy:false,resting:false,campClearingDone:true});
       state.emberTrade={...emberTrade.clean(null),active:true,gold:8};
       state.emberForgeWork=emberForge.clean(null);
       Object.assign(state.emberForgeWork,{ore:0,bars:0});
@@ -46,17 +46,17 @@ assert.equal(url.hostname,'127.0.0.1');
      read(id=2){
       const q=state.emberCampVisit,d=emberCrew.people[id],l=state.emberTrade;
       return {kind:q.kind,id:q.id,cargo:q.cargo,packed:q.bought,arrived:q.delivered,
-       paid:q.paid,gold:l?.gold,purse:atelier.purse,food:state.food,stock:emberCrew.provisions,x:d.x,y:d.y,
+       paid:q.paid,gold:l?.gold,purse:atelier.purse,food:state.food,veg:state.vegetables,meat:state.rawMeat,fish:state.fish,stock:emberCrew.provisions,x:d.x,y:d.y,
        visitMode:d.mode,copies:emberCrew.people.filter(a=>a.id===id).length,inside:emberForge.insideCrew(emberCrew,state.emberForgeWork).some(a=>a.id===id),
        saltwick:state.emberSupply.kind};
      },
-     approach(){
-      const d=emberCrew.people[2];state.x=d.x+37;state.y=d.y+24;focusGameSiblingCamera(state);
+     approach(id=2){
+      const d=emberCrew.people[id];state.x=d.x+37;state.y=d.y+24;focusGameSiblingCamera(state);
       cam.x=d.x;cam.y=d.y-25;
       return actionButtonState().verb;
      },
-     target(){
-      const d=emberCrew.people[2],r=gameCanvas.getBoundingClientRect(),z=worldZoom();
+     target(id=2){
+      const d=emberCrew.people[id],r=gameCanvas.getBoundingClientRect(),z=worldZoom();
       return {x:r.left+(W/2+(d.x-cam.x)*z)*r.width/W,y:r.top+(H/2+(d.y-cam.y-55)*z)*r.height/H};
      }
     };`+m)});
@@ -72,22 +72,34 @@ assert.equal(url.hostname,'127.0.0.1');
   assert.equal(await p.evaluate(()=>daveVisitQA.approach()),'Trade for provisions');
   const q=await p.evaluate(()=>daveVisitQA.target());await p.touchscreen.tap(q.x,q.y);
   await p.getByRole('heading',{name:'Dave Ironroot · Visiting First Clearing'}).waitFor({timeout:4000});
-  await p.getByRole('button',{name:'Sell a prepared meal · 2 gold'}).tap();
+  assert.equal(await p.locator('[data-ember-camp-ingredient]').count(),1);
+  await p.getByRole('button',{name:'Sell a vegetable · 2 gold'}).tap();
   const sold=await p.evaluate(()=>daveVisitQA.read());
-  assert.deepEqual([sold.food,sold.purse,sold.gold,sold.cargo,sold.stock,sold.arrived,sold.packed,sold.paid],[3,6,6,1,0,0,1,2]);
+  assert.deepEqual([sold.food,sold.veg,sold.meat,sold.fish,sold.purse,sold.gold,sold.cargo,sold.stock,sold.arrived,sold.packed,sold.paid],[4,5,3,3,6,6,1,0,0,1,2]);
   await p.reload({waitUntil:'domcontentloaded'});await ready();
   const resumed=await p.evaluate(()=>daveVisitQA.read());
-  assert.deepEqual([resumed.kind,resumed.id,resumed.food,resumed.purse,resumed.cargo,resumed.stock],['visiting',2,3,6,1,0]);
+  assert.deepEqual([resumed.kind,resumed.id,resumed.food,resumed.veg,resumed.purse,resumed.cargo,resumed.stock],['visiting',2,4,5,6,1,0]);
   const home=await p.evaluate(()=>daveVisitQA.run('idle'));console.log('return',w,home);
   assert.equal(home.kind,'idle');assert.equal(home.visitMode,'yard');assert.equal(home.stock,1);assert.equal(home.cargo,0);
   assert.ok(home.minDry&&home.max<5.51&&home.walked>=setup.length-6);
-  assert.deepEqual([home.food,home.purse,home.gold,home.arrived],[3,6,6,1]);
+  assert.deepEqual([home.food,home.veg,home.purse,home.gold,home.arrived],[4,5,6,6,1]);
   if(w===1024)for(const [visits,id] of [[2,0],[5,1],[8,3]]){
    const guest=await p.evaluate(([v,g])=>{daveVisitQA.nextGuest(v);return daveVisitQA.run('visiting',g);},[visits,id]);
    assert.equal(guest.kind,'visiting');assert.equal(guest.id,id);assert.equal(guest.copies,1);assert.equal(guest.inside,false);
    assert.ok(guest.walked>=setup.length-6&&guest.minDry&&guest.max<5.51);
+   if(id===0){
+    assert.equal(await p.evaluate(i=>daveVisitQA.approach(i),id),'Trade for provisions');
+    const t=await p.evaluate(i=>daveVisitQA.target(i),id);await p.touchscreen.tap(t.x,t.y);
+    await p.getByRole('heading',{name:'Brokkr · Visiting First Clearing'}).waitFor({timeout:4000});
+    assert.equal(await p.locator('[data-ember-camp-ingredient]').count(),3);
+    await p.getByRole('button',{name:'Sell a fish · 2 gold'}).tap();
+    await p.getByRole('button',{name:'Sell raw meat · 2 gold'}).tap();
+    await p.keyboard.press('Escape');
+    const mixed=await p.evaluate(i=>daveVisitQA.read(i),id);
+    assert.deepEqual([mixed.food,mixed.veg,mixed.fish,mixed.meat,mixed.paid,mixed.cargo,mixed.stock],[4,6,2,2,4,2,0]);
+   }
    const back=await p.evaluate(g=>daveVisitQA.run('idle',g),id);
-   assert.equal(back.visitMode,'yard');assert.equal(back.arrived,0);assert.equal(back.paid,0);
+   assert.equal(back.visitMode,'yard');assert.equal(back.arrived,id===0?2:0);assert.equal(back.paid,id===0?4:0);
    assert.ok(back.walked>=setup.length-6&&back.minDry&&back.max<5.51);
    console.log('PASS other real dwarf can visit and return without food or duplicate',id);
   }

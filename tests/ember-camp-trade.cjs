@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict');
 const {campVisit:c,supply}=require('../ember-trade');
 const trail=supply.route([{x:10,y:20},{x:50,y:20},{x:50,y:40}]);
-const market={active:true,gold:8},crew={provisions:0},wallet={purse:6},player={food:3};
+const market={active:true,gold:8},crew={provisions:0},wallet={purse:6},player={food:3,vegetables:3,rawMeat:5,fish:5};
 const clear=()=>true;
 function until(v,kind,test=clear){for(let i=0;i<1250&&v.kind!==kind;i++)c.tick(v,trail,50,crew,test);assert.equal(v.kind,kind);}
 let v=c.restore(null,trail);
@@ -14,11 +14,12 @@ assert.ok(!c.canRequest(v,33,market,{provisions:4},true));
 assert.ok(!c.canRequest(v,33,{...market,gold:0},crew,true));
 assert.ok(!c.canRequest(v,33,market,crew,false));
 assert.ok(c.request(v,2,33));assert.ok(c.launch(v));assert.equal(v.nextDay,2);
-assert.ok(!c.buy(v,market,wallet,crew,player));
+assert.ok(!c.buy(v,market,wallet,crew,player,'vegetables'));
 until(v,'visiting');assert.deepEqual([v.id,v.distance,crew.provisions],[2,60,0]);
-assert.ok(c.buy(v,market,wallet,crew,player));assert.ok(c.buy(v,market,wallet,crew,player));
-assert.ok(!c.buy(v,market,wallet,crew,player));
-assert.deepEqual([player.food,market.gold,wallet.purse,crew.provisions,v.cargo,v.paid],[1,4,10,0,2,4]);
+for(const k of ['food','rawMeat','fish','bogus'])assert.ok(!c.buy(v,market,wallet,crew,player,k));
+assert.ok(c.buy(v,market,wallet,crew,player,'vegetables'));assert.ok(c.buy(v,market,wallet,crew,player,'vegetables'));
+assert.ok(!c.buy(v,market,wallet,crew,player,'vegetables'));
+assert.deepEqual([player.food,player.vegetables,market.gold,wallet.purse,crew.provisions,v.cargo,v.paid],[3,1,4,10,0,2,4]);
 v=c.restore(JSON.parse(JSON.stringify(v)),trail);assert.equal(v.cargo,2);
 until(v,'return');until(v,'unloading');
 crew.provisions=23;assert.ok(c.tick(v,trail,50,crew,clear));
@@ -28,6 +29,15 @@ assert.ok(c.tick(v,trail,50,crew,clear));assert.deepEqual([v.kind,v.id,v.cargo,v
 assert.ok(!c.canRequest(v,213,market,{provisions:0},true));
 v=c.restore(null,trail);assert.ok(c.request(v,1,33));assert.ok(c.launch(v));
 until(v,'return',(x,y)=>x<=25&&y===20);
-assert.ok(v.distance<=15);until(v,'idle');assert.deepEqual([v.delivered,market.gold,player.food],[0,4,1]);
+assert.ok(v.distance<=15);until(v,'idle');assert.deepEqual([v.delivered,market.gold,player.food],[0,4,3]);
 assert.equal(c.restore({version:1,kind:'visiting',id:99,distance:60,cargo:2},trail).kind,'idle');
+const old=c.restore({version:1,id:2,kind:'return',distance:17,cargo:1,bought:1,paid:2},trail);
+assert.equal(old.cargo,1);crew.provisions=20;until(old,'idle');assert.equal(old.delivered,1);
+for(const id of [0,1,3]){
+ const trip=c.restore({version:1,id,kind:'visiting'},trail),m={active:true,gold:12},a={purse:0},stock={provisions:0},pack={vegetables:4,rawMeat:2,fish:2,food:4};
+ assert.deepEqual(c.ingredients(id),['vegetables','rawMeat','fish']);
+ assert.ok(!c.buy(trip,m,a,stock,pack,'food'));
+ assert.ok(c.buy(trip,m,a,stock,pack,'fish'));assert.ok(c.buy(trip,m,a,stock,pack,'rawMeat'));
+ assert.deepEqual([pack.vegetables,pack.rawMeat,pack.fish,pack.food,trip.cargo,a.purse,m.gold],[4,1,1,4,2,4,8]);
+}
 console.log('PASS Dave preferred, all four share trips, real payment and reload, safe abort, pantry cap and no remote sale');
