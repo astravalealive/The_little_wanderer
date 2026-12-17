@@ -35,6 +35,7 @@ on:
       - 'tests/live/jager-independent-companion.cjs'
       - 'tests/live/rebirth-main-campfire.cjs'
       - 'tests/live/rebirth-torch-seating.cjs'
+      - 'tests/live/rebirth-camp-conversations.cjs'
       - 'tests/live/ember-camp-dave.cjs'
       - 'tests/live/ember-kitchen.cjs'
       - 'tests/ember-kitchen.cjs'
@@ -101,6 +102,7 @@ jobs:
           node tests/live/jager-independent-companion.cjs
           REBIRTH_QA_URL="$GAME_PROFILE_URL" node tests/live/rebirth-main-campfire.cjs
           REBIRTH_QA_URL="$GAME_PROFILE_URL" node tests/live/rebirth-torch-seating.cjs
+          REBIRTH_QA_URL="$GAME_PROFILE_URL" node tests/live/rebirth-camp-conversations.cjs
           node tests/ember-camp-trade.cjs
           node tests/live/ember-camp-dave.cjs
           node tests/ember-kitchen.cjs

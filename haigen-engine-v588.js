@@ -8387,6 +8387,111 @@ function drawResidentBubble(message,anchor,head,thought=false){
  ctx.fillStyle='#fff3d8';lines.forEach((line,i)=>ctx.fillText(line,x,y-height+pad+step*(i+.5)));
  ctx.restore();return true;
 }
+// A camp exchange is a short, local observation, not an order or a source
+// of quest knowledge. Speakers need to be mutually present throughout.
+let campTalkScene=null,campTalkScan=0,campTalkAgain=0,campTalkDay=-1;
+const campTalkSeen=new Set();
+function campTalkBlocked(){
+ return !state.campClearingDone||emberRoom||frostholdRoom||homeInside||workshopInside||trollStumpInside||mountainInside||
+  visitorRoom||campDoorRoom||nikoVisit||alfheimVisit||duneBasinVisit||worldEditorActive||menuOpen()||collapseRemaining>0||siblingTalk;
+}
+function campTalkRoster(){
+ const ready=(a,ok)=>ok&&a&&Number.isFinite(a.x)&&Number.isFinite(a.y)&&dist(a,firstFire)<620?a:null;
+ const resting=id=>grandparents.runtime[id]?.pose==='rest'||grandIsIndoors(id);
+ const list=[
+  ['nanny','Big Nanny',grandBook.actors.nanny,165,!resting('nanny')],
+  ['kev','Kev',grandBook.actors.kev,165,!resting('kev')],
+  ['amy','Amy',amyActor,140,amyActor.ready&&!amyActor.room&&!amyActor.resting],
+  ['brian','Brian',brianActor,159,brianActor.ready&&!brianActor.inside&&(!state.brianLakeVoyage?.phase||state.brianLakeVoyage.phase==='moored')&&!sharedRaftActorRide('brian')&&!brianActor.resting],
+  ['inca','Inca',incaActor,132,incaActor.ready&&!siblingAway('inca')&&!incaActor.room&&!incaVisit&&!incaActor.resting],
+  ['haigen','Haigen',state,120,!state.resting&&!state.skiffAtSea&&!state.raftAfloat&&!siblingAway('haigen')],
+  ['niko','Niko',nico,143,state.metNico&&nico.ready&&nikoOutside()&&!nikoOrder]
+ ];
+ return list.map(([id,name,actor,head,ok])=>({id,name,head,actor:ready(actor,ok)})).filter(x=>x.actor);
+}
+function campTalkChoose(roster){
+ const actor=id=>roster.find(a=>a.id===id);
+ const neighbour=(from,eligible=()=>true)=>roster.filter(a=>a!==from&&eligible(a)&&dist(a.actor,from.actor)<=140)
+  .sort((a,b)=>dist(a.actor,from.actor)-dist(b.actor,from.actor))[0];
+ const turn=(actor,text,thought=false)=>({id:actor.id,text,thought});
+ const readyMeal=grandBook.meal,nanny=actor('nanny');
+ if(nanny&&readyMeal.phase==='ready'&&readyMeal.portions>0){
+  const key='meal:'+readyMeal.slot,pal=neighbour(nanny,a=>a.id!=='niko'&&!readyMeal.served.includes(a.id));
+  if(pal&&!campTalkSeen.has(key)){
+   const meal=readyMeal.slot%2===0?'Breakfast':'Supper';
+   return {key,people:[nanny.id,pal.id],turns:[
+    turn(nanny,meal+'’s ready, '+pal.name+'. There’s some left.'),turn(pal,'Thanks, Nanny. That smells good.')]};
+  }
+ }
+ const kev=actor('kev');
+ if(kev&&state.daytime%180>=72&&state.daytime%180<106&&!campTalkSeen.has('lamps')&&
+    state.structures.some(p=>kevCampLamp(p)&&torchPostBurning(p))){
+  const pal=neighbour(kev);
+  if(pal)return {key:'lamps',people:[kev.id,pal.id],turns:[turn(pal,'Are the trail lamps lit, Kev?'),
+   turn(kev,'Aye, there are some burning now.'),turn(pal,'That’ll make the path easier to see.',true)]};
+ }
+ const amy=actor('amy'),fox=companions.find(c=>c.name==='Skölli');
+ if(amy&&fox&&dist(amy.actor,fox)<96&&!campTalkSeen.has('skolli')){
+  const pal=neighbour(amy);
+  if(pal)return {key:'skolli',people:[amy.id,pal.id],turns:[turn(amy,'Skölli’s staying close today.'),
+   turn(pal,'I can see Skölli. Right by you.')]};
+ }
+ const brian=actor('brian');
+ if(brian&&jagerOutdoors()&&dist(brian.actor,jager)<96&&!campTalkSeen.has('jager')){
+  const pal=neighbour(brian);
+  if(pal)return {key:'jager',people:[brian.id,pal.id],turns:[turn(pal,'Jager’s sticking close, isn’t he?'),
+   turn(brian,'Aye. He likes to know where I am.')]};
+ }
+ const inca=actor('inca');
+ if(inca&&!campTalkSeen.has('painting')&&atelier.works.some(w=>artArtist(w)==='inca'&&w.advertised===true&&!w.buyer)){
+  const pal=neighbour(inca);
+  if(pal)return {key:'painting',people:[inca.id,pal.id],turns:[turn(inca,'I’ve got a painting up at my stall.'),
+   turn(pal,'I’d like to see what you painted.')]};
+ }
+ const niko=actor('niko'),haigen=actor('haigen');
+ const fire=campsiteFire();
+ if(fire?.lit&&!campTalkSeen.has('fire')){
+  const lead=niko||haigen,pal=lead&&neighbour(lead,a=>dist(a.actor,fire)<155);
+  if(lead&&pal&&dist(lead.actor,fire)<155)return {key:'fire',people:[lead.id,pal.id],turns:[
+   turn(lead,'Good to have a fire going.'),turn(pal,'That feels warmer already.',true)]};
+ }
+ return null;
+}
+function drawCampResidentConversation(now){
+ if(campTalkBlocked()||dist(cam,firstFire)>990){if(campTalkScene)campTalkAgain=now+28000;campTalkScene=null;return;}
+ // One short exchange in the clearing at once. Doesn't touch movement, needs,
+ // inventories, quest memories, or the save. Don't queue missed exchanges.
+ if(now<campTalkScan&&!campTalkScene)return;
+ const roster=campTalkRoster(),day=Math.floor(state.daytime/180);
+ if(day!==campTalkDay){campTalkDay=day;campTalkSeen.clear();campTalkScene=null;}
+ if(campTalkScene){
+  const {started,people,turns}=campTalkScene,a=roster.find(r=>r.id===people[0]),b=roster.find(r=>r.id===people[1]);
+  const i=Math.max(0,Math.floor((now-started)/3300));
+  if(!a||!b||i>=turns.length||dist(a.actor,b.actor)>164){
+   campTalkScene=null;campTalkAgain=Math.max(campTalkAgain,now+28000);return;
+  }
+  const line=turns[i],who=line.id===a.id?a:b,near=who.actor,z=worldZoom();
+  const x=W/2+(near.x-cam.x)*z,y=H/2+(near.y-who.head-cam.y)*z-8;
+  if(now>=campTalkScene.dangerAt){
+   campTalkScene.dangerAt=now+220;
+   if(campDanger(a.actor.x,a.actor.y)||campDanger(b.actor.x,b.actor.y)){campTalkScene=null;campTalkAgain=now+28000;return;}
+  }
+  // Keep existing Haigen/Inca HUD thoughts readable rather than piling labels on them.
+  for(const id of ['haigenSpeech','incaSpeech']){
+   const el=$(id);
+   if(el?.style.visibility==='visible'&&Math.abs(x-parseFloat(el.style.left))<155&&Math.abs(y-parseFloat(el.style.top))<78)return;
+  }
+  drawResidentBubble(who.name+': '+line.text,x,y,line.thought);return;
+ }
+ campTalkScan=now+750;
+ if(now<campTalkAgain||roster.length<2)return;
+ const q=campTalkChoose(roster);
+ if(!q)return;
+ const z=worldZoom(),near=q.people.map(id=>roster.find(a=>a.id===id).actor);
+ if(!near.every(a=>Math.abs(a.x-cam.x)<W/(2*z)+70&&Math.abs(a.y-cam.y)<H/(2*z)+75)||
+    near.some(a=>campDanger(a.x,a.y)))return;
+ campTalkSeen.add(q.key);campTalkScene={...q,started:now,dangerAt:now+220};
+}
 function drawSaltwickVillage(list){
  if(!saltwickArt||!saltwickResidents||Math.abs(cam.x-1700)>W/(2*worldZoom())+850||
     Math.abs(cam.y-7505)>H/(2*worldZoom())+790)return;
@@ -28959,7 +29064,7 @@ function frame(now){
   else if(!state.autonomy&&!cameraDetached&&!autonomousHomeVisit){drawHomeInteriorScene();drawTrollStumpInterior()}
   if(mountainInside)drawMountain();if(workshopInside)drawWorkshop();else drawCollisionAudit();}
   if(buildingSurvey)drawBuildingSurvey();
-  if(!duneBasinVisit&&!nikoVisit&&!alfheimVisit){drawWorldLandmarkName(dt,now);drawSaltwickConversation();drawWorldActionPrompt(now);}
+  if(!duneBasinVisit&&!nikoVisit&&!alfheimVisit){drawWorldLandmarkName(dt,now);drawSaltwickConversation();drawCampResidentConversation(now);drawWorldActionPrompt(now);}
   if(measure)diag.renderMs+=performance.now()-t;
   if(!window.__haigenWorldReady)saltwickArt?.warmLodge?.();
   window.__haigenWorldReady=true;
