@@ -1,0 +1,9 @@
+# Building placement survey (Patch 202)
+
+In **Extra settings → Developer testing → Building previews → Building placement survey**, choose a building. The camera goes there without moving Haigen or Inca. Use the arrows for 32-unit steps, **Reset** to restore the proposed position, and **Done** to return to the player. Yellow lines show the proposed ground footprint and door approach; an offset uses the actual building artwork as a translucent overlay. The original building and doorway stay in place.
+
+The survey uses the live doorway and wall dimensions for eleven authored buildings: the grandparents’ cottage, Brian’s lodge, and the nine Saltwick homes and workshops with authored door geometry, including the Harbour Office. It tests terrain across the foundation and door apron, rejects nearby building overlap, and limits each survey to 768 world units from the original spot. It is a planning tool, not approval of a full gameplay route or a way to relocate a building in the real world. Trees, paths, NPC jobs, room entry and other regional systems may require separate adjustments. Proposals never enter the save, collision tables, door hit tests or NPC data. The old layout editor remains disabled.
+
+The disposable phone portrait, phone landscape and tablet Chromium test opens the real catalogue, chooses Åsa’s cottage, physically presses a viable arrow, tests rejection and reset, and verifies that the actual building IDs and positions and both sibling coordinates are unaltered. Reload clears the proposal, and the original doorway still leads into her real interior. The existing live preview suite protects the camp artwork and wreck. Native iPhone or iPad Safari was not tested.
+
+Next: a safe way to test real relocated entrances and NPC routes in an isolated layout, before applying any proposals. Frosthold, Ember’s multi-part exteriors, generic buildings without authored door geometry, and other independent structures are not shown here.

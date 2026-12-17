@@ -31,6 +31,7 @@ on:
       - 'tests/live/journal-story-honesty.cjs'
       - 'tests/live/preview-camp-buildings.cjs'
       - 'tests/live/preview-wreck.cjs'
+      - 'tests/live/building-placement-survey.cjs'
       - '.github/workflows/rebirth-walks.yml'
 permissions:
   contents: read
@@ -171,6 +172,7 @@ jobs:
           node tests/live/rebirth-landing-footpath.cjs
           node tests/live/preview-wreck.cjs
           node tests/live/preview-camp-buildings.cjs
+          node tests/live/building-placement-survey.cjs
           JSZIP_FILE="$PWD/node_modules/jszip/dist/jszip.min.js" node tests/live/startup-error-preservation.cjs
 
   family-daily-life:
