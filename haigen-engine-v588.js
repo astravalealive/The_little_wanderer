@@ -27809,7 +27809,11 @@ function siblingLeisureTick(dt,isInca){
   const n=isInca?incaMind().needs:state;
   if(state.autonomy&&n.hunger>62&&n.energy>40&&n.health>65&&tickHeadSeat(who,a,dt,true))return true;
  }
- return window.HaigenSiblingLeisure(dt,isInca,{incaActor,state,incaMind,dist,controlledSibling,campDanger,incaVisit,homeInside,paintingNow,campsiteFire,walkingLakeLevel,autoStand,incaWalkTo,autoTravel,autoResetNav,think,playerMotion,incaRemember,mindWrite,haigenMind,save},{get incaLeisure(){return incaLeisure},set incaLeisure(v){incaLeisure=v},get haigenLeisure(){return haigenLeisure},set haigenLeisure(v){haigenLeisure=v},get incaLeisureNext(){return incaLeisureNext},set incaLeisureNext(v){incaLeisureNext=v},get haigenLeisureNext(){return haigenLeisureNext},set haigenLeisureNext(v){haigenLeisureNext=v},get autoDestination(){return autoDestination},set autoDestination(v){autoDestination=v}});}
+ // Leisure is optional: a missed request must not abort the world frame
+ // or block controls and doors. Leave any dormant leisure state untouched.
+ const leisure=window.HaigenSiblingLeisure;
+ if(typeof leisure!=='function')return false;
+ return leisure(dt,isInca,{incaActor,state,incaMind,dist,controlledSibling,campDanger,incaVisit,homeInside,paintingNow,campsiteFire,walkingLakeLevel,autoStand,incaWalkTo,autoTravel,autoResetNav,think,playerMotion,incaRemember,mindWrite,haigenMind,save},{get incaLeisure(){return incaLeisure},set incaLeisure(v){incaLeisure=v},get haigenLeisure(){return haigenLeisure},set haigenLeisure(v){haigenLeisure=v},get incaLeisureNext(){return incaLeisureNext},set incaLeisureNext(v){incaLeisureNext=v},get haigenLeisureNext(){return haigenLeisureNext},set haigenLeisureNext(v){haigenLeisureNext=v},get autoDestination(){return autoDestination},set autoDestination(v){autoDestination=v}});}
 let sharedEncounterCheck=0;
 let siblingTalk=null;
 function sharedCampNeeds(){
