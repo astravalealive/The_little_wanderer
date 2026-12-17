@@ -516,7 +516,7 @@ console.log('Butterfly checks passed: above ground in flight, flower-only perchi
 
 {
  const seen=[],frames=Array.from({length:6},(_,i)=>({w:30,h:22+i,x:0,y:0}));
- const torch=vm.createContext({nordicFlameFrames:frames,nordicPostFrames:[{w:20,h:60}],time:500,nightStrength:()=>1,
+ const torch=vm.createContext({nordicFlameFrames:frames,nordicPostFrames:[{w:302,h:867},{w:298,h:871},{w:294,h:874},{w:297,h:874}],time:500,nightStrength:()=>1,
   homeInside:false,visitorRoom:false,mountainInside:false,workshopInside:false,frostholdRoom:false,trollStumpInside:false,
   W:900,H:780,cam:{x:500,y:400},worldZoom:()=>1,controlledSibling:'haigen',ruins:{x:-2000,y:-2000},
   shipHearth:()=>null,landingSite:()=>null,campDistance:x=>x<600?1000:0,
@@ -525,10 +525,13 @@ console.log('Butterfly checks passed: above ground in flight, flower-only perchi
   ctx:{canvas:{width:900,height:780},save:noop,restore:noop,setTransform:noop,drawImage:noop,fillRect:noop,
    createRadialGradient:(...a)=>{seen.push(a);return {addColorStop:noop};}}});
  const mask={setTransform:noop,clearRect:noop,fillRect:noop,createRadialGradient:()=>({addColorStop:noop})};
- vm.runInContext(sourceRange('const kevCampLamp=','const kevLampSpots=')+sourceRange('function nordicTorchFlame','function drawNordicTorch')+sourceRange('const moonMask=','const bluePet='),torch);
+ vm.runInContext(sourceRange('const kevCampLamp=','const kevLampSpots=')+sourceRange('const nordicTorchCups=','function drawNordicTorch')+sourceRange('const moonMask=','const bluePet='),torch);
  const lamp=torch.state.structures[0],out=torch.standaloneTorchNightLights(lamp,500);
- const fh=torch.nordicTorchFlame(lamp,500).fh;
- assert.ok(Math.abs(out[0][1]-(400-116-fh*.53))<.001,'halo and drawn flame share an anchor');
+ const flame=torch.nordicTorchFlame(lamp,500),mount=torch.nordicTorchMount(lamp);
+ assert.ok(Math.abs(out[0][1]-(flame.y+flame.fh*.47))<.001,'halo and drawn flame share a vertical anchor');
+ assert.equal(out[0][0],flame.x+flame.fw/2,'halo and drawn flame share a horizontal anchor');
+ assert.equal(flame.y+flame.fh,mount.bedY,'flame reaches the fuel bed inside the cup');
+ assert.ok(mount.bedY>mount.top+16&&mount.bedY<mount.top+23);
  assert.equal(out[1][1],383);assert.ok(out.every(l=>l[2]<100));
  assert.equal(torch.standaloneTorchNightLights(torch.state.structures[1],500).length,0);
  const post={kind:'trailLantern',x:650,y:400,lit:true,kevLitUntil:173};

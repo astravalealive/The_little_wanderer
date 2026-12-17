@@ -10482,28 +10482,53 @@ function sliceNordicTorch(img,count,out){
 nordicPosts.onload=()=>sliceNordicTorch(nordicPosts,4,nordicPostFrames);
 nordicFlames.onload=()=>sliceNordicTorch(nordicFlames,6,nordicFlameFrames);
 nordicPosts.src='./nordic_torch_posts.png';nordicFlames.src='./nordic_torch_flames.png';
-function nordicTorchFlame(s,now){
- if(nordicFlameFrames.length!==6)return null;
- const seed=Math.abs(Math.round(s.x*17+s.y*31)),f=nordicFlameFrames[(Math.floor(now/125)+seed)%6];
- const scale=34/Math.max(...nordicFlameFrames.map(q=>q.w));
- return {f,fw:f.w*scale,fh:f.h*scale};
+// Positions are local to each cropped post. The cups are not all centred
+// over the ground anchor: the hanging cloth changes the crop width.
+const nordicTorchCups=[
+ {center:156,bed:124,band:[75,112,165,39],bars:[[105,0,32,119],[179,0,33,119]]},
+ {center:145,bed:129,band:[70,116,159,42],bars:[[91,0,31,123],[168,0,34,123]]},
+ {center:132,bed:132,band:[53,117,166,43],bars:[[72,0,32,125],[162,0,34,125]]},
+ {center:147,bed:139,band:[67,122,165,43],bars:[[93,0,34,129],[168,0,42,129]]}
+];
+function nordicTorchMount(s){
+ if(nordicPostFrames.length!==4)return null;
+ const seed=Math.abs(Math.round(s.x*17+s.y*31)),i=seed%4,p=nordicPostFrames[i],cup=nordicTorchCups[i];
+ const unit=132/p.h,w=p.w*unit,left=s.x-w/2,top=s.y-132;
+ return {seed,p,cup,unit,w,left,top,fireX:left+cup.center*unit,bedY:top+cup.bed*unit};
+}
+function nordicTorchFlame(s,now,m=nordicTorchMount(s)){
+ if(!m||nordicFlameFrames.length!==6)return null;
+ const f=nordicFlameFrames[(Math.floor(now/125)+m.seed)%6];
+ const scale=31/Math.max(...nordicFlameFrames.map(q=>q.w)),fw=f.w*scale,fh=f.h*scale;
+ return {f,fw,fh,x:m.fireX-fw/2,y:m.bedY-fh};
 }
 function standaloneTorchNightLights(s,now){
  if(s.kind!=='trailLantern'||!torchPostBurning(s))return [];
  const flame=nordicTorchFlame(s,now);
- const y=flame?s.y-116-flame.fh*.53:s.y-124;
+ const x=flame?flame.x+flame.fw/2:s.x,y=flame?flame.y+flame.fh*.47:s.y-124;
  const flicker=1+.055*Math.sin(now*.011+s.x*.019)+.025*Math.sin(now*.024+s.y*.013);
- // Small halo around the flame, and a separate soft patch at walking height.
- return [[s.x,y,64*flicker,'255,173,75',.84,.17],[s.x,s.y-17,89*flicker,'255,151,65',.60,.105]];
+ return [[x,y,64*flicker,'255,173,75',.84,.17],[s.x,s.y-17,89*flicker,'255,151,65',.60,.105]];
 }
 function drawNordicTorch(s){
- if(nordicPostFrames.length!==4||nordicFlameFrames.length!==6)return false;
- const seed=Math.abs(Math.round(s.x*17+s.y*31)),p=nordicPostFrames[seed%4],h=132,w=h*p.w/p.h;
+ const m=nordicTorchMount(s);
+ if(!m||nordicFlameFrames.length!==6)return false;
+ const {p,cup,unit,left,top,w,fireX,bedY}=m;
  ctx.save();ctx.imageSmoothingEnabled=false;
- ctx.drawImage(nordicPosts,p.x,p.y,p.w,p.h,s.x-w/2,s.y-h,w,h);
+ const post=()=>ctx.drawImage(nordicPosts,p.x,p.y,p.w,p.h,left,top,w,132);
+ post();
  if(torchPostBurning(s)){
-  const {f,fw,fh}=nordicTorchFlame(s,time);
-  ctx.drawImage(nordicFlames,f.x,f.y,f.w,f.h,s.x-fw/2,s.y-116-fh,fw,fh);
+  const {f,fw,fh,x,y}=nordicTorchFlame(s,time,m);
+  ctx.save();ctx.beginPath();
+  // A wide flame above the cup tapers to the much narrower fuel bed inside.
+  ctx.moveTo(x-1,y);ctx.lineTo(x+fw+1,y);
+  ctx.lineTo(x+fw+1,top+21*unit);ctx.lineTo(fireX+59*unit,bedY);
+  ctx.lineTo(fireX-59*unit,bedY);ctx.lineTo(x-1,top+21*unit);
+  ctx.closePath();ctx.clip();
+  ctx.drawImage(nordicFlames,f.x,f.y,f.w,f.h,x,y,fw,fh);ctx.restore();
+  // Keep the real front iron bands and the two near bars in front of the fire.
+  ctx.save();ctx.beginPath();
+  for(const [u,v,bw,bh] of [cup.band,...cup.bars])ctx.rect(left+u*unit,top+v*unit,bw*unit,bh*unit);
+  ctx.clip();post();ctx.restore();
  }
  ctx.restore();return true;
 }
@@ -17967,27 +17992,33 @@ function openEmberCampGuest(message=''){
  const d=emberCampGuestNear();
  if(!d)return false;
  const c=state.emberCampVisit,l=state.emberTrade,browse=controlledSibling==='inca';
- const can=!browse&&emberCampAPI.canBuy(c,l,atelier,emberCrew,state.food);
- const detail=d.id===2?'Good to see you again. The Forge pantry’s running low.':'Dave told me this was a good place to ask. The Forge pantry’s running low.';
- const stock=c.cargo>=emberCampAPI.CAMP_LIMIT?'My satchel’s full for this trip.':!l?.gold||l.gold<emberTrade.RATION_PRICE?'We’re short on coin now.':emberCrew.provisions+c.cargo>=emberTrade.PANTRY_LIMIT?'Our pantry won’t take any more.':!state.food?'A cooked meal is what we’re after.':'';
+ const goods=emberCampAPI.ingredients(d.id);
+ const detail=d.id===2?'Good to see you again. Got any vegetables for the Forge?':
+  'Dave told me this was a good place to ask. We’re after vegetables, meat or fish for the Forge.';
+ const stock=c.cargo>=emberCampAPI.CAMP_LIMIT?'My satchel’s full for this trip.':
+  !l?.gold||l.gold<emberTrade.RATION_PRICE?'We’re short on coin now.':
+  emberCrew.provisions+c.cargo>=emberTrade.PANTRY_LIMIT?'Our pantry won’t take any more.':
+  !goods.some(k=>state[k]>0)?'You aren’t carrying any of the ingredients I need.':'';
+ const labels={vegetables:'vegetable',rawMeat:'raw meat',fish:'fish'};
  open('<h2>'+safeText(d.name)+' · Visiting First Clearing</h2><p>'+detail+'</p>'+
-  '<p>Prepared meals: <b>'+state.food+'</b> · Your purse: <b>'+atelier.purse+'</b> gold</p>'+
-  '<p>Meals packed for the Forge: '+c.cargo+' / '+emberCampAPI.CAMP_LIMIT+'.</p>'+
-  (browse?'<p>Haigen keeps the settlement’s meal stock and trade purse.</p>':'')+
+  '<p> Your purse: <b>'+atelier.purse+'</b> gold · Packed: '+c.cargo+' / '+emberCampAPI.CAMP_LIMIT+'</p>'+
+  (browse?'<p>Haigen handles the settlement’s supplies and trade purse.</p>':'')+
   (stock?'<p>'+stock+'</p>':'')+(message?'<p>'+message+'</p>':'')+
-  '<button id="sellEmberCampMeal" class="btn" '+(can?'':'disabled')+'>Sell a prepared meal · '+emberTrade.RATION_PRICE+' gold</button>');
+  goods.map(k=>'<div class="item"><span>On hand: '+(Math.max(0,Math.floor(Number(state[k])||0)))+'</span> '+
+   '<button data-ember-camp-ingredient="'+k+'" class="btn" '+(!browse&&emberCampAPI.canBuy(c,l,atelier,emberCrew,state,k)?'':'disabled')+
+   '>Sell '+(k==='vegetables'?'a ':k==='fish'?'a ':'')+labels[k]+' · '+emberTrade.RATION_PRICE+' gold</button></div>').join(''));
  let done=false;
- $('sellEmberCampMeal').onclick=()=>{
+ document.querySelectorAll('[data-ember-camp-ingredient]').forEach(button=>button.onclick=()=>{
   if(done||controlledSibling!=='haigen'||emberCampGuestNear()!==d||!haigenMayReplaceSave())return;
-  const food=state.food,gold=l.gold,purse=atelier.purse,{cargo,bought,paid}=c;
-  if(!emberCampAPI.buy(c,l,atelier,emberCrew,state))return;
+  const k=button.dataset.emberCampIngredient,quantity=state[k],gold=l.gold,purse=atelier.purse,{cargo,bought,paid}=c;
+  if(!emberCampAPI.buy(c,l,atelier,emberCrew,state,k))return;
   done=true;
   if(!writeGameSave(true)){
-   Object.assign(c,{cargo,bought,paid});state.food=food;l.gold=gold;atelier.purse=purse;
-   openEmberCampGuest('Couldn’t save the trade. No meal was taken.');return;
+   Object.assign(c,{cargo,bought,paid});state[k]=quantity;l.gold=gold;atelier.purse=purse;
+   openEmberCampGuest('Couldn’t save the trade. No ingredient was taken.');return;
   }
-  openEmberCampGuest('Meal packed. It reaches the pantry when '+(d.id===2?'Dave':'the trader')+' walks home.');
- };
+  openEmberCampGuest('Packed for the Forge. They’ll use it for provisions when the trader gets home.');
+ });
  return true;
 }
 function tapEmberCampGuest(x,y){
@@ -18215,7 +18246,7 @@ function showEmberForgeTally(donated=false){
   account.gold+'</b> gold · Hinge sets ready: <b>'+account.hinges+'</b>'+(account.reserved?' · One on the bench':'')+
   '</p><p>Player trades recorded: '+account.sold+' hinge sets sold and '+account.rationsBought+
   ' prepared meals bought. Meals served from the pantry since records began: '+emberCrew.mealsServed+
-  '.</p><p>Saltwick deliveries: '+supply.delivered+' fish portions · Paid to Saltwick: '+supply.sellerGold+' gold. '+saltwickLine+'</p><p>First Clearing: '+campVisit.delivered+' meals brought home · '+campVisit.paid+' gold paid. '+campLine+'</p></details>';
+  '.</p><p>Saltwick deliveries: '+supply.delivered+' fish portions · Paid to Saltwick: '+supply.sellerGold+' gold. '+saltwickLine+'</p><p>First Clearing: '+campVisit.delivered+' supplies brought home · '+campVisit.paid+' gold paid. '+campLine+'</p></details>';
  open('<h2>Ore Stores · Forge tally</h2><p>Iron available: <b>'+work.ore+'</b> · Finished bars: <b>'+work.bars+'</b></p>'+
   '<p>'+(foodLine||emberForge.describe(work))+'</p>'+(emberInteriorAPI.commons?'<p>Mess Hall provisions: <b>'+emberCrew.provisions+'</b></p>':'')+
   (saltwickLine?'<p id="emberSupplyLine">'+saltwickLine+'</p>':'')+accounts+(emberRoom?.guest?'':(donated?'<p>Dave added one iron to the ore bins.</p>':
