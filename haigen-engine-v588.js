@@ -6279,7 +6279,7 @@ function drawLanding(){const p=landingSite();if(!p)return;prepareLandingHall(p);
  if(a===landingHall&&a.naturalWidth){
   const h=700*a.naturalHeight/a.naturalWidth,z=worldZoom();
   if(Math.abs(p.x-cam.x)<=W/(2*z)+350&&Math.abs(p.y+195-h/2-cam.y)<=H/(2*z)+h/2)
-   drawIncaStudioContents(p.x-350,p.y+195-h,700,h);
+   {drawIncaStudioContents(p.x-350,p.y+195-h,700,h);if(p.restored&&incaStudioVisit)drawIncaStudioArtist(incaStudioVisit,p.x-350,p.y+195-h,700,h);}
  }
 }
 const longshipStages=[
@@ -17387,7 +17387,7 @@ drawables.push(...woodlandDeer.filter(a=>a.placed&&Math.abs(a.x-cam.x)<=1050&&Ma
 drawables.push(...regionalWildlife.filter(a=>animalAlive(a)&&Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>{drawWildAnimal(a);rebirthMobileTrack(a,a.walking,rebirthWildTrackSpec(a.type));}})));
 drawables.push(...beasts.filter(animalAlive).map(b=>({y:b.y,draw:()=>{drawBeast(b);rebirthMobileTrack(b,true,rebirthWildTrackSpec(b.kind));}})));for(const t of caveTrolls){if(t.room==='woods'&&Math.abs(t.x-cam.x)<1050&&Math.abs(t.y-cam.y)<800)drawables.push({y:t.y,draw:()=>{drawTrollSprite(t.sprite,t.x,t.y,trollSpriteSize,t.dir,t.walking,t.clock);rebirthRainPerson(t,123,19+(t.sprite||0),t.walking,32);}});}const tradingElf=nearbySeedElf();for(const e of elfResidents)if(e.room==='woods'&&Math.abs(e.x-cam.x)<W/(2*zoom)+180&&Math.abs(e.y-cam.y)<H/(2*zoom)+180)drawables.push({y:e.y,draw:()=>{drawOutdoorElf(e,e===tradingElf);rebirthRainPerson(e,112,13+(e.i||0),e.walking||e.moving,24);}});drawSaltwickVillage(drawables);drawSaltwickHamlet(drawables);drawSaltwickCarrier(drawables);drawDunePassScenery(drawables,zoom);drawNorthernWild(drawables,zoom);artDrawables(drawables);workshopDrawables(drawables);if(nico.ready&&!sharedRaftAfloat('niko'))drawables.push({y:nico.y,draw:()=>{drawNico();rebirthRainPerson(nico,91*nikoVisualScale,4,nico.action==='walk',24*nikoVisualScale);}});{const diary=amyHome();if(diary&&Math.abs(diary.x-cam.x)<W/(2*zoom)+40&&Math.abs(diary.y-cam.y)<H/(2*zoom)+40)drawables.push({y:diary.y,draw:drawAmyDiary});}{const gate=nikoExteriorGate(),a=ELF_BRANCH_GATE;
  if(Math.abs(a.x-cam.x)<W/(2*zoom)+130&&Math.abs(a.y-cam.y)<H/(2*zoom)+160)drawables.push({y:a.y+15,draw:()=>{drawElfRootClearing(a.x,a.y);drawElfBranchArch(a.x,a.y,1,gate===a);}});
- if(gate&&gate!==a&&Math.abs(gate.x-cam.x)<W/(2*zoom)+96&&Math.abs(gate.y-cam.y)<H/(2*zoom)+96)drawables.push({y:gate.y,draw:()=>drawNikoGate(gate.x,gate.y,1)});}if(wanderer.ready)queueWanderer(drawables,zoom);drawables.push({y:trollStumpHome.y+24,draw:drawTrollStump});if(state.skiffBerth&&!state.skiffAtSea)drawSkiff();if(incaActor.ready&&!siblingAway('inca')&&!incaActor.room&&Math.abs(incaActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(incaActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:incaActor.y,draw:()=>{drawInca();const sitting=!incaActor.moving&&incaLeisure?.seat&&dist(incaActor,incaLeisure.seat)<=8;drawRebirthRainCrown(sitting?incaLeisure.seat:incaActor,incaActor.napping?37:sitting?82:119,1);}});if(amyActor.ready&&Math.abs(amyActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(amyActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:amyActor.y,draw:()=>{drawAmy();drawRebirthRainCrown(amyActor,174,2);}});queueGrandparents(drawables);queueHeadSeat(drawables,zoom);queueCampGuestSeats(drawables,zoom);queueBrianLodge(drawables,zoom);queueBrian(drawables,zoom);queueSharedRafts(drawables,zoom);if(ironsideActor.ready&&Math.abs(ironsideActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(ironsideActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:ironsideActor.y,draw:()=>{drawIronside();rebirthRainPerson(ironsideActor,150,30,ironsideActor.moving);}});sacredGroveQueue(drawables);queueEmberDwarves(drawables);queueEmberArch(drawables);
+ if(gate&&gate!==a&&Math.abs(gate.x-cam.x)<W/(2*zoom)+96&&Math.abs(gate.y-cam.y)<H/(2*zoom)+96)drawables.push({y:gate.y,draw:()=>drawNikoGate(gate.x,gate.y,1)});}if(wanderer.ready)queueWanderer(drawables,zoom);drawables.push({y:trollStumpHome.y+24,draw:drawTrollStump});if(state.skiffBerth&&!state.skiffAtSea)drawSkiff();if(incaActor.ready&&!siblingAway('inca')&&!incaActor.room&&!incaStudioVisit&&Math.abs(incaActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(incaActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:incaActor.y,draw:()=>{drawInca();const sitting=!incaActor.moving&&incaLeisure?.seat&&dist(incaActor,incaLeisure.seat)<=8;drawRebirthRainCrown(sitting?incaLeisure.seat:incaActor,incaActor.napping?37:sitting?82:119,1);}});if(amyActor.ready&&Math.abs(amyActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(amyActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:amyActor.y,draw:()=>{drawAmy();drawRebirthRainCrown(amyActor,174,2);}});queueGrandparents(drawables);queueHeadSeat(drawables,zoom);queueCampGuestSeats(drawables,zoom);queueBrianLodge(drawables,zoom);queueBrian(drawables,zoom);queueSharedRafts(drawables,zoom);if(ironsideActor.ready&&Math.abs(ironsideActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(ironsideActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:ironsideActor.y,draw:()=>{drawIronside();rebirthRainPerson(ironsideActor,150,30,ironsideActor.moving);}});sacredGroveQueue(drawables);queueEmberDwarves(drawables);queueEmberArch(drawables);
 drawFrosthold();drawEmberMountain();drawEmberCrossing(drawables);
  const inView=(x,y,pad)=>Math.abs(x-cam.x)<=W/(2*zoom)+pad&&Math.abs(y-cam.y)<=H/(2*zoom)+pad;
  if(foodStore.ready){
@@ -20681,6 +20681,8 @@ const artNames=[['Under the Birches','The Quiet Path'],['Water at Dusk','The Far
 const artCache=new Map();
 let paintWait=3000,paintTravel=0,paintingNow=false,guest=null,guestWait=9000;
 let incaArtNextLook=0,incaArtTravel=0,incaArtRetry=0,incaArtSource=null,incaArtPose=false,incaArtAdUntil=0,incaArtLookCanvas=null;
+let incaStudioVisit=null,incaStudioApproach=null,incaStudioRetry=0;
+const incaStudioDoor={x:.5,y:.92};
 const artArtist=w=>w?.artist==='inca'?'inca':'haigen'; // Legacy works and existing purse belong to Haigen.
 const artArtistName=w=>artArtist(w)==='inca'?'Inca':'Haigen';
 function artForSale(w){
@@ -20691,7 +20693,7 @@ function incaPaintScene(){
  const a=incaActor,m=incaMind(),now=performance.now();
  if(now<incaArtNextLook)return;
  incaArtNextLook=now+2500;
- if(!a.ready||a.room||a.napping||incaVisit||visitorRoom||homeInside||workshopInside||frostholdRoom||mountainInside||trollStumpInside||emberRoom||alfheimVisit||nikoVisit||duneBasinVisit||cameraDetached||chartSurvey||sharedRaftActorRide('inca')||familyWadeDepth(a.x,a.y)>.18)return;
+ if(!a.ready||a.room||a.napping||incaStudioVisit||incaVisit||visitorRoom||homeInside||workshopInside||frostholdRoom||mountainInside||trollStumpInside||emberRoom||alfheimVisit||nikoVisit||duneBasinVisit||cameraDetached||chartSurvey||sharedRaftActorRide('inca')||familyWadeDepth(a.x,a.y)>.18)return;
  if((a.moving&&controlledSibling!=='inca'&&!incaLeisure?.seat)||incaArtPose)return;
  if(dist(a,artSeat)<100||nightStrength()>.72||campDanger(a.x,a.y))return;
  const old=m.artView;
@@ -20732,9 +20734,10 @@ function incaPaintScene(){
 function incaArtTick(dt,a,m,n){
  incaArtPose=false;
  if(controlledSibling==='inca'||!a.ready||a.room||a.napping||a.activity||incaVisit||homeInside||visitorRoom||emberRoom||sharedRaftActorRide('inca')||n.health<65||n.hunger<67||n.energy<48||nightStrength()>.48||campDanger(a.x,a.y)||campDanger(artSeat.x,artSeat.y)||performance.now()<incaArtRetry)return false;
- const view=incaArtSource||m.artView,book=atelier.works;
+ const view=incaStudioApproach?.view||incaArtSource||m.artView,book=atelier.works;
  const offer=book.find(w=>artArtist(w)==='inca'&&!w.buyer&&!w.advertised);
  if(!offer&&!atelier.incaDraft&&(!view||!/^[0-9a-f]{288}$/.test(view.colours)||m.lastPaintedView&&dist(view,m.lastPaintedView)<125||book.filter(w=>artArtist(w)==='inca'&&!w.buyer).length>=4))return false;
+ if(!offer&&incaStudioApproachTick(dt,a,m,view))return true;
  const goal=offer?{x:artCart.x,y:artCart.y+45}:artSeat;
  if(dist(a,goal)>2100||!offer&&paintingNow)return false;
  a.target=null;incaLeisure=null;if(!offer&&!atelier.incaDraft)incaArtSource=view;
@@ -20755,6 +20758,78 @@ function incaArtTick(dt,a,m,n){
  m.thought='I’m painting '+atelier.incaDraft.subject+'.';
  if(finishIncaPaintingTick(m,dt))incaArtPose=false;
  return true;
+}
+function incaEarnedStudioDoor(){
+ return landingSite()?.restored===true?campDoorAdapters().find(d=>d.id==='hall'&&!d.preview):null;
+}
+function incaStudioApproachTick(dt,a,m,view){
+ if(time<incaStudioRetry||paintingNow||incaOutingBusy())return false;
+ const door=incaEarnedStudioDoor(),foot=door&&campDoorFoot(door);
+ if(!foot||dist(a,foot)>1700||campDanger(foot.x,foot.y)){incaStudioApproach=null;return false;}
+ if(!incaStudioApproach)incaStudioApproach={view,age:0};
+ if((incaStudioApproach.age+=dt)>26000){
+  incaStudioApproach=null;incaStudioRetry=time+30000;a.route=null;return false;
+ }
+ a.target=null;incaLeisure=null;
+ m.thought='I’m taking my study back to the studio.';
+ if(dist(a,foot)>9&&!incaWalkTo(foot,dt,8,true))return true;
+ if(dist(a,foot)>10||!campDoorDryLine(a,foot))return true;
+ const entry={x:a.x,y:a.y};
+ incaStudioVisit={...incaStudioDoor,entry,view:incaStudioApproach.view,dir:'up',moving:false,anim:0,phase:'enter',checkpoint:0};
+ incaStudioApproach=null;incaArtTravel=0;incaArtSource=null;
+ Object.assign(a,{target:null,route:null,moving:false});
+ m.position={...entry,room:null};save();return true;
+}
+function incaStudioVisitEnd(a,m){
+ const v=incaStudioVisit;
+ if(!v)return;
+ incaStudioVisit=null;a.moving=false;a.route=null;
+ incaStudioRetry=time+4000;
+ m.position={x:a.x,y:a.y,room:null};save();
+}
+function incaStudioVisitorTick(dt,a,m){
+ const v=incaStudioVisit,n=m.needs;
+ const door=incaEarnedStudioDoor();
+ if(!door||dist(v.entry,door.feet)>52||controlledSibling==='inca'||siblingAway('inca')){
+  incaStudioVisitEnd(a,m);return false;
+ }
+ if(v.phase!=='leave'&&(n.hunger<67||n.energy<48||n.health<65||nightStrength()>.48||
+  campDanger(a.x,a.y)||incaOutingBusy()||chosenCampCompanion.phase!=='idle'||grandparents.meal?.available('inca')&&n.hunger<88)){
+  v.phase='leave';v.studioPose=null;save();
+ }
+ const stool=incaStudioSpot('stool'),step=dt*.00022;
+ function walk(x,y){
+  const dx=x-v.x,dy=y-v.y,d=Math.hypot(dx,dy);
+  if(d<.0001){v.moving=false;return true;}
+  const f=Math.min(1,step/d),nx=v.x+dx*f,ny=v.y+dy*f;
+  if(!incaStudioClear(nx,ny)){incaStudioVisitEnd(a,m);return false;}
+  v.x=nx;v.y=ny;v.dir=trollFacing(dx,dy);v.anim+=dt;v.moving=f<1;return f===1;
+ }
+ if(v.phase==='enter'){
+  if(walk(.5,stool.y))v.phase='stool';
+ }else if(v.phase==='stool'){
+  if(walk(stool.x,stool.y)){v.phase='paint';v.studioPose='paint';v.dir='up';}
+ }else if(v.phase==='paint'){
+  if(!atelier.incaDraft&&!startIncaPainting(v.view)){v.phase='leave';v.studioPose=null;return true;}
+  m.thought='I’m painting '+atelier.incaDraft.subject+' in my studio.';
+  if(finishIncaPaintingTick(m,dt)){v.phase='leave';v.studioPose=null;}
+  else if((v.checkpoint+=dt)>=2000){v.checkpoint=0;save();}
+ }else if(Math.abs(v.x-.5)>.0001){
+  walk(.5,v.y);
+ }else if(walk(incaStudioDoor.x,incaStudioDoor.y)){
+  incaStudioVisitEnd(a,m);
+ }
+ return true;
+}
+function incaStudioTakeover(){
+ const v=incaStudioVisit;
+ if(!v||!incaEarnedStudioDoor()||!incaStudioClear(v.x,v.y))return false;
+ const entry={...v.entry};
+ incaStudioVisit=null;
+ campDoorRoom={kind:'hall',who:'inca',entry,x:v.x,y:v.y,dir:v.dir,moving:false,anim:v.anim,studioPose:atelier.incaDraft?v.studioPose:null,preview:false};
+ state.campDoorVisit={kind:'hall',who:'inca',entry,x:v.x,y:v.y};
+ visitorRoom='hall';visitorBuilding=null;visitorDoor=null;visitorInnerDoor=null;
+ releaseMovement();save();return true;
 }
 function startIncaPainting(view){
  if(atelier.incaDraft||!view||!/^[0-9a-f]{288}$/.test(view.colours))return false;
@@ -29499,7 +29574,7 @@ function incaOutingBusy(){
 }
 function incaNearbyInvite(){
  return controlledSibling==='haigen'&&!siblingAway('inca')&&!alfheimVisit&&!nikoVisit&&!dunesFerryTrip&&companionOutside()&&
-  incaActor.ready&&!incaActor.room&&dist(state,incaActor)<=105;
+  incaActor.ready&&!incaActor.room&&!incaStudioVisit&&dist(state,incaActor)<=105;
 }
 function openIncaInvitation(){
  if(!incaNearbyInvite())return false;
@@ -29678,6 +29753,7 @@ function incaThink(dt,a){
  n.energy=sleepCycle.applyEnergy(n.energy,dt,nightStrength(),{inca:true,sleeping:!!a.room||!!a.napping||!!a.nightRest,active:!!a.moving});
  n.health=Math.max(0,Math.min(100,n.health+(n.hunger<5?-dt*.000015:a.room?dt*.00002:0)));
  incaMindSaveClock+=dt;if(incaMindSaveClock>=15000){incaMindSaveClock=0;if(a.ready)m.position={x:a.x,y:a.y,room:a.room||null};save();}
+ if(incaStudioVisit&&incaStudioVisitorTick(dt,a,m))return true;
  shareAncestralKnowledge();
  if(state.divineGoals?.inca?.action==='forage'&&!a.room){delete state.divineGoals.inca;incaNightForageUntil=time+45000;m.thought='I have the blessing to seek berries.';a.nextBerrySearch=0;save();}
  if(a.room&&nightStrength()<.25){
@@ -29988,10 +30064,14 @@ function drawIncaVisit(left,top,w,h){
 
 function tickInca(dt){
  incaArtPose=false;if(siblingAway('inca'))return;
+ if(controlledSibling==='inca'){
+  incaStudioApproach=null;
+  if(incaStudioVisit)incaStudioVisitEnd(incaActor,incaMind());
+ }
  if(sharedRaftActorRide('inca'))return;
  if(emberDoorWalk?.who==='inca'||emberRoom?.who==='inca'||campDoorWalk?.who==='inca'||campDoorRoom?.who==='inca'||frostApproach?.who==='inca')return;
  const a=incaActor;
- incaNoticeTrailHazard(a);
+ if(!incaStudioVisit)incaNoticeTrailHazard(a);
  const dark=nightStrength();
  if(a.nightRest&&(!sleepCycle.holdAtNight(dark,{directed:incaNightCommitment(a),safe:!campDanger(a.x,a.y)})||controlledSibling==='inca')){
   a.nightRest=false;a.napping=false;a.wait=0;
@@ -30383,6 +30463,21 @@ function tapIncaStudio(x,y){
   .sort((a,b)=>Math.hypot(u-a.x,v-a.y)-Math.hypot(u-b.x,v-b.y));
  return hits.length?incaStudioUse(hits[0].id):false;
 }
+function drawIncaStudioArtist(v,left,top,w,h){
+ const px=left+v.x*w,py=top+v.y*h;
+ if(v.studioPose==='rest'){
+  const bed=incaStudioSpot('bed');
+  drawInca({...v,napping:true},left+bed.x*w,top+bed.y*h+h*.005,h*.173);
+ }else if(['paint','sit'].includes(v.studioPose)){
+  if(!drawSiblingLeisure(px,py-h*.021,1,{pose:2,left:false},h*.192))drawInca(v,px,py-h*.022,h*.159);
+  if(v.studioPose==='paint'){
+   const e=incaStudioSpot('easel'),tip=top+e.y*h-h*.079;
+   ctx.strokeStyle='#ae875d';ctx.lineWidth=Math.max(1,w*.002);ctx.beginPath();
+   ctx.moveTo(px+w*.015,py-h*.112);
+   ctx.lineTo(left+e.x*w+w*.015,tip+(haigenReducedMotion?.matches?0:Math.sin(time*.009)*2));ctx.stroke();
+  }
+ }else drawInca(v,px,py,h*.22*(127.5/142));
+}
 function drawIncaStudioRoom(){
  const p=landingSite();if(!p||!campDoorRoom||!p.restored&&!campDoorRoom.preview)return;
  prepareLandingHall(p);
@@ -30392,19 +30487,10 @@ function drawIncaStudioRoom(){
  if(landingHall.naturalWidth)ctx.drawImage(rebirthMaterialArt(landingHall,p.x,p.y,'timber'),left,top,w,h);
  drawIncaStudioContents(left,top,w,h);
  incaStudioFrame={left,top,w,h};
- const v=campDoorRoom,px=left+v.x*w,py=top+v.y*h;
- if(v.who==='inca'&&v.studioPose==='rest'){
-  const bed=incaStudioSpot('bed');
-  drawInca({...v,napping:true},left+bed.x*w,top+bed.y*h+h*.005,h*.173);
- }else if(v.who==='inca'&&['paint','sit'].includes(v.studioPose)){
-  if(!drawSiblingLeisure(px,py-h*.021,1,{pose:2,left:false},h*.192))drawInca(v,px,py-h*.022,h*.159);
-  if(v.studioPose==='paint'){
-   const e=incaStudioSpot('easel'),tip=top+e.y*h-h*.079;
-   ctx.strokeStyle='#ae875d';ctx.lineWidth=Math.max(1,w*.002);ctx.beginPath();
-   ctx.moveTo(px+w*.015,py-h*.112);
-   ctx.lineTo(left+e.x*w+w*.015,tip+(haigenReducedMotion?.matches?0:Math.sin(time*.009)*2));ctx.stroke();
-  }
- }else drawCampDoorPlayer(left,top,w,h);
+ const v=campDoorRoom;
+ if(!v.preview&&v.who!=='inca'&&incaStudioVisit)drawIncaStudioArtist(incaStudioVisit,left,top,w,h);
+ if(v.who==='inca')drawIncaStudioArtist(v,left,top,w,h);
+ else drawCampDoorPlayer(left,top,w,h);
  ctx.textAlign='center';ctx.fillStyle='#f3d9a1';ctx.font='bold '+Math.min(26,Math.max(16,w*.042))+'px Georgia';
  ctx.fillText(v.preview?'Inca’s art room · Preview':'Inca’s art room',cw/2,Math.max(24,top-8),cw*.82);
  if(top+h+19<ch*.80){
@@ -30556,7 +30642,8 @@ function updateIncaHud(){
     if(!incaActor.ready||emberRoom||homeInside||workshopInside||mountainInside||trollStumpInside||frostholdRoom||visitorRoom||state.raftAfloat||state.skiffAtSea||dunesFerryTrip){notify('Switch characters outdoors on land.');return;}
     if(!state.autonomy)setAutonomy(true);
    }else if(controlledSibling==='inca')finishIncaVisit();
-   controlledSibling=who;focusGameSiblingCamera(who==='inca'?incaActor:state);
+   controlledSibling=who;
+   if(who!=='inca'||!incaStudioTakeover())focusGameSiblingCamera(who==='inca'?incaActor:state);
    const isInca=who==='inca';hp.setAttribute('aria-pressed',String(!isInca));head.setAttribute('aria-pressed',String(isInca));
    hv.hidden=isInca;vit.hidden=!isInca;
   };
