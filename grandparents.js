@@ -199,29 +199,39 @@ function create(book,host){const runtime=Object.fromEntries(ids.map(id=>[id,{id,
  const kevLead=id==='kev'&&safe&&a.food>=48&&a.energy>27;
  if(id==='kev')kevNeedsCover=!(kevLead&&(kind==='grounds'||kevCanSwitch));
  const kev=book.actors.kev,covering=kind==='grounds'&&r.task.cover===true;
- const nannyFree=id==='nanny'&&duskRound&&beforeBed&&safe&&r.pose!=='rest'&&r.pose!=='stir'&&
+ const selfCover=id==='nanny'&&host.groundSelfCover?.(a)===true;
+ const nannyFree=id==='nanny'&&duskRound&&(beforeBed||selfCover)&&safe&&r.pose!=='rest'&&r.pose!=='stir'&&
   a.food>=52&&a.energy>40&&(covering||lightLeisure||kind==='story')&&
   !(meal?.available(id)&&a.food<94)&&!meal?.canCook()&&!(!meal&&host.canCook?.())&&
   !(!warm&&host.canFire?.());
  const heard=runtime.kev.pose!=='rest'&&finite(kev.x)&&finite(kev.y)&&dist(a,kev)<=280&&host.safe(kev);
- const canAccept=nannyFree&&kevNeedsCover&&(heard||coverDay===day&&coverAnnounced);
+ const canAccept=nannyFree&&kevNeedsCover&&(selfCover||heard||coverDay===day&&coverAnnounced);
  if(covering&&!nannyFree){r.task=null;r.pose='idle';} // Yield without locking Kev out of this post.
  if((kevLead&&!runtime.nanny.task?.cover)||nannyFree&&(covering||canAccept)){
-  const existing=r.task?.kind==='grounds'?r.task.ground:null;
+  let existing=r.task?.kind==='grounds'?r.task.ground:null;
+  if(existing&&r.task.lampRound&&host.groundStillValid?.(existing)===false){
+   existing=null;r.task=null;r.pose='idle';
+  }
   const canSwitch=id==='kev'?kevCanSwitch:canAccept;
   if(existing&&r.task.lampRound&&typeof host.groundDusk==='function'&&!duskRound){r.task=null;r.pose='idle';}
-  const job=r.task?.kind==='grounds'?existing:canSwitch?host.grounds?.(a,now):null;
+  const job=r.task?.kind==='grounds'?existing:canSwitch?host.grounds?.(a,now,id):null;
   const urgent=job?.kind==='light'||job?.kind==='repair'&&host.groundDusk?.();
   if(job&&(id==='kev'||urgent)&&(r.task?.kind==='grounds'||canSwitch&&(urgent||!night&&(!r.task||!['sleep','wait'].includes(r.task.kind))))){
    if(r.task?.kind!=='grounds'){
-    r.task={kind:'grounds',ground:job,goal:job.goal,elapsed:0,started:now,groundTrip:dist(a,job.goal)>950,lampRound:urgent,cover:id==='nanny'};
+    r.task={kind:'grounds',ground:job,goal:job.goal,elapsed:0,started:now,groundTrip:job.kind==='placeRoute'||dist(a,job.goal)>950,lampRound:urgent,cover:id==='nanny'};
     if(id==='nanny'){
      if(coverDay!==day){coverDay=day;coverAnnounced=false;}
      if(!coverAnnounced){
       coverAnnounced=true;
-      remember(kev,'I asked Big Nanny to cover the torch posts while I was busy.');
-      remember(a,'Kev asked me to look after the torch posts this evening.');
-      host.groundCoverAsked?.(a,kev);host.save();
+      if(heard){
+       remember(kev,'I asked Big Nanny to cover the torch posts while I was busy.');
+       remember(a,'Kev asked me to look after the torch posts this evening.');
+       host.groundCoverAsked?.(a,kev);
+      }else{
+       remember(a,'I noticed the camp torch posts were dark and took the round.');
+       host.groundCoverNoticed?.(a);
+      }
+      host.save();
      }
     }
    }

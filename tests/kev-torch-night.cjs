@@ -2,13 +2,13 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const GP=require('../grandparents.js');
 const code=fs.readFileSync(require('node:path').join(__dirname,'../haigen-engine-v588.js'),'utf8');
-const start=code.indexOf('const kevCampLamp='),end=code.indexOf('const grandHost=',start);
+const start=code.indexOf('const kevLocalLamp='),end=code.indexOf('const grandHost=',start);
 assert.ok(start>=0&&end>start);
 function setup(phase){
  const cottage={x:1500,y:1500},dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
  const posts=[{kind:'trailLantern',x:1600,y:1650,lit:false},{kind:'trailLantern',x:1700,y:1650,lit:false}];
  const state={daytime:phase,campClearingDone:true,structures:posts,wood:15,twigs:4,stone:5};
- let unsafe=false,steps=0,saves=0,asked=0,momWalk=0,momCooking=false,momAway=false;
+ let unsafe=false,steps=0,saves=0,asked=0,momWalk=0,momCooking=false,momAway=false,selfCover=false,noticed=0;
  const ctx=vm.createContext({state,cottage,dist,objects:[],hearthPostSpots:[],campDistance:(x,y)=>dist(cottage,{x,y}),
   grandHomeObject:()=>null,grandStand:()=>true,campDanger:()=>unsafe,save:()=>saves++});
  vm.runInContext(code.slice(start,end)+';globalThis.lampWindow=kevLampRound;',ctx);
@@ -18,11 +18,12 @@ function setup(phase){
   child:()=>null,warm:()=>true,safe:()=>!unsafe,food:()=>0,canFire:()=>false,canCook:()=>momCooking,canBuild:()=>false,
   indoorSleep:id=>id==='kev'?bed:null,eveningHearth:id=>id==='kev'&&state.daytime<119?{seat:sites.kevSeat,day:0,drink:true}:null,
   grounds:ctx.kevGroundJob,doGrounds:ctx.kevDoGroundJob,groundDusk:()=>ctx.lampWindow(state.daytime),
+  groundSelfCover:()=>selfCover,groundCoverNoticed:()=>noticed++,
   groundBeforeBed:()=>state.daytime>=72&&state.daytime<119,
   step:(a,g,dt)=>{steps++;const d=dist(a,g);const n=d?Math.min(d,dt*.11)/d:0;if(a===book.actors.nanny&&g.kevRound)momWalk+=d*n;return {x:a.x+(g.x-a.x)*n,y:a.y+(g.y-a.y)*n}},
   save:()=>saves++,groundCoverAsked:()=>asked++,shoreOuting:id=>id==='nanny'&&momAway};
  const routine=GP.create(book,host);
- return {posts,routine,ctx,book,bed,state,run:(from,to)=>{for(let now=from;now<=to;now+=50)routine.tick(50,now)},unsafe:v=>{unsafe=v;},cooking:v=>{momCooking=v},away:v=>{momAway=v},stats:()=>({steps,saves,asked,momWalk})};
+ return {posts,routine,ctx,book,bed,state,run:(from,to)=>{for(let now=from;now<=to;now+=50)routine.tick(50,now)},unsafe:v=>{unsafe=v;},cooking:v=>{momCooking=v},away:v=>{momAway=v},notice:v=>{selfCover=v;},stats:()=>({steps,saves,asked,momWalk,noticed})};
 }
 const late=setup(109);
 late.routine.runtime.kev.task={kind:'sleep',goal:late.bed};
@@ -44,7 +45,7 @@ assert.deepEqual([protectedSleep.book.actors.kev.x,protectedSleep.book.actors.ke
 assert.ok(protectedSleep.posts.every(p=>!p.lit),'does not wake Kev from bed');
 const blocked=setup(110);blocked.unsafe(true);blocked.run(0,3000);
 assert.ok(blocked.posts.every(p=>!p.lit),'danger takes precedence');
-const tooLate=setup(130);tooLate.run(0,3000);
+const tooLate=setup(149);tooLate.run(0,3000);
 assert.ok(tooLate.posts.every(p=>!p.lit),'does not start a late-night round');
 const distant=setup(109);const trail={kind:'trailLantern',x:2700,y:1850,lit:false};distant.state.structures.push(trail);distant.run(0,4000);
 assert.equal(trail.lit,false,'does not alter remote player lights');
@@ -95,3 +96,16 @@ assert.ok(repairs.posts.every(p=>p.lit&&p.kevBurns===1));
 assert.equal(repairs.posts[0].damaged,false);
 assert.equal(repairs.state.wood,14);assert.equal(repairs.state.twigs,3);
 console.log('Torch cover: one walking volunteer, one request, meal/travel preemption, Kev reclaim and genuine repairs passed.');
+
+const unasked=setup(123);
+unasked.notice(true);
+Object.assign(unasked.book.actors.kev,unasked.bed);
+Object.assign(unasked.routine.runtime.kev,{task:{kind:'sleep',goal:unasked.bed},pose:'rest'});
+unasked.run(0,7000);
+assert.ok(unasked.posts.every(p=>p.lit&&p.kevBurns===1));
+assert.equal(unasked.stats().noticed,1);
+assert.equal(unasked.stats().asked,0,'an asleep Kev cannot appoint anyone');
+assert.ok(unasked.stats().momWalk>100);
+assert.deepEqual([unasked.book.actors.kev.x,unasked.book.actors.kev.y],[unasked.bed.x,unasked.bed.y]);
+assert.ok(!unasked.book.actors.kev.memories.some(t=>t.includes('asked Big Nanny')),'no invented request');
+console.log('Mam notices on her own after bedtime and the sleeping Kev stays put.');

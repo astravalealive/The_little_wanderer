@@ -16719,7 +16719,7 @@ const grandWalkActivity={
 const grandGroundWalkActivity={
  mushroomPick:'Looking for mushrooms for Mam’s pot.',mushroomDrop:'Taking mushrooms to Mam.',
  light:'Going to light a torch post for the evening.',repair:'Going to repair a damaged torch post.',
- place:'Going to put up a new torch post.',clear:'Going to clear the camp path.'
+ place:'Going to put up a new torch post.',placeRoute:'Going to mark a woodland route with a new torch post.',clear:'Going to clear the camp path.'
 };
 function campGrandCheckInActivity(r){
  if(r.id==='nanny'&&incey.run){
@@ -16737,13 +16737,22 @@ function campGrandCheckInActivity(r){
  if(lore&&r.pose==='walk')return 'Heading to the Knowledge Stone to study.';
  if(lore&&lore.dwell>0)return 'Studying at the Knowledge Stone.';
  if(r.pose==='walk'){
-  if(job==='grounds'&&t.cover&&t.ground?.kind==='light')return 'Lighting a torch post for Kev.';
+  if(job==='grounds'&&t.cover&&t.ground?.kind==='light')return 'Going to light a dark camp torch post.';
+  if(job==='grounds'&&t.ground?.kind==='placeRoute'){
+   const site=kevRouteSites.find(s=>s.id===t.ground.p.id);
+   if(site)return 'Going to put up a torch at '+site.label+'.';
+  }
   if(job==='ingredients'&&t.site==='deliver')return 'Bringing the ingredients back to the pot.';
   if(job==='grounds'&&Object.hasOwn(grandGroundWalkActivity,t.ground?.kind))return grandGroundWalkActivity[t.ground.kind];
   if(job==='sleep')return grandHomeIndoor(r.id)?'Heading to the cottage to sleep.':'Heading to the fireside to rest.';
   if(headSeatSession?.who===r.id&&!headSeatSession.seated)return 'Heading to a seat by the campfire.';
   if(Object.hasOwn(grandWalkActivity,job))return grandWalkActivity[job];
   return 'Walking nearby.';
+ }
+ if(job==='grounds'&&r.pose==='idle'&&t.elapsed>0){
+  if(t.ground?.kind==='light')return 'Lighting the torch post.';
+  if(t.ground?.kind==='repair')return 'Repairing the torch post.';
+  if(t.ground?.kind==='placeRoute')return 'Putting up a torch beside the trail.';
  }
  if(r.pose==='stir')return 'Stirring the pot.';
  if(r.pose==='carve')return 'Whittling.';
@@ -26623,8 +26632,8 @@ function amyPathTo(a,goal){
  const route=awakeningRoute(goal,16,a);
  return route.length&&dist(route.at(-1),goal)<19?route:[];
 }
-function amyWalk(goal,dt){
- const a=amyActor;if(dist(a,goal)<19){a.moving=false;return true;}
+function amyWalk(goal,dt,reach=19){
+ const a=amyActor;if(dist(a,goal)<reach){a.moving=false;return true;}
  // First/resumed frames can have zero elapsed time; that is not a blocked route.
  if(dt*.085<=.05)return false;
  if(!amyTrip.path||amyTrip.pathX!==goal.x||amyTrip.pathY!==goal.y){
@@ -26805,8 +26814,42 @@ function amyFieldRaven(dt,now){
  }
  return false;
 }
+let amyTorchDuty=null,amyTorchRetry=0;
+function tickAmyTorchDuty(a,dt,now){
+ const phase=kevGroundPhase(),m=grandparents.meal,n=residentBook.actors.amy.needs;
+ const near=campDistance(a.x,a.y)<=680;
+ const eligible=phase>=90&&kevLampRound(phase)&&near&&!a.room&&n.energy>=46&&n.food>=46&&n.health>=63&&
+  !campDanger(a.x,a.y)&&!residentLoreRuns.amy&&!m?.available('amy')&&
+  (!amyTrip.action||['idle','shelter'].includes(amyTrip.action));
+ if(!eligible){amyTorchDuty=null;return false;}
+ if(!amyTorchDuty&&now>=amyTorchRetry){
+  amyTorchRetry=now+870;
+  const r=grandparents.runtime;
+  if(r.kev.task?.lampRound||r.nanny.task?.lampRound)return false;
+  const posts=state.structures.filter(p=>kevLocalLamp(p)&&!torchPostBurning(p)&&!p.damaged&&dist(a,p)<=450&&!campDanger(p.x,p.y));
+  posts.sort((p,q)=>dist(a,p)-dist(a,q));
+  for(const p of posts){
+   const goal=kevGroundApproach(a,p,amyCanStand);
+   if(!goal||!amyDryLine(a,goal))continue;
+   amyTorchDuty={job:{p,goal,kind:'light',key:'light:'+(p.id??(p.x+','+p.y))},started:now,work:0};
+   endHeadSeat('amy');amyTrip.path=null;
+   if(dist(nikoActor(),a)<235)notify('Amy: I’ll get those dark torch posts.');
+   break;
+  }
+ }
+ const duty=amyTorchDuty;if(!duty)return false;
+ const j=duty.job,p=j.p;
+ if(!state.structures.includes(p)||torchPostBurning(p)||p.damaged||campDanger(p.x,p.y)||now-duty.started>10000){amyTorchDuty=null;return false;}
+ const moved=amyWalk(j.goal,dt,8);
+ if(moved===null){amyTorchDuty=null;amyTorchRetry=now+3500;return false;}
+ if(moved&&dist(a,p)<=62){
+  a.dir=trollFacing(p.x-a.x,p.y-a.y);duty.work+=dt;
+  if(duty.work>=420){const result=kevDoGroundJob(a,j,now);amyTorchDuty=null;if(result)save();}
+ }
+ return true;
+}
 function tickAmy(dt){
- if(sharedRaftActorRide('amy')||tickSharedRaftVisit('amy',dt))return;
+ if(sharedRaftActorRide('amy')||tickSharedRaftVisit('amy',dt)){amyTorchDuty=null;return;}
  const a=amyActor,timeNow=state.residentClock,home=amyHome();if(!home)return;
  if(!a.ready){
   let old=null;try{old=JSON.parse(localStorage.getItem('haigenAmyPosition')||'null');}catch{}
@@ -26816,11 +26859,11 @@ function tickAmy(dt){
  }
  a.moving=false;
  residentAI.advance(residentBook,'amy',dt,{activity:amyTrip.completes?(['gather','tend','deliver'].includes(amyTrip.action)?'working':'idle'):amyTrip.goal&&dist(a,amyTrip.goal)>=19?'moving':'idle'});
- if(tickFamilyFord('amy',dt))return;
+ if(tickFamilyFord('amy',dt)){amyTorchDuty=null;return;}
  if(a.wait>0){a.wait-=dt;return;}
  if(amyTrip.holdUntil>timeNow)return;
  if(amyTrip.observeAt<=timeNow){amyTrip.observeAt=timeNow+3100;amyInspectWood(a);}
- if(amyShelterFromDanger(a,home,dt,timeNow))return;
+ if(amyShelterFromDanger(a,home,dt,timeNow)){amyTorchDuty=null;return;}
  // Give approaching siblings a short chance to say hello. It is a
  // cooldown, not a camp assignment: Amy resumes the same job if ignored.
  if(timeNow>=amyTrip.greetAfter&&amyIntroductionAvailable(52)&&!cameraDetached&&
@@ -26829,7 +26872,8 @@ function tickAmy(dt){
   amyTrip.greetAfter=timeNow+10000;amyTrip.holdUntil=timeNow+2500;
   a.dir=trollFacing(guest.x-a.x,guest.y-a.y);return;
  }
- if(!amyTrip.action&&amyTrip.retry<=timeNow&&dinnerWalk('amy',a,dt)){endHeadSeat('amy');return;}
+ if(!amyTrip.action&&amyTrip.retry<=timeNow&&dinnerWalk('amy',a,dt)){amyTorchDuty=null;endHeadSeat('amy');return;}
+ if(tickAmyTorchDuty(a,dt,timeNow))return;
  if(amyFieldRaven(dt,timeNow))return;
  if(amyOfferWolfWarning())return;
  const readyToLearn=!amyTrip.action&&amyTrip.retry<=timeNow&&residentBook.actors.amy.needs.food>=55&&residentBook.actors.amy.needs.energy>=56&&residentBook.actors.amy.needs.health>=68;
@@ -27218,12 +27262,19 @@ function grandRoamGoal(id,a,leg){
 
 /* Kev maintains existing First Clearing lamps and makes a few roadside posts.
    No outside trail, interior lamp or live hearth is part of these rounds. */
-const kevCampLamp=(p)=>p?.kind==='trailLantern'&&campDistance(p.x,p.y)<=680;
+const kevLocalLamp=p=>p?.kind==='trailLantern'&&campDistance(p.x,p.y)<=680;
+const kevRouteSites=[
+ {id:'kev-route-north',label:'the north trail junction',x:1600,y:1110},
+ {id:'kev-route-east',label:'the east woodland fork',x:1930,y:1200},
+ {id:'kev-route-marsh',label:'the dry approach to Mossfen Marsh',x:2100,y:2420}
+];
+const kevRouteLamp=p=>p?.kind==='trailLantern'&&p.kevPost===true&&kevRouteSites.some(q=>q.id===p.id&&dist(p,q)<=110);
+const kevCampLamp=p=>kevLocalLamp(p)||kevRouteLamp(p);
 const kevGroundPhase=()=>((state.daytime%180)+180)%180;
 // The dusk round can recover before the night is well underway. Keep the
 // same dawn expiry and allow only Kev’s nearby, physically reachable lamps.
 const kevLampEarly=64;
-const kevLampRound=phase=>phase>=kevLampEarly&&phase<128;
+const kevLampRound=phase=>phase>=kevLampEarly&&phase<146;
 function torchPostBurning(p){
  return kevCampLamp(p)?!p.damaged&&Number.isFinite(p.kevLitUntil)&&state.daytime<p.kevLitUntil&&kevGroundPhase()>=kevLampEarly&&kevGroundPhase()<173:p.lit!==false;
 }
@@ -27232,9 +27283,9 @@ const kevLampSpots=[
  [[1318,1695],[1280,1750],[1335,1792],[1320,1650]],
  hearthPostSpots,
 ];
-function kevGroundApproach(a,p){
+function kevGroundApproach(a,p,stand=grandStand){
  const candidates=[[0,43],[-44,0],[44,0],[0,-44],[-40,35],[40,35],[-40,-35],[40,-35]];
- return candidates.map(([x,y])=>({x:p.x+x,y:p.y+y})).filter(q=>grandStand(q.x,q.y)&&!campDanger(q.x,q.y)).sort((u,v)=>dist(a,u)-dist(a,v))[0]||null;
+ return candidates.map(([x,y])=>({x:p.x+x,y:p.y+y})).filter(q=>stand(q.x,q.y)&&!campDanger(q.x,q.y)).sort((u,v)=>dist(a,u)-dist(a,v))[0]||null;
 }
 function kevClearCandidate(o){
  if(!o||!Number.isInteger(o.id)||o.id<0||o.id>=1050||!['tree','bush'].includes(o.type)||state.removed.includes(o.id)||worldEditorHidden.has(o.id)||campsiteProtected(o)||campDistance(o.x,o.y)>720||!canPlaceScenery(o))return false;
@@ -27263,19 +27314,36 @@ function kevGroundForage(a,add){
  for(const o of patches.slice(0,8)){const j=add('mushroomPick',o,'patch-'+o.seed);if(j)return j;}
  return null;
 }
-function kevGroundJob(a,now){
+function kevRoutePostFits(site,p){
+ const d=dist(site,p),road=roadDistance(p.x,p.y);
+ return d>=42&&d<=105&&road>32&&road<=100&&placementAllowed(p.x,p.y)&&grandStand(p.x,p.y)&&
+  !campDanger(p.x,p.y)&&!kevHearthPostObscures(p.x,p.y)&&
+  !state.structures.some(q=>q.kind==='trailLantern'&&(q.id===site.id||dist(p,q)<215));
+}
+function kevRouteBuild(a,add){
+ for(const site of kevRouteSites){
+  if(dist(a,site)>1320||state.structures.some(p=>p.id===site.id))continue;
+  for(const radius of [56,78,100])for(let i=0;i<12;i++){
+   const angle=i*Math.PI/6,p={x:Math.round(site.x+Math.cos(angle)*radius),y:Math.round(site.y+Math.sin(angle)*radius),id:site.id};
+   if(!kevRoutePostFits(site,p))continue;
+   const j=add('placeRoute',p,site.id);if(j)return j;
+  }
+ }
+ return null;
+}
+function kevGroundJob(a,now,id='kev',excluded=null){
  if(!state.campClearingDone||campDanger(a.x,a.y))return null;
  const home=grandHomeObject();
- if(dist(a,cottage)>1120&&(!home||dist(a,home)>180))return null;
+ if(dist(a,cottage)>1120&&(!home||dist(a,home)>180)&&!kevRouteSites.some(s=>dist(a,s)<135))return null;
  const phase=kevGroundPhase(),round=kevLampRound(phase),daylight=phase<65;
  if(!round&&!daylight)return null;
  if(now<kevGroundScanAt)return null;kevGroundScanAt=now+950;
- const posts=state.structures.filter(kevCampLamp);
+ const posts=state.structures.filter(p=>p!==excluded&&kevCampLamp(p));
  const add=(kind,p,detail)=>{const key=kind+':'+(p.id??detail??(p.x+','+p.y));if((kevGroundRetry.get(key)||0)>now)return null;
   const goal=kevGroundApproach(a,p);return goal&&{kind,goal,p,detail,key};};
  const byNear=(u,v)=>dist(a,u)-dist(a,v);
  if(round){
-  const dark=posts.filter(p=>!torchPostBurning(p)&&(!p.damaged||kevPostSupplies(true))).sort(byNear);
+  const dark=posts.filter(p=>(id==='kev'||kevLocalLamp(p))&&!torchPostBurning(p)&&!campDanger(p.x,p.y)&&(!p.damaged||kevPostSupplies(true))).sort(byNear);
   // Start before dusk for a longer round; don't abandon a round already begun.
   if(phase<72&&dark.length<2&&!dark.some(p=>dist(a,p)>180)&&!posts.some(torchPostBurning))return null;
   for(const p of dark){
@@ -27283,7 +27351,7 @@ function kevGroundJob(a,now){
   }
  }else {
   if(kevPostSupplies(true))for(const p of posts.filter(p=>p.damaged).sort(byNear)){const job=add('repair',p);if(job)return job;}
-  if(posts.length<3&&kevPostSupplies(false))for(let i=0;i<kevLampSpots.length;i++){
+  if(posts.filter(kevLocalLamp).length<3&&kevPostSupplies(false))for(let i=0;i<kevLampSpots.length;i++){
    if(posts.some(p=>p.id==='kev-camp-post-'+i||dist(p,{x:kevLampSpots[i][0][0],y:kevLampSpots[i][0][1]})<175))continue;
    for(const [x,y] of kevLampSpots[i]){
     const p={x,y,id:'kev-camp-post-'+i};if(kevHearthPostObscures(x,y)||!placementAllowed(x,y)||posts.some(q=>dist(p,q)<215))continue;
@@ -27291,6 +27359,9 @@ function kevGroundJob(a,now){
    }
   }
   const forage=kevGroundForage(a,add);if(forage)return forage;
+  if(id==='kev'&&kevPostSupplies(false)){
+   const route=kevRouteBuild(a,add);if(route)return route;
+  }
   const day=Math.floor(state.daytime/180);
   if(day>=(state.kevGroundDay??-2)+2&&(state.kevCleared?.length||0)<12){
    for(const p of objects.filter(kevClearCandidate).sort(byNear)){const job=add('clear',p);if(job)return job;}
@@ -27323,9 +27394,15 @@ function kevDoGroundJob(a,j,now){
   return 'I cleared a '+p.type+' that was blocking a camp path.';
  }
  if(j.kind==='place'){
-  if(!kevPostSupplies(false)||kevHearthPostObscures(p.x,p.y)||!placementAllowed(p.x,p.y)||state.structures.filter(kevCampLamp).length>=3||state.structures.some(q=>kevCampLamp(q)&&dist(p,q)<215))return '';
+  if(!kevPostSupplies(false)||kevHearthPostObscures(p.x,p.y)||!placementAllowed(p.x,p.y)||state.structures.filter(kevLocalLamp).length>=3||state.structures.some(q=>kevCampLamp(q)&&dist(p,q)<215))return '';
   state.wood--;state.stone-=2;state.twigs--;state.structures.push({...p,kind:'trailLantern',lit:false,kevPost:true,kevBurns:0});
   return 'I put up a torch post beside the camp path.';
+ }
+ if(j.kind==='placeRoute'){
+  const site=kevRouteSites.find(q=>q.id===p.id);
+  if(!site||phase>=kevLampEarly||!kevPostSupplies(false)||!kevRoutePostFits(site,p))return '';
+  state.wood--;state.stone-=2;state.twigs--;state.structures.push({...p,kind:'trailLantern',lit:false,kevPost:true,kevBurns:0});
+  return 'I put up a torch to mark '+site.label+'.';
  }
  if(!state.structures.includes(p)||!kevCampLamp(p))return '';
  if(j.kind==='repair'){
@@ -27405,7 +27482,11 @@ function nannyCookableRecipes(stash){
 }
 const grandHost={
  potRoutine:()=>state.emberCookset==='installed',potTime:nannyPotTime,potIngredientJob:nannyPotIngredientJob,takePotIngredients:nannyTakePotIngredients,
- grounds:kevGroundJob,groundDusk:()=>kevLampRound(kevGroundPhase()),groundBeforeBed:()=>kevGroundPhase()>=72&&kevGroundPhase()<119,doGrounds:kevDoGroundJob,groundRetry:(j,now)=>kevGroundRetry.set(j.key,now+16000),groundWear:kevTorchWear,
+ grounds:(a,n,id)=>kevGroundJob(a,n,id,amyTorchDuty?.job.p),
+ groundSelfCover:a=>kevGroundPhase()>=76&&kevLampRound(kevGroundPhase())&&campDistance(a.x,a.y)<680,
+ groundStillValid:j=>state.structures.includes(j.p)&&kevCampLamp(j.p)&&!torchPostBurning(j.p)&&!campDanger(j.p.x,j.p.y),
+ groundCoverNoticed:helper=>{if(dist(nikoActor(),helper)<275)notify('Mam: The torch posts are still dark. I’ll take the round.');},
+ groundDusk:()=>kevLampRound(kevGroundPhase()),groundBeforeBed:()=>kevGroundPhase()>=72&&kevGroundPhase()<119,doGrounds:kevDoGroundJob,groundRetry:(j,now)=>kevGroundRetry.set(j.key,now+16000),groundWear:kevTorchWear,
  groundCoverAsked:(helper,kev)=>{
   const actor=controlledSibling==='inca'?incaActor:state;
   if(Math.min(dist(actor,helper),dist(actor,kev))<275)notify('Kev: Mam, could you take the torch round this evening?');
@@ -29707,7 +29788,7 @@ function drawAmy(){
  if(isHeadSeated('amy')&&headAmyArt.naturalWidth)return;
  const a=amyActor,frames=amyFrames.walk[a.dir],f=(a.moving&&frames?.length?frames[Math.floor(a.anim/155)%frames.length]:null)||amyFrames.idle[a.dir];if(!f)return;
  const h=178,w=amyFrameWidth(f,frames,h),feet=siblingFrameFeet(f.c,f.x,f.y,f.w,f.h),left=siblingGroundedLeft(a.x,w,feet);
- markCampCheckIn('Amy',a.x,a.y,36,h-14,a.moving?'Walking.':'Standing nearby.');
+ markCampCheckIn('Amy',a.x,a.y,36,h-14,amyTorchDuty?(a.moving?'Going to light a camp torch post.':'Lighting a camp torch post.'):a.moving?'Walking.':'Standing nearby.');
  ctx.save();ctx.imageSmoothingEnabled=false;
  drawFamilyFordAdult('amy',a,f,a.dir,(sink,kit)=>{
   const y=a.y-h+sink;
