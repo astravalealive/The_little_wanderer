@@ -1,8 +1,8 @@
 'use strict';
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
-const s=fs.readFileSync('haigen.html','utf8');
-const a=s.indexOf('function rbDrawRock(o){'),b=s.indexOf('\nfunction rbDrawBush(o){',a);
+const s=fs.readFileSync('haigen-engine-v588.js','utf8');
+const a=s.indexOf('function rbDrawRock(o){'),b=s.indexOf('\n// Matching detailed',a);
 assert(a>=0&&b>a,'rock renderer');
 const body=s.slice(a,b);
 assert(body.includes("ellipse(o.x,o.y+7,29*scale,9,'#6178582c')"),'lichen apron');

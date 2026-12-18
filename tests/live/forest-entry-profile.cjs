@@ -45,7 +45,7 @@ fs.mkdirSync(out,{recursive:true});
       }
     }}
     function treeCount(x,y){const z=worldZoom(),w=W/z/2,h=H/z/2;return sceneryInView(x,y,w,h).filter(o=>o.type==='tree'&&Math.abs(o.x-x)<w&&Math.abs(o.y-y)<h&&canPlaceScenery(o)&&!state.removed.includes(o.id)&&!campsiteProtected(o)).length;}
-    for(const [key,orig] of Object.entries({drawExpandedTerrain,rbDrawGround,drawWoodlandFloorV391,drawWoodlandPathEdges,path,sceneryInView,drawWoodlandArtwork,drawForestVariety,rbDrawTree,drawWoodlandDetail,drawWetGround,overhaulBiomeFloor,drawMoonlight,tickInca,tickWildRabbits,update})){
+    for(const [key,orig] of Object.entries({drawExpandedTerrain,rbDrawGround,drawWoodlandFloorV391,drawWoodlandPathEdges,path,sceneryInView,drawWoodlandArtwork,drawForestVariety,drawWoodlandDetail,drawWetGround,overhaulBiomeFloor,drawMoonlight,tickInca,tickWildRabbits,update})){
       const wrapped=wrapProfile(orig,key); eval(key+'=wrapped');
     }
     const originalDraw=draw;
