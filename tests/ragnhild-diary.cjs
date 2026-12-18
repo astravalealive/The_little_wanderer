@@ -32,10 +32,18 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8789/haigen.ht
      const home=amyHome();
      if(!home)throw Error('No Amy home');
      controlledSibling='haigen';state.daytime=60;state.residentClock+=30000;state.familyAmyMeet={haigen:true};
-     Object.assign(amyActor,{x:home.x+150,y:home.y,ready:true,wait:0});
-     // Wolf Fang is friendly. Stage a distinct wild visitor for the real sighting.
-     regionalWildlife.push({id:900003,type:'wolf',x:home.x+260,y:home.y});
+     // Wolf Fang is friendly. Stage a distinct wild visitor and put Amy
+     // where she can really see it. The diary must not learn through a wall.
+     const wolf={id:900003,type:'wolf',x:home.x+260,y:home.y};
+     const observer=[110,78,54].flatMap(radius=>Array.from({length:16},(_,i)=>{
+      const t=i*Math.PI/8,x=wolf.x-Math.cos(t)*radius,y=wolf.y-Math.sin(t)*radius;
+      return {x,y,dir:trollFacing(wolf.x-x,wolf.y-y)};
+     })).find(p=>amyCanStand(p.x,p.y)&&woodlandSightFrom(p,{day:195,night:113}).sees(wolf));
+     if(!observer)throw Error('No dry, unobstructed position for Amy’s diary observation');
+     Object.assign(amyActor,observer,{ready:true,room:null,wait:0});
+     regionalWildlife.push(wolf);
      try{amyInspectWood(amyActor);}finally{regionalWildlife.pop();}
+     if(!residentBook.actors.amy.memory.some(e=>e.tag==='wolfTrail'&&e.author==='amy'&&e.via==='firsthand'))throw Error('Amy did not observe the wild wolf');
      Object.assign(amyActor,home);
      state.residentClock+=1500;amyTrip.action=null;amyTrip.retry=state.residentClock+80000;
      tickAmy(50);
