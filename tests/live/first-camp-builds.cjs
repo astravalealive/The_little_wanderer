@@ -32,10 +32,16 @@ const key='wandererV127PreviewSave';
       state.autonomy=false;
       state.x=p.x;state.y=p.y+50;cam.x=p.x;cam.y=p.y+50;
      },
-     point(){
+     incaAtCoop(){
+      controlledSibling='inca';state.autonomy=false;
+      Object.assign(incaActor,{x:coopPlot.x,y:coopPlot.y+45,ready:true,room:null,napping:false});
+      Object.assign(cam,incaActor);cameraReleaseAt=Infinity;
+     },
+     point(which='garden'){
       const bounds=gameCanvas.getBoundingClientRect(),z=worldZoom();
-      return {x:bounds.left+(W/2+(gardenPlot.x-cam.x)*z)*bounds.width/W,
-       y:bounds.top+(H/2+(gardenPlot.y-cam.y)*z)*bounds.height/H};
+      const p=which==='coop'?{x:coopPlot.x,y:coopPlot.y-34}:gardenPlot;
+      return {x:bounds.left+(W/2+(p.x-cam.x)*z)*bounds.width/W,
+       y:bounds.top+(H/2+(p.y-cam.y)*z)*bounds.height/H};
      },
     };
    `+mark)});
@@ -124,6 +130,16 @@ const key='wandererV127PreviewSave';
   await heading('Camp food store').waitFor({timeout:2200});
   assert.equal(await page.locator('#overlay .item').filter({hasText:'Berries'}).locator('strong').textContent(),String(first.berries));
   assert.equal((await read()).berries,first.berries,'viewing food stock must not deposit or duplicate it');
+  await close();
+  await page.evaluate(()=>{firstCampQA.supply(9,4,2);firstCampQA.incaAtCoop();});
+  const coop=await page.evaluate(()=>firstCampQA.point('coop'));
+  await page.touchscreen.tap(coop.x,coop.y);
+  await heading('Chicken Coop').waitFor({timeout:2200});
+  assert.deepEqual((await read()).stock,[9,4,2],'opening an upgrade menu spends nothing');
+  await page.getByRole('button',{name:/^Upgrade coop · 9 wood, 4 stone/}).tap();
+  assert.equal((await read()).coop,2);
+  assert.deepEqual((await read()).stock,[0,0,2],'Inca can select the real upgrade once from shared stock');
+  assert.equal((await saved()).coopTier,2);
   assert.deepEqual(errors,[]);
   console.log('PASS first camp: garden by plot tap and Collect, exact costs, two hens, one shared food store, reload.');
  }finally{await browser.close();}

@@ -33,6 +33,8 @@
   const phase=t%180;
   // At 171 the dawn fade is halfway; the market walk begins before day rollover.
   if(phase>=144&&phase<171)return 'rest';
+  // Leave the stall after an early trading window, even with a recent sale.
+  if(phase>=16&&phase<39)return phase<23?'westBend':'westTrail';
   if(phase>=55&&phase<70)return phase<61?'westBend':'westTrail';
   if(phase>=100&&phase<119)return phase<108?'eastBend':'eastTrail';
   if(phase>=171||phase<77)return 'stall';

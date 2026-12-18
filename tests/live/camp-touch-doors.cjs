@@ -162,6 +162,9 @@ if(out)fs.mkdirSync(out,{recursive:true});
   for(const tier of tiers)for(const who of ['haigen','inca']){
    const before=await p.evaluate(([who,tier])=>campDoorQA.setup('home',who,tier),[who,tier]);
    await tap('home','roof');assert.equal((await snap()).physical,null,'Roof is not a doorway');
+   await p.getByRole('heading',{name:/Upgrade First Clearing/}).waitFor();
+   if(tier<5)await p.getByRole('button',{name:'Upgrade to Level '+(tier+1),exact:true}).waitFor();
+   await p.locator('#closeBtn').tap();
    const actual=await p.evaluate(([who,tier])=>campDoorQA.setup('home',who,tier),[who,tier]);
    if(tier===tiers[0]){
     // First hydrate a genuinely missed capture termination. The next event
@@ -186,8 +189,17 @@ if(out)fs.mkdirSync(out,{recursive:true});
   for(const who of ['haigen','inca']){
    const initial=await p.evaluate(who=>campDoorQA.setup('ship',who,2),who);
    await tap('ship','roof');assert.equal((await snap()).physical,null,'Hull is not a doorway');
-   await tap('ship','door');const entered=await snap();
-   assert.equal(entered.physical?.who,who,JSON.stringify({width,who,entered}));assert.equal(entered.physical?.kind,'ship');await checkPointerPair(who);still(initial,entered,who);
+   await p.getByRole('heading',{name:'Upgrade Inca’s wreck'}).waitFor();
+   assert.match(await p.locator('#modalBody').innerText(),/Brace the ribs.*20 carried wood, 5 stone/s);
+   if(who==='inca'){
+    await p.getByRole('button',{name:'Enter to repair'}).tap();
+    await p.waitForFunction(()=>campDoorQA.snapshot().physical?.kind==='ship',undefined,{timeout:6000});
+   }else{
+    await p.locator('#closeBtn').tap();
+    await tap('ship','door');await checkPointerPair(who);
+   }
+   const entered=await snap();
+   assert.equal(entered.physical?.who,who,JSON.stringify({width,who,entered}));assert.equal(entered.physical?.kind,'ship');still(initial,entered,who);
    if(out)await p.screenshot({path:path.join(out,who+'-ship-'+width+'.png')});
    if(who==='inca'){
     await p.keyboard.down('ArrowUp');

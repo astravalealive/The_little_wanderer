@@ -2985,8 +2985,9 @@ function gardenMenuNear(actor=nikoActor()){
 function gardenHarvestMenu(){
  const owner=controlledSibling,inca=owner==='inca',basket=vegetableBasket(inca);
  if(!gardenMenuNear())return;
- open('<h2>Viking farm · Level '+state.gardenTier+'</h2><p>Vegetable basket: '+basket+' / '+vegetableBasketLimit+'. Carry picked vegetables to the food store.</p>'+gardenCrops.map(c=>'<h3>'+safeText(c)+' · '+state.gardenSeeds[c]+' seeds</h3>'+Array.from({length:gardenCapacity()},(_,k)=>'<div class="item"><span>Position '+(k+1)+' · '+gardenCropVisualStage(c,k)+'</span><button class="btn" data-plant="'+c+':'+k+'" '+(farmOccupied(k)||!state.gardenSeeds[c]?'disabled':'')+'>Plant</button><button class="btn" data-pick="'+c+':'+k+'" '+(gardenCropRipe(c,k)&&basket<vegetableBasketLimit?'':'disabled')+'>Pick</button></div>').join('')).join(''));
+ open('<h2>Viking farm · Level '+state.gardenTier+'</h2><p>Vegetable basket: '+basket+' / '+vegetableBasketLimit+'. Carry picked vegetables to the food store.</p><p><button class="btn" id="gardenBuildingMenu">Garden upgrades</button></p>'+gardenCrops.map(c=>'<h3>'+safeText(c)+' · '+state.gardenSeeds[c]+' seeds</h3>'+Array.from({length:gardenCapacity()},(_,k)=>'<div class="item"><span>Position '+(k+1)+' · '+gardenCropVisualStage(c,k)+'</span><button class="btn" data-plant="'+c+':'+k+'" '+(farmOccupied(k)||!state.gardenSeeds[c]?'disabled':'')+'>Plant</button><button class="btn" data-pick="'+c+':'+k+'" '+(gardenCropRipe(c,k)&&basket<vegetableBasketLimit?'':'disabled')+'>Pick</button></div>').join('')).join(''));
  const valid=()=>owner===controlledSibling&&gardenMenuNear()&&$('overlay').classList.contains('open');
+ $('gardenBuildingMenu').onclick=()=>{if(valid())homesteadMenu('garden');};
  document.querySelectorAll('[data-plant]').forEach(b=>b.onclick=()=>{if(!valid())return;const [c,k]=b.dataset.plant.split(':');gardenPlant(c,Number(k));gardenHarvestMenu()});
  document.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>{if(!valid())return;const [c,k]=b.dataset.pick.split(':');harvestGarden(c,Number(k),inca);gardenHarvestMenu()});
 }
@@ -5910,7 +5911,7 @@ function landingPreviewMenu(all=false){
  const choices=[['hall','Repaired Hall'],['wreck','Wreck exterior'],['earned','Your actual repair stage']];
  open('<h2>'+(all?'Building previews':'Building preview · Inca’s wreck')+'</h2><p>Appearance only for this session. Repairs, materials and entrances stay as they are.</p>'+(p?'<h3>Inca’s wreck</h3><div class="item">'+
   choices.map(([value,label])=>'<button class="btn" data-landing-facade="'+value+'" aria-pressed="'+(value===selected)+'">'+label+'</button>').join('')+
-  '</div><p><button class="btn" id="landingPreviewOff">Exit preview mode</button></p>':'')+
+  '</div><p><button class="btn" id="landingPreviewOff">Exit preview mode</button>'+(p.restored?'':' <button class="btn" id="earnedLongshipRepair">Earned repairs</button>')+'</p>':'')+
   (all?'<h3>First Clearing</h3>'+Object.entries(campPreviewStages).map(([kind,[name,levels]])=>'<p><button class="btn" data-camp-facade="'+kind+'">'+name+
    (campFacadePreview(kind)?' · '+levels[campFacadePreview(kind)-1]+' preview':'')+'</button></p>').join('')+
    '<p><button class="btn" id="openBuildingSurvey">Building placement survey</button></p><p><button class="btn" id="clearBuildingPreviews">Reset all previews</button></p>':'<p><button class="btn" id="backToPreviews">All building previews</button></p>'));
@@ -5922,13 +5923,16 @@ function landingPreviewMenu(all=false){
   landingFacadePreview=btn.dataset.landingFacade;prepareLandingHall(p);close();
   notify((choices.find(c=>c[0]===landingFacadePreview)?.[1]||'Building')+' preview · Tap the wreck roof to change it.');
  });
+ if($('earnedLongshipRepair'))$('earnedLongshipRepair').onclick=showLongshipUpgrade;
  if($('landingPreviewOff'))$('landingPreviewOff').onclick=()=>{landingFacadePreview=null;close();notify('Building preview off. Your adventure is unchanged.');};
+}
+function landingFacadeHit(p,x,y){
+ const art=landingFacade(p),h=art.naturalWidth?700*art.naturalHeight/art.naturalWidth:360;
+ return Math.abs(x-p.x)<=266&&y>=p.y+195-h*.91&&y<=p.y+114;
 }
 function tapLandingFacadePreview(x,y){
  if(!state.devKitEnabled||!landingFacadePreview)return false;
- const p=landingSite();if(!p)return false;
- const art=landingFacade(p),h=art.naturalWidth?700*art.naturalHeight/art.naturalWidth:360;
- if(Math.abs(x-p.x)>266||y<p.y+195-h*.91||y>p.y+114)return false;
+ const p=landingSite();if(!p||!landingFacadeHit(p,x,y))return false;
  landingPreviewMenu();return true;
 }
 let rebirthLandingTrail=null;
@@ -6308,6 +6312,22 @@ function landingWork(dt){
 function longshipRepairNear(){
  const v=campDoorRoom;
  return v?.kind==='ship'&&dist(v,longshipRepairSpot)<.12;
+}
+function showLongshipUpgrade(){
+ const p=landingSite(),stage=longshipStage(p),step=longshipStages[stage];
+ if(!p||!step||chartIndoors())return;
+ open('<h2>Upgrade Inca’s wreck</h2><p><b>Earned repair '+stage+' of '+longshipStages.length+'</b></p>'+
+  '<p>Next: '+step.name+' · '+step.wood+' carried wood, '+step.stone+' stone.</p>'+
+  '<p>Carrying '+state.wood+' wood and '+state.stone+' stone. Do the repair at the bracing timbers just inside, on the left.</p>'+
+  '<p><button class="btn" id="visitLongshipBench">Enter to repair</button></p>'+
+  (state.devKitEnabled?'<p><button class="btn" id="previewLongshipFromUpgrade">Preview appearance only</button></p>':''));
+ $('visitLongshipBench').onclick=()=>{
+  const door=campDoorAdapters().find(d=>d.id==='ship');
+  if(!door||chartIndoors())return;
+  close();
+  if(!startCampDoorWalk(door))notify('Walk closer to the longboat steps, then tap the steps to go inside.');
+ };
+ if($('previewLongshipFromUpgrade'))$('previewLongshipFromUpgrade').onclick=()=>landingPreviewMenu();
 }
 function openLongshipRepair(){
  const p=landingSite(),stage=longshipStage(p),step=longshipStages[stage],v=campDoorRoom;
@@ -6827,7 +6847,7 @@ let awakeningPath=[],awakeningPathKey='',awakeningRetry=0;
 // Routes are bounded and recomputed when the origin, goal or collision state changes.
 function awakeningRoute(target,reach,actor=state){
  const cell=56,origin={x:Math.round(actor.x/cell),y:Math.round(actor.y/cell)};
- const stand=actor===incaActor?incaLand:actor.residentRouteKey==='amy'?amyCanStand:actor.residentRouteKey==='grand'?grandStand:autoStand;
+ const stand=actor===incaActor?incaLand:actor.residentRouteKey==='amy'?amyCanStand:actor.residentRouteKey==='grand'?grandStand:actor.residentRouteKey==='wanderer'?wandererDry:autoStand;
  const knownHazards=actor===state?siblingRouteMemory.route(fieldBook('haigen'),state.daytime,actor,target,reach):actor===incaActor?siblingRouteMemory.route(fieldBook('inca').filter(e=>e.source==='amy-diary'),state.daytime,actor,target,reach):null;
  const cacheKey=(actor.residentRouteKey?actor.residentRouteKey+':':actor===incaActor?'inca:':'haigen:')+origin.x+','+origin.y+'>'+Math.round(target.x/cell)+','+Math.round(target.y/cell)+':'+reach+(knownHazards?.signature||'');
  const cached=awakeningRoutes.get(cacheKey);
@@ -11951,8 +11971,11 @@ function homesteadMenu(kind){
   items.push(['Tier II · Saltwick Rowing Skiff '+(state.skiffBerth?'· built ✓':'· wood '+Math.min(8,state.wood)+'/8 · reeds '+(state.skiffLashing?'1':'0')+'/1'),()=>notify(state.skiffBerth?'🛶 Your rowing skiff is ready at '+(state.skiffBerth==='island'?'Riverwatch Lighthouse.':'Saltwick slipway.'):'🛶 '+(state.wood<8?'Collect '+(8-state.wood)+' more carried wood. ':'Wood ready. ')+(state.skiffLashing?'Reed lashing ready. ':'Collect swamp reeds in the Forgotten Swamps. ')+'Build at Saltwick boathouse.')]);
   items.push(['Tier III · Ocean Longship (locked)',()=>notify('ᛟ The ocean longship will require rare materials from distant lands.')]);
  }
- open('<h2>'+plot.name+'</h2><p>'+info+'</p><p class="small">🪵 '+state.wood+' carried + '+state.woodStored+' stored · 🪨 '+state.stone+' · 🌿 '+state.twigs+' · 🍓 '+state.berries+'</p>'+items.map((a,i)=>'<p><button class="btn" style="width:100%" id="homesteadAction'+i+'">'+a[0]+'</button></p>').join('')+'<p class="small">Tap the build patch or press X Collect beside it. Saves automatically.</p>');
+ open('<h2>'+plot.name+'</h2><p>'+info+'</p><p class="small">🪵 '+state.wood+' carried + '+state.woodStored+' stored · 🪨 '+state.stone+' · 🌿 '+state.twigs+' · 🍓 '+state.berries+'</p>'+items.map((a,i)=>'<p><button class="btn" style="width:100%" id="homesteadAction'+i+'">'+a[0]+'</button></p>').join('')+
+  (state.devKitEnabled&&Object.hasOwn(campPreviewStages,kind)?'<p><button class="btn" id="homesteadAppearancePreview">Preview appearance only</button></p>':'')+
+  '<p class="small">Upgrades use shared camp materials and save automatically.</p>');
  items.forEach((a,i)=>{$('homesteadAction'+i).onclick=a[1]});
+ if($('homesteadAppearancePreview'))$('homesteadAppearancePreview').onclick=()=>editCampFacade(kind);
 }
 function interactHomestead(){
  if(state.coopTier&&Math.hypot(state.x-chickenNest.x,state.y-chickenNest.y)<56&&state.nestEggs){
@@ -22217,7 +22240,7 @@ function drawWandererGreeting(){
  const journey=wandererMarket.journeys[wanderer.marketStop];
  drawResidentBubble(journey?'Heading '+journey.side+' to see how the trail looks.':'Fancy a trade before I move on?',x,y);
 }
-const wanderer={x:0,y:0,ready:false,dir:'down',action:'idle',wait:0,target:null,tradeWait:0,greetAgain:0,greeting:0,scoutCheck:0};
+const wanderer={x:0,y:0,ready:false,dir:'down',action:'idle',wait:0,target:null,waypoints:[],residentRouteKey:'wanderer',tradeWait:0,greetAgain:0,greeting:0,scoutCheck:0};
 const wandererMarket=window.HaigenWandererRoutine;
 const wandererReceipt=state.wandererMarket=wandererMarket.restore(state.wandererMarket);
 const wandererKit=state.wandererProvisions=wandererMarket.provision(state.wandererProvisions);
@@ -22441,6 +22464,13 @@ function speakToWanderer(){
  wandererShop();return true;
 }
 
+function wandererWalkingPath(stop){
+ const quick=wandererMarket.target(wanderer,stop,wandererDry);
+ if(quick)return [quick];
+ const path=awakeningRoute(stop,2,wanderer);
+ // Camp, trade and sightings all require arriving at the real stop.
+ return path.length&&dist(path.at(-1),stop)<3?path:[];
+}
 function updateWanderer(dt){
  if(!wanderer.ready){
   const p=state.wandererPosition;
@@ -22465,7 +22495,12 @@ function updateWanderer(dt){
    wanderer.campCheck=2400;wanderer.campDay=day;
    const healthy=k=>{const p=wandererMarket.stops[k];return safeTravelCamp(p.x,p.y)&&wandererDry(p.x,p.y)&&
     (wandererMarket.activeCamp(wandererKit,state.daytime)?.key===k&&wandererMarket.flame(wandererKit,state.daytime)||wandererDry(p.x+34,p.y+15));};
-   wanderer.campSite=wandererMarket.camps(state.daytime).find(healthy)||'';
+   const preferred=wanderer.campSite;
+   const candidates=wandererMarket.camps(state.daytime);
+   // Keep an already occupied dry camp, otherwise choose a site he can actually reach.
+   wanderer.campSite=preferred&&healthy(preferred)&&(wanderer.marketStop===preferred&&
+    (wanderer.target||wanderer.waypoints.length)||dist(wanderer,wandererMarket.stops[preferred])<3)?preferred:
+    candidates.find(k=>healthy(k)&&(dist(wanderer,wandererMarket.stops[k])<3||wandererWalkingPath(wandererMarket.stops[k]).length))||'';
   }
   key=wanderer.campSite||'lane';
  }
@@ -22477,7 +22512,7 @@ function updateWanderer(dt){
  if(action==='fire'||action==='meal'||hadCamp!==!!wandererKit.camp)save();
  if(resting&&!trading){
   wanderer.action=action==='warming'||time<wanderer.mealPoseUntil?'eat':'sleep';
-  wanderer.target=null;wanderer.wait=0;return;
+  wanderer.target=null;wanderer.waypoints=[];wanderer.wait=0;return;
  }
  const pause=wandererMarket.greet(wanderer,nearby,trading,dt);
  if(nearby&&state.autonomy&&!menuOpen()&&!wanderer.tradeWait){
@@ -22498,12 +22533,12 @@ function updateWanderer(dt){
   if(wanderer.scoutStamp!==stamp||wanderer.scoutKey!==key||!wanderer.scoutCheck){
    wanderer.scoutStamp=stamp;wanderer.scoutKey=key;wanderer.scoutCheck=1700;
    const p=wandererMarket.stops[key];
-   if(state.weather.rain>.72||!wandererDry(p.x,p.y)||campDanger(p.x,p.y)||campDanger(wanderer.x,wanderer.y))wanderer.skippedScout=stamp;
+   wanderer.scoutUnsafe=state.weather.rain>.72||!wandererDry(p.x,p.y)||campDanger(p.x,p.y)||campDanger(wanderer.x,wanderer.y);
   }
-  if(wanderer.skippedScout===stamp)key=journey.side==='west'?'stall':'lane';
+  if(wanderer.scoutUnsafe)key=journey.side==='west'?'stall':'lane';
  }
  const stop=wandererMarket.stops[key];
- if(wanderer.marketStop!==key){wanderer.marketStop=key;wanderer.wait=0;wanderer.target=null;}
+ if(wanderer.marketStop!==key){wanderer.marketStop=key;wanderer.wait=0;wanderer.target=null;wanderer.waypoints=[];}
  if(wanderer.wait>0){wanderer.wait-=dt;wanderer.action='idle';return}
  if(!wanderer.target){
   const gap=dist(wanderer,stop);
@@ -22514,7 +22549,8 @@ function updateWanderer(dt){
    }
    wanderer.wait=1400;wanderer.action='idle';return;
   }
-  wanderer.target=wandererMarket.target(wanderer,stop,wandererDry);
+  if(!wanderer.waypoints.length)wanderer.waypoints=wandererWalkingPath(stop);
+  wanderer.target=wanderer.waypoints.shift()||null;
   wanderer.marketPath=!!wanderer.target;
   if(!wanderer.target&&(gap>620||!wandererDry(wanderer.x,wanderer.y))){
    // Legacy positions outside the authored loop keep their old movement and
@@ -22528,9 +22564,12 @@ function updateWanderer(dt){
   if(!wanderer.target){wanderer.wait=1400;wanderer.action='idle';return;}
  }
  const dx=wanderer.target.x-wanderer.x,dy=wanderer.target.y-wanderer.y,d=Math.hypot(dx,dy);
- if(d<2){wanderer.target=null;wanderer.wait=2500;wanderer.action='idle';return}
+ if(d<.25){wanderer.target=null;wanderer.wait=wanderer.waypoints.length?0:450;wanderer.action='idle';return}
  const step=Math.min(d,dt*.045),x=wanderer.x+dx/d*step,y=wanderer.y+dy/d*step;
- if(!(wanderer.marketPath?wandererDry(x,y):nicoGround(x,y))){wanderer.target=null;wanderer.wait=1000;wanderer.action='idle';return}
+ if(!(wanderer.marketPath?wandererDry(x,y):nicoGround(x,y))){
+  for(const key of awakeningRoutes.keys())if(key.startsWith('wanderer:'))awakeningRoutes.delete(key);
+  wanderer.target=null;wanderer.waypoints=[];wanderer.wait=1000;wanderer.action='idle';return;
+ }
  Object.assign(wanderer,{x,y,dir:trollFacing(dx,dy),action:'walk'});state.wandererPosition={x,y};
  wanderer.forageCheck=Math.max(0,(wanderer.forageCheck||0)-dt);
  if(!wanderer.forageCheck){wanderer.forageCheck=1400;if(!night)wandererForage();}
@@ -25324,8 +25363,21 @@ function lakeCensusJournal(){
   life.hatchedFish+' fish matured · '+life.otterFish+' caught by the otter · '+life.ospreyFish+' caught by the ospreys · '+(life.rodFish+life.netFish)+' caught by Haigen ('+life.netFish+' with the net).</p></details>';
 }
 function journal(){open(`<h2>📖 The Discovery Journal</h2>${chapterJournalBlurb()}${ironsideTrailJournal()}<p>Every woodland adventure becomes part of your story.</p><p><b>🐇 Dylan friendship:</b> ${state.friends.heri}/100<br><b>🦊 Skölli${amyActor.ready?' (Amy’s pet)':''} friendship:</b> ${state.friends.skolli}/100</p><h3>Region: ${expandedRegion(state.x,state.y)?.name||'Haigen’s Woodlands'}</h3><p>Explore the new roads to discover six surrounding landscapes.</p>${boatwrightJournal()}${lakeCensusJournal()}${northernPackJournal()}<h3>Family at First Clearing</h3><p>Grandad Kev and Big Nanny live beside the main woodland campfire, southwest of the cottage. They walk around the hearth and rest nearby. Kev carries a crossbow; his ordinary camp tools are separate.</p><h3>Haigen's thoughts and plans</h3><p>${autoThought()}</p><p><b>Mode:</b> ${state.autonomy?'Haigen is adventuring independently':'You are in control'}</p>${trollHabitats.some(t=>state.discoveries.includes(t.name))?'<h3>Troll sightings</h3><p>'+trollHabitats.filter(t=>state.discoveries.includes(t.name)).map(t=>t.name).join(' · ')+'</p>':''}<h3>Botanical discoveries</h3><p>${state.discoveries.filter(n=>flowerKinds.some(f=>f.name===n)).map(n=>{const f=flowerKinds.find(x=>x.name===n);return f.icon+' '+n+' ('+(state.herbs[n]||0)+') · '+f.use}).join('<br>')||'Explore the woods and collect flowers with X!'}</p><h3>My diary</h3><p>Haigen writes automatically as he discovers and wonders. Open 🐦‍⬛ Raven Post for his letters.</p><p>Mood: ${mood()} · Fun: ${Math.ceil(state.fun)}/100 · Activity: ${Math.ceil(state.activity)}/100</p><textarea id="diaryText" maxlength="800" rows="3" style="width:100%;box-sizing:border-box" placeholder="Today I felt..."></textarea><button class="btn" id="diarySave">📖 Add diary entry</button>${state.diaryEntries.slice(-100).reverse().map(e=>`<p>📝 ${safeText(e.text)}</p>`).join('')}<h3>Memories</h3>${state.memories.map(m=>`<p style="border-bottom:1px solid #ffffff33;padding-bottom:9px">${safeText(m)}</p>`).join('')}`);$('diarySave').onclick=()=>{const v=$('diaryText').value.trim();if(!v)return;state.diaryEntries.push({text:v.slice(0,800),at:Date.now(),mood:mood()});save();journal()}}const recipes=[{kind:'vegetableMeal',name:'🥕 Garden vegetable stew',wood:0,stone:0,vegetables:3,desc:'Cook your vegetable harvest into a filling meal'},{kind:'meatMeal',name:'🍖 Campfire roast',wood:0,stone:0,rawMeat:1,desc:'Cook collected meat into a hearty meal'},{kind:'antidote',name:'🧪 Woodland antidote',wood:0,stone:0,medicinalMushrooms:1,herbs:1,desc:'Combine one blue medicinal mushroom and a flower to cure poison'},{kind:'eggMeal',name:'🍳 Fried eggs',wood:0,stone:0,eggs:2,desc:'Turn two eggs into one hearty meal'},{kind:'fishMeal',name:'🐟 Grilled fish',wood:0,stone:0,fish:1,desc:'Cook a fresh fish caught from the jetty'},{kind:'salve',name:'🌿 Woodland salve',wood:0,stone:0,herbs:2,mushrooms:1,desc:'A healing remedy made from wildflowers and mushrooms'},{kind:'tea',name:'🍵 Forest tea',wood:0,stone:0,herbs:1,berries:2,desc:'A restorative woodland brew'},{kind:'mushroomMeal',name:'🍄 Mushroom stew',wood:0,stone:0,mushrooms:3,desc:'A nourishing meal from gathered fungi'},{kind:'shovel',name:'🥄 Digging shovel',wood:4,stone:0,twigs:2,desc:'Dig soft earth for clay, flint and buried finds'},{kind:'pickaxe',name:'⛏️ Rough flint pickaxe',wood:5,stone:0,twigs:3,desc:'Break large boulders into small stone pieces you can collect'},{kind:'axe',name:'🪓 Stone axe',wood:2,stone:2,desc:'Collect twice as much wood'},{kind:'torch',name:'🔦 Torch',wood:2,stone:1,desc:'A useful tool for future dark adventures'},{kind:'net',name:'🦋 Catch-and-release net',wood:2,stone:0,twigs:3,leaves:2,desc:'Catch butterflies and carry a frog back to its pond before releasing it'},{kind:'meal',name:'🍲 Berry meal',wood:0,stone:0,berries:3,desc:'Prepare food from gathered berries'},{kind:'campfire',name:'🔥 Stone-ring campfire',wood:2,stone:2,twigs:2,desc:'Build a fire circle in the First Clearing'},{kind:'shelter',name:'🏕️ Leaf-and-log lean-to',wood:6,stone:0,twigs:2,leaves:3,desc:'Your first home: a woodland shelter of timber, twigs and leaves'}];recipes.push(...campStages.slice(1));function availableRecipes(){return recipes.map((r,i)=>({r,i})).filter(({r})=>!campStages.some(t=>t.kind===r.kind)||campStages[state.campTier]?.kind===r.kind)}
-function recipeCard({r,i},attr){return `<div class="item"><div><b>${r.name}</b><div class="small">${r.desc}<br>🪵 ${r.wood} · 🪨 ${r.stone} · 🌿 ${r.twigs||0} · 🍃 ${r.leaves||0}${r.berries?' · 🍓 '+r.berries:''}${r.mushrooms?' · 🍄 '+r.mushrooms:''}${r.herbs?' · 🌼 '+r.herbs:''}${r.eggs?' · 🥚 '+r.eggs:''}${r.fish?' · 🐟 '+r.fish:''}${r.rawMeat?' · 🥩 '+r.rawMeat:''}${r.vegetables?' · 🥕 '+r.vegetables:''}${r.medicinalMushrooms?' · 🩵 '+r.medicinalMushrooms:''}</div></div><button class="btn" data-${attr}="${i}">Build</button></div>`}
-function campBuild(){const choices=availableRecipes().filter(({r})=>campStages.some(t=>t.kind===r.kind)||r.kind==='campfire');open(`<h2>🏕️ Upgrade First Clearing</h2><p><b>Earned home: Level ${state.campTier} of 5</b> · Viewing Level ${housePreviewTier||state.campTier}</p><div class="item"><div><b>🏡 House artwork preview</b><div class="small">Switch between all five designs without losing upgrades or materials.</div></div><button class="btn" id="housePrev">◀</button><button class="btn" id="houseNext">▶</button><button class="btn" id="houseEarned">Earned</button></div><p>${state.campTier>=5?'All home upgrades completed.':'Each upgrade advances to the next level once, provided you have the materials.'}</p><p class="small">You have 🪵 ${state.wood} carried · 📦 ${state.woodStored} stored · 🪨 ${state.stone} stone · 🌿 ${state.twigs} twigs · 🍃 ${state.leaves} leaves</p>${choices.map(v=>recipeCard(v,'camp-recipe')).join('')}<p class="small">Press B to return to the woodland.</p>`);document.querySelectorAll('[data-camp-recipe]').forEach(b=>b.onclick=()=>build(+b.dataset.campRecipe));$('housePrev').onclick=()=>{housePreviewTier=Math.max(1,(housePreviewTier||state.campTier)-1);campBuild()};$('houseNext').onclick=()=>{housePreviewTier=Math.min(5,(housePreviewTier||state.campTier)+1);campBuild()};$('houseEarned').onclick=()=>{housePreviewTier=0;campBuild()}}
+function recipeCard({r,i},attr,label='Build'){return `<div class="item"><div><b>${r.name}</b><div class="small">${r.desc}<br>🪵 ${r.wood} · 🪨 ${r.stone} · 🌿 ${r.twigs||0} · 🍃 ${r.leaves||0}${r.berries?' · 🍓 '+r.berries:''}${r.mushrooms?' · 🍄 '+r.mushrooms:''}${r.herbs?' · 🌼 '+r.herbs:''}${r.eggs?' · 🥚 '+r.eggs:''}${r.fish?' · 🐟 '+r.fish:''}${r.rawMeat?' · 🥩 '+r.rawMeat:''}${r.vegetables?' · 🥕 '+r.vegetables:''}${r.medicinalMushrooms?' · 🩵 '+r.medicinalMushrooms:''}</div></div><button class="btn" data-${attr}="${i}">${label}</button></div>`}
+function campBuild(homeOnly=false){
+ const level=state.campTier,choices=availableRecipes().filter(({r})=>campStages.some(t=>t.kind===r.kind)||homeOnly!==true&&r.kind==='campfire');
+ open(`<h2>🏕️ Upgrade First Clearing</h2><p><b>Earned home: Level ${level} of 5</b></p>
+ <p>${level>=5?'All home upgrades completed.':'The next upgrade uses shared camp materials.'}</p>
+ <p class="small">You have 🪵 ${state.wood} carried · 📦 ${state.woodStored} stored · 🪨 ${state.stone} stone · 🌿 ${state.twigs} twigs · 🍃 ${state.leaves} leaves</p>
+ ${choices.map(v=>recipeCard(v,'camp-recipe',v.r.kind==='campfire'?'Build campfire':level?'Upgrade to Level '+(level+1):'Build Level 1 home')).join('')}
+ <div class="item"><div><b>🏡 House artwork preview</b><div class="small">Viewing Level ${housePreviewTier||level}. Appearance only; no costs or progress change.</div></div>
+ <button class="btn" id="housePrev" aria-label="Previous house appearance">◀</button><button class="btn" id="houseNext" aria-label="Next house appearance">▶</button><button class="btn" id="houseEarned">Use earned appearance</button></div>
+ <p class="small">Press B to return to the woodland.</p>`);
+ document.querySelectorAll('[data-camp-recipe]').forEach(b=>b.onclick=()=>build(+b.dataset.campRecipe));
+ $('housePrev').onclick=()=>{housePreviewTier=Math.max(1,(housePreviewTier||state.campTier)-1);campBuild(homeOnly);};
+ $('houseNext').onclick=()=>{housePreviewTier=Math.min(5,(housePreviewTier||state.campTier)+1);campBuild(homeOnly);};
+ $('houseEarned').onclick=()=>{housePreviewTier=0;campBuild(homeOnly);};
+}
 const craftCategories=[
  {id:'tools',title:'🪓 Weapons & Tools',subtitle:'Equipment for gathering, mining and exploring',kinds:['axe','torch','shovel','pickaxe','net']},
  {id:'building',title:'🏕️ Buildings & Upgrades',subtitle:'Improve your campsite as you progress',kinds:['shelter','hut','lodge','manor','castle','campfire']},
@@ -25670,6 +25722,25 @@ function tapCampLevelEditor(x,y){
  const g=homeExteriorGeometry();
  if(Math.abs(x-g.x)<g.w*.46&&y>g.top+g.h*.15&&y<g.baseY+g.h*.08){if(state.campTier>=2&&homeDoorHit(x,y,g))return false;campLevelEditor('home');return true;}
  for(const [p,kind,rx,top,bottom] of [[gardenPlot,'garden',farmDimensions().w/2,farmDimensions().h/2,farmDimensions().h/2],[coopPlot,'coop',105,140,65],[woodPlot,'woodstore',115,155,65]])if(Math.abs(x-p.x)<rx&&y>p.y-top&&y<p.y+bottom){campLevelEditor(kind);return true;}
+ return false;
+}
+function tapCampManagement(x,y){
+ if(chartIndoors()||siblingAway(controlledSibling))return false;
+ const ship=landingSite();
+ if(ship&&!ship.restored&&landingFacadeHit(ship,x,y)){showLongshipUpgrade();return true;}
+ if(ship?.restored&&Math.abs(x-ship.x)<320&&y>=ship.y-180&&y<=ship.y+208){artGallery(null,true);return true;}
+ const tier=displayedHouseTier(),g=homeExteriorGeometry(tier);
+ if(state.campTier&&!homeDoorHit(x,y,g)&&(caveContains(homeSilhouette(tier),(x-g.x)/g.w+.5,(y-g.top)/g.h)||
+    Math.abs(x-g.x)<g.w*.46&&y>g.top+g.h*.16&&y<g.baseY+g.h*.08)){campBuild(true);return true;}
+ if(coopTapped(x,y)){homesteadMenu('coop');return true;}
+ const w=[0,236,300,360][state.woodStorageTier]||0;
+ if(w?Math.abs(x-woodPlot.x)<w*.49&&y>woodPlot.y+11-w*.7&&y<woodPlot.y+23:
+     Math.hypot(x-woodPlot.x,y-woodPlot.y)<95){homesteadMenu('woodstore');return true;}
+ const garden=farmDimensions();
+ if(Math.abs(x-gardenPlot.x)<garden.w/2&&Math.abs(y-gardenPlot.y)<garden.h/2){
+  if(controlledSibling==='inca'&&gardenMenuNear())gardenHarvestMenu();else homesteadMenu('garden');
+  return true;
+ }
  return false;
 }
 function tappedBuildable(wx,wy){
@@ -26159,6 +26230,8 @@ gameCanvas.addEventListener('pointerup',e=>{
  if(tapWorkshopOrStump(wx,wy))return;
  if(tapAuthoredTownDoor(authoredTownDoorTap(wx,wy)))return;
  if(tapNannyRecipeBook(wx,wy)||tapJager(wx,wy)||tapFoodStore(wx,wy)||tapCampCheckIn(wx,wy))return;
+ if(controlledSibling==='haigen'&&(tapEmberCampGuest(wx,wy)||tapCampfire(wx,wy)||tapCampLevelEditor(wx,wy)))return;
+ if(tapCampManagement(wx,wy))return;
  if(controlledSibling==='inca'){
   if(gardenMenuNear()&&farmProtected(wx,wy,0)){gardenHarvestMenu();return;}
   if(!incaVisit&&Math.hypot(wx-incaActor.x,wy-incaActor.y)<100){
@@ -26169,8 +26242,6 @@ gameCanvas.addEventListener('pointerup',e=>{
   }
   return;
  }
- if(tapEmberCampGuest(wx,wy)||tapCampfire(wx,wy))return;
- if(tapCampLevelEditor(wx,wy))return;
  if(visitTappedBuilding(wx,wy))return;
  if(Math.abs(wx-artCart.x)<=58&&wy>=artCart.y-128&&wy<=artCart.y+9){artGallery();return}
  tappedBuildable(wx,wy);
