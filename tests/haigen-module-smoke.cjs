@@ -402,24 +402,28 @@ console.log('Deer detour passed: clear woodland route around camp and solid obst
 console.log('Tree matte checks passed: clear backdrop and branch gaps, bark and thin twigs retained.');
 
 {
- const bc=vm.createContext({});
- vm.runInContext(sourceRange('function bushAtlasCell','woodlandBushImage.onload='),bc);
- const first=bc.bushAtlasCell(0,1536,1024),next=bc.bushAtlasCell(1,1536,1024);
- assert.ok(first.w>=401,'first frame must contain its full right branch');
- assert.equal(first.x+first.w,next.x,'adjacent frames use a shared gutter');
- assert.equal(bc.bushAtlasCell(8,1536,1024).y,673,'bottom row starts before thin tips');
- const w=110,h=90,p={data:new Uint8ClampedArray(w*h*4)};
- const i=(x,y)=>(y*w+x)*4,put=(x,y,c)=>p.data.set(c,i(x,y));
- for(let y=14;y<78;y++)for(let x=11;x<95;x++)if(!(x>46&&x<62&&y<55))put(x,y,[92,105,61,220]);
- put(10,11,[84,98,55,54]);put(2,2,[200,200,200,7]);put(45,58,[225,205,190,255]);
- const f=bc.prepareBushPixels(p,w,h);
- assert.equal(p.data[i(2,2)+3],0,'export haze disappears');
- assert.equal(p.data[i(10,11)+3],54,'thin translucent branch survives');
- assert.equal(p.data[i(45,58)+3],255,'genuine highlight stays opaque');
- assert.equal(f.b,77);assert.ok(f.anchors.every(points=>points.length>0));
- for(const {x,y} of f.anchors.flat())assert.ok(p.data[i(x,y)+3]>=215&&!(x>46&&x<62&&y<55));
+ const art=sourceRange('const woodlandBushCels=','function flower(o)');
+ const bc=vm.createContext({atob,Image:function(){},ctx:{drawImage(){}},seeded:()=>.4,berryReady:()=>true,ellipse(){}});
+ vm.runInContext('const woodlandBushImage={naturalWidth:768};'+art,bc);
+ const frames=vm.runInContext('woodlandBushCels',bc);
+ assert.equal(frames.length,12);
+ assert.ok(frames[0][2]>=200,'first frame fits the full right branch');
+ assert.equal(frames[0][0]+frames[0][2],frames[1][0],'adjacent frames use a shared gutter');
+ assert.equal(frames[8][1],337,'lower row starts before thin tips');
+ for(const [sx,sy,sw,sh,w,h,l,r,b,anchors] of frames){
+  assert.ok(sx+sw<=768&&sy+sh<=512&&l<=r&&r<w&&b<h);
+  for(const pts of anchors){
+   assert.equal(pts.length%3,0);
+   for(let i=0;i<pts.length;i+=3){
+    const hi=pts.charCodeAt(i+2),x=pts.charCodeAt(i)+((hi&1)<<8),y=pts.charCodeAt(i+1)+((hi>>1)<<8);
+    assert.ok(x>=l&&x<=r&&y>=0&&y<=b,'berries stay in the approved foliage bounds');
+   }
+  }
+ }
+ bc.bush({x:1600,y:800});
+ assert.ok(!/(rbTreeImage|rbDrawBush|drawSkolliLockedFallback|prepareBushPixels)\(/.test(sourceRange('const cv=', 'window.__v127Bridge=')),'retired drawings cannot return when image downloads lag');
 }
-console.log('Bush atlas checks passed: corrected gutters, thin branches kept, berries anchored to foliage.');
+console.log('Bush atlas checks passed: baked gutters and deterministic berry anchors; old placeholders removed.');
 
 {
  const sc=vm.createContext({});
