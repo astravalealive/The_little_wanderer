@@ -8,6 +8,7 @@ on:
       - haigen-version.json
       - tests/live/homestead-style-229.cjs
       - tests/live/woodland-visual-standard.cjs
+      - tests/live/wood-store-art.cjs
       - tests/live/first-camp-builds.cjs
       - tests/live/camp-touch-doors.cjs
       - tests/live/sibling-leisure-unavailable.cjs
@@ -21,6 +22,7 @@ on:
       - haigen-version.json
       - tests/live/homestead-style-229.cjs
       - tests/live/woodland-visual-standard.cjs
+      - tests/live/wood-store-art.cjs
       - tests/live/first-camp-builds.cjs
       - tests/live/camp-touch-doors.cjs
       - tests/live/sibling-leisure-unavailable.cjs
@@ -48,6 +50,7 @@ jobs:
           trap 'kill "$server"' EXIT
           curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8766/haigen.html -o /dev/null
           node tests/live/woodland-visual-standard.cjs
+          node tests/live/wood-store-art.cjs
           node tests/live/first-camp-builds.cjs
           GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/camp-touch-doors.cjs
           GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/sibling-leisure-unavailable.cjs

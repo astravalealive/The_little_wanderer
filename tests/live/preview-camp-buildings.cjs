@@ -11,13 +11,12 @@ const sampling=`
  const drawImg=ctx.drawImage.bind(ctx);
  ctx.drawImage=(a,...b)=>{
   if(a===woodlandCoopArt)observed.coop=b[2];
+  if(a===woodShedArt){observed.shedFrames=(observed.shedFrames||0)+1;observed.shedScale=ctx.getTransform().a;}
   if(vikingFarmImages.includes(a))observed.garden=[vikingFarmImages.indexOf(a)+1,b[2]];
   drawImg(a,...b);
  };
- const prop=gradedCampProp;
- gradedCampProp=(a,kind)=>{if(a===woodShedArt){observed.shedFrames=(observed.shedFrames||0)+1;observed.shedScale=ctx.getTransform().a;}return prop(a,kind);};
  window.campFacadeQA={
-  assets(){return [...cleanHouseArt.slice(1),woodlandCoopArt,woodShedArt,...vikingFarmImages].every(img=>img.complete&&img.naturalWidth);},
+  assets(){return [...cleanHouseArt.slice(1),woodlandCoopArt,...vikingFarmImages].every(img=>img.complete&&img.naturalWidth);},
   seed(earned=true){
    Object.assign(state,{campTier:earned?2:0,coopTier:earned?1:0,woodStorageTier:earned?1:0,gardenTier:earned?2:0,
     campClearingDone:earned,wood:14,woodStored:earned?9:0,stone:12,twigs:15,autonomy:false,resting:false,daytime:70,devKitEnabled:true});
@@ -94,6 +93,7 @@ const sampling=`
    ['garden','Kitchen garden','Level 5',5]
   ]){
    const point=await p.evaluate(kind=>campFacadeQA.paint(kind),kind);
+   if(kind==='woodstore')await p.waitForFunction(()=>campFacadeQA.status().observed.shedScale>0,null,{timeout:25000});
    await p.waitForTimeout(300); const renderedBefore=(await status()).observed;
    await photo(kind+'-actual');
    await start();await p.getByRole('button',{name,exact:true}).tap();await p.getByRole('button',{name:label,exact:true}).tap();
