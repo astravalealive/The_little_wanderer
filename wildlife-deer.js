@@ -46,6 +46,31 @@ function deerCampDetour(from,to,center,radius,woodland,blocked){
  return [];
 }
 
+// When a direct retreat hits a lake or a solid object, try a short, dry
+// chord along the bank. A validated prefix is useful even if the far end is
+// blocked. Score useful separation without preferring a turn through danger.
+function deerDryRetreat(a,threat,heading,range,woodland,blocked,campStep,campRadius,clamp){
+ const startGap=Math.hypot(a.x-threat.x,a.y-threat.y),samples=Math.ceil(range/10);
+ let best=null,bestScore=-Infinity;
+ for(const turn of [0,.42,-.42,.79,-.79,1.14,-1.14,1.48,-1.48,1.80,-1.80]){
+  const angle=heading+turn;
+  const dx=clamp(a.x+Math.cos(angle)*range,100,3400)-a.x;
+  const dy=clamp(a.y+Math.sin(angle)*range,100,3000)-a.y;
+  let end=null;
+  for(let k=1;k<=samples;k++){
+   const x=a.x+dx*k/samples,y=a.y+dy*k/samples,gap=Math.hypot(x-threat.x,y-threat.y);
+   if(!woodland(x,y)||blocked(x,y)||!campStep(a,x,y,campRadius)||gap<startGap-5)break;
+   if(Math.hypot(x-a.x,y-a.y)>=22&&gap>startGap+4)end={x,y,gap};
+  }
+  if(!end)continue;
+  const score=end.gap-startGap+Math.hypot(end.x-a.x,end.y-a.y)*.08-Math.abs(turn)*6;
+  if(score>bestScore){best=end;bestScore=score;}
+  // The full straight path away is already the safest option.
+  if(turn===0&&Math.hypot(end.x-a.x,end.y-a.y)>=range-2)return end;
+ }
+ return best;
+}
+
 window.HaigenUpdateWoodlandDeer=function(frameDt,{woodlandDailyPhase,companions,woodlandDeer,wildlifeBudget,time,blockedBySolid,dryGround=()=>true,rbWoodland,deerThreat,dist,clamp,seeded,campDistance,campProtectionRadius,cottage,deerEscape,birds,wildlifeCampStep,resolveSolidMovement}){
 const daily=woodlandDailyPhase(),skolli=companions[1];
  for(const a of woodlandDeer){
@@ -70,16 +95,15 @@ const daily=woodlandDailyPhase(),skolli=companions[1];
     if(!bank){a.placed=false;a.placementRetryAt=time+1000;continue}
     a.x=a.targetX=bank.x;a.y=a.targetY=bank.y;
     if(!placeable(a.homeX,a.homeY)){a.homeX=bank.x;a.homeY=bank.y}
-    a.campRoute=null;a.walking=false;
+    a.campRoute=null;a.retreat=null;a.walking=false;
    }
    a.placed=true;
   }
   const human=deerThreat(a),hd=dist(a,human),sd=skolli?dist(a,skolli):Infinity;
   const threat=sd<hd?skolli:human,d=Math.min(hd,sd);
-  if(d<180&&time>a.scaredUntil){
-   const angle=Math.atan2(a.y-threat.y,a.x-threat.x);
-   a.targetX=clamp(a.x+Math.cos(angle)*240,100,3400);
-   a.targetY=clamp(a.y+Math.sin(angle)*240,100,3000);
+  if(time>=a.scaredUntil)a.retreat=null;
+  if(d<180&&time>=a.scaredUntil){
+   a.retreat={retryAt:0,range:240};
    a.scaredUntil=time+2600;a.pause=0;
   }else if(d<230&&time>a.scaredUntil&&time>a.alertUntil){
    a.alertUntil=time+1000+seeded(a.phase+Math.floor(time/2000))*900;
@@ -92,12 +116,22 @@ const daily=woodlandDailyPhase(),skolli=companions[1];
    const awayX=a.x-neighbour.x,awayY=a.y-neighbour.y;
    const threatX=threat.x,threatY=threat.y;
    const angle=Math.atan2(a.y-threatY+awayY*.3,a.x-threatX+awayX*.3)+Math.sin(a.phase)*.22;
-   a.targetX=clamp(a.x+Math.cos(angle)*125,a.homeX-220,a.homeX+220);
-   a.targetY=clamp(a.y+Math.sin(angle)*125,a.homeY-220,a.homeY+220);
+   a.retreat={retryAt:0,range:125,heading:angle};
    a.scaredUntil=time+1900+seeded(a.phase)*500;a.pause=0;
   }else if(neighbour&&time<neighbour.alertUntil&&time>a.alertUntil&&time>a.scaredUntil){
    a.alertUntil=time+650+seeded(a.phase+7)*450;
    a.pause=Math.max(a.pause,a.alertUntil-time);
+  }
+  const campRadius=campProtectionRadius+100;
+  const retreat=time<a.scaredUntil&&a.retreat;
+  if(retreat&&campDistance(a.x,a.y)>=campRadius){
+   if(time>=retreat.retryAt&&(!retreat.ready||Math.hypot(a.targetX-a.x,a.targetY-a.y)<5)){
+    const heading=retreat.heading??Math.atan2(a.y-threat.y,a.x-threat.x);
+    const aim=deerDryRetreat(a,threat,heading,retreat.range,rbWoodland,blockedBySolid,wildlifeCampStep,campRadius,clamp);
+    retreat.retryAt=time+340;retreat.ready=!!aim;a.pause=0;a.campRoute=null;
+    if(aim){a.targetX=aim.x;a.targetY=aim.y;}
+   }
+   if(!retreat.ready){a.walking=false;continue;}
   }
   // Original spawn/home positions remain fixed. During long, infrequent windows
   // each pair can walk toward a shared woodland clearing, then head home.
@@ -116,7 +150,7 @@ const daily=woodlandDailyPhase(),skolli=companions[1];
    a.targetX=a.homeX;a.targetY=a.homeY;a.pause=0;
   }
   a.groupGathering=gathering;
-  if(campDistance(a.x,a.y)<campProtectionRadius+100||campDistance(a.targetX,a.targetY)<campProtectionRadius+100){const p=deerEscape(a,campProtectionRadius+100);a.targetX=p.x;a.targetY=p.y;a.pause=0;a.scaredUntil=time+1200;a.alertUntil=0;}
+  if(campDistance(a.x,a.y)<campProtectionRadius+100||campDistance(a.targetX,a.targetY)<campProtectionRadius+100){const p=deerEscape(a,campProtectionRadius+100);a.retreat=null;a.targetX=p.x;a.targetY=p.y;a.pause=0;a.scaredUntil=time+1200;a.alertUntil=0;}
   // Job 29: briefly stand still after alarm before normal grazing resumes.
   if(time<a.scaredUntil||time<a.alertUntil)a.settleUntil=Math.max(a.settleUntil||0,Math.max(a.scaredUntil,a.alertUntil)+650+seeded(a.phase+29)*650);
   if(time>=a.scaredUntil&&time>=a.alertUntil&&time<(a.settleUntil||0)&&d>230){a.walking=false;a.pause=Math.max(a.pause,200);continue}
@@ -151,7 +185,7 @@ const daily=woodlandDailyPhase(),skolli=companions[1];
   else if(!a.restUntil&&a.pause>0&&seeded(a.phase+Math.floor(time/17000))>(daily===1?.78:daily===3?.84:.91))a.restUntil=time+4500+seeded(a.phase+17)*4200;
   if(quiet&&time<(a.restUntil||0)){a.walking=false;a.pause=Math.max(a.pause,250);continue}
   if(a.pause>0){a.pause=Math.max(0,a.pause-dt);a.walking=false;continue}
-  const target={x:a.targetX,y:a.targetY},campRadius=campProtectionRadius+100;
+  const target={x:a.targetX,y:a.targetY};
   if(a.campRoute&&(a.campRoute.x!==target.x||a.campRoute.y!==target.y))a.campRoute=null;
   if(!a.campRoute&&campDistance(a.x,a.y)>=campRadius&&deerCrossesCamp(a,target,cottage,campRadius)){
    const via=deerCampDetour(a,target,cottage,campRadius,rbWoodland,blockedBySolid);
@@ -167,6 +201,7 @@ const daily=woodlandDailyPhase(),skolli=companions[1];
   const next=via?.[0]??target;
   const dx=next.x-a.x,dy=next.y-a.y,distToTarget=Math.hypot(dx,dy);
   if(distToTarget<5){
+   if(retreat){retreat.ready=false;a.walking=false;continue;}
    const phase=a.phase+Math.floor(time/3500)*2.4,range=55+seeded(92230+phase)*85;
    // If two deer naturally meet, sometimes graze nearby without locking movement.
    const partner=woodlandDeer.find(b=>b!==a&&Math.hypot(a.x-b.x,a.y-b.y)<185&&time>b.scaredUntil);
@@ -184,7 +219,9 @@ const daily=woodlandDailyPhase(),skolli=companions[1];
    // Use the game's collision slide, but never slide outside the woodland.
    const slide=resolveSolidMovement(a.x,a.y,nx,ny);
    if(!wildlifeCampStep(a,slide.x,slide.y,campProtectionRadius+100)||!rbWoodland(slide.x,slide.y)||blockedBySolid(slide.x,slide.y)||(slide.x===a.x&&slide.y===a.y)){
-    a.campRoute=null;const turn=a.phase+Math.floor(time/1700)*2.399;
+    a.campRoute=null;
+    if(retreat){retreat.ready=false;a.walking=false;continue;}
+    const turn=a.phase+Math.floor(time/1700)*2.399;
     a.targetX=clamp(a.x+Math.cos(turn)*75,100,3400);
     a.targetY=clamp(a.y+Math.sin(turn)*75,100,3000);
     a.pause=450;a.walking=false;continue;

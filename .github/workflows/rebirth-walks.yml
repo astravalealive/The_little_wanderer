@@ -7,6 +7,8 @@ on:
       - 'haigen-engine-v*.js'
       - 'haigen-version.json'
       - 'grandparents.js'
+      - 'wildlife-deer.js'
+      - 'tests/live/woodland-deer-wreck-bank.cjs'
       - 'incey-woodland.js'
       - 'tests/live/incey-woodland.cjs'
       - 'assets/grandparents/**'
@@ -188,6 +190,7 @@ jobs:
           export GAME_PROFILE_URL="$REBIRTH_QA_URL"
           curl -fsS --retry 5 --retry-connrefused "$REBIRTH_QA_URL" -o /dev/null
           node tests/live/rebirth-river-mouth.cjs
+          node tests/live/woodland-deer-wreck-bank.cjs
           node tests/live/rebirth-quiet-notices.cjs
           node tests/live/readable-prompt.cjs
           node tests/live/family-wading.cjs
