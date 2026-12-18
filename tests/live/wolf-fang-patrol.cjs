@@ -38,12 +38,37 @@ assert.equal(url.hostname,'127.0.0.1');
        if(d>.01)minDry&&=wolfFangLand(w.x,w.y);
       };
       const until=(condition,limit)=>{for(let i=0;i<limit;i++){step();if(condition())return i+1;}return 0;};
-      const locations=[];state.daytime=58;clean();
+      const locations=[],marks=new Set();let lastMarkTime=-Infinity,spaced=true,fromWalk=true,dryMarks=true,deferred=true;
+      let rendered=false,maxCurrent=0;
+      rebirthFootContacts.length=0;state.daytime=58;clean();
+      const inspectTracks=()=>{
+       const active=rebirthFootContacts.filter(p=>p.wolfFangTrace);
+       maxCurrent=Math.max(maxCurrent,active.filter(p=>time>=p.born).length);
+       const fresh=active.filter(p=>!marks.has(p));
+       if(fresh.length){
+        spaced&&=fresh.length===2&&time-lastMarkTime>=6800;
+        fromWalk&&=w.mode==='patrol'&&fresh.every(p=>dist(p,w)<18);
+        dryMarks&&=fresh.every(p=>wolfFangClearStation(p.x,p.y)&&dist(p,ruins)<255);
+        deferred&&=fresh.every(p=>Math.abs(p.born-time-3400)<.000001);lastMarkTime=time;
+        fresh.forEach(p=>marks.add(p));
+       }
+       const there=active.find(p=>time-p.born>=100&&time-p.born<rebirthDampLife&&dist(w,p)>55);
+       if(!rendered&&there){
+        Object.assign(cam,{x:there.x,y:there.y});cameraZoom=1;cameraDetached=true;
+        const px=Math.floor(gameCanvas.width/2)-12,py=Math.floor(gameCanvas.height/2)-12;
+        draw();const a=ctx.getImageData(px,py,24,24).data;
+        const trace=rebirthFootContacts.splice(rebirthFootContacts.indexOf(there),1)[0];
+        draw();const b=ctx.getImageData(px,py,24,24).data;rebirthFootContacts.push(trace);
+        rendered=a.some((v,i)=>v!==b[i]);
+       }
+       stepRebirthFootContacts(time);
+      };
       for(let i=0;i<1320;i++){
-       step();if(i%52===0&&w.mode==='watching')locations.push(status());
+       step();inspectTracks();if(i%52===0&&w.mode==='watching')locations.push(status());
       }
       const keys=new Set(locations.map(o=>Math.round(o.x/25)+','+Math.round(o.y/25)));
       const daily={walked,maxStep,minDry,locations,unique:keys.size,within:locations.every(p=>dist(p,ruins)<285),wake:status()};
+      const trail={count:marks.size,spaced,fromWalk,dryMarks,deferred,maxCurrent,rendered};
       state.daytime=133;clean();
       const ticks=until(()=>w.mode==='sleeping',620),stone=status(),bedProof=stone.y>ruins.y+65&&Math.abs(stone.x-ruins.x)>74;
       const target=[[-33,0],[33,0],[0,37],[0,-35]].map(([x,y])=>({x:w.x+x,y:w.y+y})).find(p=>wolfFangLand(p.x,p.y)&&dist(p,ruins)<=220);
@@ -64,7 +89,8 @@ assert.equal(url.hostname,'127.0.0.1');
       fire.lit=false;
       const wakeAtCold=until(()=>w.mode!=='sleeping',4),back=until(()=>dist(w,post)<20,1400);
       const returned=status();const saved={x:w.x,y:w.y};save();
-      return {daily,ticks,stone,bedProof,leavesVisitorsAlone,awake,fire:{fireTicks,byFire,warmWalk,warm,wakeAtCold,back,returned,start:fireStart},minDry,maxStep,saved,count:beasts.filter(isWolfFang).length};
+      time+=16000;stepRebirthFootContacts(time);trail.expired=!rebirthFootContacts.some(p=>p.wolfFangTrace);
+      return {daily,trail,ticks,stone,bedProof,leavesVisitorsAlone,awake,fire:{fireTicks,byFire,warmWalk,warm,wakeAtCold,back,returned,start:fireStart},minDry,maxStep,saved,count:beasts.filter(isWolfFang).length};
      }
     };
    `;
@@ -80,6 +106,8 @@ assert.equal(url.hostname,'127.0.0.1');
   assert.ok(data.ticks&&data.stone.mode==='sleeping'&&data.stone.rest==='stone'&&data.bedProof&&data.leavesVisitorsAlone&&data.awake);
   assert.ok(data.fire.fireTicks&&data.fire.warmWalk>1100&&data.fire.byFire>=65&&data.fire.byFire<=112&&data.fire.warm.pose==='sleep'&&data.fire.wakeAtCold&&data.fire.back,JSON.stringify(data.fire));
   assert.equal(data.count,1);
+  assert.ok(data.trail.count>=4&&data.trail.count<=20&&data.trail.maxCurrent<=4,JSON.stringify(data.trail));
+  for(const key of ['spaced','fromWalk','dryMarks','deferred','rendered','expired'])assert.equal(data.trail[key],true,key+': '+JSON.stringify(data.trail));
   await page.reload({waitUntil:'domcontentloaded'});await ready();assert.deepEqual(await page.evaluate(()=>wolfRoutineQA.initial()),data.saved);
   assert.deepEqual(errors,[]);
   console.log('PASS Wolf Fang patrol and chosen Stone/fire beds, no teleport, safe reload',width,height);

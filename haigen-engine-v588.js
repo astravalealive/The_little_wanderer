@@ -3584,6 +3584,24 @@ function wolfFangWarmBed(){
  }
  return null;
 }
+// Old traces on the Stone perimeter, not a trail to the current wolf.
+// Only the routine's actual dry movement calls this (never a relocation,
+// rescue, sleeping approach, guard charge or return from a distant fire).
+function wolfFangStoneTrace(b,r,x,y){
+ if(!rebirthWoodlandMode||dist(b,ruins)>242||!r.goal||dist(b,r.goal)<65)return;
+ const dx=b.x-x,dy=b.y-y,d=Math.hypot(dx,dy);
+ if(d<=.02||d>12)return;
+ const lead=r.traceWalk||0;
+ r.traceWalk=Math.min(96,lead+d);
+ if(r.traceWalk<96||time<(r.traceAfter||0)||rebirthFootContacts.length>rebirthMaxContacts-2)return;
+ const ux=dx/d,uy=dy/d;
+ const contact=(offset,side)=>({x:x-ux*offset-uy*side*5,y:y-uy*offset+ux*side*4,ux,uy,side,
+  kind:'damp',depth:.62,shape:'paw',size:.88,born:time+3400,wolfFangTrace:true});
+ const marks=[contact(0,1),contact(9,-1)];
+ if(!marks.every(m=>wolfFangClearStation(m.x,m.y)))return;
+ rebirthFootContacts.push(...marks);
+ r.traceWalk=0;r.traceAfter=time+6800;
+}
 function wolfFangRoutine(b,post,dt){
  const r=b.guardRoutine||={leg:0,wait:time+2600,goal:null,rest:null,restNight:-1,retryAt:0,returning:false};
  const night=Math.floor(state.daytime/180),dark=nightStrength()>.84;
@@ -3629,7 +3647,9 @@ function wolfFangRoutine(b,post,dt){
   if(!r.goal)r.wait=time+3400;
  }
  b.guardFastWalk=false;
+ const x=b.x,y=b.y;
  b.mode=r.goal&&wolfFangStep(b,r.goal,dt,.084)?'patrol':'watching';
+ if(b.mode==='patrol')wolfFangStoneTrace(b,r,x,y);
  if(b.mode==='watching'){
   // Pause and look outward; the wolf is not just staring at the Stone.
   const dx=b.x-ruins.x,dy=b.y-ruins.y;
@@ -17197,7 +17217,7 @@ drawables.push(...state.pondFamilies.flatMap(f=>f.chicks).filter(ch=>Math.abs(ch
 drawIronsideTrailClue(zoom,drawables);drawDunesFerrySlips(drawables,zoom);if(!dunesFerryTrip)drawDunesFerry(false);
 drawables.push(...woodlandDeer.filter(a=>a.placed&&Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>{worldFaunaDraw('stag',a.x,a.y,a.face<0?'left':'right',a.walking,a.gait*150,2.1,time<a.scaredUntil?'flee':time<a.alertUntil?'alert':a.walking?'walk':'forage');rebirthMobileTrack(a,a.walking,rebirthHoof);}})));
 drawables.push(...regionalWildlife.filter(a=>animalAlive(a)&&Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>{drawWildAnimal(a);rebirthMobileTrack(a,a.walking,rebirthWildTrackSpec(a.type));}})));
-drawables.push(...beasts.filter(animalAlive).map(b=>({y:b.y,draw:()=>{drawBeast(b);rebirthMobileTrack(b,true,rebirthWildTrackSpec(b.kind));}})));for(const t of caveTrolls){if(t.room==='woods'&&Math.abs(t.x-cam.x)<1050&&Math.abs(t.y-cam.y)<800)drawables.push({y:t.y,draw:()=>{drawTrollSprite(t.sprite,t.x,t.y,trollSpriteSize,t.dir,t.walking,t.clock);rebirthRainPerson(t,123,19+(t.sprite||0),t.walking,32);}});}const tradingElf=nearbySeedElf();for(const e of elfResidents)if(e.room==='woods'&&Math.abs(e.x-cam.x)<W/(2*zoom)+180&&Math.abs(e.y-cam.y)<H/(2*zoom)+180)drawables.push({y:e.y,draw:()=>{drawOutdoorElf(e,e===tradingElf);rebirthRainPerson(e,112,13+(e.i||0),e.walking||e.moving,24);}});drawSaltwickVillage(drawables);drawSaltwickHamlet(drawables);drawSaltwickCarrier(drawables);drawDunePassScenery(drawables,zoom);drawNorthernWild(drawables,zoom);artDrawables(drawables);workshopDrawables(drawables);if(nico.ready&&!sharedRaftAfloat('niko'))drawables.push({y:nico.y,draw:()=>{drawNico();rebirthRainPerson(nico,91*nikoVisualScale,4,nico.action==='walk',24*nikoVisualScale);}});{const diary=amyHome();if(diary&&Math.abs(diary.x-cam.x)<W/(2*zoom)+40&&Math.abs(diary.y-cam.y)<H/(2*zoom)+40)drawables.push({y:diary.y,draw:drawAmyDiary});}{const gate=nikoExteriorGate(),a=ELF_BRANCH_GATE;
+drawables.push(...beasts.filter(animalAlive).map(b=>({y:b.y,draw:()=>{drawBeast(b);if(!isWolfFang(b)||dist(b,ruins)>260)rebirthMobileTrack(b,true,rebirthWildTrackSpec(b.kind));}})));for(const t of caveTrolls){if(t.room==='woods'&&Math.abs(t.x-cam.x)<1050&&Math.abs(t.y-cam.y)<800)drawables.push({y:t.y,draw:()=>{drawTrollSprite(t.sprite,t.x,t.y,trollSpriteSize,t.dir,t.walking,t.clock);rebirthRainPerson(t,123,19+(t.sprite||0),t.walking,32);}});}const tradingElf=nearbySeedElf();for(const e of elfResidents)if(e.room==='woods'&&Math.abs(e.x-cam.x)<W/(2*zoom)+180&&Math.abs(e.y-cam.y)<H/(2*zoom)+180)drawables.push({y:e.y,draw:()=>{drawOutdoorElf(e,e===tradingElf);rebirthRainPerson(e,112,13+(e.i||0),e.walking||e.moving,24);}});drawSaltwickVillage(drawables);drawSaltwickHamlet(drawables);drawSaltwickCarrier(drawables);drawDunePassScenery(drawables,zoom);drawNorthernWild(drawables,zoom);artDrawables(drawables);workshopDrawables(drawables);if(nico.ready&&!sharedRaftAfloat('niko'))drawables.push({y:nico.y,draw:()=>{drawNico();rebirthRainPerson(nico,91*nikoVisualScale,4,nico.action==='walk',24*nikoVisualScale);}});{const diary=amyHome();if(diary&&Math.abs(diary.x-cam.x)<W/(2*zoom)+40&&Math.abs(diary.y-cam.y)<H/(2*zoom)+40)drawables.push({y:diary.y,draw:drawAmyDiary});}{const gate=nikoExteriorGate(),a=ELF_BRANCH_GATE;
  if(Math.abs(a.x-cam.x)<W/(2*zoom)+130&&Math.abs(a.y-cam.y)<H/(2*zoom)+160)drawables.push({y:a.y+15,draw:()=>{drawElfRootClearing(a.x,a.y);drawElfBranchArch(a.x,a.y,1,gate===a);}});
  if(gate&&gate!==a&&Math.abs(gate.x-cam.x)<W/(2*zoom)+96&&Math.abs(gate.y-cam.y)<H/(2*zoom)+96)drawables.push({y:gate.y,draw:()=>drawNikoGate(gate.x,gate.y,1)});}if(wanderer.ready)queueWanderer(drawables,zoom);drawables.push({y:trollStumpHome.y+24,draw:drawTrollStump});if(state.skiffBerth&&!state.skiffAtSea)drawSkiff();if(incaActor.ready&&!siblingAway('inca')&&!incaActor.room&&!incaStudioVisit&&Math.abs(incaActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(incaActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:incaActor.y,draw:()=>{drawInca();const sitting=!incaActor.moving&&incaLeisure?.seat&&dist(incaActor,incaLeisure.seat)<=8;drawRebirthRainCrown(sitting?incaLeisure.seat:incaActor,incaActor.napping?37:sitting?82:119,1);}});if(amyActor.ready&&Math.abs(amyActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(amyActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:amyActor.y,draw:()=>{drawAmy();drawRebirthRainCrown(amyActor,174,2);}});queueGrandparents(drawables);queueHeadSeat(drawables,zoom);queueCampGuestSeats(drawables,zoom);queueBrianLodge(drawables,zoom);queueBrian(drawables,zoom);queueSharedRafts(drawables,zoom);if(ironsideActor.ready&&Math.abs(ironsideActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(ironsideActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:ironsideActor.y,draw:()=>{drawIronside();rebirthRainPerson(ironsideActor,150,30,ironsideActor.moving);}});sacredGroveQueue(drawables);queueEmberDwarves(drawables);queueEmberArch(drawables);
 drawFrosthold();drawEmberMountain();drawEmberCrossing(drawables);
