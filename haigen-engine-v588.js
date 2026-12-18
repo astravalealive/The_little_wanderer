@@ -24781,6 +24781,17 @@ function campfireAt(x,y,reach){
  }
  return match;
 }
+function tapNearbyMainHearthFocus(x,y){
+ if(controlledSibling!=='haigen'||worldEditorActive)return false;
+ const f=campsiteFire();
+ if(!f||dist(state,f)>112)return false;
+ const dx=x-f.x,dy=y-f.y;
+ // A passerby's tall check-in rectangle should not cover the middle of the
+ // bowl or the flame. Leave the larger rim and the rest of the sprite alone.
+ const bowl=Math.pow(dx/53,2)+Math.pow((dy+43)/52,2)<=1;
+ const flame=f.lit&&dy>=-114&&dy<=-45&&Math.abs(dx)<23;
+ return (bowl||flame)&&tapCampfire(x,y);
+}
 function tapCampfire(x,y){
  if(homeInside||visitorRoom||state.skiffAtSea||state.raftAfloat)return false;
  const main=campsiteFire(),dx=main?x-main.x:Infinity,dy=main?y-main.y:Infinity;
@@ -26460,7 +26471,7 @@ gameCanvas.addEventListener('pointerup',e=>{
  if(tapFrostholdExterior(wx,wy))return;
  if(tapWorkshopOrStump(wx,wy))return;
  if(tapAuthoredTownDoor(authoredTownDoorTap(wx,wy)))return;
- if(tapNannyRecipeBook(wx,wy)||tapJager(wx,wy)||tapFoodStore(wx,wy)||tapCampCheckIn(wx,wy))return;
+ if(tapNannyRecipeBook(wx,wy)||tapJager(wx,wy)||tapFoodStore(wx,wy)||tapNearbyMainHearthFocus(wx,wy)||tapCampCheckIn(wx,wy))return;
  if(controlledSibling==='inca'){
   if(gardenMenuNear()&&farmProtected(wx,wy,0)){gardenHarvestMenu();return;}
   if(!incaVisit&&Math.hypot(wx-incaActor.x,wy-incaActor.y)<100){
