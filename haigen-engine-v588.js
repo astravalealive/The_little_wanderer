@@ -7546,6 +7546,14 @@ function livingObserve(dt){
  if(p.visits===3&&p.reward>=2&&p.danger===0)mindWrite('I keep returning to this part of '+(expandedRegion(state.x,state.y)?.name||'the woodland')+'. It has been good to me.','reflection');
 }
 window.__livingHaigenMind=()=>JSON.parse(JSON.stringify(livingBrain()));
+// A real nearby landmark can be an outing, but not an uninvited trip inside.
+function haigenCaveScoutTarget(){
+ const id='troll-cave-approach';
+ if(haigenMind.placeVisits[id]||nightStrength()>.24||state.health<74||state.energy<62||state.hunger<60||state.poisonMs>0)return null;
+ const x=trollStumpHome.x,y=trollStumpHome.y+100,d=Math.hypot(x-state.x,y-state.y);
+ if(d<115||d>1090||!autoStand(x,y)||campDanger(x,y)||campDanger((state.x+x)*.5,(state.y+y)*.5))return null;
+ return {id,x,y};
+}
 function autoFreedomTick(dt){
  if(!state.autonomy||state.playerInstruction)return false;
  const now=Date.now();
@@ -7698,10 +7706,19 @@ function autoFreedomTick(dt){
   haigenUseNet();autoPause=650;return true;
  }
  // Exploration is a concrete route, not an extra resource pickup.
- autoPlan('travel to an unexplored place','freedom-explore');
- if(!autoWaypoint)autoWaypoint=autoExplore();
+ if(!autoWaypoint)autoWaypoint=haigenCaveScoutTarget()||autoExplore();
  if(!autoWaypoint)return finish();
- if(autoTravel(autoWaypoint,dt,95,.13)){
+ const cave=autoWaypoint.id==='troll-cave-approach';
+ if(cave&&(nightStrength()>.36||state.energy<49||state.hunger<42||state.health<68||campDanger(autoWaypoint.x,autoWaypoint.y)))return finish();
+ autoPlan(cave?'take a look at the troll cave entrance':'travel to an unexplored place',cave?'freedom-troll-cave':'freedom-explore');
+ const target=autoWaypoint;
+ if(autoTravel(target,dt,cave?40:95,.13)){
+  if(cave){
+   haigenMind.placeVisits[target.id]=1;
+   mindEvent('discover','Troll Cave');
+   think('So that’s the troll cave. I can come back when I’m ready to go inside.',4700,true);
+   return finish('I walked to the troll cave entrance and had a look. I know where it is now.');
+  }
   const cell=Math.floor(state.x/500)+':'+Math.floor(state.y/500);haigenMind.placeVisits[cell]=(haigenMind.placeVisits[cell]||0)+1;
   mindEvent('discover',expandedRegion(state.x,state.y)?.id||'woodland');
   return finish('I reached a place I had not properly explored. I wonder what I can build here.');
@@ -8254,6 +8271,7 @@ function setAutonomy(enabled,keepInstruction=false,announce=true){
   if(enabled&&(state.skiffAtSea||state.raftAfloat||dunesFerryTrip)){notify('Moor the boat before autonomous exploration.');return}
   if(enabled&&!keepInstruction)state.playerInstruction=null;
   if(!enabled||!keepInstruction){haigenNightVentureUntil=0;haigenNightCampUntil=0;}
+  if(!enabled)finishHaigenSpareSeat();
   state.autonomy=enabled;haigenMind.controlSwitches++;independentAgenda.remaining=0;autoDestination=null;autoWaypoint=null;autoResetNav();autoJobId='';autoPause=enabled?700:0;if(enabled){nextThoughtAt=0;think('I am Haigen, exploring Haigen\'s World. Alfather made this game, and I can learn its paths, but I cannot change its rules.',4700,true);if(!haigenMind.awakeningIntroduced){haigenMind.awakeningIntroduced=true;mindWrite('I know I am a character in Haigen\'s World. Alfather created this game. I can explore, remember and choose what to do, but I cannot change the game itself.','memory')}}else {autoBubbleTimer=0;idleTime=0;}
   $('modeBtn').textContent=enabled?'🎮 Take control':'🤖 Let Haigen play';$('autoTouchBtn').textContent=enabled?'🎮 Take control':'🤖 Let Haigen play';
   if(announce)notify(enabled?'🌲 Haigen is exploring on his own.':'🎮 You are in control!');
@@ -16629,7 +16647,7 @@ function tapCampCheckIn(x,y,aboveSeat=false){
 }
 function campGrandCheckInActivity(r){
  const job=r.task?.kind;
- if(r.pose==='walk')return job==='ingredients'?'Fetching ingredients.':job==='cook'?'Heading to the fire.':job==='fire'?'On torch duty.':'Walking.';
+ if(r.pose==='walk')return r.task?.ground?.kind==='mushroomPick'?'Looking for mushrooms.':r.task?.ground?.kind==='mushroomDrop'?'Taking mushrooms to Mam.':['light','repair'].includes(r.task?.ground?.kind)?'On torch duty.':job==='ingredients'?'Fetching ingredients.':job==='cook'?'Heading to the fire.':job==='fire'?'On torch duty.':'Walking.';
  if(r.pose==='stir')return 'Stirring the pot.';
  if(r.pose==='carve')return 'Whittling.';
  if(r.pose==='story')return 'Telling a story.';
@@ -22888,6 +22906,7 @@ function mountainPortalTarget(){
 function mountainAtExit(x,y){return x>660&&x<920&&y>=960}
 function mountainPosition(x,y){Object.assign(mountainPlayer,{x,y,dir:'up',moving:false,steps:0});}
 function mountainStart(){
+ mountainGuestGreeted=false;
  mountainChamber=null;mountainTransition=500;mountainRest=0;mountainPosition(780,960);
 }
 function mountainChange(key){
@@ -22897,6 +22916,53 @@ function mountainChange(key){
  mountainChamber=key;mountainRest=0;mountainTransition=450;
  const at=key?mountainRoomStart:mountainChambers[origin].back;
  mountainPosition(...at);mountainPlayer.dir=key?'up':'down';
+ return true;
+}
+// Actual cavern residents notice the visitor once per visit. A greeting never opens a panel.
+const mountainGuestNames={2:'Bram',3:'Pip',4:'Orla',5:'Tor'};
+let mountainGuestGreeted=false;
+function mountainGuestNeighbours(){
+ if(!mountainInside||mountainChamber||mountainTransition||
+    (controlledSibling==='inca'?incaVisit?.kind!=='mountain':incaVisit||state.autonomy))return [];
+ const p=mountainPlayer;
+ return caveTrolls.filter(t=>mountainGuestNames[t.sprite]&&t.room==='mountain'&&!caveDutyInRoom(t)&&
+  dist(t,p)<=124&&mountainLane(p.x,p.y,t.x,t.y)).sort((a,b)=>dist(a,p)-dist(b,p));
+}
+function mountainGuestReason(t){
+ const d=caveDuty.get(t);
+ if(t.frogMeal)return 'I caught my supper a minute ago. You didn’t come for the frogs too, did you?';
+ if(d?.key==='shop')return 'I’m headed for the stone bench. What brings you under the mountain?';
+ if(d?.key==='pantry')return 'I’m on pantry duty. What brings you down here?';
+ if(d?.key==='bunks')return 'I’m bound for the moss bunks. Looking for somewhere to sit?';
+ return ({2:'We don’t often get visitors down here. What brings you in?',3:'Did you follow the little stream in? What are you looking for?',
+  4:'Mind your boots on the wet stone. What brings you to our cavern?',5:'That’s not one of ours on the stairs. What can I do for you?'})[t.sprite];
+}
+function mountainGuestNotice(){
+ if(mountainGuestGreeted||mountainRest||uiPanelOpen()||document.hidden||mountainAtExit(mountainPlayer.x,mountainPlayer.y))return;
+ const t=mountainGuestNeighbours()[0];
+ if(t){mountainGuestGreeted=true;notify(mountainGuestNames[t.sprite]+': '+mountainGuestReason(t));}
+}
+function mountainGuestTalk(t){
+ if(uiPanelOpen()||!mountainGuestNeighbours().includes(t))return false;
+ mountainGuestGreeted=true;
+ const name=mountainGuestNames[t.sprite];
+ const hearth=()=>mountainRange(mountainPlayer.x,mountainPlayer.y,[mountainHearth.x,mountainHearth.y+48],68);
+ open('<h2>'+name+'</h2><p>'+mountainGuestReason(t)+'</p>'+
+  '<button type="button" class="btn" id="mountainGuestLook">I’m having a look around</button>'+
+  '<button type="button" class="btn" id="mountainGuestRest">Could I warm up?</button>'+
+  '<p id="mountainGuestAnswer" aria-live="polite" hidden></p>');
+ function answer(line){const p=$('mountainGuestAnswer');p.textContent=line;p.hidden=false;}
+ $('mountainGuestLook').onclick=()=>{
+  if(!mountainGuestNeighbours().includes(t)){answer(name+' has moved on.');return;}
+  const n=Math.max(0,Number(state.trollDressedStone)||0);
+  answer(n>0?'Try the Stonecutters’ Nook. We’ve dressed '+n+(n===1?' block':' blocks')+' at that bench for the stairs.':
+   'Take the west passage to the Moss Bunks. The high gallery leads to the Root Pantry. Watch your step.');
+ };
+ $('mountainGuestRest').onclick=()=>{
+  if(!mountainGuestNeighbours().includes(t)){answer(name+' has moved on.');return;}
+  if(hearth()){mountainRest=4000;close();notify(name+': Warm yourself. Move when you’re ready.');return;}
+  answer('Follow the cavern west to the shared hearth. Or try the furs in the Moss Bunks if you need a proper rest.');
+ };
  return true;
 }
 function mountainPrompt(){
@@ -22909,6 +22975,7 @@ function mountainPrompt(){
   const door=mountainPortalTarget();if(door)return mountainChambers[door].title;
   if(mountainRange(mountainPlayer.x,mountainPlayer.y,[mountainHearth.x,mountainHearth.y+48],68))return 'Shared hearth';
   if(mountainAtExit(mountainPlayer.x,mountainPlayer.y))return 'Leave the cavern';
+  const resident=mountainGuestNeighbours()[0];if(resident)return 'Talk to '+mountainGuestNames[resident.sprite];
  }
  return '';
 }
@@ -22933,7 +23000,8 @@ function mountainInteract(){
  const door=mountainPortalTarget();
  if(door){mountainChange(door);return}
  if(verb==='Shared hearth'){open('<h2>Shared hearth</h2><p>A fire low enough to keep the draught out. The trolls leave their spare bowls here beside a place for the next guest.</p>');return}
- if(verb==='Leave the cavern')leaveMountain();
+ if(verb==='Leave the cavern'){leaveMountain();return;}
+ if(verb.startsWith('Talk to '))mountainGuestTalk(mountainGuestNeighbours()[0]);
 }
 function mountainClick(x,y){
  if(mountainTransition||uiPanelOpen())return;
@@ -22946,7 +23014,9 @@ function mountainClick(x,y){
   const g=mountainChambers[door];
   if(mountainRange(x,y,g.lips,66)||mountainRange(x,y,g.mouth,34)){mountainChange(door);return}
  }
- if(x>660&&x<920&&y>980&&mountainAtExit(mountainPlayer.x,mountainPlayer.y))leaveMountain();
+ if(x>660&&x<920&&y>980&&mountainAtExit(mountainPlayer.x,mountainPlayer.y)){leaveMountain();return;}
+ const resident=mountainGuestNeighbours().find(t=>Math.abs(x-t.x)<=25&&y>=t.y-73&&y<=t.y+5);
+ if(resident)mountainGuestTalk(resident);
 }
 function mountainLane(x,y,tx,ty){
  const n=Math.max(1,Math.ceil(Math.hypot(tx-x,ty-y)/8));
@@ -23228,6 +23298,7 @@ function updateMountain(dt){
   actor.energy=Math.min(100,actor.energy+f*.005);
   if(!mountainRest){notify('A little rest by the warm stone.');save();}
  }
+ mountainGuestNotice();
  checkActions();
 }
 function mountainView(){const w=ctx.canvas.width,h=ctx.canvas.height,sc=Math.min(w/1536,h/1024)*3.2;return {sc,x:Math.min(0,Math.max(w-1536*sc,w/2-mountainPlayer.x*sc)),y:Math.min(0,Math.max(h-1024*sc,h/2-mountainPlayer.y*sc))}}
@@ -26939,9 +27010,10 @@ const kevCampLamp=(p)=>p?.kind==='trailLantern'&&campDistance(p.x,p.y)<=680;
 const kevGroundPhase=()=>((state.daytime%180)+180)%180;
 // The dusk round can recover before the night is well underway. Keep the
 // same dawn expiry and allow only Kev’s nearby, physically reachable lamps.
-const kevLampRound=phase=>phase>=72&&phase<128;
+const kevLampEarly=64;
+const kevLampRound=phase=>phase>=kevLampEarly&&phase<128;
 function torchPostBurning(p){
- return kevCampLamp(p)?!p.damaged&&Number.isFinite(p.kevLitUntil)&&state.daytime<p.kevLitUntil&&kevGroundPhase()>=72&&kevGroundPhase()<173:p.lit!==false;
+ return kevCampLamp(p)?!p.damaged&&Number.isFinite(p.kevLitUntil)&&state.daytime<p.kevLitUntil&&kevGroundPhase()>=kevLampEarly&&kevGroundPhase()<173:p.lit!==false;
 }
 const kevLampSpots=[
  [[1586,1656],[1590,1664],[1635,1681],[1647,1588]],
@@ -26960,6 +27032,25 @@ function kevClearCandidate(o){
 const kevGroundRetry=new Map();
 let kevGroundScanAt=0;
 function kevPostSupplies(repair){return state.wood>=9&&state.twigs>=1&&(repair||state.stone>=3);}
+function kevForageReady(o,a){
+ return o?.kind==='fungi'&&woodlandFungiReady(o)&&!medicinalMushroom(o)&&!campsiteProtected(o)&&
+  canPlaceScenery(o)&&walkingLakeLevel(o.x,o.y)>=1&&campDistance(o.x,o.y)<=710&&
+  dist(a,o)<=515&&!campDanger(o.x,o.y);
+}
+function kevGroundForage(a,add){
+ if(a!==grandBook.actors.kev||a.food<66||a.energy<56||state.emberCookset!=='installed')return null;
+ const meal=grandparents.meal;
+ if(!meal||!meal.offer('kev','mushrooms'))return null;
+ if(Number(state.kevForageCarry?.mushrooms)>0){
+  const box=nannyBoxPoint();
+  if(!box||!grandStand(box.x,box.y)||campDanger(box.x,box.y))return null;
+  return {kind:'mushroomDrop',p:box,goal:box,key:'mushroomDrop:ingredients'};
+ }
+ if(meal.m.stash.mushrooms>=3||nannyCookableRecipes(meal.m.stash).length)return null;
+ const patches=woodlandDetails.filter(o=>kevForageReady(o,a)).sort((u,v)=>dist(a,u)-dist(a,v));
+ for(const o of patches.slice(0,8)){const j=add('mushroomPick',o,'patch-'+o.seed);if(j)return j;}
+ return null;
+}
 function kevGroundJob(a,now){
  if(!state.campClearingDone||campDanger(a.x,a.y))return null;
  const home=grandHomeObject();
@@ -26972,8 +27063,10 @@ function kevGroundJob(a,now){
   const goal=kevGroundApproach(a,p);return goal&&{kind,goal,p,detail,key};};
  const byNear=(u,v)=>dist(a,u)-dist(a,v);
  if(round){
-  for(const p of posts.filter(p=>!torchPostBurning(p)).sort(byNear)){
-   if(p.damaged&&!kevPostSupplies(true))continue;
+  const dark=posts.filter(p=>!torchPostBurning(p)&&(!p.damaged||kevPostSupplies(true))).sort(byNear);
+  // Start before dusk for a longer round; don't abandon a round already begun.
+  if(phase<72&&dark.length<2&&!dark.some(p=>dist(a,p)>180)&&!posts.some(torchPostBurning))return null;
+  for(const p of dark){
    const job=add(p.damaged?'repair':'light',p);if(job)return job;
   }
  }else {
@@ -26985,6 +27078,7 @@ function kevGroundJob(a,now){
     const job=add('place',p,i);if(job)return job;
    }
   }
+  const forage=kevGroundForage(a,add);if(forage)return forage;
   const day=Math.floor(state.daytime/180);
   if(day>=(state.kevGroundDay??-2)+2&&(state.kevCleared?.length||0)<12){
    for(const p of objects.filter(kevClearCandidate).sort(byNear)){const job=add('clear',p);if(job)return job;}
@@ -26995,6 +27089,20 @@ function kevGroundJob(a,now){
 function kevDoGroundJob(a,j,now){
  const p=j.p,phase=kevGroundPhase();kevGroundRetry.set(j.key,now+12000);
  if(dist(a,p)>62||campDanger(a.x,a.y)||campDanger(p.x,p.y))return '';
+ if(j.kind==='mushroomPick'){
+  if(a!==grandBook.actors.kev||phase>=kevLampEarly||state.emberCookset!=='installed'||Number(state.kevForageCarry?.mushrooms)>0||!kevForageReady(p,a))return '';
+  const meal=grandparents.meal;
+  if(!meal?.offer('kev','mushrooms')||meal.m.stash.mushrooms>=3||nannyCookableRecipes(meal.m.stash).length)return '';
+  state.harvestedAt['fungi:'+p.seed]=Date.now();state.kevForageCarry={mushrooms:2};
+  return 'I gathered two edible mushrooms for Mam’s pot.';
+ }
+ if(j.kind==='mushroomDrop'){
+  const box=nannyBoxPoint(),held=Math.max(0,Math.min(2,Math.floor(Number(state.kevForageCarry?.mushrooms)||0)));
+  if(a!==grandBook.actors.kev||!box||dist(a,box)>16||!held)return '';
+  state.kevForageCarry={mushrooms:held};
+  const moved=grandparents.meal?.deliver('kev','mushrooms',state.kevForageCarry,2)||0;
+  return moved?'I brought the mushrooms to Mam’s ingredient chest.':'';
+ }
  if(j.kind==='clear'){
   if(!kevClearCandidate(p)||(state.kevCleared?.length||0)>=12)return '';
   state.removed.push(p.id);(state.kevCleared??=[]).push(p.id);
@@ -27016,7 +27124,7 @@ function kevDoGroundJob(a,j,now){
  if(!kevLampRound(phase)||torchPostBurning(p))return '';
  p.kevLitUntil=Math.floor(state.daytime/180)*180+173;p.lit=true;
  p.kevBurns=(Number(p.kevBurns)||0)+1;
- return j.kind==='repair'?'I replaced the damaged torch fitting and lit the lamp.':'I lit a camp lamp before dark.';
+ return j.kind==='repair'?'I replaced the damaged torch fitting and lit the lamp.':phase<72?'I lit a camp lamp early so the path would be ready before dark.':'I lit a camp lamp for the evening.';
 }
 let kevWearClock=-Infinity;
 function kevTorchWear(){
@@ -27024,7 +27132,7 @@ function kevTorchWear(){
  kevWearClock=state.daytime;
  // A fitting wears out only after it has burned through several full nights;
  // it never fails mid-round and never damages a player-built lamp.
- if(kevGroundPhase()<173&&kevGroundPhase()>=72)return;
+ if(kevGroundPhase()<173&&kevGroundPhase()>=kevLampEarly)return;
  let changed=false;
  for(const p of state.structures)if(kevCampLamp(p)&&Number.isFinite(p.kevLitUntil)&&state.daytime>=p.kevLitUntil&&p.lit){
   p.lit=false;changed=true;if(p.kevPost&&(Number(p.kevBurns)||0)>=6)p.damaged=true;
@@ -27280,6 +27388,44 @@ function openNannyBox(fromNanny=false){
 // One communal seat. Time and identity are transient; the actor's actual feet still move through normal navigation.
 const headSeatPreferred=['ironside','brian'];
 let headSeatSession=null,headSeatSite=null,headSeatRetry=0;
+let haigenSpareSeat=null,haigenSpareSeatRetry=0;
+function spareSeatClear(p){
+ return p?.kind==='chair'&&campGuestSeats().includes(p)&&grandStand(p.x,p.y)&&!campDanger(p.x,p.y)&&
+  brianEveningGuest.seat!==p&&seatedGuest('inca')!==p&&
+  ['kev','nanny','amy','brian'].every(id=>{const a=headSeatActor(id);return !a||a.ready===false||a.inside||a.room||dist(a,p)>=43;});
+}
+function finishHaigenSpareSeat(){
+ if(haigenSpareSeat){haigenSpareSeat=null;delete campGuestOccupants.haigen;haigenSpareSeatRetry=state.residentClock+38000;}
+}
+function haigenSpareSeatTick(dt){
+ const now=state.residentClock,f=campsiteFire();let q=haigenSpareSeat;
+ if(!f?.lit||!state.autonomy||controlledSibling!=='haigen'||!headSeatOutdoors(state)||headSeatSession?.who==='haigen'||state.playerInstruction||state.resting||paintingNow||
+    state.energy<43||state.hunger<66||state.health<72||darkHeadSeat()||campDanger(state.x,state.y)||grandparents.meal?.available('haigen')){
+  finishHaigenSpareSeat();return false;
+ }
+ if(!q){
+  if(now<haigenSpareSeatRetry||autoDestination||state.autoFreeJob||state.energy>=84&&state.fun>=69)return false;
+  const p=campGuestSeats().filter(p=>dist(state,p)<210&&spareSeatClear(p)).sort((a,b)=>dist(state,a)-dist(state,b))[0];
+  if(!p)return false;
+  q=haigenSpareSeat={p,deadline:now+8000,seated:false};
+  think('That chair by the fire looks inviting.',3100,true);
+ }
+ if(now>=q.deadline||!spareSeatClear(q.p)){finishHaigenSpareSeat();return false;}
+ if(q.seated){
+  if(dist(state,q.p)>=12){finishHaigenSpareSeat();return false;}
+  playerMotion.moving=false;state.fun=Math.min(100,state.fun+dt*.0004);return true;
+ }
+ if(dist(state,q.p)<6){
+  q.seated=true;q.deadline=now+11000;campGuestOccupants.haigen=q.p;
+  playerMotion.moving=false;return true;
+ }
+ const g=grandStep(state,q.p,dt);
+ if(!g){finishHaigenSpareSeat();return false;}
+ const dx=g.x-state.x,dy=g.y-state.y;
+ Object.assign(state,g);playerMotion.moving=Math.hypot(dx,dy)>.05;
+ if(playerMotion.moving)playerMotion.dir=trollFacing(dx,dy);
+ return true;
+}
 const headSeatCooldown={},campGuestOccupants={};
 function campGuestSeats(){return state.campClearingDone&&campsiteFire()?grandparents.sites?.guestSeats||[]:[];}
 const headSeatArt=new Image(),headBrianArt=new Image(),headAmyArt=new Image();
@@ -27322,6 +27468,7 @@ function headSeatAvailable(who,p,a){
  });
 }
 function endHeadSeat(who){
+ if(who==='haigen')finishHaigenSpareSeat();
  delete campGuestOccupants[who];
  if(!headSeatSession||headSeatSession.who!==who)return;
  headSeatCooldown[who]=state.residentClock+(who==='brian'?42000:26000);
@@ -27374,7 +27521,7 @@ function seatedGuest(who){
  const a=headSeatActor(who),p=campGuestOccupants[who];
  if(!p)return null;
  if(!campGuestSeats().includes(p)||!headSeatOutdoors(a)||dist(a,p)>=12||campDanger(p.x,p.y)||
-    (who==='inca'&&controlledSibling!=='inca')||(who==='haigen'&&state.autonomy)){
+    (who==='inca'&&controlledSibling!=='inca')||(who==='haigen'&&state.autonomy&&(!haigenSpareSeat?.seated||!spareSeatClear(p)||state.residentClock>=haigenSpareSeat.deadline))){
   delete campGuestOccupants[who];return null;
  }
  return p;
@@ -28827,7 +28974,7 @@ function releaseBrianEveningGuest(retry=0){
  if(retry)g.retry=state.residentClock+retry;
 }
 function brianSeatAvailable(p){
- return !!p&&campGuestSeats().includes(p)&&brianDry(p.x,p.y)&&!campDanger(p.x,p.y)&&
+ return !!p&&campGuestSeats().includes(p)&&p!==haigenSpareSeat?.p&&brianDry(p.x,p.y)&&!campDanger(p.x,p.y)&&
   !['kev','nanny'].some(id=>grandparents.runtime[id].hearth&&dist(grandBook.actors[id],p)<52)&&
   !['haigen','inca'].some(id=>seatedGuest(id)===p);
 }
@@ -29001,7 +29148,9 @@ function siblingLeisureTick(dt,isInca){
  if(!isInca&&headSeatSession?.who==='haigen'&&headSeatSession.manual)return true;
  if(!isInca&&!haigenLeisure||isInca&&!incaLeisure){
   const n=isInca?incaMind().needs:state;
+  if(!isInca&&haigenSpareSeat&&haigenSpareSeatTick(dt))return true;
   if(state.autonomy&&n.hunger>62&&n.energy>40&&n.health>65&&tickHeadSeat(who,a,dt,true))return true;
+  if(!isInca&&haigenSpareSeatTick(dt))return true;
  }
  // Optional downtime must not interrupt the world update if its request failed.
  const leisure=window.HaigenSiblingLeisure;
@@ -29180,6 +29329,47 @@ function haigenPartyTick(dt){
  if(dist(state,p.goal)>32)autoTravel(p.goal,dt,30,.12);else playerMotion.moving=false;
  return true;
 }
+function incaHelpsNanny(dt,a,m,n){
+ const fit=state.autonomy&&controlledSibling!=='inca'&&a.ready&&!a.room&&!a.napping&&!a.activity&&!a.target&&!a.foodPause&&
+  !siblingAway('inca')&&!sharedRaftActorRide('inca')&&!incaNightCommitment(a)&&!incaOutingBusy()&&dinnerOutside(a)&&
+  nightStrength()<.50&&n.hunger>=80&&n.energy>=49&&n.health>=72&&!campDanger(a.x,a.y);
+ if(!fit||state.emberCookset!=='installed'){a.helpNanny=null;return false;}
+ const meal=grandparents.meal,stash=meal?.m.stash;
+ if(!meal?.needsIngredients()||!meal.offer('inca','berries')||meal.m.carry.vegetables||foodStore.ready&&state.vegetables>=3){
+  a.helpNanny=null;return false;
+ }
+ const need=Math.max(0,6-stash.berries-(meal.m.carry.berries||0));
+ if(!need){a.helpNanny=null;return false;}
+ const box=nannyBoxPoint();
+ if(!box||!incaLand(box.x,box.y)||campDanger(box.x,box.y)||dist(a,box)>600){a.helpNanny=null;return false;}
+ let q=a.helpNanny;
+ if(!q||q.slot!==meal.m.slot){
+  if(time<(a.helpNannyRetry||0))return false;
+  a.helpNanny=q={slot:meal.m.slot,until:time+30000,berry:null};
+ }
+ const stop=()=>{a.helpNanny=null;a.helpNannyRetry=time+22000;return false;};
+ if(time>=q.until)return stop();
+ const count=Math.min(Math.max(0,(m.inventory.berries||0)-1),need);
+ if(count>=Math.min(need,3)){
+  m.thought='Big Nanny is short of berries. I can help.';
+  if(dist(a,box)>35)return incaWalkTo(box,dt,30)===null?stop():true;
+  const moved=meal.deliver('inca','berries',m.inventory,count);
+  stop();if(!moved)return false;
+  a.moving=false;a.foodPause=1200;gatheringPose(true,900);
+  incaRemember(m,'Brought '+moved+' berries to Big Nanny for the meal.','help');save();return true;
+ }
+ const usable=o=>o?.type==='bush'&&berryReady(o)&&!worldEditorHidden.has(o.id)&&!state.removed.includes(o.id)&&canPlaceScenery(o)&&
+  !campDanger(o.x,o.y)&&(m.harvested[o.id]||0)<=state.daytime;
+ if(!q.berry||!usable(q.berry))q.berry=sceneryInView(a.x,a.y,360,360)
+  .filter(o=>usable(o)&&dist(o,box)<565).sort((u,v)=>dist(a,u)-dist(a,v))[0]||null;
+ if(!q.berry)return stop();
+ m.thought='I can pick berries for Big Nanny’s pot.';
+ const reached=incaWalkTo(q.berry,dt,64);
+ if(reached===null)return stop();
+ if(!reached||dist(a,q.berry)>64||!usable(q.berry))return true;
+ state.harvestedAt[q.berry.id]=Date.now();m.harvested[q.berry.id]=state.daytime+30;
+ m.inventory.berries=(m.inventory.berries||0)+2;q.berry=null;gatheringPose(true,900);save();return true;
+}
 function incaThink(dt,a){
  const m=incaMind(),n=m.needs;
  if(!incaMindRestored){incaMindRestored=true;const p=m.position;if(p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&(p.room?incaLand(p.x,p.y):incaWadeStand(p.x,p.y)))Object.assign(a,{x:p.x,y:p.y,ready:true,room:p.room||null});}
@@ -29209,6 +29399,7 @@ function incaThink(dt,a){
  if(siblingTalk&&sharedEncounter(dt,a,m))return true;
  if(siblingExpeditionTick(dt,a,m,n))return true;
  if(incaStudyTick(dt,a,m,n))return true;
+ if(incaHelpsNanny(dt,a,m,n))return true;
  if(a.ready&&!a.activity&&!a.target&&(!a.moving||dinnerRoute.inca)&&!a.foodPause&&!incaNightCommitment(a)&&dinnerWalk('inca',a,dt))return true;
  if(time>=(a.choreRestUntil||0)&&a.ready&&!a.room&&n.energy>40&&n.hunger>65&&!(a.foodPause>0)&&!campDanger(a.x,a.y)&&time>=(a.fireRetry||0)){
  const fire=campsiteFire();
