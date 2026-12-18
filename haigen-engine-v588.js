@@ -275,9 +275,9 @@ function updateWoodlandDeer(frameDt){return window.HaigenUpdateWoodlandDeer(fram
 function drawWoodlandDeer(){
  for(const a of woodlandDeer){
   if(!a.placed||Math.abs(a.x-cam.x)>1050||Math.abs(a.y-cam.y)>800)continue;
-  // Existing worldFaunaDraw tries illustrated stag atlases and falls back to generated sprites.
-  worldFaunaDraw('stag',a.x,a.y,a.face<0?'left':'right',a.walking,a.gait*150,2.1,
-   time<a.scaredUntil?'flee':time<a.alertUntil?'alert':a.walking?'walk':'forage');
+  const activity=time<a.scaredUntil?'flee':time<a.alertUntil?'alert':a.walking?'walk':'forage';
+  if(!drawGroundedWoodlandStag(a.x,a.y,a.face,a.walking,a.gait*150,activity))
+   worldFaunaDraw('stag',a.x,a.y,a.face<0?'left':'right',a.walking,a.gait*150,2.1,activity);
  }
 }
 function updateRegionalWildlife(frameDt){return window.HaigenUpdateRegionalWildlife(frameDt,{updateWoodlandDeer,regionalWildlife,animalAlive,wildlifeBudget,hostileTypes,time,dist,state,cottage,safeRadius,collapseRemaining,regionalLandPoint,wildlifeLandMove,wildlifeFacing,takeDamage,seeded});}
@@ -4089,6 +4089,39 @@ wildlifeMotionSheet.onload=()=>{
 wildlifeMotionSheet.onerror=()=>{wildlifeMotionReady=false;window.__wildlifeMotionReady=false};
 wildlifeMotionSheet.src='./assets/haigen-wildlife-motion.webp?v=131';
 const motionSpecies='frog butterfly squirrel bird duck fish wolf boar scorpion snake crab lizard bison stag goat hare turtle rat otter gull raven heron watcher ashCreeper scuttleback chicken duckling'.split(' ');
+// Preserve the original stag artwork. These tiny boxes contain only isolated
+// lower-leg fragments in the source cels, never pixels connected to the body.
+const stagIsolatedPixels=[[],[[14,60,4,12],[33,65,3,6]],[[14,62,4,13],[33,68,3,5]],[],[[63,68,3,5]],[[63,67,3,4]]];
+const stagSupportY=[75,74,74,74,72,74];
+let woodlandStagCels=null;
+function prepareWoodlandStagCels(){
+ if(!wildlifeMotionReady)return null;
+ if(woodlandStagCels)return woodlandStagCels;
+ const row=motionSpecies.indexOf('stag')*76;
+ if(wildlifeMotionSheet.naturalHeight<row+76)return null;
+ const sheet=document.createElement('canvas');
+ sheet.width=576;sheet.height=76;
+ const c=sheet.getContext('2d');if(!c)return null;
+ c.imageSmoothingEnabled=false;
+ for(let frame=0;frame<6;frame++){
+  const x=frame*96,drop=75-stagSupportY[frame];
+  c.drawImage(wildlifeMotionSheet,x,row,96,76,x,drop,96,76);
+  for(const [sx,sy,w,h] of stagIsolatedPixels[frame])c.clearRect(x+sx,drop+sy,w,h);
+ }
+ return woodlandStagCels=sheet;
+}
+function drawGroundedWoodlandStag(x,y,face,walking,anim,activity){
+ const sheet=prepareWoodlandStagCels();if(!sheet)return false;
+ // Advance on distance travelled; an alert or stationary stag keeps its
+ // feet planted, including when frightened but unable to find a dry route.
+ const frame=walking?Math.floor(Math.abs(anim)/(activity==='flee'?100:156))%6:0;
+ const width=96*1.65,height=76*1.65;
+ ellipse(x,y+6,width*.29,4,'#203b3454');
+ ctx.save();ctx.imageSmoothingEnabled=false;
+ ctx.translate(Math.round(x),Math.round(y+6));ctx.scale(face<0?-1:1,1);
+ ctx.drawImage(sheet,frame*96,0,96,76,Math.round(-width/2),-height,width,height);
+ ctx.restore();return true;
+}
 const creatureFlying=new Set(['bird','butterfly','gull','raven','heron']);
 const creatureHopping=new Set(['frog','hare','squirrel','rat','duckling']);
 const creatureCrawling=new Set(['snake','scorpion','crab','lizard','turtle','otter','ashCreeper','scuttleback']);

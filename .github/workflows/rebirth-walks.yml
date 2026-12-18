@@ -9,6 +9,7 @@ on:
       - 'grandparents.js'
       - 'wildlife-deer.js'
       - 'tests/live/woodland-deer-wreck-bank.cjs'
+      - 'tests/live/woodland-stag-gait.cjs'
       - 'incey-woodland.js'
       - 'tests/live/incey-woodland.cjs'
       - 'assets/grandparents/**'
@@ -134,6 +135,7 @@ jobs:
           export REBIRTH_QA_URL=http://127.0.0.1:8934/haigen.html
           curl -fsS --retry 5 --retry-connrefused "$REBIRTH_QA_URL" -o /dev/null
           node tests/live/rebirth-meadow-motion.cjs
+          node tests/live/woodland-stag-gait.cjs
           node tests/live/rebirth-crown-motion.cjs
           node tests/live/rebirth-rush-reflections.cjs
           node tests/live/rebirth-sunbreak.cjs
