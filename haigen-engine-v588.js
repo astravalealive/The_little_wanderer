@@ -6393,12 +6393,18 @@ function openLongshipRepair(){
  return true;
 }
 
-const lookoutTowerArt=new Image();
-lookoutTowerArt.src='./A9964C61-7114-4277-A835-3C3A4A72E343.png';
+const lookoutTowerArt=new Image();lookoutTowerArt.decoding='async';
+const lookoutTowerSource='assets/lookout-weathered.webp?v=1';
+let lookoutTowerRequested=false;
 function drawHaigenLookout(){
  const p=state.haigenLookout;if(!p||Math.abs(p.x-cam.x)>950||Math.abs(p.y-cam.y)>750)return;
+ if(!lookoutTowerRequested){
+  lookoutTowerRequested=true;
+  lookoutTowerArt.onerror=()=>{lookoutTowerArt.onerror=null;lookoutTowerArt.src=lookoutTowerSource+'&retry=1';};
+  lookoutTowerArt.src=lookoutTowerSource;
+ }
  if(lookoutTowerArt.complete&&lookoutTowerArt.naturalWidth){
- const h=360,w=h*lookoutTowerArt.naturalWidth/lookoutTowerArt.naturalHeight;
+ const h=360,w=h*2/3; // Exact approved foot plane and 1024:1536 aspect.
  ctx.drawImage(lookoutTowerArt,p.x-w/2,p.y+65-h,w,h);
  }
 }
@@ -11060,7 +11066,9 @@ function coopTapped(x,y){
  return Math.abs(x-coopPlot.x)<w*.5&&y>coopPlot.y+15-h&&y<coopPlot.y+33;
 }
 const woodlandCoopArt=new Image();woodlandCoopArt.decoding='async';
-woodlandCoopArt.src='assets/coop-woodland.png?v=373';
+const woodlandCoopSource='assets/coop-weathered.webp?v=1';
+woodlandCoopArt.onerror=()=>{woodlandCoopArt.onerror=null;woodlandCoopArt.src=woodlandCoopSource+'&retry=1';};
+woodlandCoopArt.src=woodlandCoopSource;
 // Shared timber, stone and foliage vocabulary for real built homestead plots.
 const woodShedArt=new Image();woodShedArt.src='assets/wood_storage_empty.png?v=498';
 function worldDrawHomestead(p,tier){
@@ -11082,15 +11090,8 @@ function worldDrawHomestead(p,tier){
    ctx.drawImage(woodlandCoopArt,Math.round(-w/2),Math.round(15-h),w,h);
    ctx.restore();ctx.restore();return true;
   }
-  const w=85+tier*12,h=73+tier*12;
-  f(-w*.40,13,w*.80,3,'#33281e66');
-  f(-w/2-4,-h+5,w+8,h+14,'#2c3631');
-  f(-w/2,-h+8,w,h+6,'#8c6b4a');
-  for(let i=0;i<8;i++){const xx=-w/2+6+i*w/8;f(xx,-h+8,4,h+4,i%2?'#b48a56':'#684c35')}
-  roof(w,h,'#9a774c');f(-15,-35,30,44,'#2d322f');f(-11,-31,23,37,'#553f2f');
-  f(-8,-27,6,16,'#927048');f(7,-19,3,3,'#e4c58b');
-  for(let i=0;i<6;i++){const px=-w/2+8+i*12;f(px,7,7,5,'#57493a')}
-  if(tier>1){for(let i=0;i<9;i++){const xx=-w/2-13+i*15;f(xx,14,6,18,'#70573e');f(xx-3,12,12,5,'#b39467')}}
+  // No rectangular placeholder: retry the actual painted coop once.
+  ctx.restore();return true;
  }else if(p.kind==='woodstore'){
   if(woodShedArt.complete&&woodShedArt.naturalWidth>0){
  const w=[0,236,300,360][tier],h=w*woodShedArt.naturalHeight/woodShedArt.naturalWidth;
@@ -14895,7 +14896,7 @@ function updateSquirrel(c,dt){
 function fireflyVisibleAtDusk(woodland,nightOnly,night){return (!woodland||night>=.10)&&(!nightOnly||night>=.38);}
 // Bake two very small halos once. shadowBlur on each moving insect cost more
 // and looked like the same fuzzy yellow disk at every brightness.
-const fireflyHaloArt=[null,null];
+const fireflyHaloArt=[null,null],fireflyMoonLights=[];
 function fireflyHalo(amber){
  const index=amber?1:0;
  if(fireflyHaloArt[index])return fireflyHaloArt[index];
@@ -14915,21 +14916,26 @@ function fireflyNightPulse(phase,clock,still){
  return .12+.88*envelope*envelope*envelope;
 }
 function drawFireflyGlow(x,y,phase,night,woodland,nightOnly,view){
- const radius=14;
+ const radius=19;
  if(view&&(x+radius<view.x0||x-radius>view.x1||y+radius<view.y0||y-radius>view.y1))return;
  const start=nightOnly?.38:woodland?.10:0;
  const dusk=Math.max(0,Math.min(1,(night-start)/(.83-start)));
  const ambient=(woodland||nightOnly)?.15+.85*dusk:.44+.56*dusk;
  const pulse=fireflyNightPulse(phase,time,haigenReducedMotion?.matches);
- const amber=phase%3>=1,glow=fireflyHalo(amber);
+ const amber=phase%3>=1,glow=fireflyHalo(amber),r=9+8*pulse;
+ // Keep the pin depth-sorted. A tiny soft light in the later night mask
+ // preserves its colour without drawing a duplicate firefly over roofs.
+ if(night>=.10&&fireflyMoonLights.length<24)
+  fireflyMoonLights.push([x,y,Math.min(radius,r+4),amber?'255,194,80':'221,246,129',
+   ambient*(.76+.22*pulse),ambient*(.08+.13*pulse)]);
  ctx.save();
- const inherited=ctx.globalAlpha,r=7+radius*.5*pulse;
+ const inherited=ctx.globalAlpha;
  if(glow){
-  ctx.globalAlpha=inherited*ambient*(.32+.62*pulse);
+  ctx.globalAlpha=inherited*ambient*(.46+.51*pulse);
   ctx.drawImage(glow,x-r,y-r,r*2,r*2);
  }
  ctx.globalAlpha=inherited*ambient*(.57+.43*pulse);
- const core=1.3+1.25*pulse;
+ const core=1.75+1.1*pulse;
  ellipse(x,y,core,core,amber?'#fff8cc':'#f4ffdb');
  ctx.restore();
 }
@@ -16762,7 +16768,7 @@ function campGrandCheckInActivity(r){
  if(r.pose==='sit')return job==='potWatch'?'Watching the pot.':r.hearth?.mode==='listen'?'Listening to the story.':r.hearth?.mode==='drink'?'Having a drink by the fire.':'Sitting down.';
  return 'Standing nearby.';
 }
-function draw(){campCheckInHits.length=0;if(frostholdRoom){drawFrostholdRoom();return}ensureWorldLocator();const energyHud=$('energyMeter');if(energyHud)energyHud.textContent='💤 Energy '+Math.ceil(state.energy)+'/100'+(state.resting?' · Resting':'');const questHud=$('campQuestHud');if(questHud)questHud.textContent=state.campClearingDone?'🏕️ Campsite secure ✓':'🏕️ Clear campsite '+state.campClearingPicked.length+'/'+campDebris.length+' · X Collect brush';const homeHud=$('homesteadHud');if(homeHud)homeHud.textContent='🪵 '+state.wood+'/'+woodCarryLimit+' · 📦 '+state.woodStored+'/'+woodStoreLimit()+' · 🪨 '+state.stone+' · 🥚 '+state.eggs+' · 🐟 '+state.fish+' · 🥩 '+state.rawMeat+' · 🥕 '+state.vegetables+' · 🩵 '+state.medicinalMushrooms+' · 🧪 '+state.antidotes;const restButton=$('restBtn');if(restButton)restButton.textContent=state.resting?'🌤️ Wake up':'💤 Rest';const dayHud=$('day');if(dayHud)dayHud.title=state.weather?.mode==='rain'?'Rain falling over Haigen’s world':'Clear weather';const hungerHud=$('hungerMeter');if(hungerHud){hungerHud.textContent='🍲 Hunger '+Math.ceil(state.hunger)+'/100';hungerHud.style.color=state.hunger<=20?'#ff9990':state.hunger<=45?'#ffd47b':'#f3d18b'}const hp=$('lifeMeter'),fill=$('lifeFill');if(hp&&fill){hp.firstChild.textContent='❤️ Health '+Math.ceil(state.health)+'/100'+(state.poisonMs>0?' · 🟢 POISONED':'')+(collapseRemaining>0?' · 💤 RESCUE':'');hp.setAttribute('aria-valuenow',String(Math.ceil(state.health)));fill.style.width=state.health+'%';fill.style.background=state.health>60?'#73c977':state.health>30?'#e9bd59':'#e35c55'}ctx.clearRect(0,0,W,H);const zoom=worldZoom();ctx.save();ctx.translate(W/2,H/2);ctx.scale(zoom,zoom);ctx.translate(-cam.x,-cam.y);
+function draw(){campCheckInHits.length=0;fireflyMoonLights.length=0;if(frostholdRoom){drawFrostholdRoom();return}ensureWorldLocator();const energyHud=$('energyMeter');if(energyHud)energyHud.textContent='💤 Energy '+Math.ceil(state.energy)+'/100'+(state.resting?' · Resting':'');const questHud=$('campQuestHud');if(questHud)questHud.textContent=state.campClearingDone?'🏕️ Campsite secure ✓':'🏕️ Clear campsite '+state.campClearingPicked.length+'/'+campDebris.length+' · X Collect brush';const homeHud=$('homesteadHud');if(homeHud)homeHud.textContent='🪵 '+state.wood+'/'+woodCarryLimit+' · 📦 '+state.woodStored+'/'+woodStoreLimit()+' · 🪨 '+state.stone+' · 🥚 '+state.eggs+' · 🐟 '+state.fish+' · 🥩 '+state.rawMeat+' · 🥕 '+state.vegetables+' · 🩵 '+state.medicinalMushrooms+' · 🧪 '+state.antidotes;const restButton=$('restBtn');if(restButton)restButton.textContent=state.resting?'🌤️ Wake up':'💤 Rest';const dayHud=$('day');if(dayHud)dayHud.title=state.weather?.mode==='rain'?'Rain falling over Haigen’s world':'Clear weather';const hungerHud=$('hungerMeter');if(hungerHud){hungerHud.textContent='🍲 Hunger '+Math.ceil(state.hunger)+'/100';hungerHud.style.color=state.hunger<=20?'#ff9990':state.hunger<=45?'#ffd47b':'#f3d18b'}const hp=$('lifeMeter'),fill=$('lifeFill');if(hp&&fill){hp.firstChild.textContent='❤️ Health '+Math.ceil(state.health)+'/100'+(state.poisonMs>0?' · 🟢 POISONED':'')+(collapseRemaining>0?' · 💤 RESCUE':'');hp.setAttribute('aria-valuenow',String(Math.ceil(state.health)));fill.style.width=state.health+'%';fill.style.background=state.health>60?'#73c977':state.health>30?'#e9bd59':'#e35c55'}ctx.clearRect(0,0,W,H);const zoom=worldZoom();ctx.save();ctx.translate(W/2,H/2);ctx.scale(zoom,zoom);ctx.translate(-cam.x,-cam.y);
  if(cameraZoom<.18){drawWideCamera(zoom);ctx.restore();$('haigenSpeech').style.visibility='hidden';return}
  const nightMix=0;ctx.fillStyle=mixColour('#7f9f64','#283c65',nightMix);ctx.fillRect(cam.x-W/(2*zoom)-120,cam.y-H/(2*zoom)-120,W/zoom+240,H/zoom+240);drawExpandedTerrain(nightMix);drawFenDetail(nightMix);overhaulBiomeFloor(nightMix);drawEmberGround();ctx.save();/* V154: do not clip actors and shoreline to obsolete original-island outline; expanded coast lies beyond it. *//* Woodland floor now baked into continuous terrain; retire cell overlays. */if(!woodlandFloorTile)drawHomesteadStyleLock(nightMix);if(!draw.groundPatchLayout){draw.groundPatchLayout=Array.from({length:410},(_,i)=>({x:WORLD_MIN+seeded(i+950)*WORLD_SPAN,y:WORLD_MIN+seeded(i+1200)*WORLD_SPAN,rx:30+seeded(i+800)*90,ry:18+seeded(i+700)*65,shade:i%2}))}for(const p of draw.groundPatchLayout){if(Math.abs(p.x-cam.x)>1100||Math.abs(p.y-cam.y)>850||expandedRegion(p.x,p.y)||!expandedRegion(p.x,p.y))continue;ellipse(p.x,p.y,p.rx,p.ry,mixColour(p.shade?'#8bb06c':'#648c58',p.shade?'#2f4658':'#39547c',nightMix)+'66')}for(const l of landmarks){if(Math.abs(l.x-cam.x)>1300||Math.abs(l.y-cam.y)>1000||(woodlandFloorTile&&rbWoodland(l.x,l.y)))continue;ctx.save();ctx.translate(l.x,l.y);ctx.scale(l.kind==='highlands'?620:510,l.kind==='highlands'?400:360);
 const tint=ctx.createRadialGradient(0,0,.04,0,0,1),shade=l.kind==='highlands'?'#829480':l.kind==='marsh'?'#6e9d83':'#5b9564';
@@ -27917,24 +27923,61 @@ function queueHeadSeat(drawables,zoom){
  }});
 }
 
+// Baked once at 2x. This is the existing ingredient chest and recipe-book
+// target, not a new object. Keep its grounding and the world tap range.
+let nannyChestPaint=null;
+function paintedNannyChest(){
+ if(nannyChestPaint)return nannyChestPaint;
+ const c=document.createElement('canvas');c.width=116;c.height=124;
+ const g=c.getContext('2d');if(!g)return null;
+ g.scale(2,2);g.translate(29,55);
+ const path=pts=>{g.beginPath();pts.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();};
+ const shape=(pts,fill,stroke=null,w=1)=>{path(pts);g.fillStyle=fill;g.fill();
+  if(stroke){g.strokeStyle=stroke;g.lineWidth=w;g.lineJoin='round';g.stroke();}};
+ const line=(pts,stroke,w)=>{g.beginPath();pts.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));
+  g.strokeStyle=stroke;g.lineWidth=w;g.lineCap='round';g.stroke();};
+ const tone=(x0,y0,x1,y1,a,b)=>{const v=g.createLinearGradient(x0,y0,x1,y1);v.addColorStop(0,a);v.addColorStop(1,b);return v;};
+ g.save();g.translate(1,-1);g.scale(1,.29);
+ const contact=g.createRadialGradient(0,0,1,0,0,25);contact.addColorStop(0,'#1c1914ac');contact.addColorStop(1,'#1c191400');
+ g.fillStyle=contact;g.fillRect(-26,-26,52,52);g.restore();
+ const front=[[-22,-22],[15,-22],[15,-2],[-19,-2]],end=[[15,-22],[23,-27],[21,-7],[15,-2]];
+ const lid=[[-22,-22],[-16,-33],[18,-33],[23,-27],[15,-22]];
+ shape(front,tone(0,-22,0,-2,'#8a6b4f','#574331'),'#322820');
+ shape(end,tone(15,-23,23,-9,'#71563e','#44352b'),'#322820');
+ shape(lid,tone(-15,-33,16,-21,'#af9877','#725844'),'#403127',.9);
+ for(const [poly,salt] of [[front,11],[end,31],[lid,3]]){
+  g.save();path(poly);g.clip();
+  for(let i=0;i<43;i++){
+   const n=(i*29+salt)%43,u=(i*53+salt*7)%47,x=u-23,y=salt===3?-33+n*.27:-22+n*.46;
+   line([[x,y],[x+2+(i%9),y+((i+salt)%5-2)*.24]],i%3?'#3a2c2472':'#c4a7798c',i%6===0?.52:.32);
+  }
+  g.restore();
+ }
+ line([[-21,-15],[15,-15],[22,-20]],'#403126',.8);
+ line([[-20,-8],[15,-8],[21,-12]],'#403126',.8);
+ line([[-21,-21],[15,-21],[22,-26]],'#b19673',.65);
+ for(const x of [-16,8]){
+  shape([[x,-22],[x+2.4,-22],[x+2.4,-4],[x,-4]],tone(x,-22,x+2,-5,'#858179','#494641'),'#332d28',.6);
+  for(const y of [-19,-8])line([[x+.8,y],[x+1.6,y]],'#b7a88c',.7);
+ }
+ shape([[-4,-19],[3,-19],[3,-13],[-4,-13]],'#554d43','#25221d',.7);
+ line([[-1,-16],[1,-16]],'#bd9971',.7);
+ // A leather book seen at the same angle as the lid. Soft hand-tooled
+ // detail and page edges, rather than a flat white diamond.
+ g.translate(-1,-34);g.rotate(-.16);
+ const cover=[[-13,-9],[10,-10],[15,4],[-9,7]];
+ shape([[-12,-4],[11,-4],[15,7],[-9,10]],'#b39a77','#514133',.65);
+ for(const y of [5.4,7,8.6])line([[-8,y+1],[13,y-1]],'#705b48',.4);
+ shape(cover,tone(-12,-9,14,7,'#795446','#48342e'),'#342722',.9);
+ line([[-10,-7],[-6,6]],'#a2765d',.7);
+ line([[-7,-6],[8,-7],[12,2],[-5,4],[-7,-6]],'#ad8c65',.48);
+ line([[-3,-1],[0,-4],[5,-2],[2,1],[6,2],[9,-2]],'#c4a477',.62);
+ for(const [x,y] of [[-12,-8],[10,-9],[-8,6],[14,3]])line([[x,y],[x+1.25,y-.25]],'#c2a579',.8);
+ line([[-3,8],[-2,10.8]],'#775449',1.5);
+ return nannyChestPaint=c;
+}
 function drawNannyBox(p){
- ctx.save();ctx.translate(p.x,p.y);
- ctx.fillStyle='rgba(20,17,10,.28)';ctx.beginPath();ctx.ellipse(1,-2,26,8,0,0,Math.PI*2);ctx.fill();
- ctx.fillStyle='#422c1b';ctx.fillRect(-21,-26,42,24);
- ctx.fillStyle='#805639';ctx.fillRect(-20,-24,40,7);
- ctx.fillStyle='#a97d50';ctx.fillRect(-20,-25,40,2);ctx.fillRect(-19,-16,38,2);ctx.fillRect(-19,-8,38,2);
- ctx.fillStyle='#b79458';ctx.fillRect(-15,-23,3,21);ctx.fillRect(12,-23,3,21);
- ctx.fillStyle='#302018';ctx.fillRect(-9,-22,18,4);
- // A closed, brass-cornered book rests on the existing lid; no new collision footprint.
- ctx.translate(0,-33);ctx.rotate(-.16);
- ctx.fillStyle='#332518';ctx.fillRect(-15,-10,30,21);
- ctx.fillStyle='#c8ad77';ctx.fillRect(-12,-5,26,14);
- ctx.fillStyle='#876944';ctx.fillRect(-10,6,22,1);
- const cover=ctx.createLinearGradient(-15,-9,12,7);cover.addColorStop(0,'#6e4b38');cover.addColorStop(.6,'#57372b');cover.addColorStop(1,'#3c2a24');
- ctx.fillStyle=cover;ctx.fillRect(-15,-11,29,17);
- ctx.strokeStyle='#bea06a';ctx.lineWidth=1;ctx.strokeRect(-12,-8,23,11);
- ctx.beginPath();ctx.moveTo(0,-7);ctx.lineTo(5,-3);ctx.lineTo(0,1);ctx.lineTo(-5,-3);ctx.closePath();ctx.stroke();
- ctx.fillStyle='#9b6743';ctx.fillRect(-8,7,3,5);ctx.restore();
+ const art=paintedNannyChest();if(art)ctx.drawImage(art,p.x-29,p.y-55,58,62);
 }
 
 // Rebirth artwork only: original seat height, foot plane and actor sort remain fixed.
@@ -31107,7 +31150,7 @@ function drawMoonlight(){
  if(moonMask.width!==mw||moonMask.height!==mh){moonMask.width=mw;moonMask.height=mh;}
  const g=moonMask.getContext('2d');g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,mw,mh);
  g.globalCompositeOperation='source-over';const twilight=Math.sin(Math.PI*n);const red=Math.round(12+22*twilight),green=Math.round(23+5*twilight),blue=Math.round(55-10*twilight);g.fillStyle='rgba('+red+','+green+','+blue+','+(n*.60)+')';g.fillRect(0,0,mw,mh);
- const lights=[];
+ const lights=fireflyMoonLights.slice();
  const travelKit=state.wandererProvisions;
  if(travelKit?.camp&&window.HaigenWandererRoutine?.flame(travelKit,state.daytime)){
   const p=window.HaigenWandererRoutine.stops[travelKit.camp.key];lights.push([p.x+34,p.y-3,108+3*Math.sin(time*.007),'255,163,62',.94,.37]);

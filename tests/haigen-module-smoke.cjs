@@ -529,7 +529,7 @@ console.log('Butterfly checks passed: above ground in flight, flower-only perchi
 {
  const seen=[],frames=Array.from({length:6},(_,i)=>({w:30,h:22+i,x:0,y:0}));
  const wreckArt={naturalWidth:700,naturalHeight:420};
- const torch=vm.createContext({nordicFlameFrames:frames,nordicPostFrames:[{w:302,h:867},{w:298,h:871},{w:294,h:874},{w:297,h:874}],time:500,nightStrength:()=>1,
+ const torch=vm.createContext({fireflyMoonLights:[],nordicFlameFrames:frames,nordicPostFrames:[{w:302,h:867},{w:298,h:871},{w:294,h:874},{w:297,h:874}],time:500,nightStrength:()=>1,
   homeInside:false,visitorRoom:false,mountainInside:false,workshopInside:false,frostholdRoom:false,trollStumpInside:false,
   W:900,H:780,cam:{x:500,y:400},worldZoom:()=>1,controlledSibling:'haigen',ruins:{x:-2000,y:-2000},
   landingWreck:wreckArt,landingFacade:()=>wreckArt,landingSite:()=>null,campDistance:x=>x<600?1000:0,
