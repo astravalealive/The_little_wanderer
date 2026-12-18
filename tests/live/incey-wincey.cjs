@@ -1,0 +1,97 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
+const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.html');
+assert.equal(url.hostname,'127.0.0.1');
+(async()=>{
+ const b=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});
+ try{for(const [width,height,established] of [[390,844,true],[1024,768,false]]){
+  const p=await b.newPage({viewport:{width,height},hasTouch:true,isMobile:true}),errors=[];
+  p.on('pageerror',e=>errors.push(e.message));
+  await p.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
+  await p.route('**/haigen-engine-v588.js?*',async r=>{
+   const response=await r.fetch(),src=await response.text(),anchor=' window.__v127Bridge={';
+   assert.equal(src.split(anchor).length,2);
+   await r.fulfill({response,body:src.replace(anchor,`
+   window.inceyQA={
+    art:()=>inceyArt.complete&&inceyArt.naturalWidth===481&&grandArt.rest.naturalWidth>0,
+    stage(established){
+     pageSuspended=true;state.daytime=established?395*180+35:35;
+     if(established){state.campTier=5;prepareHomeInteriors();}state.weather.rain=0;state.campClearingDone=true;state.autonomy=false;
+     state.food=10;state.berries=0;state.vegetables=0;state.fish=0;state.rawMeat=0;state.eggs=0;state.emberCookset='';
+     grandparents.tick(0,state.residentClock);
+     const r=grandparents.runtime.nanny,a=grandBook.actors.nanny,c=grandparents.sites.nannySeat;
+     const p=[[50,32],[-50,32],[0,55],[55,0]].map(([dx,dy])=>({x:c.x+dx,y:c.y+dy})).find(p=>grandStand(p.x,p.y));
+     if(!p)throw Error('No dry ground beside Mam’s chair');
+     Object.assign(a,c,{energy:100,food:100});Object.assign(r,{pose:'sit',task:null,dir:'down',retry:0});
+     delete residentLoreRuns.nanny;incey.nextTry=0;incey.autoProbe=0;
+     controlledSibling='haigen';Object.assign(state,p);cameraDetached=false;cam.x=c.x;cam.y=c.y-42;
+     draw();
+     const hit=campCheckInHits.find(h=>h.name==='Big Nanny');
+     const g=gameCanvas.getBoundingClientRect(),z=worldZoom();
+     const tap={x:g.left+(W/2+(hit.x-cam.x)*z)*g.width/W,y:g.top+(H/2+(hit.y-70-cam.y)*z)*g.height/H};
+     return {tap,small:campCheckInHits.some(h=>h.name==='Incey Wincey'),path:inceyFindLoop(a),ready:inceyCanRide(a)};
+    },
+    info(){const a=grandBook.actors.nanny;return {phase:incey.run?.phase??null,point:{x:a.x,y:a.y},memories:a.memories,position:{x:state.x,y:state.y},camera:{x:cam.x,y:cam.y}};},
+    play(leaveMounted=false){
+     const a=grandBook.actors.nanny,r=grandparents.runtime.nanny,before=this.info();
+     let taps=0,walked=0,rideDistance=0,onlyDry=true,largest=0,steps=0,seen=new Set();
+     for(;incey.run&&steps<1100;steps++){
+      const old={x:a.x,y:a.y},mounted=incey.run.phase==='ride';
+      state.residentClock+=40;time+=40;
+      grandparents.tick(40,state.residentClock);
+      const d=dist(old,a);largest=Math.max(largest,d);walked+=d;
+      if(mounted&&d>0){rideDistance+=d;onlyDry&&=inceyGround(a);}
+      if(incey.run){seen.add(incey.run.phase);taps=Math.max(taps,incey.run.taps);}
+      if(leaveMounted&&incey.run?.phase==='ride'&&rideDistance>45){
+       cam.x=a.x;cam.y=a.y-100;draw();break;
+      }
+     }
+     const after=this.info();
+     return {before,after,steps,taps,walked,rideDistance,onlyDry,largest,seen:[...seen]};
+    },
+    continueCall(){
+     const a=grandBook.actors.nanny;
+     incey.nextTry=0;state.x=a.x+38;state.y=a.y;
+     grandparents.runtime.nanny.task=null;
+     return startInceyRide(true);
+    },
+    natural(){
+     state.daytime=180+41;incey.nextTry=0;
+     state.residentClock+=40;grandparents.tick(40,state.residentClock);
+     return incey.run?.phase??null;
+    },
+    danger(){
+     const a=grandBook.actors.nanny,d={id:418055,type:'wolf',x:a.x+115,y:a.y};
+     regionalWildlife.push(d);try{state.residentClock+=40;grandparents.tick(40,state.residentClock);}
+     finally{regionalWildlife.pop();}
+     return {phase:incey.run?.phase||null,dry:grandStand(a.x,a.y)};
+    }
+   };`+anchor)});
+  });
+  const ready=()=>p.waitForFunction(()=>window.__haigenWorldReady&&window.__haigenTrailsReady&&window.inceyQA?.art(),null,{timeout:65000});
+  await p.goto(url.href,{waitUntil:'domcontentloaded'});await ready();
+  const setup=await p.evaluate(value=>inceyQA.stage(value),established);
+  assert.ok(setup.small&&setup.path?.path.length&&setup.ready,JSON.stringify(setup));
+  await p.touchscreen.tap(setup.tap.x,setup.tap.y);
+  await p.getByRole('button',{name:'Ask Mam to call Incey Wincey',exact:true}).tap({timeout:9000});
+  const first=await p.evaluate(()=>inceyQA.play(true));
+  assert.equal(first.after.phase,'ride');assert.equal(first.taps,2);
+  assert.ok(first.onlyDry&&first.rideDistance>45&&first.largest<6,JSON.stringify(first));
+  assert.deepEqual(first.before.position,first.after.position);
+  if(process.env.INCEY_QA_CAPTURE)await p.screenshot({path:process.env.INCEY_QA_CAPTURE+'/'+width+'-incey-ride.png'});
+  const end=await p.evaluate(()=>inceyQA.play());
+  assert.equal(end.after.phase,null);assert.ok(end.onlyDry&&end.rideDistance+first.rideDistance>190);
+  assert.equal(end.after.memories.filter(x=>x.includes('Took Incey Wincey')).length,1);
+  assert.deepEqual(first.before.position,end.after.position);
+  await p.reload({waitUntil:'domcontentloaded'});await ready();
+  assert.equal(await p.evaluate(()=>inceyQA.info().phase),null,'reload is not an unowned mount');
+  assert.equal(await p.evaluate(()=>inceyQA.info().memories.filter(x=>x.includes('Took Incey Wincey')).length),1);
+  await p.evaluate(value=>inceyQA.stage(value),established);
+  assert.equal(await p.evaluate(()=>inceyQA.natural()),'approach','Mam can choose the ride herself');
+  const mounted=await p.evaluate(()=>inceyQA.play(true));assert.equal(mounted.after.phase,'ride');
+  const safe=await p.evaluate(()=>inceyQA.danger());assert.equal(safe.phase,null);assert.ok(safe.dry);assert.deepEqual(errors,[]);
+  console.log(width,height,JSON.stringify({established,tapCount:first.taps,actualRide:Math.round(first.rideDistance+end.rideDistance),safe,phases:first.seen.concat(end.seen)}));
+  await p.close();
+ }}finally{await b.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});
