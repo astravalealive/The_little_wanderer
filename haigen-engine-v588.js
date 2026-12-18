@@ -6272,6 +6272,11 @@ function drawLanding(){const p=landingSite();if(!p)return;prepareLandingHall(p);
   const h=700*a.naturalHeight/a.naturalWidth;
   drawShipContents(p,p.x-350,p.y+195-h,700,h);
  }
+ if(a===landingHall&&a.naturalWidth){
+  const h=700*a.naturalHeight/a.naturalWidth,z=worldZoom();
+  if(Math.abs(p.x-cam.x)<=W/(2*z)+350&&Math.abs(p.y+195-h/2-cam.y)<=H/(2*z)+h/2)
+   drawIncaStudioContents(p.x-350,p.y+195-h,700,h);
+ }
 }
 const longshipStages=[
  {name:'Brace the ribs',done:'The ribs are braced',wood:20,stone:5},
@@ -10425,7 +10430,7 @@ function butterflyFlightPoint(c,now,flower){
  const y=c.y+((flower?.y??c.y)-c.y)*visit-(1-visit)*(altitude+Math.cos(drift)*11)-visit*22;
  return {x,y,perched:visit>=.999,bank:Math.cos(drift)*.14*(1-visit)};
 }
-function butterflyFlightPose(c,now){
+function ordinaryButterflyFlightPose(c,now){
  if(!c.butterflyFlowerChecked){
   c.butterflyFlowerChecked=true;
   let best=115*115;
@@ -10437,6 +10442,9 @@ function butterflyFlightPose(c,now){
  }
  const f=c.butterflyFlower;
  return butterflyFlightPoint(c,now,f&&!state.removed.includes(f.id)&&flowerHasHabitat(f)?f:null);
+}
+function butterflyFlightPose(c,now){
+ return mamButterflyVisit?.c===c?mamButterflyPose(mamButterflyVisit,now):ordinaryButterflyFlightPose(c,now);
 }
 function drawSpeciesButterfly(c,pose){
  const im=butterflySpeciesAtlas;if(!im.complete||!im.naturalWidth)return false;
@@ -15167,7 +15175,12 @@ function drawWoodlandCritter(c,view=null){if(c.hiddenUntil>time)return;
  }
 
  if(c.hiddenUntil&&time<c.hiddenUntil)return;
- if(c.kind==='butterfly'){drawSpeciesButterfly(c,butterflyFlightPose(c,time));return;}
+ if(c.kind==='butterfly'){
+  if(butterflyGone(c))return;
+  const pose=butterflyFlightPose(c,time);
+  if(!(mamButterflyVisit?.c===c&&mamButterflyVisit.mode==='land'&&pose.perched))drawSpeciesButterfly(c,pose);
+  return;
+ }
  const scared=time<c.scaredUntil;
  if(c.kind==='squirrel'){
   const run=scared?1:Math.sin(time*.0009+c.phase)>.5?.45:0;
@@ -15299,6 +15312,12 @@ function drawFrog(f){if(f.hiddenUntil>time)return;
   ctx.save();ctx.globalAlpha=(1-t)*.55;ctx.strokeStyle='#d9f0c0';ctx.lineWidth=1.4;
   ctx.beginPath();ctx.ellipse(gx,gy+5,8+t*17,3+t*6,0,0,Math.PI*2);ctx.stroke();ctx.restore();
  }
+ const snap=f.butterflySnap;
+ if(snap&&snap.until>time&&!jumping){
+  const k=Math.sin((snap.until-time)/210*Math.PI);
+  ctx.strokeStyle='#d49687';ctx.lineWidth=2;ctx.lineCap='round';ctx.beginPath();
+  ctx.moveTo(gx+4,bodyY-5);ctx.lineTo(gx+4+(snap.x-gx-4)*k,bodyY-5+(snap.y-bodyY+5)*k);ctx.stroke();
+ }
  ctx.translate(gx,bodyY);ctx.scale(facing,1);
  const stretch=jumping?Math.sin(p*Math.PI)*.12:0;
  const crouch=jumping?(p<.13?(1-p/.13)*3:p>.84?(p-.84)/.16*3:0):Math.sin(time*.002+f.phase)*.5;
@@ -15329,7 +15348,7 @@ function drawFrog(f){if(f.hiddenUntil>time)return;
  if(blink){ellipse(-7,-11,2.7,.7,'#27392b');ellipse(7,-11,2.7,.7,'#27392b')}
  else{ellipse(-7,-11,2.5,2.5,'#e5e4ba');ellipse(7,-11,2.5,2.5,'#e5e4ba');ellipse(-6.4,-11,1.25,1.7,'#1d3024');ellipse(7.6,-11,1.25,1.7,'#1d3024')}
  ellipse(0,-5,1.3,.8,'#335b3a');
- if(!jumping&&f.eatingUntil>time){
+ if(!jumping&&f.eatingUntil>time&&!(snap?.until>time)){
   const p=1-(f.eatingUntil-time)/440,reach=Math.sin(Math.PI*Math.max(0,Math.min(1,p)))*24;
   ctx.strokeStyle='#e77e90';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(0,-5);ctx.lineTo(reach,-12);ctx.stroke();
   if(p<.58){ellipse(25,-13,2,2,'#282a24');ellipse(27,-15,1.5,1,'#b8d2c4')}
@@ -15614,7 +15633,131 @@ function drawRain(){
  }
  ctx.restore();
 }
-function updateWoodlandCritters(dt){updateFrogs();updateBirds(dt);updateDucks(dt);for(const c of woodlandCritters){if(c.kind==='squirrel'){updateSquirrel(c,dt);continue}if(dist(c,state)<115&&time>c.scaredUntil)c.scaredUntil=time+rand(1900,3300)}}
+// These are the original habitat slots. A permanent loss opens one slot;
+// borrowed / netted butterflies never leave the population.
+const woodlandButterflyHomes=woodlandCritters.filter(c=>c.kind==='butterfly');
+const butterflyHomeKey=c=>Math.round(c.homeX*10)+':'+Math.round(c.homeY*10);
+let mamButterflyVisit=null,mamButterflyNext=9500,mamButterflyDay=-1;
+let nextButterflyFood=4500,nextButterflyImmigrant=5000;
+function butterflyVacancies(create=false){
+ const v=state.butterflyVacancies;
+ if(v&&typeof v==='object'&&!Array.isArray(v))return v;
+ return create?state.butterflyVacancies={}:null;
+}
+function butterflyGone(c){
+ const v=butterflyVacancies()?.[butterflyHomeKey(c)];
+ return Number.isFinite(v)&&v>=0;
+}
+function woodlandButterflyVisible(c){return c?.kind==='butterfly'&&!butterflyGone(c)&&!(c.hiddenUntil>time);}
+function mamButterflyShoulder(){
+ const a=grandBook.actors.nanny;
+ return {x:a.x+166*(113/192-.5),y:a.y+166*(70-184)/192};
+}
+function mamReadyForButterfly(){
+ const a=grandBook.actors.nanny,r=grandparents.runtime.nanny;
+ return !!grandparents.sites&&r.pose==='sit'&&r.hearth?.mode!=='drink'&&
+  !grandIsIndoors('nanny')&&!sharedRaftActorRide('nanny')&&
+  !familyFordWalk&&!visitorRoom&&!homeInside&&!workshopInside&&!mountainInside&&!trollStumpInside&&
+  !nannyGuard.move&&state.residentClock>=nannyShooUntil&&
+  !((nannyMealHorn?.slot===grandparents.meal?.m.slot)&&performance.now()-(nannyMealHorn?.at??-Infinity)<1450)&&
+  Number.isFinite(a.x)&&Number.isFinite(a.y)&&grandArt.rest.naturalWidth>0&&
+  state.weather.rain<.24&&nightStrength()<.24;
+}
+function mamButterflyOffscreen(p,pad=60){
+ const z=worldZoom();
+ return Math.abs(p.x-cam.x)>W/(2*z)+pad||Math.abs(p.y-cam.y)>H/(2*z)+pad;
+}
+function mamButterflyPose(v,now){
+ const t=clamp((now-v.at)/v.duration,0,1);
+ if(v.mode==='land'&&t>=1)return {...v.to,perched:true,bank:.08};
+ const target=v.mode==='leave'?ordinaryButterflyFlightPose(v.c,now):v.to,k=t*t*(3-2*t);
+ const swing=Math.sin(t*Math.PI),side=v.from.x<target.x?1:-1;
+ return {x:v.from.x+(target.x-v.from.x)*k+Math.sin(t*Math.PI*3)*swing*13,
+  y:v.from.y+(target.y-v.from.y)*k-swing*(v.mode==='leave'?45:34)+Math.sin(t*Math.PI*5)*swing*5,
+  perched:false,bank:Math.cos(t*Math.PI*3)*.23*swing*side};
+}
+function releaseMamButterfly(v){
+ if(v.mode==='leave')return;
+ const from=mamButterflyPose(v,time);
+ Object.assign(v,{mode:'leave',from,at:time,duration:3600});
+}
+function restoreButterflySlot(c){
+ const v=butterflyVacancies(),key=butterflyHomeKey(c);
+ if(!butterflyGone(c)||v[key]>state.daytime)return false;
+ delete v[key];c.hiddenUntil=0;c.butterflyFlowerChecked=false;c.butterflyFlower=null;
+ save();return true;
+}
+function tickMamButterfly(){
+ const v=mamButterflyVisit;
+ if(!v&&time<mamButterflyNext)return;
+ const quiet=mamReadyForButterfly(),shoulder=quiet?mamButterflyShoulder():null;
+ if(v){
+  if(!woodlandButterflyVisible(v.c)){mamButterflyVisit=null;return;}
+  if(v.mode==='leave'){if(time>=v.at+v.duration)mamButterflyVisit=null;return;}
+  if(!quiet||dist(v.to,shoulder)>4||time>=v.until)releaseMamButterfly(v);
+  return;
+ }
+ mamButterflyNext=time+7300;
+ const day=Math.floor(state.daytime/180);
+ if(!quiet||mamButterflyDay===day||mamButterflyOffscreen(shoulder,-28)||campDanger(shoulder.x,shoulder.y))return;
+ const viable=woodlandButterflyHomes.filter(c=>Math.hypot(c.homeX-shoulder.x,c.homeY-shoulder.y)<870&&islandDepth(c.homeX,c.homeY)>90);
+ let chosen=null;
+ // Refill an actual vacant habitat first, if the arrival can genuinely begin off-screen.
+ for(const immigrating of [true,false]){
+  for(const c of viable){
+   if(immigrating?(!butterflyGone(c)||butterflyVacancies()[butterflyHomeKey(c)]>state.daytime):!woodlandButterflyVisible(c))continue;
+   const pose=ordinaryButterflyFlightPose(c,time);
+   if(pose.perched||!mamButterflyOffscreen(pose)||dist(pose,shoulder)>840)continue;
+   if(!chosen||dist(pose,shoulder)<dist(chosen.pose,shoulder))chosen={c,pose,immigrating};
+  }
+  if(chosen)break;
+ }
+ if(!chosen||chosen.immigrating&&!restoreButterflySlot(chosen.c))return;
+ mamButterflyDay=day;mamButterflyNext=time+95000;
+ const duration=clamp(dist(chosen.pose,shoulder)*9,3700,7900);
+ mamButterflyVisit={c:chosen.c,from:chosen.pose,to:shoulder,at:time,duration,until:time+duration+8500,mode:'land'};
+}
+function butterflyCanLose(c){
+ if(!woodlandButterflyVisible(c)||c===mamButterflyVisit?.c)return false;
+ const locals=woodlandButterflyHomes.filter(o=>Math.hypot(o.homeX-c.homeX,o.homeY-c.homeY)<620);
+ return locals.filter(o=>!butterflyGone(o)).length>Math.max(2,Math.ceil(locals.length*.65));
+}
+function loseWoodlandButterfly(c){
+ if(!butterflyCanLose(c))return false;
+ butterflyVacancies(true)[butterflyHomeKey(c)]=state.daytime+17+seeded(c.phase+717)*10;
+ save();return true;
+}
+function tickButterflyEcology(){
+ if(nightStrength()>.33||state.weather.rain>.27)return;
+ if(time>=nextButterflyImmigrant){
+  nextButterflyImmigrant=time+6500;
+  // Preserve the quiet visits to Mam; other ready vacancies can refill away from the camera.
+  for(const c of woodlandButterflyHomes){
+   if(!butterflyGone(c)||butterflyVacancies()[butterflyHomeKey(c)]+7>state.daytime)continue;
+   if(mamButterflyOffscreen(ordinaryButterflyFlightPose(c,time))&&restoreButterflySlot(c))break;
+  }
+ }
+ if(time<nextButterflyFood)return;
+ nextButterflyFood=time+2200;
+ const b=bluePet;
+ for(const c of woodlandButterflyHomes){
+  if(!woodlandButterflyVisible(c)||c===mamButterflyVisit?.c)continue;
+  const p=ordinaryButterflyFlightPose(c,time);
+  if(b.ready&&!b.prey&&!b.action&&!b.sheltered&&!(b.petUntil>time)&&!(b.nextButterflyCatch>time)&&b.hunger>25&&
+     Math.abs(b.x-p.x)<24&&p.y>b.y-44&&p.y<b.y+5&&blueClear(p.x,b.y)&&loseWoodlandButterfly(c)){
+   b.nextButterflyCatch=time+35000;b.catchItem={kind:'butterfly',x:p.x,y:p.y};
+   b.dir=p.x>=b.x?0:1;b.action='pounce';b.actionUntil=time+450;b.goal=null;b.walk=false;return;
+  }
+  if(!p.perched)continue;
+  const frog=frogs.find(f=>f.id!==state.carriedFrogId&&!(f.hopUntil>time)&&!(f.hiddenUntil>time)&&!(f.nextButterflyMeal>time)&&
+   (f.habitat==='pond'||f.habitat==='marsh')&&Math.hypot(f.x-p.x,f.y-7-p.y)<35);
+  if(frog&&loseWoodlandButterfly(c)){
+   frog.nextButterflyMeal=time+46000;frog.eatingUntil=time+440;frog.butterflySnap={x:p.x,y:p.y,until:time+210};return;
+  }
+ }
+}
+
+function updateWoodlandCritters(dt){updateFrogs();updateBirds(dt);updateDucks(dt);tickMamButterfly();tickButterflyEcology();for(const c of woodlandCritters){if(c.kind==='squirrel'){updateSquirrel(c,dt);continue}if(dist(c,state)<115&&time>c.scaredUntil)c.scaredUntil=time+rand(1900,3300)}}
 
 // A DOM speech bubble is tied to Haigen's screen location, not world pixels.
 // Paragraph wrapping, touch visibility and font size remain stable at any zoom.
@@ -17230,7 +17373,7 @@ for(let i=0;i<11;i++){
  ctx.restore();
 }
 for(let i=0;i<13;i++){const a=i*2.399,bx=pond.x+Math.cos(a)*pond.rx*lakeRadius(a)*.96,by=pond.y+Math.sin(a)*pond.ry*lakeRadius(a)*.96;ctx.strokeStyle='#4e9566';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(bx,by+9);ctx.lineTo(bx+Math.sin(time*.001+i)*5,by-22);ctx.stroke()}if(!state.raftAfloat)drawRaft();function trollDoorwayTree(o){return (o.type==='tree'||o.type==='fir'||o.type==='bareTree'||o.kind==='tree'||o.kind==='fir')&&Math.abs(o.x-trollStumpHome.x)<310&&o.y>trollStumpHome.y-120&&o.y<trollStumpHome.y+310;}
-const visible=sceneryInView(cam.x,cam.y,W/zoom/2+150,H/zoom/2+150).filter(o=>Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150&&!trollDoorwayTree(o)&&!worldEditorHidden.has(o.id)&&!o.type.startsWith('hamlet-')&&!state.removed.includes(o.id)&&canPlaceScenery(o)&&flowerHasHabitat(o)&&!campsiteProtected(o));rebirthCanopyShade(visible);drawVikingFarm();homesteadPlots.forEach(p=>{drawHomesteadPlotGround(p);drawLifeConstruction(p,false)});drawLandingPath();const drawables=[...sceneryInView(cam.x,cam.y,W/zoom/2+150,H/zoom/2+150).filter(o=>o.type==='tree'&&state.removed.includes(o.id)&&!worldEditorHidden.has(o.id)&&!campsiteProtected(o)&&canPlaceScenery(o)&&!expandedRegion(o.x,o.y)&&o.x<easternRiverX(o.y)-easternRiverWidth(o.y)).map(o=>({y:o.y,draw:()=>drawRegrowingSapling(o)})),...(state.haigenLookout?[{y:state.haigenLookout.y+65,draw:drawHaigenLookout}]:[]),...(state.fishRoast?[{y:state.fishRoast.y+5,draw:drawFishRoast}]:[]),... (landingSite()?[{y:landingSite().y+100,draw:drawLanding}]:[]),...homesteadPlots.filter(p=>p.kind!=='jetty'&&(homesteadTier(p)>0||campFacadePreview(p.kind))).map(p=>({y:homesteadSortY(p),draw:()=>drawHomesteadPlotForeground(p)})),...homesteadPlots.filter(p=>state.lifeProject?.kind===p.kind&&homesteadTier(p)===0).map(p=>({y:homesteadSortY(p),draw:()=>drawLifeConstruction(p,true)})),...remainingCampDebris().map(d=>({y:d.y,draw:()=>drawCampDebris(d)})),...state.meatDrops.filter(o=>Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150).map(o=>({y:o.y,draw:()=>drawMeatDrop(o)})),...state.stoneDrops.filter(o=>Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150).map(o=>({y:o.y,draw:()=>drawStonePiece(o)})),...state.fallen.filter(o=>!landingClear(o)&&!campsiteProtected(o)&&islandDepth(o.x,o.y)>70&&Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150).map(o=>({y:o.y,draw:()=>{ellipse(o.x,o.y+5,17,8,'#385e39');if(o.kind==='log'){ctx.save();ctx.translate(o.x,o.y);ctx.rotate((Math.abs(o.x*7+o.y*3)%9-4)*.035);ctx.fillStyle='#302f29';ctx.fillRect(-26,-10,54,22);ctx.fillStyle='#79563b';ctx.fillRect(-24,-9,49,19);ctx.fillStyle='#a47a50';ctx.fillRect(-22,-8,46,5);ctx.fillStyle='#56432f';for(let j=0;j<4;j++)ctx.fillRect(-18+j*11,-2+(j%2)*5,3,7);ellipse(25,1,10,11,'#3b322a');ellipse(25,1,8,9,'#d0ad79');ellipse(25,1,5,6,'#96734f');ellipse(25,1,2,3,'#d0ad79');ctx.restore()}else if(o.kind==='twig'){ctx.strokeStyle='#745039';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(o.x-15,o.y+9);ctx.lineTo(o.x+15,o.y-12);ctx.moveTo(o.x-6,o.y);ctx.lineTo(o.x-9,o.y-12);ctx.stroke()}else{for(let j=0;j<5;j++)ellipse(o.x+(j-2)*7,o.y+(j%2)*5,7,4,j%2?'#6da04b':'#93b85e')}}})),...visible.filter(o=>!landingClear(o)&&(o.type!=='specter'||spectorsActive())).map(o=>({y:o.type==='specter'?o.y+145:o.y,draw:()=>drawSceneryNearHaigen(o)})),...worldEditorData.placed.filter(o=>!worldEditorGroundKinds.has(o.type)&&Math.abs(o.x-cam.x)<W/zoom/2+250&&Math.abs(o.y-cam.y)<H/zoom/2+250).map(o=>({y:o.y,draw:()=>worldEditorSprite(o)})),{y:6600,draw:drawRiverwatchLighthouse},...objects.filter(o=>o.type.startsWith('hamlet-')&&!worldEditorHidden.has(o.id)&&Math.abs(o.x-cam.x)<W/zoom/2+190&&Math.abs(o.y-cam.y)<H/zoom/2+(saltwickArt?.homeSpec?.(o)?390:190)).map(o=>({y:o.y,draw:()=>drawHamletScenery(o)})),...woodlandDetails.filter(o=>!landingClear(o)&&!trollDoorwayTree(o)&&(o.kind!=='fungi'||woodlandFungiReady(o))&&canPlaceScenery(o)&&!campsiteProtected(o)&&!homesteadPlots.some(p=>Math.hypot(o.x-p.x,o.y-p.y)<120)&&Math.abs(o.x-cam.x)<1150&&Math.abs(o.y-cam.y)<900).map(o=>({y:o.y,draw:()=>drawWoodlandDetail(o)})),...woodlandCritters.filter(o=>islandDepth(o.x,o.y)>80&&Math.abs(o.x-cam.x)<1150&&Math.abs(o.y-cam.y)<900).map(o=>({y:o.y,draw:()=>{drawWoodlandCritter(o,faunaAtlasView);if(o.kind==='squirrel')rebirthMobileTrack(o,!(o.hiddenUntil>time),rebirthSmallPaw);}})),...frogs.filter(f=>Math.abs(f.x-cam.x)<1150&&Math.abs(f.y-cam.y)<900).map(f=>({y:f.y,draw:()=>drawFrog(f)})),{y:ruins.y,draw:drawVisibleRunestone},...state.structures.filter(s=>s.kind!=='shelter'&&s.kind!=='hut'&&s.kind!=='lodge'&&s.kind!=='castle').map(s=>({y:s.y,draw:()=>structure(s)})),...((state.campTier>0||housePreviewTier>0)?[{y:homeInside?-999999:homeExteriorGeometry().sortY,draw:drawCampHome}]:[]),{y:ravenPerch.y,draw:drawRavenPerch},...(fieldRaven?[{y:fieldRaven.y,draw:drawFieldRaven}]:[]),...(window.__gloamAddon?[{y:window.__gloamAddon.y,draw:()=>window.__gloamAddon.drawBoss()}]:[]),...(window.__thrummaw?[{y:window.__thrummaw.y,draw:()=>window.__thrummaw.creature()}]:[]),...(travelCamp&&state.resting?[{y:travelCamp.y+1,draw:drawTravelCamp}]:[]),{y:state.y+1,draw:()=>{if(siblingAway('haigen')||homeInside||trollStumpInside)return;ctx.save();
+const visible=sceneryInView(cam.x,cam.y,W/zoom/2+150,H/zoom/2+150).filter(o=>Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150&&!trollDoorwayTree(o)&&!worldEditorHidden.has(o.id)&&!o.type.startsWith('hamlet-')&&!state.removed.includes(o.id)&&canPlaceScenery(o)&&flowerHasHabitat(o)&&!campsiteProtected(o));rebirthCanopyShade(visible);drawVikingFarm();homesteadPlots.forEach(p=>{drawHomesteadPlotGround(p);drawLifeConstruction(p,false)});drawLandingPath();const drawables=[...sceneryInView(cam.x,cam.y,W/zoom/2+150,H/zoom/2+150).filter(o=>o.type==='tree'&&state.removed.includes(o.id)&&!worldEditorHidden.has(o.id)&&!campsiteProtected(o)&&canPlaceScenery(o)&&!expandedRegion(o.x,o.y)&&o.x<easternRiverX(o.y)-easternRiverWidth(o.y)).map(o=>({y:o.y,draw:()=>drawRegrowingSapling(o)})),...(state.haigenLookout?[{y:state.haigenLookout.y+65,draw:drawHaigenLookout}]:[]),...(state.fishRoast?[{y:state.fishRoast.y+5,draw:drawFishRoast}]:[]),... (landingSite()?[{y:landingSite().y+100,draw:drawLanding}]:[]),...homesteadPlots.filter(p=>p.kind!=='jetty'&&(homesteadTier(p)>0||campFacadePreview(p.kind))).map(p=>({y:homesteadSortY(p),draw:()=>drawHomesteadPlotForeground(p)})),...homesteadPlots.filter(p=>state.lifeProject?.kind===p.kind&&homesteadTier(p)===0).map(p=>({y:homesteadSortY(p),draw:()=>drawLifeConstruction(p,true)})),...remainingCampDebris().map(d=>({y:d.y,draw:()=>drawCampDebris(d)})),...state.meatDrops.filter(o=>Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150).map(o=>({y:o.y,draw:()=>drawMeatDrop(o)})),...state.stoneDrops.filter(o=>Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150).map(o=>({y:o.y,draw:()=>drawStonePiece(o)})),...state.fallen.filter(o=>!landingClear(o)&&!campsiteProtected(o)&&islandDepth(o.x,o.y)>70&&Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150).map(o=>({y:o.y,draw:()=>{ellipse(o.x,o.y+5,17,8,'#385e39');if(o.kind==='log'){ctx.save();ctx.translate(o.x,o.y);ctx.rotate((Math.abs(o.x*7+o.y*3)%9-4)*.035);ctx.fillStyle='#302f29';ctx.fillRect(-26,-10,54,22);ctx.fillStyle='#79563b';ctx.fillRect(-24,-9,49,19);ctx.fillStyle='#a47a50';ctx.fillRect(-22,-8,46,5);ctx.fillStyle='#56432f';for(let j=0;j<4;j++)ctx.fillRect(-18+j*11,-2+(j%2)*5,3,7);ellipse(25,1,10,11,'#3b322a');ellipse(25,1,8,9,'#d0ad79');ellipse(25,1,5,6,'#96734f');ellipse(25,1,2,3,'#d0ad79');ctx.restore()}else if(o.kind==='twig'){ctx.strokeStyle='#745039';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(o.x-15,o.y+9);ctx.lineTo(o.x+15,o.y-12);ctx.moveTo(o.x-6,o.y);ctx.lineTo(o.x-9,o.y-12);ctx.stroke()}else{for(let j=0;j<5;j++)ellipse(o.x+(j-2)*7,o.y+(j%2)*5,7,4,j%2?'#6da04b':'#93b85e')}}})),...visible.filter(o=>!landingClear(o)&&(o.type!=='specter'||spectorsActive())).map(o=>({y:o.type==='specter'?o.y+145:o.y,draw:()=>drawSceneryNearHaigen(o)})),...worldEditorData.placed.filter(o=>!worldEditorGroundKinds.has(o.type)&&Math.abs(o.x-cam.x)<W/zoom/2+250&&Math.abs(o.y-cam.y)<H/zoom/2+250).map(o=>({y:o.y,draw:()=>worldEditorSprite(o)})),{y:6600,draw:drawRiverwatchLighthouse},...objects.filter(o=>o.type.startsWith('hamlet-')&&!worldEditorHidden.has(o.id)&&Math.abs(o.x-cam.x)<W/zoom/2+190&&Math.abs(o.y-cam.y)<H/zoom/2+(saltwickArt?.homeSpec?.(o)?390:190)).map(o=>({y:o.y,draw:()=>drawHamletScenery(o)})),...woodlandDetails.filter(o=>!landingClear(o)&&!trollDoorwayTree(o)&&(o.kind!=='fungi'||woodlandFungiReady(o))&&canPlaceScenery(o)&&!campsiteProtected(o)&&!homesteadPlots.some(p=>Math.hypot(o.x-p.x,o.y-p.y)<120)&&Math.abs(o.x-cam.x)<1150&&Math.abs(o.y-cam.y)<900).map(o=>({y:o.y,draw:()=>drawWoodlandDetail(o)})),...woodlandCritters.filter(o=>o===mamButterflyVisit?.c||islandDepth(o.x,o.y)>80&&Math.abs(o.x-cam.x)<1150&&Math.abs(o.y-cam.y)<900).map(o=>({y:o===mamButterflyVisit?.c?butterflyFlightPose(o,time).y+65:o.y,draw:()=>{drawWoodlandCritter(o,faunaAtlasView);if(o.kind==='squirrel')rebirthMobileTrack(o,!(o.hiddenUntil>time),rebirthSmallPaw);}})),...frogs.filter(f=>Math.abs(f.x-cam.x)<1150&&Math.abs(f.y-cam.y)<900).map(f=>({y:f.y,draw:()=>drawFrog(f)})),{y:ruins.y,draw:drawVisibleRunestone},...state.structures.filter(s=>s.kind!=='shelter'&&s.kind!=='hut'&&s.kind!=='lodge'&&s.kind!=='castle').map(s=>({y:s.y,draw:()=>structure(s)})),...((state.campTier>0||housePreviewTier>0)?[{y:homeInside?-999999:homeExteriorGeometry().sortY,draw:drawCampHome}]:[]),{y:ravenPerch.y,draw:drawRavenPerch},...(fieldRaven?[{y:fieldRaven.y,draw:drawFieldRaven}]:[]),...(window.__gloamAddon?[{y:window.__gloamAddon.y,draw:()=>window.__gloamAddon.drawBoss()}]:[]),...(window.__thrummaw?[{y:window.__thrummaw.y,draw:()=>window.__thrummaw.creature()}]:[]),...(travelCamp&&state.resting?[{y:travelCamp.y+1,draw:drawTravelCamp}]:[]),{y:state.y+1,draw:()=>{if(siblingAway('haigen')||homeInside||trollStumpInside)return;ctx.save();
  if(collapseRemaining<=0&&time<damageFlashUntil)ctx.globalAlpha*=Math.floor(time/95)%2===0?.34:1;
  const depth=familyWadeDepth(state.x,state.y);if(sharedRaftAfloat('haigen')){}else if(state.raftAfloat){drawRaft()}else if(state.skiffAtSea){drawSkiff();character(state.x,state.y,'boy')}else if(dunesFerryTrip){drawDunesFerry(true)}else if(depth>0){drawHaigenWading(state.x,state.y,depth);}else if(state.resting||collapseRemaining>0){drawSleepingHaigen(state.x,state.y);drawRebirthRainCrown(state,40,0);}else if(paintingNow){paintHaigen();drawRebirthRainCrown(state,105+haigenHeightLift,0);}else {character(state.x,state.y,'boy');const sitting=!playerMotion.moving&&haigenLeisure?.seat&&dist(state,haigenLeisure.seat)<=8;drawRebirthRainCrown(sitting?haigenLeisure.seat:state,sitting?73:105+haigenHeightLift,0);}ctx.restore()}},...chickens.map(h=>({y:h.y,draw:()=>{drawHen(h);rebirthMobileTrack(h,true,rebirthGroundBird);}})),...companions.filter(c=>c!==rescuePassenger()||!state.raftAfloat).map(c=>({y:c.y,draw:()=>{if(c===rescuePassenger()){drawIllustratedCompanion(c.x+32,c.y+8,c.kind,c);return}const depth=onLakeIsland(c.x,c.y)?1.1:lakeLevel(c.x,c.y);if(depth<1){ctx.save();ctx.beginPath();ctx.rect(c.x-48,c.y-85,96,87);ctx.clip();ctx.translate(0,depth<.65?21:10);character(c.x,c.y,c.kind,c);ctx.restore();ellipse(c.x,c.y+3,23,6,'#b3e4dc99');ctx.strokeStyle='#e4f7e8a9';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(c.x,c.y+3,28,9,0,0,Math.PI*2);ctx.stroke()}else {character(c.x,c.y,c.kind,c);rebirthMobileTrack(c,c.mode!=='pouncing',rebirthWildTrackSpec(c.kind));}}}))];drawables.push(...state.pondFamilies.filter(f=>f.stage!=='gather'||f.twigs>=2).map(f=>({y:f.nestY,draw:()=>drawDuckNest(f)})));
 const faunaAtlasView=rebirthRenderBounds(ctx,2);
@@ -20025,7 +20168,7 @@ function update(dt){
  }
  if(dunesFerryTrip){tickDunesFerry(dt);return;}
  if(dunesFerryCall)tickDunesFerryCall(dt);
- if(campDoorRoom){tickFire(shipHearth(landingSite()),dt);tickCampDoorRoom(dt);return;}
+ if(campDoorRoom){if(campDoorRoom.kind==='ship')tickFire(shipHearth(landingSite()),dt);tickCampDoorRoom(dt);return;}
  if(campDoorWalk&&tickCampDoorWalk(dt)){time+=dt;state.daytime+=dt*.00015;return;}
  if(stockhouseVisit){
   if(visitorBuilding?.id===saltwickArt?.office?.id)checkActions();
@@ -20603,24 +20746,27 @@ function incaArtTick(dt,a,m,n){
   incaRemember(m,'My painting “'+offer.title+'” is for sale for '+offer.price+' gold.','art');
   incaArtRetry=performance.now()+15000;save();return true;
  }
- if(!atelier.incaDraft){
-  if(!/^[0-9a-f]{288}$/.test(view.colours))return false;
-  const id=atelier.next++,seed=(Math.imul(Math.round(view.x),16381)^Math.round(view.y)^id)>>>0;
-  atelier.incaDraft={id,seed,kind:0,artist:'inca',title:'A study of '+view.subject,subject:view.subject,
-   inspiration:'Observed from '+Math.round(view.x)+', '+Math.round(view.y),source:view.source,colours:view.colours,view:{x:view.x,y:view.y},
-   price:4+seed%3,day:1+Math.floor(state.daytime/180)};
-  atelier.incaProgress=0;incaArtSource=null;save();
- }
+ if(!atelier.incaDraft){if(!startIncaPainting(view))return false;incaArtSource=null;}
  a.dir='right';incaArtPose=true;
- const draft=atelier.incaDraft;
- m.thought='I’m painting '+draft.subject+'.';
- atelier.incaProgress=(Number(atelier.incaProgress)||0)+dt;
- if(atelier.incaProgress>=11000){
-  book.push(draft);m.lastPaintedView=draft.view;delete draft.view;delete atelier.incaDraft;
-  atelier.incaProgress=0;incaArtPose=false;(m.skills??={}).art=(Number(m.skills.art)||0)+1;
-  incaRemember(m,'I finished “'+draft.title+'”. I’ll put it up for sale.','art');save();
- }
+ m.thought='I’m painting '+atelier.incaDraft.subject+'.';
+ if(finishIncaPaintingTick(m,dt))incaArtPose=false;
  return true;
+}
+function startIncaPainting(view){
+ if(atelier.incaDraft||!view||!/^[0-9a-f]{288}$/.test(view.colours))return false;
+ const id=atelier.next++,seed=(Math.imul(Math.round(view.x),16381)^Math.round(view.y)^id)>>>0;
+ atelier.incaDraft={id,seed,kind:0,artist:'inca',title:'A study of '+view.subject,subject:view.subject,
+  inspiration:'Observed from '+Math.round(view.x)+', '+Math.round(view.y),source:view.source,colours:view.colours,view:{x:view.x,y:view.y},
+  price:4+seed%3,day:1+Math.floor(state.daytime/180)};
+ atelier.incaProgress=0;save();return true;
+}
+function finishIncaPaintingTick(m,dt){
+ const draft=atelier.incaDraft;if(!draft)return false;
+ atelier.incaProgress=(Number(atelier.incaProgress)||0)+dt;
+ if(atelier.incaProgress<11000)return false;
+ atelier.works.push(draft);m.lastPaintedView=draft.view;delete draft.view;delete atelier.incaDraft;
+ atelier.incaProgress=0;(m.skills??={}).art=(Number(m.skills.art)||0)+1;
+ incaRemember(m,'I finished “'+draft.title+'”.','art');save();return true;
 }
 function acceptHaigenPainting(p){
  if(!p||typeof p.title!=='string'||!Array.isArray(p.strokes)||p.strokes.length<10||p.strokes.length>90||atelier.originalPending)return false;
@@ -22583,7 +22729,7 @@ function nicoStudyJar(){
  const night=nightStrength(),hand={x:nico.x,y:nico.y-32};
  let best=null,reach=64;
  for(const c of woodlandCritters){
-  if(!Object.hasOwn(nikoJarSpecies,c.kind)||jars.small[c.kind]||c.hiddenUntil>time||dist(nico,c)>150)continue;
+  if(!Object.hasOwn(nikoJarSpecies,c.kind)||jars.small[c.kind]||c.hiddenUntil>time||c.kind==='butterfly'&&butterflyGone(c)||c!==mamButterflyVisit?.c&&dist(nico,c)>150)continue;
   if(c.kind==='firefly'&&night<.38)continue;
   const at=c.kind==='butterfly'?butterflyFlightPose(c,time):{x:c.x,y:c.y-22},d=dist(at,hand);
   if(d>=reach)continue;best={c,at};reach=d;
@@ -24581,7 +24727,7 @@ function saltwickActionVerb(){
 function actionButtonState(){
  const shared=sharedRaftAction();if(shared)return {verb:shared,cue:'hands',tool:'hands',secondary:'Tools unavailable',toolDisabled:true,toolReady:false};
  if(alfheimVisit&&dist(alfheimVisit,alfheimAPI.stumpApproach)<23)return {verb:'Enter Great Stump',cue:'hands',tool:'hands',secondary:'Tools unavailable',toolDisabled:true,toolReady:false};
- if(campDoorRoom){const name=campDoorRoom.kind==='ship'?'longship':campDoorRoom.kind==='brian-lodge'?'lodge':'cottage',verb=campDoorCanExit()?'Leave '+name:campDoorRoom.kind==='ship'?(longshipRepairNear()?'Restore longboat':'Tend hearth'):'Find the door';return {verb,cue:'hands',tool:'hands',secondary:'Put tools away',toolDisabled:true,toolReady:false};}
+ if(campDoorRoom){const v=campDoorRoom,name=v.kind==='hall'?'studio':v.kind==='ship'?'longship':v.kind==='brian-lodge'?'lodge':'cottage',verb=campDoorCanExit()?'Leave '+name:v.kind==='hall'?incaStudioVerb(v):v.kind==='ship'?(longshipRepairNear()?'Restore longboat':'Tend hearth'):'Find the door';return {verb,cue:'hands',tool:'hands',secondary:'Put tools away',toolDisabled:true,toolReady:false};}
  if(lodgeDoorAction())return {verb:'Enter Brian’s lodge',cue:'hands',tool:'hands',secondary:'Use hands',toolDisabled:true,toolReady:false};
  const tool=state.equipped||'hands',portal=nikoActionLabel(),mealVerb=nannyMealVerb()||(nannyBoxNear()?'Check Nanny’s suggestion box':null);
  const ownSeat=headSeatVerb();
@@ -24625,7 +24771,7 @@ function actionButtonState(){
  else if(office)verb=office.verb;else if(artStallNear())verb='View paintings';else if(verb==='Interact')verb=dunesFerryAction()||saltwickActionVerb()||(jagerPetNear()?'Pet Jager':brianInviteAvailable()?'Ask Brian':incaNearbyInvite()?'Ask Inca':verb);
  return {verb,cue,tool,secondary,toolDisabled,toolReady};
 }
-function interact(){if(openSharedRaft())return;if(workshopSurvey){workshopLeave();return;}if(campDoorRoom){if(campDoorCanExit())finishCampDoor();else if(!(longshipRepairNear()&&openLongshipRepair())&&!campDoorUseHearth())notify('Walk back to the doorway.');return;}if(lodgeDoorAction()){
+function interact(){if(openSharedRaft())return;if(workshopSurvey){workshopLeave();return;}if(campDoorRoom){if(campDoorCanExit())finishCampDoor();else if(campDoorRoom.kind==='hall')incaStudioUse(incaStudioNearest());else if(!(longshipRepairNear()&&openLongshipRepair())&&!campDoorUseHearth())notify('Walk back to the doorway.');return;}if(lodgeDoorAction()){
  const door=campDoorAdapters().find(d=>d.id==='brian-lodge');
  if(door&&startCampDoorWalk(door))return;
  notify('Walk closer to the lodge entrance.');return;
@@ -24828,7 +24974,7 @@ function haigenUseNet(){
  const targets=[
   ...frogs.filter(f=>(!f.safeUntil||time>=f.safeUntil)&&Math.hypot(state.x-f.x,state.y-f.y)<110)
    .map(f=>({kind:'frog',creature:f,d:dist(state,f)})),
-  ...woodlandCritters.filter(c=>c.kind==='butterfly'&&!(c.hiddenUntil&&time<c.hiddenUntil)&&dist(state,c)<235)
+  ...woodlandCritters.filter(c=>woodlandButterflyVisible(c)&&(c===mamButterflyVisit?.c||dist(state,c)<235))
    .map(c=>({kind:'butterfly',creature:c,d:dist({x:state.x,y:state.y-28},butterflyFlightPose(c,time))})).filter(t=>t.d<100)
  ].sort((a,b)=>a.d-b.d);
  const target=targets[0];
@@ -25729,10 +25875,10 @@ function campDoorAdapters(){
  const doors=[],tier=displayedHouseTier(),g=homeExteriorGeometry(tier);
  if(state.campTier>=2&&g.doorHalf)doors.push({id:'home',name:'cottage',hit:(x,y)=>homeDoorHit(x,y,g),feet:{x:g.doorX,y:g.stepY+25}});
  const ship=landingSite();
- if(ship&&!ship.restored){
-  // 700-world-pixel artwork: the actual exterior stairs are x≈278–398, bottom 42 px.
+ if(ship){
+  // Both appearances have the same reachable exterior steps.
   const b=shipStairBounds(ship);
-  doors.push({id:'ship',name:'longship',hit:(x,y)=>x>=b.left&&x<=b.right&&y>=b.top&&y<=b.bottom,feet:shipEntrance(ship)});
+  doors.push({id:ship.restored?'hall':'ship',name:ship.restored?'studio':'longship',hit:(x,y)=>x>=b.left&&x<=b.right&&y>=b.top&&y<=b.bottom,feet:shipEntrance(ship)});
  }
  for(const [id,name] of [['family-cottage','cottage'],['brian-lodge','lodge']]){
   const o=familyDoorBuilding(id);if(!o)continue;
@@ -25853,6 +25999,7 @@ function tapCampDoor(x,y){
  const door=campDoorAdapters().find(d=>d.hit(x,y));
  if(!door||chartIndoors()||collapseRemaining||state.raftAfloat||state.skiffAtSea||dunesFerryTrip)return false;
  if(startCampDoorWalk(door))return true;
+ if(cameraDetached&&door.id==='hall'){artGallery(null,true);return true;}
  if(cameraDetached){visitorRoom=door.id;visitorBuilding=familyDoorBuilding(door.id);visitorDoor=null;visitorInnerDoor=null;}
  else notify('Walk closer to the '+door.name+' entrance.');
  return true;
@@ -25900,6 +26047,7 @@ function tickCampDoorRoom(dt){
  const v=campDoorRoom;if(!v||menuOpen())return;
  const dx=joy.x+pad.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0);
  const dy=joy.y+pad.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);
+ if(v.kind==='hall')incaStudioTick(v,dt,Math.hypot(dx,dy)>.08);
  const scale=Math.min(50,dt)*.00027/Math.max(1,Math.hypot(dx,dy)),x=v.x,y=v.y;
  const steps=Math.max(1,Math.ceil(Math.hypot(dx,dy)*scale/.003));
  for(let i=0;i<steps;i++){
@@ -26149,6 +26297,7 @@ gameCanvas.addEventListener('pointerup',e=>{
     return;
    }
    if(visitorRoom==='vault'){visitorRoom='stump';if(incaVisit)Object.assign(incaVisit,{x:.51,y:.28});}else if(stockhouseVisit){finishStockhouseVisit();}else if(incaVisit){finishIncaVisit();}else{visitorRoom=null}visitorDoor=null;visitorInnerDoor=null;return}
+  if(visitorRoom==='hall'){tapIncaStudio(x,y);return;}
   if(visitorRoom==='ship'){
    const p=landingSite(),f=shipHearth(p);
    if(!f){finishIncaVisit();visitorRoom=null;artGallery(null,true);return}
@@ -26171,6 +26320,8 @@ gameCanvas.addEventListener('pointerup',e=>{
  if(chair&&(tapCampCheckIn(wx,wy,true)||useHeadSeat(chair)))return;
  if(tapCampDoor(wx,wy)||fieldRavenTap(wx,wy))return;
  if(tapLandingFacadePreview(wx,wy)||campFacadeTap(wx,wy))return;
+ const hall=landingSite();
+ if(hall?.restored&&Math.abs(wx-hall.x)<320&&wy>=hall.y-180&&wy<=hall.y+208){artGallery(null,true);return;}
  if(tapFrostholdExterior(wx,wy))return;
  if(tapWorkshopOrStump(wx,wy))return;
  if(tapAuthoredTownDoor(authoredTownDoorTap(wx,wy)))return;
@@ -28184,7 +28335,11 @@ function queueGrandparents(drawables){
  if(sites.kevSeat)drawables.push({y:sites.kevSeat.y-1,draw:()=>drawGrandFurniture('kev',sites.kevSeat,'stool')});
  if(!grandBook.chair&&sites.nannySeat)drawables.push({y:sites.nannySeat.y-1,draw:()=>drawGrandFurniture('nanny',sites.nannySeat,'stool')});
  if(grandBook.chair&&grandBook.chairAt){const p=grandBook.chairAt;drawables.push({y:p.y-1,draw:()=>drawGrandFurniture('nanny',p,'chair')});}
- for(const id of ['kev','nanny']){const a=grandBook.actors[id];if(Number.isFinite(a.x)&&Number.isFinite(a.y)&&!grandIsIndoors(id))drawables.push({y:a.y,draw:()=>{drawGrand(id);const pose=grandparents.runtime[id].pose,low=['sit','carve','ritual','story'].includes(pose);if(!familyWadeDepth(a.x,a.y))drawRebirthRainCrown(a,low?(id==='kev'?111:104):pose==='rest'?44:id==='kev'?145:135,id==='kev'?5:6);}});}
+ for(const id of ['kev','nanny']){const a=grandBook.actors[id];if(Number.isFinite(a.x)&&Number.isFinite(a.y)&&!grandIsIndoors(id))drawables.push({y:a.y,draw:()=>{drawGrand(id);
+  if(id==='nanny'&&mamButterflyVisit?.mode==='land'&&woodlandButterflyVisible(mamButterflyVisit.c)&&mamReadyForButterfly()){
+   const perched=mamButterflyPose(mamButterflyVisit,time);if(perched.perched)drawSpeciesButterfly(mamButterflyVisit.c,perched);
+  }
+  const pose=grandparents.runtime[id].pose,low=['sit','carve','ritual','story'].includes(pose);if(!familyWadeDepth(a.x,a.y))drawRebirthRainCrown(a,low?(id==='kev'?111:104):pose==='rest'?44:id==='kev'?145:135,id==='kev'?5:6);}});}
 }
 const prisonStops={rest:{x:178,y:290},recover:{x:188,y:270},scout:{x:191,y:152},repair:{x:193,y:244},eat:{x:192,y:285},idle:{x:182,y:299}};
 const oldPrison=state.ironsideCell&&typeof state.ironsideCell==='object'?state.ironsideCell:{};
@@ -29764,7 +29919,10 @@ function incaDoorAt(a){
 function beginIncaVisit(requestedDoor=null){
  if(incaVisit||performance.now()<(incaActor.doorWait||0))return false;
  const door=requestedDoor||incaDoorAt(incaActor);if(!door)return false;
- if(door.kind==='ship'&&landingSite().restored){artGallery(null,true);incaActor.doorWait=performance.now()+1200;return true;}
+ if(door.kind==='ship'&&landingSite().restored){
+  const hall=campDoorAdapters().find(d=>d.id==='hall');
+  return !!hall&&beginCampDoor(hall,'inca',campDoorFoot(hall)||hall.feet);
+ }
  incaActor.room=null;incaActor.moving=false;incaActor.target=null;incaActor.route=null;
  incaVisit={kind:door.kind,x:.5,y:.83,dir:'up',moving:false,anim:0,entryX:incaActor.x,entryY:incaActor.y};
  if(door.kind==='workshop'){workshopInside=true;Object.assign(workshopPlayer,{x:760,y:840,dir:'up',moving:false,steps:0});}
@@ -29791,6 +29949,7 @@ function incaRoomClear(room,x,y){
   const u=(x-.06)/.88,v=(y-.07)/.88;
   return u>=.32&&u<=.68&&v>=.38&&v<=(Math.abs(u-.5)<.055?.945:.80)&&!(u<.39&&v<.77)&&!secondBedBlocked(tier,x,y);
  }
+ if(room==='hall')return incaStudioClear(x,y);
  if(room==='ship')return x>.23&&x<.77&&y>.54&&y<.95&&!(x>.56&&y<.79)&&!(x<.39&&y<.72);
  if(room==='saltwick'&&saltwickArt?.homeSpec?.(visitorBuilding))return saltwickArt.homeRoomClear(x,y,visitorBuilding?.id);
  if(x<.09||x>.91||y<.31||y>.96||(y>.88&&Math.abs(x-.5)>.075))return false;
@@ -29976,6 +30135,278 @@ function drawShipContents(p,left,top,w,h){
  drawIncaShipRest(left,top,w,h);
 
 }
+const incaStudioSpots={
+ easel:[[.35,.665],[.41,.635]],second:[[.635,.665],[.70,.69]],
+ stool:[[.347,.729],[.403,.700]],bed:[[.20,.716],[.22,.761]],
+ shelf:[[.711,.772],[.762,.758]],fire:[[.798,.652]]
+};
+const incaStudioNames={easel:'Working easel',second:'Second easel',stool:'Painting stool',bed:'Hay bed',shelf:'Supply chest',fire:'Little hearth'};
+const incaStudioWalls=[.339,.490,.657];
+let incaStudioFrame=null,incaStudioBurnUntil=0;
+function incaStudioData(create=false){
+ const raw=atelier.studio;
+ if(raw&&typeof raw==='object'&&!Array.isArray(raw))return raw;
+ return create?atelier.studio={}:null;
+}
+function incaStudioSpot(id){const row=incaStudioSpots[id];if(!row)return null;const v=row[incaStudioData()?.[id]===1&&row.length>1?1:0];return {x:v[0],y:v[1]};}
+function incaStudioOwned(){return atelier.works.filter(w=>artArtist(w)==='inca'&&!w.buyer);}
+function incaStudioShown(){
+ const works=incaStudioOwned().slice().reverse(),pins=incaStudioData()?.walls,used=new Set();
+ return incaStudioWalls.map((_,i)=>{
+  const key=Array.isArray(pins)?pins[i]:null;
+  // null means fill with her most recent work; zero is an intentionally empty hook.
+  const w=key===0?null:key!=null?works.find(q=>q.id===key&&!used.has(q.id)):
+   works.find(q=>!used.has(q.id)&&!(Array.isArray(pins)&&pins.includes(q.id)));
+  if(w)used.add(w.id);
+  return w||null;
+ });
+}
+function incaStudioFireLit(){const t=incaStudioData()?.fireUntil;return Number.isFinite(t)&&t>state.daytime&&t-state.daytime<=18;}
+function incaStudioNear(id,v=campDoorRoom){
+ const p=incaStudioSpot(id);
+ return v?.kind==='hall'&&!!p&&Math.hypot(v.x-p.x,(v.y-p.y)*.85)<.108;
+}
+function incaStudioClear(x,y){
+ if(y>=.825)return Math.abs(x-.5)<.085&&y<.963;
+ if(x<.132||x>.88||y<.60)return false;
+ if(y>.786&&(x<.20||x>.81))return false;
+ const size={easel:[.043,.019],second:[.043,.019],bed:[.075,.038],shelf:[.042,.023],fire:[.059,.043]};
+ return !Object.keys(size).some(id=>{const p=incaStudioSpot(id),[rx,ry]=size[id];return Math.hypot((x-p.x)/rx,(y-p.y)/ry)<1;});
+}
+function incaStudioPosePoint(v,p,y){
+ if(!incaStudioClear(p.x,y))return false;
+ const steps=Math.max(1,Math.ceil(Math.hypot(v.x-p.x,v.y-y)/.009));
+ for(let i=1;i<=steps;i++)if(!incaStudioClear(v.x+(p.x-v.x)*i/steps,v.y+(y-v.y)*i/steps))return false;
+ Object.assign(v,{x:p.x,y,dir:'up',moving:false});Object.assign(state.campDoorVisit,{x:v.x,y:v.y});return true;
+}
+function incaStudioEndPose(v=campDoorRoom){if(!v?.studioPose)return;delete v.studioPose;v.moving=false;save();}
+function incaStudioView(){
+ if(!landingHall.naturalWidth)return null;
+ try{
+  const c=document.createElement('canvas');c.width=12;c.height=8;
+  const g=c.getContext('2d',{willReadFrequently:true});
+  g.drawImage(landingHall,landingHall.width*.22,landingHall.height*.28,landingHall.width*.55,landingHall.height*.50,0,0,12,8);
+  const pixels=g.getImageData(0,0,12,8).data,p=landingSite();
+  let colours='';
+  for(let k=0;k<pixels.length;k+=4)for(let j=0;j<3;j++)colours+=Math.round(pixels[k+j]/17).toString(16);
+  return {x:p.x,y:p.y,subject:'my studio',source:'observed Hall interior',colours};
+ }catch(_){return null;}
+}
+function incaStudioRejectable(){
+ const pins=new Set(incaStudioShown().filter(Boolean).map(w=>w.id));
+ return [atelier.incaDraft,...incaStudioOwned().slice().reverse().filter(w=>!pins.has(w.id))].filter(Boolean).slice(0,8);
+}
+function incaStudioBurn(work){
+ const v=campDoorRoom;
+ if(v?.kind!=='hall'||v.who!=='inca'||!incaStudioNear('fire')||!incaStudioFireLit()||!incaStudioRejectable().includes(work))return false;
+ const colours=/^[0-9a-f]{288}$/.test(work.colours)?work.colours.match(/.{3}/g):[];
+ const values=colours.map(c=>(parseInt(c[0],16)+parseInt(c[1],16)+parseInt(c[2],16))/3);
+ const lesson=values.length&&Math.max(...values)-Math.min(...values)<8?
+  'Next time I’ll give the light and shadow more contrast.':'Next time I’ll choose what catches the eye first and leave more space around it.';
+ if(work===atelier.incaDraft){delete atelier.incaDraft;atelier.incaProgress=0;incaArtSource=null;}
+ else{const i=atelier.works.indexOf(work);if(i<0)return false;atelier.works.splice(i,1);}
+ const m=incaMind();
+ m.needs.energy=Math.min(100,m.needs.energy+3);
+ incaStudioData(true).fireUntil=Math.min(state.daytime+18,incaStudioData().fireUntil+2);
+ incaStudioBurnUntil=time+950;
+ incaRemember(m,'I let “'+work.title+'” burn in the studio hearth. '+lesson,'art');
+ save();notify('The canvas catches. Inca warms her hands and thinks about her next study.');return true;
+}
+function incaStudioHearth(){
+ if(!incaStudioNear('fire')){notify('Walk closer to the little hearth.');return true;}
+ if(campDoorRoom.who!=='inca'){notify('This is Inca’s hearth.');return true;}
+ const lit=incaStudioFireLit(),works=lit?incaStudioRejectable():[];
+ open('<h2>Inca’s little hearth</h2><p>'+(lit?'A small, warm fire. Inca can put an unneeded study on it.':'Light the stone hearth with 1 carried wood.')+'</p>'+
+  (!lit?'<button class="btn" id="incaStudioLight">Light hearth · 1 wood</button>':'')+
+  works.map((w,i)=>'<p><button class="btn" data-studio-discard="'+i+'">Set aside “'+safeText(w.title)+'”</button></p>').join('')+
+  '<p class="small">Displayed and sold works are protected.</p>');
+ if($('incaStudioLight'))$('incaStudioLight').onclick=()=>{
+  if(campDoorRoom?.who!=='inca'||!incaStudioNear('fire')||incaStudioFireLit())return;
+  if(!(state.wood>=1)){notify('Bring 1 carried wood.');return;}
+  state.wood--;incaStudioData(true).fireUntil=state.daytime+13;close();notify('Inca lights the hearth.');
+ };
+ $('modalBody').querySelectorAll('[data-studio-discard]').forEach(b=>b.onclick=()=>{
+  const w=works[Number(b.dataset.studioDiscard)];if(!incaStudioRejectable().includes(w))return;
+  open('<h2>Burn this study?</h2><p>“'+safeText(w.title)+'” will be gone. Inca can use the warmth and make a note for her next study.</p>'+
+   '<button class="btn" id="studioBurn">Burn this study</button> <button class="btn" id="studioKeep">Keep it</button>');
+  $('studioKeep').onclick=incaStudioHearth;
+  $('studioBurn').onclick=()=>{if(incaStudioBurn(w))close();};
+ });return true;
+}
+function incaStudioMenu(){
+ if(campDoorRoom?.kind!=='hall')return;
+ if(campDoorRoom.who!=='inca'){artGallery(null,true);return;}
+ const owned=incaStudioOwned().slice().reverse().slice(0,16),s=incaStudioData();
+ open('<h2>Arrange Inca’s studio</h2><p>Choose a place for her furniture and the paintings she wants to keep on the wall.</p>'+
+  ['easel','second','stool','bed','shelf'].map(id=>'<p><button class="btn" data-studio-move="'+id+'">Move '+incaStudioNames[id].toLowerCase()+' · Spot '+(s?.[id]===1?2:1)+'</button></p>').join('')+
+  incaStudioWalls.map((_,i)=>'<p><label>Wall '+(i+1)+' <select class="btn" data-studio-wall="'+i+'"><option value="recent">Recent painting</option><option value="0">Leave empty</option>'+
+   owned.map(w=>'<option value="'+Number(w.id)+'">'+safeText(w.title)+'</option>').join('')+'</select></label></p>').join('')+
+  '<p><button class="btn" id="studioGallery">All paintings</button></p>');
+ $('studioGallery').onclick=()=>artGallery(null,true);
+ $('modalBody').querySelectorAll('[data-studio-move]').forEach(b=>b.onclick=()=>{
+  const v=campDoorRoom;if(v?.kind!=='hall'||v.who!=='inca')return;
+  const id=b.dataset.studioMove,layout=incaStudioData(true),old=layout[id]===1?1:0;layout[id]=1-old;
+  if(!incaStudioClear(v.x,v.y)){layout[id]=old;notify('Step out of the way before moving that.');return;}
+  incaStudioEndPose(v);save();incaStudioMenu();
+ });
+ $('modalBody').querySelectorAll('[data-studio-wall]').forEach(sel=>{
+  const i=Number(sel.dataset.studioWall),value=s?.walls?.[i];
+  sel.value=value==null?'recent':String(value);if(!sel.value)sel.value='recent';
+  sel.onchange=()=>{
+   if(campDoorRoom?.kind!=='hall'||campDoorRoom.who!=='inca')return;
+   const l=incaStudioData(true),wall=Array.isArray(l.walls)?l.walls.slice(0,3):[null,null,null];
+   const val=sel.value==='recent'?null:Number(sel.value);
+   if(val!==0&&val!==null&&!incaStudioOwned().some(w=>w.id===val))return;
+   for(let j=0;j<wall.length;j++)if(j!==i&&val&&wall[j]===val)wall[j]=null;
+   wall[i]=val;l.walls=wall;save();incaStudioMenu();
+  };
+ });
+}
+function incaStudioUse(id){
+ const v=campDoorRoom;
+ if(v?.kind!=='hall')return false;
+ if(v.studioPose){incaStudioEndPose(v);return true;}
+ if(id==='walls'||id==='shelf'||!id){incaStudioMenu();return true;}
+ if(!incaStudioNear(id)){notify('Walk a little closer.');return true;}
+ if(id==='fire')return incaStudioHearth();
+ if(v.who!=='inca'){notify('Inca can use that.');return true;}
+ if(id==='bed'){
+  const p=incaStudioSpot('bed');
+  if(!incaStudioPosePoint(v,p,p.y+.053)){notify('Use the open side of the bed.');return true;}
+  v.studioPose='rest';return true;
+ }
+ if(id==='easel'||id==='second'||id==='stool'){
+  const stool=incaStudioSpot('stool'),work=incaStudioSpot('easel');
+  if(id==='second'){incaStudioMenu();return true;}
+  if(Math.abs(stool.x-work.x)>.075||Math.abs(stool.y-work.y)>.115){notify('Move the stool closer to the working easel.');return true;}
+  if(!incaStudioPosePoint(v,stool,stool.y)){notify('Stand by the stool to sit and paint.');return true;}
+  if(!atelier.incaDraft){
+   const m=incaMind(),v=m.artView&&/^[0-9a-f]{288}$/.test(m.artView.colours)?m.artView:incaStudioView();
+   if(!v){notify('Take a look around before starting a painting.');return true;}
+   startIncaPainting(v);
+  }
+  v.studioPose='paint';return true;
+ }
+ return false;
+}
+function incaStudioNearest(v=campDoorRoom){
+ return Object.keys(incaStudioSpots).filter(k=>incaStudioNear(k,v)).sort((a,b)=>dist(v,incaStudioSpot(a))-dist(v,incaStudioSpot(b)))[0];
+}
+function incaStudioVerb(v){
+ if(v.studioPose)return 'Stand up';
+ const id=incaStudioNearest(v);
+ return id==='fire'?'Tend little hearth':id==='bed'?'Rest on hay bed':id==='shelf'?'Arrange studio':id==='stool'||id==='easel'?'Sit and paint':id==='second'?'Arrange easel':'Studio & paintings';
+}
+function incaStudioTick(v,dt,move){
+ if(v?.kind!=='hall'||v.who!=='inca'||!v.studioPose)return;
+ if(move){incaStudioEndPose(v);return;}
+ const m=incaMind();
+ if(v.studioPose==='rest')m.needs.energy=Math.min(100,m.needs.energy+dt*(incaStudioFireLit()?.0011:.0008));
+ else if(v.studioPose==='paint'&&atelier.incaDraft){
+  if(finishIncaPaintingTick(m,dt)){v.studioPose='sit';notify('Inca finished a painting for her studio.');}
+ }
+}
+function drawIncaStudioContents(left,top,w,h){
+ const shown=incaStudioShown(),owned=incaStudioOwned(),burn=incaStudioBurnUntil>time;
+ function frame(pic,x,y,pw,ph){
+  ctx.fillStyle='#200f09';ctx.fillRect(x-pw*.55,y-ph*.56,pw*1.10,ph*1.12);
+  ctx.fillStyle='#9c693f';ctx.fillRect(x-pw*.53,y-ph*.54,pw*1.06,ph*1.08);
+  ctx.fillStyle='#57381f';ctx.fillRect(x-pw*.51,y-ph*.514,pw*1.02,ph*1.03);
+  if(pic)ctx.drawImage(artPicture(pic),x-pw*.5,y-ph*.5,pw,ph);
+  else{ctx.fillStyle='#d5c2a0';ctx.fillRect(x-pw*.5,y-ph*.5,pw,ph);}
+ }
+ shown.forEach((pic,i)=>{if(pic)frame(pic,left+incaStudioWalls[i]*w,top+h*.459,w*.105,h*.104);});
+ for(const id of ['bed','easel','second','stool','shelf','fire']){
+  const p=incaStudioSpot(id),x=left+p.x*w,y=top+p.y*h;
+  ctx.save();ctx.translate(x,y);ctx.scale(w/700,w/700);
+  ellipse(0,0,id==='bed'?51:28,id==='bed'?16:9,'#29190f70');
+  if(id==='easel'||id==='second'){
+   if(artProps.naturalWidth)ctx.drawImage(artProps,530,24,255,392,-25,-66,50,77);
+   else{poly([[-22,4],[-3,-57],[5,-57],[22,4],[17,4],[0,-42],[-17,4]],'#90613c');}
+   const draft=atelier.incaDraft,work=id==='easel'?draft||owned.at(-1):owned.find(q=>q!==owned.at(-1))||null;
+   frame(work,0,-36,id==='easel'?36:31,24);
+   if(id==='easel'&&draft){ctx.fillStyle='#d6bd8e';ctx.globalAlpha=.82*(1-clamp(atelier.incaProgress/11000,0,1));ctx.fillRect(-18,-48,36,24);ctx.globalAlpha=1;}
+  }else if(id==='stool'){
+   poly([[-14,0],[-10,-20],[-3,-20],[-9,3]],'#5e3d28');poly([[11,1],[8,-20],[15,-20],[17,3]],'#553626');
+   ellipse(0,-19,21,7,'#8f5d38');ellipse(-1,-21,19,5,'#ba8351');ctx.fillStyle='#725436';ctx.fillRect(-7,-21,18,2);
+  }else if(id==='bed'){
+   poly([[-50,-6],[-46,-25],[-18,-34],[47,-23],[52,0],[20,11],[-42,5]],'#77502c');
+   poly([[-47,-7],[-41,-25],[-19,-31],[44,-21],[47,-5],[20,6],[-41,1]],'#b58a49');
+   for(let i=0;i<75;i++){const z=seeded(i*133+9),u=seeded(i*319+4),xx=-42+z*86,yy=-18+u*18;
+    ctx.strokeStyle=i%4===0?'#e1b773':i%3?'#a6763e':'#c79c57';ctx.lineWidth=.7+i%3*.3;ctx.beginPath();ctx.moveTo(xx,yy);ctx.lineTo(xx-3-z*4,yy+u*6);ctx.stroke();}
+   poly([[-30,-21],[-21,-28],[40,-18],[44,-6],[26,0],[-17,-7],[-32,-5]],'#576e65');
+   poly([[-25,-22],[-19,-26],[41,-16],[41,-13],[-15,-21]],'#829187');
+   for(let i=0;i<40;i++){
+    const u=seeded(660+i*9),xx=-25+u*65,yy=-12+seeded(881+i*7)*10;
+    ctx.strokeStyle=i%2?'#788e7f74':'#374c4658';ctx.lineWidth=.6;ctx.beginPath();ctx.moveTo(xx,yy-6);ctx.lineTo(xx+4,yy-4);ctx.stroke();
+   }
+   ellipse(-30,-20,13,6,'#af9a72');ellipse(-33,-22,9,4,'#ded0a7');
+   for(let i=0;i<26;i++){const a=seeded(483+i*5),xx=(a<.5?-1:1)*(35+seeded(651+i)*10),yy=-7+seeded(i+683)*10;
+    ctx.strokeStyle=i%2?'#e8c883bb':'#80512fbb';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(xx,yy);ctx.lineTo(xx+3-7*a,yy+3+2*a);ctx.stroke();}
+  }else if(id==='shelf'){
+   poly([[-25,-18],[-13,-28],[24,-22],[26,-15],[18,-8],[-24,-9]],'#a77b50');
+   ctx.fillStyle='#69442b';ctx.fillRect(-25,-16,50,18);
+   if(landingHall.naturalWidth)ctx.drawImage(landingHall,738,672,124,30,-22,-13,44,11);
+   else{ctx.fillStyle='#a87547';ctx.fillRect(-22,-13,44,11);}
+   ctx.fillStyle='#42302a';ctx.fillRect(-18,-16,4,17);ctx.fillRect(15,-16,4,17);
+   ctx.fillStyle='#c6a273';for(const x of [-16,17])for(const y of [-14,-2])ctx.fillRect(x,y,1,1);
+   ellipse(1,-10,4,3,'#c49b60');
+   ellipse(13,-22,8,4,'#724837');ellipse(13,-25,7,4,'#a87949');ellipse(13,-26,4,2,'#3d2e25');
+   poly([[2,-25],[8,-43],[9,-44],[10,-42],[4,-24]],'#c69758');
+  }else{
+   ellipse(0,0,31,12,'#4f4940');for(let i=0;i<8;i++){const a=i*Math.PI/4;ellipse(Math.cos(a)*24,Math.sin(a)*8,9,6,i%2?'#736c5f':'#918276');}
+   ellipse(0,-2,20,7,'#322722');
+   if(incaStudioFireLit()){
+    const f=campfireArt[2],i=haigenReducedMotion?.matches?0:Math.floor(time/120)%8;
+    const light=ctx.createRadialGradient(0,-9,3,0,-6,53);light.addColorStop(0,'#ffb45942');light.addColorStop(1,'#ffb45900');
+    ctx.fillStyle=light;ctx.fillRect(-55,-62,110,111);
+    if(f?.naturalWidth)ctx.drawImage(f,i*106,0,106,116,-22,-48,44,48);
+    if(burn){ctx.fillStyle='#e5b577';ctx.fillRect(-9,-16,14,9);}
+   }
+  }
+  ctx.restore();
+ }
+}
+function tapIncaStudio(x,y){
+ const f=incaStudioFrame;if(!f||campDoorRoom?.kind!=='hall')return false;
+ const u=(x-f.left)/f.w,v=(y-f.top)/f.h;
+ if(v>.385&&v<.535&&incaStudioWalls.some(p=>Math.abs(u-p)<.07))return incaStudioUse('walls');
+ const hits=Object.keys(incaStudioSpots).map(id=>({id,...incaStudioSpot(id)}))
+  .filter(p=>Math.abs(u-p.x)<(p.id==='bed'?.08:.051)&&v>p.y-(p.id==='easel'||p.id==='second'?.153:.080)&&v<p.y+.040)
+  .sort((a,b)=>Math.hypot(u-a.x,v-a.y)-Math.hypot(u-b.x,v-b.y));
+ return hits.length?incaStudioUse(hits[0].id):false;
+}
+function drawIncaStudioRoom(){
+ const p=landingSite();if(!p?.restored||!campDoorRoom)return;
+ prepareLandingHall(p);
+ const cw=ctx.canvas.width,ch=ctx.canvas.height,w=Math.min(cw*.96,ch*1.42),h=w*1022/1536;
+ const [left,top]=campDoorSceneOrigin((cw-w)/2,(ch-h)/2,w,h,.50,.955);
+ ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#17221d';ctx.fillRect(0,0,cw,ch);
+ if(landingHall.naturalWidth)ctx.drawImage(rebirthMaterialArt(landingHall,p.x,p.y,'timber'),left,top,w,h);
+ drawIncaStudioContents(left,top,w,h);
+ incaStudioFrame={left,top,w,h};
+ const v=campDoorRoom,px=left+v.x*w,py=top+v.y*h;
+ if(v.who==='inca'&&v.studioPose==='rest'){
+  const bed=incaStudioSpot('bed');
+  drawInca({...v,napping:true},left+bed.x*w,top+bed.y*h+h*.005,h*.173);
+ }else if(v.who==='inca'&&['paint','sit'].includes(v.studioPose)){
+  if(!drawSiblingLeisure(px,py-h*.021,1,{pose:2,left:false},h*.192))drawInca(v,px,py-h*.022,h*.159);
+  if(v.studioPose==='paint'){
+   const e=incaStudioSpot('easel'),tip=top+e.y*h-h*.079;
+   ctx.strokeStyle='#ae875d';ctx.lineWidth=Math.max(1,w*.002);ctx.beginPath();
+   ctx.moveTo(px+w*.015,py-h*.112);
+   ctx.lineTo(left+e.x*w+w*.015,tip+(haigenReducedMotion?.matches?0:Math.sin(time*.009)*2));ctx.stroke();
+  }
+ }else drawCampDoorPlayer(left,top,w,h);
+ ctx.textAlign='center';ctx.fillStyle='#f3d9a1';ctx.font='bold '+Math.min(26,Math.max(16,w*.042))+'px Georgia';
+ ctx.fillText('Inca’s art room',cw/2,Math.max(24,top-8),cw*.76);
+ if(top+h+19<ch*.80){
+  ctx.font=Math.min(17,Math.max(12,w*.033))+'px Georgia';
+  ctx.fillText('Easels · Paintings · Hay bed · Hearth',cw/2,top+h+19,cw*.88);
+ }
+ setVisitorDoorBounds(left+w*.50,top+h*.95,w*.20,h*.123);ctx.restore();
+}
+
 function drawShipRoom(){
  const p=landingSite();if(p)prepareLandingHall(p);if(!p||p.restored){if(campDoorRoom)finishCampDoor();else finishIncaVisit();visitorRoom=null;if(p?.restored)artGallery(null,true);return}
  const cw=ctx.canvas.width,ch=ctx.canvas.height,w=Math.min(cw*.96,ch*1.42),h=w*912/1522;
@@ -30579,6 +31010,7 @@ function tickBlue(dt){
  if(b.action==='pounce'||b.action==='eat'){
  if(time<b.actionUntil)return;
  if(b.action==='pounce'){
+ if(b.catchItem?.kind==='butterfly'){b.hunger=Math.max(0,b.hunger-7);b.catchItem=null;b.action=null;b.wait=900;return;}
  if(b.hunger>35){b.action='eat';b.actionUntil=time+3500;return;}
  if((b.catchItem.kind==='mouse'||b.catchItem.kind==='rat')&&Math.random()<.35){
  const spots=[[65,105],[-65,105],[0,145]].map(([x,y])=>({x:cottage.x+x,y:cottage.y+y})).filter(p=>blueClear(p.x,p.y));
@@ -30690,6 +31122,7 @@ function openingArtworkReady(){
  const ready=im=>!im||!im.src||im.complete;
  if(cameraZoom<.18||duneBasinVisit||nikoVisit||alfheimVisit||emberRoom||frostholdRoom||mountainInside||workshopInside)return true;
  if(visitorRoom==='ship')return ready(landingWreck);
+ if(visitorRoom==='hall'){const p=landingSite();if(p)prepareLandingHall(p);return ready(landingHall);}
  if(visitorRoom==='home'||homeInside&&controlledSibling!=='inca')return ready(requestHomeInterior(displayedHouseTier()));
  if(visitorRoom||trollStumpInside)return true;
  const z=worldZoom(),dx=W/(2*z),dy=H/(2*z);
@@ -30740,6 +31173,7 @@ function frame(now){
   worldActionPrompt=null;worldNameBox=null;
   if(duneBasinVisit){drawDuneBasin();updateIncaHud();}else if(nikoVisit){drawNikoVale();updateIncaHud();}else if(alfheimVisit){drawAlfheim();updateIncaHud();}else if(emberRoom){drawEmberInterior();updateIncaHud();}else{draw();drawMoonlight();updateIncaHud();
   if(visitorRoom==='ship')drawShipRoom();
+  else if(visitorRoom==='hall')drawIncaStudioRoom();
   else if(visitorRoom==='saltwick'||visitorRoom==='family-cottage'||visitorRoom==='brian-lodge')drawSaltwickInterior();
  else if(visitorRoom==='home')drawHomeInteriorScene(true);
   else if(visitorRoom==='stump'||visitorRoom==='vault')drawTrollStumpInterior(true);

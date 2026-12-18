@@ -111,7 +111,16 @@ if(out)fs.mkdirSync(out,{recursive:true});
       Object.assign(state,{wood,stone,twigs:0});
      },
      repair(){const ship=landingSite();return {stage:longshipStage(ship),restored:ship.restored,fire:ship.hearth?.loaded,wood:state.wood,stone:state.stone,tier:state.campTier,r:campDoorRoom?.who||null,out:!campDoorRoom&&incaLand(nikoActor().x,nikoActor().y)};},
-     hallView(){const p=landingSite();Object.assign(cam,{x:p.x,y:p.y+230});cameraLastPanAt=performance.now();cameraDetached=true;},
+     hallView(walk=false){
+      const p=landingSite();Object.assign(cam,{x:p.x,y:p.y+230});
+      cameraLastPanAt=performance.now();cameraDetached=!walk;chartSurvey=false;cameraReleaseAt=Infinity;
+      if(walk){
+       const door=campDoorAdapters().find(d=>d.id==='hall'),f=door&&campDoorFoot(door);
+       if(!f)throw Error('Restored Hall has no dry doorstep');
+       const a=controlledSibling==='inca'?incaActor:state;Object.assign(a,f,{ready:true,room:null});
+       if(controlledSibling==='inca'){incaMind().position={...f,room:null};incaMindRestored=true;}
+      }
+     },
      testAuto(){
       const ship=landingSite(),pos=campDoorFoot(campDoorAdapters().find(d=>d.id==='ship'));
       Object.assign(state,pos,{wood:60,stone:15,health:100,energy:100,hunger:100,daytime:53});
@@ -256,9 +265,16 @@ if(out)fs.mkdirSync(out,{recursive:true});
    const end=await stats();assert.equal(end.stage,3);assert.equal(end.restored,true);
    assert.deepEqual([end.wood,end.stone],materials[2]);
    await p.waitForFunction(()=>campDoorQA.hallArtReady());
-   await p.evaluate(()=>campDoorQA.hallView());
+   await p.evaluate(()=>campDoorQA.hallView(true));
    await tap('ship','door');
+   await p.waitForFunction(()=>campDoorQA.snapshot().physical?.kind==='hall');
+   assert.equal((await stats()).stage,3);
+   await tap('ship','exit');
+   assert.equal((await snap()).physical,null,'the restored studio still has a reachable exit');
+   await p.evaluate(()=>campDoorQA.hallView());
+   await tap('ship','roof');
    await p.getByRole('heading',{name:'Inca’s Hall of Visions',exact:true}).waitFor();
+   await p.locator('#closeBtn').tap();
    if(width===390){
     const auto=await p.evaluate(()=>{campDoorQA.setup('ship','haigen',1);return campDoorQA.testAuto();});
     assert.deepEqual(auto.steps,[{before:0,after:1,wood:40,stone:10},{before:1,after:2,wood:15,stone:5},{before:2,after:3,wood:0,stone:0}]);
