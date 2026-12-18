@@ -17989,6 +17989,9 @@ const northBankOak=objects.find(o=>o.id===136&&o.type==='tree');
 if(northBankOak)Object.assign(northBankOak,{x:865,y:1015,size:1.95});
 let sceneryTidied=false;
 function rebuildWorldEditorSolids(){
+ // Trail loading and world edits can move scenery without changing the object count.
+ // Rebuild the camera/resource lookup against the same positions as collision.
+ sceneryChunkIndex=null;
  saltwickRouteGroundRevision++;
  saltwickVergeHidden.clear();
  if(!sceneryTidied&&window.__haigenTrailsReady){sceneryTidied=true;tidySceneryPlacement();}

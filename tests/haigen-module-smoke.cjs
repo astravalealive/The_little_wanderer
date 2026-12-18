@@ -1,4 +1,5 @@
 'use strict';
+require('./scenery-chunk-relocation.cjs');
 const fs=require('node:fs'), vm=require('node:vm'), assert=require('node:assert/strict');
 const html=fs.readFileSync('haigen.html','utf8');
 const scripts=[...html.matchAll(/<script src="([^"]+)"/g)].map(m=>m[1].split('?')[0]);
