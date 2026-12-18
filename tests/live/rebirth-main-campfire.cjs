@@ -24,10 +24,22 @@ const out=process.env.REBIRTH_QA_OUT;if(out)fs.mkdirSync(out,{recursive:true});
       Object.assign(state,{x:f.x,y:f.y+82,wood:10,woodStored:0,autonomy:false,resting:false,daytime:night?122:54,emberCookset:'installed'});
       focusGameSiblingCamera(state);cam.x=f.x;cam.y=f.y-12;
      },
-     target(dy=-7){
+     target(dy=-7,dx=0){
       const f=campsiteFire(),r=gameCanvas.getBoundingClientRect(),z=worldZoom();
-      return {x:r.left+(W/2+(f.x-cam.x)*z)*r.width/W,y:r.top+(H/2+(f.y-cam.y+dy)*z)*r.height/H};
+      return {x:r.left+(W/2+(f.x+dx-cam.x)*z)*r.width/W,y:r.top+(H/2+(f.y-cam.y+dy)*z)*r.height/H};
      },
+     overlap(){
+      const f=campsiteFire(),a=grandBook.actors.kev,r=grandparents.runtime.kev;
+      const q={x:f.x+25,y:f.y+20};
+      if(!grandStand(q.x,q.y))throw Error('Test resident needs dry footing outside the ring');
+      Object.assign(a,q,{food:100,energy:100});
+      Object.assign(r,{task:null,pose:'idle',dir:'down',retry:state.residentClock+60000});
+      draw();
+      const h=campCheckInHits.find(h=>h.name==='Grandad Kev');
+      const overlaps=(dx,dy)=>!!h&&Math.abs(f.x+dx-h.x)<=h.halfW&&f.y+dy>=h.y-h.height&&f.y+dy<=h.y+4;
+      return {fire:overlaps(0,-7),flame:overlaps(0,-104),side:overlaps(40,-78),standing:!mainHearthBlocks(a.x,a.y)};
+     },
+     dismiss(){close();},
      status(){const f=campsiteFire();return {wood:state.wood,loaded:fireLoaded(f),lit:f.lit,x:f.x,y:f.y};},
      fishPrep(){
       const f=campsiteFire();
@@ -130,8 +142,15 @@ const out=process.env.REBIRTH_QA_OUT;if(out)fs.mkdirSync(out,{recursive:true});
   await p.emulateMedia({reducedMotion:'no-preference'});
   async function tap(){const q=await p.evaluate(()=>mainFireQA.target());await p.touchscreen.tap(q.x,q.y);}
   if(out)await p.screenshot({path:path.join(out,`fire-cold-${width}.png`)});
+  const overlapping=await p.evaluate(()=>mainFireQA.overlap());
+  assert.deepEqual(overlapping,{fire:true,flame:true,side:true,standing:true});
   await tap();assert.deepEqual(await p.evaluate(()=>mainFireQA.status()),{wood:7,loaded:true,lit:false,...xy});
+  await p.evaluate(()=>mainFireQA.overlap());
   await tap();assert.deepEqual(await p.evaluate(()=>mainFireQA.status()),{wood:7,loaded:true,lit:true,...xy});
+  const kev=await p.evaluate(()=>{mainFireQA.overlap();return mainFireQA.target(-78,40);});
+  await p.touchscreen.tap(kev.x,kev.y);
+  await p.getByRole('heading',{name:'Grandad Kev',exact:true}).waitFor({timeout:5000});
+  await p.evaluate(()=>mainFireQA.dismiss());
   if(out)await p.screenshot({path:path.join(out,`fire-day-${width}.png`)});
   await p.reload({waitUntil:'domcontentloaded'});
   await p.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&mainFireQA.ready());
@@ -141,7 +160,7 @@ const out=process.env.REBIRTH_QA_OUT;if(out)fs.mkdirSync(out,{recursive:true});
    await tap();await tap();
    await p.screenshot({path:path.join(out,`fire-night-${width}.png`)});
   }
-  await p.evaluate(()=>mainFireQA.fishPrep());
+  await p.evaluate(()=>{mainFireQA.fishPrep();mainFireQA.overlap();});
   const flame=await p.evaluate(()=>mainFireQA.target(-104));
   assert.equal(await p.evaluate(({x,y})=>document.elementFromPoint(x,y)?.id,flame),'game');
   await p.touchscreen.tap(flame.x,flame.y);

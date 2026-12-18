@@ -1,5 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
+const {createHash}=require('node:crypto');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
 const url=process.env.GAME_PROFILE_URL||'http://127.0.0.1:8772/haigen.html';
 (async()=>{
@@ -8,7 +9,9 @@ const url=process.env.GAME_PROFILE_URL||'http://127.0.0.1:8772/haigen.html';
   for(const who of ['haigen','inca']){
    const viewport=who==='haigen'?{width:393,height:740}:{width:1024,height:768};
    const page=await browser.newPage({viewport,deviceScaleFactor:1,hasTouch:true,isMobile:true});
-   const errors=[];page.on('pageerror',e=>errors.push(e.message));
+   const errors=[],artRequests=[];page.on('pageerror',e=>errors.push(e.message));
+   const isStump=r=>new URL(r.url()).pathname.endsWith('/assets/Stump.png');
+   page.on('request',r=>{if(isStump(r))artRequests.push(r.url());});
    await page.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
    await page.route(/\/haigen-engine-v588\.js\?/,async r=>{
     const response=await r.fetch(),body=await response.text(),mark=' window.__v127Bridge={';
@@ -120,6 +123,14 @@ const url=process.env.GAME_PROFILE_URL||'http://127.0.0.1:8772/haigen.html';
       room:()=>alfheimStumpVisit&&({who:alfheimStumpVisit.who,vault:inTreasureCave||visitorRoom==='vault'}),
       leaveStump(){if(controlledSibling==='inca')finishIncaVisit();else leaveTrollRoom();},
       data:()=>({p:alfheimVisit?{...alfheimVisit}:null,inside:trollStumpInside||visitorRoom==='stump',who:controlledSibling,haigen:{x:state.x,y:state.y},inca:{x:incaActor.x,y:incaActor.y},learned:state.alfheimLightleaf,positions:{state:state.stumpPosition,inca:state.incaMind?.position},canvas:!!alfheimScene}),
+      art:()=>abandonedTrollStumpImage.naturalWidth>0,
+      stumpDraw(){
+       const original=ctx.drawImage, seen=[];
+       ctx.drawImage=function(image,...args){if(image===abandonedTrollStumpImage)seen.push(args);return original.call(this,image,...args);};
+       try{drawAlfheim();}finally{ctx.drawImage=original;}
+       const a=alfheimAPI.stump;
+       return {seen,expected:[a.x-69,a.y-89,138,94]};
+      },
       save
      };
     `+mark)});
@@ -127,6 +138,7 @@ const url=process.env.GAME_PROFILE_URL||'http://127.0.0.1:8772/haigen.html';
    const ready=()=>page.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.terraceQA,undefined,{timeout:45000});
    const get=()=>page.evaluate(()=>terraceQA.data());
    await page.goto(url,{waitUntil:'domcontentloaded'});await ready();
+   assert.equal(artRequests.length,0,'ordinary boot does not request the terrace stump');
    if(who==='inca'){await page.getByRole('button',{name:'Control Inca'}).tap();await page.waitForFunction(()=>terraceQA.data().who==='inca');}
    const fixture=await page.evaluate(w=>terraceQA.outdoor(w),who);
    if(who==='inca'){const recovered=await page.evaluate(()=>terraceQA.catchTest());assert.ok(recovered.passed,JSON.stringify(recovered));}
@@ -134,7 +146,15 @@ const url=process.env.GAME_PROFILE_URL||'http://127.0.0.1:8772/haigen.html';
    assert.equal(fixture.label,"Speak to Niko",JSON.stringify(fixture));
    await page.waitForFunction(()=>document.querySelector('#interactBtn')?.getAttribute('aria-label')==='Speak to Niko');
    await page.locator('#interactBtn').tap();
+   assert.equal(artRequests.length,0,'conversation alone does not request terrace art');
+   const stumpResponse=page.waitForResponse(isStump,{timeout:30000});
    await page.locator('#nikoAlfheim').tap();
+   const art=await stumpResponse;
+   assert.equal(art.status(),200);
+   const artBytes=await art.body();
+   assert.equal(artBytes.length,2072215);
+   assert.equal(createHash('sha256').update(artBytes).digest('hex'),'1401bf4de417d9f4bea659c20583103b77e5d7bb9672a34067bbf73c1c0aee24');
+   await page.waitForFunction(()=>terraceQA.art());
    const walk=await page.evaluate(()=>terraceQA.march());
    assert.ok(walk.open&&walk.travelled>950&&walk.followed>850,JSON.stringify(walk));
    const near=await page.evaluate(()=>terraceQA.approachGate());
@@ -145,6 +165,9 @@ const url=process.env.GAME_PROFILE_URL||'http://127.0.0.1:8772/haigen.html';
    await page.touchscreen.tap(target.x,target.y);
    await page.waitForFunction(()=>terraceQA.data().p?.realm==='alfheim');
    const before=await get();
+   const artDraw=await page.evaluate(()=>terraceQA.stumpDraw());
+   assert.deepEqual(artDraw.seen,[artDraw.expected],'original stump drawn exactly once at the established anchor');
+   assert.equal(artRequests.length,1,'entering does not request the atlas a second time');
    assert.equal(before.p.source,'woodland');assert.equal(before.p.who,who);
    assert.equal(await page.evaluate(()=>terraceQA.walk([[244,245],[279,240],[311,254],[321,257]])),true);
    await page.waitForFunction(()=>document.querySelector('#interactBtn')?.getAttribute('aria-label')==='Enter Great Stump');
@@ -169,6 +192,7 @@ const url=process.env.GAME_PROFILE_URL||'http://127.0.0.1:8772/haigen.html';
    if(process.env.TERRACE_CAPTURE)await page.screenshot({path:process.env.TERRACE_CAPTURE+'-'+who+'-lightleaf.png'});
    await page.evaluate(()=>terraceQA.save());
    await page.reload({waitUntil:'domcontentloaded'});await ready();
+   await page.waitForFunction(()=>terraceQA.art());
    const resumed=await get();assert.equal(resumed.who,who);assert.equal(resumed.learned[who],true);
    assert.match(await page.evaluate(w=>terraceQA.recall(w,'What did you learn about Lightleaf?'),who),/In Álfheim.*clear water/);
    assert.match(await page.evaluate(w=>terraceQA.recall(w,'What do you know about Lightleaf?'),who==='inca'?'haigen':'inca'),/don’t remember/);
@@ -179,7 +203,9 @@ const url=process.env.GAME_PROFILE_URL||'http://127.0.0.1:8772/haigen.html';
    await page.keyboard.down('ArrowDown');await page.waitForFunction(()=>!terraceQA.data().inside&&!terraceQA.data().p);await page.keyboard.up('ArrowDown');
    const exited=await get();assert.equal(exited.canvas,false);assert.equal(exited.who,who);assert.ok(Math.hypot(exited[who].x-before.p.entry.x,exited[who].y-before.p.entry.y)<=12,JSON.stringify(exited[who]));
    await page.evaluate(()=>terraceQA.save());
+   const beforeNormalReload=artRequests.length;
    await page.reload({waitUntil:'domcontentloaded'});await ready();
+   assert.equal(artRequests.length,beforeNormalReload,'outdoor reload still does not request terrace art');
    const returned=await get();assert.equal(returned.p,null);assert.equal(returned.inside,false);
    // A normal outdoor reload resumes control as Haigen, not the last selected sibling.
    // The visitor's dry arrival still persists across that reload.
