@@ -11069,150 +11069,48 @@ const woodlandCoopArt=new Image();woodlandCoopArt.decoding='async';
 const woodlandCoopSource='assets/coop-weathered.webp?v=1';
 woodlandCoopArt.onerror=()=>{woodlandCoopArt.onerror=null;woodlandCoopArt.src=woodlandCoopSource+'&retry=1';};
 woodlandCoopArt.src=woodlandCoopSource;
-// Shared timber, stone and foliage vocabulary for real built homestead plots.
-const woodShedArt=new Image();woodShedArt.src='assets/wood_storage_empty.png?v=498';
+// The painted shed keeps exactly the same tier sizes, footing and stock
+// slots. Load the compact grade only when a real shed is drawn nearby.
+const woodShedArt=new Image();woodShedArt.decoding='async';
+const woodShedArtSource='assets/woodstore-weathered.webp?v=1';
+let woodShedRequested=false,woodShedArchived=false;
 function worldDrawHomestead(p,tier){
  if(!tier)return false;
  const x=p.x,y=p.y;
- ctx.save();ctx.translate(x,y);ctx.imageSmoothingEnabled=false;
- const f=(x,y,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h))};
- const roof=(width,height,color)=>{
-  poly([[-width/2-10,-height],[-4,-height-40],[width/2+10,-height]],'#2d3631');
-  poly([[-width/2-5,-height+2],[0,-height-33],[width/2+5,-height+2]],color);
-  for(let i=0;i<9;i++){const yy=-height+4+i*3;const half=8+i*width/18;
-   f(-half,yy,half*2,2,i%2?'#a4845d':'#806447')}
- };
  if(p.kind==='coop'){
   if(woodlandCoopArt.complete&&woodlandCoopArt.naturalWidth>0){
    // Scale up gradually as the keeper upgrades from a small coop to a full run.
    const {w,h}=coopSize(tier);
-   ctx.save();ctx.imageSmoothingEnabled=false;
+   ctx.save();ctx.translate(x,y);ctx.imageSmoothingEnabled=false;
    ctx.drawImage(woodlandCoopArt,Math.round(-w/2),Math.round(15-h),w,h);
-   ctx.restore();ctx.restore();return true;
+   ctx.restore();
   }
-  // No rectangular placeholder: retry the actual painted coop once.
-  ctx.restore();return true;
- }else if(p.kind==='woodstore'){
-  if(woodShedArt.complete&&woodShedArt.naturalWidth>0){
- const w=[0,236,300,360][tier],h=w*woodShedArt.naturalHeight/woodShedArt.naturalWidth;
- ctx.save();ctx.translate(-w/2,11-h);ctx.scale(w/768,h/512);
- ctx.drawImage(gradedCampProp(woodShedArt,'wood'),0,0,768,512);
+  return true;
+ }
+ if(p.kind!=='woodstore')return false;
+ if(!woodShedRequested){
+  const z=worldZoom();
+  if(Math.abs(x-cam.x)>W/(2*z)+200||Math.abs(y-cam.y)>H/(2*z)+251)return true;
+  woodShedRequested=true;
+  woodShedArt.onerror=()=>{
+   woodShedArt.onerror=null;woodShedArchived=true;
+   // Same approved shape/grade on a failed compact request, never the old
+   // rectangular shed. The large source is not fetched in ordinary play.
+   woodShedArt.src='assets/wood_storage_empty.png?v=498';
+  };
+  woodShedArt.src=woodShedArtSource;
+ }
+ if(!woodShedArt.complete||!woodShedArt.naturalWidth)return true;
+ const w=[0,236,300,360][tier],h=w*2/3;
+ ctx.save();ctx.translate(x-w/2,y+11-h);ctx.scale(w/768,h/512);ctx.imageSmoothingEnabled=false;
+ ctx.drawImage(woodShedArchived?gradedCampProp(woodShedArt,'wood'):woodShedArt,0,0,768,512);
  const slots=[];
  for(const [left,right,bottom,rows] of [[516,595,405,2],[410,485,405,2],[175,245,405,1],[420,595,305,3],[175,350,326,3]]){
- for(let row=0;row<rows;row++)for(let x=left+12;x<right-8;x+=23)slots.push([x+(row%2)*3,bottom-10-row*22]);
+  for(let row=0;row<rows;row++)for(let x=left+12;x<right-8;x+=23)slots.push([x+(row%2)*3,bottom-10-row*22]);
  }
  const ratio=Math.max(0,Math.min(1,state.woodStored/Math.max(1,woodStoreLimit())));
  const count=Math.ceil(ratio*slots.length);
  for(let i=0;i<count;i++){const [x,y]=slots[i];drawStoredTimber(x,y,(i*5+tier)%6);}
- ctx.restore();ctx.restore();return true;
- }
- // V372: layered timber-and-stone woodshed, drawn with the same warm,
-  // hand-detailed pixel-art vocabulary as the approved cottage and garden.
-  const w=[0,118,150,180][tier]||118,h=[0,89,110,130][tier]||89;
-  const filled=Math.max(0,Number(state.woodStored)||0);
-  const pick=(seed,arr)=>arr[Math.floor(seeded(seed)*arr.length)%arr.length];
-  const plank=(px,py,pw,ph,k)=>{
-   f(px,py,pw,ph,'#342820');f(px+2,py+1,pw-4,ph-2,pick(k,['#805534','#96683d','#ae7a46','#9f7040']));
-   f(px+3,py+2,pw-6,2,'#d3a16a');f(px+4,py+ph-4,pw-8,2,'#60412c');
-   for(let i=0;i<3;i++){const px2=px+8+i*(pw-16)/3;
-    f(px2,py+4+(i%2)*2,Math.max(5,pw/9),1,'#c18f59');}
-  };
-  // Ground shadow, small stones and moss tucked beneath the foundation.
-  ellipse(0,14,w*.73,20,'#1f34294e');
-  for(let i=0;i<12;i++){
-   const px=-w*.62+(i%7)*w*.2,py=(i%3)*4+7;
-   ellipse(px,py,8+(i%3)*2,5,i%3?'#9a8d72':'#c0ae86');
-   ellipse(px-3,py-1,3,1,'#d2c19c');
-  }
-  // Rear vertical cedar planking in a dark open-front shelter.
-  f(-w*.48,-h+13,w*.96,h+5,'#312921');
-  f(-w*.44,-h+11,w*.88,h+4,'#584330');
-  for(let i=0;i<Math.floor(w/17);i++){
-   const px=-w*.44+i*17;
-   f(px,-h+14,15,h+1,i%3===0?'#755039':i%3===1?'#8b6040':'#674934');
-   f(px+3,-h+16,2,h-4,'#ad7950');f(px+13,-h+16,1,h-4,'#423020');
-  }
-  f(-w*.45,-h+8,w*.9,6,'#3b3026');
-  // Raised wooden log bed and rear cross braces.
-  plank(-w*.47,-11,w*.94,11,117+tier);
-  ctx.strokeStyle='#3b2c21';ctx.lineWidth=6;ctx.beginPath();
-  ctx.moveTo(-w*.43,-h+20);ctx.lineTo(-w*.12,-16);
-  ctx.moveTo(w*.43,-h+20);ctx.lineTo(w*.12,-16);ctx.stroke();
-  // Real stacked firewood, with uneven length and individually ringed ends.
-  // Several logs stay visible at low stock so the building still reads as a store.
-  const maxLogs=tier===1?20:tier===2?34:48;
-  const logs=Math.min(maxLogs,Math.ceil(maxLogs*Math.min(1,filled/Math.max(1,woodStoreLimit()))));
-  const cols=tier===1?5:tier===2?7:9;
-  const spacing=(w*.84-12)/(cols-1);
-  const baseY=-17,stepY=12.4;
-  for(let i=0;i<logs;i++){
-   const col=i%cols,row=Math.floor(i/cols);
-   const px=-w*.42+col*spacing+(row%2)*2;
-   const py=baseY-row*stepY+(i%3)*.7;
-   const diameter=10+(i%3);
-   f(px-8,py-5,19,diameter,'#533522');
-   f(px-7,py-6,18,diameter-2,pick(i*11+14,['#82552f','#a36e3a','#8c5e35','#b98348']));
-   f(px-7,py-6,17,2,'#d7a46a');
-   ellipse(px+12,py-.5,6.8,5.8,'#3a281f');
-   ellipse(px+12,py-1,5.2,4.2,'#dcad6d');
-   ellipse(px+12,py-1,3.8,3.0,'#a57646');
-   ellipse(px+12,py-1,2.2,1.6,'#e7bd83');
-   f(px+10,py-1,3,1,'#93633f');
-  }
-  // Structural posts and slightly crooked timber joints.
-  for(const side of [-1,1]){
-   const px=side*w*.47;
-   f(px-6,-h-18,13,h+29,'#49321f');
-   f(px-4,-h-18,9,h+24,'#9e6c42');
-   f(px-3,-h-16,2,h+17,'#d0a06c');
-   f(px-6,-h+7,13,5,'#62442c');
-   f(px-3,-h+9,3,3,'#cfb082');
-  }
-  // Broad shingled shelter roof and shadowed gable, never a square asset.
-  poly([[-w*.6,-h+1],[0,-h-51],[w*.60,-h+1]],'#342b24');
-  poly([[-w*.58,-h],[0,-h-45],[w*.58,-h]],tier===1?'#846344':'#8c6e4b');
-  poly([[-w*.56,-h+2],[0,-h-39],[w*.56,-h+2]],tier===3?'#99754c':'#9e7a50');
-  // Small cedar shingles catch gold highlights like the thatched shelter.
-  for(let row=0;row<7;row++){
-   const yy=-h-34+row*6,spread=(row+1)*w*.075;
-   for(let j=0;j<Math.floor(spread*2/11)+1;j++){
-    const xx=-spread+j*11+((row%2)*5);
-    if(Math.abs(xx)>spread)continue;
-    const shade=pick(row*127+j*19+tier,['#b48a57','#c29b62','#d0a76d','#92704b']);
-    f(xx,yy,11,5,shade);f(xx+2,yy+1,7,1,'#d9b984');
-    f(xx+8,yy+3,3,1,'#694c31');
-   }
-  }
-  ctx.strokeStyle='#5b422c';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(-w*.61,-h+5);ctx.lineTo(0,-h-46);ctx.lineTo(w*.61,-h+5);ctx.stroke();
-  ctx.strokeStyle='#e2bd81';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-w*.58,-h+1);ctx.lineTo(0,-h-43);ctx.lineTo(w*.58,-h+1);ctx.stroke();
-  // Moss along upper ridge and side corners; more growth as the shed matures.
-  for(let i=0;i<15+tier*5;i++){
-   const px=(seeded(i*7+45)-.5)*w*.94,py=-h-42+Math.abs(px)/(.52*w)*40;
-   const rr=2+seeded(i*29+51)*4;
-   ellipse(px,py,rr,rr*.55,i%3?'#64834d':'#a4b66b');
-  }
-  if(tier>=2){
-   // Hanging lantern and neatly stacked split kindling.
-   const lx=w*.45+7,ly=-h+21;
-   f(lx-2,ly-25,4,10,'#4e3926');f(lx-9,ly-17,17,20,'#3c3027');
-   f(lx-6,ly-14,12,13,'#f6c66e');f(lx-4,ly-12,8,8,'#ffe3a1');
-   f(lx-8,ly+2,16,3,'#523a29');
-   for(let j=0;j<5;j++){f(-w*.41+j*9,-11,4,11,j%2?'#a87b4d':'#755334');}
-  }
-  if(tier>=3){
-   // Tidy stacking rack, wood axe, little barrel and flowers at the edges.
-   for(let j=0;j<3;j++)plank(-w*.48+j*8,-30-j*8,16,8,j+300);
-   const ax=-w*.52,ay=0;
-   ctx.strokeStyle='#9c744d';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(ax+12,ay-37);ctx.stroke();
-   poly([[ax+9,ay-38],[ax+24,ay-44],[ax+25,ay-31],[ax+11,ay-29]],'#bac1bd');
-   f(w*.42,-14,20,20,'#735134');f(w*.42+2,-12,16,15,'#a87848');
-   f(w*.42,-10,20,3,'#424646');f(w*.42,-1,20,3,'#424646');
-  }
-  // Useful physical sign, not another floating signpost.
-  f(-27,-6,54,15,'#4d3428');f(-25,-5,50,12,'#a5784c');
-  ctx.font='bold 9px system-ui';ctx.textAlign='center';
-  ctx.fillStyle='#f4d9ab';ctx.fillText('WOOD '+Math.floor(filled),0,3);
- }else{ctx.restore();return false}
  ctx.restore();return true;
 }
 // Three approved, transparent garden images. The old renderer remains a loading fallback.
