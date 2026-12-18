@@ -16907,7 +16907,15 @@ function tapCampCheckIn(x,y,aboveSeat=false){
   const h=campCheckInHits[i];
   if(Math.abs(x-h.x)>h.halfW||y<h.y-h.height||y>h.y+(aboveSeat?-29:4))continue;
   if(dist(player,h)>150)return false;
-  open(`<h2>${h.name}</h2><p id="campCheckInActivity">${h.activity}</p>`);return true;
+  const offer=h.name==='Big Nanny'&&!incey.run&&inceyCanRide(grandBook.actors.nanny);
+  open(`<h2>${h.name}</h2><p id="campCheckInActivity">${h.activity}</p>`+
+   (offer?'<button type="button" class="btn" id="nannyCallIncey">Ask Mam to call Incey Wincey</button>':''));
+  const call=$('nannyCallIncey');
+  if(call)call.onclick=()=>{
+   if(startInceyRide(true)){close();}
+   else $('campCheckInActivity').textContent='Mam wants a clear stretch of dry ground before she calls him.';
+  };
+  return true;
  }
  return false;
 }
@@ -27638,6 +27646,7 @@ const grandHost={
  step:grandStep,shoreOuting:(id,dt)=>{
   if(sharedRaftActorRide(id)||tickSharedRaftVisit(id,dt))return true;
   if(tickFamilyFord(id,dt)){endHeadSeat(id);return true;}
+  if(id==='nanny'&&tickInceyRide(dt,grandBook.actors.nanny,grandparents.runtime.nanny))return true;
   const sites=grandparents.sites;if(!sites)return false;
   const a=grandBook.actors[id],r=grandparents.runtime[id],own=sites[id==='kev'?'kevSeat':'chair'];
   // For Mam and Kev the family chair is a fallback, never a replacement for their own favourite seats.
@@ -28451,14 +28460,174 @@ function drawGrand(id){
  if(kevGuardPose)drawKevCrossbowGuard(ctx,a);
  if(nannyMove)drawNannyDefence(ctx,a,nannyMove);
 }
+const inceyArt=new Image();inceyArt.decoding='async';inceyArt.src='./assets/grandparents/incey-wincey.webp?v=1';
+const incey={run:null,nextTry:0,lastAutoDay:-1,home:null,homeProbe:0};
+const inceyFootprint=[[0,0],[-50,-16],[50,-16],[-50,20],[50,20],[0,-45],[0,32]];
+function inceyGround(p){
+ if(!p||dist(p,firstFire)<137||dist(p,firstFire)>610||campDanger(p.x,p.y))return false;
+ const seats=grandparents.sites;
+ if([seats?.kevSeat,seats?.chair,seats?.sharedSeat].some(s=>s&&dist(s,p)<86))return false;
+ return inceyFootprint.every(([x,y])=>grandStand(p.x+x,p.y+y)&&walkingLakeLevel(p.x+x,p.y+y)>=1);
+}
+function inceyPetHome(){
+ const p=grandparents.sites?.nannySeat;
+ if(!p)return null;
+ if(incey.home?.seat===p&&time<incey.homeProbe)return incey.home;
+ incey.homeProbe=time+1200;
+ const q=[[55,14],[-55,15],[64,28],[-64,24],[44,-8],[-44,-6]].map(([x,y])=>({x:p.x+x,y:p.y+y,seat:p}))
+  .find(q=>dist(q,firstFire)>91&&grandStand(q.x,q.y));
+ return incey.home=q||null;
+}
+function inceyCanRide(a){
+ const meal=grandparents.meal,r=grandparents.runtime.nanny;
+ const phase=kevGroundPhase();
+ return !!(state.campClearingDone&&grandparents.sites&&a&&Number.isFinite(a.x)&&
+  !grandIsIndoors('nanny')&&!familyFordWalk&&!sharedRaftActorRide('nanny')&&!residentLoreRuns.nanny&&
+  !nannyGuard.move&&!chartIndoors()&&!dunesFerryTrip&&!state.skiffAtSea&&!state.raftAfloat&&
+  phase>=20&&phase<82&&state.weather.rain<.55&&dist(a,firstFire)<425&&
+  a.food>=61&&a.energy>=59&&grandStand(a.x,a.y)&&!campDanger(a.x,a.y)&&
+  !meal?.canCook()&&!(meal?.available('nanny')&&a.food<91)&&
+  (!r.task||['sit','story','roam','social','wait'].includes(r.task.kind))&&r.pose!=='rest');
+}
+function inceyFindLoop(a){
+ let probes=0,fallback=null;
+ const clear=(p,q)=>{const n=Math.max(1,Math.ceil(dist(p,q)/12));
+  for(let i=0;i<=n;i++)if(++probes>450||!inceyGround({x:p.x+(q.x-p.x)*i/n,y:p.y+(q.y-p.y)*i/n}))return false;
+  return true;};
+ const options=[];
+ for(const rad of [100,155,218,280,350,415])for(let i=0;i<16;i++){
+  const t=i*Math.PI/8;
+  const p={x:firstFire.x+Math.cos(t)*rad,y:firstFire.y+Math.sin(t)*rad};
+  if(dist(a,p)<400&&inceyGround(p))options.push(p);
+ }
+ options.sort((p,q)=>dist(a,p)-dist(a,q));
+ for(const p of options.slice(0,23)){
+  for(const [dx,dy] of [[110,0],[-110,0],[0,105],[0,-105],[81,81],[-81,81],[81,-81],[-81,-81]]){
+   const q={x:p.x+dx,y:p.y+dy},s={x:q.x-dy*.72,y:q.y+dx*.72},t={x:p.x-dy*.72,y:p.y+dx*.72};
+   if(probes>450)return fallback;
+   if(!clear(p,q))continue;
+   fallback??={start:p,path:[q,p]};
+   if(clear(q,s)&&clear(s,t)&&clear(t,p))return {start:p,path:[q,s,t,p]};
+  }
+ }
+ return fallback;
+}
+function startInceyRide(request=false){
+ const a=grandBook.actors.nanny,r=grandparents.runtime.nanny,now=state.residentClock;
+ if(incey.run||now<incey.nextTry||!inceyCanRide(a)||request&&dist(nikoActor(),a)>150)return false;
+ const route=inceyFindLoop(a);
+ if(!route){incey.nextTry=now+14000;return false;}
+ const home=inceyPetHome();
+ incey.run={...route,phase:'approach',age:0,leg:0,taps:0,home:home&&{x:home.x,y:home.y}};
+ incey.lastAutoDay=Math.floor(state.daytime/180);incey.nextTry=now+30000;
+ endHeadSeat('nanny');r.task=null;r.pose='walk';return true;
+}
+function finishInceyRide(a,r,finished){
+ incey.run=null;r.pose='idle';r.task=null;
+ incey.nextTry=state.residentClock+26000;
+ if(finished){const entry='Took Incey Wincey for a ride around the clearing.';
+  if(a.memories.at(-1)!==entry)a.memories=[...a.memories,entry].slice(-16);save();}
+}
+function tickInceyRide(dt,a,r){
+ let v=incey.run;
+ if(!v){
+  const phase=kevGroundPhase(),day=Math.floor(state.daytime/180);
+  if(phase<38||phase>=54||day%3!==1||incey.lastAutoDay===day||!startInceyRide())return false;
+  v=incey.run;
+ }
+ if(!inceyCanRide(a)){finishInceyRide(a,r,false);return false;}
+ dt=clamp(dt,0,70);v.age+=dt;
+ a.food=Math.max(0,a.food-dt*.000025);a.energy=Math.max(0,a.energy-dt*.000024);
+ const phase=(next)=>{v.phase=next;v.age=0;};
+ if(v.phase==='approach'){
+  if(v.age>7200){finishInceyRide(a,r,false);return false;}
+  if(dist(a,v.start)<3&&inceyGround(a)){phase('call');r.pose='idle';r.dir='down';return true;}
+  const at=grandStep(a,v.start,dt);
+  if(at){r.dir=trollFacing(at.x-a.x,at.y-a.y);Object.assign(a,at);r.anim+=dt;}return true;
+ }
+ if(v.phase==='call'){
+  for(const [i,at] of [210,660].entries())if(v.taps===i&&v.age>=at){
+   v.taps++;if(dist(nikoActor(),a)<330)soundTone(i===0?173:151,.12,.045,'triangle',80);
+  }
+  if(v.age>=1020)phase('grow');return true;
+ }
+ if(v.phase==='grow'){if(v.age>=1180){phase('ride');r.pose='incey-ride';}return true;}
+ if(v.phase==='shrink'){if(v.age>=850){finishInceyRide(a,r,true);return false;}return true;}
+ const target=v.path[v.leg],d=dist(a,target);
+ if(d<.75){
+  if(++v.leg>=v.path.length){r.pose='idle';phase('shrink');}
+  return true;
+ }
+ const dx=target.x-a.x,dy=target.y-a.y,k=Math.min(d,dt*.109)/d;
+ const p={x:a.x+dx*k,y:a.y+dy*k};
+ if(!inceyGround(p)){finishInceyRide(a,r,false);return false;}
+ Object.assign(a,p);r.dir=trollFacing(dx,dy);r.anim+=dt;
+ return true;
+}
+function drawInceyWincey(p,size,dir='right',gait=0,spread=1,rider=false){
+ if(!inceyArt.naturalWidth)return;
+ const h=size*inceyArt.naturalHeight/inceyArt.naturalWidth;
+ const sway=haigenReducedMotion?.matches?0:gait;
+ ellipse(p.x,p.y-1,size*.36,size*.102,'#16171064');
+ ctx.save();ctx.translate(p.x,p.y);ctx.scale((dir==='left'?-1:1)*spread,1);
+ // Alternating edge movement from the eight-leg silhouette, with the abdomen
+ // kept on one anchor under Mam. Motion stays legible without moving her head.
+ const slice=size/5,w=inceyArt.naturalWidth/5;
+ for(let i=0;i<5;i++){
+  const wave=sway?Math.sin(sway+i*2.75)*(i===2?0:Math.abs(i-2)*1.8):0;
+  ctx.drawImage(inceyArt,i*w,0,w,inceyArt.naturalHeight,-size/2+i*slice,-h*.88+wave,slice+.20,h);
+ }
+ ctx.restore();
+ if(rider&&grandArt.rest.naturalWidth){
+  const anchorX=p.x+(dir==='left'?17:-17),anchorY=p.y-h*.61,body=132;
+  ctx.save();ctx.translate(anchorX,anchorY);
+  ellipse(0,0,32,12,'#28191a');ellipse(0,-3,30,10,'#4d6959');
+  ctx.strokeStyle='#ac9460';ctx.lineWidth=1.6;ctx.beginPath();ctx.ellipse(0,-3,26,7,0,0,Math.PI*2);ctx.stroke();
+  ctx.drawImage(grandArt.rest,0,192,192,192,-body/2,-body*.78,body,body);
+  ctx.restore();
+ }
+}
+function queueInceyWincey(drawables){
+ const v=incey.run,home=inceyPetHome();
+ if((!v||v.phase==='approach')&&home){
+  drawables.push({y:home.y,draw:()=>{
+   ctx.save();ctx.translate(home.x,home.y);
+   ellipse(0,4,23,9,'#161e1780');ellipse(0,-4,20,12,'#45372c');
+   ctx.strokeStyle='#876344';ctx.lineWidth=1.1;
+   for(let i=0;i<4;i++){ctx.beginPath();ctx.ellipse(0,-5-i,20-i,10-i,0,Math.PI,Math.PI*2);ctx.stroke();}
+   ctx.restore();drawInceyWincey({x:home.x,y:home.y+6},32);
+   markCampCheckIn('Incey Wincey',home.x,home.y+7,20,25,'Mam’s curly-haired tarantula. Resting in his hide.');
+  }});
+ }
+ if(!v||v.phase==='approach')return;
+ const a=grandBook.actors.nanny,r=grandparents.runtime.nanny;
+ drawables.push({y:a.y-1,draw:()=>{
+  if(v.phase==='call'){
+   const beat=v.age>=660?v.age-660:v.age-210;
+   if(beat>=0&&beat<290&&!haigenReducedMotion?.matches){ctx.save();ctx.strokeStyle='rgba(208,173,119,'+(.55-beat/550).toFixed(3)+')';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(a.x+21,a.y,6+beat*.074,3+beat*.027,0,0,Math.PI*2);ctx.stroke();ctx.restore();}
+   drawInceyWincey({x:a.x+22,y:a.y+15},32,'right');return;
+  }
+  const riding=v.phase==='ride',grow=v.phase==='grow',p=clamp(v.age/(grow?1180:850),0,1);
+  const e=riding?1:grow?p*p*(3-2*p):1-p*p*(3-2*p);
+  const position=riding?a:{x:a.x+(1-e)*23,y:a.y+(1-e)*16};
+  drawInceyWincey(position,32+178*e,r.dir,riding?r.anim*.009:0,.58+.42*e,riding);
+  if(!riding&&e>.06&&e<.97&&!haigenReducedMotion?.matches){
+   ctx.save();ctx.globalAlpha=Math.sin(p*Math.PI)*.55;
+   for(let i=0;i<9;i++){const t=i*2.399+p*.59;ellipse(a.x+Math.cos(t)*(28+88*e),a.y+Math.sin(t)*(10+29*e)-18*e,2.5,1.4,'#dbbb80');}
+   ctx.restore();
+  }
+  if(riding)markCampCheckIn('Big Nanny',a.x,a.y,57,160,'Out riding Incey Wincey.');
+ }});
+}
 function queueGrandparents(drawables){
  if(!grandEnabled()||!grandparents.sites)return;
+ queueInceyWincey(drawables);
  const sites=grandparents.sites,h=grandBook.house,box=nannyBoxPoint(),garden=grandBook.garden;if(garden.plot&&garden.stage)drawables.push({y:garden.plot.y,draw:()=>drawKevGarden(garden)});if(grandparents.runtime.kev.pose==='ritual')drawables.push({y:firstFire.y+3,draw:drawKevRitualSmoke});if(box)drawables.push({y:box.y,draw:()=>drawNannyBox(box)});
  if(h&&!grandOverlapsKitchenGarden(h)){const o=grandHomeObject();drawables.push({y:h.y+1,draw:()=>o?saltwickArt.building(ctx,o,time):drawGrandHomeBuild(h)});}
  if(sites.kevSeat)drawables.push({y:sites.kevSeat.y-1,draw:()=>drawGrandFurniture('kev',sites.kevSeat,'stool')});
  if(!grandBook.chair&&sites.nannySeat)drawables.push({y:sites.nannySeat.y-1,draw:()=>drawGrandFurniture('nanny',sites.nannySeat,'stool')});
  if(grandBook.chair&&grandBook.chairAt){const p=grandBook.chairAt;drawables.push({y:p.y-1,draw:()=>drawGrandFurniture('nanny',p,'chair')});}
- for(const id of ['kev','nanny']){const a=grandBook.actors[id];if(Number.isFinite(a.x)&&Number.isFinite(a.y)&&!grandIsIndoors(id))drawables.push({y:a.y,draw:()=>{drawGrand(id);
+ for(const id of ['kev','nanny']){const a=grandBook.actors[id];if(Number.isFinite(a.x)&&Number.isFinite(a.y)&&!grandIsIndoors(id)&&(id!=='nanny'||incey.run?.phase!=='ride'))drawables.push({y:a.y,draw:()=>{drawGrand(id);
   if(id==='nanny'&&mamButterflyVisit?.mode==='land'&&woodlandButterflyVisible(mamButterflyVisit.c)&&mamReadyForButterfly()){
    const perched=mamButterflyPose(mamButterflyVisit,time);if(perched.perched)drawSpeciesButterfly(mamButterflyVisit.c,perched);
   }
