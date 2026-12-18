@@ -80,8 +80,19 @@ try{
    Object.assign(state,{food:oldStock,harvestedAt:stamps});bag.berries=oldBag;
    return {wasThreatened,walked,closest,escapedAt,dry,safeRefuge,reentered,atHome,rested,foodPreserved};
   },
+  faceWolf(wolf){
+   state.daytime+=(54-state.daytime%180+180)%180;
+   for(const radius of [135,102,67])for(let i=0;i<16;i++){
+    const t=i*Math.PI/8,x=wolf.x-Math.cos(t)*radius,y=wolf.y-Math.sin(t)*radius;
+    const pose={x,y,dir:trollFacing(wolf.x-x,wolf.y-y)};
+    if(amyCanStand(x,y)&&woodlandSightFrom(pose,{day:195,night:113}).sees(wolf)){
+     Object.assign(amyActor,pose,{ready:true,room:null,wait:0});return;
+    }
+   }
+   throw Error('No unobstructed dry position for the diary sighting');
+  },
   visit(who){
-   state.autonomy=false;state.daytime=94;controlledSibling=who;
+   state.autonomy=false;state.daytime=54;controlledSibling=who;
    const actor=nikoActor(who),home=amyHome(),ally=beasts.find(isWolfFang);
    if(!ally||!home)throw Error('Missing Wolf Fang or home');
    Object.assign(amyActor,{x:home.x+100,y:home.y,ready:true,wait:0});
@@ -92,10 +103,11 @@ try{
    let allyWarned;
    try{
     Object.assign(ally,{x:home.x+150,y:home.y});
-    const before=residentBook.actors.amy.diary.filter(entry=>entry.tag==='wolfTrail').length;
+    const before=residentBook.actors.amy.memory.filter(entry=>entry.tag==='wolfTrail').length;
     amyInspectWood(amyActor);
-    allyWarned=residentBook.actors.amy.diary.filter(entry=>entry.tag==='wolfTrail').length!==before;
+    allyWarned=residentBook.actors.amy.memory.filter(entry=>entry.tag==='wolfTrail').length!==before;
     Object.assign(wolf,{x:home.x+235,y:home.y});
+    this.faceWolf(wolf);
     amyInspectWood(amyActor);
    }finally{Object.assign(ally,a);regionalWildlife.pop();}
    Object.assign(amyActor,home);amyTrip.action=null;amyTrip.retry=state.residentClock+50000;
@@ -118,7 +130,7 @@ try{
     state.residentClock+=delta;state.daytime+=delta*.00015;
    }else{
     const wolf={id:900001,type:'wolf',x:old.location.x,y:old.location.y};
-    Object.assign(amyActor,{x:home.x+100,y:home.y,ready:true,wait:0});
+    this.faceWolf(wolf);
     regionalWildlife.push(wolf);
     try{amyInspectWood(amyActor);}finally{regionalWildlife.pop();}
    }

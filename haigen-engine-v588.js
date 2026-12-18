@@ -5469,14 +5469,64 @@ function haigenAIConfigure(){
  haigenAI.url=parsed.href;haigenAI.token=token;haigenAI.status='Connected settings; not yet tested';haigenAI.lastPlan=0;
  try{localStorage.removeItem(haigenAIStorage);if(parsed.href===haigenAIDefault&&confirm('Remember this gateway token on this trusted device? Other scripts on this website may access it. Choose Cancel for this session only.'))localStorage.setItem(haigenAIStorage,JSON.stringify({url:parsed.href,token}));}catch{haigenAI.status='Connected for this session; browser storage unavailable'}
 }
+// Firsthand outdoor sight. This is world-space, not the player's camera or a
+// navigation test: water, fences and floor boundaries aren't opaque walls.
+function woodlandSightFrom(actor,{day=450,night=155}={}){
+ const radius=day+(night-day)*nightStrength(),near=76;
+ const x=actor.x,y=actor.y;
+ const dir=actor===state?playerMotion.dir:actor.dir;
+ const [fx,fy]=dir==='left'?[-1,0]:dir==='right'?[1,0]:dir==='up'?[0,-1]:dir==='down'?[0,1]:[0,0];
+ const visibleScenery=o=>!state.removed.includes(o.id)&&!worldEditorHidden.has(o.id)&&!landingClear(o)&&
+  !campsiteProtected(o)&&canPlaceScenery(o);
+ const inRange=o=>Math.abs(o.x-x)<=radius+64&&Math.abs(o.y-y)<=radius+64;
+ const opaque=o=>o.type==='tree'||o.type==='fir'||o.type==='bareTree'||o.type==='palm'||o.type==='rock';
+ const scenery=sceneryInView(x,y,radius+64,radius+64).filter(o=>inRange(o)&&visibleScenery(o));
+ const occluders=scenery.filter(opaque).map(o=>({o,r:solidRadius(o)}));
+ const wreck=landingSite(),buildings=[[cottage,homeExteriorBlocked],[wreck,landingBlocked],[foodStore,foodStoreBlocked]];
+ function sees(o){
+  if(!o||!Number.isFinite(o.x)||!Number.isFinite(o.y))return false;
+  const dx=o.x-x,dy=o.y-y,d2=dx*dx+dy*dy,d=Math.sqrt(d2);
+  if(d>radius||d<=.1||d>near&&dx*fx+dy*fy<-.2*d)return false;
+  const edge=Math.min(.25,14/d);
+  for(const {o:blocker,r} of occluders){
+   if(blocker===o)continue;
+   const vx=blocker.x-x,vy=blocker.y-y;
+   if(vx*vx+vy*vy<=r*r)continue;
+   const t=(vx*dx+vy*dy)/d2;
+   if(t<=edge||t>=1-edge)continue;
+   const ax=vx-dx*t,ay=vy-dy*t;
+   if(ax*ax+ay*ay<r*r)return false;
+  }
+  // A building can be seen at its near face; it cannot hide itself.
+  // A character loaded within an old footprint can still see out of it.
+  const steps=Math.ceil(d/14);
+  for(const [building,blocks] of buildings){
+   if(!building||building===o)continue;
+   let outside=!blocks(x,y);
+   for(let i=1;i<steps;i++){
+    const t=i/steps;
+    if(t<edge||t>1-edge)continue;
+    if(blocks(x+dx*t,y+dy*t)){if(outside)return false;}
+    else outside=true;
+   }
+  }
+  return true;
+ }
+ return {radius,sees,scenery};
+}
 function haigenPerception(actor=state){
- const radius=450,seen=[];
- const add=(o,name)=>{if(!o||!Number.isFinite(o.x)||!Number.isFinite(o.y))return;const dx=o.x-actor.x,dy=o.y-actor.y,d=Math.hypot(dx,dy);if(d>radius)return;seen.push({name:String(name||o.name||o.type||o.kind||'object'),distance:Math.round(d),direction:Math.abs(dx)>Math.abs(dy)?dx>0?'east':'west':dy>0?'south':'north'})};
- for(const o of objects)if(Math.abs(o.x-actor.x)<radius&&Math.abs(o.y-actor.y)<radius&&!state.removed.includes(o.id)&&!landingClear(o))add(o);
+ const outdoor=actor===state?!siblingAway('haigen')&&!homeInside&&!visitorRoom&&!workshopInside&&!frostholdRoom&&!mountainInside&&!trollStumpInside&&!emberRoom:!actor.room&&!siblingAway('inca');
+ const darkness=nightStrength(),seen=[];
+ if(!outdoor)return {radius:0,nearby:seen,darkness,note:'No outdoor view from this room or realm.'};
+ const sight=woodlandSightFrom(actor);
+ const add=(o,name)=>{if(!sight.sees(o))return;const dx=o.x-actor.x,dy=o.y-actor.y;seen.push({name:String(name||o.name||o.type||o.kind||'object'),distance:Math.round(Math.hypot(dx,dy)),direction:Math.abs(dx)>Math.abs(dy)?dx>0?'east':'west':dy>0?'south':'north'})};
+ for(const o of sight.scenery)if(o.type!=='specter'||spectorsActive())add(o);
  for(const o of state.structures)add(o,o.kind==='campfire'?(o.lit?'lit campfire':'unlit campfire'):o.kind);
- for(const o of companions)add(o,o.name);
- add(cottage,'home');add(gardenPlot,'vegetable garden');add(ruins,'rune stone');add(state.haigenLookout,'my lookout');const p=landingSite();add(p,p?.restored?'Hall of Visions':'wrecked longboat');
- return {radius,nearby:seen.sort((a,b)=>a.distance-b.distance).slice(0,28),darkness:nightStrength(),note:'Nearby game objects detected by proximity, not literal eyesight. Objects may be obscured. Do not claim to see distant places.'};
+ for(const o of companions)if(!o.room)add(o,o.name);
+ if(state.campTier)add(cottage,'home');
+ add(gardenPlot,state.gardenTier?'vegetable garden':'garden plot');add(ruins,'rune stone');add(state.haigenLookout,'my lookout');
+ const p=landingSite();add(p,p?.restored?'Hall of Visions':'wrecked longboat');
+ return {radius:Math.round(sight.radius),nearby:seen.sort((a,b)=>a.distance-b.distance).slice(0,28),darkness,note:'Outdoor sight from the character’s location and facing. Some close things are noticed to the side; darkness and solid obstacles limit the view.'};
 }
 function haigenAIContext(){
  const b=livingInner();
@@ -26507,9 +26557,12 @@ function amyWalk(goal,dt){
  amyTrip.path=null;return null;
 }
 function amyInspectWood(a){
- let best=null,limit=195;
+ if(a.room)return;
+ let best=null,limit=195,sight=null;
  for(const herd of [beasts,regionalWildlife])for(const row of herd){
   if((row.kind||row.type)!=='wolf'||!hostileWildlife(row)||!animalAlive(row)||dist(row,a)>=limit)continue;
+  sight??=woodlandSightFrom(a,{day:195,night:113});
+  if(!sight.sees(row))continue;
   best=row;limit=dist(row,a);
  }
  if(best)amyRecord('scout','observed','wolf','wolfTrail',best);
@@ -26680,6 +26733,7 @@ function tickAmy(dt){
  if(tickFamilyFord('amy',dt))return;
  if(a.wait>0){a.wait-=dt;return;}
  if(amyTrip.holdUntil>timeNow)return;
+ if(amyTrip.observeAt<=timeNow){amyTrip.observeAt=timeNow+3100;amyInspectWood(a);}
  if(amyShelterFromDanger(a,home,dt,timeNow))return;
  // Give approaching siblings a short chance to say hello. It is a
  // cooldown, not a camp assignment: Amy resumes the same job if ignored.
@@ -26706,7 +26760,6 @@ function tickAmy(dt){
  // checking whether a healthy Amy has something useful to do.
  if(!amyTrip.action&&headSeatSession?.who==='amy'&&tickHeadSeat('amy',a,dt,false))return;
  if(amyTrip.action)endHeadSeat('amy');
- if(amyTrip.observeAt<=timeNow){amyTrip.observeAt=timeNow+3100;amyInspectWood(a);}
  if(dist(a,home)<27&&residentAI.writeDiary(residentBook,'amy',{now:timeNow,atHome:true,home:'amy-lodging',location:home}))save();
  if(['gather','tend','deliver','scout'].includes(amyTrip.action)&&(night||!safe||needs.energy<25||needs.health<35||campDanger(amyTrip.goal.x,amyTrip.goal.y))){
   Object.assign(amyTrip,{action:'shelter',goal:home,path:null,completes:0,scoutAfter:timeNow+30000});
