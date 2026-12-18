@@ -8,6 +8,7 @@ assert.equal(url.hostname,'127.0.0.1');
  try{for(const [width,height] of [[390,844],[844,390],[1024,768]].filter(([w])=>!process.env.SILL_WIDTH||w===+process.env.SILL_WIDTH)){
   const p=await browser.newPage({viewport:{width,height},hasTouch:true,isMobile:true,deviceScaleFactor:3}),errors=[];
   p.on('pageerror',e=>errors.push(e.message));
+  const terraceArt=[];p.on('request',r=>{if(new URL(r.url()).pathname.endsWith('/assets/Stump.png'))terraceArt.push(r.url());});
   p.on('console',m=>{if(m.type()==='error'&&m.text().includes('Haigen world rendering error'))errors.push(m.text());});
   await p.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
   await p.route('**/haigen-engine-v588.js?*',async r=>{
@@ -18,7 +19,7 @@ assert.equal(url.hostname,'127.0.0.1');
     gameCanvas.addEventListener('pointerup',()=>{pairBefore=doorPair();},true);
     gameCanvas.addEventListener('pointerup',()=>{pairAfter=doorPair();});
     window.sillQA={
-     ready:()=>workshopArt.naturalWidth&&workshopExterior.naturalWidth&&abandonedWorkshopArt.naturalWidth&&abandonedTrollStumpImage.naturalWidth&&trollInteriorArt.naturalWidth&&treasureCaveArt.naturalWidth,
+     ready:()=>workshopArt.naturalWidth&&workshopExterior.naturalWidth&&abandonedWorkshopArt.naturalWidth&&trollInteriorArt.naturalWidth&&treasureCaveArt.naturalWidth,
      scene:()=>[alfheimVisit?'alfheim':workshopInside?'workshop':visitorRoom||(trollStumpInside?(inTreasureCave?'vault':'stump'):'outside'),controlledSibling,!!(workshopInside&&!workshopSurvey||trollStumpInside||incaVisit)],
      pair:()=>[pairBefore,pairAfter],
      geometry(kind,part){
@@ -90,6 +91,7 @@ assert.equal(url.hostname,'127.0.0.1');
     assert.deepEqual(await scene(),['outside',who,false],'Old Midgard stump door is retired');await unchanged();
    }
   }
+  assert.deepEqual(terraceArt,[],'The retired Midgard stump and workshop never fetch terrace-only artwork');
   assert.deepEqual(errors,[]);
   console.log('PASS workshop sills and retired Midgard stump',JSON.stringify({width,height,siblings:2,remote:true,lockedWorkshop:true,oldStumpClosed:true}));
   await p.close();
