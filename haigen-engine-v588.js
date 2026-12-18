@@ -773,7 +773,9 @@ woodlandFloorImage.onload=()=>{
  const g=tile.getContext('2d');g.drawImage(im,0,0,w,h);
  woodlandFloorTile=tile;islandCache.clear();
 };
-woodlandFloorImage.src='./woodland_base.png?v=470';
+// The renderer uses this exact 384×256 repeat tile; keep full-size art as a one-shot fallback.
+woodlandFloorImage.onerror=()=>{woodlandFloorImage.onerror=null;woodlandFloorImage.src='./woodland_base.png?v=470';};
+woodlandFloorImage.src='./woodland_base_tile_384.png?v=1';
 const woodlandArtCache=new Map();
 const woodlandOverlayImage=new Image();
 woodlandOverlayImage.onload=()=>woodlandArtCache.clear();

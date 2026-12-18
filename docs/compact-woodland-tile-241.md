@@ -1,0 +1,6 @@
+# Right-sized woodland startup texture
+The current renderer already draws the 1536×1024 woodland PNG into a 384×256 repeat tile and never uses the larger image for any other purpose. The new 384×256 lossless PNG is the output of that same Canvas draw operation. It replaces the first request for this texture, not the original source file or the archived games which use it.
+
+Normal startup downloads 195,494 bytes for this texture instead of 2,261,991 bytes, a 2,066,497-byte reduction. The original is fetched once as a fallback if the small file fails; normal play does not request both. The existing readiness gate and live canvas composition are unchanged. No new art, colour grading, terrain, actor logic or save format changes.
+
+Run `node tests/live/rebirth-compact-woodland-tile.cjs` against a locally served checkout. Phone and tablet Chromium compare the original and compact boot, all 98,304 tile pixels and three 512×512 composited woodland chunks on each viewport. The phone fixture also deliberately returns a 404 for the new file and checks the old texture draws the same pixels. Native Apple Safari, the creator’s own save and real-world load-time or FPS gains are not established by this check.
