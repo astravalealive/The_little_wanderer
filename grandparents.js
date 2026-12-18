@@ -113,10 +113,16 @@ function load(raw){const old=raw?.version===1?raw:{},out={version:1,chair:old.ch
  for(const id of ids){const p=old.actors?.[id]||{},d=defaults[id];out.actors[id]={x:finite(p.x)?p.x:null,y:finite(p.y)?p.y:null,food:finite(p.food)?clamp(p.food,0,100):d.food,energy:finite(p.energy)?clamp(p.energy,0,100):d.energy,memories:Array.isArray(p.memories)?p.memories.filter(v=>typeof v==='string').slice(-16):[],lastStory:finite(p.lastStory)?p.lastStory:0};}
  return out;
 }
-function create(book,host){const runtime=Object.fromEntries(ids.map(id=>[id,{id,dir:'down',anim:0,pose:'idle',task:null,retry:0,roamAfter:null,roamLeg:0}]));let sites=null;const meal=host.meals?mealService(book,host.meals):null;
+function create(book,host){const runtime=Object.fromEntries(ids.map(id=>[id,{id,dir:'down',anim:0,pose:'idle',task:null,retry:0,roamAfter:null,roamLeg:0}]));let sites=null,coverDay=null,coverAnnounced=false;const meal=host.meals?mealService(book,host.meals):null;
  const remember=(a,text)=>{if(a.memories.at(-1)!==text)a.memories=[...a.memories,text].slice(-16);};
  function tick(dt,now){if(!host.enabled())return;sites=sites||host.sites();if(!sites)return;dt=clamp(dt,0,100);meal?.tick();host.groundWear?.();
- for(const id of ids){const a=book.actors[id],r=runtime[id],home=sites[id];r.hearth=null;if(host.shoreOuting?.(id,dt))continue;if(!finite(a.x)||!finite(a.y)||!host.stand(a.x,a.y)){Object.assign(a,home);r.task=null;}
+ let kevNeedsCover=false;
+ for(const id of ids){const a=book.actors[id],r=runtime[id],home=sites[id];r.hearth=null;
+ if(host.shoreOuting?.(id,dt)){
+  if(id==='nanny'&&r.task?.cover)r.task=null;
+  if(id==='kev')kevNeedsCover=true;
+  continue;
+ }if(!finite(a.x)||!finite(a.y)||!host.stand(a.x,a.y)){Object.assign(a,home);r.task=null;}
  a.food=clamp(a.food-dt*.000025,0,100);a.energy=clamp(a.energy-dt*.000024,0,100);
  const garden=book.garden,day=host.gardenDay?.()??0;
  if(id==='kev'&&garden.stage>0&&garden.stage<3&&day>garden.day){garden.stage=Math.min(3,garden.stage+Math.floor(day-garden.day));garden.day=day;host.save();}
@@ -124,19 +130,41 @@ function create(book,host){const runtime=Object.fromEntries(ids.map(id=>[id,{id,
  const night=host.night(),safe=host.safe(a),child=host.child(a),indoor=host.indoorSleep?.(id),warm=host.warm?.()===true,sleepGoal=indoor||(warm?(Object.hasOwn(sites,id+'Sleep')?sites[id+'Sleep']:home):null);
  const hearth=host.eveningHearth?.(id,a,sites)||null;
 
- // Kev's dusk route is interruptible by danger, hunger, travel and doors.
- if(id==='kev'&&safe&&a.food>=48&&a.energy>27){
+ // Kev leads, unless Mam has claimed one actual post while he is busy.
+ // Cooking, eating, travel and rest outrank cover, including mid-walk.
+ const kind=r.task?.kind,duskRound=host.groundDusk?.()===true,beforeBed=host.groundBeforeBed?.()===true;
+ const lightLeisure=!kind||['sit','carve','roam','social','wait'].includes(kind);
+ const kevCanSwitch=r.pose!=='rest'&&(lightLeisure||
+  duskRound&&['story','ritual','plant','harvest'].includes(kind)||kind==='sleep'&&beforeBed);
+ const kevLead=id==='kev'&&safe&&a.food>=48&&a.energy>27;
+ if(id==='kev')kevNeedsCover=!(kevLead&&(kind==='grounds'||kevCanSwitch));
+ const kev=book.actors.kev,covering=kind==='grounds'&&r.task.cover===true;
+ const nannyFree=id==='nanny'&&duskRound&&beforeBed&&safe&&r.pose!=='rest'&&r.pose!=='stir'&&
+  a.food>=52&&a.energy>40&&(covering||lightLeisure||kind==='story')&&
+  !(meal?.available(id)&&a.food<94)&&!meal?.canCook()&&!(!meal&&host.canCook?.())&&
+  !(!warm&&host.canFire?.());
+ const heard=runtime.kev.pose!=='rest'&&finite(kev.x)&&finite(kev.y)&&dist(a,kev)<=280&&host.safe(kev);
+ const canAccept=nannyFree&&kevNeedsCover&&(heard||coverDay===day&&coverAnnounced);
+ if(covering&&!nannyFree){r.task=null;r.pose='idle';} // Yield without locking Kev out of this post.
+ if((kevLead&&!runtime.nanny.task?.cover)||nannyFree&&(covering||canAccept)){
   const existing=r.task?.kind==='grounds'?r.task.ground:null;
-  // Do not interrupt a meal, a real trip, or someone already in bed.
-  // An awake Kev may leave a low-priority chair or garden stop to finish the round.
-  const kind=r.task?.kind,duskRound=host.groundDusk?.()===true;
-  const canSwitch=r.pose!=='rest'&&(!kind||['sit','carve','roam','social','wait'].includes(kind)||
-   duskRound&&['story','ritual','plant','harvest'].includes(kind)||kind==='sleep'&&host.groundBeforeBed?.()===true);
+  const canSwitch=id==='kev'?kevCanSwitch:canAccept;
   if(existing&&r.task.lampRound&&typeof host.groundDusk==='function'&&!duskRound){r.task=null;r.pose='idle';}
   const job=r.task?.kind==='grounds'?existing:canSwitch?host.grounds?.(a,now):null;
   const urgent=job?.kind==='light'||job?.kind==='repair'&&host.groundDusk?.();
-  if(job&&(r.task?.kind==='grounds'||canSwitch&&(urgent||!night&&(!r.task||!['sleep','wait'].includes(r.task.kind))))){
-   if(r.task?.kind!=='grounds')r.task={kind:'grounds',ground:job,goal:job.goal,elapsed:0,started:now,groundTrip:dist(a,job.goal)>950,lampRound:urgent};
+  if(job&&(id==='kev'||urgent)&&(r.task?.kind==='grounds'||canSwitch&&(urgent||!night&&(!r.task||!['sleep','wait'].includes(r.task.kind))))){
+   if(r.task?.kind!=='grounds'){
+    r.task={kind:'grounds',ground:job,goal:job.goal,elapsed:0,started:now,groundTrip:dist(a,job.goal)>950,lampRound:urgent,cover:id==='nanny'};
+    if(id==='nanny'){
+     if(coverDay!==day){coverDay=day;coverAnnounced=false;}
+     if(!coverAnnounced){
+      coverAnnounced=true;
+      remember(kev,'I asked Big Nanny to cover the torch posts while I was busy.');
+      remember(a,'Kev asked me to look after the torch posts this evening.');
+      host.groundCoverAsked?.(a,kev);host.save();
+     }
+    }
+   }
    const t=r.task;
    if(now-t.started>(t.groundTrip?60000:18500)){host.groundRetry?.(job,now);r.task=null;r.pose='idle';}
    else if(dist(a,job.goal)>9){

@@ -8,21 +8,21 @@ function setup(phase){
  const cottage={x:1500,y:1500},dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
  const posts=[{kind:'trailLantern',x:1600,y:1650,lit:false},{kind:'trailLantern',x:1700,y:1650,lit:false}];
  const state={daytime:phase,campClearingDone:true,structures:posts,wood:15,twigs:4,stone:5};
- let unsafe=false,steps=0,saves=0;
+ let unsafe=false,steps=0,saves=0,asked=0,momWalk=0,momCooking=false,momAway=false;
  const ctx=vm.createContext({state,cottage,dist,objects:[],hearthPostSpots:[],campDistance:(x,y)=>dist(cottage,{x,y}),
   grandHomeObject:()=>null,grandStand:()=>true,campDanger:()=>unsafe,save:()=>saves++});
  vm.runInContext(code.slice(start,end)+';globalThis.lampWindow=kevLampRound;',ctx);
  const book=GP.load({version:1,chair:true,actors:{kev:{x:1580,y:1665,food:84,energy:84}}});
  const bed={x:1300,y:1665},sites={kev:{x:1580,y:1665},nanny:{x:1450,y:1750},kevSeat:{x:1575,y:1700}};
  const host={enabled:()=>true,sites:()=>sites,stand:()=>true,night:()=>state.daytime>=90,
-  child:()=>null,warm:()=>true,safe:()=>!unsafe,food:()=>0,canFire:()=>false,canCook:()=>false,canBuild:()=>false,
+  child:()=>null,warm:()=>true,safe:()=>!unsafe,food:()=>0,canFire:()=>false,canCook:()=>momCooking,canBuild:()=>false,
   indoorSleep:id=>id==='kev'?bed:null,eveningHearth:id=>id==='kev'&&state.daytime<119?{seat:sites.kevSeat,day:0,drink:true}:null,
   grounds:ctx.kevGroundJob,doGrounds:ctx.kevDoGroundJob,groundDusk:()=>ctx.lampWindow(state.daytime),
   groundBeforeBed:()=>state.daytime>=72&&state.daytime<119,
-  step:(a,g,dt)=>{steps++;const d=dist(a,g);const n=d?Math.min(d,dt*.11)/d:0;return {x:a.x+(g.x-a.x)*n,y:a.y+(g.y-a.y)*n}},
-  save:()=>saves++};
+  step:(a,g,dt)=>{steps++;const d=dist(a,g);const n=d?Math.min(d,dt*.11)/d:0;if(a===book.actors.nanny&&g.kevRound)momWalk+=d*n;return {x:a.x+(g.x-a.x)*n,y:a.y+(g.y-a.y)*n}},
+  save:()=>saves++,groundCoverAsked:()=>asked++,shoreOuting:id=>id==='nanny'&&momAway};
  const routine=GP.create(book,host);
- return {posts,routine,ctx,book,bed,state,run:(from,to)=>{for(let now=from;now<=to;now+=50)routine.tick(50,now)},unsafe:v=>{unsafe=v;},stats:()=>({steps,saves})};
+ return {posts,routine,ctx,book,bed,state,run:(from,to)=>{for(let now=from;now<=to;now+=50)routine.tick(50,now)},unsafe:v=>{unsafe=v;},cooking:v=>{momCooking=v},away:v=>{momAway=v},stats:()=>({steps,saves,asked,momWalk})};
 }
 const late=setup(109);
 late.routine.runtime.kev.task={kind:'sleep',goal:late.bed};
@@ -49,3 +49,49 @@ assert.ok(tooLate.posts.every(p=>!p.lit),'does not start a late-night round');
 const distant=setup(109);const trail={kind:'trailLantern',x:2700,y:1850,lit:false};distant.state.structures.push(trail);distant.run(0,4000);
 assert.equal(trail.lit,false,'does not alter remote player lights');
 console.log('Kev: missed dusk recovery, two independent posts, safe walking, sleep, danger, late cutoff and dawn passed.');
+
+const covered=setup(109);
+covered.book.actors.kev.food=35;
+covered.run(0,4500);
+assert.ok(covered.posts.every(p=>p.lit&&p.kevLitUntil===173&&p.kevBurns===1),'one volunteer visits both dark posts once');
+assert.ok(covered.stats().momWalk>130,'Mam really walks to the posts');
+assert.equal(covered.stats().asked,1,'one in-world handoff per evening');
+assert.ok(covered.book.actors.kev.memories.some(t=>t.includes('asked Big Nanny')));
+assert.equal(covered.state.wood,15,'routine lighting does not charge for help');
+
+const cooking=setup(109);
+cooking.book.actors.kev.food=35;
+cooking.cooking(true);
+cooking.run(0,850);
+assert.equal(cooking.stats().asked,0,'cooking is not preempted');
+assert.ok(cooking.posts.every(p=>!p.lit));
+const interrupted=setup(109);
+interrupted.book.actors.kev.food=35;
+interrupted.run(0,300);
+assert.equal(interrupted.routine.runtime.nanny.task?.cover,true,'one post is held while Mam approaches');
+interrupted.cooking(true);
+interrupted.book.actors.kev.food=83;
+interrupted.run(350,400);
+assert.equal(interrupted.routine.runtime.nanny.task?.cover,undefined,'cooking reopens the remaining job');
+interrupted.run(450,9000);
+assert.ok(interrupted.posts.every(p=>p.lit&&p.kevBurns===1),'Kev completes the single reopened round');
+
+const travels=setup(109);
+travels.book.actors.kev.food=35;
+travels.run(0,300);
+assert.equal(travels.routine.runtime.nanny.task?.cover,true);
+travels.away(true);
+travels.book.actors.kev.food=83;
+travels.run(350,400);
+assert.equal(travels.routine.runtime.nanny.task?.cover,undefined,'an outgoing trip releases the claim');
+travels.run(450,9000);
+assert.ok(travels.posts.every(p=>p.lit&&p.kevBurns===1));
+
+const repairs=setup(109);
+repairs.book.actors.kev.food=35;
+Object.assign(repairs.posts[0],{damaged:true,kevPost:true,kevBurns:6});
+repairs.run(0,9000);
+assert.ok(repairs.posts.every(p=>p.lit&&p.kevBurns===1));
+assert.equal(repairs.posts[0].damaged,false);
+assert.equal(repairs.state.wood,14);assert.equal(repairs.state.twigs,3);
+console.log('Torch cover: one walking volunteer, one request, meal/travel preemption, Kev reclaim and genuine repairs passed.');

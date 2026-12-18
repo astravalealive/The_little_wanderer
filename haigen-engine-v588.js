@@ -26579,6 +26579,10 @@ function kevTorchWear(){
 
 const grandHost={
  grounds:kevGroundJob,groundDusk:()=>kevLampRound(kevGroundPhase()),groundBeforeBed:()=>kevGroundPhase()>=72&&kevGroundPhase()<119,doGrounds:kevDoGroundJob,groundRetry:(j,now)=>kevGroundRetry.set(j.key,now+16000),groundWear:kevTorchWear,
+ groundCoverAsked:(helper,kev)=>{
+  const actor=controlledSibling==='inca'?incaActor:state;
+  if(Math.min(dist(actor,helper),dist(actor,kev))<275)notify('Kev: Mam, could you take the torch round this evening?');
+ },
 
  roamGoal:grandRoamGoal,
  enabled:grandEnabled,sites:grandSites,stand:grandStand,night:()=>{const phase=(state.daytime%180+180)%180;return phase>=90&&phase<166;},warm:()=>!!campsiteFire()?.lit,canFire:()=>{const f=campsiteFire();return !f?state.wood>=5&&state.stone>=2&&state.twigs>=2:!f.lit&&(fireLoaded(f)||state.wood+(state.woodStorageTier?state.woodStored:0)>=3);},fire:a=>{let f=campsiteFire();if(!f){if(state.wood<5||state.stone<2||state.twigs<2||dist(a,firstFire)>112)return false;state.wood-=2;state.stone-=2;state.twigs-=2;f={...firstFire,kind:'campfire',loaded:false,lit:false,fuel:0};state.structures.push(f);}if(!fireLoaded(f)&&!loadCampfire(f,a))return false;return lightCampfire(f,a);},safe:a=>!campDanger(a.x,a.y),
