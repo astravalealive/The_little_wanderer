@@ -20669,7 +20669,11 @@ const nearbyFire=state.structures.filter(f=>f.kind==='campfire'&&near(f,100)).so
 // Nearby mushrooms take priority over ambient wildlife when gathering.
 const mushroom=objects.concat(worldEditorData.placed).filter(o=>!worldEditorHidden.has(o.id)&&o.type==='mushroom'&&canPlaceScenery(o)&&!campsiteProtected(o)&&!state.removed.includes(o.id)&&dist(o,state)<75).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(mushroom)return {o:mushroom,d:dist(mushroom,state),type:'resource'};
 const frog=frogs.find(f=>dist(f,state)<55);if(frog)return {o:frog,d:dist(frog,state),type:'frog'};const critter=woodlandCritters.filter(o=>o.kind==='squirrel'&&dist(o,state)<70).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(critter)return {o:critter,d:dist(critter,state),type:'critter'};if(state.coopTier&&dist(state,chickenNest)<58&&state.nestEggs>0)return {o:chickenNest,d:dist(state,chickenNest),type:'eggs'};let candidates=state.fallen.filter(o=>near(o,100)).map(o=>({o,d:dist(o,state)-20,type:'fallen'}));candidates.push(...objects.filter(o=>!campsiteProtected(o)&&flowerHasHabitat(o)&&!state.removed.includes(o.id)&&near(o,90)).map(o=>({o,d:dist(o,state),type:'resource'})));for(let c of companions)if(near(c,110))candidates.push({o:c,d:dist(c,state),type:'friend'});for(let f of state.structures)if(f.kind==='campfire'&&near(f,100))candidates.push({o:f,d:dist(f,state),type:'fire'});if(near(cottage,125))candidates.push({o:cottage,d:dist(cottage,state),type:'home'});if(near(firstFire,90)&&!state.structures.some(q=>q.kind==='campfire'&&dist(q,firstFire)<80))candidates.push({o:firstFire,d:dist(firstFire,state),type:'fireSite'});if(near(ruins,100))candidates.push({o:ruins,d:dist(ruins,state),type:'ruins'});return candidates.sort((a,b)=>a.d-b.d)[0]}
-const abandonedTrollStumpImage=new Image();abandonedTrollStumpImage.src='./assets/Stump.png';
+const abandonedTrollStumpImage=new Image();
+function warmAlfheimStumpArt(){
+ // This large original cutout is used only in the terrace renderer.
+ if(!abandonedTrollStumpImage.hasAttribute('src'))abandonedTrollStumpImage.src='./assets/Stump.png';
+}
 const trollStumpHome={x:3712,y:493,width:540,height:360};
 
 /* Great Stump elf residents: independent indoor/outdoor routines. */
@@ -21478,6 +21482,7 @@ function askNikoFollow(realm='vale'){
  stopNikoOrder();
  const start={x:nico.x,y:nico.y,parent:null};
  if(realm==='alfheim'&&!elfBranchPassable()){notify('Niko: “The branch arch is blocked. Clear its approach first.”');return;}
+ if(realm==='alfheim')warmAlfheimStumpArt();
  nikoOrder={realm,who:controlledSibling,phase:'plan',age:0,probe:0,assist:true,queue:[start],scan:0,seen:new Set(['0,0']),start,route:null,leg:0,trail:[start],followLeg:0};
  notify(realm==='alfheim'?'Niko: “Follow me to the old stump clearing. The elves left it for us.”':'Niko: “I know a clearing. Follow me. Steer whenever you like.”');
 }
@@ -24776,6 +24781,17 @@ function campfireAt(x,y,reach){
  }
  return match;
 }
+function tapNearbyMainHearthFocus(x,y){
+ if(controlledSibling!=='haigen'||worldEditorActive)return false;
+ const f=campsiteFire();
+ if(!f||dist(state,f)>112)return false;
+ const dx=x-f.x,dy=y-f.y;
+ // A passerby's tall check-in rectangle should not cover the middle of the
+ // bowl or the flame. Leave the larger rim and the rest of the sprite alone.
+ const bowl=Math.pow(dx/53,2)+Math.pow((dy+43)/52,2)<=1;
+ const flame=f.lit&&dy>=-114&&dy<=-45&&Math.abs(dx)<23;
+ return (bowl||flame)&&tapCampfire(x,y);
+}
 function tapCampfire(x,y){
  if(homeInside||visitorRoom||state.skiffAtSea||state.raftAfloat)return false;
  const main=campsiteFire(),dx=main?x-main.x:Infinity,dy=main?y-main.y:Infinity;
@@ -26455,7 +26471,7 @@ gameCanvas.addEventListener('pointerup',e=>{
  if(tapFrostholdExterior(wx,wy))return;
  if(tapWorkshopOrStump(wx,wy))return;
  if(tapAuthoredTownDoor(authoredTownDoorTap(wx,wy)))return;
- if(tapNannyRecipeBook(wx,wy)||tapJager(wx,wy)||tapFoodStore(wx,wy)||tapCampCheckIn(wx,wy))return;
+ if(tapNannyRecipeBook(wx,wy)||tapJager(wx,wy)||tapFoodStore(wx,wy)||tapNearbyMainHearthFocus(wx,wy)||tapCampCheckIn(wx,wy))return;
  if(controlledSibling==='inca'){
   if(gardenMenuNear()&&farmProtected(wx,wy,0)){gardenHarvestMenu();return;}
   if(!incaVisit&&Math.hypot(wx-incaActor.x,wy-incaActor.y)<100){
@@ -30158,6 +30174,7 @@ function restoreAlfheimVisit(){
   return;
  }
  controlledSibling=p.who;trollStumpInside=false;inTreasureCave=false;
+ if(!saved.stump)warmAlfheimStumpArt();
  alfheimVisit=p;document.body.classList.add('alfheim-active');
  if(saved.stump&&trollRoomWalkable(saved.stump.x,saved.stump.y,saved.stump.vault===true))enterAlfheimStump(saved.stump);
 }
@@ -30206,6 +30223,7 @@ function updateAlfheim(dt){
  time+=dt;
 }
 function drawAlfheim(){
+ warmAlfheimStumpArt();
  if(!alfheimScene)alfheimScene=alfheimAPI.makeBackground(document.createElement('canvas'),alfheimVisit.source==='woodland');
  const p=alfheimVisit,w=ctx.canvas.width,h=ctx.canvas.height;
  const sc=Math.min(w/alfheimAPI.W,h/alfheimAPI.H)*(w<h?2.05:1.47);
