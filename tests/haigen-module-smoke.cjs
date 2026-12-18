@@ -538,7 +538,7 @@ console.log('Butterfly checks passed: above ground in flight, flower-only perchi
   ctx:{canvas:{width:900,height:780},save:noop,restore:noop,setTransform:noop,drawImage:noop,fillRect:noop,
    createRadialGradient:(...a)=>{seen.push(a);return {addColorStop:noop};}}});
  const mask={setTransform:noop,clearRect:noop,fillRect:noop,createRadialGradient:()=>({addColorStop:noop})};
- vm.runInContext(sourceRange('const shipHearthArt=','function shipHearth(p)')+sourceRange('const kevCampLamp=','const kevLampSpots=')+sourceRange('const nordicTorchCups=','function drawNordicTorch')+sourceRange('const moonMask=','const bluePet='),torch);
+ vm.runInContext(sourceRange('const shipHearthArt=','function shipHearth(p)')+sourceRange('const kevLocalLamp=','const kevLampSpots=')+sourceRange('const nordicTorchCups=','function drawNordicTorch')+sourceRange('const moonMask=','const bluePet='),torch);
  const lamp=torch.state.structures[0],out=torch.standaloneTorchNightLights(lamp,500);
  const flame=torch.nordicTorchFlame(lamp,500),mount=torch.nordicTorchMount(lamp);
  assert.ok(Math.abs(out[0][1]-(flame.y+flame.fh*.47))<.001,'halo and drawn flame share a vertical anchor');
