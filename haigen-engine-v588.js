@@ -10678,6 +10678,54 @@ function ruin(x,y){
 }const campfireArt=['stone','wood','burning'].map(k=>{const i=new Image();i.src='assets/campfire-'+k+'.png';return i});
 // Cosmetic only: the ingredient sprites come from the same debit that starts
 // the meal. No replay on load, no second inventory transfer and no sound spam.
+let nannyMealHorn=null;
+function signalNannyMeal(dish,slot){
+ const mam=grandBook.actors.nanny;
+ if(document.hidden||!Number.isFinite(mam.x)||!Number.isFinite(mam.y)||grandIsIndoors('nanny'))return;
+ const cue=nannyMealHorn={at:performance.now(),slot};
+ const hear=()=>{
+  const a=controlledSibling==='inca'?incaActor:state;
+  return nannyMealHorn===cue&&grandparents.meal?.m.slot===slot&&grandparents.meal?.m.phase==='ready'&&
+   !document.hidden&&!grandIsIndoors('nanny')&&!campDanger(mam.x,mam.y)&&dinnerOutside(a)?dist(mam,a):Infinity;
+ };
+ setTimeout(()=>{
+  const distance=hear();
+  if(distance>440||!soundMode||soundCtx?.state!=='running')return;
+  // One breath, with quiet upper harmonics so the low horn reads on phone speakers.
+  const gain=(1-distance/560)*.093;
+  soundTone(153,.68,gain,'triangle',142);
+  soundTone(307,.60,gain*.21,'sine',286);
+  soundTone(459,.51,gain*.13,'sine',428);
+ },230);
+ setTimeout(()=>{
+  if(hear()<=440)notify('Big Nanny: Bowls out! '+(dish?'‘'+dish+'’ is ready.':(slot%2?'Supper':'Breakfast')+' is ready.'));
+ },1450);
+}
+function drawNannyMealHorn(g,age){
+ // A curved bone horn with a dark flared bell, held at the narrow mouthpiece.
+ const lift=haigenReducedMotion?.matches?1:clamp(Math.min(age/230,(1450-age)/390),0,1);
+ const hx=27-9*lift,hy=-51-54*lift;
+ g.save();g.lineCap='round';g.lineJoin='round';
+ // Mam steadies the cane with her other hand; this sleeve, elbow and cuff climb as she takes a breath.
+ g.beginPath();g.moveTo(27,-73);g.quadraticCurveTo(43-lift*6,-59,hx,hy);
+ g.strokeStyle='#66513b';g.lineWidth=15;g.stroke();
+ const sleeve=g.createLinearGradient(20,0,43,0);
+ sleeve.addColorStop(0,'#aa9679');sleeve.addColorStop(.55,'#ece0c8');sleeve.addColorStop(1,'#9d8566');
+ g.strokeStyle=sleeve;g.lineWidth=11;g.stroke();
+ g.beginPath();g.moveTo(hx+3,hy+4);g.lineTo(hx-2,hy+1);g.lineWidth=1.6;g.strokeStyle='#826748';g.stroke();
+ g.translate(hx-16,hy-2);g.rotate((1-lift)*.56);
+ g.lineCap='round';g.lineJoin='round';
+ g.beginPath();g.moveTo(0,0);g.bezierCurveTo(14,0,28,-5,34,-21);
+ g.quadraticCurveTo(44,-24,53,-14);g.bezierCurveTo(41,11,24,15,0,4);g.closePath();
+ const bone=g.createLinearGradient(0,10,24,-24);
+ bone.addColorStop(0,'#7e6143');bone.addColorStop(.54,'#dfc598');bone.addColorStop(1,'#ac8960');
+ g.fillStyle=bone;g.fill();g.strokeStyle='#3c2d23';g.lineWidth=2.6;g.stroke();
+ g.beginPath();g.moveTo(8,4);g.bezierCurveTo(23,6,37,-2,42,-13);g.strokeStyle='#eddbb4';g.lineWidth=1.35;g.stroke();
+ g.beginPath();g.ellipse(44,-18,10.5,4.1,.37,0,Math.PI*2);g.fillStyle='#48372a';g.fill();g.strokeStyle='#ba965b';g.lineWidth=2.2;g.stroke();
+ g.beginPath();g.moveTo(14,0);g.lineTo(14,7);g.strokeStyle='#876743';g.lineWidth=2.7;g.stroke();
+ g.beginPath();g.ellipse(17,7,5,4,.15,0,Math.PI*2);g.fillStyle='#c49673';g.fill();g.strokeStyle='#775544';g.lineWidth=1.2;g.stroke();
+ g.restore();
+}
 let nannyPotToss=null;
 function startNannyPotToss(items){
  const a=grandBook.actors.nanny;
@@ -26987,6 +27035,12 @@ function nannyTakePotIngredients(a,job,meal){
  save();return true;
 }
 
+function nannyCookableRecipes(stash){
+ const pot=state.emberCookset==='installed';
+ const options=pot?[['vegetables',3,'garden stew'],['mushrooms',3,'mushroom stew'],['fish',2,'fish stew'],['eggs',2,'fried eggs'],['rawMeat',2,'campfire roast'],['berries',6,'berry meal']]:
+  [['eggs',2,'fried eggs'],['rawMeat',2,'campfire roast'],['fish',2,'roasted fish'],['berries',6,'berry meal']];
+ return (pot?[stash]:[stash,state]).flatMap(source=>options.flatMap(([key,count,label])=>source[key]>=count?[{source,key,count,label}]:[]));
+}
 const grandHost={
  potRoutine:()=>state.emberCookset==='installed',potTime:nannyPotTime,potIngredientJob:nannyPotIngredientJob,takePotIngredients:nannyTakePotIngredients,
  grounds:kevGroundJob,groundDusk:()=>kevLampRound(kevGroundPhase()),groundBeforeBed:()=>kevGroundPhase()>=72&&kevGroundPhase()<119,doGrounds:kevDoGroundJob,groundRetry:(j,now)=>kevGroundRetry.set(j.key,now+16000),groundWear:kevTorchWear,
@@ -27011,16 +27065,10 @@ const grandHost={
  food:()=>Math.max(0,state.food-2),eat:()=>{if(state.food<=2)return false;state.food--;return true;},
  canBuild:()=>state.campClearingDone&&state.wood>=8&&!!campsiteFire(),build:()=>{if(state.wood<8)return false;state.wood-=4;return true;},
  requestCookset:nannyRequestsCookset,
- meals:{daytime:()=>state.daytime,mixes:()=>state.emberCookset==='installed',warm:()=>campsiteFire()?.lit===true,save,toss:startNannyPotToss,nameDish:nameNannyPotDish,
+ meals:{daytime:()=>state.daytime,mixes:()=>state.emberCookset==='installed',warm:()=>campsiteFire()?.lit===true,save,toss:startNannyPotToss,nameDish:nameNannyPotDish,ready:signalNannyMeal,
   say:line=>{if(campDistance(state.x,state.y)<650)notify(line);},
   leftovers:n=>{state.food+=n;},
-  recipe:stash=>{
-   const pot=state.emberCookset==='installed';
-   const options=pot?[['vegetables',3,'garden stew'],['mushrooms',3,'mushroom stew'],['fish',2,'fish stew'],['eggs',2,'fried eggs'],['rawMeat',2,'campfire roast'],['berries',6,'berry meal']]:
-    [['eggs',2,'fried eggs'],['rawMeat',2,'campfire roast'],['fish',2,'roasted fish'],['berries',6,'berry meal']];
-   for(const source of pot?[stash]:[stash,state])for(const [key,count,label] of options)if(source[key]>=count)return {source,key,count,label};
-   return null;
-  }},
+  recipe:stash=>nannyCookableRecipes(stash)[0]||null,recipes:nannyCookableRecipes},
  canCook:()=>state.food<4&&!!campsiteFire()?.lit&&!!campMealRecipe(true),cook:()=>cookCampMeal(true),
  step:grandStep,shoreOuting:(id,dt)=>{
   if(sharedRaftActorRide(id)||tickSharedRaftVisit(id,dt))return true;
@@ -27106,7 +27154,7 @@ function nannyMealVerb(){
  if(m.available(id))return 'Have a bowl with Nanny';
  if(m.m.phase==='cooking')return 'Is it ready, Nanny?';
  if(m.wants())return 'Suggest an ingredient';
- return null;
+ return m.m.recipes.length?'Read Nanny’s recipe book':null;
 }
 function interactNannyMeal(){
  const verb=nannyMealVerb();if(!verb)return false;
@@ -27140,10 +27188,16 @@ function openNannyBox(fromNanny=false){
  const buttons=entries.filter(([key])=>source[key]>0&&m.offer(id,key)).map(([key,name])=>'<button class="btn" data-nanny-ingredient="'+key+'">Suggest '+name+' ('+Math.min(6,source[key])+')</button>');
  const comments=m.m.feedback.slice(-5).map(e=>'<p><b>'+familyDinerNames[e.id]+':</b> '+safeText(e.text)+'</p>').join('');
  const likes=Object.entries(m.m.tastes).flatMap(([who,prefs])=>Object.entries(prefs).filter(([,v])=>v.count>0&&v.score!==0).map(([key,v])=>familyDinerNames[who]+' '+(v.score>0?'likes ':'doesn’t fancy ')+names[key])).slice(0,12);
+ const recipes=m.m.recipes.slice().reverse().map(e=>{
+  const amounts=entries.filter(([key])=>e.counts[key]).map(([key,name])=>e.counts[key]+' × '+name).join(' · ');
+  const ratings=Object.entries(e.ratings).map(([who,score])=>familyDinerNames[who]+' '+score+'/5').join(' · ');
+  return '<details'+(e.slot===m.m.slot?' open':'')+'><summary><b>'+safeText(e.name)+'</b> · Day '+(Math.floor(e.slot/2)+1)+' '+(e.slot%2?'supper':'breakfast')+'</summary><p>'+amounts+'</p><p>'+ (ratings||'No one has had a bowl yet.')+'</p></details>';
+ }).join('');
  open('<h2>Nanny’s suggestion box</h2><p>Leave real ingredients for the next dish. Nanny remembers what everyone actually likes.</p><p><b>In the box:</b> '+(stash.join(', ')||'nothing yet')+'</p>'+
    (m.m.dish?'<p><b>Today’s dish:</b> '+safeText(m.m.dish)+'</p>':'')+
    (buttons.length?buttons.join(''):'<p>'+(m.m.phase==='cooking'?'The pot’s already on.':m.wants()?'Bring an ingredient from your bag.':'Come back when Nanny is planning a meal.')+'</p>')+
-   (comments?'<h3>What they thought</h3>'+comments:'')+(likes.length?'<p><b>Nanny’s notes:</b> '+likes.join(' · ')+'</p>':''));
+   (comments?'<h3>What they thought</h3>'+comments:'')+(likes.length?'<p><b>Nanny’s notes:</b> '+likes.join(' · ')+'</p>':'')+
+   '<h3>Nanny’s recipe book</h3>'+(recipes||'<p>No dishes recorded yet.</p>'));
  for(const btn of document.querySelectorAll('[data-nanny-ingredient]'))btn.onclick=()=>{
   if(m.deliver(id,btn.dataset.nannyIngredient,source)>0)openNannyBox(true);
  };
@@ -27676,7 +27730,9 @@ function drawKevCrossbowGuard(g,a){
 function drawGrand(id){
  if(sharedRaftAfloat(id))return;
  const a=grandBook.actors[id],r=grandparents.runtime[id];if(!Number.isFinite(a.x)||!Number.isFinite(a.y))return;
- const spoon=id==='nanny'&&(r.pose==='stir'||state.residentClock<nannyShooUntil),gesturing=spoon&&state.residentClock<nannyShooUntil;
+ const hornAge=id==='nanny'&&nannyMealHorn?.slot===grandparents.meal?.m.slot?performance.now()-nannyMealHorn.at:Infinity;
+ const horn=hornAge>=0&&hornAge<1450&&grandparents.meal?.m.phase==='ready'&&!campDanger(a.x,a.y)&&!document.hidden;
+ const spoon=!horn&&id==='nanny'&&(r.pose==='stir'||state.residentClock<nannyShooUntil),gesturing=spoon&&state.residentClock<nannyShooUntil;
  if(spoon&&nannyCookArt.complete&&nannyCookArt.naturalWidth===768){
   const phase=Math.floor((r.task?.elapsed||0)/265)%4,frame=gesturing?3:[0,1,2,1][phase];
   const target=gesturing?(controlledSibling==='inca'?incaActor:state):campsiteFire();
@@ -27685,12 +27741,12 @@ function drawGrand(id){
   ctx.drawImage(nannyCookArt,frame*192,0,192,192,-scale/2,-scale*184/192,scale,scale);
   ctx.restore();return;
  }
- const sitting=spoon||['sit','carve','ritual','story','rest'].includes(r.pose),img=sitting?grandArt.rest:grandArt.walk;if(!img.complete||!img.naturalWidth)return;
+ const sitting=!horn&&(spoon||['sit','carve','ritual','story','rest'].includes(r.pose)),img=sitting?grandArt.rest:grandArt.walk;if(!img.complete||!img.naturalWidth)return;
  const kevGuardPose=id==='kev'&&kevGuard.shot&&time<kevGuard.shot.until;
  const nannyMove=id==='nanny'&&nannyGuard.move&&time<nannyGuard.move.until?nannyGuard.move:null;
- const facing=kevGuardPose?kevGuard.shot.dir:nannyMove?.dir||r.dir;
+ const facing=horn?'down':kevGuardPose?kevGuard.shot.dir:nannyMove?.dir||r.dir;
  const row=sitting?(id==='kev'?0:1):(id==='kev'?0:3)+({right:0,left:0,up:1,down:2}[facing]??2);
- const column=spoon?1:sitting?({sit:0,carve:1,ritual:2,story:1,rest:3}[r.pose]??0):r.pose==='walk'?Math.floor(r.anim/165)%4:1;
+ const column=horn||spoon?1:sitting?({sit:0,carve:1,ritual:2,story:1,rest:3}[r.pose]??0):r.pose==='walk'?Math.floor(r.anim/165)%4:1;
  const p=a,sz=id==='kev'?176:166;
  const showKevCrossbow=id==='kev'&&kevEquipment.weapon==='crossbow'&&!kevGuardPose&&r.pose!=='rest'&&familyFordWalk?.id!=='kev';
  if(familyFordWalk?.id===id&&familyFordWalk.phase!=='approach'){
@@ -27711,7 +27767,16 @@ function drawGrand(id){
  const walkArt=walkingWardrobe?.art||(id==='nanny'?(r.dir==='down'?rebirthNannyFrontWalk(id,r,p,img,row):rebirthNannySideWalk(id,r,p,img,row)):r.dir==='up'?rebirthKevBackWalk(id,r,p,img,row):r.dir==='down'?rebirthKevFrontWalk(id,r,p,img,row):rebirthKevSideWalk(id,r,p,img,row));
  const whittled=id==='kev'&&r.pose==='carve'&&r.task?.kind==='carve'&&
   drawKevWhittle(ctx,sz,r.task.elapsed,haigenReducedMotion?.matches);
- if(!whittled)ctx.drawImage(walkArt,(id==='kev'&&r.pose==='carve'?0:column)*192,walkingWardrobe?walkingWardrobe.row*192:walkArt===img?row*192:0,192,192,-sz/2,-sz*184/192,sz,sz);
+ if(!whittled){
+  if(horn){
+   // Keep the approved face, body, feet and cane. Replace only the action hand and outer cuff.
+   ctx.save();ctx.beginPath();ctx.rect(-95,-170,190,190);
+   ctx.moveTo(21,-70);ctx.lineTo(43,-72);ctx.lineTo(45,-47);ctx.lineTo(27,-43);ctx.lineTo(21,-60);ctx.closePath();ctx.clip('evenodd');
+  }
+  ctx.drawImage(walkArt,(id==='kev'&&r.pose==='carve'?0:column)*192,walkingWardrobe?walkingWardrobe.row*192:walkArt===img?row*192:0,192,192,-sz/2,-sz*184/192,sz,sz);
+  if(horn)ctx.restore();
+ }
+ if(horn)drawNannyMealHorn(ctx,hornAge);
  if(showKevCrossbow)drawKevCarry(ctx,facing,sitting);
  if(sitting&&r.hearth?.mode==='drink'&&!nannyMove&&!kevGuardPose){
   window.HaigenHearthDrinkingArt?.draw(ctx,{id,x:0,y:0,size:sz,elapsedMs:r.hearth.age*.5,

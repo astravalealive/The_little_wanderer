@@ -1179,3 +1179,6 @@ require('./field-raven.cjs');
 require('./woodland-firefly-glow.cjs');
 
 require('./mam-pot-duty.cjs');
+
+require('./mam-recipe-book.cjs');
+require('./mam-dinner-horn.cjs');

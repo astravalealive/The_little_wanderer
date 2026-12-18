@@ -22,18 +22,38 @@ function loadTastes(raw){
   return count?[[k,{count,score:clamp(Number(v?.score)||0,-2,2)}]]:[];
  }))]));
 }
-function selectMix(stash,tastes){
+const recipeLimit=16;
+function cleanCounts(raw){
+ return Object.fromEntries(ingredientKeys.flatMap(k=>Number.isSafeInteger(raw?.[k])&&raw[k]>0&&raw[k]<=48?[[k,raw[k]]]:[]));
+}
+const recipeKey=uses=>ingredientKeys.map(k=>uses.reduce((n,u)=>n+(u.key===k?u.count:0),0)).join(':');
+function loadRecipes(raw){
+ const out=new Map();
+ if(!Array.isArray(raw))return [];
+ for(const e of raw.slice(-recipeLimit)){
+  if(!e||!Number.isSafeInteger(e.slot)||e.slot<0||typeof e.name!=='string'||typeof e.key!=='string'||!/^\d{1,2}(:\d{1,2}){5}$/.test(e.key))continue;
+  const counts=cleanCounts(e.counts);
+  if(!Object.keys(counts).length)continue;
+  const ratings=Object.fromEntries(diners.flatMap(id=>Number.isInteger(e.ratings?.[id])&&e.ratings[id]>=1&&e.ratings[id]<=5?[[id,e.ratings[id]]]:[]));
+  out.set(e.slot,{slot:e.slot,name:e.name.slice(0,70),key:e.key,counts,ratings});
+ }
+ return [...out.values()].sort((a,b)=>a.slot-b.slot);
+}
+function selectMix(stash,tastes,bias=()=>0,collect=null){
+
  const minimum={vegetables:2,mushrooms:2,fish:1,eggs:1,rawMeat:1,berries:3};
  const ready=ingredientKeys.filter(k=>stash[k]>=minimum[k]);
  let best=null,rank=-Infinity;
  for(let i=0;i<ready.length;i++)for(let j=i+1;j<ready.length;j++){
   const pair=[ready[i],ready[j]],berry=pair.includes('berries'),fish=pair.includes('fish'),meat=pair.includes('rawMeat');
   const consent=diners.reduce((sum,id)=>sum+pair.reduce((n,k)=>n+(tastes?.[id]?.[k]?.score||0),0),0);
-  const score=consent+(berry&&(fish||meat)?-1:1);
-  if(score<=rank)continue;
-  rank=score;best={uses:pair.map(key=>({source:stash,key,count:minimum[key]})),
+  const uses=pair.map(key=>({source:stash,key,count:minimum[key]}));
+  const score=consent+(berry&&(fish||meat)?-1:1)+bias(uses);
+  const candidate={uses,
    label:berry&&fish?'The Fish That Fell in the Jam':berry&&meat?'Jam and a Leg':berry?'What the Brambles Left Us':
     fish&&pair.includes('eggs')?'The Fish and the Hen':pair.includes('mushrooms')?'What the Woods Gave Us':'Nanny’s Two-Things Stew'};
+  collect?.(candidate);
+  if(score>rank){rank=score;best=candidate;}
  }
  return best;
 }
@@ -47,6 +67,8 @@ function loadMeal(raw){
   carry:{vegetables:clamp(Math.floor(Number(p.carry?.vegetables)||0),0,3),berries:clamp(Math.floor(Number(p.carry?.berries)||0),0,3)},
   dish:typeof p.dish==='string'?p.dish.slice(0,70):'',requested:p.requested===true,
   ingredients:Array.isArray(p.ingredients)?[...new Set(p.ingredients.filter(k=>ingredientKeys.includes(k)))]:[],
+  batch:p.phase==='cooking'&&typeof p.batch?.key==='string'&&/^\d{1,2}(:\d{1,2}){5}$/.test(p.batch.key)?{key:p.batch.key,counts:cleanCounts(p.batch.counts)}:null,
+  recipes:loadRecipes(p.recipes),
   tastes:loadTastes(p.tastes),feedback:Array.isArray(p.feedback)?p.feedback.filter(e=>diners.includes(e?.id)&&typeof e?.text==='string').slice(-12).map(e=>({id:e.id,text:e.text.slice(0,120)})):[],
   contributions:Array.isArray(p.contributions)?p.contributions.filter(e=>diners.includes(e?.id)&&ingredientKeys.includes(e?.key)&&Number.isSafeInteger(e?.count)&&e.count>0&&e.count<=24).slice(-12):[]};
 }
@@ -63,7 +85,7 @@ function mealService(book,h){
   const w=window();
   if(!w||w.slot<=m.slot||m.phase==='cooking')return;
   if(m.phase==='ready'&&m.portions>0)h.leftovers(m.portions);
-  Object.assign(m,{slot:w.slot,phase:'waiting',portions:0,served:[],left:0,dish:'',ingredients:[],requested:false});h.save();
+  Object.assign(m,{slot:w.slot,phase:'waiting',portions:0,served:[],left:0,dish:'',ingredients:[],batch:null,requested:false});h.save();
  }
  function wants(){return m.phase==='cooking'||active()&&m.phase==='waiting';}
  function offer(id,key){return m.phase!=='cooking'&&ingredientKeys.includes(key)&&m.stash[key]<24&&diners.includes(id);}
@@ -71,30 +93,57 @@ function mealService(book,h){
   const count=offer(id,key)?Math.min(24-m.stash[key],Math.floor(Number(source?.[key])||0),max):0;
   if(count<=0)return 0;source[key]-=count;m.stash[key]+=count;m.contributions=[...m.contributions,{id,key,count}].slice(-12);h.save();return count;
  }
- function recipe(){return h.mixes?.()?selectMix(m.stash,m.tastes)||h.recipe(m.stash):h.recipe(m.stash);}
+ function learned(candidate){
+  const key=recipeKey(candidate.uses||[candidate]),all=m.recipes.filter(e=>e.key===key).slice(-4);
+  const ratings=all.flatMap(e=>Object.values(e.ratings));
+  // A single bowl is a note, not a reliable opinion of the whole table.
+  return ratings.length<2?0:ratings.reduce((sum,v)=>sum+v-3,0)/(ratings.length+2);
+ }
+ function recipe(){
+  if(!h.mixes?.())return h.recipe(m.stash);
+  const mixes=[];
+  const firstMix=selectMix(m.stash,m.tastes,undefined,r=>mixes.push(r));
+  const singles=h.recipes?.(m.stash)||[h.recipe(m.stash)].filter(Boolean);
+  const first=firstMix||singles[0];
+  if(!first||m.recipes.length===0)return first||null;
+  let best=first,bestScore=learned(first);
+  for(const r of [...mixes,...singles]){
+   const score=learned(r);
+   if(score>bestScore){best=r;bestScore=score;}
+  }
+  return best;
+ }
  function canCook(){return wants()&&h.warm()&&(m.phase==='cooking'||!!recipe());}
  function needsIngredients(){return active()&&m.phase==='waiting'&&!recipe();}
  function request(){if(active()&&m.phase==='waiting'&&!m.requested&&!recipe()){m.requested=true;h.say('Big Nanny: Bring me some berries, eggs or vegetables for '+window().name+'.');h.save();}}
  function cook(dt){
   if(!canCook())return;
   if(m.phase==='waiting'){
-   let count=0,label=null;const ingredients=new Set(),toss=[];
+   let count=0,label=null,key=null;const ingredients=new Set(),toss=[],used={};
    for(let i=0;i<2;i++){
-    const r=recipe();if(!r||label&&label!==r.label)break;
-    for(const use of r.uses||[r]){
-    use.source[use.key]-=use.count;ingredients.add(use.key);
-    for(let n=0;n<use.count&&toss.length<12;n++)toss.push(use.key);
+    const r=recipe();if(!r)break;
+    const uses=r.uses||[r],signature=recipeKey(uses);
+    if(key&&key!==signature)break;
+    for(const use of uses){
+     use.source[use.key]-=use.count;ingredients.add(use.key);
+     used[use.key]=(used[use.key]||0)+use.count;
+     for(let n=0;n<use.count&&toss.length<12;n++)toss.push(use.key);
+    }
+    count+=3;label=r.label;key=signature;
    }
-    count+=3;label=label||r.label;
-   }
-   Object.assign(m,{phase:'cooking',portions:count,left:7000,dish:label||'camp food',ingredients:[...ingredients]});h.toss?.(toss);h.save();
+   Object.assign(m,{phase:'cooking',portions:count,left:7000,dish:label||'camp food',ingredients:[...ingredients],batch:{key,counts:used}});h.toss?.(toss);h.save();
   }
   m.left=Math.max(0,m.left-dt);
   if(m.left>0)return;
   m.phase='ready';
   const name=h.nameDish?.(m.dish,m.ingredients,m.slot);
   if(name)m.dish=name;
-  h.say(name?'Big Nanny: ‘'+m.dish+'’ is ready!':('Big Nanny: '+(m.slot%2===0?'Breakfast':'Supper')+' is ready! Help yourselves.'));
+  if(m.batch&&Object.keys(m.batch.counts).length&&!m.recipes.some(e=>e.slot===m.slot)){
+   m.recipes=[...m.recipes,{slot:m.slot,name:m.dish,key:m.batch.key,counts:m.batch.counts,ratings:{}}].slice(-recipeLimit);
+  }
+  m.batch=null;
+  if(h.ready)h.ready(m.dish,m.slot);
+  else h.say(name?'Big Nanny: ‘'+m.dish+'’ is ready!':('Big Nanny: '+(m.slot%2===0?'Breakfast':'Supper')+' is ready! Help yourselves.'));
   h.save();
  }
  function available(id){return m.phase==='ready'&&m.portions>0&&diners.includes(id)&&!m.served.includes(id);}
@@ -106,6 +155,8 @@ function mealService(book,h){
     m.tastes[id][k]={count:Math.min(99,(old?.count||0)+1),score:old?(old.score*old.count+score)/(old.count+1):score};
     if(score>(baseTaste[id][best]??0))best=k;if(score<(baseTaste[id][worst]??0))worst=k;sum+=score;
    }
+   const entry=m.recipes.find(e=>e.slot===m.slot);
+   if(entry)entry.ratings[id]=clamp(Math.round(3+sum/m.ingredients.length),1,5);
    const low=(baseTaste[id][worst]??0)<0,high=(baseTaste[id][best]??0)>0;
    const text=low&&high?'Loved the '+foodNames[best]+', but I’d leave out the '+foodNames[worst]+'.':low?'I’m not keen on the '+foodNames[worst]+' in this one.':sum>0?'More '+foodNames[best]+' next time, please!':'That filled a corner. I’d try it again.';
    m.feedback=[...m.feedback,{id,text}].slice(-12);
