@@ -171,12 +171,19 @@
   if(!own(a.relationships,id)&&Object.keys(a.relationships).length>=TRUST_LIMIT)return;
   a.relationships[id]=Math.min(100,(a.relationships[id]??50)+delta);
  }
- function share(book,from,to,{now,tag,inReach=false}={}){
+ function shareable(book,from,to,{now,tag,inReach=false,firsthand=false}={}){
   const a=actor(book,from),b=actor(book,to),time=stamp(now);
-  if(!a||!b||from===to||time===null||inReach!==true||tag!=null&&!own(tags,tag))return false;
-  const chosen=a.memory.slice().reverse().find(e=>(!tag||e.tag===tag)&&recent(time,e)&&e.author!==to&&!b.memory.some(m=>sameFact(m,e)));
+  if(!a||!b||from===to||time===null||inReach!==true||tag!=null&&!own(tags,tag))return null;
+  const seen=a.memory.slice().reverse().find(e=>(!tag||e.tag===tag)&&recent(time,e)&&e.author!==to&&
+   (!firsthand||e.author===from&&e.source===from&&e.via==='firsthand')&&
+   !b.memory.some(m=>sameFact(m,e)&&(!firsthand||m.via==='firsthand'||!replacesExpiredWolf(m,e,time))));
+  return seen?{...seen,location:visitPoint(seen.location)}:null;
+ }
+ function share(book,from,to,opts={}){
+  const chosen=shareable(book,from,to,opts);
   if(!chosen)return false;
-  addMemory(b,{...chosen,location:visitPoint(chosen.location),source:from,via:'conversation'});
+  const a=actor(book,from),b=actor(book,to);
+  if(!addMemory(b,{...chosen,source:from,via:'conversation'}))return false;
   improveTrust(b,from,3);improveTrust(a,to,1);b.decisionAt=null;
   return true;
  }
@@ -218,5 +225,5 @@
   if(!addMemory(b,{tag,at,location,author,source:author,via:'diary'}))return false;
   improveTrust(b,author,1);b.decisionAt=null;return true;
  }
- return Object.freeze({VERSION,THINK_MS,MEMORY_LIMIT,DIARY_LIMIT,TRUST_LIMIT,ROSTER_LIMIT,ACTIONS,profiles,tags,load,advance,decide,record,share,hasDiaryNote,writeDiary,readDiary,learnDiary});
+ return Object.freeze({VERSION,THINK_MS,MEMORY_LIMIT,DIARY_LIMIT,TRUST_LIMIT,ROSTER_LIMIT,ACTIONS,profiles,tags,load,advance,decide,record,share,shareable,hasDiaryNote,writeDiary,readDiary,learnDiary});
 });

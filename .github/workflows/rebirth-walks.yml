@@ -219,6 +219,7 @@ jobs:
           curl -fsS --retry 5 --retry-connrefused "$GAME_PROFILE_URL" -o /dev/null
           node tests/live/inca-art-stall.cjs
           node tests/live/inca-studio-autonomous.cjs
+          node tests/live/amy-spoken-wolf.cjs
           node tests/live/kev-camp-grounds.cjs
           node tests/live/knowledge-stone-family.cjs
           node tests/live/amy-skolli-pet.cjs
