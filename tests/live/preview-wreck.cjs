@@ -17,18 +17,18 @@ assert.equal(url.hostname,'127.0.0.1');
      frame(){const p=landingSite();cam.x=p.x;cam.y=p.y+40;cameraDetached=true;chartSurvey=true;state.autonomy=false;},
      roof(){const p=landingSite(),e=gameCanvas.getBoundingClientRect(),z=worldZoom();return [e.left+(W/2+(p.x-cam.x)*z)*e.width/W,e.top+(H/2+(p.y-cam.y)*z)*e.height/H];},
      read(){const p=landingSite();return {art:landingFacade(p)===landingHall?'hall':'wreck',preview:landingFacadePreview,repair:longshipStage(p),restored:p.restored,wood:state.wood,stone:state.stone,save:JSON.stringify(p)};},
-     stairs(){
-      const p=landingSite();Object.assign(state,{x:p.x,y:p.y+253,autonomy:false});
-      // Reproduce a sibling's portrait hitbox lying directly over the
-      // stair tap. Inca otherwise wanders in and out of this fixture.
-      Object.assign(incaActor,{x:p.x-11,y:p.y+253,ready:true,room:null});
-      tickInca=()=>{};
-      const near=incaNearbyInvite()&&Math.abs(p.x-11-incaActor.x)<=36&&p.y+173>=incaActor.y-112&&p.y+173<=incaActor.y+12;
-      if(!near)throw Error('Fixture does not overlap the Inca invitation');
-      focusGameSiblingCamera(state);
+     stairs(who='haigen'){
+      const p=landingSite();controlledSibling=who;campDoorReadyAt=0;
+      Object.assign(state,{x:p.x,y:p.y+253,autonomy:false});
+      // Keep an overlapping Inca invitation in Haigen's fixture.
+      Object.assign(incaActor,{x:p.x-11,y:p.y+253,ready:true,room:null,doorWait:0});tickInca=()=>{};
+      if(who==='haigen'&&!incaNearbyInvite())throw Error('Fixture does not overlap the Inca invitation');
+      focusGameSiblingCamera(who==='inca'?incaActor:state);
       const e=gameCanvas.getBoundingClientRect(),z=worldZoom();
       return [e.left+(W/2+(p.x-11-cam.x)*z)*e.width/W,e.top+(H/2+(p.y+173-cam.y)*z)*e.height/H];
      },
+     room(){const v=campDoorRoom;return {kind:v?.kind||null,preview:v?.preview===true,who:v?.who||null,
+      y:v?.y??null,painted:!!incaStudioFrame?.w,saved:state.campDoorVisit??null,atelier:JSON.stringify(atelier)};},
      normalRoom(){return campDoorRoom?.kind==='ship'&&!!shipHearth(landingSite())&&!landingSite().restored;},
      persist(){return writeGameSave(true);}
     };
@@ -56,12 +56,39 @@ assert.equal(url.hostname,'127.0.0.1');
   assert.deepEqual(await page.evaluate(()=>wreckPreviewQA.read()),prev);
   await control();await page.getByRole('button',{name:'Building previews'}).tap();await page.getByRole('button',{name:'Repaired Hall'}).tap();
   await page.waitForFunction(()=>wreckPreviewQA.read().art==='hall');
-  const step=await page.evaluate(()=>wreckPreviewQA.stairs());
-  assert.equal(await page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.id,step),'game');
-  await page.touchscreen.tap(...step);
-  await page.waitForFunction(()=>wreckPreviewQA.normalRoom(),null,{timeout:15000});
+  const enter=async who=>{
+   const step=await page.evaluate(w=>wreckPreviewQA.stairs(w),who);
+   assert.equal(await page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.id,step),'game');
+   await page.touchscreen.tap(...step);
+  };
+  const previous=await page.evaluate(()=>wreckPreviewQA.room());
+  await enter('haigen');
+  await page.waitForFunction(()=>{const q=wreckPreviewQA.room();return q.kind==='hall'&&q.preview&&q.painted;},null,{timeout:10000});
+  assert.equal((await page.evaluate(()=>wreckPreviewQA.room())).who,'haigen');
+  if(process.env.WRECK_PREVIEW_EVIDENCE)await page.screenshot({path:process.env.WRECK_PREVIEW_EVIDENCE+'/hall-preview-'+width+'.png'});
+  await page.keyboard.down('ArrowUp');
+  await page.waitForFunction(()=>wreckPreviewQA.room().y<.76,null,{timeout:5000});
+  await page.keyboard.up('ArrowUp');
+  await page.locator('#interactBtn').tap();
+  await page.waitForFunction(()=>document.getElementById('toast').textContent.includes('Appearance preview only'));
+  assert.deepEqual(await page.evaluate(()=>wreckPreviewQA.read()),after);
+  const checked=await page.evaluate(()=>wreckPreviewQA.room());
+  assert.equal(checked.saved,null);assert.equal(checked.atelier,previous.atelier);
+  await page.keyboard.down('ArrowDown');
+  await page.waitForFunction(()=>{const q=wreckPreviewQA.room();return !q.kind||q.y>.80;},null,{timeout:5000});
+  await page.keyboard.up('ArrowDown');
+  if((await page.evaluate(()=>wreckPreviewQA.room())).kind)await page.locator('#interactBtn').tap();
+  await page.waitForFunction(()=>!wreckPreviewQA.room().kind);
+  await enter('inca');
+  await page.waitForFunction(()=>{const q=wreckPreviewQA.room();return q.kind==='hall'&&q.preview&&q.who==='inca';},null,{timeout:10000});
+  assert.equal(await page.evaluate(()=>wreckPreviewQA.persist()),true);
+  await page.reload({waitUntil:'domcontentloaded'});await ready();
+  assert.equal((await page.evaluate(()=>wreckPreviewQA.room())).kind,null);
+  assert.deepEqual(await page.evaluate(()=>wreckPreviewQA.read()),prev);
+  await enter('haigen');
+  await page.waitForFunction(()=>wreckPreviewQA.normalRoom(),null,{timeout:10000});
   assert.deepEqual(errors,[]);
-  console.log('PASS real roof taps, actual repaired facade, and no repair or storage changes',width,height);
+  console.log('PASS real roof taps and both siblings’ walk-in Hall preview; earned wreck, artwork, repairs and supplies unchanged',width,height);
   await page.close();
  }}finally{await b.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

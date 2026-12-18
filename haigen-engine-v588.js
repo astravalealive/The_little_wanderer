@@ -5897,6 +5897,9 @@ function drawBuildingSurvey(){
 function prepareLandingHall(p){
  if(!landingHall.src&&(p.restored||longshipStage(p)>0||state.devKitEnabled&&landingFacadePreview==='hall'))landingHall.src='./assets/hall-of-visions-base.png';
 }
+function landingStudioPreview(p){
+ return !!p&&!p.restored&&state.devKitEnabled&&landingFacadePreview==='hall';
+}
 function landingFacade(p){
  const preview=state.devKitEnabled&&landingFacadePreview;
  if(preview==='wreck')return landingWreck;
@@ -5920,7 +5923,8 @@ function landingPreviewMenu(all=false){
  if($('backToPreviews'))$('backToPreviews').onclick=()=>landingPreviewMenu(true);
  $('modalBody').querySelectorAll('[data-landing-facade]').forEach(btn=>btn.onclick=()=>{
   landingFacadePreview=btn.dataset.landingFacade;prepareLandingHall(p);close();
-  notify((choices.find(c=>c[0]===landingFacadePreview)?.[1]||'Building')+' preview · Tap the wreck roof to change it.');
+  notify(landingStudioPreview(p)?'Repaired Hall preview · Use the steps to look inside. Tap the roof to change the preview.':
+   (choices.find(c=>c[0]===landingFacadePreview)?.[1]||'Building')+' preview · Tap the wreck roof to change it.');
  });
  if($('landingPreviewOff'))$('landingPreviewOff').onclick=()=>{landingFacadePreview=null;close();notify('Building preview off. Your adventure is unchanged.');};
 }
@@ -25877,8 +25881,8 @@ function campDoorAdapters(){
  const ship=landingSite();
  if(ship){
   // Both appearances have the same reachable exterior steps.
-  const b=shipStairBounds(ship);
-  doors.push({id:ship.restored?'hall':'ship',name:ship.restored?'studio':'longship',hit:(x,y)=>x>=b.left&&x<=b.right&&y>=b.top&&y<=b.bottom,feet:shipEntrance(ship)});
+  const b=shipStairBounds(ship),preview=landingStudioPreview(ship),hall=ship.restored||preview;
+  doors.push({id:hall?'hall':'ship',name:hall?'studio':'longship',preview,hit:(x,y)=>x>=b.left&&x<=b.right&&y>=b.top&&y<=b.bottom,feet:shipEntrance(ship)});
  }
  for(const [id,name] of [['family-cottage','cottage'],['brian-lodge','lodge']]){
   const o=familyDoorBuilding(id);if(!o)continue;
@@ -25909,15 +25913,16 @@ function beginCampDoor(door,who,foot){
  if(y===undefined)return false;
  if(who==='haigen'){setAutonomy(false);state.resting=false;}
  else{Object.assign(a,{napping:false,moving:false,target:null,route:null});incaMind().position={...entry,room:null};}
- campDoorWalk=null;campDoorRoom={kind:door.id,who,x:.5,y,dir:'up',moving:false,anim:0,entry};
+ campDoorWalk=null;campDoorRoom={kind:door.id,who,x:.5,y,dir:'up',moving:false,anim:0,entry,preview:door.preview===true};
  visitorRoom=door.id;visitorBuilding=familyDoorBuilding(door.id);visitorDoor=null;visitorInnerDoor=null;
- state.campDoorVisit={kind:door.id,who,x:.5,y,entry};releaseMovement();save();
+ releaseMovement();
+ if(!door.preview){state.campDoorVisit={kind:door.id,who,x:.5,y,entry};save();}
  return true;
 }
 function restoreCampDoor(){
  const v=state.campDoorVisit,door=v&&campDoorAdapters().find(d=>d.id===v.kind);
  const outside=v?.who==='inca'?state.incaMind?.position:state;
- if(!door||chartIndoors()||state.raftAfloat||state.skiffAtSea||dunesFerryTrip||
+ if(!door||door.preview||chartIndoors()||state.raftAfloat||state.skiffAtSea||dunesFerryTrip||
   !['haigen','inca'].includes(v.who)||!Number.isFinite(v.x)||!Number.isFinite(v.y)||!incaRoomClear(v.kind,v.x,v.y)||
   !Number.isFinite(v.entry?.x)||!Number.isFinite(v.entry?.y)||dist(v.entry,door.feet)>85||
   !Number.isFinite(outside?.x)||!Number.isFinite(outside?.y)||dist(v.entry,outside)>3){
@@ -26055,7 +26060,7 @@ function tickCampDoorRoom(dt){
   if(incaRoomClear(v.kind,v.x,v.y+dy*scale/steps))v.y+=dy*scale/steps;
  }
  v.moving=x!==v.x||y!==v.y;
- if(v.moving){v.anim+=dt;v.dir=trollFacing(dx,dy);Object.assign(state.campDoorVisit,{x:v.x,y:v.y});}
+ if(v.moving){v.anim+=dt;v.dir=trollFacing(dx,dy);if(!v.preview&&state.campDoorVisit)Object.assign(state.campDoorVisit,{x:v.x,y:v.y});}
  if(dy>.08&&Math.abs(v.x-.5)<.075&&v.y>=(v.kind==='home'?.895:.91))finishCampDoor();
  time+=dt;state.daytime+=dt*.00015;
 }
@@ -29919,7 +29924,7 @@ function incaDoorAt(a){
 function beginIncaVisit(requestedDoor=null){
  if(incaVisit||performance.now()<(incaActor.doorWait||0))return false;
  const door=requestedDoor||incaDoorAt(incaActor);if(!door)return false;
- if(door.kind==='ship'&&landingSite().restored){
+ if(door.kind==='ship'&&(landingSite().restored||landingStudioPreview(landingSite()))){
   const hall=campDoorAdapters().find(d=>d.id==='hall');
   return !!hall&&beginCampDoor(hall,'inca',campDoorFoot(hall)||hall.feet);
  }
@@ -30265,6 +30270,7 @@ function incaStudioMenu(){
 function incaStudioUse(id){
  const v=campDoorRoom;
  if(v?.kind!=='hall')return false;
+ if(v.preview){if(id==='walls')artGallery(null,true);else notify('Appearance preview only. Earn the repairs to use the studio.');return true;}
  if(v.studioPose){incaStudioEndPose(v);return true;}
  if(id==='walls'||id==='shelf'||!id){incaStudioMenu();return true;}
  if(!incaStudioNear(id)){notify('Walk a little closer.');return true;}
@@ -30293,12 +30299,13 @@ function incaStudioNearest(v=campDoorRoom){
  return Object.keys(incaStudioSpots).filter(k=>incaStudioNear(k,v)).sort((a,b)=>dist(v,incaStudioSpot(a))-dist(v,incaStudioSpot(b)))[0];
 }
 function incaStudioVerb(v){
+ if(v.preview)return 'Preview only';
  if(v.studioPose)return 'Stand up';
  const id=incaStudioNearest(v);
  return id==='fire'?'Tend little hearth':id==='bed'?'Rest on hay bed':id==='shelf'?'Arrange studio':id==='stool'||id==='easel'?'Sit and paint':id==='second'?'Arrange easel':'Studio & paintings';
 }
 function incaStudioTick(v,dt,move){
- if(v?.kind!=='hall'||v.who!=='inca'||!v.studioPose)return;
+ if(v?.kind!=='hall'||v.preview||v.who!=='inca'||!v.studioPose)return;
  if(move){incaStudioEndPose(v);return;}
  const m=incaMind();
  if(v.studioPose==='rest')m.needs.energy=Math.min(100,m.needs.energy+dt*(incaStudioFireLit()?.0011:.0008));
@@ -30377,7 +30384,7 @@ function tapIncaStudio(x,y){
  return hits.length?incaStudioUse(hits[0].id):false;
 }
 function drawIncaStudioRoom(){
- const p=landingSite();if(!p?.restored||!campDoorRoom)return;
+ const p=landingSite();if(!p||!campDoorRoom||!p.restored&&!campDoorRoom.preview)return;
  prepareLandingHall(p);
  const cw=ctx.canvas.width,ch=ctx.canvas.height,w=Math.min(cw*.96,ch*1.42),h=w*1022/1536;
  const [left,top]=campDoorSceneOrigin((cw-w)/2,(ch-h)/2,w,h,.50,.955);
@@ -30399,10 +30406,10 @@ function drawIncaStudioRoom(){
   }
  }else drawCampDoorPlayer(left,top,w,h);
  ctx.textAlign='center';ctx.fillStyle='#f3d9a1';ctx.font='bold '+Math.min(26,Math.max(16,w*.042))+'px Georgia';
- ctx.fillText('Inca’s art room',cw/2,Math.max(24,top-8),cw*.76);
+ ctx.fillText(v.preview?'Inca’s art room · Preview':'Inca’s art room',cw/2,Math.max(24,top-8),cw*.82);
  if(top+h+19<ch*.80){
   ctx.font=Math.min(17,Math.max(12,w*.033))+'px Georgia';
-  ctx.fillText('Easels · Paintings · Hay bed · Hearth',cw/2,top+h+19,cw*.88);
+  ctx.fillText(v.preview?'Appearance only · Repairs and supplies unchanged':'Easels · Paintings · Hay bed · Hearth',cw/2,top+h+19,cw*.88);
  }
  setVisitorDoorBounds(left+w*.50,top+h*.95,w*.20,h*.123);ctx.restore();
 }
