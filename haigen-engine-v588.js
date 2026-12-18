@@ -6827,7 +6827,7 @@ let awakeningPath=[],awakeningPathKey='',awakeningRetry=0;
 // Routes are bounded and recomputed when the origin, goal or collision state changes.
 function awakeningRoute(target,reach,actor=state){
  const cell=56,origin={x:Math.round(actor.x/cell),y:Math.round(actor.y/cell)};
- const stand=actor===incaActor?incaLand:actor.residentRouteKey==='amy'?amyCanStand:actor.residentRouteKey==='grand'?grandStand:autoStand;
+ const stand=actor===incaActor?incaLand:actor.residentRouteKey==='amy'?amyCanStand:actor.residentRouteKey==='grand'?grandStand:actor.residentRouteKey==='wanderer'?wandererDry:autoStand;
  const knownHazards=actor===state?siblingRouteMemory.route(fieldBook('haigen'),state.daytime,actor,target,reach):actor===incaActor?siblingRouteMemory.route(fieldBook('inca').filter(e=>e.source==='amy-diary'),state.daytime,actor,target,reach):null;
  const cacheKey=(actor.residentRouteKey?actor.residentRouteKey+':':actor===incaActor?'inca:':'haigen:')+origin.x+','+origin.y+'>'+Math.round(target.x/cell)+','+Math.round(target.y/cell)+':'+reach+(knownHazards?.signature||'');
  const cached=awakeningRoutes.get(cacheKey);
@@ -22217,7 +22217,7 @@ function drawWandererGreeting(){
  const journey=wandererMarket.journeys[wanderer.marketStop];
  drawResidentBubble(journey?'Heading '+journey.side+' to see how the trail looks.':'Fancy a trade before I move on?',x,y);
 }
-const wanderer={x:0,y:0,ready:false,dir:'down',action:'idle',wait:0,target:null,tradeWait:0,greetAgain:0,greeting:0,scoutCheck:0};
+const wanderer={x:0,y:0,ready:false,dir:'down',action:'idle',wait:0,target:null,waypoints:[],residentRouteKey:'wanderer',tradeWait:0,greetAgain:0,greeting:0,scoutCheck:0};
 const wandererMarket=window.HaigenWandererRoutine;
 const wandererReceipt=state.wandererMarket=wandererMarket.restore(state.wandererMarket);
 const wandererKit=state.wandererProvisions=wandererMarket.provision(state.wandererProvisions);
@@ -22441,6 +22441,13 @@ function speakToWanderer(){
  wandererShop();return true;
 }
 
+function wandererWalkingPath(stop){
+ const quick=wandererMarket.target(wanderer,stop,wandererDry);
+ if(quick)return [quick];
+ const path=awakeningRoute(stop,2,wanderer);
+ // Camp, trade and sightings all require arriving at the real stop.
+ return path.length&&dist(path.at(-1),stop)<3?path:[];
+}
 function updateWanderer(dt){
  if(!wanderer.ready){
   const p=state.wandererPosition;
@@ -22465,7 +22472,12 @@ function updateWanderer(dt){
    wanderer.campCheck=2400;wanderer.campDay=day;
    const healthy=k=>{const p=wandererMarket.stops[k];return safeTravelCamp(p.x,p.y)&&wandererDry(p.x,p.y)&&
     (wandererMarket.activeCamp(wandererKit,state.daytime)?.key===k&&wandererMarket.flame(wandererKit,state.daytime)||wandererDry(p.x+34,p.y+15));};
-   wanderer.campSite=wandererMarket.camps(state.daytime).find(healthy)||'';
+   const preferred=wanderer.campSite;
+   const candidates=wandererMarket.camps(state.daytime);
+   // Keep an already occupied dry camp, otherwise choose a site he can actually reach.
+   wanderer.campSite=preferred&&healthy(preferred)&&(wanderer.marketStop===preferred&&
+    (wanderer.target||wanderer.waypoints.length)||dist(wanderer,wandererMarket.stops[preferred])<3)?preferred:
+    candidates.find(k=>healthy(k)&&(dist(wanderer,wandererMarket.stops[k])<3||wandererWalkingPath(wandererMarket.stops[k]).length))||'';
   }
   key=wanderer.campSite||'lane';
  }
@@ -22477,7 +22489,7 @@ function updateWanderer(dt){
  if(action==='fire'||action==='meal'||hadCamp!==!!wandererKit.camp)save();
  if(resting&&!trading){
   wanderer.action=action==='warming'||time<wanderer.mealPoseUntil?'eat':'sleep';
-  wanderer.target=null;wanderer.wait=0;return;
+  wanderer.target=null;wanderer.waypoints=[];wanderer.wait=0;return;
  }
  const pause=wandererMarket.greet(wanderer,nearby,trading,dt);
  if(nearby&&state.autonomy&&!menuOpen()&&!wanderer.tradeWait){
@@ -22498,12 +22510,12 @@ function updateWanderer(dt){
   if(wanderer.scoutStamp!==stamp||wanderer.scoutKey!==key||!wanderer.scoutCheck){
    wanderer.scoutStamp=stamp;wanderer.scoutKey=key;wanderer.scoutCheck=1700;
    const p=wandererMarket.stops[key];
-   if(state.weather.rain>.72||!wandererDry(p.x,p.y)||campDanger(p.x,p.y)||campDanger(wanderer.x,wanderer.y))wanderer.skippedScout=stamp;
+   wanderer.scoutUnsafe=state.weather.rain>.72||!wandererDry(p.x,p.y)||campDanger(p.x,p.y)||campDanger(wanderer.x,wanderer.y);
   }
-  if(wanderer.skippedScout===stamp)key=journey.side==='west'?'stall':'lane';
+  if(wanderer.scoutUnsafe)key=journey.side==='west'?'stall':'lane';
  }
  const stop=wandererMarket.stops[key];
- if(wanderer.marketStop!==key){wanderer.marketStop=key;wanderer.wait=0;wanderer.target=null;}
+ if(wanderer.marketStop!==key){wanderer.marketStop=key;wanderer.wait=0;wanderer.target=null;wanderer.waypoints=[];}
  if(wanderer.wait>0){wanderer.wait-=dt;wanderer.action='idle';return}
  if(!wanderer.target){
   const gap=dist(wanderer,stop);
@@ -22514,7 +22526,8 @@ function updateWanderer(dt){
    }
    wanderer.wait=1400;wanderer.action='idle';return;
   }
-  wanderer.target=wandererMarket.target(wanderer,stop,wandererDry);
+  if(!wanderer.waypoints.length)wanderer.waypoints=wandererWalkingPath(stop);
+  wanderer.target=wanderer.waypoints.shift()||null;
   wanderer.marketPath=!!wanderer.target;
   if(!wanderer.target&&(gap>620||!wandererDry(wanderer.x,wanderer.y))){
    // Legacy positions outside the authored loop keep their old movement and
@@ -22528,9 +22541,12 @@ function updateWanderer(dt){
   if(!wanderer.target){wanderer.wait=1400;wanderer.action='idle';return;}
  }
  const dx=wanderer.target.x-wanderer.x,dy=wanderer.target.y-wanderer.y,d=Math.hypot(dx,dy);
- if(d<2){wanderer.target=null;wanderer.wait=2500;wanderer.action='idle';return}
+ if(d<.25){wanderer.target=null;wanderer.wait=wanderer.waypoints.length?0:450;wanderer.action='idle';return}
  const step=Math.min(d,dt*.045),x=wanderer.x+dx/d*step,y=wanderer.y+dy/d*step;
- if(!(wanderer.marketPath?wandererDry(x,y):nicoGround(x,y))){wanderer.target=null;wanderer.wait=1000;wanderer.action='idle';return}
+ if(!(wanderer.marketPath?wandererDry(x,y):nicoGround(x,y))){
+  for(const key of awakeningRoutes.keys())if(key.startsWith('wanderer:'))awakeningRoutes.delete(key);
+  wanderer.target=null;wanderer.waypoints=[];wanderer.wait=1000;wanderer.action='idle';return;
+ }
  Object.assign(wanderer,{x,y,dir:trollFacing(dx,dy),action:'walk'});state.wandererPosition={x,y};
  wanderer.forageCheck=Math.max(0,(wanderer.forageCheck||0)-dt);
  if(!wanderer.forageCheck){wanderer.forageCheck=1400;if(!night)wandererForage();}

@@ -33,6 +33,25 @@ assert.equal(url.hostname,'127.0.0.1');
       state.wandererPosition={x,y};atelier.purse=0;state.food=0;state.gardenTier=1;state.farmBlueprints={};
      },
      weather(n){state.weather.rain=n;},
+     earlyLegacyTrip(forceFallback=false){
+      const t=9*180+15.9,prev=wandererMarket.target,origin=wandererMarket.stops.stall;
+      this.seed(t,origin.x,origin.y);
+      Object.assign(wandererReceipt,{site:'stall',day:8});
+      // A greedy path failure must not strand a traveller on otherwise dry ground.
+      if(forceFallback)wandererMarket.target=()=>null;
+      let dry=true,max=0;
+      try{
+       for(let i=0;i<1700;i++){
+        const x=wanderer.x||origin.x,y=wanderer.y||origin.y;
+        state.daytime+=50*.00015;time+=50;
+        updateWanderer(50);
+        dry&&=wandererDry(wanderer.x,wanderer.y);
+        max=Math.max(max,Math.hypot(wanderer.x-x,wanderer.y-y));
+        if(state.wandererTrailNews?.side==='west')break;
+       }
+       return {...this.read(),dry,max,phase:state.daytime%180};
+      }finally{wandererMarket.target=prev;}
+     },
      run(t,n){state.daytime=t;let max=0,dry=true;for(let i=0;i<n;i++){
       const x=wanderer.x,y=wanderer.y;updateWanderer(50);dry=dry&&wandererDry(wanderer.x,wanderer.y);max=Math.max(max,Math.hypot(wanderer.x-x,wanderer.y-y));
      }return {...this.read(),max,dry};},
@@ -98,7 +117,12 @@ assert.equal(url.hostname,'127.0.0.1');
   assert.ok(dawn[0].delta>0&&dawn[0].delta<8,'leaves his rest spot at dawn in real steps');
   assert.ok(dawn.slice(1).every(r=>Math.hypot(r.point[0]-1410,r.point[1]-930)<3),'reaches his morning stall and keeps it through daylight');
   console.log('Dawn visibility and route:',JSON.stringify(dawn));
-
+  for(const force of [false,true]){
+   const early=await p.evaluate(force=>wandererQA.earlyLegacyTrip(force),force);
+   assert.ok(early.phase<39&&early.news?.side==='west'&&early.dry&&early.max<8,JSON.stringify({force,early}));
+   assert.ok(Math.hypot(early.point[0]-1190,early.point[1]-846)<3);
+  }
+  console.log('A legacy rack sale does not hold him at the rack; a blocked short route takes the dry fallback.');
 
   await p.evaluate(()=>{wandererQA.seed(42,1410,930);wandererQA.run(42,5);wandererQA.near()});
   const hello=await p.evaluate(()=>wandererQA.run(55,20));
