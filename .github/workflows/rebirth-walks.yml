@@ -7,6 +7,8 @@ on:
       - 'haigen-engine-v*.js'
       - 'haigen-version.json'
       - 'grandparents.js'
+      - 'incey-woodland.js'
+      - 'tests/live/incey-woodland.cjs'
       - 'assets/grandparents/**'
       - 'tests/live/rebirth-*-walk.cjs'
       - 'tests/live/rebirth-nanny-chair.cjs'
@@ -221,6 +223,7 @@ jobs:
           node tests/live/inca-studio-autonomous.cjs
           node tests/live/amy-spoken-wolf.cjs
           node tests/live/incey-wincey.cjs
+          node tests/live/incey-woodland.cjs
           node tests/live/kev-camp-grounds.cjs
           node tests/live/knowledge-stone-family.cjs
           node tests/live/amy-skolli-pet.cjs
