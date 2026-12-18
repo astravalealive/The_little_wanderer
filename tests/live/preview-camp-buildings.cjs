@@ -16,7 +16,7 @@ const sampling=`
   drawImg(a,...b);
  };
  window.campFacadeQA={
-  assets(){return [...cleanHouseArt.slice(1),woodlandCoopArt,...vikingFarmImages].every(img=>img.complete&&img.naturalWidth);},
+  assets(){return [...cleanHouseArt.slice(1),woodlandCoopArt].every(img=>img.complete&&img.naturalWidth);},
   seed(earned=true){
    Object.assign(state,{campTier:earned?2:0,coopTier:earned?1:0,woodStorageTier:earned?1:0,gardenTier:earned?2:0,
     campClearingDone:earned,wood:14,woodStored:earned?9:0,stone:12,twigs:15,autonomy:false,resting:false,daytime:70,devKitEnabled:true});
@@ -93,6 +93,7 @@ const sampling=`
    ['garden','Kitchen garden','Level 5',5]
   ]){
    const point=await p.evaluate(kind=>campFacadeQA.paint(kind),kind);
+   if(kind==='garden')await p.waitForFunction(()=>campFacadeQA.status().observed.garden?.[0]===2,null,{timeout:25000});
    if(kind==='woodstore')await p.waitForFunction(()=>campFacadeQA.status().observed.shedScale>0,null,{timeout:25000});
    await p.waitForTimeout(300); const renderedBefore=(await status()).observed;
    await photo(kind+'-actual');

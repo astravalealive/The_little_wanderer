@@ -2848,7 +2848,6 @@ for(const crop of gardenCrops)if(!Number.isFinite(state.gardenCropPickedAt[crop]
 state.gardenSeeds=state.gardenSeeds||{};
 state.gardenPlanted=state.gardenPlanted||{};
 for(const crop of gardenCrops){const seeds=Number(state.gardenSeeds[crop]);state.gardenSeeds[crop]=Number.isFinite(seeds)?Math.max(0,Math.floor(seeds)):0;state.gardenPlanted[crop]=!!state.gardenPlanted[crop];}
-const gardenHarvestBursts=[];
 function gardenGrowthMs(){return 80*60000}
 function gardenCropGrowth(crop){return 60000*({cabbage:120,onions:80,turnips:60,leeks:100,peas:80,parsnips:100}[crop]||80)}
 function gardenCapacity(){return [0,24,35,48,63,80][state.gardenTier]||0}
@@ -2884,7 +2883,13 @@ function harvestGarden(crop,k,inca=false){
  const seeds=Number(state.gardenSeeds[crop]);state.gardenSlots[crop][k]={ready:0,picked:Date.now()};setVegetableBasket(inca,vegetableBasket(inca)+1);state.gardenSeeds[crop]=(Number.isFinite(seeds)?Math.max(0,Math.floor(seeds)):0)+1;gatheringPose(inca);save();return true;
 }
 function gardenCropVisualStage(crop,k=0){const s=gardenSlot(crop,k);if(gardenCropRipe(crop,k))return 'ripe';if(s?.ready)return gardenCropProgress(crop,k)<.28?'planted':'growing';return s?.picked&&Date.now()-s.picked<900?'picked':'empty'}
-function farmDimensions(tier=Math.max(1,Math.min(5,state.gardenTier||1))){const w=[360,440,520,600,680][tier-1],im=vikingFarmImages[tier-1];return {w,h:w*(im?.naturalWidth?im.naturalHeight/im.naturalWidth:.75)};}
+// Approved painted ground aspect is geometric data, not an image load event.
+// Keep movement, beds and tap targets fixed even on a slow first visit.
+const vikingFarmSourceSizes=[[1419,537],[1536,1024],[1672,925],[1672,924],[1671,941]];
+function farmDimensions(tier=Math.max(1,Math.min(5,state.gardenTier||1))){
+ const w=[360,440,520,600,680][tier-1],[iw,ih]=vikingFarmSourceSizes[tier-1];
+ return {w,h:w*(ih/iw)};
+}
 function farmFenceBlocked(x,y){if(!state.gardenTier)return false;const {w,h}=farmDimensions(),u=(x-gardenPlot.x)/w,v=(y-gardenPlot.y)/h;const side=Math.abs(u)>.40&&Math.abs(u)<.49&&Math.abs(v)<.43;const end=Math.abs(v)>.35&&Math.abs(v)<.45&&Math.abs(u)<.49&&Math.abs(u)>.15;return side||end;}
 function farmCropPoint(crop,k){const {w,h}=farmDimensions(),cols=5+state.gardenTier,rows=Math.ceil(gardenCapacity()/cols);return {x:gardenPlot.x+((k%cols)/(cols-1)-.5)*w*.68,y:gardenPlot.y+(Math.floor(k/cols)/Math.max(1,rows-1)-.5)*h*.55};}
 function farmProtected(x,y,pad=35){if(!state.gardenTier)return false;const {w,h}=farmDimensions();return Math.abs(x-gardenPlot.x)<w/2+pad&&Math.abs(y-gardenPlot.y)<h/2+pad;}
@@ -11113,217 +11118,6 @@ function worldDrawHomestead(p,tier){
  for(let i=0;i<count;i++){const [x,y]=slots[i];drawStoredTimber(x,y,(i*5+tier)%6);}
  ctx.restore();return true;
 }
-// Three approved, transparent garden images. The old renderer remains a loading fallback.
-// Legacy garden artwork is loaded only if its retired renderer is explicitly invoked.
-const gardenTierImages=[null];
-function legacyGardenImage(tier){
- if(!gardenTierImages[tier]){const art=new Image();art.decoding='async';art.src='assets/garden-tier-'+tier+'.png?v=366';gardenTierImages[tier]=art;}
- return gardenTierImages[tier];
-}
-
-/* V367: the approved garden art stays in place. Only the matching planted crop row
-   changes appearance, using plant pixels extracted from that exact illustrated sprite. */
-const gardenCropLayouts={
- 1:{
-  cabbage:{xs:[83,141,200],y:85,rx:27,ry:23},
-  tomatoes:{xs:[83,144,205],y:136,rx:24,ry:25,posts:[55,113,171,228],postY:109,postH:55},
-  carrots:{xs:[84,143,202],y:185,rx:23,ry:24},
-  potatoes:{xs:[101,182],y:232,rx:31,ry:25}
- },
- 2:{
-  cabbage:{xs:[88,133,178,222],y:126,rx:24,ry:18},
-  tomatoes:{xs:[87,132,177,221],y:167,rx:21,ry:20,posts:[61,109,156,202,242],postY:144,postH:43},
-  carrots:{xs:[76,103,133,165,194,223],y:205,rx:15,ry:21},
-  potatoes:{xs:[87,132,178,223],y:240,rx:24,ry:21}
- },
- 3:{
-  cabbage:{xs:[87,126,165,206,244],y:122,rx:23,ry:18},
-  tomatoes:{xs:[87,125,165,205,243],y:165,rx:20,ry:22,posts:[70,107,145,181,216,253],postY:137,postH:49},
-  carrots:{xs:[76,94,113,130,149,167,186,205,223,243],y:200,rx:12,ry:20},
-  potatoes:{xs:[91,128,164,202,244],y:237,rx:23,ry:21}
- }
-};
-const gardenCropSpriteCache=new Map();
-function gardenTinyPlant(art,tier,crop,i,place){
- const key=tier+':'+crop+':'+i;
- if(gardenCropSpriteCache.has(key))return gardenCropSpriteCache.get(key);
- const cx=place.xs[i],cy=place.y,rx=place.rx,ry=place.ry;
- const x=Math.round(cx-rx),y=Math.round(cy-ry),w=rx*2,h=ry*2;
- const c=document.createElement('canvas');c.width=w;c.height=h;
- const g=c.getContext('2d',{willReadFrequently:true});
- g.drawImage(art,x,y,w,h,0,0,w,h);
- const pixels=g.getImageData(0,0,w,h),d=pixels.data;
- const keep=new Uint8Array(w*h);
- for(let j=0;j<keep.length;j++){
-  const k=j*4,r=d[k],gr=d[k+1],b=d[k+2];
-  if(!d[k+3])continue;
-  const leafy=gr>57&&gr>r*.77&&gr>b*1.12;
-  const fruit=r>93&&r>gr*1.21&&r>b*1.17;
-  const root=r>117&&gr>47&&r>gr*1.14&&gr>b*1.04;
-  const bloom=crop==='potatoes'&&r>151&&gr>132&&b>105&&Math.abs(r-gr)<73;
-  keep[j]=(leafy||((crop==='tomatoes')&&fruit)||((crop==='carrots'||crop==='potatoes')&&root)||bloom)?1:0;
- }
- const mask=new Uint8Array(keep);
- for(let yy=1;yy<h-1;yy++)for(let xx=1;xx<w-1;xx++){
-  const j=yy*w+xx;
-  if(mask[j])continue;
-  if(keep[j-1]||keep[j+1]||keep[j-w]||keep[j+w])mask[j]=1;
- }
- for(let j=0;j<mask.length;j++)if(!mask[j])d[j*4+3]=0;
- g.putImageData(pixels,0,0);
- gardenCropSpriteCache.set(key,c);
- return c;
-}
-function drawGardenCropLifecycle(art,tier,x,y,width,height){
- const layout=gardenCropLayouts[tier];if(!layout)return;
- ctx.save();
- ctx.translate(x,y);ctx.scale(width/art.naturalWidth,height/art.naturalHeight);
- ctx.imageSmoothingEnabled=false;
- for(const crop of gardenCrops){
-  const stage=gardenCropVisualStage(crop);
-  if(stage==='ripe')continue; // Fully grown crops use the untouched illustrated asset.
-  const place=layout[crop],progress=gardenCropProgress(crop);
-  for(let i=0;i<place.xs.length;i++){
-   const cx=place.xs[i],cy=place.y,rx=place.rx,ry=place.ry;
-   // Organic tilled-soil patches cover only this crop's mature artwork.
-   ctx.fillStyle='#442919';ctx.beginPath();ctx.ellipse(cx,cy,rx+1,ry+1,0,0,Math.PI*2);ctx.fill();
-   ctx.fillStyle='#624029';ctx.beginPath();ctx.ellipse(cx,cy+2,rx-2,ry-3,0,0,Math.PI*2);ctx.fill();
-   for(let j=0;j<17;j++){
-    const a=(j*2.39996+i*.47+cy),rr=Math.sqrt((j+.4)/18);
-    const px=cx+Math.cos(a)*rr*(rx-4),py=cy+Math.sin(a)*rr*(ry-5);
-    ctx.fillStyle=j%4===0?'#9b7247':j%3===0?'#312216':'#805433';
-    ctx.fillRect(Math.round(px),Math.round(py),j%5===0?3:2,j%3===0?2:1);
-   }
-  }
-  if(stage==='planted'){
-   // Tiny new seedlings; several distinct crops stay individually planted.
-   for(let i=0;i<place.xs.length;i++){
-    const cx=place.xs[i],bottom=place.y+place.ry*.62;
-    ctx.fillStyle='#476b35';ctx.fillRect(cx-1,bottom-6,2,6);
-    ctx.fillStyle='#84b65c';ctx.fillRect(cx-5,bottom-8,5,3);
-    ctx.fillStyle='#6d9e4a';ctx.fillRect(cx+1,bottom-10,5,3);
-   }
-  }else if(stage==='growing'){
-   const size=Math.max(.26,Math.min(.98,.26+.72*((progress-.28)/.72)));
-   for(let i=0;i<place.xs.length;i++){
-    const sprite=gardenTinyPlant(art,tier,crop,i,place);
-    const cw=place.rx*2*size,ch=place.ry*2*size;
-    ctx.drawImage(sprite,place.xs[i]-cw/2,place.y+place.ry-ch,cw,ch);
-   }
-  }
-  if(crop==='tomatoes'){
-   // Reinstate the approved wooden tomato trellis, not a replacement stick drawing.
-   for(const px of place.posts)ctx.drawImage(art,px-3,place.postY,7,place.postH,px-3,place.postY,7,place.postH);
-  }
- }
- ctx.restore();
-}
-
-function worldDrawGarden(p,tier){
- const level=Math.max(1,Math.min(3,Math.floor(tier)||1));
- const art=legacyGardenImage(level);
- if(art&&art.complete&&art.naturalWidth>0){
-  const height=[0,260,305,354][level];
-  const width=height*art.naturalWidth/art.naturalHeight;
-  ctx.save();ctx.imageSmoothingEnabled=true;
-  const left=p.x-width/2,top=p.y-height*.51;
-  ctx.drawImage(art,left,top,width,height);
-  drawGardenCropLifecycle(art,level,left,top,width,height);
-  ctx.restore();
-  // Keep harvesting feedback independent of the replaced garden artwork.
-  for(let i=gardenHarvestBursts.length-1;i>=0;i--){
-   const fx=gardenHarvestBursts[i],age=time-fx.at;
-   if(age>1400){gardenHarvestBursts.splice(i,1);continue}
-   const t=age/1400;
-   ctx.save();ctx.globalAlpha=1-t;ctx.textAlign='center';
-   ctx.font='bold 17px system-ui';ctx.fillStyle='#fff4c0';
-   ctx.shadowColor='#f4c86d';ctx.shadowBlur=8;
-   ctx.fillText('+'+fx.amount+' '+fx.crop,fx.x,fx.y-45-t*40);
-   ctx.restore();
-  }
-  return;
- }
-
- const x=p.x,y=p.y,w=140+tier*17,h=112+tier*9;
- const rect=(xx,yy,ww,hh,c)=>{ctx.fillStyle=c;ctx.fillRect(Math.round(xx),Math.round(yy),Math.round(ww),Math.round(hh))};
- const oval=(xx,yy,rx,ry,c)=>{ctx.fillStyle=c;ctx.beginPath();ctx.ellipse(xx,yy,Math.max(.1,rx),Math.max(.1,ry),0,0,Math.PI*2);ctx.fill()};
- ctx.save();ctx.imageSmoothingEnabled=true;
- // Soft woodland kitchen garden: curved grass border, gravel paths and rich raised beds.
- oval(x,y+10,w+23,h+22,'#294b2d88');
- oval(x,y+4,w+14,h+13,'#66804a');
- oval(x,y+2,w+7,h+6,'#b4a078');
- for(let i=0;i<115;i++){
-  const a=i*2.399963,r=Math.sqrt((i+.5)/115),xx=x+Math.cos(a)*r*(w+4),yy=y+Math.sin(a)*r*(h+3);
-  oval(xx,yy,1.1+(i%3)*.55,.7+(i%4)*.35,i%4===0?'#d5c59b':i%3===0?'#8e865e':'#9e916c');
- }
- // Distinctive garden arch and flowering border make the new design unmistakable.
- ctx.strokeStyle='#775b3d';ctx.lineWidth=7;ctx.beginPath();ctx.moveTo(x-w+25,y-h+7);ctx.lineTo(x-w+25,y-h-49);ctx.quadraticCurveTo(x-w+58,y-h-87,x-w+93,y-h-49);ctx.lineTo(x-w+93,y-h+7);ctx.stroke();
- ctx.strokeStyle='#a5b875';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(x-w+28,y-h-46);ctx.quadraticCurveTo(x-w+58,y-h-78,x-w+90,y-h-46);ctx.stroke();
- for(let i=0;i<12;i++){const a=i*2.4;oval(x-w+20+Math.cos(a)*8,y-h-12+Math.sin(a)*9,4,3,i%2?'#e3c46c':'#c5a1be');}
- // A narrow stone stepping path on the eastern side remains walkable.
- for(let i=0;i<5;i++)oval(x+w-7,y-h+24+i*(2*h-48)/4,8,5,i%2?'#c7bba0':'#d4c7a8');
- const crops=['cabbage','tomatoes','carrots','potatoes'];
- crops.forEach((crop,row)=>{
-  const bh=(2*h-32)/4,top=y-h+12+row*bh,g=gardenCropProgress(crop);
-  oval(x-1,top+bh*.48,w-12,bh*.49,'#4a3829');
-  oval(x-1,top+bh*.44,w-19,bh*.39,'#735038');
-  oval(x-1,top+bh*.40,w-25,bh*.31,'#69452f');
-  // Soil furrows and wet highlights give each raised bed physical depth.
-  for(let j=0;j<3;j++)rect(x-w+22,top+5+j*8,2*w-44,2,'#493523');
-  for(let k=0;k<8;k++){
-   const px=x-w+35+k*(2*w-70)/7,py=top+bh*.55;
-   const phase=Math.max(.03,Math.min(1,g+(k%3-1)*.045));
-   const sway=Math.sin(time*.002+k*1.9+row)*phase*2;
-   const height=3+phase*23,green=phase>.6?'#6eb74f':'#5d9b46';
-   oval(px+3,py+5,9*phase+2,3*phase+1,'#2c392b77');
-   if(crop==='cabbage'){
-    for(let leaf=0;leaf<5;leaf++){
-     const angle=leaf*Math.PI*2/5;
-     oval(px+Math.cos(angle)*phase*8+sway,py+Math.sin(angle)*phase*5-height*.35,3+phase*8,2+phase*6,leaf%2?'#458d50':'#83bd64');
-    }
-    if(phase>.65){oval(px+sway,py-height*.45,5+phase*6,4+phase*5,'#b1d68c');oval(px-2+sway,py-height*.48,2+phase*3,2+phase*3,'#d0e3a5')}
-   }else if(crop==='tomatoes'){
-    rect(px-1,py-height,3,height+4,'#5d8e45');
-    rect(px-8,py-height*.65,17,2,'#438c45');
-    for(const side of [-1,1]){oval(px+side*7+sway,py-height*.7,4+phase*4,2+phase*3,green);
-     if(phase>.55){oval(px+side*6+sway,py-height*.32,2+phase*4,2+phase*4,phase>.83?'#e74c38':'#e6a94d');oval(px+side*6+sway,py-height*.32-3,2,2,'#347d3b')}
-    }
-   }else if(crop==='carrots'){
-    rect(px-1+sway,py-height*.8,3,height*.8,'#438c3e');
-    for(const side of [-1,1])oval(px+side*5+sway,py-height*.65,3+phase*5,2+phase*3,'#7ebd53');
-    if(phase>.68){oval(px,py+2,3+phase*2,4+phase*4,'#ed963e');rect(px-2,py+2,4,3,'#f5b65c')}
-   }else{
-    rect(px+sway,py-height*.8,3,height*.8,'#5a9848');
-    for(const side of [-1,1])oval(px+side*5+sway,py-height*.52,4+phase*5,3+phase*4,side===1?'#76b453':'#4f9648');
-    if(phase>.7){for(const side of [-1,1])oval(px+side*5,py+2,3+phase*3,2+phase*3,'#a68a55')}
-    if(phase>.85)oval(px,py-height*.62,2,2,'#d9d7a4');
-   }
-   // Sparkles appear only over fully ripe crops, not permanently.
-   if(g>=1&&((Math.floor(time/380)+k*3+row*7)%11===0)){
-    ctx.globalAlpha=.55+.4*Math.sin(time*.012+k);rect(px+9,py-height-7,3,3,'#fff3b1');ctx.globalAlpha=1;
-   }
-  }
-  // Rounded timber edging with individual joints and softly lit upper rim.
-  ctx.strokeStyle='#8b613d';ctx.lineWidth=6;ctx.beginPath();ctx.ellipse(x-1,top+bh*.48,w-12,bh*.49,0,0,Math.PI*2);ctx.stroke();
-  ctx.strokeStyle='#c6a477';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(x-1,top+bh*.48,w-14,bh*.46,0,Math.PI*1.05,Math.PI*1.95);ctx.stroke();
- });
- // Rustic rear fence, with deliberately uneven natural timber posts.
- for(let xx=x-w+4;xx<=x+w-4;xx+=20){const rise=13+(Math.round(xx)%4)*2;rect(xx,y-h-13-rise,5,rise+14,'#896343');rect(xx+1,y-h-12-rise,2,rise+10,'#b58d5c')}
- rect(x-w+2,y-h-17,2*w-4,4,'#b18c5c');
- if(tier>=2){rect(x+w-30,y+h-26,22,26,'#4c6c72');rect(x+w-32,y+h-29,26,5,'#9bb8b5')}
- if(tier>=3){rect(x-w+20,y-h-43,5,31,'#896444');rect(x-w+7,y-h-34,32,5,'#b28b58')}
- // Harvest burst: rising produce label and a spray of glowing particles.
- for(let i=gardenHarvestBursts.length-1;i>=0;i--){
-  const fx=gardenHarvestBursts[i],age=time-fx.at;
-  if(age>1400){gardenHarvestBursts.splice(i,1);continue}
-  const t=age/1400;ctx.save();ctx.globalAlpha=1-t;
-  ctx.font='bold 17px system-ui';ctx.textAlign='center';ctx.fillStyle='#fff4c0';ctx.shadowColor='#f4c86d';ctx.shadowBlur=8;
-  ctx.fillText('+'+fx.amount+' '+fx.crop,fx.x,fx.y-32-t*40);
-  for(let k=0;k<14;k++){const angle=k*2.399,rad=12+t*(25+k%4*9);oval(fx.x+Math.cos(angle)*rad,fx.y-15+Math.sin(angle)*rad-t*26,2+(k%3),2+(k%3),k%2?'#eecf6e':'#8ed66a')}
-  ctx.restore();
- }
- ctx.restore();
-}
 let jettyDeckCache=null;
 function jettyDeck(){
  const {x,y}=jettyPlot;
@@ -11418,14 +11212,17 @@ function drawVikingFarm(){
  const p=gardenPlot; if(Math.abs(p.x-cam.x)>950||Math.abs(p.y-cam.y)>750)return;
  const preview=campFacadePreview('garden');
  const tier=preview||Math.max(1,Math.min(5,Number(state.gardenTier)||1));
- const img=vikingFarmImages[tier-1]; if(!img.complete||!img.naturalWidth)return;
  const {w,h}=farmDimensions(tier);
  if(!state.gardenTier&&!preview)offerWorldAction(p,h/2+8,'Kitchen Garden · Build',210);
+ const img=vikingFarmImage(tier);
+ if(!img.complete||!img.naturalWidth)return;
  ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(img,p.x-w/2,p.y-h/2,w,h);
- if(!preview&&state.gardenTier&&vikingCropAtlas.complete&&vikingCropAtlas.naturalWidth)gardenCrops.forEach((crop,row)=>{
+ if(!preview&&state.gardenTier)gardenCrops.forEach((crop,row)=>{
  for(let k=0;k<gardenCapacity();k++){
  const growth=gardenCropProgress(crop,k),stage=gardenCropVisualStage(crop,k);
  if(stage==='empty'||stage==='picked')continue;
+ const atlas=vikingCropImage();
+ if(!atlas.complete||!atlas.naturalWidth)continue;
  const col=stage==='ripe'?2:Math.min(2,Math.floor(growth*3));
  const edges=[150,410,675,965,1250,1536],ys=[0,170,335,490,650,805,1024];
  const sx=edges[col],sy=ys[row],sw=edges[col+1]-sx,sh=ys[row+1]-sy;
@@ -11439,8 +11236,17 @@ function drawVikingFarm(){
  ctx.restore();
 }
 const farmFrameCache=new Map();function cleanFarmFrame(row,col,sx,sy,sw,sh){const key=row+':'+col;if(farmFrameCache.has(key))return farmFrameCache.get(key);const cv=document.createElement('canvas');cv.width=Math.ceil(sw);cv.height=Math.ceil(sh);const g=cv.getContext('2d',{willReadFrequently:true});g.drawImage(vikingCropAtlas,sx,sy,sw,sh,0,0,cv.width,cv.height);const im=g.getImageData(0,0,cv.width,cv.height),p=im.data;for(let i=0;i<p.length;i+=4)if(Math.max(p[i],p[i+1],p[i+2])<22)p[i+3]=0;g.putImageData(im,0,0);farmFrameCache.set(key,cv);return cv;}
-const vikingCropAtlas=new Image();vikingCropAtlas.src='a_clean_transparent_background_like_sprite_sheet.png';
-const vikingFarmImages=Array.from({length:5},(_,i)=>{const img=new Image();img.src='viking_farm_'+(i+1)+'.png';return img});
+function paintedGardenImage(src){
+ const img=new Image();img.decoding='async';
+ img.onerror=()=>{img.onerror=null;img.src=src+'?retry=1';};
+ img.src=src;return img;
+}
+// One current/visible preview tier at a time; request crop art only when a
+// real planted crop can be drawn. An offline load never switches styles.
+const vikingFarmImages=Array(5).fill(null);
+let vikingCropAtlas=null;
+function vikingFarmImage(tier){return vikingFarmImages[tier-1]??=paintedGardenImage('viking_farm_'+tier+'.png');}
+function vikingCropImage(){return vikingCropAtlas??=paintedGardenImage('a_clean_transparent_background_like_sprite_sheet.png');}
 // Survey pegs on bare ground. No change to authored plot locations or tap radii.
 function drawRebirthPlotMarker(p){
  const x=p.x,y=p.y,jetty=p.kind==='jetty',hx=jetty?42:69,top=jetty?17:46,bottom=jetty?11:44;

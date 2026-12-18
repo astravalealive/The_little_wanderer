@@ -1,0 +1,91 @@
+'use strict';
+const assert=require('node:assert/strict');
+const path=require('node:path');
+const fs=require('node:fs');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
+const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.html');
+assert.equal(url.hostname,'127.0.0.1','use disposable saves');
+const source=fs.readFileSync(path.join(__dirname,'../../haigen-engine-v588.js'),'utf8');
+assert.ok(!source.includes('garden-tier-')&&!source.includes('function worldDrawGarden('),'obsolete schematic is retired');
+const sizes=[[1419,537],[1536,1024],[1672,925],[1672,924],[1671,941]];
+(async()=>{
+const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});
+try{for(const [width,height] of [[390,844],[1024,768]]){
+ const p=await browser.newPage({viewport:{width,height},hasTouch:true,isMobile:true}),errors=[],requests=[];
+ p.on('pageerror',e=>errors.push(e.message));p.on('request',r=>{if(/viking_farm_|a_clean_transparent_background_like_sprite_sheet|garden-tier-/.test(r.url()))requests.push(r.url())});
+ await p.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
+ if(width===1024)await p.route('**/a_clean_transparent_background_like_sprite_sheet.png*',r=>r.request().url().includes('?retry=1')?r.continue():r.abort());
+ await p.route('**/haigen-engine-v588.js?*',async r=>{
+  const a=await r.fetch(),s=await a.text(),key=' window.__v127Bridge={';
+  assert.equal(s.split(key).length,2);
+  await r.fulfill({response:a,body:s.replace(key,`
+   window.gardenArtQA={
+    prepare(tier){
+     pageSuspended=true;state.gardenTier=tier;state.autonomy=false;state.resting=false;state.campClearingDone=true;
+     state.weather.mode='clear';state.daytime=21*180+50;
+     Object.assign(state,{x:gardenPlot.x,y:gardenPlot.y+70});
+     Object.assign(cam,{x:gardenPlot.x,y:gardenPlot.y-25});cameraDetached=true;cameraZoom=.83;cameraLastPanAt=performance.now();
+     return this.frame(tier);
+    },
+    frame(tier){
+     draw();
+     const a=vikingFarmImages[tier-1];
+     return {geom:farmDimensions(tier),loaded:a?.naturalWidth?[a.naturalWidth,a.naturalHeight]:null,
+      reached:vikingFarmImages.map((im,i)=>im?i+1:null).filter(Boolean)};
+    },
+    tap(){
+     const q={x:gardenPlot.x-56,y:gardenPlot.y+10};
+     const v=gameCanvas.getBoundingClientRect(),z=worldZoom();
+     return {x:v.left+(W/2+(q.x-cam.x)*z)*v.width/W,y:v.top+(H/2+(q.y-cam.y)*z)*v.height/H};
+    },
+    plantReady(){
+     state.gardenSeeds.turnips=1;
+     for(const c of gardenCrops)state.gardenSlots[c]=state.gardenSlots[c].map(()=>null);
+     this.prepare(1);return this.tap();
+    },
+    plantState(){return [state.gardenSeeds.turnips,gardenCropVisualStage('turnips',0),vegetableBasket()];},
+    growth(){
+     draw();
+     return {crop:vikingCropAtlas?.naturalWidth||0,paint:farmFrameCache.size};
+    },
+    ripen(){
+     state.gardenSlots.turnips[0].ready=1;
+     draw();
+     return gardenCropVisualStage('turnips',0);
+    }
+   };
+  `+key)});
+ });
+ const ready=()=>p.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.gardenArtQA,null,{timeout:65000,polling:200});
+ await p.goto(url.href,{waitUntil:'domcontentloaded'});await ready();
+ assert.ok(requests.every(s=>s.includes('/viking_farm_1.png')),'startup must not fetch other tiers or crop atlas');
+ for(const t of [1,2,3,4,5]){
+  const start=await p.evaluate(t=>gardenArtQA.prepare(t),t);
+  const [iw,ih]=sizes[t-1],w=[360,440,520,600,680][t-1];
+  assert.deepEqual(start.geom,{w,h:w*(ih/iw)});
+  await p.waitForFunction(t=>gardenArtQA.frame(t).loaded,t,{timeout:30000,polling:200});
+  const end=await p.evaluate(t=>gardenArtQA.frame(t),t);
+  assert.deepEqual(end.geom,start.geom);assert.deepEqual(end.loaded,sizes[t-1]);
+  assert.deepEqual(end.reached,Array.from({length:t},(_,i)=>i+1));
+ }
+ assert.ok(requests.every(s=>!s.includes('sprite_sheet')&&!s.includes('garden-tier-')));
+ assert.equal(requests.filter(s=>s.includes('viking_farm_')).length,5);
+ const point=await p.evaluate(()=>gardenArtQA.plantReady());await p.touchscreen.tap(point.x,point.y);
+ await p.getByRole('button',{name:'Plant or harvest crops'}).tap();
+ await p.locator('[data-plant="turnips:0"]').tap();
+ assert.deepEqual(await p.evaluate(()=>gardenArtQA.plantState()),[0,'planted',0]);
+ await p.getByRole('button',{name:'Close panel'}).tap();
+ await p.waitForFunction(()=>gardenArtQA.growth().crop===1536&&gardenArtQA.growth().paint>0,null,{timeout:25000,polling:200});
+ assert.equal(requests.filter(s=>s.includes('sprite_sheet')).length,width===1024?2:1);
+ assert.equal(await p.evaluate(()=>gardenArtQA.ripen()),'ripe');
+ await p.touchscreen.tap(point.x,point.y);await p.getByRole('button',{name:'Plant or harvest crops'}).tap();
+ await p.locator('[data-pick="turnips:0"]').tap();
+ const picked=await p.evaluate(()=>gardenArtQA.plantState());assert.equal(picked[0],1);assert.equal(picked[2],1);
+ await p.getByRole('button',{name:'Close panel'}).tap();
+ if(process.env.GARDEN_QA_OUT)await p.screenshot({path:process.env.GARDEN_QA_OUT+'/garden-'+width+'.png'});
+ await p.reload({waitUntil:'domcontentloaded'});await ready();
+ assert.equal((await p.evaluate(()=>gardenArtQA.plantState()))[2],picked[2]);assert.deepEqual(errors,[]);
+ console.log('PASS current-tier-only requests, fixed geometry, actual crop paint, touch planting, harvest and save',width,height);
+ await p.close();
+}}finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});
