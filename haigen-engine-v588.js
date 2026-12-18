@@ -6837,7 +6837,7 @@ let awakeningPath=[],awakeningPathKey='',awakeningRetry=0;
 function awakeningRoute(target,reach,actor=state){
  const cell=56,origin={x:Math.round(actor.x/cell),y:Math.round(actor.y/cell)};
  const stand=actor===incaActor?incaLand:actor.residentRouteKey==='amy'?amyCanStand:actor.residentRouteKey==='grand'?grandStand:actor.residentRouteKey==='wanderer'?wandererDry:autoStand;
- const knownHazards=actor===state?siblingRouteMemory.route(fieldBook('haigen'),state.daytime,actor,target,reach):actor===incaActor?siblingRouteMemory.route(fieldBook('inca').filter(e=>e.source==='amy-diary'),state.daytime,actor,target,reach):null;
+ const knownHazards=actor===state?siblingRouteMemory.route(fieldBook('haigen'),state.daytime,actor,target,reach):actor===incaActor?siblingRouteMemory.route(fieldBook('inca').filter(e=>e.source==='amy-diary'||e.source==='amy-conversation'),state.daytime,actor,target,reach):null;
  const cacheKey=(actor.residentRouteKey?actor.residentRouteKey+':':actor===incaActor?'inca:':'haigen:')+origin.x+','+origin.y+'>'+Math.round(target.x/cell)+','+Math.round(target.y/cell)+':'+reach+(knownHazards?.signature||'');
  const cached=awakeningRoutes.get(cacheKey);
  if(cached&&time-cached.at<3000&&cached.path.length&&Math.hypot(cached.path[0].x-actor.x,cached.path[0].y-actor.y)<70)return cached.path.slice();
@@ -8744,6 +8744,7 @@ function campTalkChoose(roster){
  return null;
 }
 function drawCampResidentConversation(now){
+ if(drawAmyWolfWarning())return;
  if(campTalkBlocked()||dist(cam,firstFire)>990){if(campTalkScene)campTalkAgain=now+28000;campTalkScene=null;return;}
  // One short exchange in the clearing at once. Doesn't touch movement, needs,
  // inventories, quest memories, or the save. Don't queue missed exchanges.
@@ -26992,6 +26993,7 @@ function tickAmy(dt){
  }
  if(!amyTrip.action&&amyTrip.retry<=timeNow&&dinnerWalk('amy',a,dt)){endHeadSeat('amy');return;}
  if(amyFieldRaven(dt,timeNow))return;
+ if(amyOfferWolfWarning())return;
  const readyToLearn=!amyTrip.action&&amyTrip.retry<=timeNow&&residentBook.actors.amy.needs.food>=55&&residentBook.actors.amy.needs.energy>=56&&residentBook.actors.amy.needs.health>=68;
  const learn=()=>residentLoreTick('amy',a,dt,readyToLearn,amyCanStand,amyWalk,()=>{a.moving=false;a.dir=trollFacing(ruins.x-a.x,ruins.y-a.y);});
  const needs=residentBook.actors.amy.needs,night=nightStrength()>.55,safe=!campDanger(a.x,a.y);
@@ -28554,8 +28556,57 @@ function amyFollowUpAvailable(reach=30){
  return state.familyAmyMeet?.[who]===true&&amyActor.ready&&Number.isFinite(actor.x)&&dist(actor,amyActor)<=reach&&
   !chartIndoors()&&!state.raftAfloat&&!state.skiffAtSea&&!dunesFerryTrip&&!incaVisit&&collapseRemaining<=0;
 }
+let amyWolfVoice=null,amyWolfCheckAt=0;
+function amyWolfWarningReach(who,reach){
+ const a=nikoActor(who),need=residentBook.actors.amy.needs;
+ return !!(a&&state.familyAmyMeet?.[who]&&amyActor.ready&&!amyActor.room&&dist(a,amyActor)<=reach&&
+  (who==='haigen'?(!state.resting&&!haigenKnock?.remaining):a.ready&&!a.room&&!a.napping&&!incaStudioVisit&&!siblingAway('inca'))&&
+  !chartIndoors()&&!incaVisit&&!dunesFerryTrip&&!state.raftAfloat&&!state.skiffAtSea&&
+  !sharedRaftActorRide(who)&&!sharedRaftActorRide('amy')&&collapseRemaining<=0&&
+  need.health>=50&&need.food>=37&&need.energy>=30&&!campDanger(a.x,a.y)&&!campDanger(amyActor.x,amyActor.y)&&amyDryLine(amyActor,a));
+}
+function amyShareWolfWarning(who,reach){
+ if(!amyWolfWarningReach(who,reach))return null;
+ const now=state.residentClock,options={now,tag:'wolfTrail',inReach:true,firsthand:true};
+ const seen=residentAI.shareable(residentBook,'amy',who,options);
+ if(!seen?.location)return null;
+ const observed=Math.max(0,state.daytime-(now-seen.at)*.00015);
+ if(!residentAI.share(residentBook,'amy',who,options))return null;
+ const note=siblingRouteMemory.learnAmyConversation(fieldBook(who),{...seen.location,animal:'wolf',place:'the woodland trail',source:'amy-conversation'},observed);
+ if(note){
+  awakeningRoutes.clear();
+  if(who==='haigen'){autoResetNav();autoRouteRetryAt=0;}
+  else {incaActor.route=null;}
+  const heard='Amy told me she saw a wolf on the woodland trail. I’ll give that stretch a wide berth.';
+  if(who==='inca')incaRemember(incaMind(),heard,'knowledge');else mindWrite(heard,'knowledge');
+ }
+ amyTrip.holdUntil=now+1500;
+ const a=nikoActor(who);amyActor.dir=trollFacing(a.x-amyActor.x,a.y-amyActor.y);
+ save();return 'I saw a wolf on the woodland trail. Give that stretch a wide berth.';
+}
+function amyOfferWolfWarning(){
+ const now=state.residentClock;
+ if(now<amyWolfCheckAt)return false;
+ amyWolfCheckAt=now+1100;
+ if(nightStrength()>.56||siblingTalk||amyTrip.completes||amyRefuge.goal||menuOpen())return false;
+ const who=controlledSibling==='inca'?'inca':'haigen';
+ // At the diary bench, leave room for deliberate reading or a tap to talk.
+ if(amyDiaryNear()||(who==='inca'?incaActor.moving:playerMotion.moving))return false;
+ const line=amyShareWolfWarning(who,54);
+ if(!line)return false;
+ amyWolfVoice={who,text:line,until:now+3800};
+ return true;
+}
+function drawAmyWolfWarning(){
+ const v=amyWolfVoice;if(!v||v.until<=state.residentClock)return false;
+ const a=nikoActor(v.who);if(chartIndoors()||menuOpen()||dist(a,amyActor)>96||controlledSibling!==v.who)return false;
+ const z=worldZoom();
+ return drawResidentBubble('Amy: '+v.text,W/2+(amyActor.x-cam.x)*z,H/2+(amyActor.y-174-cam.y)*z-8,false,true);
+}
 function talkAmyAgain(){
  if(!amyFollowUpAvailable())return false;
+ const warning=amyShareWolfWarning(controlledSibling,30);
+ if(warning){open('<h2>Amy</h2><p>“'+safeText(warning)+'”</p>');return true;}
  const action=amyTrip.action,warn=amyRefuge.goal||campDanger(amyActor.x,amyActor.y),line=warn?
   'Careful. I’m staying clear of the wildlife until it moves on.':
   {tend:'I’m checking the woodland where trees were cut. The young growth needs looking after.',gather:'I’m looking for ripe berries for the camp.',deliver:'I’m taking these berries to Nanny’s ingredient box.',scout:'I’m taking a look around the woods.',eat:'I’m heading back for something to eat.',recover:'I need a little time to recover.',rest:'I’m taking a rest before I head out again.',shelter:'I’m heading back to the lodgings.'}[action]||
