@@ -10677,15 +10677,15 @@ function ruin(x,y){
  ctx.restore();
 }const campfireArt=['stone','wood','burning'].map(k=>{const i=new Image();i.src='assets/campfire-'+k+'.png';return i});
 function drawIronCookset(s){
- if(state.emberCookset!=='installed'||dist(s,firstFire)>=2)return;
+ if(state.emberCookset!=='installed'||dist(s,firstFire)>=2||!s.lit||grandparents.meal?.m.phase!=='cooking')return;
  ctx.save();ctx.translate(s.x,s.y);ctx.lineCap='round';ctx.lineJoin='round';
  const line=(x0,y0,x1,y1,color,width)=>{ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke();};
  line(1,-96,15,-23,'#1b1a19',4);line(1,-96,-31,-7,'#252220',5);line(1,-96,32,-4,'#252220',5);line(0,-94,-31,-7,'#6f6557',1.4);line(1,-94,32,-4,'#554e44',1.3);
  for(let i=0;i<6;i++){ctx.strokeStyle=i%2?'#584b41':'#928375';ctx.lineWidth=1.5;ctx.strokeRect(-1,-94+i*4,3,5);}
  ctx.strokeStyle='#28221e';ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(0,-60,14,Math.PI,0);ctx.stroke();
- const metal=ctx.createLinearGradient(-17,-64,17,-42);metal.addColorStop(0,'#71655a');metal.addColorStop(.45,'#38322e');metal.addColorStop(1,s.lit?'#8f5236':'#2b2826');
- ctx.fillStyle=metal;ctx.strokeStyle='#221e1b';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-17,-63);ctx.bezierCurveTo(-16,-49,-13,-42,0,-42);ctx.bezierCurveTo(13,-42,16,-49,17,-63);ctx.closePath();ctx.fill();ctx.stroke();
- ellipse(0,-63,17,4.7,'#746252');ellipse(0,-64,14.6,3.15,'#241d18');
+ const metal=ctx.createLinearGradient(-24,-63,24,-33);metal.addColorStop(0,'#71655a');metal.addColorStop(.45,'#38322e');metal.addColorStop(1,s.lit?'#8f5236':'#2b2826');
+ ctx.fillStyle=metal;ctx.strokeStyle='#221e1b';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-24,-63);ctx.bezierCurveTo(-23,-46,-18,-33,0,-33);ctx.bezierCurveTo(18,-33,23,-46,24,-63);ctx.closePath();ctx.fill();ctx.stroke();
+ ellipse(0,-63,24,6.6,'#746252');ellipse(0,-64,21,4.8,'#372a23');
  if(s.lit){ctx.strokeStyle='rgba(230,211,185,.35)';ctx.lineWidth=2;for(let i=0;i<2;i++){const k=Math.sin(time*.008+i*2);ctx.beginPath();ctx.moveTo(i*8-4,-67);ctx.quadraticCurveTo(7*k+i*6-4,-75,i*8-6,-82);ctx.stroke();}}
  ctx.restore();
 }
@@ -26879,7 +26879,53 @@ function kevTorchWear(){
  if(changed)save();
 }
 
+// Mam fetches a bounded load and doesn't debit the shared store from a chair.
+function nannyPotTime(){
+ const phase=kevGroundPhase();
+ return phase>=18&&phase<119;
+}
+function nannyPotIngredientJob(a,meal){
+ if(!meal||!nannyPotTime()||meal.m.phase==='cooking')return null;
+ const carry=meal.m.carry;
+ if(carry.vegetables||carry.berries){
+  const goal=nannyBoxPoint();
+  return goal&&{goal,site:'deliver'};
+ }
+ if(!meal.needsIngredients()||dist(a,firstFire)>1050)return null;
+ if(foodStore.ready&&state.vegetables>=3&&grandStand(foodStore.x,foodStore.y+65)&&!campDanger(foodStore.x,foodStore.y+65)){
+  return {goal:{x:foodStore.x,y:foodStore.y+65},site:'pantry'};
+ }
+ if(meal.m.stash.berries>=6)return null;
+ for(const resource of sceneryInView(a.x,a.y,420,420).filter(o=>o.type==='bush'&&berryReady(o)&&!worldEditorHidden.has(o.id))
+ .sort((u,v)=>dist(a,u)-dist(a,v)).slice(0,6)){
+  if(dist(a,resource)>470||campDanger(resource.x,resource.y)||!canPlaceScenery(resource))continue;
+  for(const [dx,dy] of [[0,48],[-48,0],[48,0],[0,-48]]){
+   const goal={x:resource.x+dx,y:resource.y+dy};
+   if(grandStand(goal.x,goal.y)&&!campDanger(goal.x,goal.y))return {goal,site:'berries',resource};
+  }
+ }
+ return null;
+}
+function nannyTakePotIngredients(a,job,meal){
+ if(!meal||dist(a,job.goal)>14||campDanger(a.x,a.y))return false;
+ const carry=meal.m.carry;
+ if(job.site==='deliver'){
+  const target=nannyBoxPoint();if(!target||dist(a,target)>22)return false;
+  return ['vegetables','berries'].some(key=>carry[key]>0&&meal.deliver('nanny',key,carry,3)>0);
+ }
+ if(carry.vegetables||carry.berries||!meal.needsIngredients())return false;
+ if(job.site==='pantry'){
+  if(!foodStoreReach(a)||state.vegetables<3)return false;
+  state.vegetables-=3;carry.vegetables=3;
+ }else if(job.site==='berries'){
+  const o=job.resource;if(o?.type!=='bush'||dist(a,o)>65||!berryReady(o)||worldEditorHidden.has(o.id)||campDanger(o.x,o.y))return false;
+  state.harvestedAt[o.id]=Date.now();carry.berries=3;
+ }else return false;
+ save();return true;
+}
+
 const grandHost={
+ potRoutine:()=>state.emberCookset==='installed',potTime:nannyPotTime,potIngredientJob:nannyPotIngredientJob,takePotIngredients:nannyTakePotIngredients,
  grounds:kevGroundJob,groundDusk:()=>kevLampRound(kevGroundPhase()),groundBeforeBed:()=>kevGroundPhase()>=72&&kevGroundPhase()<119,doGrounds:kevDoGroundJob,groundRetry:(j,now)=>kevGroundRetry.set(j.key,now+16000),groundWear:kevTorchWear,
  groundCoverAsked:(helper,kev)=>{
   const actor=controlledSibling==='inca'?incaActor:state;
@@ -26909,7 +26955,7 @@ const grandHost={
    const pot=state.emberCookset==='installed';
    const options=pot?[['vegetables',3,'garden stew'],['mushrooms',3,'mushroom stew'],['fish',2,'fish stew'],['eggs',2,'fried eggs'],['rawMeat',2,'campfire roast'],['berries',6,'berry meal']]:
     [['eggs',2,'fried eggs'],['rawMeat',2,'campfire roast'],['fish',2,'roasted fish'],['berries',6,'berry meal']];
-   for(const source of [stash,state])for(const [key,count,label] of options)if(source[key]>=count)return {source,key,count,label};
+   for(const source of pot?[stash]:[stash,state])for(const [key,count,label] of options)if(source[key]>=count)return {source,key,count,label};
    return null;
   }},
  canCook:()=>state.food<4&&!!campsiteFire()?.lit&&!!campMealRecipe(true),cook:()=>cookCampMeal(true),

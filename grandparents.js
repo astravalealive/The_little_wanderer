@@ -44,6 +44,7 @@ function loadMeal(raw){
   portions:clamp(Math.floor(Number(p.portions)||0),0,6),stash:Object.fromEntries(ingredientKeys.map(k=>[k,clamp(Math.floor(Number(p.stash?.[k])||0),0,24)])),
   served:Array.isArray(p.served)?[...new Set(p.served.filter(id=>diners.includes(id)))]:[],
   left:clamp(Number(p.left)||0,0,7000),
+  carry:{vegetables:clamp(Math.floor(Number(p.carry?.vegetables)||0),0,3),berries:clamp(Math.floor(Number(p.carry?.berries)||0),0,3)},
   dish:typeof p.dish==='string'?p.dish.slice(0,70):'',requested:p.requested===true,
   ingredients:Array.isArray(p.ingredients)?[...new Set(p.ingredients.filter(k=>ingredientKeys.includes(k)))]:[],
   tastes:loadTastes(p.tastes),feedback:Array.isArray(p.feedback)?p.feedback.filter(e=>diners.includes(e?.id)&&typeof e?.text==='string').slice(-12).map(e=>({id:e.id,text:e.text.slice(0,120)})):[],
@@ -72,6 +73,7 @@ function mealService(book,h){
  }
  function recipe(){return h.mixes?.()?selectMix(m.stash,m.tastes)||h.recipe(m.stash):h.recipe(m.stash);}
  function canCook(){return wants()&&h.warm()&&(m.phase==='cooking'||!!recipe());}
+ function needsIngredients(){return active()&&m.phase==='waiting'&&!recipe();}
  function request(){if(active()&&m.phase==='waiting'&&!m.requested&&!recipe()){m.requested=true;h.say('Big Nanny: Bring me some berries, eggs or vegetables for '+window().name+'.');h.save();}}
  function cook(dt){
   if(!canCook())return;
@@ -102,7 +104,7 @@ function mealService(book,h){
    m.feedback=[...m.feedback,{id,text}].slice(-12);
   }
   return true;}
- return {m,tick,wants,offer,deliver,canCook,cook,request,available,serve};
+ return {m,tick,wants,offer,deliver,canCook,cook,request,available,serve,needsIngredients};
 }
 function loadGarden(raw){const p=raw||{},n=(v,max)=>clamp(Math.floor(Number(v)||0),0,max);return {purse:p.purse===undefined?3:n(p.purse,99),paid:n(p.paid,99),seeds:n(p.seeds,3),bundle:n(p.bundle,3),stage:n(p.stage,4),day:finite(p.day)?Math.max(0,p.day):0,plot:finite(p.plot?.x)&&finite(p.plot?.y)?{x:p.plot.x,y:p.plot.y}:null,lastRitual:Number.isSafeInteger(p.lastRitual)?p.lastRitual:-1};}
 function load(raw){const old=raw?.version===1?raw:{},out={version:1,chair:old.chair===true,chairAt:null,house:null,garden:loadGarden(old.garden),meal:loadMeal(old.meal),actors:{}};
@@ -193,7 +195,7 @@ function create(book,host){const runtime=Object.fromEntries(ids.map(id=>[id,{id,
  if(hearth&&social&&a.food<46&&host.food()>0&&r.task?.kind==='social'){
   r.task=null;r.pose='idle';r.retry=0;
  }
- if(r.task&&(!safe&&r.task.kind!=='shelter'||r.task.kind==='sleep'&&(!night||social||!sleepGoal||dist(r.task.goal,sleepGoal)>8)||r.task.kind==='wait'&&(!night||sleepGoal)||night&&!['sleep','eat','shelter','fire','wait'].includes(r.task.kind)&&!(social&&['social','story','visit','sit','dinner','cook','ritual','carve'].includes(r.task.kind))||r.task.kind==='social'&&!social)){r.task=null;r.pose='idle';r.retry=0;}
+ if(r.task&&(!safe&&r.task.kind!=='shelter'||r.task.kind==='sleep'&&(!night||social||!sleepGoal||dist(r.task.goal,sleepGoal)>8)||r.task.kind==='wait'&&(!night||sleepGoal)||night&&!['sleep','eat','shelter','fire','wait'].includes(r.task.kind)&&!(id==='nanny'&&host.potRoutine?.()&&host.potTime?.()&&['cook','potWatch','ingredients'].includes(r.task.kind))&&!(social&&['social','story','visit','sit','dinner','cook','ritual','carve'].includes(r.task.kind))||r.task.kind==='social'&&!social)){r.task=null;r.pose='idle';r.retry=0;}
  // Leisure never blocks supper, urgent needs, or Nanny starting her cooking.
  if(r.task?.kind==='roam'&&(now>=r.task.until||!host.safe(r.task.goal)||
    a.food<48&&host.food()>0||a.energy<38||a.food<94&&meal?.available(id)||
@@ -201,12 +203,23 @@ function create(book,host){const runtime=Object.fromEntries(ids.map(id=>[id,{id,
   r.task=null;r.pose='idle';r.retry=0;
  }
  if(r.pose==='rest'&&(!night||!sleepGoal))r.pose='idle';
+ if(id==='nanny'&&host.potRoutine?.()&&host.potTime?.()&&meal?.needsIngredients()&&
+    ['sit','story','roam','wait'].includes(r.task?.kind)&&safe&&a.food>=48&&a.energy>=44&&host.potIngredientJob?.(a,meal)){
+  r.task=null;r.retry=0;r.pose='idle';
+ }
  if(r.task?.kind==='social'&&hearth&&(meal?.available(id)&&a.food<94||id==='nanny'&&meal?.canCook())){r.task=null;r.pose='idle';r.retry=0;}
- if(r.task?.kind==='cook'&&meal&&!meal.canCook()){r.task=null;r.pose='idle';r.retry=0;}
+ const atPot=id==='nanny'&&host.potRoutine?.()===true;
+ if(['cook','potWatch'].includes(r.task?.kind)&&meal&&!meal.canCook()){r.task=null;r.pose='idle';r.retry=0;}
+ if(r.task?.kind==='ingredients'&&(!atPot||!host.potTime?.()||!meal?.needsIngredients()&&!Object.values(meal?.m.carry||{}).some(Boolean))){
+  r.task=null;r.pose='idle';r.retry=0;
+ }
  if(!r.task&&now>=r.retry){let kind='sit',goal=sites[id+'Seat']||home,homeJob;
  if(!safe){kind='shelter';goal=home;}
  else if((!night||social)&&a.food<94&&meal?.available(id)){kind='dinner';goal=sites[id==='nanny'?'cook':'kevSeat']||sites.cook;}
- else if(social&&id==='nanny'&&meal?.canCook()){kind='cook';goal=sites.stirAt||sites.cook;}
+ else if(atPot&&host.potTime?.()&&a.food>=48&&a.energy>=44&&(homeJob=host.potIngredientJob?.(a,meal))){
+  kind='ingredients';goal=homeJob.goal;
+ }
+ else if(id==='nanny'&&meal?.canCook()&&(social||atPot&&host.potTime?.())){kind='cook';goal=sites.stirAt||sites.cook;}
  else if(social&&a.food<46&&host.food()>0){kind='eat';goal=home;}
  else if(social){kind='social';goal=hearth?.seat||sites[id+'Seat']||home;}
  else if(night&&sleepGoal){kind='sleep';goal=sleepGoal;}
@@ -246,7 +259,7 @@ function create(book,host){const runtime=Object.fromEntries(ids.map(id=>[id,{id,
    continue;
   }
   t.stall=0;const sx=p.x-a.x,sy=p.y-a.y;if(Math.hypot(sx,sy)>.04)r.dir=Math.abs(sx)>Math.abs(sy)?sx>0?'right':'left':sy>0?'down':'up';Object.assign(a,p);r.pose='walk';r.anim+=dt;continue;}
- if(t.kind!=='roam')Object.assign(a,t.goal);r.pose=({sleep:'rest',social:'story',sit:'sit',carve:'carve',ritual:'ritual',story:'story',dinner:'eat',cook:meal?'stir':'idle'})[t.kind]||'idle';t.elapsed+=dt;
+ if(t.kind!=='roam')Object.assign(a,t.goal);r.pose=({sleep:'rest',social:'story',sit:'sit',carve:'carve',ritual:'ritual',story:'story',dinner:'eat',potWatch:'sit',cook:meal?'stir':'idle'})[t.kind]||'idle';t.elapsed+=dt;
  // In a scheduled circle they stay put until the fire goes out or bedtime.
  // The transient pose is only exposed on a seat they have physically reached.
  if(t.kind==='social'&&hearth){
@@ -260,8 +273,18 @@ function create(book,host){const runtime=Object.fromEntries(ids.map(id=>[id,{id,
   if(mode==='nap')a.energy=clamp(a.energy+dt*.0011,0,100);
   continue;
  }
- if(t.kind==='cook'&&meal){meal.cook(dt);if(meal.m.phase==='ready'){remember(a,'I called everyone for '+meal.m.dish+'.');r.task=null;r.retry=now+500;host.save();}continue;}
- const duration=({sleep:9000,social:4500,sit:4500,carve:5000,seed:500,plant:1500,harvest:1800,ritual:5500,story:3500,build:4500,house:5000,mark:2000,gatherHome:2200,cook:3500,visit:2000,eat:1800,shelter:3000,roam:1600})[t.kind]||2000;
+ if(['cook','potWatch'].includes(t.kind)&&meal){
+  meal.cook(dt);
+  if(meal.m.phase==='ready'){remember(a,'I called everyone for '+meal.m.dish+'.');r.task=null;r.retry=now+500;host.save();continue;}
+  if(atPot&&t.kind==='cook'&&meal.m.phase==='cooking'&&meal.m.left<=5200&&meal.m.left>=3150&&
+     r.watchedPot!==meal.m.slot&&sites.nannySeat&&host.stand(sites.nannySeat.x,sites.nannySeat.y)&&host.safe(sites.nannySeat)){
+   r.watchedPot=meal.m.slot;r.task={kind:'potWatch',goal:sites.nannySeat,elapsed:0};
+  }else if(t.kind==='potWatch'&&t.elapsed>=2100){
+   r.task={kind:'cook',goal:sites.stirAt||sites.cook,elapsed:0};
+  }
+  continue;
+ }
+ const duration=({sleep:9000,social:4500,sit:4500,carve:5000,seed:500,plant:1500,harvest:1800,ritual:5500,story:3500,build:4500,house:5000,mark:2000,gatherHome:2200,cook:3500,ingredients:900,visit:2000,eat:1800,shelter:3000,roam:1600})[t.kind]||2000;
  if(t.elapsed<duration)continue;
  if(t.kind==='seed'&&garden.paid===0&&garden.purse>=2&&host.buySeeds?.(a)){garden.purse-=2;garden.paid=2;garden.seeds=3;remember(a,'I bought a mysterious pouch from the travelling trader.');}
  if(t.kind==='plant'&&garden.seeds>0&&(garden.stage===0||garden.stage===4)){garden.plot={...t.goal};garden.seeds--;garden.stage=1;garden.day=day;remember(a,'I planted the mysterious moonleaf beside our cottage.');}
@@ -272,6 +295,8 @@ function create(book,host){const runtime=Object.fromEntries(ids.map(id=>[id,{id,
  if(t.kind==='gatherHome'&&host.gatherHome?.(a,t.resource))remember(a,'I gathered materials for our cottage.');
  if(t.kind==='house'&&host.buildHome?.(t.site)){remember(a,houseStages[book.house.stage-1].label);}
  if(t.kind==='cook'&&host.canCook()){const meal=host.cook();if(meal)remember(a,'I cooked '+meal+' for the family.');}
+ if(t.kind==='ingredients'&&host.takePotIngredients?.(a,t,meal))
+  remember(a,t.site==='deliver'?'I took what I’d gathered to the ingredient box.':'I fetched ingredients for the pot.');
  if(t.kind==='dinner'&&meal?.serve(id))a.food=clamp(a.food+32,0,100);
  if(t.kind==='eat'&&host.eat())a.food=clamp(a.food+40,0,100);
  if(t.kind==='sleep'&&night&&sleepGoal)a.energy=clamp(a.energy+38,0,100);
