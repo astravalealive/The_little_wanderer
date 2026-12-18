@@ -16907,19 +16907,25 @@ function tapCampCheckIn(x,y,aboveSeat=false){
   const h=campCheckInHits[i];
   if(Math.abs(x-h.x)>h.halfW||y<h.y-h.height||y>h.y+(aboveSeat?-29:4))continue;
   if(dist(player,h)>150)return false;
-  const offer=h.name==='Big Nanny'&&!incey.run&&inceyCanRide(grandBook.actors.nanny);
+  const offer=h.name==='Big Nanny'&&inceyCanRequest('mamPrompt');
   open(`<h2>${h.name}</h2><p id="campCheckInActivity">${h.activity}</p>`+
-   (offer?'<button type="button" class="btn" id="nannyCallIncey">Ask Mam to call Incey Wincey</button>':''));
+   (offer?'<button type="button" class="btn" id="nannyCallIncey">Ask Mam to find Niko</button>':''));
   const call=$('nannyCallIncey');
   if(call)call.onclick=()=>{
-   if(startInceyRide(true)){close();}
-   else $('campCheckInActivity').textContent='Mam wants a clear stretch of dry ground before she calls him.';
+   if(startInceyRide('mamPrompt')){close();}
+   else $('campCheckInActivity').textContent='Mam needs Niko nearby and a clear stretch of dry ground.';
   };
   return true;
  }
  return false;
 }
 function campGrandCheckInActivity(r){
+ if(r.id==='nanny'&&incey.run){
+  const p=incey.run.phase;
+  if(p==='seek'||p==='ask')return 'Asking Niko to help Incey Wincey.';
+  if(p==='approach')return 'Heading to the dry clearing with Niko.';
+  if(p==='call'||p==='spell'||p==='grow')return 'Waiting for Niko to grow Incey Wincey.';
+ }
  const job=r.task?.kind;
  if(r.pose==='walk')return r.task?.ground?.kind==='mushroomPick'?'Looking for mushrooms.':r.task?.ground?.kind==='mushroomDrop'?'Taking mushrooms to Mam.':['light','repair'].includes(r.task?.ground?.kind)?'On torch duty.':job==='ingredients'?'Fetching ingredients.':job==='cook'?'Heading to the fire.':job==='fire'?'On torch duty.':'Walking.';
  if(r.pose==='stir')return 'Stirring the pot.';
@@ -21063,11 +21069,13 @@ function nicoStall(story=null,message=''){
   (story?'<h3>'+story[0]+'</h3><p>'+story[1]+'</p>':'')+
   '<button class="btn" id="nicoStory">Hear a woodland story</button>'+
   '<button class="btn" id="nicoJarBook">Look at Niko’s jars</button>'+
+  (inceyCanRequest('player')?'<button class="btn" id="nicoIncey">Ask Niko to grow Incey Wincey</button>':'')+
   (nikoGuideActive()?'<button class="btn" id="nikoFollow">Stop the walk</button>':
    '<button class="btn" id="nikoAlfheim">Ask Niko to open Álfheim</button> <button class="btn" id="nikoFollow">Ask Niko to open Mothlight Vale</button>')+'<h3>Trade</h3>'+stock+
   '<p>A mothlight charm spends 1 mana to light the woods for a minute. Cast it from your backpack.</p><p>'+message+'</p>');
  $('nikoFollow').onclick=()=>{close();if(nikoGuideActive())stopNikoOrder('Niko is staying here.');else askNikoFollow();};
  if($('nikoAlfheim'))$('nikoAlfheim').onclick=()=>{close();askNikoFollow('alfheim');};
+ const spider=$('nicoIncey');if(spider)spider.onclick=()=>{close();if(!startInceyRide('player'))notify('Niko needs a clear stretch of dry ground for Mam and Incey.');};
  $('nicoJarBook').onclick=showNikoJars;
  $('nicoStory').onclick=()=>{
   const index=state.nicoTaleIndex??(state.seventhChairHeard?1:0);
@@ -22911,6 +22919,7 @@ function updateNico(dt){
 
  if(!nico.ready&&!placeNico())return;
  if(tickNikoOrder(dt))return;
+ if(tickInceyNiko(dt))return;
  dt=wildlifeBudget(nico,dt,nico.action==='cast'||nico.action==='wave'||!!nico.hoodTime);
  if(!dt)return;
  const distance=homeInside||trollStumpInside?Infinity:dist(nico,state);
@@ -28500,7 +28509,7 @@ function inceyCanRide(a){
  return !!(state.campClearingDone&&grandparents.sites&&a&&Number.isFinite(a.x)&&
   !grandIsIndoors('nanny')&&!familyFordWalk&&!sharedRaftActorRide('nanny')&&!residentLoreRuns.nanny&&
   !nannyGuard.move&&!chartIndoors()&&!dunesFerryTrip&&!state.skiffAtSea&&!state.raftAfloat&&
-  phase>=20&&phase<82&&state.weather.rain<.55&&dist(a,firstFire)<(incey.run?615:425)&&
+  phase>=20&&phase<82&&state.weather.rain<.55&&dist(a,firstFire)<(incey.run?.source!=='player'&&['seek','ask','approach'].includes(incey.run?.phase)?1050:incey.run?615:425)&&
   a.food>=61&&a.energy>=59&&grandStand(a.x,a.y)&&!campDanger(a.x,a.y)&&
   !meal?.canCook()&&!(meal?.available('nanny')&&a.food<91)&&
   (!r.task||['sit','story','roam','social','wait'].includes(r.task.kind))&&r.pose!=='rest');
@@ -28528,17 +28537,90 @@ function inceyFindLoop(a){
  }
  return fallback;
 }
-function startInceyRide(request=false){
+function inceyMagicSafe(){
+ return nico.ready&&!nikoOrder&&!sharedRaftActorRide('niko')&&!residentLoreRuns.niko&&
+  nicoGround(nico.x,nico.y)&&!campDanger(nico.x,nico.y)&&
+  (!nico.magic||nico.magic.incey===true);
+}
+function inceyCanRequest(source){
+ const a=grandBook.actors.nanny;
+ if(incey.run||state.residentClock<incey.nextTry||!inceyMagicSafe()||!inceyCanRide(a))return false;
+ if(source==='player')return nikoOutside()&&dist(nikoActor(),nico)<106&&dist(nico,firstFire)<2100;
+ return dist(a,nico)<840&&dist(nico,firstFire)<970&&
+  (source!=='mamPrompt'||dist(nikoActor(),a)<150);
+}
+function inceyTalkFoot(a){
+ const pad=[];
+ for(const r of [54,72,88])for(let i=0;i<8;i++){
+  const t=i*Math.PI/4,p={x:nico.x+r*Math.cos(t),y:nico.y+r*Math.sin(t)};
+  if(dist(p,firstFire)<1000&&grandStand(p.x,p.y)&&!campDanger(p.x,p.y)&&nikoDryLine(nico,p,12,true))pad.push(p);
+ }
+ return pad.sort((p,q)=>dist(a,p)-dist(a,q))[0]||null;
+}
+function inceyCastFoot(start){
+ const pad=[];
+ for(const r of [90,118,145])for(let i=0;i<12;i++){
+  const t=i*Math.PI/6,p={x:start.x+r*Math.cos(t),y:start.y+r*Math.sin(t)};
+  if(nikoLand(p)&&!campDanger(p.x,p.y)&&nikoDryLine(p,start,12,true))pad.push(p);
+ }
+ // Prefer a point off the ride, reachable from the actual mage.
+ return pad.sort((p,q)=>dist(nico,p)-dist(nico,q))[0]||null;
+}
+function startInceyRide(source='mam'){
  const a=grandBook.actors.nanny,r=grandparents.runtime.nanny,now=state.residentClock;
- if(incey.run||now<incey.nextTry||!inceyCanRide(a)||request&&dist(nikoActor(),a)>150)return false;
- const route=inceyFindLoop(a);
- if(!route){incey.nextTry=now+14000;return false;}
- incey.run={...route,phase:'approach',age:0,leg:0,taps:0};
+ if(!inceyCanRequest(source))return false;
+ const route=inceyFindLoop(a),cast=route&&inceyCastFoot(route.start),meet=source==='player'?null:inceyTalkFoot(a);
+ if(!route||!cast||(source!=='player'&&!meet)){incey.nextTry=now+14000;return false;}
+ incey.run={...route,source,cast,meet,phase:source==='player'?'approach':'seek',age:0,leg:0,taps:0,channeling:false,magicDone:false};
  incey.lastAutoDay=Math.floor(state.daytime/180);incey.nextTry=now+30000;
- endHeadSeat('nanny');r.task=null;r.pose='walk';return true;
+ endHeadSeat('nanny');r.task=null;r.pose='walk';
+ if(source==='player')notify('Niko: “I’ll meet Mam in the clearing and grow him there.”');
+ return true;
+}
+function tickInceyNiko(dt){
+ const v=incey.run;
+ if(!v||!['seek','ask','approach','call','spell','grow'].includes(v.phase)||!inceyMagicSafe())return false;
+ nico.elapsed+=dt;
+ if(['seek','ask'].includes(v.phase)){
+  if(nico.action!=='idle')nicoAction('idle');
+  const mam=grandBook.actors.nanny;nico.dir=trollFacing(mam.x-nico.x,mam.y-nico.y);
+  return true;
+ }
+ if(v.channeling)return true;
+ const g=v.cast;
+ if(dist(nico,g)<9){
+  if(nico.action!=='idle')nicoAction('idle');
+  nico.dir=trollFacing(v.start.x-nico.x,v.start.y-nico.y);
+  return true;
+ }
+ if(!Number.isFinite(v.lineAt)||time>=v.lineAt){v.lineAt=time+280;v.direct=nikoDryLine(nico,g,18,true);}
+ if(v.direct){v.nicoRoute=null;v.nicoSearch=null;}
+ else {
+  // Keep this escort's route separate from Niko's portal and wandering jobs.
+  while(v.nicoRoute?.length&&dist(nico,v.nicoRoute[0])<6)v.nicoRoute.shift();
+  if(!v.nicoRoute?.length){
+   const previous=[nico.goal,nico.search,nico.route,nico.retryWoods,nico.wait];
+   nico.goal=g;nico.search=v.nicoSearch||null;nico.route=null;
+   nicoTrailStep();
+   v.nicoRoute=nico.route;v.nicoSearch=nico.search;
+   [nico.goal,nico.search,nico.route,nico.retryWoods,nico.wait]=previous;
+   if(!v.nicoRoute?.length)return true;
+  }
+ }
+ const p=v.nicoRoute?.[0]||g,d=dist(nico,p),step=Math.min(d,dt*.071);
+ if(d<.1)return true;
+ const x=nico.x+(p.x-nico.x)*step/d,y=nico.y+(p.y-nico.y)*step/d;
+ if(!nikoLand({x,y})||campDanger(x,y)){v.lineAt=0;v.nicoRoute=null;v.nicoSearch=null;return true;}
+ nico.dir=trollFacing(p.x-nico.x,p.y-nico.y);if(nico.action!=='walk')nicoAction('walk');
+ Object.assign(nico,{x,y});state.nicoPosition={x,y};v.nicoWalk=true;
+ return true;
+}
+function stopInceyMagic(){
+ if(nico.magic?.incey){nico.magic=null;nicoAction('idle');}
+ if(incey.run?.nicoWalk&&!nikoOrder){nico.goal=null;nico.route=null;nico.search=null;nico.wait=600;incey.run.nicoWalk=false;}
 }
 function finishInceyRide(a,r,finished){
- incey.run=null;r.pose='idle';r.task=null;
+ stopInceyMagic();incey.run=null;r.pose='idle';r.task=null;
  incey.nextTry=state.residentClock+26000;
  if(finished){const entry='Took Incey Wincey for a ride around the clearing.';
   if(a.memories.at(-1)!==entry)a.memories=[...a.memories,entry].slice(-16);save();}
@@ -28549,15 +28631,30 @@ function tickInceyRide(dt,a,r){
   const phase=kevGroundPhase(),day=Math.floor(state.daytime/180);
   if(phase<38||phase>=54||day%3!==1||incey.lastAutoDay===day||state.residentClock<incey.autoProbe)return false;
   incey.autoProbe=state.residentClock+1800;
-  if(!startInceyRide())return false;
+  if(!startInceyRide('mam'))return false;
   v=incey.run;
  }
- if(!inceyCanRide(a)){finishInceyRide(a,r,false);return false;}
+ if(!inceyCanRide(a)||!v.magicDone&&!inceyMagicSafe()){finishInceyRide(a,r,false);return false;}
  dt=clamp(dt,0,70);v.age+=dt;
  a.food=Math.max(0,a.food-dt*.000025);a.energy=Math.max(0,a.energy-dt*.000024);
  const phase=(next)=>{v.phase=next;v.age=0;};
+ if(v.phase==='seek'){
+  if(v.age>25000){finishInceyRide(a,r,false);return false;}
+  if(dist(a,v.meet)<7&&dist(a,nico)<103){
+   phase('ask');r.pose='idle';r.dir=trollFacing(nico.x-a.x,nico.y-a.y);
+   if(dist(nikoActor(),a)<275)notify('Mam: “Niko, will you grow Incey for a ride?”');
+   return true;
+  }
+  const at=grandStep(a,v.meet,dt);
+  if(at&&!campDanger(at.x,at.y)){r.dir=trollFacing(at.x-a.x,at.y-a.y);Object.assign(a,at);r.anim+=dt;}
+  return true;
+ }
+ if(v.phase==='ask'){
+  if(v.age>=780){phase('approach');r.pose='walk';}
+  return true;
+ }
  if(v.phase==='approach'){
-  if(v.age>7200){finishInceyRide(a,r,false);return false;}
+  if(v.age>28000){finishInceyRide(a,r,false);return false;}
   if(dist(a,v.start)<3&&inceyGround(a)&&inceyGround(v.start)){Object.assign(a,v.start);phase('call');r.pose='idle';r.dir='down';return true;}
   const at=grandStep(a,v.start,dt);
   if(at){r.dir=trollFacing(at.x-a.x,at.y-a.y);Object.assign(a,at);r.anim+=dt;}return true;
@@ -28566,9 +28663,19 @@ function tickInceyRide(dt,a,r){
   for(const [i,at] of [210,660].entries())if(v.taps===i&&v.age>=at){
    v.taps++;if(dist(nikoActor(),a)<330)soundTone(i===0?173:151,.12,.045,'triangle',80);
   }
-  if(v.age>=1020)phase('grow');return true;
+  if(v.age>=1020)phase('spell');return true;
  }
- if(v.phase==='grow'){if(v.age>=1180){phase('ride');r.pose='incey-ride';}return true;}
+ if(v.phase==='spell'){
+  if(v.age>32000){finishInceyRide(a,r,false);return false;}
+  if(!v.channeling&&dist(nico,v.cast)<12&&nikoDryLine(nico,a,12,true)){
+   v.channeling=true;v.age=0;nico.dir=trollFacing(a.x-nico.x,a.y-nico.y);
+   nicoAction('cast');nico.magic={x:a.x+22,y:a.y+15,color:'#a9e5bf',incey:true};
+   if(dist(nikoActor(),a)<330)notify('Niko: “Easy, Incey. One leg at a time.”');
+  }
+  if(v.channeling&&v.age>=650&&nico.magic?.incey){phase('grow');v.magicDone=true;}
+  return true;
+ }
+ if(v.phase==='grow'){if(v.age>=1180){stopInceyMagic();phase('ride');r.pose='incey-ride';}return true;}
  if(v.phase==='shrink'){if(v.age>=850){finishInceyRide(a,r,true);return false;}return true;}
  const target=v.path[v.leg],d=dist(a,target);
  if(d<.75){
@@ -28606,7 +28713,7 @@ function drawInceyWincey(p,size,dir='right',gait=0,spread=1,rider=false){
 }
 function queueInceyWincey(drawables){
  const v=incey.run,home=inceyPetHome();
- if((!v||v.phase==='approach'||v.phase==='call'&&v.taps<2)&&home){
+ if((!v||['seek','ask','approach'].includes(v.phase)||v.phase==='call'&&v.taps<2)&&home){
   drawables.push({y:home.y,draw:()=>{
    ctx.save();ctx.translate(home.x,home.y);
    ellipse(0,4,23,9,'#161e1780');ellipse(0,-4,20,12,'#45372c');
@@ -28616,9 +28723,10 @@ function queueInceyWincey(drawables){
    markCampCheckIn('Incey Wincey',home.x,home.y+7,20,25,'Mam’s curly-haired tarantula. Resting in his hide.');
   }});
  }
- if(!v||v.phase==='approach')return;
+ if(!v||['seek','ask','approach'].includes(v.phase))return;
  const a=grandBook.actors.nanny,r=grandparents.runtime.nanny;
  drawables.push({y:a.y-1,draw:()=>{
+  if(v.phase==='spell'){drawInceyWincey({x:a.x+22,y:a.y+15},32,'right');return;}
   if(v.phase==='call'){
    const beat=v.age>=660?v.age-660:v.age-210;
    if(beat>=0&&beat<290&&!haigenReducedMotion?.matches){ctx.save();ctx.strokeStyle='rgba(208,173,119,'+(.55-beat/550).toFixed(3)+')';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(a.x+21,a.y,6+beat*.074,3+beat*.027,0,0,Math.PI*2);ctx.stroke();ctx.restore();}

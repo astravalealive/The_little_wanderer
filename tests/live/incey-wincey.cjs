@@ -15,7 +15,7 @@ assert.equal(url.hostname,'127.0.0.1');
    await r.fulfill({response,body:src.replace(anchor,`
    window.inceyQA={
     art:()=>inceyArt.complete&&inceyArt.naturalWidth===481&&grandArt.rest.naturalWidth>0,
-    stage(established){
+    stage(established,playerRequest=false){
      pageSuspended=true;state.daytime=established?395*180+35:35;
      if(established){state.campTier=5;prepareHomeInteriors();}state.weather.rain=0;state.campClearingDone=true;state.autonomy=false;
      state.food=10;state.berries=0;state.vegetables=0;state.fish=0;state.rawMeat=0;state.eggs=0;state.emberCookset='';
@@ -24,22 +24,36 @@ assert.equal(url.hostname,'127.0.0.1');
      const p=[[50,32],[-50,32],[0,55],[55,0]].map(([dx,dy])=>({x:c.x+dx,y:c.y+dy})).find(p=>grandStand(p.x,p.y));
      if(!p)throw Error('No dry ground beside Mam’s chair');
      Object.assign(a,c,{energy:100,food:100});Object.assign(r,{pose:'sit',task:null,dir:'down',retry:0});
-     delete residentLoreRuns.nanny;incey.nextTry=0;incey.autoProbe=0;
+     delete residentLoreRuns.nanny;delete residentLoreRuns.niko;incey.nextTry=0;incey.autoProbe=0;
+     const far=[{x:2660,y:2370},{x:2350,y:1950}].find(nikoLand);
+     const near=[230,285,350,410].flatMap(radius=>Array.from({length:12},(_,i)=>({x:c.x+radius*Math.cos(i*Math.PI/6),y:c.y+radius*Math.sin(i*Math.PI/6)}))).find(n=>nikoLand(n)&&grandStand(n.x,n.y)&&!campDanger(n.x,n.y));
+     const spot=playerRequest&&established?far:near;
+     if(!spot)throw Error('No dry Niko fixture');
+     Object.assign(nico,spot,{ready:true,goal:null,search:null,route:null,magic:null,wait:0});nicoAction('idle');
+
      controlledSibling='haigen';Object.assign(state,p);cameraDetached=false;cam.x=c.x;cam.y=c.y-42;
+     if(playerRequest){const n=[[0,50],[50,0],[-50,0],[0,-50]].map(([x,y])=>({x:nico.x+x,y:nico.y+y})).find(nikoLand);if(!n)throw Error('No dry approach to Niko');Object.assign(state,n);cam.x=n.x;cam.y=n.y;}
      draw();
      const hit=campCheckInHits.find(h=>h.name==='Big Nanny');
      const g=gameCanvas.getBoundingClientRect(),z=worldZoom();
      const tap={x:g.left+(W/2+(hit.x-cam.x)*z)*g.width/W,y:g.top+(H/2+(hit.y-70-cam.y)*z)*g.height/H};
-     return {tap,small:campCheckInHits.some(h=>h.name==='Incey Wincey'),path:inceyFindLoop(a),ready:inceyCanRide(a)};
+     return {tap,small:campCheckInHits.some(h=>h.name==='Incey Wincey'),path:inceyFindLoop(a),ready:inceyCanRequest(playerRequest?'player':'mam'),niko:{x:nico.x,y:nico.y}};
     },
+    speak:()=>speakToNico(),
     info(){const a=grandBook.actors.nanny;return {phase:incey.run?.phase??null,point:{x:a.x,y:a.y},memories:a.memories,position:{x:state.x,y:state.y},camera:{x:cam.x,y:cam.y}};},
     play(leaveMounted=false){
      const a=grandBook.actors.nanny,r=grandparents.runtime.nanny,before=this.info();
-     let taps=0,walked=0,rideDistance=0,onlyDry=true,largest=0,steps=0,seen=new Set();
-     for(;incey.run&&steps<1100;steps++){
-      const old={x:a.x,y:a.y},mounted=incey.run.phase==='ride';
+     let taps=0,walked=0,rideDistance=0,onlyDry=true,nikoDry=true,nikoWalked=0,cast=false,mamAsked=false,firstGrowth=null,largest=0,steps=0,seen=new Set();
+     for(;incey.run&&steps<2350;steps++){
+      const old={x:a.x,y:a.y},oldNiko={x:nico.x,y:nico.y},mounted=incey.run.phase==='ride';
       state.residentClock+=40;time+=40;
-      grandparents.tick(40,state.residentClock);
+      grandparents.tick(40,state.residentClock);tickInceyNiko(40);
+      const v=incey.run,nd=dist(oldNiko,nico);
+      if(nd>.001){nikoWalked+=nd;nikoDry&&=nikoLand(nico)&&nd<3;}
+      cast||=!!nico.magic?.incey&&nico.action==='cast';
+      mamAsked||=v?.phase==='ask'&&dist(a,nico)<103;
+      if(!firstGrowth&&v?.phase==='grow')firstGrowth={cast,action:nico.action,from:{x:nico.x,y:nico.y},to:nico.magic&&{x:nico.magic.x,y:nico.magic.y}};
+
       const d=dist(old,a);largest=Math.max(largest,d);walked+=d;
       if(mounted&&d>0){rideDistance+=d;onlyDry&&=inceyGround(a);}
       if(incey.run){seen.add(incey.run.phase);taps=Math.max(taps,incey.run.taps);}
@@ -48,13 +62,13 @@ assert.equal(url.hostname,'127.0.0.1');
       }
      }
      const after=this.info();
-     return {before,after,steps,taps,walked,rideDistance,onlyDry,largest,seen:[...seen]};
+     return {before,after,steps,taps,walked,rideDistance,onlyDry,largest,firstGrowth,nikoWalked,nikoDry,mamAsked,magicGone:!nico.magic?.incey,seen:[...seen]};
     },
     continueCall(){
      const a=grandBook.actors.nanny;
      incey.nextTry=0;state.x=a.x+38;state.y=a.y;
      grandparents.runtime.nanny.task=null;
-     return startInceyRide(true);
+     return startInceyRide('mamPrompt');
     },
     natural(){
      state.daytime=180+41;incey.nextTry=0;
@@ -71,12 +85,13 @@ assert.equal(url.hostname,'127.0.0.1');
   });
   const ready=()=>p.waitForFunction(()=>window.__haigenWorldReady&&window.__haigenTrailsReady&&window.inceyQA?.art(),null,{timeout:65000});
   await p.goto(url.href,{waitUntil:'domcontentloaded'});await ready();
-  const setup=await p.evaluate(value=>inceyQA.stage(value),established);
+  const setup=await p.evaluate(({value,player})=>inceyQA.stage(value,player),{value:established,player:true});
   assert.ok(setup.small&&setup.path?.path.length&&setup.ready,JSON.stringify(setup));
-  await p.touchscreen.tap(setup.tap.x,setup.tap.y);
-  await p.getByRole('button',{name:'Ask Mam to call Incey Wincey',exact:true}).tap({timeout:9000});
+  assert.equal(await p.evaluate(()=>inceyQA.speak()),true);
+  await p.getByRole('button',{name:'Ask Niko to grow Incey Wincey',exact:true}).tap({timeout:9000});
   const first=await p.evaluate(()=>inceyQA.play(true));
-  assert.equal(first.after.phase,'ride');assert.equal(first.taps,2);
+  assert.equal(first.after.phase,'ride',JSON.stringify(first));assert.equal(first.taps,2);
+  assert.ok(first.firstGrowth?.cast&&first.firstGrowth.action==='cast'&&first.firstGrowth.to&&first.nikoWalked>60&&first.nikoDry&&first.magicGone,JSON.stringify(first));
   assert.ok(first.onlyDry&&first.rideDistance>45&&first.largest<6,JSON.stringify(first));
   assert.deepEqual(first.before.position,first.after.position);
   if(process.env.INCEY_QA_CAPTURE)await p.screenshot({path:process.env.INCEY_QA_CAPTURE+'/'+width+'-incey-ride.png'});
@@ -88,8 +103,9 @@ assert.equal(url.hostname,'127.0.0.1');
   assert.equal(await p.evaluate(()=>inceyQA.info().phase),null,'reload is not an unowned mount');
   assert.equal(await p.evaluate(()=>inceyQA.info().memories.filter(x=>x.includes('Took Incey Wincey')).length),1);
   await p.evaluate(value=>inceyQA.stage(value),established);
-  assert.equal(await p.evaluate(()=>inceyQA.natural()),'approach','Mam can choose the ride herself');
-  const mounted=await p.evaluate(()=>inceyQA.play(true));assert.equal(mounted.after.phase,'ride');
+  assert.equal(await p.evaluate(()=>inceyQA.natural()),'seek','Mam chooses to walk to Niko herself');
+  const mounted=await p.evaluate(()=>inceyQA.play(true));assert.equal(mounted.after.phase,'ride',JSON.stringify(mounted));
+  assert.ok(mounted.mamAsked&&mounted.firstGrowth?.cast&&mounted.nikoDry&&mounted.walked>100,JSON.stringify(mounted));
   const safe=await p.evaluate(()=>inceyQA.danger());assert.equal(safe.phase,null);assert.ok(safe.dry);assert.deepEqual(errors,[]);
   console.log(width,height,JSON.stringify({established,tapCount:first.taps,actualRide:Math.round(first.rideDistance+end.rideDistance),safe,phases:first.seen.concat(end.seen)}));
   await p.close();
