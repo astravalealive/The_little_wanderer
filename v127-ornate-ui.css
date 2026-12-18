@@ -737,3 +737,25 @@ body.v127-rpg.v127-vale #v127Root .v127-gear{
  body.v127-rpg.v127-vale #v127Root .v127-sibling-hud{left:8px;width:150px}
  body.v127-rpg.v127-vale #v127Root .v127-vale-guide{width:clamp(95px,37vw,127px)}
 }
+
+/* Mam’s leather-bound book: two pages remain side by side on phones. */
+body.v127-rpg .overlay .modal:has(.nanny-cookbook){width:min(100%,640px);padding:11px clamp(8px,2.7vw,18px);overflow-y:auto}
+body.v127-rpg .overlay .modal:has(.nanny-cookbook)>.close{min-height:44px;min-width:44px}
+.nanny-cookbook h2{padding:5px 50px 8px 3px;margin:0}
+.nanny-book-spread{clear:both;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;background:#43291e;padding:5px;border:1px solid #846044;border-radius:8px;box-shadow:0 4px 7px #21170e}
+.nanny-book-page{border:1px solid #b79562;padding:clamp(9px,2.8vw,20px);min-height:215px;color:#342318;overflow-wrap:anywhere;font-family:Georgia,serif}
+.nanny-book-left{border-radius:8px 2px 2px 5px;background:radial-gradient(ellipse at 30% 24%,#fff2cf 0%,transparent 79%),linear-gradient(90deg,#dcc092,#ead0a2 86%,#b89262)}
+.nanny-book-right{border-radius:2px 8px 5px 2px;background:radial-gradient(ellipse at 74% 40%,#fff2cf 0%,transparent 78%),linear-gradient(90deg,#b89262,#ead0a2 15%,#dcc092)}
+.nanny-cookbook .nanny-book-page h3{font-size:clamp(16px,3.8vw,25px);line-height:1.1;margin:4px 0 10px;color:#342318}
+.nanny-cookbook .nanny-book-page h4{font-size:13px;margin:0 0 5px;padding-bottom:4px;border-bottom:1px solid #977548;color:#523922}
+.nanny-cookbook .nanny-book-page p,.nanny-book-page li{font-size:clamp(13px,3.2vw,16px);line-height:1.35}
+.nanny-cookbook .nanny-book-page .nanny-book-date{font-size:12px;margin:0;color:#63452d}
+.nanny-book-page ul{padding:0;list-style:none;margin:0}
+.nanny-book-page li{padding:4px 0}
+.nanny-book-ratings li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 5px;border-bottom:1px solid #b797714f}
+.nanny-cookbook nav{display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:9px}
+.nanny-cookbook nav .btn,.nanny-book-back{min-height:44px}
+.nanny-cookbook .btn:disabled{opacity:.55;cursor:default}
+.nanny-book-back{margin-top:5px}
+body.v127-rpg .overlay .modal:has(.nanny-cookbook){background:linear-gradient(135deg,#28352cf5,#21291ff5) !important}
+.nanny-book-spread,.nanny-book-spread *{text-shadow:none!important}

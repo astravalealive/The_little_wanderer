@@ -25924,7 +25924,7 @@ gameCanvas.addEventListener('pointerup',e=>{
  if(tapFrostholdExterior(wx,wy))return;
  if(tapWorkshopOrStump(wx,wy))return;
  if(tapAuthoredTownDoor(authoredTownDoorTap(wx,wy)))return;
- if(tapJager(wx,wy)||tapFoodStore(wx,wy))return;
+ if(tapNannyRecipeBook(wx,wy)||tapJager(wx,wy)||tapFoodStore(wx,wy))return;
  if(controlledSibling==='inca'){
   if(gardenMenuNear()&&farmProtected(wx,wy,0)){gardenHarvestMenu();return;}
   if(!incaVisit&&Math.hypot(wx-incaActor.x,wy-incaActor.y)<100){
@@ -27163,7 +27163,7 @@ function interactNannyMeal(){
  if(m.m.phase==='cooking'){
   nannyShooUntil=state.residentClock+1700;notify('Big Nanny: Away with you! It’s not done yet.');return true;
  }
- return openNannyBox(true);
+ return verb==='Read Nanny’s recipe book'?openNannyRecipeBook():openNannyBox(true);
 }
 const familyDinerNames={haigen:'Haigen',inca:'Inca',amy:'Amy',kev:'Grandad Kev',nanny:'Big Nanny',brian:'Uncle Brian'};
 function nannyBoxPoint(){
@@ -27178,6 +27178,42 @@ function nannyBoxNear(){
  const a=controlledSibling==='inca'?incaActor:state,p=nannyBoxPoint();
  return !!p&&dinnerOutside(a)&&dist(a,p)<57;
 }
+function tapNannyRecipeBook(wx,wy){
+ const p=nannyBoxPoint();
+ if(!p||Math.abs(wx-p.x)>21||wy<p.y-54||wy>p.y-25)return false;
+ const a=controlledSibling==='inca'?incaActor:state;
+ return dinnerOutside(a)&&dist(a,p)<=100?openNannyRecipeBook():false;
+}
+function openNannyRecipeBook(fromBox=false){
+ const recipes=grandparents.meal?.m.recipes.slice().reverse()||[];
+ const names=window.HaigenGrandparents.foodNames;
+ let index=0;
+ open('<article class="nanny-cookbook" aria-label="Nanny’s recipe book"><h2>Nanny’s recipe book</h2>'+
+  '<div id="nannyBookSpread" class="nanny-book-spread" aria-live="polite" aria-atomic="true"></div>'+
+  '<nav aria-label="Recipe pages"><button class="btn" id="nannyBookNewer" type="button">‹ Newer</button>'+
+  '<span id="nannyBookIndex"></span><button class="btn" id="nannyBookOlder" type="button">Older ›</button></nav>'+
+  (fromBox?'<button class="btn nanny-book-back" id="nannyBookBack" type="button">Back to ingredients</button>':'')+'</article>');
+ const newer=$('nannyBookNewer'),older=$('nannyBookOlder');
+ const render=()=>{
+  const entry=recipes[index],ingredients=Object.entries(names).filter(([key])=>entry?.counts[key]).map(([key,name])=>
+   '<li><b>'+entry.counts[key]+' ×</b> '+name+'</li>').join('');
+  const ratings=Object.entries(entry?.ratings||{}).map(([who,score])=>
+   '<li><span>'+familyDinerNames[who]+'</span><strong>'+score+'/5</strong></li>').join('');
+  const date=entry?'Day '+(Math.floor(entry.slot/2)+1)+' · '+(entry.slot%2?'Supper':'Breakfast'):'First Clearing';
+  $('nannyBookSpread').innerHTML='<section class="nanny-book-page nanny-book-left" aria-label="Recipe"><p class="nanny-book-date">'+date+
+   '</p><h3>'+(entry?safeText(entry.name):'No dishes yet')+'</h3><h4>Ingredients</h4>'+
+   (ingredients?'<ul>'+ingredients+'</ul>':'<p>Mam will write here when the first dish is ready.</p>')+
+   '</section><section class="nanny-book-page nanny-book-right" aria-label="Diner ratings"><p class="nanny-book-date">First Clearing table</p>'+
+   '<h3>Who liked it?</h3><h4>Ratings</h4>'+(ratings?'<ul class="nanny-book-ratings">'+ratings+'</ul>':(entry?'<p>No one has had a bowl yet.</p>':'<p>Ratings go here after someone eats.</p>'))+'</section>';
+  $('nannyBookIndex').textContent=recipes.length?(index+1)+' / '+recipes.length:'0 / 0';
+  newer.disabled=index===0;older.disabled=index>=recipes.length-1;
+ };
+ newer.onclick=()=>{if(index>0){index--;render();if(newer.disabled&&!older.disabled)older.focus();}};
+ older.onclick=()=>{if(index+1<recipes.length){index++;render();if(older.disabled&&!newer.disabled)newer.focus();}};
+ if(fromBox)$('nannyBookBack').onclick=()=>openNannyBox(true);
+ render();
+ return true;
+}
 function openNannyBox(fromNanny=false){
  if(!fromNanny&&!nannyBoxNear())return false;
  const id=controlledSibling==='inca'?'inca':'haigen',m=grandparents.meal;
@@ -27188,16 +27224,12 @@ function openNannyBox(fromNanny=false){
  const buttons=entries.filter(([key])=>source[key]>0&&m.offer(id,key)).map(([key,name])=>'<button class="btn" data-nanny-ingredient="'+key+'">Suggest '+name+' ('+Math.min(6,source[key])+')</button>');
  const comments=m.m.feedback.slice(-5).map(e=>'<p><b>'+familyDinerNames[e.id]+':</b> '+safeText(e.text)+'</p>').join('');
  const likes=Object.entries(m.m.tastes).flatMap(([who,prefs])=>Object.entries(prefs).filter(([,v])=>v.count>0&&v.score!==0).map(([key,v])=>familyDinerNames[who]+' '+(v.score>0?'likes ':'doesn’t fancy ')+names[key])).slice(0,12);
- const recipes=m.m.recipes.slice().reverse().map(e=>{
-  const amounts=entries.filter(([key])=>e.counts[key]).map(([key,name])=>e.counts[key]+' × '+name).join(' · ');
-  const ratings=Object.entries(e.ratings).map(([who,score])=>familyDinerNames[who]+' '+score+'/5').join(' · ');
-  return '<details'+(e.slot===m.m.slot?' open':'')+'><summary><b>'+safeText(e.name)+'</b> · Day '+(Math.floor(e.slot/2)+1)+' '+(e.slot%2?'supper':'breakfast')+'</summary><p>'+amounts+'</p><p>'+ (ratings||'No one has had a bowl yet.')+'</p></details>';
- }).join('');
  open('<h2>Nanny’s suggestion box</h2><p>Leave real ingredients for the next dish. Nanny remembers what everyone actually likes.</p><p><b>In the box:</b> '+(stash.join(', ')||'nothing yet')+'</p>'+
    (m.m.dish?'<p><b>Today’s dish:</b> '+safeText(m.m.dish)+'</p>':'')+
    (buttons.length?buttons.join(''):'<p>'+(m.m.phase==='cooking'?'The pot’s already on.':m.wants()?'Bring an ingredient from your bag.':'Come back when Nanny is planning a meal.')+'</p>')+
    (comments?'<h3>What they thought</h3>'+comments:'')+(likes.length?'<p><b>Nanny’s notes:</b> '+likes.join(' · ')+'</p>':'')+
-   '<h3>Nanny’s recipe book</h3>'+(recipes||'<p>No dishes recorded yet.</p>'));
+   '<button class="btn" id="nannyBookOpen" type="button">Open Nanny’s recipe book</button>');
+ $('nannyBookOpen').onclick=()=>openNannyRecipeBook(true);
  for(const btn of document.querySelectorAll('[data-nanny-ingredient]'))btn.onclick=()=>{
   if(m.deliver(id,btn.dataset.nannyIngredient,source)>0)openNannyBox(true);
  };
@@ -27402,7 +27434,17 @@ function drawNannyBox(p){
  ctx.fillStyle='#805639';ctx.fillRect(-20,-24,40,7);
  ctx.fillStyle='#a97d50';ctx.fillRect(-20,-25,40,2);ctx.fillRect(-19,-16,38,2);ctx.fillRect(-19,-8,38,2);
  ctx.fillStyle='#b79458';ctx.fillRect(-15,-23,3,21);ctx.fillRect(12,-23,3,21);
- ctx.fillStyle='#302018';ctx.fillRect(-9,-22,18,4);ctx.restore();
+ ctx.fillStyle='#302018';ctx.fillRect(-9,-22,18,4);
+ // A closed, brass-cornered book rests on the existing lid; no new collision footprint.
+ ctx.translate(0,-33);ctx.rotate(-.16);
+ ctx.fillStyle='#332518';ctx.fillRect(-15,-10,30,21);
+ ctx.fillStyle='#c8ad77';ctx.fillRect(-12,-5,26,14);
+ ctx.fillStyle='#876944';ctx.fillRect(-10,6,22,1);
+ const cover=ctx.createLinearGradient(-15,-9,12,7);cover.addColorStop(0,'#6e4b38');cover.addColorStop(.6,'#57372b');cover.addColorStop(1,'#3c2a24');
+ ctx.fillStyle=cover;ctx.fillRect(-15,-11,29,17);
+ ctx.strokeStyle='#bea06a';ctx.lineWidth=1;ctx.strokeRect(-12,-8,23,11);
+ ctx.beginPath();ctx.moveTo(0,-7);ctx.lineTo(5,-3);ctx.lineTo(0,1);ctx.lineTo(-5,-3);ctx.closePath();ctx.stroke();
+ ctx.fillStyle='#9b6743';ctx.fillRect(-8,7,3,5);ctx.restore();
 }
 
 // Rebirth artwork only: original seat height, foot plane and actor sort remain fixed.
