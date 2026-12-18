@@ -16683,6 +16683,24 @@ function tapCampCheckIn(x,y,aboveSeat=false){
  }
  return false;
 }
+const grandWalkActivity={
+ shelter:'Moving somewhere safer.',dinner:'Heading over for the family meal.',
+ ingredients:'Fetching ingredients for the pot.',cook:'Heading to the fire to cook.',
+ potWatch:'Heading to a seat to keep an eye on the pot.',eat:'Heading back for something to eat.',
+ social:'Joining everyone around the fire.',fire:'Heading over to light the campfire.',
+ wait:'Heading to a seat to wait out the night.',build:'Going to work on the camp chair.',
+ house:'Going to work on the cottage.',mark:'Going to mark out the cottage site.',
+ gatherHome:'Collecting supplies for the cottage.',seed:'Going to the Wanderer to buy seeds.',
+ plant:'Going to plant moonleaf in the garden.',harvest:'Going to pick moonleaf in the garden.',
+ ritual:'Heading back to the hearth for a quiet moment.',story:'Heading to the chair to tell a story.',
+ visit:'Going to check on the children.',sit:'Heading to a seat.',carve:'Heading to the seat to do some whittling.',
+ roam:'Taking a stroll around camp.'
+};
+const grandGroundWalkActivity={
+ mushroomPick:'Looking for mushrooms for Mam’s pot.',mushroomDrop:'Taking mushrooms to Mam.',
+ light:'Going to light a torch post for the evening.',repair:'Going to repair a damaged torch post.',
+ place:'Going to put up a new torch post.',clear:'Going to clear the camp path.'
+};
 function campGrandCheckInActivity(r){
  if(r.id==='nanny'&&incey.run){
   const p=incey.run.phase;
@@ -16690,15 +16708,29 @@ function campGrandCheckInActivity(r){
   if(p==='approach')return 'Heading to the dry clearing with Niko.';
   if(p==='call'||p==='spell'||p==='grow')return 'Waiting for Niko to grow Incey Wincey.';
  }
- const job=r.task?.kind;
- if(r.pose==='walk')return r.task?.ground?.kind==='mushroomPick'?'Looking for mushrooms.':r.task?.ground?.kind==='mushroomDrop'?'Taking mushrooms to Mam.':['light','repair'].includes(r.task?.ground?.kind)?'On torch duty.':job==='ingredients'?'Fetching ingredients.':job==='cook'?'Heading to the fire.':job==='fire'?'On torch duty.':'Walking.';
- if(r.pose==='sweep')return 'Sweeping Incey Wincey’s old webs.';
+ const t=r.task,job=t?.kind;
+ if(r.id==='nanny'&&inceySweepPose){
+  if(r.pose==='walk'&&inceySweepPose.mode==='walk')return 'Heading over to clear Incey Wincey’s webs.';
+  if(r.pose==='sweep')return 'Sweeping Incey Wincey’s old webs.';
+ }
+ const lore=residentLoreRuns[r.id];
+ if(lore&&r.pose==='walk')return 'Heading to the Knowledge Stone to study.';
+ if(lore&&lore.dwell>0)return 'Studying at the Knowledge Stone.';
+ if(r.pose==='walk'){
+  if(job==='grounds'&&t.cover&&t.ground?.kind==='light')return 'Lighting a torch post for Kev.';
+  if(job==='ingredients'&&t.site==='deliver')return 'Bringing the ingredients back to the pot.';
+  if(job==='grounds'&&Object.hasOwn(grandGroundWalkActivity,t.ground?.kind))return grandGroundWalkActivity[t.ground.kind];
+  if(job==='sleep')return grandHomeIndoor(r.id)?'Heading to the cottage to sleep.':'Heading to the fireside to rest.';
+  if(headSeatSession?.who===r.id&&!headSeatSession.seated)return 'Heading to a seat by the campfire.';
+  if(Object.hasOwn(grandWalkActivity,job))return grandWalkActivity[job];
+  return 'Walking nearby.';
+ }
  if(r.pose==='stir')return 'Stirring the pot.';
  if(r.pose==='carve')return 'Whittling.';
  if(r.pose==='story')return 'Telling a story.';
  if(r.pose==='eat')return 'Eating.';
  if(r.pose==='rest')return 'Resting.';
- if(r.pose==='sit')return job==='potWatch'?'Watching the pot.':'Sitting down.';
+ if(r.pose==='sit')return job==='potWatch'?'Watching the pot.':r.hearth?.mode==='listen'?'Listening to the story.':r.hearth?.mode==='drink'?'Having a drink by the fire.':'Sitting down.';
  return 'Standing nearby.';
 }
 function draw(){campCheckInHits.length=0;if(frostholdRoom){drawFrostholdRoom();return}ensureWorldLocator();const energyHud=$('energyMeter');if(energyHud)energyHud.textContent='💤 Energy '+Math.ceil(state.energy)+'/100'+(state.resting?' · Resting':'');const questHud=$('campQuestHud');if(questHud)questHud.textContent=state.campClearingDone?'🏕️ Campsite secure ✓':'🏕️ Clear campsite '+state.campClearingPicked.length+'/'+campDebris.length+' · X Collect brush';const homeHud=$('homesteadHud');if(homeHud)homeHud.textContent='🪵 '+state.wood+'/'+woodCarryLimit+' · 📦 '+state.woodStored+'/'+woodStoreLimit()+' · 🪨 '+state.stone+' · 🥚 '+state.eggs+' · 🐟 '+state.fish+' · 🥩 '+state.rawMeat+' · 🥕 '+state.vegetables+' · 🩵 '+state.medicinalMushrooms+' · 🧪 '+state.antidotes;const restButton=$('restBtn');if(restButton)restButton.textContent=state.resting?'🌤️ Wake up':'💤 Rest';const dayHud=$('day');if(dayHud)dayHud.title=state.weather?.mode==='rain'?'Rain falling over Haigen’s world':'Clear weather';const hungerHud=$('hungerMeter');if(hungerHud){hungerHud.textContent='🍲 Hunger '+Math.ceil(state.hunger)+'/100';hungerHud.style.color=state.hunger<=20?'#ff9990':state.hunger<=45?'#ffd47b':'#f3d18b'}const hp=$('lifeMeter'),fill=$('lifeFill');if(hp&&fill){hp.firstChild.textContent='❤️ Health '+Math.ceil(state.health)+'/100'+(state.poisonMs>0?' · 🟢 POISONED':'')+(collapseRemaining>0?' · 💤 RESCUE':'');hp.setAttribute('aria-valuenow',String(Math.ceil(state.health)));fill.style.width=state.health+'%';fill.style.background=state.health>60?'#73c977':state.health>30?'#e9bd59':'#e35c55'}ctx.clearRect(0,0,W,H);const zoom=worldZoom();ctx.save();ctx.translate(W/2,H/2);ctx.scale(zoom,zoom);ctx.translate(-cam.x,-cam.y);
@@ -28271,9 +28303,11 @@ function tickInceySweep(dt,a,r){
  const action=inceyEcology?.tickSweep(dt,a,r);
  if(!action){if(r.pose==='sweep')r.pose='idle';return false;}
  const next=action.next;
+ // Remember just the sweep step this frame so check-ins can explain the walk.
+ inceySweepPose=action;
  endHeadSeat('nanny');r.task=null;
  if(next){r.dir=trollFacing(next.x-a.x,next.y-a.y);Object.assign(a,next);r.anim+=dt;r.pose='walk';}
- else{r.pose='sweep';r.dir=trollFacing(action.target.x-a.x,action.target.y-a.y);inceySweepPose=action;}
+ else{r.pose='sweep';r.dir=trollFacing(action.target.x-a.x,action.target.y-a.y);}
  return true;
 }
 const inceyFootprint=[[0,0],[-50,-16],[50,-16],[-50,20],[50,20],[0,-45],[0,32]];
