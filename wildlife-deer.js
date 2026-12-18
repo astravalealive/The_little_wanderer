@@ -46,25 +46,33 @@ function deerCampDetour(from,to,center,radius,woodland,blocked){
  return [];
 }
 
-window.HaigenUpdateWoodlandDeer=function(frameDt,{woodlandDailyPhase,companions,woodlandDeer,wildlifeBudget,time,blockedBySolid,rbWoodland,deerThreat,dist,clamp,seeded,campDistance,campProtectionRadius,cottage,deerEscape,birds,wildlifeCampStep,resolveSolidMovement}){
+window.HaigenUpdateWoodlandDeer=function(frameDt,{woodlandDailyPhase,companions,woodlandDeer,wildlifeBudget,time,blockedBySolid,dryGround=()=>true,rbWoodland,deerThreat,dist,clamp,seeded,campDistance,campProtectionRadius,cottage,deerEscape,birds,wildlifeCampStep,resolveSolidMovement}){
 const daily=woodlandDailyPhase(),skolli=companions[1];
  for(const a of woodlandDeer){
   const dt=wildlifeBudget(a,frameDt,!a.placed||time<a.scaredUntil||time<a.alertUntil);
   if(!dt)continue;
   const step=dt/1000;
-  // Resolve a deterministic clear starting point against the game's existing collision map.
-  if(!a.placed){
-   a.placed=true;
-   if(blockedBySolid(a.x,a.y)){
-    for(const radius of [45,90,150,210]){
-     let found=false;
-     for(let j=0;j<12;j++){
-      const angle=j*Math.PI/6+a.phase,x=a.homeX+Math.cos(angle)*radius,y=a.homeY+Math.sin(angle)*radius;
-      if(rbWoodland(x,y)&&!blockedBySolid(x,y)){a.x=a.homeX=a.targetX=x;a.y=a.homeY=a.targetY=y;found=true;break}
+  // Find a dry bank once; an old position or a changed shoreline can
+  // also leave an already placed animal stranded. Never draw a failed spawn.
+  if(!a.placed||!dryGround(a.x,a.y)){
+   if(time<(a.placementRetryAt||0))continue;
+   const placeable=(x,y)=>rbWoodland(x,y)&&!blockedBySolid(x,y)&&campDistance(x,y)>=campProtectionRadius+100;
+   if(!placeable(a.x,a.y)){
+    const origin=a.placed?a:{x:a.homeX,y:a.homeY};
+    let bank=null;
+    for(const radius of [24,45,72,105,150,210,290,390,540]){
+     for(let j=0;j<16;j++){
+      const angle=j*Math.PI/8+a.phase,x=origin.x+Math.cos(angle)*radius,y=origin.y+Math.sin(angle)*radius;
+      if(placeable(x,y)){bank={x,y};break}
      }
-     if(found)break;
+     if(bank)break;
     }
+    if(!bank){a.placed=false;a.placementRetryAt=time+1000;continue}
+    a.x=a.targetX=bank.x;a.y=a.targetY=bank.y;
+    if(!placeable(a.homeX,a.homeY)){a.homeX=bank.x;a.homeY=bank.y}
+    a.campRoute=null;a.walking=false;
    }
+   a.placed=true;
   }
   const human=deerThreat(a),hd=dist(a,human),sd=skolli?dist(a,skolli):Infinity;
   const threat=sd<hd?skolli:human,d=Math.min(hd,sd);
@@ -175,7 +183,7 @@ const daily=woodlandDailyPhase(),skolli=companions[1];
   if(!rbWoodland(nx,ny)||blockedBySolid(nx,ny)){
    // Use the game's collision slide, but never slide outside the woodland.
    const slide=resolveSolidMovement(a.x,a.y,nx,ny);
-   if(!wildlifeCampStep(a,slide.x,slide.y,campProtectionRadius+100)||!rbWoodland(slide.x,slide.y)||(slide.x===a.x&&slide.y===a.y)){
+   if(!wildlifeCampStep(a,slide.x,slide.y,campProtectionRadius+100)||!rbWoodland(slide.x,slide.y)||blockedBySolid(slide.x,slide.y)||(slide.x===a.x&&slide.y===a.y)){
     a.campRoute=null;const turn=a.phase+Math.floor(time/1700)*2.399;
     a.targetX=clamp(a.x+Math.cos(turn)*75,100,3400);
     a.targetY=clamp(a.y+Math.sin(turn)*75,100,3000);
