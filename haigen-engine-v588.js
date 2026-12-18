@@ -2700,9 +2700,20 @@ const homeFire=homeFires.find(f=>dist(f,firstFire)<2)||homeFires.find(f=>dist(f,
 if(homeFire){homeFire.x=firstFire.x;homeFire.y=firstFire.y;}
 const ruins={x:2160,y:460};
 const sacredGroveLayout=[[-215,-75,0,255],[-75,-145,1,255],[85,-140,2,265],[225,-65,3,270],[-245,75,4,270],[245,90,0,265],[-220,225,2,255],[225,235,1,260],[-155,335,3,230],[165,340,4,235],[-345,-185,2,275],[-205,-245,4,280],[-45,-270,0,270],[125,-255,3,280],[305,-205,1,275],[-390,-35,1,285],[390,-30,4,280],[-400,125,3,270],[400,130,2,280],[-365,285,0,275],[365,285,3,270],[-290,415,4,250],[290,420,1,255],[-150,475,2,240],[160,475,0,245]];
-const sacredGroveImages=Array.from({length:5},(_,i)=>{const img=new Image();img.src='./ancient_tree_0'+(i+1)+'.png';return img});
+// Warm the original grove art only when the outdoor camera approaches it.
+let sacredGroveImages=null;
+const sacredGroveTrees=sacredGroveLayout.map(([dx,dy,i,h],j)=>({
+ x:ruins.x+dx,y:ruins.y+dy,i,h,id:210000+j,type:'tree',size:h/124
+}));
+function preloadSacredGrove(halfW,halfH){
+ if(sacredGroveImages||Math.abs(cam.x-ruins.x)>halfW+720||
+    cam.y-halfH>ruins.y+665||cam.y+halfH<ruins.y-750)return;
+ sacredGroveImages=Array.from({length:5},(_,i)=>{
+  const img=new Image();img.decoding='async';img.src='./ancient_tree_0'+(i+1)+'.png';return img;
+ });
+}
 function sacredGroveClear(o){return Math.abs(o.x-2160)<450&&o.y>155&&o.y<970}
-function sacredGroveReady(){return sacredGroveImages.every(i=>i.complete&&i.naturalWidth>0)}
+function sacredGroveReady(){return !!sacredGroveImages&&sacredGroveImages.every(i=>i.complete&&i.naturalWidth>0)}
 let groveTrailTile=null;
 function sacredGrovePath(){
  if(!paintedTrailsReady)return;
@@ -2745,8 +2756,28 @@ function sacredGrovePath(){
  ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(groveTrailTile,1835,475,800,850);ctx.restore();
 }
 function sacredGroveGround(){if(!sacredGroveReady())return;ctx.save();const g=ctx.createRadialGradient(ruins.x,ruins.y+100,40,ruins.x,ruins.y+100,330);g.addColorStop(0,'rgba(54,53,25,0)');g.addColorStop(.65,'rgba(29,34,17,.13)');g.addColorStop(1,'rgba(29,34,17,0)');ctx.fillStyle=g;ctx.fillRect(ruins.x-330,ruins.y-230,660,660);ctx.restore()}
-function sacredGroveQueue(q){if(!sacredGroveReady()||Math.abs(cam.x-ruins.x)>W/worldZoom()/2+650||Math.abs(cam.y-ruins.y)>H/worldZoom()/2+800)return;for(const [dx,dy,i,h] of sacredGroveLayout){const x=ruins.x+dx,y=ruins.y+dy,img=sacredGroveImages[i],w=h*img.naturalWidth/img.naturalHeight;q.push({y,draw:()=>{ctx.save();ctx.imageSmoothingEnabled=true;ctx.drawImage(img,x-w/2,y-h,w,h);ctx.restore()}})}}
-function sacredGroveBlocked(x,y){return sacredGroveReady()&&sacredGroveLayout.some(([dx,dy])=>Math.hypot((x-ruins.x-dx)/48,(y-ruins.y-dy+18)/34)<1)}
+function sacredGroveQueue(q){
+ const zoom=worldZoom(),halfW=W/(2*zoom),halfH=H/(2*zoom);
+ preloadSacredGrove(halfW,halfH);
+ if(!sacredGroveImages||Math.abs(cam.x-ruins.x)>halfW+650||Math.abs(cam.y-ruins.y)>halfH+800)return;
+ const spare=sacredGroveImages.find(img=>img.complete&&img.naturalWidth);
+ const woodlandSpare=spare?null:forestVarietySprites.find(a=>a.canvas)?.canvas;
+ for(const tree of sacredGroveTrees){
+  const {x,y,i,h}=tree,img=sacredGroveImages[i];
+  if(Math.abs(x-cam.x)>halfW+230||y<cam.y-halfH-32||y-h>cam.y+halfH)continue;
+  q.push({y,draw:()=>{
+   const art=img.complete&&img.naturalWidth?img:spare||woodlandSpare;
+   if(!art){rbDrawTree(tree);return}
+   const w=h*(art.naturalWidth||art.width)/(art.naturalHeight||art.height);
+   ctx.save();ctx.imageSmoothingEnabled=true;ctx.drawImage(art,x-w/2,y-h,w,h);ctx.restore();
+  }});
+ }
+}
+// Grove trunks keep exactly their original positions and footprint regardless of image state.
+function sacredGroveBlocked(x,y){
+ if(Math.abs(x-ruins.x)>448||y<ruins.y-322||y>ruins.y+491)return false;
+ return sacredGroveLayout.some(([dx,dy])=>Math.hypot((x-ruins.x-dx)/48,(y-ruins.y-dy+18)/34)<1);
+}
  // V297: runestone at the northern woodland trail terminus, beneath Stoneback Highlands
 const runeGuardianId=9001;for(let i=objects.length-1;i>=0;i--){const o=objects[i];if(o.type==='tree'&&Math.hypot(o.x-1540,o.y-480)<155)objects.splice(i,1)}// V299: guardian tree permanently removed; keep the rune clearing open.
 // V100: opt-in coop. Hens do not exist until the physical plot is built.
@@ -26069,6 +26100,7 @@ for(const event of ['pointerup','pointercancel'])document.addEventListener(event
 gameCanvas.addEventListener('wheel',e=>{e.preventDefault();setCameraZoom(cameraZoom*Math.exp(-e.deltaY*.001))},{passive:false});
 let lastWorldError='';
 function reportWorldError(error){
+ if(window.__haigenOpeningFrame){window.__haigenOpeningFrame=null;$('woodlandOpening').hidden=true;}
  const message=error&&error.message?error.message:String(error);
  if(message!==lastWorldError){console.error('Haigen world rendering error',error);lastWorldError=message;}
  const panel=$('worldError');
@@ -30544,6 +30576,35 @@ function drawBlue(){
  smallWildlifeShadow(b.x,b.y+1,Math.min(15,(f.shadowWidth??f.w)*scale*.24),2.8);ctx.save();ctx.imageSmoothingEnabled=false;const crouch=b.action==='eat'||b.action==='pounce';const dh=crouch&&!special?h*.72:h;ctx.drawImage(f.c,f.l,f.t,f.w,f.h,b.x-(f.anchorX??f.w/2)*scale,b.y-(f.anchorY??f.h)*dh/f.h,w,dh);if(b.catchItem&&!special){const p=b.catchItem,carrying=b.action==='carry',x=carrying?b.x+(b.dir===0?18:b.dir===1?-18:0):p.x,y=carrying?b.y-15:p.y;ellipse(x,y,8,4,'#71635d');ellipse(x+6,y-1,3,3,'#88766e');ctx.strokeStyle='#9b8178';ctx.beginPath();ctx.moveTo(x-6,y);ctx.quadraticCurveTo(x-12,y+5,x-15,y+1);ctx.stroke();}ctx.restore();
 }
 
+// Only essential art in the current view can hold the opening screen.
+function openingArtworkReady(){
+ const ready=im=>!im||!im.src||im.complete;
+ if(cameraZoom<.18||duneBasinVisit||nikoVisit||alfheimVisit||emberRoom||frostholdRoom||mountainInside||workshopInside)return true;
+ if(visitorRoom==='ship')return ready(landingWreck);
+ if(visitorRoom==='home'||homeInside&&controlledSibling!=='inca')return ready(approvedHomes.interior[displayedHouseTier()]);
+ if(visitorRoom||trollStumpInside)return true;
+ const z=worldZoom(),dx=W/(2*z),dy=H/(2*z);
+ const visible=(x,y,half,height,below=8)=>x+half>=cam.x-dx&&x-half<=cam.x+dx&&y+below>=cam.y-dy&&y-height<=cam.y+dy;
+ if(!siblingAway('haigen')&&visible(state.x,state.y,56,138)&&rbEnabled&&!haigenMovementReady&&!haigenApprovedAtlasReady&&!ready(haigenMovementAtlas))return false;
+ if(rbEnabled&&[[0,0],[-dx,-dy],[dx,-dy],[-dx,dy],[dx,dy]].some(([x,y])=>rbWoodland(cam.x+x,cam.y+y))&&
+    (!ready(woodlandFloorImage)||!ready(woodlandOverlayImage)||!ready(woodlandSceneryArt)))return false;
+ if(companions.some(o=>o.kind==='rabbit'&&visible(o.x,o.y,55,92))&&!adultDylanReady&&!approvedDylanReady&&(!ready(adultDylanAtlas)||!ready(approvedDylanAtlas)))return false;
+ if(companions.some(o=>o.kind==='fox'&&visible(o.x,o.y,78,96))&&!ready(skolliAtlas))return false;
+ if(visible(ruins.x,ruins.y,112,265,40)&&!ready(approvedRunestone))return false;
+ if(sacredGroveImages&&sacredGroveTrees.some(t=>visible(t.x,t.y,150,t.h)&&!ready(sacredGroveImages[t.i])))return false;
+ const camp=state.campTier>0||housePreviewTier>0?homeFacadeGeometry():null;
+ if(camp&&visible(camp.x,camp.top+camp.h,camp.w/2,camp.h)&&!ready(camp.sprite))return false;
+ const wreck=landingSite(),preview=state.devKitEnabled&&landingFacadePreview;
+ if(wreck&&visible(wreck.x,wreck.y+195,350,510)){
+  const hall=preview==='hall'||preview!=='wreck'&&wreck.restored;
+  if(!ready(hall?landingHall:landingWreck))return false;
+ }
+ const fire=campsiteFire();
+ if(fire&&visible(fire.x,fire.y,90,105,25)&&!ready(woodlandHearthArt))return false;
+ const a=incaActor;
+ if(a.ready&&!a.room&&!siblingAway('inca')&&visible(a.x,a.y,48,130)&&!incaFrames.idle[a.dir])return false;
+ return true;
+}
 function frame(now){
  if(document.hidden||pageSuspended){last=now;requestAnimationFrame(frame);return;}
  // A held button or stick from before a tab switch is not a fresh input.
@@ -30581,6 +30642,7 @@ function frame(now){
   if(measure)diag.renderMs+=performance.now()-t;
   if(!window.__haigenWorldReady)saltwickArt?.warmLodge?.();
   window.__haigenWorldReady=true;
+  if(window.__haigenOpeningFrame)window.__haigenOpeningFrame(openingArtworkReady());
   const error=$('worldError');if(error&&error.style.display!=='none'){error.style.display='none';lastWorldError='';}
  }catch(error){hideLandingClueCard();reportWorldError(error);}
  if(measure){diag.frameMs.push(performance.now()-frameStart);if(diag.frameMs.length>60)diag.frameMs.shift();diag.frameGapMs.push(frameGap);if(diag.frameGapMs.length>60)diag.frameGapMs.shift();diag.frames++;if(now-diag.lastPanel>=500){diag.lastPanel=now;diag.renderPanel()}}
