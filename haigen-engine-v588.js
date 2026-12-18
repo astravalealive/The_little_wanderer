@@ -10676,6 +10676,68 @@ function ruin(x,y){
  ctx.drawImage(approvedRunestoneCanvas,470,315,185,760,left+w*470/1122,top+h*315/1402,w*185/1122,h*760/1402);
  ctx.restore();
 }const campfireArt=['stone','wood','burning'].map(k=>{const i=new Image();i.src='assets/campfire-'+k+'.png';return i});
+// Cosmetic only: the ingredient sprites come from the same debit that starts
+// the meal. No replay on load, no second inventory transfer and no sound spam.
+let nannyPotToss=null;
+function startNannyPotToss(items){
+ const a=grandBook.actors.nanny;
+ if(state.emberCookset!=='installed'||!a||!Number.isFinite(a.x)||!Number.isFinite(a.y)||dist(a,firstFire)>115)return;
+ nannyPotToss={items:items.slice(0,12),x:a.x,y:a.y-42,at:state.residentClock};
+}
+function nameNannyPotDish(label,ingredients,slot){
+ if(state.emberCookset!=='installed')return null;
+ if(ingredients.length!==1)return label;
+ const names={
+  vegetables:['The Garden Plot Thickens','Seven Shades of Green'],
+  eggs:['The Hen’s Alibi','A Clutch Decision'],
+  mushrooms:['Much Ado About Mushrooms','The Mushroom Meeting'],
+  fish:['The Fish That Got Stewed','A Finishing Touch'],
+  rawMeat:['The Roast with the Most','Mam’s Meaty Mystery'],
+  berries:['The Bramble Brouhaha','Jam Tomorrow, Stew Today']
+ };
+ const list=names[ingredients[0]];return list?list[Math.max(0,slot)%list.length]:label;
+}
+function drawPotIngredient(key,x,y,lean){
+ ctx.save();ctx.translate(x,y);ctx.rotate(lean);
+ ctx.strokeStyle='#30261c';ctx.lineWidth=1.1;
+ const blob=(x,y,w,h,colour)=>{
+  ctx.fillStyle=colour;ctx.beginPath();ctx.ellipse(x,y,w,h,0,0,Math.PI*2);ctx.fill();ctx.stroke();
+ };
+ if(key==='vegetables'){
+  blob(-3,0,3.2,5,'#779351');blob(2,-1,3.7,5,'#a3ad63');blob(0,2,3.5,3,'#bac684');
+ }else if(key==='berries'){
+  blob(-2,-2,2.5,2.4,'#a64f55');blob(2,-1,2.5,2.5,'#723c60');blob(0,2,2.6,2.3,'#aa555b');
+ }else if(key==='mushrooms'){
+  blob(0,2,1.8,3.3,'#d3b394');blob(0,-1,4.2,2.6,'#82543b');
+ }else if(key==='eggs'){
+  blob(0,0,3.3,4.6,'#f4dfb7');ctx.fillStyle='#fff4d5';ctx.fillRect(-1.5,-2.6,1.6,1.6);
+ }else if(key==='fish'){
+  ctx.fillStyle='#9bb7ac';ctx.beginPath();ctx.moveTo(-7,-3);ctx.lineTo(-3,0);ctx.lineTo(-7,3);ctx.closePath();ctx.fill();ctx.stroke();
+  blob(1,0,5,2.9,'#a3baac');ctx.fillStyle='#29362e';ctx.fillRect(3,-1,1,1);
+ }else{
+  blob(0,0,5,3.7,'#995b49');blob(2,1,2,1.4,'#e0b48b');
+ }
+ ctx.restore();
+}
+function drawNannyPotToss(s){
+ const t=nannyPotToss;if(!t||haigenReducedMotion?.matches)return;
+ const elapsed=state.residentClock-t.at;
+ if(elapsed>t.items.length*105+620){nannyPotToss=null;return;}
+ const tx=s.x,ty=s.y-64;
+ for(let i=0;i<t.items.length;i++){
+  const age=elapsed-i*105;if(age<0||age>535)continue;
+  const flight=age/355;
+  if(flight<=1){
+   const x=t.x+(tx-t.x)*flight,y=t.y+(ty-t.y)*flight-Math.sin(Math.PI*flight)*(24+i%3*4);
+   drawPotIngredient(t.items[i],x,y,flight*Math.PI*(i%2===0?1:-1));
+   continue;
+  }
+  const splash=(age-355)/180;
+  ctx.save();ctx.globalAlpha*=.75*(1-splash);ctx.fillStyle='#deaa70';
+  for(let j=-1;j<=1;j++)ctx.fillRect(tx+j*(3+splash*10),ty-6*Math.sin(splash*Math.PI)-Math.abs(j),1.8,1.8);
+  ctx.restore();
+ }
+}
 function drawIronCookset(s){
  if(state.emberCookset!=='installed'||dist(s,firstFire)>=2||!s.lit||grandparents.meal?.m.phase!=='cooking')return;
  ctx.save();ctx.translate(s.x,s.y);ctx.lineCap='round';ctx.lineJoin='round';
@@ -10688,6 +10750,7 @@ function drawIronCookset(s){
  ellipse(0,-63,24,6.6,'#746252');ellipse(0,-64,21,4.8,'#372a23');
  if(s.lit){ctx.strokeStyle='rgba(230,211,185,.35)';ctx.lineWidth=2;for(let i=0;i<2;i++){const k=Math.sin(time*.008+i*2);ctx.beginPath();ctx.moveTo(i*8-4,-67);ctx.quadraticCurveTo(7*k+i*6-4,-75,i*8-6,-82);ctx.stroke();}}
  ctx.restore();
+ drawNannyPotToss(s);
 }
 const isMainCampfire=f=>f.kind==='campfire'&&dist(f,firstFire)<2;
 function campfireArtOpacity(f,main){
@@ -26948,7 +27011,7 @@ const grandHost={
  food:()=>Math.max(0,state.food-2),eat:()=>{if(state.food<=2)return false;state.food--;return true;},
  canBuild:()=>state.campClearingDone&&state.wood>=8&&!!campsiteFire(),build:()=>{if(state.wood<8)return false;state.wood-=4;return true;},
  requestCookset:nannyRequestsCookset,
- meals:{daytime:()=>state.daytime,mixes:()=>state.emberCookset==='installed',warm:()=>campsiteFire()?.lit===true,save,
+ meals:{daytime:()=>state.daytime,mixes:()=>state.emberCookset==='installed',warm:()=>campsiteFire()?.lit===true,save,toss:startNannyPotToss,nameDish:nameNannyPotDish,
   say:line=>{if(campDistance(state.x,state.y)<650)notify(line);},
   leftovers:n=>{state.food+=n;},
   recipe:stash=>{

@@ -78,17 +78,24 @@ function mealService(book,h){
  function cook(dt){
   if(!canCook())return;
   if(m.phase==='waiting'){
-   let count=0,label=null;const ingredients=new Set();
+   let count=0,label=null;const ingredients=new Set(),toss=[];
    for(let i=0;i<2;i++){
     const r=recipe();if(!r||label&&label!==r.label)break;
-    for(const use of r.uses||[r]){use.source[use.key]-=use.count;ingredients.add(use.key);}
+    for(const use of r.uses||[r]){
+    use.source[use.key]-=use.count;ingredients.add(use.key);
+    for(let n=0;n<use.count&&toss.length<12;n++)toss.push(use.key);
+   }
     count+=3;label=label||r.label;
    }
-   Object.assign(m,{phase:'cooking',portions:count,left:7000,dish:label||'camp food',ingredients:[...ingredients]});h.save();
+   Object.assign(m,{phase:'cooking',portions:count,left:7000,dish:label||'camp food',ingredients:[...ingredients]});h.toss?.(toss);h.save();
   }
   m.left=Math.max(0,m.left-dt);
   if(m.left>0)return;
-  m.phase='ready';h.say('Big Nanny: '+(m.slot%2===0?'Breakfast':'Supper')+' is ready! Help yourselves.');h.save();
+  m.phase='ready';
+  const name=h.nameDish?.(m.dish,m.ingredients,m.slot);
+  if(name)m.dish=name;
+  h.say(name?'Big Nanny: ‘'+m.dish+'’ is ready!':('Big Nanny: '+(m.slot%2===0?'Breakfast':'Supper')+' is ready! Help yourselves.'));
+  h.save();
  }
  function available(id){return m.phase==='ready'&&m.portions>0&&diners.includes(id)&&!m.served.includes(id);}
  function serve(id){if(!available(id))return false;m.portions--;m.served.push(id);

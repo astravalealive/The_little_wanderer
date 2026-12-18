@@ -4,15 +4,15 @@ const family=require('../grandparents.js');
 const source=fs.readFileSync(require('node:path').join(__dirname,'../haigen-engine-v588.js'),'utf8');
 const begin=source.indexOf('function nannyPotTime('),end=source.indexOf('const grandHost=',begin);
 assert.ok(begin>0&&end>begin);
-const state={daytime:22,vegetables:3,harvestedAt:{}},sites={nanny:{x:0,y:0},kev:{x:-10,y:0},nannySeat:{x:0,y:0},chair:{x:0,y:0},cook:{x:70,y:0},stirAt:{x:70,y:0}};
+const state={daytime:22,vegetables:3,harvestedAt:{},emberCookset:'installed'},sites={nanny:{x:0,y:0},kev:{x:-10,y:0},nannySeat:{x:0,y:0},chair:{x:0,y:0},cook:{x:70,y:0},stirAt:{x:70,y:0}};
 const foodStore={ready:true,x:145,y:0},box={x:35,y:0},bush={x:110,y:50,id:17,type:'bush'};
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-let danger=false,saveCount=0;
+let danger=false,saveCount=0,visibleToss=[],announced=null;
 let g;
 const ctx=vm.createContext({state,foodStore,dist,grandStand:()=>true,campDanger:()=>danger,firstFire:{x:25,y:0},sceneryInView:()=>[bush],worldEditorHidden:new Set(),
  berryReady:o=>!state.harvestedAt[o.id],canPlaceScenery:()=>true,foodStoreReach:a=>dist(a,foodStore)<112,kevGroundPhase:()=>state.daytime,nannyBoxPoint:()=>box,save:()=>saveCount++});
-vm.runInContext(source.slice(begin,end),ctx);
-const meals={daytime:()=>state.daytime,mixes:()=>false,warm:()=>true,save:()=>saveCount++,say(){},leftovers(){},
+vm.runInContext(source.slice(begin,end)+source.slice(source.indexOf('function nameNannyPotDish('),source.indexOf('function drawPotIngredient(')),ctx);
+const meals={daytime:()=>state.daytime,mixes:()=>false,warm:()=>true,save:()=>saveCount++,say(line){announced=line;},toss(items){visibleToss=items;},nameDish:ctx.nameNannyPotDish,leftovers(){},
  recipe:stash=>stash.vegetables>=3?{key:'vegetables',count:3,source:stash,label:'vegetable stew'}:stash.berries>=6?{key:'berries',count:6,source:stash,label:'berry meal'}:null};
 const host={enabled:()=>true,sites:()=>sites,stand:()=>true,night:()=>false,child:()=>null,warm:()=>true,safe:()=>!danger,food:()=>0,canFire:()=>false,canCook:()=>false,canBuild:()=>false,
  potRoutine:()=>true,potTime:ctx.nannyPotTime,potIngredientJob:ctx.nannyPotIngredientJob,takePotIngredients:ctx.nannyTakePotIngredients,meals,
@@ -34,6 +34,14 @@ for(let i=0;i<800&&g.meal.m.phase!=='ready';i++){
 assert.ok(fetched&&used&&watch&&backToStir,'fetch, deliver, sit and return to stir');
 assert.deepEqual([g.meal.m.phase,g.meal.m.portions,g.meal.m.stash.vegetables],['ready',3,0]);
 assert.ok(saveCount>5);
+assert.deepEqual(visibleToss,['vegetables','vegetables','vegetables']);
+assert.deepEqual(g.meal.m.ingredients,['vegetables']);
+assert.equal(g.meal.m.dish,'The Garden Plot Thickens');
+assert.match(announced,/The Garden Plot Thickens.*is ready/);
+assert.equal(ctx.nameNannyPotDish('Nanny’s Two-Things Stew',['fish','mushrooms'],0),'Nanny’s Two-Things Stew');
+state.emberCookset=null;
+assert.equal(ctx.nameNannyPotDish('normal stew',['vegetables'],0),null);
+state.emberCookset='installed';
 const carry={version:1,meal:{carry:{berries:3,vegetables:1}}};
 assert.deepEqual(family.load(carry).meal.carry,{vegetables:1,berries:3});
 const gathering=family.mealService(family.load({version:1}),meals);gathering.tick();
