@@ -8553,7 +8553,28 @@ function drawSaltwickConversation(){
  if(anchor<15||anchor>W-15||head<38||head>H-85)return;
  drawResidentBubble(a.name+': '+a.speech,anchor,head,false);
 }
-function drawResidentBubble(message,anchor,head,thought=false){
+function campSpeechSlot(anchor,head,width,height,top,bottom){
+ const half=width/2,minX=half+8,maxX=W-half-8;
+ const x=clamp(anchor,minX,maxX),y=clamp(head,top+height,bottom);
+ const hud=rebirthSpeechObstacles();
+ const fits=(sx,sy)=>sx>=minX&&sx<=maxX&&sy>=top+height&&sy<=bottom&&
+  sy>=head-100&&sy<=head+36&&Math.abs(sx-anchor)<=Math.min(160,W*.40)&&
+  !hud.some(([l,t,r,b])=>sx+half+4>l&&sx-half-4<r&&sy+11>t&&sy-height-4<b);
+ if(fits(x,y))return [x,y];
+ const xs=[x,minX,maxX],ys=[y];
+ for(const [l,t,r,b] of hud){
+  xs.push(l-half-5,r+half+5);
+  ys.push(t-12,b+height+5);
+ }
+ let best=null,cost=Infinity;
+ for(const sx of xs)for(const sy of ys){
+  if(!fits(sx,sy))continue;
+  const score=Math.abs(sx-anchor)+Math.abs(sy-head)*1.5;
+  if(score<cost){cost=score;best=[sx,sy];}
+ }
+ return best;
+}
+function drawResidentBubble(message,anchor,head,thought=false,camp=false){
  const top=W<500?105:70,bottom=H-(W<500?160:94);
  if(!message||anchor<12||anchor>W-12||head<24||head>bottom+38||bottom-top<65)return false;
  ctx.save();ctx.setTransform(gameCanvas.width/W,0,0,gameCanvas.height/H,0,0);
@@ -8565,8 +8586,10 @@ function drawResidentBubble(message,anchor,head,thought=false){
   else lines[i]=trial;
  }
  const width=Math.max(...lines.map(line=>ctx.measureText(line).width))+2*pad,height=lines.length*step+2*pad;
- const x=clamp(anchor,width/2+8,W-width/2-8),y=clamp(head,top+height,bottom);
- if(y>head+36){ctx.restore();return false;}
+ const slot=camp?campSpeechSlot(anchor,head,width,height,top,bottom):
+  [clamp(anchor,width/2+8,W-width/2-8),clamp(head,top+height,bottom)];
+ if(!slot||slot[1]>head+36){ctx.restore();return false;}
+ const [x,y]=slot;
  const tail=clamp(anchor,x-width/2+9,x+width/2-9),fill=thought?'rgba(35,31,48,.80)':'rgba(25,33,36,.84)';
  ctx.fillStyle=fill;ctx.strokeStyle=thought?'#9e8897':'#c8b38b';ctx.lineWidth=1.25;
  ctx.beginPath();ctx.roundRect(x-width/2,y-height,width,height,9);ctx.fill();ctx.stroke();
@@ -8682,7 +8705,7 @@ function drawCampResidentConversation(now){
    const el=$(id);
    if(el?.style.visibility==='visible'&&Math.abs(x-parseFloat(el.style.left))<155&&Math.abs(y-parseFloat(el.style.top))<78)return;
   }
-  drawResidentBubble(who.name+': '+line.text,x,y,line.thought);return;
+  drawResidentBubble(who.name+': '+line.text,x,y,line.thought,true);return;
  }
  campTalkScan=now+750;
  if(now<campTalkAgain||roster.length<2)return;
@@ -29914,7 +29937,7 @@ function rebirthSpeechObstacles(){
  const now=performance.now(),cache=rebirthSpeechHud;
  if(cache.w===W&&cache.h===H&&now-cache.at<350)return cache.rects;
  const rects=[];
- for(const el of document.querySelectorAll('#joy,#interactBtn,#useBtn,.hotbar,.v127-head,.v127-period,.v127-mini,.v127-utilities,.v127-gear')){
+ for(const el of document.querySelectorAll('#joy,#interactBtn,#useBtn,.hotbar,.v127-head,.v127-period,.v127-mini,.v127-utilities,.v127-gear,#ravenPortraits,#ravenPostBtn')){
   const r=el.getBoundingClientRect();
   if(r.width<1||r.height<1||r.bottom<=0||r.top>=H||r.right<=0||r.left>=W||getComputedStyle(el).visibility==='hidden')continue;
   rects.push([r.left,r.top,r.right,r.bottom]);

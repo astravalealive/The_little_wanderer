@@ -13,6 +13,30 @@ assert.equal(url.hostname,'127.0.0.1');
   await p.route('**/haigen-engine-v588.js?*',async r=>{
    const response=await r.fetch(),source=await response.text(),m=' window.__v127Bridge={';assert.equal(source.split(m).length,2);
    await r.fulfill({response,body:source.replace(m,`
+
+ window.bubbleQA = (place)=>{
+  state.campClearingDone=true;state.autonomy=false;state.resting=false;state.daytime=60;
+  const {x,y}=firstFire,z=worldZoom();
+  Object.assign(state,{x:x-400,y:y+240});siblingTalk=null;
+  const fox=companions.find(c=>c.name==='Skölli');
+  Object.assign(amyActor,{x,y,ready:true,room:null,resting:false});
+  Object.assign(fox,{x:x+8,y});
+  Object.assign(brianActor,{x:x+38,y:y+14,ready:true,inside:false,resting:false});
+  for(const id of ['nanny','kev'])Object.assign(grandBook.actors[id],{x:x+490,y:y+350});
+  incaActor.ready=false;nico.ready=false;grandBook.meal.phase='waiting';grandBook.meal.portions=0;
+  Object.assign(cam,{x:x-(place[0]-W/2)/z,y:y-140-(place[1]+8-H/2)/z});
+  campTalkScene=null;campTalkScan=0;campTalkAgain=0;campTalkSeen.clear();campTalkDay=-1;
+  const chunks=[],words=[],base=ctx.roundRect,write=ctx.fillText;
+  const raven=document.querySelector('#ravenPortraits').getBoundingClientRect();
+  ctx.roundRect=function(x,y,w,h,...rest){chunks.push({x,y,w,h});return base.call(this,x,y,w,h,...rest)};
+  ctx.fillText=function(s,...args){words.push(s);return write.call(this,s,...args)};
+  try{
+   const now=performance.now();
+   drawCampResidentConversation(now);
+   drawCampResidentConversation(now+1500);
+   return {chunks,words,key:campTalkScene?.key,hud:[raven.left,raven.top,raven.right,raven.bottom]};
+  }finally{ctx.roundRect=base;ctx.fillText=write;}
+ };
     window.familyTalkQA={
      reset(){
       campTalkScene=null;campTalkSeen.clear();campTalkDay=-1;campTalkScan=0;campTalkAgain=0;
@@ -88,6 +112,13 @@ assert.equal(url.hostname,'127.0.0.1');
   assert.ok(result.words.some(x=>/Supper/.test(x.s))&&result.words.some(x=>/Thanks/.test(x.s)));
   assert.ok(result.words.every(v=>v.x>10&&v.x<w-10&&v.y>=50&&v.y<h-90));
   assert.ok(result.panels.some(x=>x.includes('0.84'))&&result.panels.some(x=>x.includes('0.8')));
+  const clear=await p.evaluate(point=>bubbleQA(point),w===390?[265,163]:[868,170]);
+  const [left,top,right,bottom]=clear.hud;
+  assert.equal(clear.key,'skolli');
+  assert.ok(clear.words.some(word=>word.startsWith('Amy:')),'a real camp line still draws');
+  assert.equal(clear.chunks.length,1);
+  assert.ok(clear.chunks.every(a=>a.x+a.w<=left||a.x>=right||a.y+a.h+7<=top||a.y>=bottom),
+   'camp conversation body and pointer clear both Raven portraits');
   const ids=await p.evaluate(()=>familyTalkQA.range());
   assert.deepEqual([...ids].sort(),['amy','brian','haigen','inca','kev','nanny','niko']);
   if(process.env.CAMP_TALK_QA_OUT){
