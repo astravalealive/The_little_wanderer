@@ -26482,6 +26482,9 @@ function grandRoamGoal(id,a,leg){
    No outside trail, interior lamp or live hearth is part of these rounds. */
 const kevCampLamp=(p)=>p?.kind==='trailLantern'&&campDistance(p.x,p.y)<=680;
 const kevGroundPhase=()=>((state.daytime%180)+180)%180;
+// The dusk round can recover before the night is well underway. Keep the
+// same dawn expiry and allow only Kev’s nearby, physically reachable lamps.
+const kevLampRound=phase=>phase>=72&&phase<128;
 function torchPostBurning(p){
  return kevCampLamp(p)?!p.damaged&&Number.isFinite(p.kevLitUntil)&&state.daytime<p.kevLitUntil&&kevGroundPhase()>=72&&kevGroundPhase()<173:p.lit!==false;
 }
@@ -26506,11 +26509,11 @@ function kevGroundJob(a,now){
  if(!state.campClearingDone||campDanger(a.x,a.y))return null;
  const home=grandHomeObject();
  if(dist(a,cottage)>1120&&(!home||dist(a,home)>180))return null;
- const phase=kevGroundPhase(),round=phase>=72&&phase<106,daylight=phase<65;
+ const phase=kevGroundPhase(),round=kevLampRound(phase),daylight=phase<65;
  if(!round&&!daylight)return null;
  if(now<kevGroundScanAt)return null;kevGroundScanAt=now+950;
  const posts=state.structures.filter(kevCampLamp);
- const add=(kind,p,detail)=>{const key=kind+':'+(p.id??detail);if((kevGroundRetry.get(key)||0)>now)return null;
+ const add=(kind,p,detail)=>{const key=kind+':'+(p.id??detail??(p.x+','+p.y));if((kevGroundRetry.get(key)||0)>now)return null;
   const goal=kevGroundApproach(a,p);return goal&&{kind,goal,p,detail,key};};
  const byNear=(u,v)=>dist(a,u)-dist(a,v);
  if(round){
@@ -26553,9 +26556,9 @@ function kevDoGroundJob(a,j,now){
  if(j.kind==='repair'){
   if(!p.damaged||!kevPostSupplies(true))return '';
   state.wood--;state.twigs--;p.damaged=false;p.kevBurns=0;
-  if(phase<72||phase>=106)return 'I replaced a damaged torch fitting.';
+  if(!kevLampRound(phase))return 'I replaced a damaged torch fitting.';
  }
- if(phase<72||phase>=106||torchPostBurning(p))return '';
+ if(!kevLampRound(phase)||torchPostBurning(p))return '';
  p.kevLitUntil=Math.floor(state.daytime/180)*180+173;p.lit=true;
  p.kevBurns=(Number(p.kevBurns)||0)+1;
  return j.kind==='repair'?'I replaced the damaged torch fitting and lit the lamp.':'I lit a camp lamp before dark.';
@@ -26575,7 +26578,7 @@ function kevTorchWear(){
 }
 
 const grandHost={
- grounds:kevGroundJob,groundDusk:()=>kevGroundPhase()>=72&&kevGroundPhase()<106,doGrounds:kevDoGroundJob,groundRetry:(j,now)=>kevGroundRetry.set(j.key,now+16000),groundWear:kevTorchWear,
+ grounds:kevGroundJob,groundDusk:()=>kevLampRound(kevGroundPhase()),groundBeforeBed:()=>kevGroundPhase()>=72&&kevGroundPhase()<119,doGrounds:kevDoGroundJob,groundRetry:(j,now)=>kevGroundRetry.set(j.key,now+16000),groundWear:kevTorchWear,
 
  roamGoal:grandRoamGoal,
  enabled:grandEnabled,sites:grandSites,stand:grandStand,night:()=>{const phase=(state.daytime%180+180)%180;return phase>=90&&phase<166;},warm:()=>!!campsiteFire()?.lit,canFire:()=>{const f=campsiteFire();return !f?state.wood>=5&&state.stone>=2&&state.twigs>=2:!f.lit&&(fireLoaded(f)||state.wood+(state.woodStorageTier?state.woodStored:0)>=3);},fire:a=>{let f=campsiteFire();if(!f){if(state.wood<5||state.stone<2||state.twigs<2||dist(a,firstFire)>112)return false;state.wood-=2;state.stone-=2;state.twigs-=2;f={...firstFire,kind:'campfire',loaded:false,lit:false,fuel:0};state.structures.push(f);}if(!fireLoaded(f)&&!loadCampfire(f,a))return false;return lightCampfire(f,a);},safe:a=>!campDanger(a.x,a.y),

@@ -127,11 +127,16 @@ function create(book,host){const runtime=Object.fromEntries(ids.map(id=>[id,{id,
  // Kev's dusk route is interruptible by danger, hunger, travel and doors.
  if(id==='kev'&&safe&&a.food>=48&&a.energy>27){
   const existing=r.task?.kind==='grounds'?r.task.ground:null;
-  const job=existing||host.grounds?.(a,now);
+  // Do not interrupt a meal, a real trip, or someone already in bed.
+  // An awake Kev may leave a low-priority chair or garden stop to finish the round.
+  const kind=r.task?.kind,duskRound=host.groundDusk?.()===true;
+  const canSwitch=r.pose!=='rest'&&(!kind||['sit','carve','roam','social','wait'].includes(kind)||
+   duskRound&&['story','ritual','plant','harvest'].includes(kind)||kind==='sleep'&&host.groundBeforeBed?.()===true);
+  if(existing&&r.task.lampRound&&typeof host.groundDusk==='function'&&!duskRound){r.task=null;r.pose='idle';}
+  const job=r.task?.kind==='grounds'?existing:canSwitch?host.grounds?.(a,now):null;
   const urgent=job?.kind==='light'||job?.kind==='repair'&&host.groundDusk?.();
-  const canSwitch=!r.task||['sit','carve','roam','social','wait','sleep'].includes(r.task.kind);
-  if(job&&(existing||canSwitch&&(urgent||!night&&(!r.task||!['sleep','wait'].includes(r.task.kind))))){
-   if(!existing)r.task={kind:'grounds',ground:job,goal:job.goal,elapsed:0,started:now,groundTrip:dist(a,job.goal)>950};
+  if(job&&(r.task?.kind==='grounds'||canSwitch&&(urgent||!night&&(!r.task||!['sleep','wait'].includes(r.task.kind))))){
+   if(r.task?.kind!=='grounds')r.task={kind:'grounds',ground:job,goal:job.goal,elapsed:0,started:now,groundTrip:dist(a,job.goal)>950,lampRound:urgent};
    const t=r.task;
    if(now-t.started>(t.groundTrip?60000:18500)){host.groundRetry?.(job,now);r.task=null;r.pose='idle';}
    else if(dist(a,job.goal)>9){
