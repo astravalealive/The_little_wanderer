@@ -17,6 +17,10 @@ assert.equal(url.hostname,'127.0.0.1');
     const loadedMarket={receipt:{...wandererReceipt},position:state.wandererPosition,news:state.wandererTrailNews,kit:structuredClone(wandererKit)};
     window.wandererQA={
      loaded:()=>loadedMarket,
+     rack(){return wandererRackNotice();},
+     atRack(){
+      Object.assign(state,{x:artCart.x,y:artCart.y+43,autonomy:false});cameraDetached=false;controlledSibling='haigen';focusGameSiblingCamera(state);
+     },
      read(){return {point:[wanderer.x,wanderer.y],receipt:{...wandererReceipt},
       news:state.wandererTrailNews||null,key:wanderer.marketStop,greeting:wanderer.greeting,
       kit:structuredClone(wandererKit),action:wanderer.action,isLit:wandererMarket.flame(wandererKit,state.daytime),
@@ -27,7 +31,7 @@ assert.equal(url.hostname,'127.0.0.1');
      near(){state.autonomy=false;state.resting=false;autoDestination=null;joy={x:0,y:0};controlledSibling='haigen';
       cam.x=state.x=wanderer.x;cam.y=state.y=wanderer.y+35;cameraDetached=false;},
      seed(t,x,y){
-      this.away();state.daytime=t;state.weather.rain=0;delete state.wandererTrailNews;Object.assign(wandererKit,wandererMarket.provision());
+      this.away();state.daytime=t;state.weather.rain=0;delete state.wandererTrailNews;delete state.wandererRackNote;wanderer.rackDepartureReady=false;Object.assign(wandererKit,wandererMarket.provision());
       Object.assign(wandererReceipt,wandererMarket.restore());
       Object.assign(wanderer,{x,y,ready:false,target:null,wait:0,marketStop:'',greeting:0,greetAgain:0,greeted:false,scoutCheck:0,skippedScout:'',campCheck:0});
       state.wandererPosition={x,y};atelier.purse=0;state.food=0;state.gardenTier=1;state.farmBlueprints={};
@@ -196,6 +200,39 @@ assert.equal(url.hostname,'127.0.0.1');
   assert.ok(Math.hypot(repeat.point[0]-1410,repeat.point[1]-930)<3);
   await visit();
   assert.match(await p.locator('#modalBody').innerText(),/Trade went well by Inca’s stall/);
+  await close();
+  await p.evaluate(()=>wandererQA.seed(9*180+15.9,1410,930));
+  const beforeWalk=await p.evaluate(()=>wandererQA.run(9*180+15.9,8));
+  assert.equal(await p.evaluate(()=>wandererQA.rack()),null);
+  const firstSteps=await p.evaluate(()=>wandererQA.run(9*180+17,12));
+  assert.ok(firstSteps.max>0&&firstSteps.max<8&&firstSteps.dry);
+  assert.equal(await p.evaluate(()=>wandererQA.rack()),null,'a planned walk cannot leave a note before departure');
+  const out=await p.evaluate(()=>wandererQA.run(9*180+17,180));
+  const expected={version:1,day:9,side:'west'};
+  assert.deepEqual(await p.evaluate(()=>wandererQA.rack()),expected);
+  assert.equal(out.news,null,'the note is written before he has reached the trail');
+  assert.equal(out.gold,beforeWalk.gold);assert.equal(out.food,beforeWalk.food);
+  await p.evaluate(()=>wandererQA.atRack());
+  await p.getByRole('button',{name:'View paintings',exact:true}).tap();
+  await p.getByRole('button',{name:'Read the Traveller’s note',exact:true}).tap();
+  await p.getByRole('heading',{name:'The Traveller’s note',exact:true}).waitFor();
+  assert.match(await p.locator('#modalBody').innerText(),/towards the west trail/);
+  assert.match(await p.locator('#modalBody').innerText(),/Left on day 10/);
+  await p.getByRole('button',{name:'Back to paintings',exact:true}).tap();
+  await p.getByRole('heading',{name:'Inca’s Art Stall',exact:true}).waitFor();
+  await close();
+  await p.evaluate(()=>{wandererQA.away();wandererQA.freeze();});
+  await p.reload({waitUntil:'domcontentloaded'});await ready();
+  assert.deepEqual(await p.evaluate(()=>wandererQA.rack()),expected);
+  const turning=await p.evaluate(()=>{wandererQA.away();return wandererQA.run(9*180+42,2);});
+  assert.ok(Math.hypot(turning.point[0]-1410,turning.point[1]-930)>25);
+  assert.deepEqual(await p.evaluate(()=>wandererQA.rack()),expected,'the clock alone cannot clear the note');
+  const homeAgain=await p.evaluate(()=>wandererQA.run(9*180+42,540));
+  assert.ok(Math.hypot(homeAgain.point[0]-1410,homeAgain.point[1]-930)<3&&homeAgain.dry);
+  assert.equal(await p.evaluate(()=>wandererQA.rack()),null,'the note comes down on his physical return');
+  await p.evaluate(()=>wandererQA.atRack());
+  await p.getByRole('button',{name:'View paintings',exact:true}).tap();
+  assert.equal(await p.getByRole('button',{name:'Read the Traveller’s note',exact:true}).count(),0);
   assert.deepEqual(errors,[]);
   console.log('PASS: same existing Wanderer, continuous route, offscreen schedule, real touch food/seed/plan, remembered sale changes his actual next stop',size);
  }finally{await b.close();}

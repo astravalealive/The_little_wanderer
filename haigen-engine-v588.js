@@ -20953,6 +20953,15 @@ function artDrawables(list){
   if(!prop)return;
   const x=artCart.x-57,y=artCart.y-128;
   ctx.drawImage(artProps,55,26,328,391,x,y,114,136);
+  if(wandererRackNotice()){
+   ctx.save();ctx.translate(x+92,y+85);ctx.rotate(-.12);
+   ctx.fillStyle='#362619a8';ctx.fillRect(1,1,13,16);
+   ctx.fillStyle='#dfbf87';ctx.fillRect(0,0,13,16);
+   ctx.fillStyle='#b58b56';ctx.fillRect(0,14,13,2);
+   ctx.strokeStyle='#6e4b2b';ctx.lineWidth=.65;ctx.beginPath();
+   for(const h of [5,8,11]){ctx.moveTo(2,h);ctx.lineTo(h===11?8:11,h);}
+   ctx.stroke();ellipse(6.5,1.5,1.7,1.3,'#825042');ctx.restore();
+  }
   atelier.works.filter(w=>!w.buyer&&(artArtist(w)!=='inca'||w.advertised)).sort((a,b)=>(artArtist(a)==='inca'?-1:0)-(artArtist(b)==='inca'?-1:0)).slice(0,2).forEach((w,i)=>{
    const left=x+27+i*34;ctx.drawImage(artPicture(w),left,y+70,27,21);
    ctx.save();ctx.fillStyle='#f5d9a1';ctx.fillRect(left+12,y+92,15,9);ctx.fillStyle='#442d1a';ctx.font='bold 8px Georgia';ctx.fillText(w.price+'g',left+13,y+99);ctx.restore();
@@ -20996,7 +21005,11 @@ function artStallNear(){
  return (a===state||a.ready&&!a.room)&&companionOutside()&&!incaVisit&&!nikoVisit&&!duneBasinVisit&&!cameraDetached&&!sharedRaftActorRide(controlledSibling)&&dist(a,artCart)<82;
 }
 function artGallery(selected,hall=false){
- open('<h2>'+(hall?'Inca’s Hall of Visions':'Inca’s Art Stall')+'</h2><p>Inca · '+(Number(incaMind().coins)||0)+' gold &nbsp; | &nbsp; Haigen · '+atelier.purse+' gold</p><div id="artWorks"></div>');
+ const notice=!hall&&!selected&&wandererRackNotice();
+ open('<h2>'+(hall?'Inca’s Hall of Visions':'Inca’s Art Stall')+'</h2><p>Inca · '+(Number(incaMind().coins)||0)+' gold &nbsp; | &nbsp; Haigen · '+atelier.purse+' gold</p>'+
+  (notice?'<p><button type="button" class="btn" id="wandererRackNotice">Read the Traveller’s note</button></p>':'')+'<div id="artWorks"></div>');
+ const noteBtn=$('wandererRackNotice');
+ if(noteBtn)noteBtn.onclick=()=>showWandererRackNotice();
  const box=$('artWorks');
  const listing=hall?atelier.works:atelier.works.filter(w=>artArtist(w)!=='inca'||w.advertised);
  if(!listing.length){box.textContent=hall?'Inca’s hall is ready for the first painting.':'The display ledge is empty. Look for Inca painting at the easel when she’s been out exploring.';return}
@@ -22447,6 +22460,31 @@ const wanderer={x:0,y:0,ready:false,dir:'down',action:'idle',wait:0,target:null,
 const wandererMarket=window.HaigenWandererRoutine;
 const wandererReceipt=state.wandererMarket=wandererMarket.restore(state.wandererMarket);
 const wandererKit=state.wandererProvisions=wandererMarket.provision(state.wandererProvisions);
+function wandererRackNotice(){
+ const n=state.wandererRackNote;
+ return n?.version===1&&Number.isSafeInteger(n.day)&&n.day>=0&&n.day<=Math.floor(state.daytime/180)&&['east','west','woods'].includes(n.side)?n:null;
+}
+function showWandererRackNotice(){
+ const n=wandererRackNotice();if(!n){artGallery();return;}
+ const heading=n.side==='west'?' towards the west trail':n.side==='east'?' towards the eastern woods':'';
+ open('<h2>The Traveller’s note</h2><div class="item"><p>“I’ve left the rack for a walk'+heading+
+  '. I’ll take this note down when I’m back.”</p><p class="small">Left on day '+(n.day+1)+'.</p></div><button type="button" class="btn" id="wandererRackBack">Back to paintings</button>');
+ $('wandererRackBack').onclick=()=>artGallery();
+}
+function updateWandererRackNotice(key,before=null){
+ const now=dist(wanderer,wandererMarket.stops.stall),old=state.wandererRackNote;
+ if(now<13){
+  // An actual stop at the rack arms a future departure; an itinerary never does.
+  if(!old||key==='stall')wanderer.rackDepartureReady=true;
+  if(key==='stall'&&old){delete state.wandererRackNote;save();}
+  return;
+ }
+ const side=key==='stall'?null:wandererMarket.journeys[key]?.side||'woods';
+ if(!wanderer.rackDepartureReady||!before||!side||now<=76||dist(before,wandererMarket.stops.stall)>76)return;
+ wanderer.rackDepartureReady=false;
+ state.wandererRackNote={version:1,day:Math.floor(state.daytime/180),side};
+ save();
+}
 function wandererFireBlocks(x,y){
  const api=window.HaigenWandererRoutine,kit=state.wandererProvisions,t=state.daytime;
  if(!kit?.camp||!api?.flame(kit,t))return false;
@@ -22691,6 +22729,7 @@ function updateWanderer(dt){
  const nearby=!homeInside&&!siblingAway(controlledSibling)&&dist(wanderer,state)<85;
  const trading=nearby&&$('overlay').classList.contains('open')&&!!$('modalBody').querySelector('[data-wanderer]');
  let key=wandererMarket.stop(wandererReceipt,state.daytime);
+ updateWandererRackNotice(key);
  const day=Math.floor(state.daytime/180),night=key==='rest';
  if(night){
   wanderer.campCheck=Math.max(0,(wanderer.campCheck||0)-dt);
@@ -22773,7 +22812,9 @@ function updateWanderer(dt){
   for(const key of awakeningRoutes.keys())if(key.startsWith('wanderer:'))awakeningRoutes.delete(key);
   wanderer.target=null;wanderer.waypoints=[];wanderer.wait=1000;wanderer.action='idle';return;
  }
+ const previous=dist(wanderer,wandererMarket.stops.stall)<=76?{x:wanderer.x,y:wanderer.y}:null;
  Object.assign(wanderer,{x,y,dir:trollFacing(dx,dy),action:'walk'});state.wandererPosition={x,y};
+ if(wanderer.rackDepartureReady||state.wandererRackNote&&key==='stall')updateWandererRackNotice(key,previous);
  wanderer.forageCheck=Math.max(0,(wanderer.forageCheck||0)-dt);
  if(!wanderer.forageCheck){wanderer.forageCheck=1400;if(!night)wandererForage();}
 }
