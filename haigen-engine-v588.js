@@ -15417,7 +15417,11 @@ function chooseBirdLanding(flock,originX,originY){
 }
 // Distant ambient birds use a bounded lower-frequency simulation.
 const birdUpdateDebt=new WeakMap();
-function updateBirds(dt){return window.HaigenUpdateBirds(dt,{birds,state,worldZoom,cam,W,H,companions,birdUpdateDebt,time,seeded,rbWoodland,woodlandDeer,birdFlockPlans,chooseBirdLanding,WORLD_MIN,WORLD,birdLandingSuitable,woodlandDailyPhase});}
+function updateBirds(dt){
+ const absence=inceyEcology?.record.catch;
+ const flock=absence&&state.daytime/180<absence.until?birds.filter(b=>!inceyEcology.birdAbsent(b)):birds;
+ return window.HaigenUpdateBirds(dt,{birds:flock,state,worldZoom,cam,W,H,companions,birdUpdateDebt,time,seeded,rbWoodland,woodlandDeer,birdFlockPlans,chooseBirdLanding,WORLD_MIN,WORLD,birdLandingSuitable,woodlandDailyPhase});
+}
 // V394: the original art is arranged in 8 columns but its rows are NOT 128px high.
 // Repack each COMPLETE source row into an independent 160px-high destination row.
 // This eliminates the previous clipping/adjacent-row fragments without changing bird AI.
@@ -15457,7 +15461,7 @@ window.__birdAtlasDiagnostics=()=>({
  robinSize:robinGameSheet?[robinGameSheet.width,robinGameSheet.height]:null
 });
 function drawBird(b,view=null){
- if(b.hiddenUntil&&time<b.hiddenUntil)return;
+ if(b.hiddenUntil&&time<b.hiddenUntil||inceyEcology?.birdAbsent(b))return;
  const flying=b.air>.04,landing=flying&&b.air<.4;
  const alt=flying?b.air*(72+Math.sin(time*.003+b.phase)*11):0;
  const x=b.x,y=b.y-alt;
@@ -15762,7 +15766,7 @@ function tickButterflyEcology(){
  }
 }
 
-function updateWoodlandCritters(dt){updateFrogs();updateBirds(dt);updateDucks(dt);tickMamButterfly();tickButterflyEcology();for(const c of woodlandCritters){if(c.kind==='squirrel'){updateSquirrel(c,dt);continue}if(dist(c,state)<115&&time>c.scaredUntil)c.scaredUntil=time+rand(1900,3300)}}
+function updateWoodlandCritters(dt){updateFrogs();updateBirds(dt);updateDucks(dt);inceyEcology?.tick(dt);tickMamButterfly();tickButterflyEcology();for(const c of woodlandCritters){if(c.kind==='squirrel'){updateSquirrel(c,dt);continue}if(dist(c,state)<115&&time>c.scaredUntil)c.scaredUntil=time+rand(1900,3300)}}
 
 // A DOM speech bubble is tied to Haigen's screen location, not world pixels.
 // Paragraph wrapping, touch visibility and font size remain stable at any zoom.
@@ -16928,6 +16932,7 @@ function campGrandCheckInActivity(r){
  }
  const job=r.task?.kind;
  if(r.pose==='walk')return r.task?.ground?.kind==='mushroomPick'?'Looking for mushrooms.':r.task?.ground?.kind==='mushroomDrop'?'Taking mushrooms to Mam.':['light','repair'].includes(r.task?.ground?.kind)?'On torch duty.':job==='ingredients'?'Fetching ingredients.':job==='cook'?'Heading to the fire.':job==='fire'?'On torch duty.':'Walking.';
+ if(r.pose==='sweep')return 'Sweeping Incey Wincey’s old webs.';
  if(r.pose==='stir')return 'Stirring the pot.';
  if(r.pose==='carve')return 'Whittling.';
  if(r.pose==='story')return 'Telling a story.';
@@ -27671,7 +27676,11 @@ const grandHost={
  step:grandStep,shoreOuting:(id,dt)=>{
   if(sharedRaftActorRide(id)||tickSharedRaftVisit(id,dt))return true;
   if(tickFamilyFord(id,dt)){endHeadSeat(id);return true;}
-  if(id==='nanny'&&tickInceyRide(dt,grandBook.actors.nanny,grandparents.runtime.nanny))return true;
+  if(id==='nanny'){
+   const mam=grandBook.actors.nanny,r=grandparents.runtime.nanny;
+   inceySweepPose=null;
+   if(tickInceyRide(dt,mam,r)||tickInceySweep(dt,mam,r))return true;
+  }
   const sites=grandparents.sites;if(!sites)return false;
   const a=grandBook.actors[id],r=grandparents.runtime[id],own=sites[id==='kev'?'kevSeat':'chair'];
   // For Mam and Kev the family chair is a fallback, never a replacement for their own favourite seats.
@@ -28481,12 +28490,85 @@ function drawGrand(id){
   ctx.fillStyle='#49301f';ctx.fillRect(-2,-3,30,7);ctx.fillStyle='#9b714e';ctx.fillRect(-1,-3,30,3);
   ctx.fillStyle='#302f2b';ctx.fillRect(23,-12,17,23);ctx.fillStyle='#80776a';ctx.fillRect(25,-12,13,6);ctx.restore();
  }
+ if(id==='nanny'&&inceySweepPose&&r.pose==='sweep'){
+  const t=inceySweepPose.progress,side=inceySweepPose.target.x<a.x?-1:1,wave=Math.sin(t*2*Math.PI*2);
+  ctx.save();ctx.translate(side*22,-51);ctx.scale(side,1);ctx.rotate(-.28+wave*.45);
+  ctx.lineCap='round';ctx.strokeStyle='#4c3626';ctx.lineWidth=4;
+  ctx.beginPath();ctx.moveTo(0,-22);ctx.lineTo(1,52);ctx.stroke();
+  ctx.strokeStyle='#b49962';ctx.lineWidth=2.1;
+  for(let i=-4;i<=4;i++){ctx.beginPath();ctx.moveTo(i*.65,43);ctx.quadraticCurveTo(i*1.7,51,i*2.4,59);ctx.stroke();}
+  ctx.restore();
+  if(!haigenReducedMotion?.matches)for(let i=0;i<3;i++)ellipse(side*(28+i*7+wave*5),-i*2,2.7-i*.3,1,'#a89f7280');
+ }
  ctx.restore();
  if(kevGuardPose)drawKevCrossbowGuard(ctx,a);
  if(nannyMove)drawNannyDefence(ctx,a,nannyMove);
 }
 const inceyArt=new Image();inceyArt.decoding='async';inceyArt.src='./assets/grandparents/incey-wincey.webp?v=1';
 const incey={run:null,nextTry:0,lastAutoDay:-1,autoProbe:0,home:null,homeProbe:0};
+let inceySitesAt=-Infinity,inceySites=[],inceySweepPose=null;
+function inceySpiderDry(p){
+ return !!p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&
+  grandStand(p.x,p.y)&&walkingLakeLevel(p.x,p.y)>1&&!campDanger(p.x,p.y);
+}
+function inceyClimbSites(){
+ const home=inceyPetHome(),sites=grandparents.sites;
+ if(!home||!sites)return [];
+ if(time<inceySitesAt)return inceySites;
+ inceySitesAt=time+1800;
+ const result=[],add=(id,p,rise,offsets,roadClear=16)=>{
+  if(!p||dist(p,home)>425)return;
+  const q=offsets.map(([x,y])=>({x:p.x+x,y:p.y+y})).find(foot=>
+   inceySpiderDry(foot)&&dist(foot,home)<412&&dist(foot,firstFire)>145&&campRoadDistance(foot.x,foot.y)>roadClear&&
+   result.every(s=>dist(s,foot)>39));
+  if(q)result.push({...q,id,rise,webRise:Math.min(57,rise*.65),webAnchor:{x:q.x+(p.x-q.x)*.35,y:q.y-Math.min(57,rise*.65)},side:q.x>p.x?-1:1});
+ };
+ const east=[[31,12],[37,18],[43,26],[23,20]],west=east.map(([x,y])=>[-x,y]),props=[...east,...west,[0,27]];
+ const chair=grandBook.chairAt||sites.nannySeat;
+ add('nanny-seat',chair,58,east,6);add('nanny-seat-west',chair,58,west,6);
+ add('kev-stool',sites.kevSeat,32,east,6);add('kev-stool-west',sites.kevSeat,32,west,6);
+ add('shared-chair',headSeatPoint(),53,props,6);
+ add('nanny-ingredient-box',nannyBoxPoint(),31,props,8);
+ if(foodStore.ready)add('pantry-support',{x:foodStore.x-75,y:foodStore.y},45,[[-28,24],[-43,25],[18,27]],12);
+ if(state.campTier>0){
+  const front=homeExteriorGeometry(),y=front.stepY+18;
+  for(const dir of [-1,1])add('home-side-'+dir,{x:front.x+dir*front.w*.41,y},61,[[dir*19,11],[dir*37,18],[dir*13,31]],10);
+ }
+ campGuestSeats().forEach((p,i)=>add('fireside-'+i,p,p.kind==='log'?25:40,props,8));
+ const deadwood=woodlandDetails.filter(o=>['log','stump'].includes(o.kind)&&dist(o,home)<365&&Number.isFinite(o.seed))
+  .sort((a,b)=>dist(a,home)-dist(b,home)).slice(0,10);
+ for(const o of deadwood)add('deadwood-'+o.seed,o,o.kind==='log'?19:30,[[13,16],[-16,18],[4,22]],12);
+ const trunks=objects.filter(o=>['tree','fir','bareTree'].includes(o.type)&&
+  Number.isInteger(o.id)&&!state.removed.includes(o.id)&&!worldEditorHidden.has(o.id)&&dist(o,home)<390)
+  .sort((a,b)=>dist(a,home)-dist(b,home)).slice(0,12);
+ for(const tree of trunks)add('trunk-'+tree.id,tree,68,[[14,35],[-14,35],[22,39],[-22,39],[13,24],[-13,24]]);
+ const rocks=objects.filter(o=>o.type==='rock'&&Number.isInteger(o.id)&&!state.removed.includes(o.id)&&
+  !worldEditorHidden.has(o.id)&&dist(o,home)<425).sort((a,b)=>dist(a,home)-dist(b,home)).slice(0,8);
+ for(const rock of rocks)add('rock-'+rock.id,rock,29,[[30,15],[-30,15],[-30,0],[0,30]],12);
+ inceySites=result;return result;
+}
+const inceyEcology=window.HaigenInceyWoodland?.create(state.inceyWoodland,{
+ home:inceyPetHome,dry:inceySpiderDry,day:()=>state.daytime/180,
+ raining:()=>state.weather.mode==='rain'||state.weather.rain>.15,
+ riding:()=>['call','spell','grow','ride','shrink'].includes(incey.run?.phase),
+ climbingSites:inceyClimbSites,webSites:inceyClimbSites,birds:()=>birds,
+ birdId:b=>b.flock+':'+b.phase,availableBird:b=>!(b.hiddenUntil>time),
+ mamAvailable:(a,r)=>!incey.run&&!grandIsIndoors('nanny')&&!nannyGuard.move&&!residentLoreRuns.nanny&&
+  a.food>59&&a.energy>53&&kevGroundPhase()>18&&kevGroundPhase()<78&&inceySpiderDry(a)&&
+  r.pose!=='rest'&&(!r.task||['sit','roam','story','wait'].includes(r.task.kind))&&
+  !grandparents.meal?.canCook()&&!grandparents.meal?.available('nanny'),
+ mamStep:grandStep,save
+});
+if(inceyEcology)state.inceyWoodland=inceyEcology.record;
+function tickInceySweep(dt,a,r){
+ const action=inceyEcology?.tickSweep(dt,a,r);
+ if(!action){if(r.pose==='sweep')r.pose='idle';return false;}
+ const next=action.next;
+ endHeadSeat('nanny');r.task=null;
+ if(next){r.dir=trollFacing(next.x-a.x,next.y-a.y);Object.assign(a,next);r.anim+=dt;r.pose='walk';}
+ else{r.pose='sweep';r.dir=trollFacing(action.target.x-a.x,action.target.y-a.y);inceySweepPose=action;}
+ return true;
+}
 const inceyFootprint=[[0,0],[-50,-16],[50,-16],[-50,20],[50,20],[0,-45],[0,32]];
 function inceyGround(p){
  if(!p||dist(p,firstFire)<137||dist(p,firstFire)>610||campDanger(p.x,p.y))return false;
@@ -28620,6 +28702,11 @@ function stopInceyMagic(){
  if(incey.run?.nicoWalk&&!nikoOrder){nico.goal=null;nico.route=null;nico.search=null;nico.wait=600;incey.run.nicoWalk=false;}
 }
 function finishInceyRide(a,r,finished){
+ const phase=incey.run?.phase;
+ if(['call','spell','grow','ride','shrink'].includes(phase)){
+  const q=[{x:a.x+26,y:a.y+14},a,inceyPetHome()].find(inceySpiderDry);
+  if(q)inceyEcology?.tuck(q);
+ }
  stopInceyMagic();incey.run=null;r.pose='idle';r.task=null;
  incey.nextTry=state.residentClock+26000;
  if(finished){const entry='Took Incey Wincey for a ride around the clearing.';
@@ -28688,12 +28775,13 @@ function tickInceyRide(dt,a,r){
  Object.assign(a,p);r.dir=trollFacing(dx,dy);r.anim+=dt;
  return true;
 }
-function drawInceyWincey(p,size,dir='right',gait=0,spread=1,rider=false){
+function drawInceyWincey(p,size,dir='right',gait=0,spread=1,rider=false,rise=0){
  if(!inceyArt.naturalWidth)return;
  const h=size*inceyArt.naturalHeight/inceyArt.naturalWidth;
  const sway=haigenReducedMotion?.matches?0:gait;
- ellipse(p.x,p.y-1,size*.36,size*.102,'#16171064');
- ctx.save();ctx.translate(p.x,p.y);ctx.scale((dir==='left'?-1:1)*spread,1);
+ ellipse(p.x,p.y-1,size*.36,size*.102,rise>10?'#16171036':'#16171064');
+ ctx.save();ctx.translate(p.x,p.y-rise);ctx.scale((dir==='left'?-1:1)*spread,1);
+ if(rise>0)ctx.rotate(Math.min(rise/18,1)*-.92);
  // Alternating edge movement from the eight-leg silhouette, with the abdomen
  // kept on one anchor under Mam. Motion stays legible without moving her head.
  const slice=size/5,w=inceyArt.naturalWidth/5;
@@ -28712,15 +28800,25 @@ function drawInceyWincey(p,size,dir='right',gait=0,spread=1,rider=false){
  }
 }
 function queueInceyWincey(drawables){
- const v=incey.run,home=inceyPetHome();
- if((!v||['seek','ask','approach'].includes(v.phase)||v.phase==='call'&&v.taps<2)&&home){
+ const v=incey.run,home=inceyPetHome(),smallVisible=!v||['seek','ask','approach'].includes(v.phase);
+ for(const web of inceyEcology?.webs()||[])drawables.push({y:web.y-.2,draw:()=>window.HaigenInceyWoodland.drawWeb(ctx,web)});
+ const pet=smallVisible?inceyEcology?.pose():null;
+ if(pet&&pet.mode!=='hide')drawables.push({y:pet.y,draw:()=>{
+  drawInceyWincey(pet,32,pet.dir,pet.walking||pet.rise>0?pet.gait:0,1,false,pet.rise);
+  const label=pet.mode==='eat'?'Eating a small wild bird.':pet.rise>0?'Climbing.':pet.mode==='spin'?'Spinning a web.':pet.mode==='return'?'Heading back to his hide.':pet.walking?'Exploring the clearing.':'Resting.';
+  markCampCheckIn('Incey Wincey',pet.x,pet.y-pet.rise+8,21,26,'Mam’s curly-haired tarantula. '+label);
+ }});
+ if(home){
   drawables.push({y:home.y,draw:()=>{
    ctx.save();ctx.translate(home.x,home.y);
    ellipse(0,4,23,9,'#161e1780');ellipse(0,-4,20,12,'#45372c');
    ctx.strokeStyle='#876344';ctx.lineWidth=1.1;
    for(let i=0;i<4;i++){ctx.beginPath();ctx.ellipse(0,-5-i,20-i,10-i,0,Math.PI,Math.PI*2);ctx.stroke();}
-   ctx.restore();drawInceyWincey({x:home.x,y:home.y+6},32);
-   markCampCheckIn('Incey Wincey',home.x,home.y+7,20,25,'Mam’s curly-haired tarantula. Resting in his hide.');
+   ctx.restore();
+   if(smallVisible&&(!pet||pet.mode==='hide')){
+    drawInceyWincey({x:home.x,y:home.y+6},32);
+    markCampCheckIn('Incey Wincey',home.x,home.y+7,20,25,'Mam’s curly-haired tarantula. Resting in his hide.');
+   }
   }});
  }
  if(!v||['seek','ask','approach'].includes(v.phase))return;

@@ -465,10 +465,11 @@ console.log('Sibling shadow checks passed: tracks boot positions, ignores specks
 
 {
  const positions=[],bs=vm.createContext({time:100,songbirdReady:true,robinReady:true,songbirdGameSheet:{},robinGameSheet:{},
+ inceyEcology:{birdAbsent:b=>b.phase===99},
  illustratedFaunaReady:false,smallWildlifeShadow:(...args)=>positions.push(args),ctx:{save:noop,restore:noop,translate:noop,scale:noop,drawImage:noop}});
  vm.runInContext(sourceRange('function smallWildlifeContact','function smallWildlifeShadow')+sourceRange('function drawBird','// Gentle fictional weather cycle'),bs);
  const bird={x:100,y:200,air:0,phase:1,flock:0,vx:0};
- bs.drawBird(bird);bs.drawBird({...bird,air:.6});
+ bs.drawBird(bird);bs.drawBird({...bird,air:.6});bs.drawBird({...bird,phase:99});
  assert.equal(positions.length,2);assert.equal(positions[0][1],201);assert.equal(positions[1][1],201,'flying shadow stays on ground');
  const ground=bs.smallWildlifeContact(...positions[0].slice(2)),air=bs.smallWildlifeContact(...positions[1].slice(2));
  assert.ok(ground.rx<7&&air.alpha<ground.alpha/2&&air.rx>ground.rx);
