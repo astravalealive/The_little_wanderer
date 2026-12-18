@@ -4974,8 +4974,9 @@ function haigenRavenBadge(){
 }
 function haigenRavenPost(){
  const letters=state.haigenLetters.slice().reverse();
- open('<h2>🐦‍⬛ Raven Post</h2><p>Every note Haigen sends is kept here. You can reply, and he will remember.</p>'+
+ open('<h2>🐦‍⬛ Raven Post</h2>'+fieldRavenPanelSection()+'<h3>Haigen’s letters</h3><p>Every note Haigen sends is kept here. You can reply, and he will remember.</p>'+
  (letters.length?letters.map((e,i)=>'<div class="item" style="display:block;margin:8px 0;padding:10px"><small>'+new Date(e.at).toLocaleString()+' · '+safeText(e.type||'thought')+'</small><p>'+safeText(e.text)+'</p>'+(e.reply?'<p><b>Your reply:</b> '+safeText(e.reply)+'</p>':'<textarea id="ravenReply'+i+'" rows="2" style="width:100%;box-sizing:border-box" placeholder="Write back to Haigen..."></textarea><button class="btn" data-raven-reply="'+i+'">Send reply</button>')+'</div>').join(''):'<p>No ravens yet. Haigen will write as his experiences inspire him.</p>'));
+ bindFieldRavenPanel();
  for(const e of state.haigenLetters)e.read=true;
  haigenRavenBadge();save();
  document.querySelectorAll('[data-raven-reply]').forEach(btn=>btn.onclick=()=>{
@@ -11941,6 +11942,213 @@ function ravenTick(){
   ravenFlight={kind:'outbound',id:request.id,start:now};save();return;
  }
 }
+// Field notes are separate from Huginn's prayer mailbox. Muninn is one
+// visible courier in the woodland; a note is not received until collected.
+const fieldRavenNames={haigen:'Haigen',inca:'Inca',amy:'Amy'};
+const fieldRavenReach=105,fieldRavenPickup=37,fieldRavenRange=2600;
+let fieldRaven=null,fieldRavenLoaded=false;
+function fieldRavenNotes(){
+ if(!fieldRavenLoaded){
+  fieldRavenLoaded=true;
+  state.fieldRavenNotes=Array.isArray(state.fieldRavenNotes)?state.fieldRavenNotes.filter(n=>n&&Object.hasOwn(fieldRavenNames,n.from)&&(n.to==='haigen'||n.to==='inca')&&n.from!==n.to&&typeof n.text==='string').slice(-12).map(n=>({
+   from:n.from,to:n.to,text:n.text.slice(0,240),status:n.status==='received'?'received':'undelivered'
+  })):[];
+ }
+ return state.fieldRavenNotes;
+}
+function fieldRavenActor(id){
+ if((id!=='haigen'&&id!=='inca')||siblingAway(id)||sharedRaftActorRide(id)||
+    nikoVisit?.who===id||alfheimVisit?.who===id||alfheimStumpVisit?.who===id||emberRoom?.who===id||
+    duneBasinVisit?.who===id||id==='haigen'&&dunesFerryTrip)return null;
+ if(id==='inca'){
+  if(!incaActor.ready||incaActor.room||incaVisit||campDoorRoom?.who==='inca')return null;
+  return incaActor;
+ }
+ if(homeInside||mountainInside||trollStumpInside||frostholdRoom||workshopInside||
+    campDoorRoom?.who==='haigen'||state.skiffAtSea||state.raftAfloat||collapseRemaining)return null;
+ return state;
+}
+function fieldRavenLocal(){
+ if(chartIndoors()||cameraDetached||dunesFerryTrip)return null;
+ return fieldRavenActor(controlledSibling);
+}
+function fieldRavenCanSend(){
+ const a=fieldRavenLocal();
+ return !!a&&!!ravenArt.atlas&&dist(a,ravenPerch)<=fieldRavenReach&&
+  walkingLakeLevel(a.x,a.y)>=1&&!campDanger(a.x,a.y);
+}
+function fieldRavenDestination(id,range=fieldRavenRange){
+ const a=fieldRavenActor(id);
+ return a&&Number.isFinite(a.x)&&Number.isFinite(a.y)&&dist(a,ravenPerch)<=range&&
+  walkingLakeLevel(a.x,a.y)>=1&&islandDepth(a.x,a.y)>73&&!campDanger(a.x,a.y)?a:null;
+}
+function fieldRavenSend(from,to,text){
+ // The panel can be stale after a control switch. Recheck physical reach at send.
+ if(from!==controlledSibling||!fieldRavenCanSend())return false;
+ return fieldRavenLaunch(from,to,text,fieldRavenLocal());
+}
+function fieldRavenLaunch(from,to,text,sender){
+ if(!Object.hasOwn(fieldRavenNames,from)||from===to||!sender||!ravenArt.atlas||fieldRaven||
+    dist(sender,ravenPerch)>fieldRavenReach||walkingLakeLevel(sender.x,sender.y)<1||campDanger(sender.x,sender.y))return false;
+ const a=fieldRavenDestination(to),line=String(text??'').trim().slice(0,240);
+ if(!a||!line)return false;
+ const notes=fieldRavenNotes(),note={from,to,text:line,status:'flying'};
+ notes.push(note);if(notes.length>12)notes.shift();
+ const p=ravenArt.raven_perch;
+ fieldRaven={note,x:ravenPerch.x+36,y:ravenPerch.y,lift:145*p.height/p.width-15,
+  face:1,phase:'outbound',elapsed:0,anim:0,landing:null,hold:0};
+ save();return true;
+}
+function fieldRavenFindGround(a){
+ // Settle near their feet, not on the actor or in water/solid scenery.
+ const v=fieldRaven,angle=Math.atan2(v.y-a.y,v.x-a.x);
+ for(const r of [57,68,82])for(const twist of [0,.75,-.75,1.5,-1.5,Math.PI]){
+  const x=a.x+Math.cos(angle+twist)*r,y=a.y+Math.sin(angle+twist)*r;
+  if(!autoStand(x,y)||campDanger(x,y))continue;
+  const steps=Math.max(1,Math.ceil(r/9));
+  let clear=true;
+  for(let i=1;i<steps;i++){
+   const px=a.x+(x-a.x)*i/steps,py=a.y+(y-a.y)*i/steps;
+   if(!autoStand(px,py)||campDanger(px,py)){clear=false;break;}
+  }
+  if(clear)return {x,y};
+ }
+ return null;
+}
+function fieldRavenTurnBack(reason){
+ const f=fieldRaven;if(!f||f.phase==='return')return;
+ f.phase='return';f.anim=0;
+ if(f.note.status!=='received'){f.note.status='undelivered';const observer=fieldRavenLocal();if(reason&&observer&&dist(observer,f)<250)notify(reason);save();}
+}
+function fieldRavenCanTake(){
+ const f=fieldRaven,a=fieldRavenLocal();
+ return !!f&&f.phase==='waiting'&&f.note.to===controlledSibling&&!!a&&
+  dist(a,f)<=fieldRavenPickup&&walkingLakeLevel(a.x,a.y)>=1&&!campDanger(a.x,a.y);
+}
+function fieldRavenTake(){
+ return fieldRavenCanTake()&&fieldRavenReceive(controlledSibling);
+}
+function fieldRavenReceive(id){
+ const f=fieldRaven,a=fieldRavenActor(id);
+ if(!f||f.phase!=='waiting'||f.note.to!==id||!a||dist(a,f)>fieldRavenPickup||
+    walkingLakeLevel(a.x,a.y)<1||campDanger(a.x,a.y))return false;
+ const n=f.note,who=fieldRavenNames[n.from];
+ n.status='received';
+ if(n.to==='inca')incaRemember(incaMind(),'Field note from '+who+': '+n.text,'field note');
+ else mindWrite('Field note from '+who+': '+n.text,'memory');
+ const observer=fieldRavenLocal();
+ if(id===controlledSibling||observer&&dist(observer,a)<175)
+  notify('Muninn’s note from '+who+' collected. Read it in Raven Post.');
+ fieldRavenTurnBack();save();return true;
+}
+function fieldRavenIncaPickup(dt,a,n){
+ const f=fieldRaven;
+ // Take a few dry steps only in genuine downtime, never while the player
+ // controls Inca, and never cut across a planned outing, meal or risky path.
+ if(!state.autonomy||controlledSibling==='inca'||!f||f.phase!=='waiting'||f.note.to!=='inca'||!a.ready||
+    a.room||a.napping||a.activity||a.target||a.foodPause||incaWantsNearbyPause()||n.hunger<65||n.energy<48||n.health<64||
+    dist(a,f)>135||campDanger(a.x,a.y)||!incaLand(f.x,f.y))return false;
+ const nsteps=Math.max(1,Math.ceil(dist(a,f)/9));
+ for(let i=1;i<=nsteps;i++){
+  const x=a.x+(f.x-a.x)*i/nsteps,y=a.y+(f.y-a.y)*i/nsteps;
+  if(!incaLand(x,y)||campDanger(x,y))return false;
+ }
+ if(dist(a,f)<=fieldRavenPickup)return fieldRavenReceive('inca');
+ return incaWalkTo(f,dt,fieldRavenPickup-6)!==null;
+}
+function incaWantsNearbyPause(){
+ return !!(headSeatSession?.who==='inca'||dinnerRoute.inca||incaOutingBusy()||nightStrength()>.60);
+}
+function fieldRavenMove(goal,dt){
+ const f=fieldRaven,dx=goal.x-f.x,dy=goal.y-f.y,d=Math.hypot(dx,dy);
+ if(d<.01)return true;
+ const step=Math.min(d,dt*.24),ratio=step/d;
+ if(Math.abs(dx)>2)f.face=dx>0?1:-1;
+ f.x+=dx*ratio;f.y+=dy*ratio;
+ return step===d;
+}
+function fieldRavenTick(dt){
+ const f=fieldRaven;if(!f||dt<=0)return;
+ f.elapsed+=dt;f.anim+=dt;
+ const target=f.phase==='return'?null:fieldRavenDestination(f.note.to,fieldRavenRange+180);
+ if(f.phase!=='return'&&(!target||f.elapsed>45000)){
+  fieldRavenTurnBack('Muninn returned with the note undelivered.');
+ }
+ if(f.phase==='return'){
+  const p=ravenArt.raven_perch,at={x:ravenPerch.x+36,y:ravenPerch.y};
+  const height=145*p.height/p.width-15;
+  f.lift+=Math.min(1,dt*.006)*(height-f.lift);
+  if(fieldRavenMove(at,dt)&&Math.abs(f.lift-height)<2)fieldRaven=null;
+  return;
+ }
+ if(f.phase==='waiting'){
+  if(!autoStand(f.x,f.y)||campDanger(f.x,f.y)||dist(f,target)>210){
+   f.phase='outbound';f.landing=null;f.note.status='flying';f.anim=0;
+  }
+  return;
+ }
+ if(f.phase==='outbound'){
+  f.lift+=Math.min(1,dt*.005)*(86-f.lift);
+  if(dist(f,target)>110){fieldRavenMove(target,dt);return;}
+  f.landing=fieldRavenFindGround(target);
+  if(!f.landing){fieldRavenTurnBack('Muninn could not find a safe place to land.');return;}
+  f.phase='landing';f.anim=0;
+ }
+ if(f.phase==='landing'){
+  if(!autoStand(f.landing.x,f.landing.y)||campDanger(f.landing.x,f.landing.y)||dist(target,f.landing)>150){
+   f.landing=null;f.phase='outbound';f.anim=0;return;
+  }
+  const arrived=fieldRavenMove(f.landing,dt);
+  f.lift=Math.max(0,f.lift-dt*.115);
+  if(arrived&&f.lift===0){
+   f.phase='waiting';f.note.status='waiting';f.anim=0;
+   const observer=fieldRavenLocal();
+   if(observer&&dist(observer,f)<200)notify('Muninn landed with a note for '+fieldRavenNames[f.note.to]+'.');
+  }
+ }
+}
+function fieldRavenPanelSection(){
+ const notes=fieldRavenNotes().slice().reverse(),from=controlledSibling,to=from==='inca'?'haigen':'inca';
+ const labels={flying:'In flight',waiting:'Waiting to be collected',received:'Collected',undelivered:'Undelivered'};
+ const can=fieldRavenCanSend()&&!fieldRaven&&fieldRavenDestination(to);
+ return '<h3>Field notes with Muninn</h3>'+
+  (can?'<p>Addressed to '+fieldRavenNames[to]+'.</p><label for="fieldRavenText">Your note</label>'+
+   '<textarea id="fieldRavenText" rows="2" maxlength="240" style="width:100%;box-sizing:border-box;touch-action:auto;user-select:text"></textarea>'+
+   '<button type="button" class="btn" id="fieldRavenSend">Send with Muninn</button>':fieldRaven?
+   '<p>Muninn is away. He carries one note at a time.</p>':fieldRavenCanSend()?
+   '<p>'+fieldRavenNames[to]+' must be outside within flying range.</p>':
+   '<p>Walk to the Raven Post to send a note to the other sibling.</p>')+
+  notes.filter(n=>n.from===from||n.to===from).map(n=>'<p><b>'+safeText(fieldRavenNames[n.from])+' → '+safeText(fieldRavenNames[n.to])+
+   '</b> · '+safeText(labels[n.status]||'Undelivered')+(n.from===from||n.status==='received'?'<br>'+safeText(n.text):'')+'</p>').join('');
+}
+function bindFieldRavenPanel(){
+ const btn=$('fieldRavenSend'),from=controlledSibling;
+ if(!btn)return;
+ btn.onclick=()=>{
+  const line=$('fieldRavenText')?.value??'';
+  if(!line.trim())return;
+  if(!fieldRavenSend(from,from==='inca'?'haigen':'inca',line)){notify('Muninn cannot take that note yet.');return;}
+  close();notify('Muninn took the note from the post.');
+ };
+}
+function fieldRavenTap(x,y){
+ if(fieldRavenCanTake()&&Math.hypot(x-fieldRaven.x,y-fieldRaven.y+12)<=42)return fieldRavenTake();
+ if(!fieldRavenCanSend())return false;
+ const p=ravenArt.raven_perch,h=145*p.height/p.width;
+ if(Math.abs(x-ravenPerch.x)>72||y<ravenPerch.y-h||y>ravenPerch.y+12)return false;
+ haigenRavenPost();return true;
+}
+function drawFieldRaven(){
+ const f=fieldRaven;if(!f||!ravenArt.atlas)return;
+ const z=worldZoom(),px=f.x,py=f.y-f.lift;
+ if(Math.abs(px-cam.x)>W/(2*z)+100||Math.abs(py-cam.y)>H/(2*z)+100)return;
+ const {muninn,cell}=ravenArt.atlas;
+ const pose=f.phase==='waiting'?'idle':f.phase==='landing'?'land':f.anim<350?'takeoff':'fly',s=muninn[pose];
+ const frame=Math.floor(f.anim/1000*s.fps)%s.frames;
+ ctx.save();ctx.globalAlpha=f.lift>52?.15:.32;ellipse(px,f.y+2,15,4,'#121514');ctx.restore();
+ ctx.save();ctx.translate(px,py);ctx.imageSmoothingEnabled=false;if(f.face<0)ctx.scale(-1,1);
+ ctx.drawImage(ravenArt.muninn,frame*cell.width,s.row*cell.height,cell.width,cell.height,-32,-42,64,48);ctx.restore();
+}
 function drawRavenPerch(){
  if(!ravenArt.atlas)return;
  const {x,y}=ravenPerch,p=ravenArt.raven_perch,w=145,h=w*p.height/p.width;
@@ -11948,6 +12156,7 @@ function drawRavenPerch(){
  if(Math.abs(x-cam.x)>W/(2*z)+marginX||Math.abs(y-cam.y)>H/(2*z)+marginY)return;
  ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(p,x-w/2,y-h,w,h);
  for(const [i,name] of ['huginn','muninn'].entries()){
+  if(i&&fieldRaven)continue;
   const a=ravenArt.atlas[name],cell=ravenArt.atlas.cell;
   const time=performance.now()/1000+i*7;let pose=time%23>20?'preen':'idle',dx=0,dy=0,flip=!!i,clock=time;
   if(!i&&ravenFlight){
@@ -14631,6 +14840,46 @@ function updateSquirrel(c,dt){
 }
 
 function fireflyVisibleAtDusk(woodland,nightOnly,night){return (!woodland||night>=.10)&&(!nightOnly||night>=.38);}
+// Bake two very small halos once. shadowBlur on each moving insect cost more
+// and looked like the same fuzzy yellow disk at every brightness.
+const fireflyHaloArt=[null,null];
+function fireflyHalo(amber){
+ const index=amber?1:0;
+ if(fireflyHaloArt[index])return fireflyHaloArt[index];
+ const art=document.createElement('canvas');art.width=art.height=48;
+ const g=art.getContext('2d');if(!g)return null;
+ const colour=amber?'255,179,69':'208,224,113';
+ const glow=g.createRadialGradient(24,24,0,24,24,24);
+ for(const [at,alpha] of [[0,.86],[.15,.68],[.3,.39],[.52,.12],[.78,.036],[1,0]])glow.addColorStop(at,'rgba('+colour+','+alpha+')');
+ g.fillStyle=glow;g.fillRect(0,0,48,48);
+ return fireflyHaloArt[index]=art;
+}
+function fireflyNightPulse(phase,clock,still){
+ if(still)return .66;
+ const cycle=2900+seeded(phase+109)*2300;
+ const envelope=.5+.5*Math.sin(clock/cycle*Math.PI*2+phase);
+ // A long gentle swell and a shorter bright flash; phases never line up.
+ return .12+.88*envelope*envelope*envelope;
+}
+function drawFireflyGlow(x,y,phase,night,woodland,nightOnly,view){
+ const radius=14;
+ if(view&&(x+radius<view.x0||x-radius>view.x1||y+radius<view.y0||y-radius>view.y1))return;
+ const start=nightOnly?.38:woodland?.10:0;
+ const dusk=Math.max(0,Math.min(1,(night-start)/(.83-start)));
+ const ambient=(woodland||nightOnly)?.15+.85*dusk:.44+.56*dusk;
+ const pulse=fireflyNightPulse(phase,time,haigenReducedMotion?.matches);
+ const amber=phase%3>=1,glow=fireflyHalo(amber);
+ ctx.save();
+ const inherited=ctx.globalAlpha,r=7+radius*.5*pulse;
+ if(glow){
+  ctx.globalAlpha=inherited*ambient*(.32+.62*pulse);
+  ctx.drawImage(glow,x-r,y-r,r*2,r*2);
+ }
+ ctx.globalAlpha=inherited*ambient*(.57+.43*pulse);
+ const core=1.3+1.25*pulse;
+ ellipse(x,y,core,core,amber?'#fff8cc':'#f4ffdb');
+ ctx.restore();
+}
 function drawWoodlandCritter(c,view=null){if(c.hiddenUntil>time)return;
  if(c.kind==='squirrel'){
   const mode=c.squirrelMode||'forage',moving=['scamper','flee','climb','descend'].includes(mode);
@@ -14688,10 +14937,15 @@ function drawWoodlandCritter(c,view=null){if(c.hiddenUntil>time)return;
   const y=c.y-22+Math.cos(time*(woodland?.0011+seeded(phase+107)*.0008:.0017)+phase)*14;
   if(!fireflyVisibleAtDusk(woodland,c.nightOnly,night))return;
   if(night<.35&&roadDistance(x,y)<47)return;
-  const pulse=(.55+.45*Math.sin(time*(woodland?.002+seeded(phase+109)*.002:.003)+phase))*(woodland?Math.min(1,.12+night*1.13):(.48+night*.52));
-  ctx.save();ctx.globalAlpha=Math.min(1,pulse*(1+night*.45));ctx.shadowBlur=13+night*23;
-  ctx.shadowColor=c.phase%3<1?'#b9f5a0':'#f9df7c';
-  ellipse(x,y,5.8+night*2,5.8+night*2,'#ffe79c55');ellipse(x,y,2.7,2.7,c.phase%3<1?'#e2ffc4':'#fff5bd');ctx.restore();
+  if(!woodland&&night<.10){
+   // Preserve the original daytime insects outside the woodland.
+   const pulse=(.55+.45*Math.sin(time*.003+phase))*(.48+night*.52);
+   ctx.save();ctx.globalAlpha=Math.min(1,pulse*(1+night*.45));ctx.shadowBlur=13+night*23;
+   ctx.shadowColor=phase%3<1?'#b9f5a0':'#f9df7c';
+   ellipse(x,y,5.8+night*2,5.8+night*2,'#ffe79c55');ellipse(x,y,2.7,2.7,phase%3<1?'#e2ffc4':'#fff5bd');ctx.restore();
+   return;
+  }
+  drawFireflyGlow(x,y,phase,night,woodland,c.nightOnly,view);
  }
 }
 
@@ -16689,7 +16943,7 @@ for(let i=0;i<11;i++){
  ctx.restore();
 }
 for(let i=0;i<13;i++){const a=i*2.399,bx=pond.x+Math.cos(a)*pond.rx*lakeRadius(a)*.96,by=pond.y+Math.sin(a)*pond.ry*lakeRadius(a)*.96;ctx.strokeStyle='#4e9566';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(bx,by+9);ctx.lineTo(bx+Math.sin(time*.001+i)*5,by-22);ctx.stroke()}if(!state.raftAfloat)drawRaft();function trollDoorwayTree(o){return (o.type==='tree'||o.type==='fir'||o.type==='bareTree'||o.kind==='tree'||o.kind==='fir')&&Math.abs(o.x-trollStumpHome.x)<310&&o.y>trollStumpHome.y-120&&o.y<trollStumpHome.y+310;}
-const visible=sceneryInView(cam.x,cam.y,W/zoom/2+150,H/zoom/2+150).filter(o=>Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150&&!trollDoorwayTree(o)&&!worldEditorHidden.has(o.id)&&!o.type.startsWith('hamlet-')&&!state.removed.includes(o.id)&&canPlaceScenery(o)&&flowerHasHabitat(o)&&!campsiteProtected(o));rebirthCanopyShade(visible);drawVikingFarm();homesteadPlots.forEach(p=>{drawHomesteadPlotGround(p);drawLifeConstruction(p,false)});drawLandingPath();const drawables=[...sceneryInView(cam.x,cam.y,W/zoom/2+150,H/zoom/2+150).filter(o=>o.type==='tree'&&state.removed.includes(o.id)&&!worldEditorHidden.has(o.id)&&!campsiteProtected(o)&&canPlaceScenery(o)&&!expandedRegion(o.x,o.y)&&o.x<easternRiverX(o.y)-easternRiverWidth(o.y)).map(o=>({y:o.y,draw:()=>drawRegrowingSapling(o)})),...(state.haigenLookout?[{y:state.haigenLookout.y+65,draw:drawHaigenLookout}]:[]),...(state.fishRoast?[{y:state.fishRoast.y+5,draw:drawFishRoast}]:[]),... (landingSite()?[{y:landingSite().y+100,draw:drawLanding}]:[]),...homesteadPlots.filter(p=>p.kind!=='jetty'&&(homesteadTier(p)>0||campFacadePreview(p.kind))).map(p=>({y:homesteadSortY(p),draw:()=>drawHomesteadPlotForeground(p)})),...homesteadPlots.filter(p=>state.lifeProject?.kind===p.kind&&homesteadTier(p)===0).map(p=>({y:homesteadSortY(p),draw:()=>drawLifeConstruction(p,true)})),...remainingCampDebris().map(d=>({y:d.y,draw:()=>drawCampDebris(d)})),...state.meatDrops.filter(o=>Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150).map(o=>({y:o.y,draw:()=>drawMeatDrop(o)})),...state.stoneDrops.filter(o=>Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150).map(o=>({y:o.y,draw:()=>drawStonePiece(o)})),...state.fallen.filter(o=>!landingClear(o)&&!campsiteProtected(o)&&islandDepth(o.x,o.y)>70&&Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150).map(o=>({y:o.y,draw:()=>{ellipse(o.x,o.y+5,17,8,'#385e39');if(o.kind==='log'){ctx.save();ctx.translate(o.x,o.y);ctx.rotate((Math.abs(o.x*7+o.y*3)%9-4)*.035);ctx.fillStyle='#302f29';ctx.fillRect(-26,-10,54,22);ctx.fillStyle='#79563b';ctx.fillRect(-24,-9,49,19);ctx.fillStyle='#a47a50';ctx.fillRect(-22,-8,46,5);ctx.fillStyle='#56432f';for(let j=0;j<4;j++)ctx.fillRect(-18+j*11,-2+(j%2)*5,3,7);ellipse(25,1,10,11,'#3b322a');ellipse(25,1,8,9,'#d0ad79');ellipse(25,1,5,6,'#96734f');ellipse(25,1,2,3,'#d0ad79');ctx.restore()}else if(o.kind==='twig'){ctx.strokeStyle='#745039';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(o.x-15,o.y+9);ctx.lineTo(o.x+15,o.y-12);ctx.moveTo(o.x-6,o.y);ctx.lineTo(o.x-9,o.y-12);ctx.stroke()}else{for(let j=0;j<5;j++)ellipse(o.x+(j-2)*7,o.y+(j%2)*5,7,4,j%2?'#6da04b':'#93b85e')}}})),...visible.filter(o=>!landingClear(o)&&(o.type!=='specter'||spectorsActive())).map(o=>({y:o.type==='specter'?o.y+145:o.y,draw:()=>drawSceneryNearHaigen(o)})),...worldEditorData.placed.filter(o=>!worldEditorGroundKinds.has(o.type)&&Math.abs(o.x-cam.x)<W/zoom/2+250&&Math.abs(o.y-cam.y)<H/zoom/2+250).map(o=>({y:o.y,draw:()=>worldEditorSprite(o)})),{y:6600,draw:drawRiverwatchLighthouse},...objects.filter(o=>o.type.startsWith('hamlet-')&&!worldEditorHidden.has(o.id)&&Math.abs(o.x-cam.x)<W/zoom/2+190&&Math.abs(o.y-cam.y)<H/zoom/2+(saltwickArt?.homeSpec?.(o)?390:190)).map(o=>({y:o.y,draw:()=>drawHamletScenery(o)})),...woodlandDetails.filter(o=>!landingClear(o)&&!trollDoorwayTree(o)&&(o.kind!=='fungi'||woodlandFungiReady(o))&&canPlaceScenery(o)&&!campsiteProtected(o)&&!homesteadPlots.some(p=>Math.hypot(o.x-p.x,o.y-p.y)<120)&&Math.abs(o.x-cam.x)<1150&&Math.abs(o.y-cam.y)<900).map(o=>({y:o.y,draw:()=>drawWoodlandDetail(o)})),...woodlandCritters.filter(o=>islandDepth(o.x,o.y)>80&&Math.abs(o.x-cam.x)<1150&&Math.abs(o.y-cam.y)<900).map(o=>({y:o.y,draw:()=>{drawWoodlandCritter(o,faunaAtlasView);if(o.kind==='squirrel')rebirthMobileTrack(o,!(o.hiddenUntil>time),rebirthSmallPaw);}})),...frogs.filter(f=>Math.abs(f.x-cam.x)<1150&&Math.abs(f.y-cam.y)<900).map(f=>({y:f.y,draw:()=>drawFrog(f)})),{y:ruins.y,draw:drawVisibleRunestone},...state.structures.filter(s=>s.kind!=='shelter'&&s.kind!=='hut'&&s.kind!=='lodge'&&s.kind!=='castle').map(s=>({y:s.y,draw:()=>structure(s)})),...((state.campTier>0||housePreviewTier>0)?[{y:homeInside?-999999:homeExteriorGeometry().sortY,draw:drawCampHome}]:[]),{y:ravenPerch.y,draw:drawRavenPerch},...(window.__gloamAddon?[{y:window.__gloamAddon.y,draw:()=>window.__gloamAddon.drawBoss()}]:[]),...(window.__thrummaw?[{y:window.__thrummaw.y,draw:()=>window.__thrummaw.creature()}]:[]),...(travelCamp&&state.resting?[{y:travelCamp.y+1,draw:drawTravelCamp}]:[]),{y:state.y+1,draw:()=>{if(siblingAway('haigen')||homeInside||trollStumpInside)return;ctx.save();
+const visible=sceneryInView(cam.x,cam.y,W/zoom/2+150,H/zoom/2+150).filter(o=>Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150&&!trollDoorwayTree(o)&&!worldEditorHidden.has(o.id)&&!o.type.startsWith('hamlet-')&&!state.removed.includes(o.id)&&canPlaceScenery(o)&&flowerHasHabitat(o)&&!campsiteProtected(o));rebirthCanopyShade(visible);drawVikingFarm();homesteadPlots.forEach(p=>{drawHomesteadPlotGround(p);drawLifeConstruction(p,false)});drawLandingPath();const drawables=[...sceneryInView(cam.x,cam.y,W/zoom/2+150,H/zoom/2+150).filter(o=>o.type==='tree'&&state.removed.includes(o.id)&&!worldEditorHidden.has(o.id)&&!campsiteProtected(o)&&canPlaceScenery(o)&&!expandedRegion(o.x,o.y)&&o.x<easternRiverX(o.y)-easternRiverWidth(o.y)).map(o=>({y:o.y,draw:()=>drawRegrowingSapling(o)})),...(state.haigenLookout?[{y:state.haigenLookout.y+65,draw:drawHaigenLookout}]:[]),...(state.fishRoast?[{y:state.fishRoast.y+5,draw:drawFishRoast}]:[]),... (landingSite()?[{y:landingSite().y+100,draw:drawLanding}]:[]),...homesteadPlots.filter(p=>p.kind!=='jetty'&&(homesteadTier(p)>0||campFacadePreview(p.kind))).map(p=>({y:homesteadSortY(p),draw:()=>drawHomesteadPlotForeground(p)})),...homesteadPlots.filter(p=>state.lifeProject?.kind===p.kind&&homesteadTier(p)===0).map(p=>({y:homesteadSortY(p),draw:()=>drawLifeConstruction(p,true)})),...remainingCampDebris().map(d=>({y:d.y,draw:()=>drawCampDebris(d)})),...state.meatDrops.filter(o=>Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150).map(o=>({y:o.y,draw:()=>drawMeatDrop(o)})),...state.stoneDrops.filter(o=>Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150).map(o=>({y:o.y,draw:()=>drawStonePiece(o)})),...state.fallen.filter(o=>!landingClear(o)&&!campsiteProtected(o)&&islandDepth(o.x,o.y)>70&&Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150).map(o=>({y:o.y,draw:()=>{ellipse(o.x,o.y+5,17,8,'#385e39');if(o.kind==='log'){ctx.save();ctx.translate(o.x,o.y);ctx.rotate((Math.abs(o.x*7+o.y*3)%9-4)*.035);ctx.fillStyle='#302f29';ctx.fillRect(-26,-10,54,22);ctx.fillStyle='#79563b';ctx.fillRect(-24,-9,49,19);ctx.fillStyle='#a47a50';ctx.fillRect(-22,-8,46,5);ctx.fillStyle='#56432f';for(let j=0;j<4;j++)ctx.fillRect(-18+j*11,-2+(j%2)*5,3,7);ellipse(25,1,10,11,'#3b322a');ellipse(25,1,8,9,'#d0ad79');ellipse(25,1,5,6,'#96734f');ellipse(25,1,2,3,'#d0ad79');ctx.restore()}else if(o.kind==='twig'){ctx.strokeStyle='#745039';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(o.x-15,o.y+9);ctx.lineTo(o.x+15,o.y-12);ctx.moveTo(o.x-6,o.y);ctx.lineTo(o.x-9,o.y-12);ctx.stroke()}else{for(let j=0;j<5;j++)ellipse(o.x+(j-2)*7,o.y+(j%2)*5,7,4,j%2?'#6da04b':'#93b85e')}}})),...visible.filter(o=>!landingClear(o)&&(o.type!=='specter'||spectorsActive())).map(o=>({y:o.type==='specter'?o.y+145:o.y,draw:()=>drawSceneryNearHaigen(o)})),...worldEditorData.placed.filter(o=>!worldEditorGroundKinds.has(o.type)&&Math.abs(o.x-cam.x)<W/zoom/2+250&&Math.abs(o.y-cam.y)<H/zoom/2+250).map(o=>({y:o.y,draw:()=>worldEditorSprite(o)})),{y:6600,draw:drawRiverwatchLighthouse},...objects.filter(o=>o.type.startsWith('hamlet-')&&!worldEditorHidden.has(o.id)&&Math.abs(o.x-cam.x)<W/zoom/2+190&&Math.abs(o.y-cam.y)<H/zoom/2+(saltwickArt?.homeSpec?.(o)?390:190)).map(o=>({y:o.y,draw:()=>drawHamletScenery(o)})),...woodlandDetails.filter(o=>!landingClear(o)&&!trollDoorwayTree(o)&&(o.kind!=='fungi'||woodlandFungiReady(o))&&canPlaceScenery(o)&&!campsiteProtected(o)&&!homesteadPlots.some(p=>Math.hypot(o.x-p.x,o.y-p.y)<120)&&Math.abs(o.x-cam.x)<1150&&Math.abs(o.y-cam.y)<900).map(o=>({y:o.y,draw:()=>drawWoodlandDetail(o)})),...woodlandCritters.filter(o=>islandDepth(o.x,o.y)>80&&Math.abs(o.x-cam.x)<1150&&Math.abs(o.y-cam.y)<900).map(o=>({y:o.y,draw:()=>{drawWoodlandCritter(o,faunaAtlasView);if(o.kind==='squirrel')rebirthMobileTrack(o,!(o.hiddenUntil>time),rebirthSmallPaw);}})),...frogs.filter(f=>Math.abs(f.x-cam.x)<1150&&Math.abs(f.y-cam.y)<900).map(f=>({y:f.y,draw:()=>drawFrog(f)})),{y:ruins.y,draw:drawVisibleRunestone},...state.structures.filter(s=>s.kind!=='shelter'&&s.kind!=='hut'&&s.kind!=='lodge'&&s.kind!=='castle').map(s=>({y:s.y,draw:()=>structure(s)})),...((state.campTier>0||housePreviewTier>0)?[{y:homeInside?-999999:homeExteriorGeometry().sortY,draw:drawCampHome}]:[]),{y:ravenPerch.y,draw:drawRavenPerch},...(fieldRaven?[{y:fieldRaven.y,draw:drawFieldRaven}]:[]),...(window.__gloamAddon?[{y:window.__gloamAddon.y,draw:()=>window.__gloamAddon.drawBoss()}]:[]),...(window.__thrummaw?[{y:window.__thrummaw.y,draw:()=>window.__thrummaw.creature()}]:[]),...(travelCamp&&state.resting?[{y:travelCamp.y+1,draw:drawTravelCamp}]:[]),{y:state.y+1,draw:()=>{if(siblingAway('haigen')||homeInside||trollStumpInside)return;ctx.save();
  if(collapseRemaining<=0&&time<damageFlashUntil)ctx.globalAlpha*=Math.floor(time/95)%2===0?.34:1;
  const depth=familyWadeDepth(state.x,state.y);if(sharedRaftAfloat('haigen')){}else if(state.raftAfloat){drawRaft()}else if(state.skiffAtSea){drawSkiff();character(state.x,state.y,'boy')}else if(dunesFerryTrip){drawDunesFerry(true)}else if(depth>0){drawHaigenWading(state.x,state.y,depth);}else if(state.resting||collapseRemaining>0){drawSleepingHaigen(state.x,state.y);drawRebirthRainCrown(state,40,0);}else if(paintingNow){paintHaigen();drawRebirthRainCrown(state,105+haigenHeightLift,0);}else {character(state.x,state.y,'boy');const sitting=!playerMotion.moving&&haigenLeisure?.seat&&dist(state,haigenLeisure.seat)<=8;drawRebirthRainCrown(sitting?haigenLeisure.seat:state,sitting?73:105+haigenHeightLift,0);}ctx.restore()}},...chickens.map(h=>({y:h.y,draw:()=>{drawHen(h);rebirthMobileTrack(h,true,rebirthGroundBird);}})),...companions.filter(c=>c!==rescuePassenger()||!state.raftAfloat).map(c=>({y:c.y,draw:()=>{if(c===rescuePassenger()){drawIllustratedCompanion(c.x+32,c.y+8,c.kind,c);return}const depth=onLakeIsland(c.x,c.y)?1.1:lakeLevel(c.x,c.y);if(depth<1){ctx.save();ctx.beginPath();ctx.rect(c.x-48,c.y-85,96,87);ctx.clip();ctx.translate(0,depth<.65?21:10);character(c.x,c.y,c.kind,c);ctx.restore();ellipse(c.x,c.y+3,23,6,'#b3e4dc99');ctx.strokeStyle='#e4f7e8a9';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(c.x,c.y+3,28,9,0,0,Math.PI*2);ctx.stroke()}else {character(c.x,c.y,c.kind,c);rebirthMobileTrack(c,c.mode!=='pouncing',rebirthWildTrackSpec(c.kind));}}}))];drawables.push(...state.pondFamilies.filter(f=>f.stage!=='gather'||f.twigs>=2).map(f=>({y:f.nestY,draw:()=>drawDuckNest(f)})));
 const faunaAtlasView=rebirthRenderBounds(ctx,2);
@@ -23971,6 +24225,7 @@ function actionButtonState(){
  const tool=state.equipped||'hands',portal=nikoActionLabel(),mealVerb=nannyMealVerb()||(nannyBoxNear()?'Check Nanny’s suggestion box':null);
  const ownSeat=headSeatVerb();
  if(ownSeat==='Stand up')return {verb:ownSeat,cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
+ if(fieldRavenCanTake()||fieldRavenCanSend())return {verb:fieldRavenCanTake()?'Take raven note':'Raven Post',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  if(amyIntroductionAvailable())return {verb:'Speak to Amy',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  if(ownSeat)return {verb:ownSeat,cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  if(mealVerb)return {verb:mealVerb,cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
@@ -24016,6 +24271,8 @@ function interact(){if(openSharedRaft())return;if(workshopSurvey){workshopLeave(
 }
  if(openEmberCampGuest())return;
  if(headSeatVerb()==='Stand up'&&useHeadSeat())return;
+ if(fieldRavenTake())return;
+ if(fieldRavenCanSend()){haigenRavenPost();return;}
  if(talkFamilyAmy())return;
  if(useHeadSeat()||interactNannyMeal()||openNannyBox())return;if(readRagnhildDiary())return;if(interactDuneBasin())return;if(nikoInteract())return;if(dunesFerryTrip)return;if(amyDiaryNear()&&!(amyActor.ready&&dist(nikoActor(),amyActor)<46&&!state.familyAmyMeet?.[controlledSibling])&&readAmyDiary())return;if(talkAmyAgain())return;if(lakeRescuePickUp())return;if(mountainInside){mountainInteract();return}if(useOfficeDoorAction()||stockhouseVisit)return;if(alfheimVisit){alfheimInspect();return;}if(emberInteract())return;if(artStallNear()){artGallery();return;}if(jagerPetNear()&&actionButtonState().verb==='Pet Jager'&&petJager())return;if(brianInviteAvailable()&&actionButtonState().verb==='Ask Brian'&&openBrianInvitation())return;if(incaNearbyInvite()&&actionButtonState().verb==='Ask Inca'&&openIncaInvitation())return;if(companionOutside()&&foodStoreReach(nikoActor())&&openFoodStore())return;if(controlledSibling==='inca'){if(!incaVisit){if(gardenMenuNear()){gardenHarvestMenu();return;}if(speakToNico(incaActor))return;if(stoneWithinReach('inca')){runeResearchPanel();return;}if(!beginIncaVisit()&&!inspectSaltwickVillage(incaActor)&&!inspectSaltwickHamlet(incaActor))talkFamilyAmy();}else if(incaVisit.kind==='frosthold')frostholdInteract();return;}const wp=workshopPlan();if(!workshopInside&&!homeInside&&wp.hammer&&!wp.built&&Math.hypot(state.x-wp.x,state.y-wp.y)<65){open('<h2>Workshop restoration</h2><p>Stage '+(wp.repairStage||0)+' of 3 complete.</p><p>Equip the hammer and use it here. Clear debris, then repair the frame (20 wood, 10 stone) and finish (10 wood, 5 stone).</p>');return;}if(!workshopInside&&!homeInside&&!workshopPlan().departed&&dist(state,einar)<65){talkEinar();return;}if(workshopInside){workshopLeave();return;}if(workshopEnter())return;
  if(frostholdInteract())return;if(trollStumpInside){if(!chairAction())leaveTrollRoom();return}if(trollDoorCooldown===0&&trollStumpDoorNear()){enterTrollRoom();return}if(collapseRemaining>0)return;if(talkFamilyAmy())return;
@@ -25551,7 +25808,7 @@ gameCanvas.addEventListener('pointerup',e=>{
  const chair=[headSeatPoint(),...campGuestSeats()].filter(Boolean).find(p=>
   Math.abs(wx-p.x)<(p.kind==='log'?61:53)&&wy>=p.y-(p.kind==='log'?44:p.kind==='chair'?111:158)&&wy<=p.y+9);
  if(chair&&useHeadSeat(chair))return;
- if(tapCampDoor(wx,wy))return;
+ if(tapCampDoor(wx,wy)||fieldRavenTap(wx,wy))return;
  if(tapLandingFacadePreview(wx,wy)||campFacadeTap(wx,wy))return;
  if(tapFrostholdExterior(wx,wy))return;
  if(tapWorkshopOrStump(wx,wy))return;
@@ -26069,6 +26326,50 @@ function amyShelterFromDanger(a,home,dt,now){
  if(step>.05){a.x=x;a.y=y;a.dir=trollFacing(dx,dy);a.moving=true;a.anim+=dt;state.amyLodging.position={x,y};}
  return true;
 }
+let amyRavenProbeAt=0;
+function amyFieldRaven(dt,now){
+ const a=amyActor,record=residentBook.actors.amy,n=record.needs;
+ const active=amyTrip.action==='field-raven',job=active?amyTrip.goal:null;
+ const clear=()=>{Object.assign(amyTrip,{action:null,goal:null,path:null,completes:0,retry:now+800});};
+ const free=nightStrength()<=.37&&n.food>=51&&n.energy>=48&&n.health>=65&&
+  !campDanger(a.x,a.y)&&!residentLoreRuns.amy&&!grandparents.meal?.available('amy');
+ if(active){
+  if(!free||!job||now>=job.expiry||fieldRaven||!fieldRavenDestination(job.to)||campDanger(job.x,job.y)){
+   clear();amyRavenProbeAt=now+5000;return false;
+  }
+  const arrived=amyWalk(job,dt);
+  if(arrived===null){clear();amyRavenProbeAt=now+15000;return false;}
+  if(!arrived)return true;
+  a.dir=trollFacing(ravenPerch.x-a.x,ravenPerch.y-a.y);
+  const sent=fieldRavenLaunch('amy',job.to,'I saw a wolf along the woodland trail. Give that stretch a wide berth.',a);
+  if(sent){
+   state.amyRavenObservation=job.seen;save();
+   const observer=fieldRavenLocal();
+   if(observer&&dist(observer,ravenPerch)<260)notify('Amy sent a warning with Muninn.');
+  }
+  clear();amyRavenProbeAt=now+5000;return true;
+ }
+ if(amyTrip.action||amyTrip.retry>now||!free||fieldRaven||!ravenArt.atlas||now<amyRavenProbeAt)return false;
+ amyRavenProbeAt=now+5000;
+ // Only a witnessed, newly relevant warning justifies a trip to the post.
+ const seen=record.memory.slice().reverse().find(m=>m.tag==='wolfTrail'&&m.author==='amy'&&m.via==='firsthand'&&
+  Number.isFinite(m.at)&&m.at>(state.amyRavenObservation??-1)&&now>=m.at&&now-m.at<=300000);
+ if(!seen)return false;
+ const to=['haigen','inca'].map(id=>({id,p:fieldRavenDestination(id)}))
+  .filter(r=>r.p&&dist(r.p,cottage)>620&&dist(r.p,seen.location)<1050)
+  .sort((p,q)=>dist(p.p,seen.location)-dist(q.p,seen.location))[0];
+ if(!to)return false;
+ for(const [dx,dy] of [[0,52],[-58,42],[58,42],[-62,0],[62,0],[0,-60]]){
+  const x=ravenPerch.x+dx,y=ravenPerch.y+dy;
+  if(!amyCanStand(x,y)||campDanger(x,y))continue;
+  const goal={x,y,to:to.id,seen:seen.at,expiry:now+30000},path=amyPathTo(a,goal);
+  if(path.length){
+   endHeadSeat('amy');
+   Object.assign(amyTrip,{action:'field-raven',goal,path,pathX:x,pathY:y,completes:0});return true;
+  }
+ }
+ return false;
+}
 function tickAmy(dt){
  if(sharedRaftActorRide('amy')||tickSharedRaftVisit('amy',dt))return;
  const a=amyActor,timeNow=state.residentClock,home=amyHome();if(!home)return;
@@ -26093,6 +26394,7 @@ function tickAmy(dt){
   a.dir=trollFacing(guest.x-a.x,guest.y-a.y);return;
  }
  if(!amyTrip.action&&amyTrip.retry<=timeNow&&dinnerWalk('amy',a,dt)){endHeadSeat('amy');return;}
+ if(amyFieldRaven(dt,timeNow))return;
  const readyToLearn=!amyTrip.action&&amyTrip.retry<=timeNow&&residentBook.actors.amy.needs.food>=55&&residentBook.actors.amy.needs.energy>=56&&residentBook.actors.amy.needs.health>=68;
  const learn=()=>residentLoreTick('amy',a,dt,readyToLearn,amyCanStand,amyWalk,()=>{a.moving=false;a.dir=trollFacing(ruins.x-a.x,ruins.y-a.y);});
  const needs=residentBook.actors.amy.needs,night=nightStrength()>.55,safe=!campDanger(a.x,a.y);
@@ -28666,6 +28968,7 @@ function incaThink(dt,a){
  else{releaseCampChore('store','inca');const count=Math.min(Math.floor(state.wood)-3,Math.floor(woodStoreLimit()-state.woodStored));if(count>0){state.wood-=count;state.woodStored+=count;finishCampChore('store','inca',count);a.storeTravel=0;a.choreRestUntil=time+20000;a.foodPause=1200;a.moving=false;gatheringPose(true,1000);incaRemember(m,'Stored '+count+' timber for camp.','camp');save();return true;}a.storeTravel=0;a.storeRetry=time+30000;}
  }else a.storeTravel=0;
  if(a.ready&&!a.activity&&!a.target&&!a.foodPause&&!a.room&&n.energy>40&&n.hunger>35&&nightStrength()<=.60&&!campDanger(a.x,a.y)&&vegetableBasket(true)&&(vegetableBasket(true)>=vegetableBasketLimit||!gardenRipe())&&walkGardenBasket(a,dt,true))return true;
+ if(fieldRavenIncaPickup(dt,a,n))return true;
  return window.HaigenIncaSurvival(dt,a,m,n,{siblingTalk,sharedEncounter,campDanger,campsiteFire,dist,incaLand,incaWalkTo,incaRemember,save,berryReady,state,objects,gatheringPose,gardenPlot,farmWork,siblingLeisureTick,incaChooseActivity,nightStrength,campMealRecipe,cookCampMeal,incaArtTick,nightForage:time<incaNightForageUntil,finishNightForage:()=>{incaNightForageUntil=0},sleepCycle});
 }
 
@@ -29805,6 +30108,7 @@ function frame(now){
   if(menuOpen())window.__gloamAddon?.cancelArchery?.();
   window.__gloamAddon?.invalidateArchery?.();
   if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;clearMainHearthOccupants();update(dt);backgroundPortal(dt);if(!nikoVisit&&!duneBasinVisit){advanceSaltwickNetwork();tickNorthernWild(dt);}if(siblingTalk&&siblingTalkSceneBlocked())sharedEncounter(0,incaActor,incaMind());if(workshopInside&&chosenCampCompanion.phase==='following')chosenCampCompanion.dismiss(companionFrame(),companionMovement());if(!duneBasinVisit&&!nikoVisit&&!alfheimVisit&&!workshopInside){state.residentClock+=Math.min(100,dt);tickSharedRafts(dt);tickInca(dt);if(!frostholdRoom){tickAmy(dt);if(companionOutside()||familyFordWalk?.id==='brian'||brianVoyageState().phase!=='moored')tickBrian(dt);tickJager(dt);tickNannyDefence();tickKevCrossbow();grandparents.tick(dt,state.residentClock);if(!siblingAway('haigen'))maybeAutonomousDiary('haigen',state);if(!siblingAway('inca'))maybeAutonomousDiary('inca',incaActor);}tickIronside(dt);tickCampRodents(dt);tickWildRabbits(dt);tickBlue(dt);}if(!nikoVisit&&!duneBasinVisit){tickIronsideTrailClue();campSteps(dt);}if(measure)diag.updateMs+=performance.now()-t}else campActionAudio?.reset();
+  if(!menuOpen())fieldRavenTick(dt);
   if(!Number.isFinite(cam.x)||!Number.isFinite(cam.y)){cam.x=Number(state.x)||1250;cam.y=Number(state.y)||1310;}
   let t=measure?performance.now():0;
   worldActionPrompt=null;worldNameBox=null;

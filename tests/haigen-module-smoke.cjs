@@ -1174,3 +1174,6 @@ require("./sibling-sleep.cjs");
 require("./great-lake-balance.cjs");
 
 require('./kev-torch-night.cjs');
+
+require('./field-raven.cjs');
+require('./woodland-firefly-glow.cjs');
