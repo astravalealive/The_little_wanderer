@@ -8,15 +8,16 @@ const repo=join(__dirname,'..');
 const projects=[
  {kind:'lookout',source:'A9964C61-7114-4277-A835-3C3A4A72E343.png',w:640,h:960,out:'assets/lookout-weathered.webp'},
  {kind:'coop',source:'assets/coop-woodland.png',w:220,h:171,out:'assets/coop-weathered.webp'},
- {kind:'woodstore',source:'assets/wood_storage_empty.png',w:768,h:512,out:'assets/woodstore-weathered.webp'}
+ {kind:'woodstore',source:'assets/wood_storage_empty.png',w:768,h:512,out:'assets/woodstore-weathered.webp'},
+ {kind:'foodstore',source:'food_storage_atlas.png',crop:'312x184+1284+128',w:312,h:184,out:'assets/foodstore-weathered.webp'}
 ];
 const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
 function grade(r,g,b,x,y,kind){
- if(kind==='woodstore'){
+ if(kind==='woodstore'||kind==='foodstore'){
   // Match the existing weathered shed grade exactly; encode it once at build
   // time instead of reading the full-size sprite back from a phone canvas.
-  const l=(r*54+g*183+b*19)/256,shade=l>154?(l-154)*.115:0;
-  return [r,g,b].map((v,i)=>Math.round(clamp(l+(v-l)*.72-shade+[-3,1,2][i],0,255)));
+  const l=(r*54+g*183+b*19)/256,shade=l>154?(l-154)*.115:0,w=kind==='woodstore'?.72:.79;
+  return [r,g,b].map((v,i)=>Math.round(clamp(l+(v-l)*w-shade+[-3,1,2][i],0,255)));
  }
  const l=.26*r+.57*g+.17*b;
  const amber=clamp((r-b-16)/58)*clamp((g-b-4)/36);
@@ -32,7 +33,7 @@ function grade(r,g,b,x,y,kind){
 const only=process.argv.slice(2);
 assert.ok(only.every(k=>projects.some(p=>p.kind===k)),'pass known asset kinds, or no arguments for all');
 for(const p of projects.filter(p=>!only.length||only.includes(p.kind))){
- const raw=execFileSync('magick',[join(repo,p.source),'-resize',p.w+'x'+p.h+'!','-alpha','on','-depth','8','rgba:-'],{maxBuffer:16*1024*1024});
+ const raw=execFileSync('magick',[join(repo,p.source),...(p.crop?['-crop',p.crop,'+repage']:[]),'-resize',p.w+'x'+p.h+'!','-alpha','on','-depth','8','rgba:-'],{maxBuffer:16*1024*1024});
  assert.equal(raw.length,p.w*p.h*4);
  if(p.kind==='lookout'){
   // Remove detached flecks in the old source, not individual straw ends or
@@ -57,5 +58,5 @@ for(const p of projects.filter(p=>!only.length||only.includes(p.kind))){
   const [r,g,b]=grade(raw[i],raw[i+1],raw[i+2],x/p.w,y/p.h,p.kind);
   raw[i]=r;raw[i+1]=g;raw[i+2]=b;
  }
- execFileSync('magick',['-size',p.w+'x'+p.h,'-depth','8','rgba:-','-strip','-define','webp:alpha-quality=100','-define','webp:method=6',...(p.kind==='woodstore'?['-define','webp:lossless=true','-quality','100']:['-quality','93']),join(repo,p.out)],{input:raw});
+ execFileSync('magick',['-size',p.w+'x'+p.h,'-depth','8','rgba:-','-strip','-define','webp:alpha-quality=100','-define','webp:method=6',...(p.kind.endsWith('store')?['-define','webp:lossless=true','-quality','100']:['-quality','93']),join(repo,p.out)],{input:raw});
 }

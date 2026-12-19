@@ -162,13 +162,17 @@ const sourceRange=(first,last)=>source.slice(source.indexOf(first),source.indexO
 const rdraw=[],noop=()=>{};
 const rc=vm.createContext({Image:class{},time:123,autoStand:()=>true,wildlifeLandBlocked:()=>false,state:{coopTier:1},coopPlot:{x:1010,y:1272},ctx:{save:noop,restore:noop,translate:noop,beginPath:noop,moveTo:noop,lineTo:noop,closePath:noop,clip:()=>rdraw.push('clip'),drawImage:(...args)=>rdraw.push(args.slice(1))}});
 vm.runInContext(sourceRange('const foodStoreSize=', 'function openFoodStore(')+sourceRange('const ironsideBannerArt=', 'function drawCampRodent(')+sourceRange('function coopSize(tier)', 'const woodShedArt='),rc);
+assert.equal(vm.runInContext('foodStorageArt',rc),null,'do not request pantry art until its renderer needs it');
 for(const saveState of [{},{campTier:4,structures:[{kind:'campfire'}]}]){
  rc.state=saveState;
  rdraw.length=0;
- vm.runInContext('Object.assign(foodStorageArt,{complete:true,naturalWidth:1600,naturalHeight:600}); initFoodStore(); initFoodStore(); drawFoodStore();',rc);
- assert.equal(rdraw.length,1);assert.deepEqual(rdraw[0].slice(-2),[390,230]);
+ vm.runInContext('Object.assign(visibleFoodStoreArt(),{complete:true,naturalWidth:312,naturalHeight:184}); initFoodStore(); initFoodStore(); drawFoodStore();',rc);
+ assert.equal(rdraw.length,1);assert.deepEqual(rdraw[0],[2081,1914,390,230]);
  assert.equal(vm.runInContext('campRodents.length',rc),5);
 }
+rdraw.length=0;
+vm.runInContext('foodStorageArt.onerror(); Object.assign(foodStorageArt,{complete:true,naturalWidth:1600,naturalHeight:600});drawFoodStore();',rc);
+assert.deepEqual(rdraw,[[1284,128,312,184,2081,1914,390,230]]);
 rdraw.length=0;vm.runInContext('Object.assign(ironsideBannerArt,{complete:true,naturalWidth:1024,naturalHeight:1400});drawIronsideBanner();',rc);
 assert.deepEqual(rdraw[0].slice(0,6),[0,0,256,700,0,0]);assert.equal(rdraw[1],'clip');assert.ok(rdraw.slice(2).some(args=>args[4]!==0));
 rc.state={coopTier:1};const entrance=rc.coopEntrance();assert.equal(rc.coopTapped(entrance.x,entrance.y),true);assert.equal(rc.coopTapped(entrance.x+130,entrance.y),false);

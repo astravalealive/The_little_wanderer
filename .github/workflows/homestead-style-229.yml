@@ -10,6 +10,7 @@ on:
       - tests/live/woodland-visual-standard.cjs
       - tests/live/wood-store-art.cjs
       - tests/live/garden-art-load.cjs
+      - tests/live/food-store-art.cjs
       - tests/live/first-camp-builds.cjs
       - tests/live/camp-touch-doors.cjs
       - tests/live/sibling-leisure-unavailable.cjs
@@ -25,6 +26,7 @@ on:
       - tests/live/woodland-visual-standard.cjs
       - tests/live/wood-store-art.cjs
       - tests/live/garden-art-load.cjs
+      - tests/live/food-store-art.cjs
       - tests/live/first-camp-builds.cjs
       - tests/live/camp-touch-doors.cjs
       - tests/live/sibling-leisure-unavailable.cjs
@@ -54,6 +56,7 @@ jobs:
           node tests/live/woodland-visual-standard.cjs
           node tests/live/wood-store-art.cjs
           node tests/live/garden-art-load.cjs
+          node tests/live/food-store-art.cjs
           node tests/live/first-camp-builds.cjs
           GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/camp-touch-doors.cjs
           GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/sibling-leisure-unavailable.cjs
