@@ -1,0 +1,93 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
+const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.html');
+assert.equal(url.hostname,'127.0.0.1');url.searchParams.set('rebirth','woodland');
+const route=[{x:1230,y:1482},{x:1060,y:1312},{x:890,y:1142},{x:788,y:1006},{x:960,y:821}];
+const d=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),capture=process.env.PAD_OUT;
+const old=process.env.EXPECT_LEGACY_RECONNECT==='1';
+(async()=>{
+ const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});
+ try{for(const [width,height] of [[844,390],[1920,1080]]){
+  const p=await browser.newPage({viewport:{width,height},hasTouch:width<1000});
+  const errors=[];p.on('pageerror',e=>errors.push(e.message));p.on('console',e=>{if(e.type()==='error'&&e.text().includes('Haigen world rendering error'))errors.push(e.text());});
+  await p.addInitScript(()=>{
+   const pad={id:'Standard fixture',mapping:'standard',index:0,connected:true,axes:[0,0,0,0],buttons:Array.from({length:17},()=>({value:0,pressed:false,touched:false}))};
+   navigator.getGamepads=()=>pad.connected?[pad]:[];
+   window.pads={
+    axes(x,y){pad.axes[0]=x;pad.axes[1]=y;},
+    button(i,down){pad.buttons[i]={value:down?1:0,pressed:down,touched:down};},
+    connection(on,event=true){pad.connected=on;if(event)window.dispatchEvent(new Event(on?'gamepadconnected':'gamepaddisconnected'));},
+    neutral(){this.axes(0,0);for(let i=0;i<17;i++)this.button(i,false);},
+   };
+  });
+  await p.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
+  await p.goto(url.href,{waitUntil:'domcontentloaded'});
+  await p.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.__v127Bridge?.snapshot(),null,{timeout:65000});
+  const snap=()=>p.evaluate(()=>{const {x,y,scene,equipped}=window.__v127Bridge.snapshot();return{x,y,scene,equipped};});
+  const neutral=()=>p.evaluate(()=>pads.neutral());
+  const axes=(x,y)=>p.evaluate(([x,y])=>pads.axes(x,y),[x,y]);
+  const set=(i,f)=>p.evaluate(([i,f])=>pads.button(i,f),[i,f]);
+  const press=async i=>{await set(i,true);await p.waitForTimeout(140);await set(i,false);await p.waitForTimeout(110);};
+  const map=p.locator('#worldMap');const shown=()=>map.isVisible();
+  const focus=()=>p.locator('#modalBody .pad-choice').first().getAttribute('id');
+  await press(2); // The game grants manual control with the world action.
+  if(await p.locator('#overlay.open').count())await press(1);
+  await p.waitForTimeout(160);
+  const start=await snap();
+  await press(9);await map.waitFor({state:'visible'});
+  assert.equal(await focus(),'mapReturnBtn');
+  await press(13);assert.equal(await focus(),'mapEmberView');
+  await press(12);assert.equal(await focus(),'mapReturnBtn');
+  if(capture)await p.screenshot({path:capture+'/map-'+width+'.png'});
+  await press(0);assert.equal(await shown(),false,'A confirms the return button');
+  await press(9);await map.waitFor({state:'visible'});
+  await press(1);assert.equal(await shown(),false,'B closes the map');
+  const afterMap=await snap();
+  assert.ok(d(afterMap,start)<2,JSON.stringify({mapMoved:{start,afterMap}}));
+  await p.evaluate(()=>{pads.axes(.91,0);pads.connection(false);});
+  await p.waitForTimeout(220);const unplugged=await snap();
+  await p.waitForTimeout(220);assert.ok(d(unplugged,await snap())<1,'disconnect does not leave the stick moving');
+  await p.evaluate(()=>{pads.button(9,true);pads.button(4,true);pads.connection(true);});
+  await p.waitForTimeout(320);
+  const reconnected=await shown(),afterReconnect=await snap();
+  if(old)assert.equal(reconnected,true,'legacy must reproduce the stale held Start command');
+  else{
+   assert.equal(reconnected,false,'reconnect must not activate an already held button');
+   assert.ok(d(unplugged,afterReconnect)<1&&afterReconnect.equipped===unplugged.equipped,'held stick/bumper is ignored across reconnect');
+  }
+  await neutral();await p.waitForTimeout(130);
+  if(reconnected)await press(1);
+  // Without a synthetic browser event, a polled disappearance is also acknowledged.
+  if(!old){
+   await p.evaluate(()=>pads.connection(false,false));await p.waitForTimeout(210);
+   const resting=await snap();
+   await p.evaluate(()=>{pads.axes(.8,0);pads.button(9,true);pads.connection(true,false);});
+   await p.waitForTimeout(250);
+   assert.equal(await shown(),false);
+   assert.ok(d(resting,await snap())<1,'reconnect without notification gets the same neutral gate');
+   await neutral();await p.waitForTimeout(130);
+  }
+  await press(9);await map.waitFor({state:'visible'});await press(1);assert.equal(await shown(),false);
+  let total=0,prev=await snap();
+  for(const goal of route){
+   let reached=false;
+   for(let i=0;i<190;i++){
+    const v=await snap(),n=d(v,goal);total+=d(prev,v);prev=v;
+    if(n<16){reached=true;break;}
+    const gain=Math.min(.97,Math.max(.48,n/48));
+    await axes((goal.x-v.x)/n*gain,(goal.y-v.y)/n*gain);await p.waitForTimeout(45);
+   }
+   assert.ok(reached,JSON.stringify({width,goal,prev,total}));
+   await axes(0,0);await p.waitForTimeout(60);
+  }
+  const end=await snap();
+  assert.ok(total>950&&d(end,route.at(-1))<22&&end.scene==='midgard',JSON.stringify({total,end}));
+  await p.waitForTimeout(300);assert.ok(d(end,await snap())<1,'neutral stops movement at the landing');
+  if(capture)await p.screenshot({path:capture+'/landing-'+width+'.png'});
+  await press(9);await map.waitFor({state:'visible'});await press(1);assert.equal(await shown(),false);
+  assert.deepEqual(errors,[]);
+  console.log(JSON.stringify({width,height,total:+total.toFixed(1),end,mapFocus:true,reconnectedWithMap:reconnected,run:old?'baseline':'neutral gate'}));
+  await p.close();
+ }}finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1});

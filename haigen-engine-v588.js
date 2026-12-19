@@ -25805,10 +25805,24 @@ addEventListener('keydown',e=>{
 addEventListener('keyup',e=>{delete keys[e.key]});
 function releaseMovement(){keys={};release()}
 let pageSuspended=false,resetFrameClock=false,padNeedsNeutral=false;
-function getGameplayPad(){
- if(padNeedsNeutral)return null;
- return navigator.getGamepads&&Array.from(navigator.getGamepads()||[]).find(p=>p&&p.connected);
+let frameGamepad=null,lastPadIndex=-1,lastPadId=null;
+function readConnectedGamepad(){
+ try{
+  const pads=navigator.getGamepads?.();
+  if(pads)for(let i=0;i<pads.length;i++)if(pads[i]?.connected)return pads[i];
+ }catch(e){/* Some embedded browsers disable the API. Other inputs still work. */}
+ return null;
 }
+function sampleGamepad(){
+ const pad=readConnectedGamepad(),index=pad?(pad.index??0):-1,id=pad?(pad.id??''):null;
+ // Treat the first sample, disappearance and slot hand-off like reconnect.
+ // Do not clear touch or keys: another control can be active at the same time.
+ if(index!==lastPadIndex||id!==lastPadId)padNeedsNeutral=true;
+ frameGamepad=pad;lastPadIndex=index;lastPadId=id;
+ if(padNeedsNeutral&&pad&&Array.from(pad.axes).every(axis=>Math.abs(axis)<=.18)&&
+    Array.from(pad.buttons).every(button=>!button?.pressed)&&!(pad.buttons[7]?.value>.55))padNeedsNeutral=false;
+}
+function getGameplayPad(){return padNeedsNeutral?null:frameGamepad;}
 function cancelPageInput(){
  window.__gloamAddon?.cancelArchery?.();
  releaseMovement();padNeedsNeutral=true;viewSince=null;viewOpened=false;menuDirection=0;
@@ -26845,8 +26859,14 @@ function refreshControllerIndicator(){
  if(existing)existing.textContent=pad?'🎮 Connected: '+(pad.id||'Gamepad'):'🎮 No controller detected';
 }
 controllerIndicator.addEventListener('click',()=>{refreshControllerIndicator();});
-window.addEventListener('gamepadconnected',refreshControllerIndicator);
-window.addEventListener('gamepaddisconnected',refreshControllerIndicator);
+function changedGamepadConnection(e){
+ // Browsers may dispatch a disconnect and reconnect between two frame samples.
+ // A second pad connecting should not stop the currently selected one.
+ if(!e.gamepad||!frameGamepad||e.gamepad.index===frameGamepad.index)padNeedsNeutral=true;
+ refreshControllerIndicator();
+}
+window.addEventListener('gamepadconnected',changedGamepadConnection);
+window.addEventListener('gamepaddisconnected',changedGamepadConnection);
 setInterval(refreshControllerIndicator,750);
 refreshControllerIndicator();
 
@@ -32022,12 +32042,8 @@ function openingArtworkReady(){
 }
 function frame(now){
  if(document.hidden||pageSuspended){last=now;requestAnimationFrame(frame);return;}
- // A held button or stick from before a tab switch is not a fresh input.
- if(padNeedsNeutral){
-  const pad=navigator.getGamepads&&Array.from(navigator.getGamepads()||[]).find(p=>p&&p.connected);
-  if(pad&&Array.from(pad.axes).every(axis=>Math.abs(axis)<=.18)&&
-     Array.from(pad.buttons).every(button=>!button?.pressed)&&!(pad.buttons[7]?.value>.55))padNeedsNeutral=false;
- }
+ // Sample once for movement, tool actions, camera and menu within this frame.
+ sampleGamepad();
  if(now-lastRavenTick>=200){lastRavenTick=now;ravenTick();tickGroveRaven();}
  const diag=window.__haigenPerfDiag,measure=!!(diag&&diag.enabled),frameStart=measure?performance.now():0,frameGap=measure&&diag.lastFrame?now-diag.lastFrame:0;if(measure)diag.lastFrame=now;
  const dt=resetFrameClock?0:Math.min(Math.max(0,now-last),50);resetFrameClock=false;last=now;
