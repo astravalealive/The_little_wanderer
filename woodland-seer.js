@@ -40,7 +40,7 @@
   return chosen;
  }
  function create({save,read,stand,danger,rain,route,face,meeting}){
-  const a={x:home.x,y:home.y,residentRouteKey:'woodland-seer',dir:'down',walking:false,seated:false,tending:false,clock:0,task:null,carry:null,wait:0,work:0,stalled:0,acting:'watching the clearing',cycle:0};
+  const a={x:home.x,y:home.y,residentRouteKey:'woodland-seer',dir:'down',walking:false,seated:false,tending:false,listening:false,clock:0,task:null,carry:null,wait:0,work:0,stalled:0,acting:'watching the clearing',cycle:0};
   const line=(x,y)=>stand(x,y)&&!danger(x,y);
   function canWalk(a,b){
    const n=Math.max(1,Math.ceil(between(a,b)/9));
@@ -48,7 +48,7 @@
    return true;
   }
   function reset(wait=0){
-   a.task=null;a.path=null;a.work=0;a.stalled=0;a.wait=wait;a.seated=false;a.tending=false;
+   a.task=null;a.path=null;a.work=0;a.stalled=0;a.wait=wait;a.seated=false;a.tending=false;a.listening=false;
   }
   const hearthWeather=(phase,wet)=>wet||phase>=115||phase<7;
   function choose(day,phase){
@@ -69,11 +69,11 @@
    if(!Number.isFinite(dt)||dt<=0||!Number.isFinite(daytime))return;
    dt=Math.min(dt,65);
    const day=Math.floor(daytime/180),phase=(daytime%180+180)%180;
-   a.walking=false;a.tending=false;
+   a.walking=false;a.tending=false;a.listening=false;
    const wet=rain()>.72;
    if(a.task?.key==='rest'&&(!hearthWeather(phase,wet)||!line(a.task.at.x,a.task.at.y)))reset();
    if(meeting()){a.acting='speaking with a visitor';return;}
-   if(a.task?.key==='tend'&&(hearthWeather(phase,wet)||!line(a.task.at.x,a.task.at.y)))reset(500);
+   if((a.task?.key==='tend'||a.task?.key==='listen')&&(hearthWeather(phase,wet)||!line(a.task.at.x,a.task.at.y)))reset(500);
    a.wait=Math.max(0,a.wait-dt);
    if(a.wait)return;
    if(!a.task){a.task=choose(day,phase);if(!a.task){a.acting='waiting for a safe path';a.wait=2400;return;}}
@@ -91,6 +91,11 @@
     if(q.key==='tend'){
      a.tending=true;
      a.dir=beds[q.slot].x<a.x?'left':'right';
+    }
+    if(q.key==='listen'){
+     // Hold the stone pose only after reaching the real listening spot.
+     a.listening=true;
+     a.dir='left';
     }
     if(a.work<q.hold)return;
     if(q.key==='tend'&&boundedDay(day)){

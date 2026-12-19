@@ -28,3 +28,28 @@ assert.equal(mem.plants.filter(p=>p!==null).length,6);assert.equal(mem.plants.fi
 assert.ok(api.beds.every(p=>Math.abs(p.x-api.home.x)>72),'leave the central entrance clear');
 assert.deepEqual(api.clean(JSON.parse(JSON.stringify(mem))),mem);
 console.log('Seer grove: bounds, unsafe/visitor/weather pauses, one real task/day, no inflated save, sheltered entrance.');
+const listeners=api.clean({v:1,lastWork:9});
+let listeningRain=0,listeningDanger=false,visitor=false;
+const ritual=api.create({read:()=>listeners,save:()=>assert.fail('listening does not change the save'),
+ stand:()=>true,danger:()=>listeningDanger,rain:()=>listeningRain,route:()=>[],face:()=>'down',meeting:()=>visitor});
+const at9=9*180+95;
+function reachStone(){
+ let distance=0;
+ for(let i=0;i<550&&!ritual.actor.listening;i++){
+  const {x,y}=ritual.actor;
+  ritual.tick(50,at9);
+  const move=Math.hypot(ritual.actor.x-x,ritual.actor.y-y);
+  assert.ok(move<4);
+  if(ritual.actor.walking)assert.equal(ritual.actor.listening,false);
+  distance+=move;
+ }
+ assert.ok(distance>14&&ritual.actor.listening&&!ritual.actor.walking&&ritual.actor.dir==='left');
+ assert.ok(Math.hypot(ritual.actor.x+1142,ritual.actor.y-4522)<=8);
+}
+reachStone();
+visitor=true;ritual.tick(50,at9);assert.equal(ritual.actor.listening,false);
+visitor=false;ritual.tick(50,at9);assert.equal(ritual.actor.listening,true);
+listeningRain=.96;ritual.tick(50,at9);assert.ok(!ritual.actor.listening&&!ritual.actor.task);
+listeningRain=0;reachStone();
+listeningDanger=true;ritual.tick(50,at9);assert.ok(!ritual.actor.listening&&!ritual.actor.task);
+console.log('Seer stone: physical arrival, no save mutation, pauses for a visitor and yields to rain and danger.');

@@ -20382,7 +20382,7 @@ function teamRockApproach(a,p){
  return null;
 }
 const seerGroveAPI=window.HaigenSeerGrove;
-let seerTalkOwner=null,seerAtlas=null,seerVerticalAtlas=null,seerHearthArt=null,seerTendingArt=null;
+let seerTalkOwner=null,seerAtlas=null,seerVerticalAtlas=null,seerHearthArt=null,seerTendingArt=null,seerListeningArt=null;
 const seerGrove=seerGroveAPI.create({
  read:()=>state.seerGrove,
  save:memory=>{state.seerGrove=memory;save();},
@@ -20435,6 +20435,14 @@ function drawSeerActor(){
    atlas=seerTendingArt;x=phase*320;y=0;cellWidth=320;tending=true;
   }
  }
+ if(a.listening&&!a.walking&&!sitting&&!tending){
+  if(!seerListeningArt){
+   const im=seerListeningArt=new Image();im.decoding='async';im.src='./assets/seer/grove-keeper-listening.webp';
+  }
+  if(seerListeningArt.naturalWidth===320&&seerListeningArt.naturalHeight===320){
+   atlas=seerListeningArt;x=0;y=0;cellWidth=320;
+  }
+ }
  const scale=.51;
  ellipse(a.x,a.y+1,sitting?28:21,sitting?8:7,'#2630267d');
  ctx.save();ctx.imageSmoothingEnabled=true;ctx.translate(a.x,a.y);
@@ -20469,10 +20477,19 @@ function queueSeerGrove(drawables,inView){
  drawables.push({y:hearth.y+14,draw:()=>drawWoodlandHearth(hearth.x,hearth.y+14,seerHearthLit(),true,.39)});
  for(const [i,s] of [stone,{x:stone.x+22,y:stone.y+12}].entries())drawables.push({y:s.y,draw:()=>{
   drawWoodlandArtwork({type:'rock',x:s.x,y:s.y,id:871040+i,size:.75},i===0?65:47);
-  if(i===0&&seerGrove.actor.task?.key==='listen'&&seerGrove.actor.work>0){
-   ctx.save();ctx.strokeStyle='#9ab8a88a';ctx.lineWidth=1.4;ctx.beginPath();
-   ctx.moveTo(s.x-7,s.y-14);ctx.lineTo(s.x-2,s.y-25);ctx.lineTo(s.x+3,s.y-16);
-   ctx.moveTo(s.x-4,s.y-20);ctx.lineTo(s.x+5,s.y-21);ctx.stroke();ctx.restore();
+  if(i===0&&actor.listening){
+   const still=haigenReducedMotion?.matches===true;
+   const pulse=still?.68:Math.sin(clamp(actor.work/4300,0,1)*Math.PI);
+   if(pulse>.04){
+    ctx.save();
+    ctx.globalAlpha=pulse*.76;
+    ctx.shadowColor='#bad6ab';ctx.shadowBlur=5;
+    ctx.strokeStyle='#c1d7a9';ctx.lineWidth=1.25;ctx.lineCap='round';
+    ctx.beginPath();
+    ctx.moveTo(s.x-7,s.y-14);ctx.lineTo(s.x-2,s.y-25);ctx.lineTo(s.x+3,s.y-16);
+    ctx.moveTo(s.x-4,s.y-20);ctx.lineTo(s.x+5,s.y-21);ctx.stroke();
+    ctx.restore();
+   }
   }
  }});
  const plants=state.seerGrove.plants;

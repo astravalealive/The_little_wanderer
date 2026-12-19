@@ -6,7 +6,7 @@ assert.equal(url.hostname,'127.0.0.1');
  const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});
  try{for(const [width,height] of [[390,844],[1024,768]]){
   const p=await browser.newPage({viewport:{width,height},hasTouch:true,isMobile:true}),errors=[],art=[];
-  p.on('pageerror',e=>errors.push(e.message));p.on('request',r=>{if(/grove-keeper(?:-vertical|-hearth|-tending)?\.webp/.test(r.url()))art.push(r.url());});
+  p.on('pageerror',e=>errors.push(e.message));p.on('request',r=>{if(/grove-keeper(?:-vertical|-hearth|-tending|-listening)?\.webp/.test(r.url()))art.push(r.url());});
   await p.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
   await p.route('**/haigen-engine-v588.js?*',async r=>{
    const res=await r.fetch(),src=await res.text(),at=' window.__v127Bridge={';
@@ -47,6 +47,14 @@ assert.equal(url.hostname,'127.0.0.1');
      verticalArt:()=>seerVerticalAtlas?.naturalWidth||0,
      hearthArt:()=>seerHearthArt?.naturalWidth||0,
      tendArt:()=>seerTendingArt?.naturalWidth||0,
+     listenArt:()=>seerListeningArt?.naturalWidth||0,
+     approachStone(start=false){
+      const a=seerGrove.actor;if(start)this.gaitClear();
+      let travelled=0;
+      for(let i=0;i<(start?2:420)&&!a.listening;i++)travelled+=this.run(437,1,0,92).total;
+      return {travelled,walking:a.walking,listening:a.listening,dir:a.dir,work:a.work,
+       key:a.task?.key,distance:Math.hypot(a.x+1142,a.y-4522),dry:autoStand(a.x,a.y)};
+     },
      towardBed(){
       const a=seerGrove.actor;let total=0;
       for(let i=0;i<340&&!a.tending;i++)total+=this.run(437,1).total;
@@ -58,7 +66,7 @@ assert.equal(url.hostname,'127.0.0.1');
       const a=seerGrove.actor,Y=dir==='up'?4624:4494,goal=dir==='up'?4494:4624;
       state.weather.rain=0;
       Object.assign(a,{x:-1123,y:Y,task:{key:'patrol',at:{x:-1123,y:goal},hold:4000,label:'checking the approach'},
-       path:null,wait:0,work:0,stalled:0,clock:0,cycle:0,walking:false,seated:false,tending:false});
+       path:null,wait:0,work:0,stalled:0,clock:0,cycle:0,walking:false,seated:false,tending:false,listening:false});
       return this.gaitStep(1);
      },
      gaitStep(n){
@@ -71,14 +79,14 @@ assert.equal(url.hostname,'127.0.0.1');
       return probes;
      },
      gaitClear(){
-      Object.assign(seerGrove.actor,seerGroveAPI.home,{dir:'down',task:null,path:null,wait:0,work:0,stalled:0,cycle:0,walking:false,seated:false,tending:false});
+      Object.assign(seerGrove.actor,seerGroveAPI.home,{dir:'down',task:null,path:null,wait:0,work:0,stalled:0,cycle:0,walking:false,seated:false,tending:false,listening:false});
      },
      rendered(actorOnly=false){
       const cells=[],old=ctx.drawImage;
       ctx.drawImage=function(im,...a){
-       if(im===seerAtlas||im===seerVerticalAtlas||im===seerHearthArt||im===seerTendingArt){
+       if(im===seerAtlas||im===seerVerticalAtlas||im===seerHearthArt||im===seerTendingArt||im===seerListeningArt){
         const tr=this.getTransform();
-        cells.push({asset:im===seerAtlas?'approved':im===seerHearthArt?'hearth':im===seerTendingArt?'tending':'vertical',
+        cells.push({asset:im===seerAtlas?'approved':im===seerHearthArt?'hearth':im===seerTendingArt?'tending':im===seerListeningArt?'listening':'vertical',
          args:a,flip:tr.a*tr.d-tr.b*tr.c<0});
        }
        return old.call(this,im,...a);
@@ -151,6 +159,24 @@ assert.equal(url.hostname,'127.0.0.1');
   const work=await p.evaluate(()=>seerQA.run(437,1100));assert.equal(work.plants.filter(Boolean).length,1,JSON.stringify(work));assert.ok(work.max<4&&work.dry);
   assert.equal(art.filter(u=>u.includes('-tending')).length,1);
   const sameDay=await p.evaluate(()=>seerQA.run(437,900));assert.deepEqual(sameDay.plants,work.plants);
+  assert.equal(art.filter(u=>u.includes('-listening')).length,0);
+  const walkingToStone=await p.evaluate(()=>seerQA.approachStone(true));
+  assert.ok(walkingToStone.walking&&!walkingToStone.listening&&walkingToStone.key==='listen'&&walkingToStone.distance>8,JSON.stringify(walkingToStone));
+  await p.evaluate(()=>seerQA.rendered());
+  assert.equal(art.filter(u=>u.includes('-listening')).length,0);
+  const atStone=await p.evaluate(()=>seerQA.approachStone());
+  assert.ok(atStone.listening&&!atStone.walking&&atStone.travelled>12&&atStone.distance<=8&&atStone.dry&&atStone.dir==='left',JSON.stringify(atStone));
+  await p.evaluate(()=>seerQA.rendered());
+  await p.waitForFunction(()=>seerQA.listenArt()===320);
+  const listen=await active();assert.equal(listen.asset,'listening');assert.equal(listen.flip,false);
+  await p.evaluate(()=>{seerQA.run(437,26,0,92);seerQA.rendered();});
+  if(process.env.SEER_OUT)await p.screenshot({path:process.env.SEER_OUT+'/listening-'+width+'.png'});
+  await p.emulateMedia({reducedMotion:'reduce'});
+  assert.deepEqual(await active(),listen,'a steady stone pose in reduced motion');
+  await p.emulateMedia({reducedMotion:'no-preference'});
+  assert.deepEqual((await p.evaluate(()=>seerQA.run(437,1,.92,92))).plants,sameDay.plants);
+  assert.notEqual((await active()).asset,'listening','weather immediately ends stone listening');
+  assert.equal(art.filter(u=>u.includes('-listening')).length,1);
   const grown=await p.evaluate(()=>{let v;for(let day=438;day<=444;day++)v=seerQA.run(day,1100);return v;});
   assert.equal(grown.plants.filter(Boolean).length,6);assert.ok(grown.plants.some(p=>p.stage===2));assert.ok(grown.dry&&grown.max<4);
   const night=await p.evaluate(()=>seerQA.frame(104));assert.equal(night.entrance,true);
@@ -171,7 +197,7 @@ assert.equal(url.hostname,'127.0.0.1');
   await p.reload({waitUntil:'domcontentloaded'});await ready();
   assert.deepEqual(await p.evaluate(()=>seerQA.loaded()),saved);
   assert.deepEqual(errors,[]);
-  console.log('Verified three real staff-tending poses, physical approach, reduced motion, growth, hearth rest, dialogue and reload',width,height);
+  console.log('Verified standing-stone listening, three staff-tending poses, physical approach, reduced motion, growth, hearth rest, dialogue and reload',width,height);
   await p.close();
  }}finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
