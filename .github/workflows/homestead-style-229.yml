@@ -52,7 +52,8 @@ permissions:
 jobs:
   homestead-style:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Full touch coverage includes real round trips in three layouts.
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

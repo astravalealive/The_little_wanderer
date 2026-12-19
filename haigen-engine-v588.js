@@ -20336,7 +20336,7 @@ function teamRockApproach(a,p){
  return null;
 }
 const seerGroveAPI=window.HaigenSeerGrove;
-let seerTalkOwner=null,seerAtlas=null,seerVerticalAtlas=null;
+let seerTalkOwner=null,seerAtlas=null,seerVerticalAtlas=null,seerHearthArt=null;
 const seerGrove=seerGroveAPI.create({
  read:()=>state.seerGrove,
  save:memory=>{state.seerGrove=memory;save();},
@@ -20372,13 +20372,20 @@ function drawSeerActor(){
    atlas=seerVerticalAtlas;x=stride*256;y=a.dir==='up'?320:0;
   }
  }
+ let sitting=false;
+ if(a.seated&&!a.walking){
+  if(!seerHearthArt){
+   const im=seerHearthArt=new Image();im.decoding='async';im.src='./assets/seer/grove-keeper-hearth.webp';
+  }
+  if(seerHearthArt.naturalWidth===256&&seerHearthArt.naturalHeight===320){atlas=seerHearthArt;x=0;y=0;sitting=true;}
+ }
  const scale=.51;
- ellipse(a.x,a.y+1,21,7,'#2630267d');
+ ellipse(a.x,a.y+1,sitting?28:21,sitting?8:7,'#2630267d');
  ctx.save();ctx.imageSmoothingEnabled=true;ctx.translate(a.x,a.y);
  if(walking&&a.dir==='left')ctx.scale(-1,1);
  ctx.drawImage(atlas,x,y,256,320,-128*scale,-304*scale,256*scale,320*scale);
  ctx.restore();
- if(seerNearby())offerWorldAction(a,144,'Speak to the Völva',83);
+ if(seerNearby())offerWorldAction(a,sitting?120:144,'Speak to the Völva',83);
 }
 function seerHearthLit(){
  const a=seerGrove.actor;
