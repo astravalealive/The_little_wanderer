@@ -1,0 +1,20 @@
+'use strict';
+const assert=require('node:assert/strict');
+const api=require('../woodland-seer.js');
+const bad=api.clean({v:1,lastWork:Infinity,plants:[{day:-2,stage:2},{day:0,stage:4},{day:1,stage:2}],heard:{haigen:['thor','thor','unknown'],inca:'freyr'}});
+assert.equal(bad.plants.length,6);assert.equal(bad.lastWork,-1);assert.deepEqual(bad.plants.slice(0,3),[null,null,{day:1,stage:2}]);
+assert.deepEqual(bad.heard,{haigen:['thor'],inca:[]});
+let wet=.94,unsafe=false,meeting=false,commits=0,mem=api.clean(null);
+const c=api.create({read:()=>mem,save:n=>{mem=api.clean(n);commits++;},stand:()=>true,danger:()=>unsafe,rain:()=>wet,
+ route:()=>[],face:()=> 'right',meeting:()=>meeting});
+const step=(n,t)=>{for(let i=0;i<n;i++)c.tick(50,t);};
+step(600,55);assert.equal(commits,0,'no planting in heavy rain');
+wet=0;meeting=true;step(600,55);assert.equal(commits,0,'no planting through a live visit');
+meeting=false;unsafe=true;step(600,55);assert.equal(commits,0,'no placement on a dangerous spot');
+unsafe=false;step(1000,55);assert.equal(commits,1,'one completed physical work stop');
+step(1000,55);assert.equal(commits,1,'at most one change per day');
+for(let day=1;day<=7;day++)step(1800,day*180+55);
+assert.equal(mem.plants.filter(p=>p!==null).length,6);assert.equal(mem.plants.filter(p=>p.stage===2).length,2);
+assert.ok(api.beds.every(p=>Math.abs(p.x-api.home.x)>72),'leave the central entrance clear');
+assert.deepEqual(api.clean(JSON.parse(JSON.stringify(mem))),mem);
+console.log('Seer grove: bounds, unsafe/visitor/weather pauses, one real task/day, no inflated save, sheltered entrance.');

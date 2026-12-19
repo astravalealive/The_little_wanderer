@@ -16965,6 +16965,7 @@ drawFrosthold();drawEmberMountain();drawEmberCrossing(drawables);
  const leafScatter=rebirthWoodlandMode&&rebirthLooseLeafAdvance(zoom,time);if(leafScatter)drawRebirthLooseLeaves(false);
  const meadow=rebirthWoodlandMode&&rebirthMeadowStep(zoom,time);if(meadow)drawRebirthMeadow(false);
  for(const c of [...elfGroveClues(),...yardClues()])if(inView(c.x,c.y,100))drawables.push({y:c.y,draw:()=>drawElfGroveClue(c)});
+ queueSeerGrove(drawables,inView);
  queueRebirthInlet(zoom,drawables);
  drawables.sort((a,b)=>a.y-b.y).forEach(o=>o.draw());if(meadow)drawRebirthMeadow(true);if(wetSteps)drawRebirthFootContacts(zoom,true);if(leafScatter)drawRebirthLooseLeaves(true);if(sunbreak)drawRebirthSunbreaks(true);drawFrostholdForeground();worldEditorOutline();if(!state.skiffAtSea)drawPaddleSplash();if(window.__gloamAddon)window.__gloamAddon.drawEffects();drawStoryMarker();drawWardenOmen();drawRain();drawToolSwing();updateHaigenSpeech();updateIncaSpeech();const darkness=nightStrength();if(darkness>.005){
  // Night is now painted into the landscape itself: no purple fog/filter.
@@ -19699,7 +19700,7 @@ function update(dt){
  if(workshopPreview&&!workshopPreviewClosed&&workshopArt.complete&&workshopArt.naturalWidth){workshopInside=true;updateWorkshop(dt);return;}
  for(const f of state.structures)if(f.kind==='campfire')tickFire(f,dt);
  tickFire(shipHearth(landingSite()),dt);
- fishRoastTick(dt);if(frostholdRoom){updateFrostholdRoom(dt);return}frostholdEntryCooldown=Math.max(0,frostholdEntryCooldown-dt);if(frostApproach&&tickFrostholdApproach(dt)){time+=dt;state.daytime+=dt*.00015;return;}if(controlledSibling==='haigen'&&!frostholdEntryCooldown&&!state.autonomy&&!cameraDetached&&!chartSurvey&&frostholdArtReady()){if(frostholdArtDoors.some(d=>d.id!=='gatehouse'&&Math.hypot(state.x-d.x,state.y-d.y)<24)&&frostholdInteract())return;}updateRooster(dt);if(state.mothlightMs>0)state.mothlightMs=Math.max(0,state.mothlightMs-dt);paintingNow=false;updateCaveResidents(dt);updatePeacefulElves(dt);if(trollDoorCooldown>0)trollDoorCooldown=Math.max(0,trollDoorCooldown-dt);if(mountainInside){updateMountain(dt);return}if(controlledSibling==='haigen'&&trollDoorCooldown===0&&!state.autonomy&&!homeInside&&!visitorRoom&&Math.hypot(state.x-trollStumpHome.x,state.y-trollStumpHome.y+12)<75){enterMountain();if(mountainInside)return}if(trollStumpInside){updateNico(dt);state.daytime+=dt*.00015;const pad=controllerMove();checkShoulders();checkActions();if(!trollStumpInside)return;if(supperElapsed){tickSupper(dt);return}let dx=joy.x+pad.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0),dy=joy.y+pad.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);const mag=Math.hypot(dx,dy);trollRoomPlayer.moving=mag>.08;if(mag>.08){dx/=Math.max(1,mag);dy/=Math.max(1,mag);const nx=trollRoomPlayer.x+dx*dt*.00019,ny=trollRoomPlayer.y+dy*dt*.00019;if(trollRoomWalkable(nx,trollRoomPlayer.y))trollRoomPlayer.x=nx;if(trollRoomWalkable(trollRoomPlayer.x,ny))trollRoomPlayer.y=ny;trollRoomPlayer.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');trollRoomPlayer.steps+=dt;if(inTreasureCave){
+ fishRoastTick(dt);if(frostholdRoom){updateFrostholdRoom(dt);return}frostholdEntryCooldown=Math.max(0,frostholdEntryCooldown-dt);if(frostApproach&&tickFrostholdApproach(dt)){time+=dt;state.daytime+=dt*.00015;return;}if(controlledSibling==='haigen'&&!frostholdEntryCooldown&&!state.autonomy&&!cameraDetached&&!chartSurvey&&frostholdArtReady()){if(frostholdArtDoors.some(d=>d.id!=='gatehouse'&&Math.hypot(state.x-d.x,state.y-d.y)<24)&&frostholdInteract())return;}updateRooster(dt);if(state.mothlightMs>0)state.mothlightMs=Math.max(0,state.mothlightMs-dt);paintingNow=false;updateCaveResidents(dt);updatePeacefulElves(dt);seerGrove.tick(dt,state.daytime);if(trollDoorCooldown>0)trollDoorCooldown=Math.max(0,trollDoorCooldown-dt);if(mountainInside){updateMountain(dt);return}if(controlledSibling==='haigen'&&trollDoorCooldown===0&&!state.autonomy&&!homeInside&&!visitorRoom&&Math.hypot(state.x-trollStumpHome.x,state.y-trollStumpHome.y+12)<75){enterMountain();if(mountainInside)return}if(trollStumpInside){updateNico(dt);state.daytime+=dt*.00015;const pad=controllerMove();checkShoulders();checkActions();if(!trollStumpInside)return;if(supperElapsed){tickSupper(dt);return}let dx=joy.x+pad.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0),dy=joy.y+pad.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);const mag=Math.hypot(dx,dy);trollRoomPlayer.moving=mag>.08;if(mag>.08){dx/=Math.max(1,mag);dy/=Math.max(1,mag);const nx=trollRoomPlayer.x+dx*dt*.00019,ny=trollRoomPlayer.y+dy*dt*.00019;if(trollRoomWalkable(nx,trollRoomPlayer.y))trollRoomPlayer.x=nx;if(trollRoomWalkable(trollRoomPlayer.x,ny))trollRoomPlayer.y=ny;trollRoomPlayer.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');trollRoomPlayer.steps+=dt;if(inTreasureCave){
  if(dy>0&&trollRoomPlayer.y>=.94)leaveTrollRoom();
 }else if(dy<0&&trollRoomPlayer.y<=.23){
  changeTrollChamber(true);
@@ -20179,6 +20180,101 @@ const trollStumpHome={x:3712,y:493,width:540,height:360};
 // Remove only border-connected neutral matte and its antialiased fringe.
 const cleanCharacterMatte=window.HaigenCharacterSprites.cleanCharacterMatte;
 // Homes leave small traces made by residents, not changes to player structures.
+const seerGroveAPI=window.HaigenSeerGrove;
+let seerTalkOwner=null,seerAtlas=null;
+const seerGrove=seerGroveAPI.create({
+ read:()=>state.seerGrove,
+ save:memory=>{state.seerGrove=memory;save();},
+ stand:(x,y)=>autoStand(x,y),danger:(x,y)=>campDanger(x,y),rain:()=>state.weather.rain,
+ route:(p,r,a)=>awakeningRoute(p,r,a),face:(x,y)=>trollFacing(x,y),
+ meeting:()=>seerTalkOwner===controlledSibling&&seerNearby()&&$('overlay').classList.contains('open')&&
+  !!$('modalBody').querySelector('[data-seer-topic]')
+});
+state.seerGrove=seerGroveAPI.clean(state.seerGrove);
+function seerNearby(){
+ const a=nikoActor();
+ return companionOutside()&&!duneBasinVisit&&!alfheimVisit&&!nikoVisit&&!frostholdRoom&&!emberRoom&&
+  !worldEditorActive&&a&&dist(a,seerGrove.actor)<83;
+}
+function drawSeerActor(){
+ const a=seerGrove.actor;
+ if(!seerAtlas){
+  const im=seerAtlas=new Image();im.decoding='async';
+  im.onerror=()=>{im.onerror=null;im.src='./assets/seer/grove-keeper.webp?retry=1';};
+  im.src='./assets/seer/grove-keeper.webp';
+ }
+ if(seerAtlas.naturalWidth!==2048||seerAtlas.naturalHeight!==320)return;
+ const side=a.dir==='right'||a.dir==='left';
+ const walking=a.walking&&side&&!haigenReducedMotion?.matches;
+ const frame=walking?4+Math.floor(a.clock/178)%4:({down:0,right:1,up:2,left:3}[a.dir]??0);
+ const scale=.51;
+ ellipse(a.x,a.y+1,21,7,'#2630267d');
+ ctx.save();ctx.imageSmoothingEnabled=true;ctx.translate(a.x,a.y);
+ if(walking&&a.dir==='left')ctx.scale(-1,1);
+ ctx.drawImage(seerAtlas,frame*256,0,256,320,-128*scale,-304*scale,256*scale,320*scale);
+ ctx.restore();
+ if(seerNearby())offerWorldAction(a,144,'Speak to the Völva',83);
+}
+function seerHearthLit(){
+ const a=seerGrove.actor;
+ return nightStrength()>.08&&state.weather.rain<.73&&dist(a,seerGroveAPI.hearth)<38;
+}
+function queueSeerGrove(drawables,inView){
+ const {actor}=seerGrove,{home,hearth,stone,beds}=seerGroveAPI;
+ if(!inView(home.x,home.y,300))return;
+ if(inView(actor.x,actor.y,175))drawables.push({y:actor.y,draw:drawSeerActor});
+ drawables.push({y:hearth.y+14,draw:()=>drawWoodlandHearth(hearth.x,hearth.y+14,seerHearthLit(),true,.39)});
+ for(const [i,s] of [stone,{x:stone.x+22,y:stone.y+12}].entries())drawables.push({y:s.y,draw:()=>{
+  drawWoodlandArtwork({type:'rock',x:s.x,y:s.y,id:871040+i,size:.75},i===0?65:47);
+  if(i===0&&seerGrove.actor.task?.key==='listen'&&seerGrove.actor.work>0){
+   ctx.save();ctx.strokeStyle='#9ab8a88a';ctx.lineWidth=1.4;ctx.beginPath();
+   ctx.moveTo(s.x-7,s.y-14);ctx.lineTo(s.x-2,s.y-25);ctx.lineTo(s.x+3,s.y-16);
+   ctx.moveTo(s.x-4,s.y-20);ctx.lineTo(s.x+5,s.y-21);ctx.stroke();ctx.restore();
+  }
+ }});
+ const plants=state.seerGrove.plants;
+ for(const [i,p] of beds.entries()){
+  const plant=plants[i];
+  if(!plant||!inView(p.x,p.y,155))continue;
+  drawables.push({y:p.y,draw:()=>{
+   if(saplingFrames.length!==12)return;
+   const f=saplingFrames[(i%2)*4+plant.stage-1],h=[0,32,61,119][plant.stage],w=h*f.w/f.h;
+   ellipse(p.x,p.y+3,w*.31,h*.055,'#34472f64');
+   ctx.save();ctx.imageSmoothingEnabled=true;ctx.drawImage(f.c,f.l,f.t,f.w,f.h,p.x-w/2,p.y-h,w,h);ctx.restore();
+  }});
+ }
+}
+// The stories are the seer's accounts, not an omniscient hint system.
+const seerTopics={
+ thor:['Thor','He went looking for a hammer once and came back from a wedding. If strength won every argument, he’d never have needed the veil.'],
+ freyja:['Freyja','Fólkvangr takes its share of the fallen. Not every brave dead person ends up in the same hall.'],
+ freyr:['Freyr','He let go of a sword that could fight for itself. Even a god ought to ask what a promise will cost someone else.'],
+ frigg:['Frigg','She asked the world to spare her son. One little sprig seemed too young to ask. Don’t mistake a small thing for an unimportant one.'],
+ njord:['Njörðr','He came from the Vanir as a pledge between peoples. I always wonder how a peace feels to the one who has to leave home for it.'],
+ odin:['Odin','People tell stories about Odin as if knowing his name makes him knowable. I wouldn’t count on it.']
+};
+function speakToSeer(topic=''){
+ if(!seerNearby())return false;
+ seerTalkOwner=controlledSibling;const owner=controlledSibling;
+ const sections={
+  identity:'A völva. A woman with a staff, a lamp, and a habit of listening after everyone else has gone quiet. That’ll do for a name.',
+  grove:state.seerGrove.plants.some(p=>p?.stage>=2)?'That was bare ground when I came here. Keep to the open path; I want to see what else takes root.':'The Downs looked empty. They weren’t. I found a root still alive under the grass. I thought I’d see what else wanted to come back.',
+  craft:'I can coax a living root and read a sign or two. Neither is the same as ordering the world about. Even roots know when to wait.',
+  past:'I used to think that knowing more than someone made me wiser than them. A great many years later, I’m still learning how to listen.'
+ };
+ const known=state.seerGrove.heard[owner]??[],tale=Object.hasOwn(seerTopics,topic)?seerTopics[topic]:null;
+ const choices=topic==='tales'?Object.entries(seerTopics).map(([key,[name]])=>[key,name+(known.includes(key)?' · heard':'')]).concat([['','Back']]):
+  topic?[['tales','Other god stories'],['','Back']]:[['identity','Who are you?'],['grove','Why this clearing?'],['craft','What can you do?'],['past','Tell me about your past'],['tales','Tell me about the gods']];
+ if(tale&&!known.includes(topic)){known.push(topic);save();}
+ const text=tale?tale[1]:sections[topic]??(topic==='tales'?'Which of them? They’d all tell their own story differently.':'Mind the little shoots. Sit a while, if you like.');
+ open('<section><h2>The Völva</h2>'+(tale?'<h3>'+safeText(tale[0])+'</h3>':'')+'<p>'+safeText(text)+'</p>'+
+  choices.map(([key,name])=>'<div class="item"><button type="button" class="btn" data-seer-topic="'+key+'">'+safeText(name)+'</button></div>').join('')+'</section>');
+ $('modalBody').querySelectorAll('[data-seer-topic]').forEach(button=>button.onclick=()=>{
+  if(!button.isConnected||owner!==controlledSibling||!$('overlay').classList.contains('open')||!seerNearby())return;
+  speakToSeer(button.dataset.seerTopic);
+ });
+ return true;
+}
 const elfCluePlans=[
  {kind:'torch',variants:[[-329,397],[-359,424],[-339,439]]},
  {kind:'ribbons',variants:[[-51,441],[-71,452],[-28,462]]},
@@ -24601,6 +24697,7 @@ function actionButtonState(){
  }
  const office=officeDoorAction(),pet=lakeRescuePickupTarget();
  if(pet)verb='Rescue '+pet.name;
+ else if(seerNearby())verb='Speak to the Völva';
  else if(emberCampGuestNear())verb='Trade for provisions';
  else if(office)verb=office.verb;else if(artStallNear())verb='View paintings';else if(verb==='Interact')verb=dunesFerryAction()||saltwickActionVerb()||(jagerPetNear()?'Pet Jager':brianInviteAvailable()?'Ask Brian':incaNearbyInvite()?'Ask Inca':verb);
  return {verb,cue,tool,secondary,toolDisabled,toolReady};
@@ -24613,6 +24710,7 @@ function interact(){if(openSharedRaft())return;if(workshopSurvey){workshopLeave(
  if(openEmberCampGuest())return;
  if(headSeatVerb()==='Stand up'&&useHeadSeat())return;
  if(fieldRavenTake())return;
+ if(seerNearby()&&speakToSeer())return;
  if(fieldRavenCanSend()){haigenRavenPost();return;}
  if(talkFamilyAmy())return;
  if(useHeadSeat()||interactNannyMeal()||openNannyBox())return;if(readRagnhildDiary())return;if(interactDuneBasin())return;if(nikoInteract())return;if(dunesFerryTrip)return;if(amyDiaryNear()&&!(amyActor.ready&&dist(nikoActor(),amyActor)<46&&!state.familyAmyMeet?.[controlledSibling])&&readAmyDiary())return;if(talkAmyAgain())return;if(lakeRescuePickUp())return;if(mountainInside){mountainInteract();return}if(useOfficeDoorAction()||stockhouseVisit)return;if(alfheimVisit){alfheimInspect();return;}if(emberInteract())return;if(artStallNear()){artGallery();return;}if(jagerPetNear()&&actionButtonState().verb==='Pet Jager'&&petJager())return;if(brianInviteAvailable()&&actionButtonState().verb==='Ask Brian'&&openBrianInvitation())return;if(incaNearbyInvite()&&actionButtonState().verb==='Ask Inca'&&openIncaInvitation())return;if(companionOutside()&&foodStoreReach(nikoActor())&&openFoodStore())return;if(controlledSibling==='inca'){if(!incaVisit){if(gardenMenuNear()){gardenHarvestMenu();return;}if(speakToNico(incaActor))return;if(stoneWithinReach('inca')){runeResearchPanel();return;}if(!beginIncaVisit()&&!inspectSaltwickVillage(incaActor)&&!inspectSaltwickHamlet(incaActor))talkFamilyAmy();}else if(incaVisit.kind==='frosthold')frostholdInteract();return;}const wp=workshopPlan();if(!workshopInside&&!homeInside&&wp.hammer&&!wp.built&&Math.hypot(state.x-wp.x,state.y-wp.y)<65){open('<h2>Workshop restoration</h2><p>Stage '+(wp.repairStage||0)+' of 3 complete.</p><p>Equip the hammer and use it here. Clear debris, then repair the frame (20 wood, 10 stone) and finish (10 wood, 5 stone).</p>');return;}if(!workshopInside&&!homeInside&&!workshopPlan().departed&&dist(state,einar)<65){talkEinar();return;}if(workshopInside){workshopLeave();return;}if(workshopEnter())return;
@@ -31052,6 +31150,7 @@ function drawMoonlight(){
  const g=moonMask.getContext('2d');g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,mw,mh);
  g.globalCompositeOperation='source-over';const twilight=Math.sin(Math.PI*n);const red=Math.round(12+22*twilight),green=Math.round(23+5*twilight),blue=Math.round(55-10*twilight);g.fillStyle='rgba('+red+','+green+','+blue+','+(n*.60)+')';g.fillRect(0,0,mw,mh);
  const lights=fireflyMoonLights.slice();
+ if(seerHearthLit())lights.push([seerGroveAPI.hearth.x,seerGroveAPI.hearth.y-16,107,'255,168,73',.84,.23]);
  for(const c of [...elfGroveClues(),...yardClues()])if(elfClueIsLit(c)){
   const scale=c.kind==='ironTorch'?.76:c.kind==='stoneTorch'?.54:.61,f=nordicTorchFlame({x:0,y:0},time);
   if(f)lights.push([c.x+(f.x+f.fw/2)*scale,c.y+(f.y+f.fh*.47)*scale,88,'255,171,79',.83,.19]);

@@ -535,7 +535,7 @@ console.log('Butterfly checks passed: above ground in flight, flower-only perchi
  const wreckArt={naturalWidth:700,naturalHeight:420};
  const torch=vm.createContext({fireflyMoonLights:[],nordicFlameFrames:frames,nordicPostFrames:[{w:302,h:867},{w:298,h:871},{w:294,h:874},{w:297,h:874}],time:500,nightStrength:()=>1,
   homeInside:false,visitorRoom:false,mountainInside:false,workshopInside:false,frostholdRoom:false,trollStumpInside:false,
-  elfGroveClues:()=>[],yardClues:()=>[],W:900,H:780,cam:{x:500,y:400},worldZoom:()=>1,controlledSibling:'haigen',ruins:{x:-2000,y:-2000},
+  elfGroveClues:()=>[],yardClues:()=>[],seerHearthLit:()=>false,W:900,H:780,cam:{x:500,y:400},worldZoom:()=>1,controlledSibling:'haigen',ruins:{x:-2000,y:-2000},
   landingWreck:wreckArt,landingFacade:()=>wreckArt,landingSite:()=>null,campDistance:x=>x<600?1000:0,
   state:{x:500,y:400,daytime:81,equipped:'hands',structures:[{kind:'trailLantern',x:500,y:400},{kind:'trailLantern',x:550,y:400,lit:false}]},
   document:{createElement:()=>({getContext:()=>mask})},
