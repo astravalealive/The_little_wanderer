@@ -9,6 +9,11 @@ const c=api.create({read:()=>mem,save:n=>{mem=api.clean(n);commits++;},stand:()=
  route:()=>[],face:()=> 'right',meeting:()=>meeting});
 const step=(n,t)=>{for(let i=0;i<n;i++)c.tick(50,t);};
 step(600,55);assert.equal(commits,0,'no planting in heavy rain');
+assert.ok(c.actor.seated&&Math.hypot(c.actor.x-api.hearthSeat.x,c.actor.y-api.hearthSeat.y)<=8);
+const settled={x:c.actor.x,y:c.actor.y};
+step(280,55);assert.deepEqual({x:c.actor.x,y:c.actor.y},settled);
+assert.equal(c.actor.seated,true,'remain seated through an extended rainy spell');
+wet=0;step(3,55);assert.equal(c.actor.seated,false,'stand when the weather clears');
 wet=0;meeting=true;step(600,55);assert.equal(commits,0,'no planting through a live visit');
 meeting=false;unsafe=true;step(600,55);assert.equal(commits,0,'no placement on a dangerous spot');
 unsafe=false;step(1000,55);assert.equal(commits,1,'one completed physical work stop');

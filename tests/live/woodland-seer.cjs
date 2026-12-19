@@ -6,7 +6,7 @@ assert.equal(url.hostname,'127.0.0.1');
  const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});
  try{for(const [width,height] of [[390,844],[1024,768]]){
   const p=await browser.newPage({viewport:{width,height},hasTouch:true,isMobile:true}),errors=[],art=[];
-  p.on('pageerror',e=>errors.push(e.message));p.on('request',r=>{if(/grove-keeper(?:-vertical)?\.webp/.test(r.url()))art.push(r.url());});
+  p.on('pageerror',e=>errors.push(e.message));p.on('request',r=>{if(/grove-keeper(?:-vertical|-hearth)?\.webp/.test(r.url()))art.push(r.url());});
   await p.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
   await p.route('**/haigen-engine-v588.js?*',async r=>{
    const res=await r.fetch(),src=await res.text(),at=' window.__v127Bridge={';
@@ -27,14 +27,15 @@ assert.equal(url.hostname,'127.0.0.1');
        near:seerNearby(),after:structuredClone(state.seerGrove)
       };
      },
-     run(day,n,wet=0){
-      state.daytime=day*180+55;state.weather.rain=wet;
+     run(day,n,wet=0,phase=55){
+      state.daytime=day*180+phase;state.weather.rain=wet;
       let total=0,max=0,dry=true;
       for(let i=0;i<n;i++){
        const a=seerGrove.actor,x=a.x,y=a.y;time+=50;seerGrove.tick(50,state.daytime);
        const d=Math.hypot(x-a.x,y-a.y);total+=d;max=Math.max(max,d);dry&&=autoStand(a.x,a.y);
       }
-      return {total,max,dry,acting:seerGrove.actor.acting,plants:structuredClone(state.seerGrove.plants)};
+      const a=seerGrove.actor;
+      return {total,max,dry,acting:a.acting,seated:a.seated,x:a.x,y:a.y,plants:structuredClone(state.seerGrove.plants)};
      },
      standNear(){
       const a=seerGrove.actor;const at=[[0,45],[36,0],[-36,0],[0,-45]].map(([x,y])=>({x:a.x+x,y:a.y+y})).find(p=>autoStand(p.x,p.y));
@@ -44,11 +45,12 @@ assert.equal(url.hostname,'127.0.0.1');
      },
      supplies(){return [state.wood,state.seeds,state.twigs,state.berries,atelier.purse];},
      verticalArt:()=>seerVerticalAtlas?.naturalWidth||0,
+     hearthArt:()=>seerHearthArt?.naturalWidth||0,
      gaitStart(dir){
       const a=seerGrove.actor,Y=dir==='up'?4624:4494,goal=dir==='up'?4494:4624;
       state.weather.rain=0;
       Object.assign(a,{x:-1123,y:Y,task:{key:'patrol',at:{x:-1123,y:goal},hold:4000,label:'checking the approach'},
-       path:null,wait:0,work:0,stalled:0,clock:0,cycle:0,walking:false});
+       path:null,wait:0,work:0,stalled:0,clock:0,cycle:0,walking:false,seated:false});
       return this.gaitStep(1);
      },
      gaitStep(n){
@@ -61,12 +63,12 @@ assert.equal(url.hostname,'127.0.0.1');
       return probes;
      },
      gaitClear(){
-      Object.assign(seerGrove.actor,seerGroveAPI.home,{dir:'down',task:null,path:null,wait:0,work:0,stalled:0,cycle:0,walking:false});
+      Object.assign(seerGrove.actor,seerGroveAPI.home,{dir:'down',task:null,path:null,wait:0,work:0,stalled:0,cycle:0,walking:false,seated:false});
      },
      rendered(actorOnly=false){
       const cells=[],old=ctx.drawImage;
       ctx.drawImage=function(im,...a){
-       if(im===seerAtlas||im===seerVerticalAtlas)cells.push({asset:im===seerAtlas?'approved':'vertical',args:a});
+       if(im===seerAtlas||im===seerVerticalAtlas||im===seerHearthArt)cells.push({asset:im===seerAtlas?'approved':im===seerHearthArt?'hearth':'vertical',args:a});
        return old.call(this,im,...a);
       };
       try{if(actorOnly)drawSeerActor();else draw();}finally{ctx.drawImage=old;}
@@ -78,14 +80,14 @@ assert.equal(url.hostname,'127.0.0.1');
   await p.goto(url.href,{waitUntil:'domcontentloaded'});await ready();
   assert.deepEqual(art,[],'seer artwork is not loaded at the ordinary spawn');
   const supplies=await p.evaluate(()=>seerQA.supplies());
-  const first=await p.evaluate(()=>seerQA.frame());assert.equal(first.near,false);assert.equal(first.stand,true);assert.equal(first.entrance,true);
+  const first=await p.evaluate(()=>{seerQA.gaitClear();return seerQA.frame();});assert.equal(first.near,false);assert.equal(first.stand,true);assert.equal(first.entrance,true);
   assert.equal(first.after.plants.filter(Boolean).length,0);
   await p.waitForFunction(()=>seerQA.art()===2048);const frame=await p.evaluate(()=>seerQA.rendered());assert.equal(frame.length,1);assert.equal(art.length,1);
   if(process.env.SEER_OUT)await p.screenshot({path:process.env.SEER_OUT+'/day-'+width+'.png'});
   await p.emulateMedia({reducedMotion:'reduce'});
   const quiet=await p.evaluate(()=>seerQA.gaitStart('up').concat(seerQA.gaitStep(7)));
   assert.ok(quiet.every(f=>f.walking&&f.cells.length===1&&f.cells[0].asset==='approved'&&f.cells[0].args[0]===512),JSON.stringify(quiet));
-  assert.equal(art.length,1,'reduced motion never downloads the walking-only atlas');
+  assert.equal(art.filter(u=>u.includes('-vertical')).length,0,'reduced motion never downloads the walking-only atlas: '+art.join(', '));
   await p.emulateMedia({reducedMotion:'no-preference'});
   await p.evaluate(()=>seerQA.gaitStart('up'));
   await p.waitForFunction(()=>seerQA.verticalArt()===1024);
@@ -100,7 +102,26 @@ assert.equal(url.hostname,'127.0.0.1');
   }
   assert.equal(art.filter(u=>u.includes('-vertical')).length,1);
   await p.evaluate(()=>seerQA.gaitClear());
-  const wet=await p.evaluate(()=>seerQA.run(437,520,.93));assert.equal(wet.plants.filter(Boolean).length,0);
+  const walkingToHearth=await p.evaluate(()=>seerQA.run(437,3,0,126));
+  assert.ok(walkingToHearth.dry&&walkingToHearth.total>3&&!walkingToHearth.seated);
+  await p.evaluate(()=>seerQA.rendered());
+  assert.equal(art.filter(u=>u.includes('-hearth')).length,0,'rest pose is not downloaded while walking there');
+  const sitting=await p.evaluate(()=>seerQA.run(437,115,0,126));
+  assert.ok(sitting.seated&&sitting.total>10&&sitting.dry&&sitting.max<4,JSON.stringify(sitting));
+  assert.ok(Math.hypot(sitting.x+1158,sitting.y-4478)<9);
+  await p.evaluate(()=>seerQA.frame(126));
+  await p.waitForFunction(()=>seerQA.hearthArt()===256);
+  assert.deepEqual((await p.evaluate(()=>seerQA.rendered())).map(o=>o.asset),['hearth']);
+  const stayed=await p.evaluate(()=>seerQA.run(437,380,0,126));
+  assert.ok(stayed.seated&&stayed.total===0&&stayed.x===sitting.x&&stayed.y===sitting.y,JSON.stringify(stayed));
+  if(process.env.SEER_OUT){await p.evaluate(()=>seerQA.frame(126));await p.screenshot({path:process.env.SEER_OUT+'/rest-'+width+'.png'});}
+  assert.equal(await p.evaluate(()=>seerQA.standNear()),true);
+  await p.locator('#interactBtn').tap();
+  await p.locator('#modalBody').getByRole('heading',{name:'The Völva'}).waitFor({timeout:3500});
+  await p.locator('#overlay .close').tap();
+  const wet=await p.evaluate(()=>seerQA.run(437,520,.93));assert.equal(wet.plants.filter(Boolean).length,0);assert.equal(wet.seated,true);
+  assert.equal(art.filter(u=>u.includes('-hearth')).length,1);
+  const leaving=await p.evaluate(()=>seerQA.run(437,5,0));assert.ok(!leaving.seated&&leaving.total>0&&leaving.dry);
   const work=await p.evaluate(()=>seerQA.run(437,1100));assert.equal(work.plants.filter(Boolean).length,1,JSON.stringify(work));assert.ok(work.total>50&&work.max<4&&work.dry,JSON.stringify(work));
   const sameDay=await p.evaluate(()=>seerQA.run(437,900));assert.deepEqual(sameDay.plants,work.plants);
   const grown=await p.evaluate(()=>{let v;for(let day=438;day<=444;day++)v=seerQA.run(day,1100);return v;});
@@ -123,7 +144,7 @@ assert.equal(url.hostname,'127.0.0.1');
   await p.reload({waitUntil:'domcontentloaded'});await ready();
   assert.deepEqual(await p.evaluate(()=>seerQA.loaded()),saved);
   assert.deepEqual(errors,[]);
-  console.log('Verified front and back four-frame gait on real dry movement; exact reduced-motion idles, lazy atlas, clearing, growth, rain, lore and save',width,height);
+  console.log('Verified grounded hearth rest, dawn departure, seated dialogue, lazy assets, four-frame gait, growth and reload',width,height);
   await p.close();
  }}finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

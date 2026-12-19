@@ -40,7 +40,7 @@
   return chosen;
  }
  function create({save,read,stand,danger,rain,route,face,meeting}){
-  const a={x:home.x,y:home.y,residentRouteKey:'woodland-seer',dir:'down',walking:false,clock:0,task:null,carry:null,wait:0,work:0,stalled:0,acting:'watching the clearing',cycle:0};
+  const a={x:home.x,y:home.y,residentRouteKey:'woodland-seer',dir:'down',walking:false,seated:false,clock:0,task:null,carry:null,wait:0,work:0,stalled:0,acting:'watching the clearing',cycle:0};
   const line=(x,y)=>stand(x,y)&&!danger(x,y);
   function canWalk(a,b){
    const n=Math.max(1,Math.ceil(between(a,b)/9));
@@ -48,11 +48,12 @@
    return true;
   }
   function reset(wait=0){
-   a.task=null;a.path=null;a.work=0;a.stalled=0;a.wait=wait;
+   a.task=null;a.path=null;a.work=0;a.stalled=0;a.wait=wait;a.seated=false;
   }
+  const hearthWeather=(phase,wet)=>wet||phase>=115||phase<7;
   function choose(day,phase){
    const memories=read(),wet=rain()>.72;
-   if(wet||phase>=115||phase<7){
+   if(hearthWeather(phase,wet)){
     const stop=line(hearthSeat.x,hearthSeat.y)?hearthSeat:home;
     return {key:'rest',at:stop,hold:7400,label:wet?'sheltering by the hearth':'keeping the hearth'};
    }
@@ -69,13 +70,23 @@
    dt=Math.min(dt,65);
    const day=Math.floor(daytime/180),phase=(daytime%180+180)%180;
    a.walking=false;
+   const wet=rain()>.72;
+   if(a.task?.key==='rest'&&(!hearthWeather(phase,wet)||!line(a.task.at.x,a.task.at.y)))reset();
    if(meeting()){a.acting='speaking with a visitor';return;}
-   if(a.task?.key==='tend'&&(rain()>.72||phase>=115||!line(a.task.at.x,a.task.at.y)))reset(500);
+   if(a.task?.key==='tend'&&(hearthWeather(phase,wet)||!line(a.task.at.x,a.task.at.y)))reset(500);
    a.wait=Math.max(0,a.wait-dt);
    if(a.wait)return;
    if(!a.task){a.task=choose(day,phase);if(!a.task){a.acting='waiting for a safe path';a.wait=2400;return;}}
    const q=a.task;a.acting=q.label;
    if(between(a,q.at)<=8&&canWalk(a,q.at)){
+    if(q.key==='rest'&&q.at===hearthSeat){
+     // This is a stationary pose, not a teleport or a time advance.
+     a.work=Math.min(320,a.work+dt);
+     a.seated=a.work>=320;
+     a.dir='left';
+     if(a.seated)a.acting=wet?'waiting out the rain by the hearth':'resting by the hearth';
+     return;
+    }
     a.work+=dt;
     if(a.work<q.hold)return;
     if(q.key==='tend'&&boundedDay(day)){
@@ -99,5 +110,5 @@
   }
   return {actor:a,tick};
  }
- return {home,hearth,stone,beds,approaches,clean,create};
+ return {home,hearth,hearthSeat,stone,beds,approaches,clean,create};
 });
