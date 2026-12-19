@@ -30,8 +30,15 @@ const elfSeedExchange=Object.freeze({
  }
 });
 window.HaigenElfSeedExchange=elfSeedExchange;
-window.HaigenElves=function({ctx,cleanCharacterMatte,getStump,getDaytime,trollRoomWalkable,trollFacing,stand,woodland,awakeningRoute}){
-const elfResidents=['male','female','elder','blonde'].map((name,i)=>({name,i,residentRouteKey:'elf:'+i,x:[.26,.34,.76,.79][i],y:[.70,.78,.77,.68][i],room:'stump',activity:'home',outingDay:-1,dir:'up',clock:0,wait:2500+i*4000,walking:false,goal:null,frames:[]}));
+window.HaigenElves=function({ctx,cleanCharacterMatte,getStump,getDaytime,trollRoomWalkable,trollFacing,stand,woodland,awakeningRoute,exchanging=()=>false,onDeposit=()=>{},delivered=()=>false}){
+// Trait differences affect pace, attention and destination, not only dialogue.
+const temperaments=[
+ {role:'Trail scout',trait:'curious',verb:'checking the trail',pause:3900,pace:.076,order:[0,2,1],bundle:1},
+ {role:'Seed gatherer',trait:'methodical',verb:'sorting ripe seeds',pause:7600,pace:.062,order:[0,1,2],bundle:2},
+ {role:'Grove keeper',trait:'patient',verb:'checking the plants',pause:8800,pace:.056,order:[0,1,2],bundle:1},
+ {role:'Patch finder',trait:'sociable',verb:'looking for a fresh patch',pause:4900,pace:.070,order:[0,2,1],bundle:1}
+];
+const elfResidents=['male','female','elder','blonde'].map((name,i)=>({name,i,residentRouteKey:'elf:'+i,x:[.26,.34,.76,.79][i],y:[.70,.78,.77,.68][i],room:'stump',activity:'home',outingDay:-1,dir:'up',clock:0,wait:2500+i*4000,walking:false,goal:null,frames:[],profile:temperaments[i],satchel:0,worked:0,checked:[],gatherFor:0,chatFor:0,lastMeet:-1,report:null,shared:null}));
 for(const e of elfResidents){
  const img=new Image();
  img.onload=()=>{
@@ -101,11 +108,27 @@ function updateElves(dt){
  dt=Math.min(65,dt);
  const a=getStump(),daytime=getDaytime(),phase=(daytime%180+180)%180,day=Math.floor(daytime/180);
  const doors=doorPoints.map(({dx,dy})=>({x:a.x+dx,y:a.y+dy}));
+ // Conversation is an actual local handoff: the listener remembers the visited
+ // ground and won't route back there while the report is fresh.
+ for(const e of elfResidents){
+  e.chatFor=Math.max(0,e.chatFor-dt);
+  if(e.chatFor&&(!e.partner||e.partner.room!=='woods'||dist(e,e.partner)>125))e.chatFor=0;
+ }
+ const anchor=elfResidents[3]; // The sociable finder initiates, not all four at once.
+ const other=anchor.room==='woods'&&anchor.activity==='collecting seeds'&&anchor.lastMeet!==day&&!exchanging(anchor)&&
+  elfResidents.find(q=>q!==anchor&&q.room==='woods'&&q.activity==='collecting seeds'&&q.lastMeet!==day&&q.report&&dist(anchor,q)<=116&&!exchanging(q)&&isClear(anchor,q,stand,12));
+ if(other){
+  anchor.lastMeet=other.lastMeet=day;anchor.shared=other.report;
+  if(anchor.report)other.shared=anchor.report;
+  anchor.partner=other;other.partner=anchor;
+  anchor.chatFor=other.chatFor=3800;
+  anchor.dir=trollFacing(other.x-anchor.x,other.y-anchor.y);other.dir=trollFacing(anchor.x-other.x,anchor.y-other.y);
+ }
  for(const e of elfResidents){
   const start=3+e.i*5,end=59+e.i*3,workWindow=phase>=start&&phase<end;
   e.walking=false;e.wait=Math.max(0,e.wait-dt);
   if(e.room==='stump'){
-   const shouldLeave=workWindow&&e.outingDay!==day;
+   const shouldLeave=workWindow&&e.outingDay!==day&&!delivered(e,day);
    if(!shouldLeave&&e.goal?.exit)clearGoal(e);
    if(e.wait>0)continue;
    if(!e.goal){
@@ -121,34 +144,51 @@ function updateElves(dt){
    if(e.goal.exit){
     const door=doors.find(p=>stand(p.x,p.y));
     if(!door){clearGoal(e);e.wait=2500;continue;}
-    Object.assign(e,door,{room:'woods',activity:'heading out',outingDay:day,failed:0,workIndex:0,returnIndex:0});
+    Object.assign(e,door,{room:'woods',activity:'heading out',outingDay:day,failed:0,workIndex:0,returnIndex:0,satchel:0,worked:0,checked:[],gatherFor:0,report:null,shared:null,chatFor:0});
     e.wait=260+e.i*300;
    }else e.wait=4000;
    clearGoal(e);continue;
   }
   if(!workWindow&&e.activity!=='returning'){
-   e.activity='returning';e.wait=0;e.failed=0;clearGoal(e);
+   e.activity='returning';e.wait=0;e.failed=0;e.chatFor=0;clearGoal(e);
   }
   if(e.wait>0)continue;
   if(e.activity==='collecting seeds'){
-   if(e.goal&&dist(e,e.goal)<=40)continue;
-   e.activity='heading out';clearGoal(e); // a threat may have displaced the elf
+   if(e.goal&&dist(e,e.goal)<=40){
+    if(e.chatFor>0||exchanging(e))continue;
+    e.gatherFor-=dt;
+    if(e.gatherFor>0)continue;
+    // A short real visit credits one patch per outing, never a stationary farm.
+    if(!e.checked.includes(e.goal.patch)){
+     e.checked.push(e.goal.patch);e.satchel=Math.min(6,e.satchel+e.profile.bundle);
+    }
+    e.report={x:e.goal.x,y:e.goal.y};e.worked++;
+   }
+   e.activity='heading out';clearGoal(e); // also replans after a threat moves the elf
   }
   const home=e.activity==='returning',reach=home?12:18;
   if(!e.goal){
-   const candidates=home?doors:workOffsets[e.i].map(([dx,dy])=>({x:a.x+dx,y:a.y+dy}));
+   const candidates=home?doors:e.profile.order.map(patch=>{
+    const [dx,dy]=workOffsets[e.i][patch];return {x:a.x+dx,y:a.y+dy,patch};
+   });
    const index=home?'returnIndex':'workIndex';
-   for(let k=0;k<candidates.length;k++){
+   // Shared observations can skip a nearby redundant visit, but never strand
+   // the elf if a blocker leaves only one physically reachable option.
+   for(let pass=0;pass<(home?1:2)&&!e.goal;pass++)for(let k=0;k<candidates.length;k++){
     const p=candidates[e[index]++%candidates.length];
+    if(!home&&!pass&&e.shared&&dist(p,e.shared)<72)continue;
     if(stand(p.x,p.y)&&(home||woodland(p.x,p.y))){e.goal=p;break;}
    }
    if(!e.goal){e.wait=2500;continue;}
   }
   if(dist(e,e.goal)<=reach&&isClear(e,e.goal,stand,7)){
    if(home){
+    if(e.satchel>0){onDeposit(e,e.satchel,day);e.satchel=0;}
     Object.assign(e,aisle[5],{room:'stump',activity:'home',wait:2200});clearGoal(e);
    }else{
-    e.activity='collecting seeds';e.route=null;e.dir='down';e.failed=0;
+    e.activity='collecting seeds';e.route=null;e.failed=0;
+    e.gatherFor=e.profile.pause+(e.worked%3)*360;
+    if(dist(e,e.goal)>3)e.dir=trollFacing(e.goal.x-e.x,e.goal.y-e.y);
    }
    continue;
   }
@@ -159,7 +199,7 @@ function updateElves(dt){
   const p=e.route[0];
   if(p&&dist(e,p)<4){e.route.shift();continue;}
   e.routeAge+=dt;
-  if(p&&e.routeAge<14000&&stepTo(e,p,dt,.064))continue;
+  if(p&&e.routeAge<14000&&stepTo(e,p,dt,e.profile.pace))continue;
   clearGoal(e);e.failed++;e.wait=Math.min(4500,600+e.failed*500);
   if(!home&&e.failed>=6){e.activity='returning';e.failed=0;}
  }

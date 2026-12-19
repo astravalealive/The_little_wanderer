@@ -20177,7 +20177,19 @@ const trollStumpHome={x:3712,y:493,width:540,height:360};
 /* Great Stump elf residents: independent indoor/outdoor routines. */
 // Remove only border-connected neutral matte and its antialiased fringe.
 const cleanCharacterMatte=window.HaigenCharacterSprites.cleanCharacterMatte;
-const {elfResidents,drawElf,updateElves}=window.HaigenElves({ctx,cleanCharacterMatte,getStump:()=>abandonedTrollStump,getDaytime:()=>state.daytime,trollRoomWalkable:(...a)=>trollRoomWalkable(...a),trollFacing:(...a)=>trollFacing(...a),stand:(...a)=>autoStand(...a),woodland:(...a)=>rbWoodland(...a),awakeningRoute:(...a)=>awakeningRoute(...a)});
+let activeElfExchange=null;
+function elfStumpDelivery(e,day){
+ const m=state.elfStumpLedger;
+ return m?.day===day&&Number.isInteger(m.bundles?.[e.name])&&m.bundles[e.name]>0&&m.bundles[e.name]<=6;
+}
+function recordElfStumpDelivery(e,count,day){
+ if(!Number.isSafeInteger(day)||day<0||!Number.isInteger(count)||count<1||count>6||elfStumpDelivery(e,day))return;
+ const bundles={};
+ for(const name of ['male','female','elder','blonde'])if(elfStumpDelivery({name},day))bundles[name]=state.elfStumpLedger.bundles[name];
+ state.elfStumpLedger={day,bundles:{...bundles,[e.name]:count}};
+ save();
+}
+const {elfResidents,drawElf,updateElves}=window.HaigenElves({ctx,cleanCharacterMatte,getStump:()=>abandonedTrollStump,getDaytime:()=>state.daytime,trollRoomWalkable:(...a)=>trollRoomWalkable(...a),trollFacing:(...a)=>trollFacing(...a),stand:(...a)=>autoStand(...a),woodland:(...a)=>rbWoodland(...a),awakeningRoute:(...a)=>awakeningRoute(...a),exchanging:e=>activeElfExchange===e&&canMeetSeedElf(e)&&$('overlay').classList.contains('open')&&!!$('modalBody').querySelector('[data-elfseed],#elfTradeAgain'),onDeposit:recordElfStumpDelivery,delivered:elfStumpDelivery});
 const trollStumpImage=new Image();trollStumpImage.src='./assets/troll-cave.png';
 var stumpPositionReady=false;
 let trollStumpInside=false;
@@ -22181,7 +22193,16 @@ function nearbySeedElf(){
  let best=null,r=85;for(const e of elfResidents)if(canMeetSeedElf(e)){const d=dist(e,state);if(d<r){r=d;best=e;}}return best;
 }
 function drawOutdoorElf(elf,highlight){
- drawElf(elf,elf.x,elf.y,120);
+ // Brief, feet-anchored weight shift while examining the patch. No new atlas.
+ if(elf.activity==='collecting seeds'&&!elf.chatFor&&!haigenReducedMotion?.matches&&!highlight){
+  const dust=Math.max(0,Math.min(1,elf.gatherFor/900,(elf.profile.pause+720-elf.gatherFor)/900));
+  ctx.save();ctx.translate(elf.x,elf.y);ctx.scale(1+.018*dust,1-.075*dust);drawElf(elf,0,0,120);ctx.restore();
+ }else drawElf(elf,elf.x,elf.y,120);
+ if(elf.activity==='collecting seeds'&&elf.chatFor>0&&elf.name==='blonde'&&(!activeElfExchange||!$('overlay').classList.contains('open'))){
+  const z=worldZoom(),x=W/2+(elf.x-cam.x)*z,y=H/2+(elf.y-133-cam.y)*z;
+  drawResidentBubble('Thanks. I’ll check a different patch.',x,y,false,true);
+  return;
+ }
  if(!highlight)return;
  ctx.save();ctx.textAlign='center';ctx.font='bold 15px system-ui';ctx.lineWidth=4;
  ctx.strokeStyle='#202a22';ctx.fillStyle='#f3e4b0';
@@ -22191,7 +22212,9 @@ function speakToSeedElf(elf=nearbySeedElf()){
  if(!elf||!canMeetSeedElf(elf))return false;
  const trade=window.HaigenElfSeedExchange,quote=trade.offer(state,gardenCrops,elf);
  const left=Math.max(0,trade.limit-quote.used),body=$('modalBody');
- open('<h2>Woodland elf · Seed exchange</h2><p>'+trade.price+' berries for one seed. Berries carried: '+state.berries+' · Trades left with this elf today: '+left+'</p>'+
+ activeElfExchange=elf;
+ const field=elf.profile?'<p>'+safeText(elf.profile.role)+': I’m '+safeText(elf.profile.verb)+(elf.shared?' where the others haven’t been.':'.')+'</p>':'';
+ open('<h2>Woodland elf · Seed exchange</h2><p>'+trade.price+' berries for one seed. Berries carried: '+state.berries+' · Trades left with this elf today: '+left+'</p>'+field+
  quote.crops.map(c=>'<div class="item"><span>'+safeText(c)+' · '+state.gardenSeeds[c]+' owned</span><button type="button" class="btn" data-elfseed="'+c+'" '+(trade.canBuy(state,quote,c)?'':'disabled')+'>Trade '+trade.price+' berries</button></div>').join(''));
  let spent=false;
  body.querySelectorAll('[data-elfseed]').forEach(b=>b.onclick=()=>{

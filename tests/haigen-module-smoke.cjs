@@ -830,7 +830,7 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
  const shopState={x:10,y:10,daytime:5,berries:9,gardenSeeds:{...seeds},elfSeedTrades:{'x:bad':1,'-9:male':2}};
  let buttons=[],next,markup,shown=true,writes=0;
  const modal={querySelectorAll:()=>buttons},overlay={classList:{contains:()=>shown}};
- const shop=vm.createContext({state:shopState,controlledSibling:'haigen',homeInside:false,visitorRoom:false,
+ const shop=vm.createContext({activeElfExchange:null,state:shopState,controlledSibling:'haigen',homeInside:false,visitorRoom:false,
   trollStumpInside:false,mountainInside:false,frostholdRoom:false,workshopInside:false,worldEditorActive:false,
   elfResidents:[vendor],gardenCrops:elfCrops,dist:(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),window:{HaigenElfSeedExchange:elfTrade},
   safeText:String,save(){writes++;},notify(){},$:id=>({modalBody:modal,overlay,elfTradeAgain:next})[id],

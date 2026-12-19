@@ -73,6 +73,8 @@ on:
       - tests/live/rebirth-lake-contour-pixel.cjs
       - tests/live/einar-routine.cjs
       - tests/live/wanderer-market-routine.cjs
+      - tests/live/woodland-elf-rounds.cjs
+      - woodland-elves.js
       - wanderer-market-routine.js
       - einar-world-routine.js
       - .github/workflows/haigen-v127-ornate-smoke.yml
@@ -149,6 +151,8 @@ on:
       - tests/live/rebirth-lake-contour-pixel.cjs
       - tests/live/einar-routine.cjs
       - tests/live/wanderer-market-routine.cjs
+      - tests/live/woodland-elf-rounds.cjs
+      - woodland-elves.js
       - wanderer-market-routine.js
       - einar-world-routine.js
       - .github/workflows/haigen-v127-ornate-smoke.yml
@@ -316,6 +320,7 @@ jobs:
           REBIRTH_QA_URL=http://127.0.0.1:8766/haigen.html node tests/live/rebirth-lake-contour-pixel.cjs
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/einar-routine.cjs
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/wanderer-market-routine.cjs
+          JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/woodland-elf-rounds.cjs
   ferry-browser:
     runs-on: ubuntu-latest
     timeout-minutes: 13
