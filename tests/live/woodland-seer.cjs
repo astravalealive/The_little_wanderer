@@ -6,13 +6,13 @@ assert.equal(url.hostname,'127.0.0.1');
  const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});
  try{for(const [width,height] of [[390,844],[1024,768]]){
   const p=await browser.newPage({viewport:{width,height},hasTouch:true,isMobile:true}),errors=[],art=[];
-  p.on('pageerror',e=>errors.push(e.message));p.on('request',r=>{if(/grove-keeper(?:-vertical|-hearth|-tending|-listening)?\.webp/.test(r.url()))art.push(r.url());});
+  p.on('pageerror',e=>errors.push(e.message));p.on('request',r=>{if(/grove-keeper-(?:base|vertical|hearth|tending|listening)-solo\.webp/.test(r.url()))art.push(r.url());});
   await p.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
   await p.route('**/haigen-engine-v588.js?*',async r=>{
    const res=await r.fetch(),src=await res.text(),at=' window.__v127Bridge={';
    assert.equal(src.split(at).length,2);
    await r.fulfill({response:res,body:src.replace(at,`
-    const restoredGrove=structuredClone(state.seerGrove);
+    const restoredGrove=structuredClone(state.seerGrove),restoredBird=structuredClone(state.groveRavenVisit);
     window.seerQA={
      reads(){return structuredClone(state.seerGrove);},
      loaded:()=>restoredGrove,
@@ -42,6 +42,54 @@ assert.equal(url.hostname,'127.0.0.1');
       if(!at)return false;
       Object.assign(state,at);controlledSibling='haigen';state.weather.rain=0;
       focusGameSiblingCamera(state);draw();drawMoonlight();return seerNearby();
+     },
+     birdsReady:()=>!!ravenArt.atlas,
+     loadedBird:()=>restoredBird,
+     visitRead:()=>structuredClone(state.groveRavenVisit),
+     visitBegin(day,wet=0,here=true){
+      state.daytime=day*180+75;state.weather.rain=wet;state.autonomy=false;
+      cameraDetached=false;Object.assign(state,here?seerGroveAPI.home:ravenPerch);
+      focusGameSiblingCamera(state);tickGroveRaven();
+      return this.visitRead();
+     },
+     birdSample(age,{rain=0,check=false,store=false}={}){
+      state.weather.rain=rain;state.residentClock=state.groveRavenVisit.start+age;
+      if(check)tickGroveRaven();
+      if(store)save();
+      return groveRavenVisual();
+     },
+     birdPaint(){
+      const v=groveRavenVisual(),loc=v?{x:v.x,y:v.y-v.lift}:seerGroveAPI.home;
+      const old=ctx.drawImage,saveCam={...cam},samples=[];
+      ctx.drawImage=function(im,...a){
+       if(im===ravenArt.huginn||im===ravenArt.muninn)samples.push([im===ravenArt.huginn?'prayer':'field',a[0],a[1]]);
+       return old.call(this,im,...a);
+      };
+      try{
+       Object.assign(cam,ravenPerch);drawRavenPerch();
+       const camp=samples.splice(0);
+       Object.assign(cam,loc);
+       const d=[];queueGroveRaven(d,()=>true);for(const o of d)o.draw();
+       return {v,camp,away:samples};
+      } finally{ctx.drawImage=old;Object.assign(cam,saveCam);}
+     },
+     birdScreenshot(){
+      Object.assign(state,{x:seerGroveAPI.home.x+44,y:seerGroveAPI.home.y+80});
+      Object.assign(cam,{x:seerGroveAPI.home.x-25,y:seerGroveAPI.home.y+25});
+      cameraDetached=true;cameraZoom=1.04;cameraLastPanAt=performance.now();
+      const old=ctx.drawImage;let count=0;
+      ctx.drawImage=function(im,...args){if(im===ravenArt.huginn)count++;return old.call(this,im,...args);};
+      try{draw();drawMoonlight();return count;}finally{ctx.drawImage=old;}
+     },
+     queuePrayerDuringVisit(){
+      const before=groveRavenVisual(),from=beginRavenPrayer(ravenData(),'haigen','Test prayer, not a field note.','guidance',Date.now());
+      ravenTick();tickGroveRaven();
+      return {before,after:groveRavenVisual(ravenFlight.start),handoff:ravenFlight.groveReturn,
+       state:from.status,visit:this.visitRead(),mail:!!fieldRaven};
+     },
+     finishPrayer(){
+      ravenFlight.start=Date.now()-12050;ravenTick();tickGroveRaven();
+      return {active:!!ravenFlight,prayer:ravenData().outbox.at(-1)?.status};
      },
      supplies(){return [state.wood,state.seeds,state.twigs,state.berries,atelier.purse];},
      verticalArt:()=>seerVerticalAtlas?.naturalWidth||0,
@@ -196,8 +244,48 @@ assert.equal(url.hostname,'127.0.0.1');
   assert.deepEqual(await p.evaluate(()=>seerQA.supplies()),supplies);
   await p.reload({waitUntil:'domcontentloaded'});await ready();
   assert.deepEqual(await p.evaluate(()=>seerQA.loaded()),saved);
+  await p.waitForFunction(()=>seerQA.birdsReady());
+  await p.evaluate(()=>seerQA.frame(75));
+  assert.equal((await p.evaluate(()=>seerQA.visitBegin(446,.1,false))).start,null,'looking from camp does not summon a visit');
+  assert.equal((await p.evaluate(()=>seerQA.visitBegin(446,.91))).start,null,'no visit in heavy rain');
+  const firstVisit=await p.evaluate(()=>seerQA.visitBegin(446,0));assert.ok(firstVisit.start>=0&&firstVisit.day===446,JSON.stringify(firstVisit));
+  const depart=await p.evaluate(()=>{seerQA.birdSample(220);return seerQA.birdPaint();});
+  assert.equal(depart.v.pose,'takeoff');assert.deepEqual(depart.camp.map(x=>x[0]),['field']);assert.equal(depart.away.length,1);
+  const flying=await p.evaluate(()=>{seerQA.birdSample(5300,{store:true});return seerQA.birdPaint();});
+  assert.equal(flying.v.pose,'fly');assert.ok(flying.v.x<depart.v.x-1500&&flying.v.lift>85);
+  assert.equal(flying.away.length,1);
+  await p.reload({waitUntil:'domcontentloaded'});await ready();await p.waitForFunction(()=>seerQA.birdsReady());
+  assert.deepEqual(await p.evaluate(()=>seerQA.loadedBird()),firstVisit,'saved journey restores without a new starting point');
+  await p.evaluate(()=>seerQA.frame(75));
+  const landing=await p.evaluate(()=>{seerQA.birdSample(8200);return seerQA.birdPaint();});
+  assert.equal(landing.v.pose,'land');assert.equal(landing.away.length,1);
+  const roost=await p.evaluate(()=>{seerQA.birdSample(10800);return seerQA.birdPaint();});
+  assert.deepEqual([roost.v.x,roost.v.y,roost.v.lift],[-1230,4506,23]);
+  assert.deepEqual(roost.camp.map(x=>x[0]),['field']);
+  assert.equal(roost.away.length,1);assert.equal(roost.v.pose,'preen');
+  assert.equal(await p.evaluate(()=>seerQA.birdScreenshot()),1,'the actual grove render draws one raven');
+  if(process.env.SEER_OUT)await p.screenshot({path:process.env.SEER_OUT+'/isolated-raven-'+width+'.png'});
+  await p.emulateMedia({reducedMotion:'reduce'});
+  const calm=await p.evaluate(()=>seerQA.birdPaint());assert.equal(calm.away[0][1],0);
+  await p.emulateMedia({reducedMotion:'no-preference'});
+  const returning=await p.evaluate(()=>{seerQA.birdSample(13500);return seerQA.birdPaint();});
+  assert.ok(returning.v.returning&&returning.away.length===1);
+  const home=await p.evaluate(()=>{seerQA.birdSample(21400,{check:true});return seerQA.birdPaint();});
+  assert.equal(home.v,null);assert.deepEqual(home.camp.map(x=>x[0]),['prayer','field']);
+  assert.equal((await p.evaluate(()=>seerQA.visitBegin(446,0))).start,null,'no second round trip the same day');
+  const nextVisit=await p.evaluate(()=>seerQA.visitBegin(447,0));assert.ok(nextVisit.start>=0);
+  const weather=await p.evaluate(()=>seerQA.birdSample(5600,{rain:.94,check:true}));assert.equal(weather.returning,true);
+  await p.evaluate(()=>seerQA.birdSample(21300,{check:true}));
+  const priority=await p.evaluate(()=>seerQA.visitBegin(448,0));assert.ok(priority.start>=0);
+  const prayer=await p.evaluate(()=>{seerQA.birdSample(10200);return seerQA.queuePrayerDuringVisit();});
+  assert.deepEqual([prayer.before.x,prayer.before.y,prayer.before.lift],[prayer.after.x,prayer.after.y,prayer.after.lift]);
+  assert.equal(prayer.visit.start,null);assert.equal(prayer.state,'in-flight');assert.equal(prayer.mail,false);
+  const prayerVisual=await p.evaluate(()=>seerQA.birdPaint());
+  assert.deepEqual(prayerVisual.camp.map(x=>x[0]),['field']);
+  assert.equal(prayerVisual.away.length,1);
+  assert.deepEqual(await p.evaluate(()=>seerQA.finishPrayer()),{active:false,prayer:'pending'});
   assert.deepEqual(errors,[]);
-  console.log('Verified standing-stone listening, three staff-tending poses, physical approach, reduced motion, growth, hearth rest, dialogue and reload',width,height);
+  console.log('Verified one bird travelling, landing, resuming, yielding to prayer and rain; all seer poses/growth/dialogue',width,height);
   await p.close();
  }}finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

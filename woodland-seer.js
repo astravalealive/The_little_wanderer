@@ -119,5 +119,40 @@
   }
   return {actor:a,tick};
  }
- return {home,hearth,hearthSeat,stone,beds,approaches,clean,create};
+ // One optional round trip for an existing bird. The curve is sampled from
+ // the saved resident clock, so reload never restarts the flight at its origin.
+ const groveLanding=point(home.x-107,home.y+12);
+ const visits=Object.freeze({leg:8400,stay:4500});
+ const totalVisit=visits.leg*2+visits.stay;
+ const readVisit=raw=>{
+  const day=boundedDay(raw?.day)?raw.day:-1;
+  const asClock=v=>Number.isFinite(v)&&v>=0&&v<=9e13?v:null;
+  const start=day<0?null:asClock(raw?.start),cut=asClock(raw?.cut);
+  return {day,start,cut:start!==null&&cut!==null&&cut>=start&&cut-start<visits.leg+visits.stay?cut:null};
+ };
+ const blend=(a,b,t)=>a+(b-a)*t;
+ const clamp01=v=>Math.max(0,Math.min(1,v));
+ function travelBird(from,to,t,returning=false){
+  const step=clamp01(t),arc=step<.5?step*2:(1-step)*2;
+  return {x:blend(from.x,to.x,step),y:blend(from.y,to.y,step),
+   lift:blend(from.lift,to.lift,step)+Math.min(from.crown??135,to.crown??135)*arc,
+   face:to.x>=from.x?1:-1,pose:step<.075?'takeoff':step>.925?'land':'fly',age:step*visits.leg,returning};
+ }
+ function groveBird(raw,now,origin){
+  const visit=readVisit(raw);
+  if(!Number.isFinite(now)||visit.start===null||now<visit.start)return null;
+  const age=now-visit.start,land={...groveLanding,lift:23};
+  if(visit.cut!==null&&now>=visit.cut){
+   const cutAge=visit.cut-visit.start;
+   const from=cutAge<visits.leg?travelBird(origin,land,cutAge/visits.leg):land;
+   const duration=Math.max(550,between(from,origin)/.52);
+   const elapsed=now-visit.cut;
+   return elapsed>=duration?null:travelBird(from,origin,elapsed/duration,true);
+  }
+  if(age>=totalVisit)return null;
+  if(age<visits.leg)return travelBird(origin,land,age/visits.leg);
+  if(age<visits.leg+visits.stay)return {...land,face:-1,age:age-visits.leg,pose:age-visits.leg<1600?'idle':'preen'};
+  return travelBird(land,origin,(age-visits.leg-visits.stay)/visits.leg,true);
+ }
+ return {home,hearth,hearthSeat,stone,beds,approaches,clean,create,readVisit,groveBird,travelBird,visits,groveLanding};
 });
