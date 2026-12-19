@@ -53,3 +53,21 @@ listeningRain=.96;ritual.tick(50,at9);assert.ok(!ritual.actor.listening&&!ritual
 listeningRain=0;reachStone();
 listeningDanger=true;ritual.tick(50,at9);assert.ok(!ritual.actor.listening&&!ritual.actor.task);
 console.log('Seer stone: physical arrival, no save mutation, pauses for a visitor and yields to rain and danger.');
+const start=10000,origin={x:1983,y:1663,lift:82},visit={day:19,start,cut:null};
+const trip=(age,r=visit)=>api.groveBird(r,start+age,origin);
+const spot=trip(api.visits.leg);
+assert.deepEqual([spot.x,spot.y,spot.lift,spot.pose],[api.groveLanding.x,api.groveLanding.y,14,'idle']);
+assert.deepEqual([trip(0).x,trip(0).y,trip(0).lift],[origin.x,origin.y,origin.lift]);
+assert.ok(trip(4900).lift>100&&trip(4900).pose==='fly');
+assert.equal(trip(api.visits.leg+2200).pose,'preen');
+assert.ok(trip(api.visits.leg+api.visits.stay+200).returning);
+assert.equal(trip(api.visits.leg*2+api.visits.stay),null);
+const cutAge=3900,cut={...visit,cut:start+cutAge};
+assert.deepEqual([trip(cutAge).x,trip(cutAge).y,trip(cutAge).lift],
+ [trip(cutAge,cut).x,trip(cutAge,cut).y,trip(cutAge,cut).lift]);
+assert.ok(trip(cutAge+300,cut).returning&&trip(cutAge+300,cut).x>trip(cutAge,cut).x);
+assert.equal(trip(17000,cut),null);
+assert.deepEqual(trip(7200,JSON.parse(JSON.stringify(visit))),trip(7200),'same resident clock restores the same point');
+assert.deepEqual(api.readVisit({day:-1,start:3,cut:2}),{day:-1,start:null,cut:null});
+assert.deepEqual(api.readVisit({day:0,start:0,cut:850000}),{day:0,start:0,cut:null});
+console.log('Grove bird: timed takeoff, visit, return, interruption and saved-clock resumption.');

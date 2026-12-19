@@ -11946,6 +11946,59 @@ function drawFieldRaven(){
   ctx.beginPath();ctx.moveTo(-10,-6);ctx.lineTo(0,1);ctx.lineTo(10,-6);ctx.stroke();ctx.restore();
  }
 }
+function groveBirdOrigin(){
+ const perch=ravenArt.raven_perch;
+ return {x:ravenPerch.x-36,y:ravenPerch.y,lift:145*perch.height/perch.width-15};
+}
+function groveRavenVisual(now=Date.now()){
+ if(!ravenArt.atlas)return null;
+ const fly=ravenFlight?.groveReturn;
+ if(fly){
+  const age=Math.max(0,now-ravenFlight.start);
+  return age<fly.duration?seerGroveAPI.travelBird(fly.from,fly.to,age/fly.duration,true):null;
+ }
+ if(state.groveRavenVisit?.start==null)return null;
+ return seerGroveAPI.groveBird(state.groveRavenVisit,state.residentClock,groveBirdOrigin());
+}
+function tickGroveRaven(){
+ if(!ravenArt.atlas)return;
+ const visit=state.groveRavenVisit,now=state.residentClock;
+ if(visit.start!==null){
+  const origin=groveBirdOrigin(),here=seerGroveAPI.groveBird(visit,now,origin);
+  if(ravenFlight&&here&&!ravenFlight.groveReturn){
+   // Prioritise existing prayer traffic without changing its completion time.
+   // The bird physically flies back to that route, rather than spawning twice.
+   const to=ravenFlight.kind==='inbound'?{x:origin.x-1100,y:origin.y,lift:origin.lift+350}:origin;
+   const duration=ravenFlight.kind==='inbound'?9000:Math.max(450,Math.min(8400,dist(here,to)/.64));
+   ravenFlight.groveReturn={from:{x:here.x,y:here.y,lift:here.lift,crown:0},to:{...to,crown:0},duration};
+  }
+  if(!here||ravenFlight){
+   state.groveRavenVisit={day:visit.day,start:null,cut:null};save();return;
+  }
+  if(visit.cut===null&&!here.returning&&(state.weather.rain>.72||nightStrength()>.46)){
+   visit.cut=now;save();
+  }
+  return;
+ }
+ if(ravenFlight||state.weather.rain>.54||nightStrength()>.24)return;
+ const day=Math.floor(state.daytime/180),phase=(state.daytime%180+180)%180;
+ if(day<=visit.day||phase<57||phase>103)return;
+ const a=fieldRavenLocal();
+ if(!a||dist(a,seerGroveAPI.home)>350)return;
+ state.groveRavenVisit={day,start:now,cut:null};save();
+}
+function queueGroveRaven(drawables,inView){
+ const v=groveRavenVisual();
+ if(!v||!inView(v.x,v.y-v.lift,85))return;
+ drawables.push({y:v.y+1,draw:()=>{
+  const atlas=ravenArt.atlas,pose=atlas.huginn[v.pose],{cell}=atlas;
+  const frame=haigenReducedMotion?.matches?0:Math.floor(v.age/1000*pose.fps)%pose.frames;
+  ctx.save();ctx.translate(v.x,v.y-v.lift);ctx.imageSmoothingEnabled=false;
+  if(v.face<0)ctx.scale(-1,1);
+  ctx.drawImage(ravenArt.huginn,frame*cell.width,pose.row*cell.height,cell.width,cell.height,-32,-42,64,48);
+  ctx.restore();
+ }});
+}
 function drawRavenPerch(){
  if(!ravenArt.atlas)return;
  const {x,y}=ravenPerch,p=ravenArt.raven_perch,w=145,h=w*p.height/p.width;
@@ -11953,11 +12006,12 @@ function drawRavenPerch(){
  if(Math.abs(x-cam.x)>W/(2*z)+marginX||Math.abs(y-cam.y)>H/(2*z)+marginY)return;
  ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(p,x-w/2,y-h,w,h);
  for(const [i,name] of ['huginn','muninn'].entries()){
-  if(i&&fieldRaven)continue;
+  if((i&&fieldRaven)||(!i&&groveRavenVisual()))continue;
   const a=ravenArt.atlas[name],cell=ravenArt.atlas.cell;
   const time=performance.now()/1000+i*7;let pose=time%23>20?'preen':'idle',dx=0,dy=0,flip=!!i,clock=time;
   if(!i&&ravenFlight){
-   const t=Math.max(0,(Date.now()-ravenFlight.start)/1000),incoming=ravenFlight.kind==='inbound';
+   const incoming=ravenFlight.kind==='inbound',returnMs=incoming?0:ravenFlight.groveReturn?.duration??0;
+   const t=Math.max(0,(Date.now()-ravenFlight.start-returnMs)/1000);
    if(t>=3&&t<9)continue;
    const u=incoming?Math.max(0,Math.min(1,(12-t)/3)):Math.min(1,t/3);
    if(incoming&&t<9||!incoming&&t>=3)continue;
@@ -16924,6 +16978,7 @@ drawFrosthold();drawEmberMountain();drawEmberCrossing(drawables);
  const meadow=rebirthWoodlandMode&&rebirthMeadowStep(zoom,time);if(meadow)drawRebirthMeadow(false);
  for(const c of [...elfGroveClues(),...yardClues()])if(inView(c.x,c.y,100))drawables.push({y:c.y,draw:()=>drawElfGroveClue(c)});
  queueSeerGrove(drawables,inView);
+ queueGroveRaven(drawables,inView);
  drawables.push({y:WORLD,draw:drawTeamSelection});
  queueRebirthInlet(zoom,drawables);
  drawables.sort((a,b)=>a.y-b.y).forEach(o=>o.draw());if(meadow)drawRebirthMeadow(true);if(wetSteps)drawRebirthFootContacts(zoom,true);if(leafScatter)drawRebirthLooseLeaves(true);if(sunbreak)drawRebirthSunbreaks(true);drawFrostholdForeground();worldEditorOutline();if(!state.skiffAtSea)drawPaddleSplash();if(window.__gloamAddon)window.__gloamAddon.drawEffects();drawStoryMarker();drawWardenOmen();drawRain();drawToolSwing();updateHaigenSpeech();updateIncaSpeech();const darkness=nightStrength();if(darkness>.005){
@@ -20392,6 +20447,7 @@ const seerGrove=seerGroveAPI.create({
   !!$('modalBody').querySelector('[data-seer-topic]')
 });
 state.seerGrove=seerGroveAPI.clean(state.seerGrove);
+state.groveRavenVisit=seerGroveAPI.readVisit(state.groveRavenVisit);
 function seerNearby(){
  const a=nikoActor();
  return companionOutside()&&!duneBasinVisit&&!alfheimVisit&&!nikoVisit&&!frostholdRoom&&!emberRoom&&
@@ -20401,8 +20457,8 @@ function drawSeerActor(){
  const a=seerGrove.actor;
  if(!seerAtlas){
   const im=seerAtlas=new Image();im.decoding='async';
-  im.onerror=()=>{im.onerror=null;im.src='./assets/seer/grove-keeper.webp?retry=1';};
-  im.src='./assets/seer/grove-keeper.webp';
+  im.onerror=()=>{im.onerror=null;im.src='./assets/seer/grove-keeper-base-solo.webp?retry=1';};
+  im.src='./assets/seer/grove-keeper-base-solo.webp';
  }
  if(seerAtlas.naturalWidth!==2048||seerAtlas.naturalHeight!==320)return;
  const side=a.dir==='right'||a.dir==='left',walking=a.walking&&!haigenReducedMotion?.matches;
@@ -20412,7 +20468,7 @@ function drawSeerActor(){
  if(walking&&!side){
   if(!seerVerticalAtlas){
    const im=seerVerticalAtlas=new Image();im.decoding='async';
-   im.src='./assets/seer/grove-keeper-vertical.webp';
+   im.src='./assets/seer/grove-keeper-vertical-solo.webp';
   }
   if(seerVerticalAtlas.naturalWidth===1024&&seerVerticalAtlas.naturalHeight===640){
    atlas=seerVerticalAtlas;x=stride*256;y=a.dir==='up'?320:0;
@@ -20421,14 +20477,14 @@ function drawSeerActor(){
  let sitting=false;
  if(a.seated&&!a.walking){
   if(!seerHearthArt){
-   const im=seerHearthArt=new Image();im.decoding='async';im.src='./assets/seer/grove-keeper-hearth.webp';
+   const im=seerHearthArt=new Image();im.decoding='async';im.src='./assets/seer/grove-keeper-hearth-solo.webp';
   }
   if(seerHearthArt.naturalWidth===256&&seerHearthArt.naturalHeight===320){atlas=seerHearthArt;x=0;y=0;sitting=true;}
  }
  let tending=false;
  if(a.tending&&!a.walking&&!sitting){
   if(!seerTendingArt){
-   const im=seerTendingArt=new Image();im.decoding='async';im.src='./assets/seer/grove-keeper-tending.webp';
+   const im=seerTendingArt=new Image();im.decoding='async';im.src='./assets/seer/grove-keeper-tending-solo.webp';
   }
   if(seerTendingArt.naturalWidth===960&&seerTendingArt.naturalHeight===320){
    const phase=haigenReducedMotion?.matches?1:a.work<950?0:a.work<2850?1:2;
@@ -20437,7 +20493,7 @@ function drawSeerActor(){
  }
  if(a.listening&&!a.walking&&!sitting&&!tending){
   if(!seerListeningArt){
-   const im=seerListeningArt=new Image();im.decoding='async';im.src='./assets/seer/grove-keeper-listening.webp';
+   const im=seerListeningArt=new Image();im.decoding='async';im.src='./assets/seer/grove-keeper-listening-solo.webp';
   }
   if(seerListeningArt.naturalWidth===320&&seerListeningArt.naturalHeight===320){
    atlas=seerListeningArt;x=0;y=0;cellWidth=320;
@@ -20492,6 +20548,9 @@ function queueSeerGrove(drawables,inView){
    }
   }
  }});
+ const roost=seerGroveAPI.groveLanding;
+ if(inView(roost.x,roost.y,64))drawables.push({y:roost.y,draw:()=>drawWoodlandArtwork(
+  {type:'rock',x:roost.x,y:roost.y,id:871052,size:.66},52)});
  const plants=state.seerGrove.plants;
  const workBed=actor.tending?beds[actor.task?.slot]:null;
  if(workBed&&inView(workBed.x,workBed.y,55))drawables.push({y:workBed.y+1,draw:()=>drawSeerRootTrace(workBed,actor.work)});
@@ -31958,7 +32017,7 @@ function frame(now){
   if(pad&&Array.from(pad.axes).every(axis=>Math.abs(axis)<=.18)&&
      Array.from(pad.buttons).every(button=>!button?.pressed)&&!(pad.buttons[7]?.value>.55))padNeedsNeutral=false;
  }
- if(now-lastRavenTick>=200){lastRavenTick=now;ravenTick();}
+ if(now-lastRavenTick>=200){lastRavenTick=now;ravenTick();tickGroveRaven();}
  const diag=window.__haigenPerfDiag,measure=!!(diag&&diag.enabled),frameStart=measure?performance.now():0,frameGap=measure&&diag.lastFrame?now-diag.lastFrame:0;if(measure)diag.lastFrame=now;
  const dt=resetFrameClock?0:Math.min(Math.max(0,now-last),50);resetFrameClock=false;last=now;
  if(!siblingAway('haigen')&&!duneBasinVisit&&!nikoVisit&&!alfheimVisit&&!emberRoom&&state.resting&&!homeInside&&campDanger(state.x,state.y)){interruptHaigenRest();if(state.autonomy){autoPause=0;autoPlan('danger woke me: escape','escape')}notify('⚠️ Danger nearby! Haigen wakes up.');}
