@@ -82,6 +82,29 @@ assert.equal(url.hostname,'127.0.0.1');
      money(n){atelier.purse=n;},
      supplies(food,gold){state.food=food;wandererKit.gold=gold;},
      frameCamp(){cam.x=wanderer.x+8;cam.y=wanderer.y-65;draw();},
+     fireArtReady(){return woodlandHearthArt.naturalWidth===840&&campfireArt.every(i=>i.naturalWidth>0);},
+     holdFireFrame(held){pageSuspended=held;},
+     hearthSource(broken){woodlandHearthArt.src=broken?'data:image/webp,unreadable':'./assets/first-clearing-hearth-v1.webp';},
+     hearthFailed(){return woodlandHearthArt.complete&&!woodlandHearthArt.naturalWidth;},
+     fireFrame(phase,mode='wanderer',later=0){
+      const site=mode==='travel'?wandererMarket.stops.campWest:wandererMarket.stops[wandererKit.camp.key];
+      const saved={daytime:state.daytime,resting:state.resting,travelCamp,time,wandererReady:wanderer.ready};
+      cam.x=site.x+12;cam.y=site.y-60;cameraDetached=true;
+      state.daytime=phase;time+=later;
+      if(mode==='travel'){state.resting=true;travelCamp=site;wanderer.ready=false;}
+      const calls=[],original=ctx.drawImage;
+      ctx.drawImage=function(source,...a){
+       if((source===woodlandHearthArt||campfireArt.includes(source))&&
+          Math.abs(a.at(-4)+a.at(-2)/2-(site.x+34))<.1)
+        calls.push({source:source===woodlandHearthArt?'hearth':campfireArt.indexOf(source),a});
+       return original.call(this,source,...a);
+      };
+      try{draw();}finally{
+       ctx.drawImage=original;state.daytime=saved.daytime;state.resting=saved.resting;
+       travelCamp=saved.travelCamp;time=saved.time;wanderer.ready=saved.wandererReady;
+      }
+      return {calls,x:site.x+34,y:site.y+24};
+     },
      freeze(){pageSuspended=true;save();return this.read();}
     };
    `+mark)});});
@@ -107,8 +130,39 @@ assert.equal(url.hostname,'127.0.0.1');
   assert.equal(eaten.action,'eat');
   const asleep=await p.evaluate(()=>{wandererQA.sleepPose();return wandererQA.run(161,2)});
   assert.equal(asleep.action,'sleep');
-  await p.evaluate(()=>wandererQA.frameCamp());
-  if(process.env.WANDERER_CAMP_SCREENSHOT)await p.screenshot({path:process.env.WANDERER_CAMP_SCREENSHOT});
+  await p.waitForFunction(()=>wandererQA.fireArtReady());
+  const frame=async(phase,mode,later)=>p.evaluate(([phase,mode,later])=>wandererQA.fireFrame(phase,mode,later),[phase,mode,later]);
+  function painted(scene,lit){
+   assert.deepEqual(scene.calls.map(c=>c.source),lit?['hearth','hearth','hearth']:['hearth','hearth']);
+   const ring=scene.calls[0].a;
+   assert.deepEqual(ring.slice(0,4),[0,0,312,216],'same painted stone cut as the main hearth');
+   assert.ok(Math.abs(ring[6]-53.04)<.001&&Math.abs(ring[5]+ring[7]-scene.y)<.001,'small fire is grounded at its own front edge');
+   assert.equal(scene.calls[1].a[1],lit?112:0,'flame sits on embers; a cold fire has wood and no flame');
+  }
+  async function capture(phase,mode,path){
+   if(!path)return frame(phase,mode);
+   await p.evaluate(()=>wandererQA.holdFireFrame(true));
+   try{const shot=await frame(phase,mode);await p.screenshot({path});return shot;}
+   finally{await p.evaluate(()=>wandererQA.holdFireFrame(false));}
+  }
+  const nightFrame=await capture(161,'wanderer',process.env.WANDERER_CAMP_SCREENSHOT);
+  painted(nightFrame,true);
+  const motionA=await frame(161,'wanderer',0),motionB=await frame(161,'wanderer',240);
+  assert.notDeepEqual(motionA.calls.at(-1).a.slice(0,2),motionB.calls.at(-1).a.slice(0,2));
+  await p.emulateMedia({reducedMotion:'reduce'});
+  const stillA=await frame(161,'wanderer',0),stillB=await frame(161,'wanderer',440);
+  assert.deepEqual(stillA.calls,stillB.calls,'reduced motion uses a single flame cel and fixed contact');
+  await p.emulateMedia({reducedMotion:'no-preference'});
+  const travel=await capture(90,'travel',process.env.WANDERER_DAY_SCREENSHOT);
+  painted(travel,true);
+  assert.deepEqual(travel.calls[0].a,nightFrame.calls[0].a,'temporary player camp shares the painted art and anchor');
+  await p.evaluate(()=>wandererQA.hearthSource(true));
+  await p.waitForFunction(()=>wandererQA.hearthFailed());
+  const fallback=await frame(161);
+  assert.deepEqual(fallback.calls.map(c=>c.source),[0,2],'bad shared atlas uses the existing painted ring and flame');
+  await p.evaluate(()=>wandererQA.hearthSource(false));
+  await p.waitForFunction(()=>wandererQA.fireArtReady());
+  console.log('Trail hearth art: grounded ring in day/night, animated flame, fixed reduced motion, and painted decode fallback.');
   const campSave=await p.evaluate(()=>{wandererQA.away();return wandererQA.freeze()});
   await p.reload({waitUntil:'domcontentloaded'});await ready();
   assert.deepEqual(await p.evaluate(()=>wandererQA.loaded().kit),campSave.kit);
@@ -161,6 +215,7 @@ assert.equal(url.hostname,'127.0.0.1');
   assert.equal(eastCamp.kit.camp.key,'campEast');assert.equal(eastCamp.kit.wood,1);
   const rainCamp=await p.evaluate(()=>{wandererQA.weather(.95);return wandererQA.run(337,120)});
   assert.equal(rainCamp.isLit,false);assert.equal(rainCamp.blocked,false);
+  painted(await frame(337),false);
   const nextSunrise=await p.evaluate(()=>{wandererQA.weather(0);return wandererQA.run(353,760)});
   assert.equal(nextSunrise.kit.camp,null);assert.equal(nextSunrise.isLit,false);
   assert.ok(Math.hypot(nextSunrise.point[0]-1410,nextSunrise.point[1]-930)<3);

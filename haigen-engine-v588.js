@@ -7109,15 +7109,23 @@ function drawTravelCamp(){
  drawSmallTrailFire(travelCamp,true);
 }
 function drawSmallTrailFire(p,lit){
- const t=performance.now()*.005;
- ctx.save();ctx.translate(p.x+34,p.y+10);
- ctx.fillStyle='#372f28';ctx.beginPath();ctx.ellipse(0,5,27,11,0,0,Math.PI*2);ctx.fill();
- for(let i=0;i<7;i++){const a=i*Math.PI*2/7;ctx.fillStyle='#77736c';ctx.beginPath();ctx.arc(Math.cos(a)*19,Math.sin(a)*9+3,5,0,Math.PI*2);ctx.fill()}
- ctx.strokeStyle='#68432c';ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(-12,4);ctx.lineTo(12,-5);ctx.moveTo(12,4);ctx.lineTo(-12,-5);ctx.stroke();
- if(!lit){ctx.restore();return;}
- ctx.shadowColor='#ff9e37';ctx.shadowBlur=18;
- ctx.fillStyle='#f38a2d';ctx.beginPath();ctx.moveTo(-9,1);ctx.quadraticCurveTo(-12,-15,Math.sin(t)*5,-25);ctx.quadraticCurveTo(14,-10,9,1);ctx.fill();
- ctx.fillStyle='#ffe5a0';ctx.beginPath();ctx.moveTo(-4,0);ctx.lineTo(1,-13-Math.sin(t)*3);ctx.lineTo(5,0);ctx.fill();
+ const x=p.x+34,y=p.y+24,calm=haigenReducedMotion?.matches;
+ if(lit){
+  const flameY=p.y+5,r=calm?46:46+1.6*Math.sin(time*.011);
+  const glow=ctx.createRadialGradient(x,flameY,2,x,flameY,r);
+  glow.addColorStop(0,'#ffbd6b71');glow.addColorStop(.37,'#f6a15135');glow.addColorStop(1,'#f6a15100');
+  ctx.fillStyle=glow;ctx.fillRect(x-r,flameY-r,r*2,r*2);
+ }
+ if(drawWoodlandHearth(x,y,lit,true,.34))return;
+ // The regular painted campfire is already in memory if the hearth atlas fails.
+ // Keep the same ground contact and never revive the old drawn triangle.
+ const [stone,wood,burning]=campfireArt;
+ ctx.save();ctx.imageSmoothingEnabled=true;
+ if(stone.naturalWidth)ctx.drawImage(stone,x-26,y-34,52,34);
+ if(lit&&burning.naturalWidth){
+  const k=calm?0:Math.floor(time/120)%8;
+  ctx.drawImage(burning,k*106,0,106,116,x-16,y-39,32,35);
+ }else if(!lit&&wood.naturalWidth)ctx.drawImage(wood,x-13,y-23,26,19);
  ctx.restore();
 }
 function fireLoaded(f){return f.loaded===true||f.lit===true}
@@ -10817,8 +10825,8 @@ function campfireArtOpacity(f,main){
   amyActor.ready&&!amyActor.room&&behind(amyActor)||
   ['kev','nanny'].some(id=>!grandIsIndoors(id)&&behind(grandBook.actors[id]))) ? .58 : 1;
 }
-// Original portable/indoor frames stay in use everywhere except First Clearing.
-// Atlas cutouts keep the established stone footprint and fuel-bed coordinates.
+// First Clearing and temporary trail fires share the painted material set.
+// Permanent portable and indoor designs keep their existing footprints.
 const woodlandHearthArt=new Image();
 woodlandHearthArt.decoding='async';
 woodlandHearthArt.src='./assets/first-clearing-hearth-v1.webp';
@@ -10827,20 +10835,20 @@ const woodlandHearthCuts={
  wood:[320,0,170,108],
  char:[320,112,170,108]
 };
-function drawRealisticMainHearth(s){
+function drawWoodlandHearth(x,y,lit,loaded,scale=1){
  const a=woodlandHearthArt;
  if(!a.complete||a.naturalWidth!==840||a.naturalHeight!==660)return false;
- const {ring,wood,char}=woodlandHearthCuts,x=s.x,y=s.y;
- const dab=(cut,left,top,w,h)=>ctx.drawImage(a,...cut,left,top,w,h);
+ const {ring,wood,char}=woodlandHearthCuts;
+ const dab=(cut,left,top,w,h)=>ctx.drawImage(a,...cut,x+left*scale,y+top*scale,w*scale,h*scale);
  ctx.save();
  ctx.imageSmoothingEnabled=true;
- dab(ring,x-78,y-108,156,108);
- if(s.lit===true){
-  dab(char,x-42.5,y-79,85,54);
+ dab(ring,-78,-108,156,108);
+ if(lit){
+  dab(char,-42.5,-79,85,54);
   // The baked flame cycle never slides at the bed. Reduced motion takes one cel.
   const calm=haigenReducedMotion?.matches,t=calm?0:time,k=Math.floor(t/112)%8;
-  dab([(k%4)*210,224+Math.floor(k/4)*218,208,216],x-52,y-133,104,108);
-  if(!calm){
+  dab([(k%4)*210,224+Math.floor(k/4)*218,208,216],-52,-133,104,108);
+  if(!calm&&scale===1){
    for(let i=0;i<6;i++){
     const lifetime=1450+i*173,phase=(t+i*419)%lifetime/lifetime;
     const px=x+Math.sin(i*27.31)*24+Math.sin(phase*4+i*1.2)*7*phase;
@@ -10849,10 +10857,11 @@ function drawRealisticMainHearth(s){
     ctx.fillRect(px,py,1.25,1.25);
    }
   }
- }else if(fireLoaded(s))dab(wood,x-42.5,y-79,85,54);
+ }else if(loaded)dab(wood,-42.5,-79,85,54);
  ctx.restore();
  return true;
 }
+function drawRealisticMainHearth(s){return drawWoodlandHearth(s.x,s.y,s.lit===true,fireLoaded(s));}
 function drawLayeredCampfire(s){
  if(isMainCampfire(s)&&drawRealisticMainHearth(s)){drawIronCookset(s);return true;}
  const [stone,wood,burning]=campfireArt;
