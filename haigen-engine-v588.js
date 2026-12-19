@@ -11279,79 +11279,23 @@ function drawRebirthPlotMarker(p){
 }
 function drawHomesteadPlotGround(p){
  if(Math.abs(p.x-cam.x)>950||Math.abs(p.y-cam.y)>750)return;
- const tier=homesteadTier(p),x=p.x,y=p.y;
- if(p.kind==='garden'||((p.kind==='woodstore'||p.kind==='coop')&&(tier||campFacadePreview(p.kind))))return;
- if(tier&&p.kind==='jetty'){
-  worldDrawDock(p);
-  return;
- }
- if(!tier&&rebirthWoodlandMode&&rebirthWoodlandWeight(x,y)>.32){
+ const tier=homesteadTier(p),x=p.x,y=p.y,jetty=p.kind==='jetty';
+ // The farm has its own renderer. Finished and previewed facades stay in the foreground.
+ if(p.kind==='garden'||(!jetty&&(tier||campFacadePreview(p.kind))))return;
+ if(tier&&jetty){worldDrawDock(p);return;}
+ if(rebirthWoodlandMode){
+  // A fixed plot belongs to the camp art style even where the floor texture fades.
   drawRebirthPlotMarker(p);
-  offerWorldAction(p,61,state.lifeProject?.kind===p.kind?'Work site: '+p.name:p.name+' · Build',170);
-  return;
- }
- ctx.save();
- if(p.kind==='garden'&&tier){
-  // A walkable plot, not an object that can render over Haigen.
-  const w=88+15*tier,h=56+8*tier;
-  ellipse(x,y+9,w+8,h+6,'#345e3850');
-  ctx.fillStyle='#765339';ctx.fillRect(x-w,y-h,2*w,2*h);
-  ctx.fillStyle='#946b43';ctx.fillRect(x-w+7,y-h+7,2*w-14,2*h-14);
-  // Raised planting beds become more substantial each time the garden upgrades.
-  for(let row=0;row<3;row++){
-   const yy=y-h+26+row*(2*h-36)/2;
-   ctx.fillStyle=row%2?'#5e432e':'#694932';
-   ctx.fillRect(x-w+16,yy-12,2*w-32,24);
-   ctx.strokeStyle='#c39a63';ctx.lineWidth=tier>=2?5:3;
-   ctx.strokeRect(x-w+16,yy-12,2*w-32,24);
-   const growth= Math.max(.12,Math.min(1,1-(state.gardenReadyAt-Date.now())/gardenGrowthMs()));
-   for(let c=0;c<6;c++){
-    const xx=x-w+31+c*(2*w-62)/5;
-    const size=3+growth*(tier>=3?12:9);
-    ellipse(xx,yy-4,4+growth*2,3+growth*2,'#4d893f');
-    ellipse(xx-3,yy-9-growth*3,size*.47,size*.55,tier>=2?'#76b74f':'#6aa64d');
-    ellipse(xx+4,yy-8-growth*3,size*.52,size*.53,tier>=2?'#9cc86a':'#83b55a');
-    if(gardenRipe()&&row===1)ellipse(xx,yy,3.8,4,'#e4a04f');
-   }
-  }
-  ctx.strokeStyle='#e1c39a';ctx.lineWidth=3;ctx.setLineDash([7,8]);
-  ctx.strokeRect(x-w-6,y-h-6,2*w+12,2*h+12);ctx.setLineDash([]);
-  if(tier>=2){
-   // Trellis poles and a water butt show the improved garden footprint.
-   for(let sx of [-1,1]){
-    ctx.strokeStyle='#84623d';ctx.lineWidth=5;ctx.beginPath();
-    ctx.moveTo(x+sx*(w-10),y-h+5);ctx.lineTo(x+sx*(w-10),y-h-33);ctx.stroke();
-   }
-   ctx.strokeStyle='#92704b';ctx.lineWidth=4;ctx.beginPath();
-   ctx.moveTo(x-w+10,y-h-30);ctx.lineTo(x+w-10,y-h-30);ctx.stroke();
-   ellipse(x+w-14,y+h-13,13,9,'#557b77');
-  }
-  if(tier>=3){
-   // A light glass cold frame around the north bed, with open walkways.
-   ctx.strokeStyle='#9ab5a5';ctx.lineWidth=4;
-   ctx.strokeRect(x-w+12,y-h+5,2*w-24,39);
-   ctx.strokeStyle='#cce1ca';ctx.lineWidth=2;
-   for(let i=1;i<5;i++){
-    const xx=x-w+12+i*(2*w-24)/5;
-    ctx.beginPath();ctx.moveTo(xx,y-h+5);ctx.lineTo(xx,y-h+44);ctx.stroke();
-   }
-  }
- }else if(p.kind==='jetty'){
-  if(!tier){
-   ellipse(x,y+7,58,24,'#d7bf8b');
-   ctx.strokeStyle='#efdbaa';ctx.lineWidth=3;
-   ctx.setLineDash([11,9]);ctx.strokeRect(x-42,y-17,84,28);ctx.setLineDash([]);
-
-  }
  }else{
-  ellipse(x,y+13,92,35,tier?'#869b6b':'#d0b68b');
-  if(!tier){
-   ctx.strokeStyle='#e9dfb4';ctx.lineWidth=3;
-   ctx.setLineDash([12,9]);ctx.strokeRect(x-69,y-46,138,90);ctx.setLineDash([]);
-  }
+  ctx.save();
+  ellipse(x,y+(jetty?7:13),jetty?58:92,jetty?24:35,jetty?'#d7bf8b':'#d0b68b');
+  ctx.strokeStyle=jetty?'#efdbaa':'#e9dfb4';ctx.lineWidth=3;
+  ctx.setLineDash(jetty?[11,9]:[12,9]);
+  if(jetty)ctx.strokeRect(x-42,y-17,84,28);
+  else ctx.strokeRect(x-69,y-46,138,90);
+  ctx.restore();
  }
- if(!tier)offerWorldAction(p,61,state.lifeProject?.kind===p.kind?'Work site: '+p.name:p.name+' · Build',170);
- ctx.restore();
+ offerWorldAction(p,61,state.lifeProject?.kind===p.kind?'Work site: '+p.name:p.name+' · Build',170);
 }
 // Layered, muted timber-and-stone building site, not a cartoon instant-build effect.
 function drawLifeConstruction(p,foreground=false){

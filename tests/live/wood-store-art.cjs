@@ -31,6 +31,22 @@ assert.ok(rebirth.includes('assets/wood_storage_empty.png')&&rebirth.includes('w
        Object.assign(cam,{x:woodPlot.x,y:woodPlot.y-52});
        state.daytime=61*180+42;draw();return {x:woodPlot.x,y:woodPlot.y,asked:woodShedRequested};
       },
+      surveyMarkers(){
+       const methods=['fillRect','setLineDash','ellipse'];
+       const saved=Object.fromEntries(methods.map(m=>[m,ctx[m]]));
+       const originalCam={x:cam.x,y:cam.y};
+       try{
+        return homesteadPlots.map(plot=>{
+         Object.assign(cam,{x:plot.x,y:plot.y});
+         const painted={pegs:0,dashes:0,largestEllipse:0};
+         ctx.fillRect=function(x,y,w,h){if(w===4.6&&h===12)painted.pegs++;return saved.fillRect.apply(this,arguments);};
+         ctx.setLineDash=function(dashes){if(dashes.length)painted.dashes++;return saved.setLineDash.apply(this,arguments);};
+         ctx.ellipse=function(x,y,rx,ry){painted.largestEllipse=Math.max(painted.largestEllipse,rx);return saved.ellipse.apply(this,arguments);};
+         ctx.save();try{drawHomesteadPlotGround(plot)}finally{ctx.restore()}
+         return {kind:plot.kind,tier:homesteadTier(plot),weight:rebirthWoodlandWeight(plot.x,plot.y),...painted};
+        });
+       }finally{for(const m of methods)ctx[m]=saved[m];Object.assign(cam,originalCam);draw();}
+      },
       scene(tier,stock,night){
        state.woodStorageTier=tier;state.woodStored=stock;
        Object.assign(cam,{x:woodPlot.x,y:woodPlot.y-52});
@@ -76,6 +92,13 @@ assert.ok(rebirth.includes('assets/wood_storage_empty.png')&&rebirth.includes('w
    await p.goto(url.href,{waitUntil:'domcontentloaded'});await ready();
    const init=await p.evaluate(()=>woodStoreQA.init());
    assert.equal(init.asked,false,'unbuilt shed does not fetch artwork');
+   const markers=await p.evaluate(()=>woodStoreQA.surveyMarkers());
+   assert.equal(markers.length,3);
+   assert.ok(markers.some(m=>m.kind==='woodstore'&&m.weight<.32),'keep the real biome-edge regression case');
+   assert.ok(markers.every(m=>m.tier===0&&m.pegs===4&&m.dashes===0&&m.largestEllipse<=5),JSON.stringify(markers));
+   console.log('survey stakes',width,height,markers.map(m=>[m.kind,m.pegs]));
+   if(process.env.WOOD_QA_OUT)await p.screenshot({path:process.env.WOOD_QA_OUT+'/stakes-day-'+width+'.png'});
+
    assert.ok(!paths.some(s=>s.includes('wood_storage_empty')||s.includes('woodstore-weathered')));
    await p.waitForFunction(()=>woodStoreQA.scene(1,0,false).ready,null,{timeout:20000,polling:250});
    const seen=await p.evaluate(()=>[1,2,3].map((t,i)=>[0,[40,85,170][i],[80,170,340][i]].map(q=>woodStoreQA.visual(t,q))));

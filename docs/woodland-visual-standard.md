@@ -16,3 +16,8 @@ The current garden's five painted tiers and crop atlas remain the visual sources
 Temporary trail fires share the painted First Clearing stone, ember and flame atlas at one third scale. The Wanderer’s west and east camps and the player’s temporary rest fire keep their existing ground positions and fuel rules. Wet unlit wood has no flame or light; reduced motion fixes the flame cel. On an atlas decode failure the game can use its already-loaded painted campfire set, not the old geometric flame.
 
 The working food store draws one baked, weathered 312×184 cut of its original painted atlas. The approved colour grade, world rectangle and stock interactions remain fixed. Request the compact cut on approach, and use the original painted crop only if that request fails. The full atlas is not a normal startup dependency.
+
+Unbuilt Rebirth homestead sites use four timber survey stakes even where the
+woodland floor texture fades into the next biome. Building placement, tap
+radii, construction, preview facades and built storage are unchanged. Classic
+keeps its own survey marks; the garden is drawn only by its dedicated renderer.
