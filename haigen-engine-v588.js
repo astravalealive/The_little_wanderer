@@ -20291,7 +20291,7 @@ function kevTeamGround(a){
  return goal?{kind:'markedTree',goal,p,key:'markedTree:'+p.id,j}:null;
 }
 const seerGroveAPI=window.HaigenSeerGrove;
-let seerTalkOwner=null,seerAtlas=null;
+let seerTalkOwner=null,seerAtlas=null,seerVerticalAtlas=null;
 const seerGrove=seerGroveAPI.create({
  read:()=>state.seerGrove,
  save:memory=>{state.seerGrove=memory;save();},
@@ -20314,14 +20314,24 @@ function drawSeerActor(){
   im.src='./assets/seer/grove-keeper.webp';
  }
  if(seerAtlas.naturalWidth!==2048||seerAtlas.naturalHeight!==320)return;
- const side=a.dir==='right'||a.dir==='left';
- const walking=a.walking&&side&&!haigenReducedMotion?.matches;
- const frame=walking?4+Math.floor(a.clock/178)%4:({down:0,right:1,up:2,left:3}[a.dir]??0);
+ const side=a.dir==='right'||a.dir==='left',walking=a.walking&&!haigenReducedMotion?.matches;
+ const stride=Math.floor(a.clock/178)%4;
+ let atlas=seerAtlas,x=({down:0,right:1,up:2,left:3}[a.dir]??0)*256,y=0;
+ if(walking&&side)x=(4+stride)*256;
+ if(walking&&!side){
+  if(!seerVerticalAtlas){
+   const im=seerVerticalAtlas=new Image();im.decoding='async';
+   im.src='./assets/seer/grove-keeper-vertical.webp';
+  }
+  if(seerVerticalAtlas.naturalWidth===1024&&seerVerticalAtlas.naturalHeight===640){
+   atlas=seerVerticalAtlas;x=stride*256;y=a.dir==='up'?320:0;
+  }
+ }
  const scale=.51;
  ellipse(a.x,a.y+1,21,7,'#2630267d');
  ctx.save();ctx.imageSmoothingEnabled=true;ctx.translate(a.x,a.y);
  if(walking&&a.dir==='left')ctx.scale(-1,1);
- ctx.drawImage(seerAtlas,frame*256,0,256,320,-128*scale,-304*scale,256*scale,320*scale);
+ ctx.drawImage(atlas,x,y,256,320,-128*scale,-304*scale,256*scale,320*scale);
  ctx.restore();
  if(seerNearby())offerWorldAction(a,144,'Speak to the Völva',83);
 }

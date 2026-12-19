@@ -6,7 +6,7 @@ assert.equal(url.hostname,'127.0.0.1');
  const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});
  try{for(const [width,height] of [[390,844],[1024,768]]){
   const p=await browser.newPage({viewport:{width,height},hasTouch:true,isMobile:true}),errors=[],art=[];
-  p.on('pageerror',e=>errors.push(e.message));p.on('request',r=>{if(r.url().includes('grove-keeper.webp'))art.push(r.url());});
+  p.on('pageerror',e=>errors.push(e.message));p.on('request',r=>{if(/grove-keeper(?:-vertical)?\.webp/.test(r.url()))art.push(r.url());});
   await p.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
   await p.route('**/haigen-engine-v588.js?*',async r=>{
    const res=await r.fetch(),src=await res.text(),at=' window.__v127Bridge={';
@@ -43,10 +43,33 @@ assert.equal(url.hostname,'127.0.0.1');
       focusGameSiblingCamera(state);draw();drawMoonlight();return seerNearby();
      },
      supplies(){return [state.wood,state.seeds,state.twigs,state.berries,atelier.purse];},
-     rendered(){
+     verticalArt:()=>seerVerticalAtlas?.naturalWidth||0,
+     gaitStart(dir){
+      const a=seerGrove.actor,Y=dir==='up'?4624:4494,goal=dir==='up'?4494:4624;
+      state.weather.rain=0;
+      Object.assign(a,{x:-1123,y:Y,task:{key:'patrol',at:{x:-1123,y:goal},hold:4000,label:'checking the approach'},
+       path:null,wait:0,work:0,stalled:0,clock:0,cycle:0,walking:false});
+      return this.gaitStep(1);
+     },
+     gaitStep(n){
+      const a=seerGrove.actor,probes=[];
+      for(let i=0;i<n;i++){
+       const before={x:a.x,y:a.y};seerGrove.tick(50,state.daytime);
+       probes.push({dir:a.dir,y:a.y,walking:a.walking,step:Math.hypot(a.x-before.x,a.y-before.y),
+        dry:autoStand(a.x,a.y),cells:this.rendered(true)});
+      }
+      return probes;
+     },
+     gaitClear(){
+      Object.assign(seerGrove.actor,seerGroveAPI.home,{dir:'down',task:null,path:null,wait:0,work:0,stalled:0,cycle:0,walking:false});
+     },
+     rendered(actorOnly=false){
       const cells=[],old=ctx.drawImage;
-      ctx.drawImage=function(im,...a){if(im===seerAtlas)cells.push(a);return old.call(this,im,...a);};
-      try{draw();}finally{ctx.drawImage=old;}
+      ctx.drawImage=function(im,...a){
+       if(im===seerAtlas||im===seerVerticalAtlas)cells.push({asset:im===seerAtlas?'approved':'vertical',args:a});
+       return old.call(this,im,...a);
+      };
+      try{if(actorOnly)drawSeerActor();else draw();}finally{ctx.drawImage=old;}
       return cells;
      }
     };
@@ -59,6 +82,24 @@ assert.equal(url.hostname,'127.0.0.1');
   assert.equal(first.after.plants.filter(Boolean).length,0);
   await p.waitForFunction(()=>seerQA.art()===2048);const frame=await p.evaluate(()=>seerQA.rendered());assert.equal(frame.length,1);assert.equal(art.length,1);
   if(process.env.SEER_OUT)await p.screenshot({path:process.env.SEER_OUT+'/day-'+width+'.png'});
+  await p.emulateMedia({reducedMotion:'reduce'});
+  const quiet=await p.evaluate(()=>seerQA.gaitStart('up').concat(seerQA.gaitStep(7)));
+  assert.ok(quiet.every(f=>f.walking&&f.cells.length===1&&f.cells[0].asset==='approved'&&f.cells[0].args[0]===512),JSON.stringify(quiet));
+  assert.equal(art.length,1,'reduced motion never downloads the walking-only atlas');
+  await p.emulateMedia({reducedMotion:'no-preference'});
+  await p.evaluate(()=>seerQA.gaitStart('up'));
+  await p.waitForFunction(()=>seerQA.verticalArt()===1024);
+  for(const dir of ['up','down']){
+   await p.evaluate(d=>seerQA.gaitStart(d),dir);
+   const gait=await p.evaluate(()=>seerQA.gaitStep(16));
+   assert.ok(gait.every(f=>f.dir===dir&&f.dry&&f.step>0&&f.step<4&&f.cells.length===1&&f.cells[0].asset==='vertical'),JSON.stringify(gait));
+   assert.ok(dir==='up'?gait[0].y>gait.at(-1).y:gait[0].y<gait.at(-1).y);
+   assert.deepEqual([...new Set(gait.map(f=>f.cells[0].args[0]))],[0,256,512,768]);
+   for(const f of gait)assert.deepEqual(f.cells[0].args.slice(1),[dir==='up'?320:0,256,320,-128*.51,-304*.51,256*.51,320*.51]);
+   if(process.env.SEER_OUT){await p.evaluate(()=>seerQA.rendered());await p.screenshot({path:process.env.SEER_OUT+'/gait-'+dir+'-'+width+'.png'});}
+  }
+  assert.equal(art.filter(u=>u.includes('-vertical')).length,1);
+  await p.evaluate(()=>seerQA.gaitClear());
   const wet=await p.evaluate(()=>seerQA.run(437,520,.93));assert.equal(wet.plants.filter(Boolean).length,0);
   const work=await p.evaluate(()=>seerQA.run(437,1100));assert.equal(work.plants.filter(Boolean).length,1,JSON.stringify(work));assert.ok(work.total>50&&work.max<4&&work.dry,JSON.stringify(work));
   const sameDay=await p.evaluate(()=>seerQA.run(437,900));assert.deepEqual(sameDay.plants,work.plants);
@@ -82,7 +123,7 @@ assert.equal(url.hostname,'127.0.0.1');
   await p.reload({waitUntil:'domcontentloaded'});await ready();
   assert.deepEqual(await p.evaluate(()=>seerQA.loaded()),saved);
   assert.deepEqual(errors,[]);
-  console.log('Verified clearing, first appearance, dry growth, sheltered rain, reachable entrance, touch lore and save',width,height);
+  console.log('Verified front and back four-frame gait on real dry movement; exact reduced-motion idles, lazy atlas, clearing, growth, rain, lore and save',width,height);
   await p.close();
  }}finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
