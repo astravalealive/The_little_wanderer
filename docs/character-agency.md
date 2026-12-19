@@ -14,3 +14,6 @@ The woodland elves are the first audited group, not a claim that the whole cast 
 4. Then audit every other named or interactable person in the remaining regions. Companions and wildlife get species-appropriate motives and reactions rather than identical human dialogue. Keep the roster as a checklist so someone in a later realm isn't forgotten.
 
 Release status is kept in the project tracker. A completed local test is not a native Safari sign-off.
+
+## Signs of home
+Residents install a limited set of recognizable, non-blocking fixtures, not random map clutter. The grove gets two low torch posts and woven decorations after the elves do their normal work; the torch owners can tend them on the way home. Pip and Tor add a rough stone torch and a cairn outside their own cave. Sindri fits an iron lamp and stamped maker’s mark in the Ember yard between regular duties. A fixture is saved only after the worker reaches it and takes time to install; forge stock, player bags, cave stair supplies and existing torches are separate. The saved state is restricted to authored slots, which stay clear of doors and foot routes. Yard builders prepare the wick during installation and can tend it on subsequent evenings when near and free; flames are local to the night they were lit and hidden in heavy rain.

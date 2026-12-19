@@ -535,7 +535,7 @@ console.log('Butterfly checks passed: above ground in flight, flower-only perchi
  const wreckArt={naturalWidth:700,naturalHeight:420};
  const torch=vm.createContext({fireflyMoonLights:[],nordicFlameFrames:frames,nordicPostFrames:[{w:302,h:867},{w:298,h:871},{w:294,h:874},{w:297,h:874}],time:500,nightStrength:()=>1,
   homeInside:false,visitorRoom:false,mountainInside:false,workshopInside:false,frostholdRoom:false,trollStumpInside:false,
-  W:900,H:780,cam:{x:500,y:400},worldZoom:()=>1,controlledSibling:'haigen',ruins:{x:-2000,y:-2000},
+  elfGroveClues:()=>[],yardClues:()=>[],W:900,H:780,cam:{x:500,y:400},worldZoom:()=>1,controlledSibling:'haigen',ruins:{x:-2000,y:-2000},
   landingWreck:wreckArt,landingFacade:()=>wreckArt,landingSite:()=>null,campDistance:x=>x<600?1000:0,
   state:{x:500,y:400,daytime:81,equipped:'hands',structures:[{kind:'trailLantern',x:500,y:400},{kind:'trailLantern',x:550,y:400,lit:false}]},
   document:{createElement:()=>({getContext:()=>mask})},
@@ -820,8 +820,8 @@ elfDay=90;
 const originalReturn=elves.updateElves;
 for(let k=0;k<600;k++)originalReturn(50);
 assert.equal(routeElf.room,'stump');assert.equal(routeElf.activity,'home');
-elfDay=185;for(let k=0;k<580;k++)elves.updateElves(50);
-assert.equal(routeElf.activity,'collecting seeds');
+elfDay=185;let returnedToWork=false;for(let k=0;k<650;k++){elves.updateElves(50);returnedToWork||=routeElf.activity==='collecting seeds';}
+assert.ok(returnedToWork,'the next day includes physical seed work, not a fixed end-of-sample pose');
 console.log('Elf checks passed: daylight outing, blocked-route retry, safe return, and one atomic seed trade per fresh quote.');
 
 // Exercise the real modal handler, including an old node's retained callback.

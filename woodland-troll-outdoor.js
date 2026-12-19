@@ -1,5 +1,5 @@
 /* Outdoor troll routines. Live world dependencies supplied per tick. */
-window.HaigenTrollOutdoor=function({farmDimensions,gardenPlot,trollStumpHome,state,caveTrolls,farmTask,frogs,time,blockedBySolid,walkingLakeLevel,dist,atelier,artCart,nicoGround,objects,trollInterests,gardenCropRipe,notify,save,sellPainting,artForSale,trollHabitats,trollFacing,islandDepth}){
+window.HaigenTrollOutdoor=function({farmDimensions,gardenPlot,trollStumpHome,state,caveTrolls,farmTask,frogs,time,blockedBySolid,walkingLakeLevel,dist,atelier,artCart,nicoGround,objects,trollInterests,gardenCropRipe,notify,save,sellPainting,artForSale,trollHabitats,trollFacing,islandDepth,localClue=()=>null,finishLocalClue=()=>false}){
 function trollFarmRoute(t,goal){
  const {w,h}=farmDimensions(),x=gardenPlot.x,y=gardenPlot.y,inside=p=>Math.abs(p.x-x)<w*.40&&Math.abs(p.y-y)<h*.35;
  const gate=sign=>({x,y:y+sign*h*.51}),inner=sign=>({x,y:y+sign*h*.28});
@@ -20,6 +20,7 @@ function outdoorGoal(t){
   
   return {x:home.x,y:home.y+45,to:'home'};
  }
+ if(time>(t.clueRetry||0)){const clue=localClue(t);if(clue)return clue;}
  if(Math.random()<.35){for(let i=0;i<24;i++){const x=100+Math.random()*3650,y=100+Math.random()*2900;if(nicoGround(x,y))return {x,y};}}
  const items=objects.filter(o=>trollInterests[t.sprite].includes(o.type)&&
   Math.hypot(o.x-t.x,o.y-t.y)<480&&!state.removed.includes(o.id));
@@ -30,11 +31,16 @@ function outdoorGoal(t){
 function stepWoodlandResident(t,dt){
  if(!t.goal){t.goal=outdoorGoal(t);t.leg=null;t.goalStarted=time;t.farmRoute=state.gardenTier?trollFarmRoute(t,t.goal):[];}
  const goal=t.goal;if(goal.frogId!=null){if(!goal.huntStarted)goal.huntStarted=time;if(time-goal.huntStarted>45000){t.goal=null;t.leg=null;t.nextFrogHunt=time+120000;return;}const f=frogs.find(q=>q.id===goal.frogId);if(!f||f.id===state.carriedFrogId||(frogs.length<=26||frogs.filter(q=>q.habitat==='pond').length<=18)){t.goal=null;t.nextFrogHunt=time+30000;return;}if(!blockedBySolid(f.x,f.y)&&walkingLakeLevel(f.x,f.y)>=1){goal.x=f.x;goal.y=f.y;}if(!f.hopUntil&&dist(t,f)<9&&!blockedBySolid(f.x,f.y)&&walkingLakeLevel(f.x,f.y)>=1){state.nextTrollFrogHuntAt=Date.now()+600000+Math.random()*900000;frogs.splice(frogs.indexOf(f),1);t.caughtFrog={id:f.id,sex:f.sex,colour:f.colour};t.frogMeal=true;t.headingHome=true;t.goal=null;t.leg=null;return;}}
- if(time-(t.goalStarted??time)>60000){t.goal=null;t.leg=null;t.farmRoute=[];t.detour=-(t.detour||1);return;}
+ if(time-(t.goalStarted??time)>60000){if(goal.yardClue)t.clueRetry=time+12000;t.goal=null;t.leg=null;t.farmRoute=[];t.detour=-(t.detour||1);return;}
  while(t.farmRoute?.length&&dist(t,t.farmRoute[0])<12){t.farmRoute.shift();t.leg=null;}
  const target=t.farmRoute?.[0]||goal;
  const dx=target.x-t.x,dy=target.y-t.y,range=Math.hypot(dx,dy);
  if(!t.farmRoute?.length&&range<(goal.to?24:9)){
+  if(goal.yardClue){
+   t.walking=false;goal.work=(goal.work||0)+dt;
+   if(goal.work<1400)return;
+   finishLocalClue(t,goal);t.goal=null;t.leg=null;t.wait=800;t.clueRetry=time+12000;return;
+  }
  if(goal.raid){const {crop,k}=goal.raid;if(gardenCropRipe(crop,k)){state.gardenSlots[crop][k]={ready:0,picked:Date.now()};notify('A troll pinched a vegetable!');save();}t.goal=null;t.leg=null;t.headingHome=true;return;}
   if(goal.to==='home'){t.headingHome=false;t.room='mountain-return';t.goal=null;return;}
   if(goal.market){const work=atelier.works.find(artForSale);if(work&&Math.random()<.7)sellPainting(work,['','','Bram','Pip','Orla','Tor'][t.sprite]);t.wait=4500;t.stops=(t.stops||0)+1;t.goal=null;return;}
@@ -56,7 +62,7 @@ function stepWoodlandResident(t,dt){
     t.leg={x:t.x+Math.cos(a)*r,y:t.y+Math.sin(a)*r};break;
    }
   }
-  if(!t.leg){t.goal=null;t.wait=1000;t.detour=-side;return;}
+  if(!t.leg){if(goal.yardClue)t.clueRetry=time+12000;t.goal=null;t.wait=1000;t.detour=-side;return;}
  }
  const lx=t.leg.x-t.x,ly=t.leg.y-t.y,d=Math.hypot(lx,ly),step=Math.min(d,dt*t.speed*.003);
  const nx=t.x+lx/d*step,ny=t.y+ly/d*step;

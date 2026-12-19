@@ -16964,6 +16964,7 @@ drawFrosthold();drawEmberMountain();drawEmberCrossing(drawables);
  const wetSteps=rebirthWoodlandMode&&rebirthRainOutdoor()&&stepRebirthFootContacts(time);if(wetSteps)drawRebirthFootContacts(zoom,false);
  const leafScatter=rebirthWoodlandMode&&rebirthLooseLeafAdvance(zoom,time);if(leafScatter)drawRebirthLooseLeaves(false);
  const meadow=rebirthWoodlandMode&&rebirthMeadowStep(zoom,time);if(meadow)drawRebirthMeadow(false);
+ for(const c of [...elfGroveClues(),...yardClues()])if(inView(c.x,c.y,100))drawables.push({y:c.y,draw:()=>drawElfGroveClue(c)});
  queueRebirthInlet(zoom,drawables);
  drawables.sort((a,b)=>a.y-b.y).forEach(o=>o.draw());if(meadow)drawRebirthMeadow(true);if(wetSteps)drawRebirthFootContacts(zoom,true);if(leafScatter)drawRebirthLooseLeaves(true);if(sunbreak)drawRebirthSunbreaks(true);drawFrostholdForeground();worldEditorOutline();if(!state.skiffAtSea)drawPaddleSplash();if(window.__gloamAddon)window.__gloamAddon.drawEffects();drawStoryMarker();drawWardenOmen();drawRain();drawToolSwing();updateHaigenSpeech();updateIncaSpeech();const darkness=nightStrength();if(darkness>.005){
  // Night is now painted into the landscape itself: no purple fog/filter.
@@ -18455,9 +18456,9 @@ function walkEmberDuty(d,mode,dt){
  const group=emberCrew.people.filter(p=>!emberForge.inRoom(p));
  if(mode==='yard'){
   if(!autoStand(d.x,d.y)&&autoStand(d.home.x,d.home.y)){d.x=d.home.x;d.y=d.home.y;d.target=null;d.path=[];}
-  updateEmberDwarf(d,group,emberCrewTime,autoStand,awakeningRoute,Math.random);return false;
+  if(!dwarfYardClue(d,dt,group))updateEmberDwarf(d,group,emberCrewTime,autoStand,awakeningRoute,Math.random);return false;
  }
- d.moving=false;d.lastTick=emberCrewTime;
+ d.moving=false;d.lastTick=emberCrewTime;d.clueLeg=null;d.clueWork=0;
  if(mode==='exit'){
   const p=emberCrewTrail.at(-1);d.x=p.x;d.y=p.y;d.leg=emberCrewTrail.length-2;d.dir='front';return false;
  }
@@ -20177,6 +20178,170 @@ const trollStumpHome={x:3712,y:493,width:540,height:360};
 /* Great Stump elf residents: independent indoor/outdoor routines. */
 // Remove only border-connected neutral matte and its antialiased fringe.
 const cleanCharacterMatte=window.HaigenCharacterSprites.cleanCharacterMatte;
+// Homes leave small traces made by residents, not changes to player structures.
+const elfCluePlans=[
+ {kind:'torch',variants:[[-329,397],[-359,424],[-339,439]]},
+ {kind:'ribbons',variants:[[-51,441],[-71,452],[-28,462]]},
+ {kind:'torch',variants:[[-459,248],[-410,350],[-488,408]]},
+ {kind:'herbs',variants:[[-325,506],[-238,510],[-382,455]]}
+];
+function elfClueSaved(i){
+ const v=state.elfGroveClues?.[i];
+ return Number.isInteger(v?.site)&&elfCluePlans[i]?.variants[v.site]?v:null;
+}
+function elfCluePoint(i,j){
+ const [dx,dy]=elfCluePlans[i].variants[j],a=abandonedTrollStump;
+ return {x:a.x+dx,y:a.y+dy};
+}
+function elfClueWorksite(p){
+ if(!autoStand(p.x,p.y)||campDanger(p.x,p.y)||walkingLakeLevel(p.x,p.y)<1)return null;
+ for(const [dx,dy] of [[0,21],[21,10],[-21,10],[0,-22]]){
+  const x=p.x+dx,y=p.y+dy;
+  if(autoStand(x,y)&&walkingLakeLevel(x,y)>=1)return {x,y};
+ }
+ return null;
+}
+function elfClueJob(e,day,home){
+ const i=e.i,plan=elfCluePlans[i],saved=elfClueSaved(i);
+ if(!plan||(!home&&saved)||(home&&(!saved||plan.kind!=='torch'||saved.litDay===day)))return null;
+ const indices=saved?[saved.site]:plan.variants.map((_,j)=>j);
+ for(const j of indices){
+  const p=elfCluePoint(i,j),a=elfClueWorksite(p);
+  if(a)return {...a,clue:home?'light':'place',site:j,owner:i};
+ }
+ return null;
+}
+function finishElfClue(e,g,day){
+ if(e.room!=='woods'||g.owner!==e.i||dist(e,g)>12||campDanger(e.x,e.y)||!Number.isSafeInteger(day)||day<0)return false;
+ const expected=elfClueJob(e,day,g.clue==='light');
+ if(!expected||expected.site!==g.site||dist(expected,g)>1)return false;
+ const clues={};
+ for(let k=0;k<elfCluePlans.length;k++){
+  const v=elfClueSaved(k);
+  if(v)clues[k]={site:v.site,litDay:Number.isSafeInteger(v.litDay)?v.litDay:-1};
+ }
+ clues[e.i]={site:g.site,litDay:g.clue==='light'?day:-1};
+ state.elfGroveClues=clues;save();return true;
+}
+// Optional settlement chores are separate from forge stock, player torches,
+ // troll stonecutting and entrances. The real resident has to reach the fixture.
+const yardCluePlans={
+ dwarf:[{owner:1,kind:'ironTorch',points:[[6946,2542],[6960,2525],[6945,2580]]},
+        {owner:1,kind:'maker',points:[[6923,2587],[6939,2575],[6913,2601]]}],
+ troll:[{owner:3,kind:'stoneTorch',points:[[3602,638],[3588,650],[3616,665]]},
+        {owner:5,kind:'cairn',points:[[3825,635],[3848,646],[3808,668]]}]
+};
+function yardClueSaved(group,i){
+ const v=state.residentYardClues?.[group]?.[i],spec=yardCluePlans[group]?.[i];
+ return Number.isInteger(v?.site)&&spec?.points[v.site]?v:null;
+}
+function yardClueJob(group,owner,p,allow){
+ if(!allow||!Number.isFinite(p.x)||!Number.isFinite(p.y))return null;
+ const phase=(state.daytime%180+180)%180,day=Math.floor(state.daytime/180);
+ for(const [i,spec] of yardCluePlans[group].entries()){
+  if(spec.owner!==owner)continue;
+  const saved=yardClueSaved(group,i);
+  if(saved&&(!spec.kind.endsWith('Torch')||saved.litDay===day||phase<67||phase>145||state.weather.rain>=.77))continue;
+  for(const j of saved?[saved.site]:spec.points.map((_,j)=>j)){
+   const [x,y]=spec.points[j],site={x,y};
+   if(dist(p,site)>320)continue;
+   const a=elfClueWorksite(site);
+   if(a)return {...a,yardClue:true,group,i,site:j,light:!!saved,day};
+  }
+ }
+ return null;
+}
+function finishYardClue(group,owner,a,g){
+ if(dist(a,g)>10||campDanger(a.x,a.y))return false;
+ const probe=yardClueJob(group,owner,a,true);
+ if(!probe||probe.i!==g.i||probe.site!==g.site||probe.day!==g.day||probe.light!==g.light||dist(probe,g)>1)return false;
+ const groups={dwarf:{},troll:{}};
+ for(const k of ['dwarf','troll'])for(let i=0;i<yardCluePlans[k].length;i++){
+  const old=yardClueSaved(k,i);
+  if(old)groups[k][i]={site:old.site,litDay:Number.isSafeInteger(old.litDay)?old.litDay:-1};
+ }
+ const kind=yardCluePlans[group][g.i].kind;
+ groups[group][g.i]={site:g.site,litDay:g.light||kind.endsWith('Torch')?g.day:-1};
+ state.residentYardClues=groups;save();return true;
+}
+function dwarfYardClue(d,dt,group){
+ if(d.id!==1||d.hunger>=52||d.fatigue>=70||emberCrewTime<(d.clueRetry??0))return false;
+ const goal=yardClueJob('dwarf',d.id,d,true);
+ if(!goal){d.clueLeg=null;d.clueWork=0;return false;}
+ d.lastTick=emberCrewTime;d.moving=false;
+ if(dist(d,goal)>8){
+  d.clueWork=0;
+  const direct=Array.from({length:5},(_,i)=>(i+1)/5).every(f=>autoStand(d.x+(goal.x-d.x)*f,d.y+(goal.y-d.y)*f));
+  if(direct)emberDwarfWalk(d,goal,dt,group);
+  else{
+   if(!d.clueLeg?.length&&emberCrewTime>=(d.clueNavAt||0)){
+    d.clueLeg=awakeningRoute(goal,5,d)||[];d.clueNavAt=emberCrewTime+1200;
+   }
+   if(d.clueLeg?.length&&emberDwarfWalk(d,d.clueLeg[0],dt,group))d.clueLeg.shift();
+  }
+  if(d.moving)d.clueStall=0;
+  else if((d.clueStall=(d.clueStall||0)+dt)>1800){d.clueRetry=emberCrewTime+13000;d.clueLeg=null;d.clueStall=0;}
+  return true;
+ }
+ d.clueWork=(d.clueWork||0)+dt;
+ if(d.clueWork>=1250){finishYardClue('dwarf',d.id,d,goal);d.clueLeg=null;d.clueWork=0;d.clueRetry=emberCrewTime+1800;}
+ return true;
+}
+function yardClues(){
+ const out=[];
+ for(const group of ['dwarf','troll'])for(const [i,spec] of yardCluePlans[group].entries()){
+  const v=yardClueSaved(group,i);
+  if(v){const [x,y]=spec.points[v.site];out.push({x,y,kind:spec.kind,litDay:v.litDay});}
+ }
+ return out;
+}
+function elfClueIsLit(c){
+ return (c.kind==='torch'||c.kind.endsWith('Torch'))&&c.litDay===Math.floor(state.daytime/180)&&nightStrength()>0&&state.weather.rain<.77;
+}
+function elfGroveClues(){
+ const out=[];
+ for(let i=0;i<elfCluePlans.length;i++){
+  const v=elfClueSaved(i);
+  if(v)out.push({...elfCluePoint(i,v.site),kind:elfCluePlans[i].kind,litDay:v.litDay});
+ }
+ return out;
+}
+function drawElfGroveClue(c){
+ const {x,y,kind}=c;
+ ctx.save();ctx.translate(x,y);ellipse(0,2,11,4,'#202e2469');
+ if(kind==='torch'||kind.endsWith('Torch')){
+  const scale=kind==='ironTorch'?.76:kind==='stoneTorch'?.54:.61;
+  if(kind==='stoneTorch')for(const [px,py,r] of [[-10,0,10],[7,1,12],[-4,-5,11]]){ellipse(px,py,r,7,'#534d43');ellipse(px-1,py-2,r-3,3,'#81766a');}
+  ctx.scale(scale,scale);
+  drawNordicTorch({x:0,y:0,lit:elfClueIsLit(c)});
+ }else if(kind==='cairn'){
+  for(const [xx,yy,w,h] of [[0,0,30,14],[-2,-11,23,12],[1,-21,17,11],[-1,-30,11,9]]){
+   poly([[xx-w*.53,yy],[xx-w*.46,yy-h*.72],[xx+w*.18,yy-h],[xx+w*.46,yy-h*.46],[xx+w*.45,yy+1]],'#655b4d','#403a32');
+   poly([[xx-w*.43,yy-h*.63],[xx+w*.18,yy-h],[xx+w*.42,yy-h*.5],[xx-w*.17,yy-h*.39]],'#9a8c74');
+  }
+  ctx.fillStyle='#a57b59';ctx.fillRect(-4,-25,2,6);ctx.fillRect(0,-26,2,7);
+ }else if(kind==='maker'){
+  poly([[-4,1],[-6,-58],[4,-65],[7,0]],'#554335','#302a22');
+  poly([[-18,-65],[12,-67],[18,-58],[17,-42],[-17,-40],[-22,-48]],'#646a66','#343c38');
+  ctx.strokeStyle='#c0a77d';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-9,-48);ctx.lineTo(-2,-59);ctx.lineTo(7,-47);ctx.moveTo(-5,-53);ctx.lineTo(3,-54);ctx.stroke();
+ }else{
+  const violet=kind==='ribbons';
+  ctx.lineCap='round';ctx.lineJoin='round';
+  ctx.strokeStyle='#393427';ctx.lineWidth=7;
+  ctx.beginPath();ctx.moveTo(-2,0);ctx.lineTo(1,-47);ctx.lineTo(14,-50);ctx.stroke();ctx.strokeStyle='#957854';ctx.lineWidth=3;
+  ctx.beginPath();ctx.moveTo(-3,-4);ctx.lineTo(0,-48);ctx.lineTo(13,-51);ctx.stroke();
+  ctx.strokeStyle='#c4a77b';ctx.lineWidth=1.3;
+  for(const dy of [0,5,10]){ctx.beginPath();ctx.moveTo(-1,-38+dy);ctx.lineTo(5,-42+dy);ctx.stroke();}
+  for(let i=0;i<3;i++){
+   const xx=3+i*5,yy=-46-i*1.5,tail=yy+16+i*4;
+   ctx.beginPath();ctx.moveTo(xx,yy);ctx.quadraticCurveTo(xx+5,yy+10,xx-2,tail);
+   ctx.strokeStyle='#352d27';ctx.lineWidth=6;ctx.stroke();
+   ctx.strokeStyle=violet?['#a58098','#d2ae6c','#597f76'][i]:['#8f9d60','#a49354','#628372'][i];ctx.lineWidth=3.6;ctx.stroke();
+   if(!violet)for(let j=0;j<3;j++)ellipse(xx+(j%2?3:-3),tail-7+j*3,3.1,1.6,j%2?'#a7a663':'#667e50');
+  }
+ }
+ ctx.restore();
+}
 let activeElfExchange=null;
 function elfStumpDelivery(e,day){
  const m=state.elfStumpLedger;
@@ -20189,7 +20354,7 @@ function recordElfStumpDelivery(e,count,day){
  state.elfStumpLedger={day,bundles:{...bundles,[e.name]:count}};
  save();
 }
-const {elfResidents,drawElf,updateElves}=window.HaigenElves({ctx,cleanCharacterMatte,getStump:()=>abandonedTrollStump,getDaytime:()=>state.daytime,trollRoomWalkable:(...a)=>trollRoomWalkable(...a),trollFacing:(...a)=>trollFacing(...a),stand:(...a)=>autoStand(...a),woodland:(...a)=>rbWoodland(...a),awakeningRoute:(...a)=>awakeningRoute(...a),exchanging:e=>activeElfExchange===e&&canMeetSeedElf(e)&&$('overlay').classList.contains('open')&&!!$('modalBody').querySelector('[data-elfseed],#elfTradeAgain'),onDeposit:recordElfStumpDelivery,delivered:elfStumpDelivery});
+const {elfResidents,drawElf,updateElves}=window.HaigenElves({ctx,cleanCharacterMatte,getStump:()=>abandonedTrollStump,getDaytime:()=>state.daytime,trollRoomWalkable:(...a)=>trollRoomWalkable(...a),trollFacing:(...a)=>trollFacing(...a),stand:(...a)=>autoStand(...a),woodland:(...a)=>rbWoodland(...a),awakeningRoute:(...a)=>awakeningRoute(...a),exchanging:e=>activeElfExchange===e&&canMeetSeedElf(e)&&$('overlay').classList.contains('open')&&!!$('modalBody').querySelector('[data-elfseed],#elfTradeAgain'),onDeposit:recordElfStumpDelivery,delivered:elfStumpDelivery,clueJob:elfClueJob,finishClue:finishElfClue});
 const trollStumpImage=new Image();trollStumpImage.src='./assets/troll-cave.png';
 var stumpPositionReady=false;
 let trollStumpInside=false;
@@ -22194,8 +22359,8 @@ function nearbySeedElf(){
 }
 function drawOutdoorElf(elf,highlight){
  // Brief, feet-anchored weight shift while examining the patch. No new atlas.
- if(elf.activity==='collecting seeds'&&!elf.chatFor&&!haigenReducedMotion?.matches&&!highlight){
-  const dust=Math.max(0,Math.min(1,elf.gatherFor/900,(elf.profile.pause+720-elf.gatherFor)/900));
+ if((elf.clueWork||elf.activity==='collecting seeds'&&!elf.chatFor&&!highlight)&&!haigenReducedMotion?.matches){
+  const dust=elf.clueWork?Math.sin(Math.PI*elf.clueWork/1350):Math.max(0,Math.min(1,elf.gatherFor/900,(elf.profile.pause+720-elf.gatherFor)/900));
   ctx.save();ctx.translate(elf.x,elf.y);ctx.scale(1+.018*dust,1-.075*dust);drawElf(elf,0,0,120);ctx.restore();
  }else drawElf(elf,elf.x,elf.y,120);
  if(elf.activity==='collecting seeds'&&elf.chatFor>0&&elf.name==='blonde'&&(!activeElfExchange||!$('overlay').classList.contains('open'))){
@@ -22695,7 +22860,7 @@ const trollDoors={
 };
 for(const t of caveTrolls){t.homeVault=t.vault;t.room=t.vault?'vault':'home';}
 const {changeTrollLocation,chooseIndoorGoal,stepIndoorResident}=window.HaigenTrollIndoor({getHome:()=>trollStumpHome,trollDoors,indoorInterests,indoorRoute:(...a)=>indoorRoute(...a),indoorClear:(...a)=>indoorClear(...a),trollFacing});
-function trollOutdoorSystem(){return window.HaigenTrollOutdoor({farmDimensions,gardenPlot,trollStumpHome,state,caveTrolls,farmTask,frogs,time,blockedBySolid,walkingLakeLevel,dist,atelier,artCart,nicoGround,objects,trollInterests,gardenCropRipe,notify,save,sellPainting,artForSale,trollHabitats,trollFacing,islandDepth});}
+function trollOutdoorSystem(){return window.HaigenTrollOutdoor({farmDimensions,gardenPlot,trollStumpHome,state,caveTrolls,farmTask,frogs,time,blockedBySolid,walkingLakeLevel,dist,atelier,artCart,nicoGround,objects,trollInterests,gardenCropRipe,notify,save,sellPainting,artForSale,trollHabitats,trollFacing,islandDepth,localClue:t=>yardClueJob('troll',t.sprite,t,true),finishLocalClue:(t,g)=>finishYardClue('troll',t.sprite,t,g)});}
 function trollFarmRoute(t,g){return trollOutdoorSystem().trollFarmRoute(t,g);}
 function outdoorGoal(t){return trollOutdoorSystem().outdoorGoal(t);}
 function stepWoodlandResident(t,dt){return trollOutdoorSystem().stepWoodlandResident(t,dt);}
@@ -30887,6 +31052,10 @@ function drawMoonlight(){
  const g=moonMask.getContext('2d');g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,mw,mh);
  g.globalCompositeOperation='source-over';const twilight=Math.sin(Math.PI*n);const red=Math.round(12+22*twilight),green=Math.round(23+5*twilight),blue=Math.round(55-10*twilight);g.fillStyle='rgba('+red+','+green+','+blue+','+(n*.60)+')';g.fillRect(0,0,mw,mh);
  const lights=fireflyMoonLights.slice();
+ for(const c of [...elfGroveClues(),...yardClues()])if(elfClueIsLit(c)){
+  const scale=c.kind==='ironTorch'?.76:c.kind==='stoneTorch'?.54:.61,f=nordicTorchFlame({x:0,y:0},time);
+  if(f)lights.push([c.x+(f.x+f.fw/2)*scale,c.y+(f.y+f.fh*.47)*scale,88,'255,171,79',.83,.19]);
+ }
  const travelKit=state.wandererProvisions;
  if(travelKit?.camp&&window.HaigenWandererRoutine?.flame(travelKit,state.daytime)){
   const p=window.HaigenWandererRoutine.stops[travelKit.camp.key];lights.push([p.x+34,p.y-3,108+3*Math.sin(time*.007),'255,163,62',.94,.37]);

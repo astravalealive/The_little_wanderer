@@ -30,7 +30,7 @@ const elfSeedExchange=Object.freeze({
  }
 });
 window.HaigenElfSeedExchange=elfSeedExchange;
-window.HaigenElves=function({ctx,cleanCharacterMatte,getStump,getDaytime,trollRoomWalkable,trollFacing,stand,woodland,awakeningRoute,exchanging=()=>false,onDeposit=()=>{},delivered=()=>false}){
+window.HaigenElves=function({ctx,cleanCharacterMatte,getStump,getDaytime,trollRoomWalkable,trollFacing,stand,woodland,awakeningRoute,exchanging=()=>false,onDeposit=()=>{},delivered=()=>false,clueJob=()=>null,finishClue=()=>false}){
 // Trait differences affect pace, attention and destination, not only dialogue.
 const temperaments=[
  {role:'Trail scout',trait:'curious',verb:'checking the trail',pause:3900,pace:.076,order:[0,2,1],bundle:1},
@@ -102,7 +102,7 @@ function stepTo(e,p,dt,speed){
  e.x=next.x;e.y=next.y;e.dir=trollFacing(dx,dy);e.walking=true;e.clock+=dt;
  return true;
 }
-function clearGoal(e){e.goal=null;e.route=null;e.routeAge=0;}
+function clearGoal(e){e.goal=null;e.route=null;e.routeAge=0;e.clueWork=0;}
 function updateElves(dt){
  if(!Number.isFinite(dt)||dt<=0)return;
  dt=Math.min(65,dt);
@@ -144,7 +144,7 @@ function updateElves(dt){
    if(e.goal.exit){
     const door=doors.find(p=>stand(p.x,p.y));
     if(!door){clearGoal(e);e.wait=2500;continue;}
-    Object.assign(e,door,{room:'woods',activity:'heading out',outingDay:day,failed:0,workIndex:0,returnIndex:0,satchel:0,worked:0,checked:[],gatherFor:0,report:null,shared:null,chatFor:0});
+    Object.assign(e,door,{room:'woods',activity:'heading out',outingDay:day,failed:0,workIndex:0,returnIndex:0,satchel:0,worked:0,checked:[],gatherFor:0,report:null,shared:null,chatFor:0,clueMiss:0});
     e.wait=260+e.i*300;
    }else e.wait=4000;
    clearGoal(e);continue;
@@ -166,7 +166,9 @@ function updateElves(dt){
    }
    e.activity='heading out';clearGoal(e); // also replans after a threat moves the elf
   }
-  const home=e.activity==='returning',reach=home?12:18;
+  const home=e.activity==='returning';
+  if(!e.goal&&e.worked>0&&e.clueMiss<2)e.goal=clueJob(e,day,home);
+  const reach=e.goal?.clue?11:home?12:18;
   if(!e.goal){
    const candidates=home?doors:e.profile.order.map(patch=>{
     const [dx,dy]=workOffsets[e.i][patch];return {x:a.x+dx,y:a.y+dy,patch};
@@ -182,6 +184,12 @@ function updateElves(dt){
    if(!e.goal){e.wait=2500;continue;}
   }
   if(dist(e,e.goal)<=reach&&isClear(e,e.goal,stand,7)){
+   if(e.goal.clue){
+    e.clueWork=(e.clueWork||0)+dt;
+    if(e.clueWork<1350)continue;
+    if(!finishClue(e,e.goal,day))e.clueMiss++;
+    clearGoal(e);e.wait=700;continue;
+   }
    if(home){
     if(e.satchel>0){onDeposit(e,e.satchel,day);e.satchel=0;}
     Object.assign(e,aisle[5],{room:'stump',activity:'home',wait:2200});clearGoal(e);
@@ -200,6 +208,7 @@ function updateElves(dt){
   if(p&&dist(e,p)<4){e.route.shift();continue;}
   e.routeAge+=dt;
   if(p&&e.routeAge<14000&&stepTo(e,p,dt,e.profile.pace))continue;
+  if(e.goal.clue)e.clueMiss++;
   clearGoal(e);e.failed++;e.wait=Math.min(4500,600+e.failed*500);
   if(!home&&e.failed>=6){e.activity='returning';e.failed=0;}
  }
