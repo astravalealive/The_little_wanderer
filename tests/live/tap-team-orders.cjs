@@ -11,9 +11,10 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.ht
    const res=await r.fetch(),src=await res.text(),at=' window.__v127Bridge={';assert.equal(src.split(at).length,2);
    await r.fulfill({response:res,body:src.replace(at,`
     let picked=null,tree=null;
-    const openedOrders=structuredClone(state.teamOrders);
+    const openedOrders=structuredClone(state.teamOrders),openedCracks=structuredClone(state.boulderHits);
     window.ordersQA={
      saved:()=>openedOrders,
+     savedCrack:id=>openedCracks[id]||0,
      liveFrame(on){pageSuspended=!on;},
      init(kind){
       pageSuspended=true;state.daytime=50;state.autonomy=false;state.resting=false;state.campClearingDone=true;state.wood=0;
@@ -41,7 +42,11 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.ht
        const r=gameCanvas.getBoundingClientRect(),z=worldZoom();
        return {x:r.left+(W/2+(x-cam.x)*z)*r.width/W,y:r.top+(H/2+(y-cam.y)*z)*r.height/H};
       };
-      draw();return {at:scr(picked.x,picked.y-(kind==='tree'?30:2)),empty:scr(picked.x+80,picked.y+109),point:[picked.x,picked.y],start};
+      const empty=[[80,109],[-80,109],[92,72],[-92,72],[67,143],[-67,143]]
+       .map(([x,y])=>({x:picked.x+x,y:picked.y+y})).find(q=>!teamTapSelect(q.x,q.y));
+      teamSelection=null;
+      if(!empty)return null;
+      draw();return {at:scr(picked.x,picked.y-(kind==='tree'?30:2)),empty:scr(empty.x,empty.y),point:[picked.x,picked.y],start};
      },
      initBerries(){
       pageSuspended=true;state.daytime=49;state.autonomy=false;state.resting=false;state.campClearingDone=true;
@@ -66,6 +71,60 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.ht
       Object.assign(cam,{x:picked.x,y:picked.y-42});cameraDetached=true;cameraZoom=.86;cameraLastPanAt=performance.now();
       draw();const r=gameCanvas.getBoundingClientRect(),z=worldZoom();
       return {id:picked.id,at:{x:r.left+(W/2+(picked.x-cam.x)*z)*r.width/W,y:r.top+(H/2+(picked.y-7-cam.y)*z)*r.height/H}};
+     },
+     initRock(id=null){
+      pageSuspended=true;state.daytime=15;state.autonomy=false;state.resting=false;state.campClearingDone=true;
+      controlledSibling='haigen';Object.assign(state,{x:1540,y:1406});
+      const a=grandBook.actors.kev;
+      const findStart=o=>[[0,170],[170,0],[-170,0],[0,-170],[120,120],[-120,120]].map(([x,y])=>({x:o.x+x,y:o.y+y}))
+       .find(q=>{
+        const stand=teamRockApproach(q,o);
+        if(!stand||dist(q,stand)<70)return false;
+        return Array.from({length:12},(_,i)=>({x:q.x+(stand.x-q.x)*i/11,y:q.y+(stand.y-q.y)*i/11}))
+         .every(v=>grandStand(v.x,v.y)&&!campDanger(v.x,v.y));
+       });
+      picked=objects.filter(o=>o.type==='rock'&&(id===null||o.id===id)&&teamSceneryOK(o)&&
+        campDistance(o.x,o.y)<920&&dist(o,woodPlot)>190&&dist(o,gardenPlot)>300&&dist(o,firstFire)>155&&!campDanger(o.x,o.y)&&findStart(o))
+       .sort((a,b)=>dist(a,cottage)-dist(b,cottage))[0];
+      if(!picked)return null;
+      Object.assign(a,findStart(picked),{food:87,energy:92});
+      Object.assign(grandparents.runtime.kev,{task:null,pose:'idle'});state.stone=9;
+      state.tools.pickaxe=id===null?0:1;
+      Object.assign(cam,{x:picked.x,y:picked.y-38});cameraDetached=true;cameraZoom=.86;cameraLastPanAt=performance.now();
+      draw();return {id:picked.id,at:this.mapTap(picked,14)};
+     },
+     mapTap(o,raise){
+      const r=gameCanvas.getBoundingClientRect(),z=worldZoom();
+      return {x:r.left+(W/2+(o.x-cam.x)*z)*r.width/W,y:r.top+(H/2+(o.y-raise-cam.y)*z)*r.height/H};
+     },
+     rockState(id){
+      return {...this.read(),stone:state.stone,cracks:state.boulderHits[id]||0,broken:state.removed.includes(id),
+       pieces:state.stoneDrops.filter(o=>o.source===id).map(o=>o.id)};
+     },
+     rockWork(id,n,first=false){
+      state.tools.pickaxe=1;
+      const a=grandBook.actors.kev;
+      let walked=0,maxStep=0,dry=true;
+      for(let i=0;i<n&&state.teamOrders.length;i++){
+       const old={x:a.x,y:a.y};
+       state.residentClock+=50;time+=50;teamScanOrders();grandparents.tick(50,state.residentClock);
+       const step=dist(a,old);walked+=step;maxStep=Math.max(maxStep,step);
+       dry=dry&&grandStand(a.x,a.y);
+       if(first&&state.boulderHits[id]>0)break;
+      }
+      return {...this.rockState(id),walked,maxStep,dry};
+     },
+     oneStone(id){
+      const o=state.stoneDrops.find(d=>d.source===id&&walkingLakeLevel(d.x,d.y)>=1);
+      if(!o)return null;
+      const nearby=[[0,99],[99,0],[-99,0],[0,-99],[78,78]].map(([x,y])=>({x:o.x+x,y:o.y+y}))
+       .find(q=>incaLand(q.x,q.y)&&autoStand(q.x,q.y)&&!campDanger(q.x,q.y));
+      if(!nearby)return null;
+      picked=o;Object.assign(incaActor,nearby,{ready:true,room:null,napping:false,nightRest:false,activity:null,target:null,foodPause:0});
+      Object.assign(incaMind().needs,{energy:93,hunger:90,health:100});
+      pageSuspended=true;state.autonomy=false;controlledSibling='haigen';Object.assign(state,{x:1540,y:1406});
+      Object.assign(cam,{x:o.x,y:o.y-35});cameraDetached=true;cameraLastPanAt=performance.now();
+      draw();return {id:o.id,at:this.mapTap(o,1)};
      },
      berryStamp:id=>state.harvestedAt[id]||0,
      berryState(){
@@ -166,6 +225,43 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.ht
   assert.deepEqual(await p.evaluate(()=>ordersQA.saved()),[]);
   assert.equal((await p.evaluate(()=>ordersQA.berryState())).berries,7);
   console.log('Amy picks the exact marked bush, respects existing work and fatigue, stocks persist',width,height,JSON.stringify(pickedBerries));
+  const rock=await p.evaluate(()=>ordersQA.initRock());assert.ok(rock);
+  await p.touchscreen.tap(rock.at.x,rock.at.y);
+  assert.equal((await p.evaluate(()=>ordersQA.read())).selected,'rock:'+rock.id);
+  assert.equal((await p.evaluate(()=>ordersQA.read())).verb,'Mine');
+  await p.evaluate(()=>ordersQA.liveFrame(true));
+  await p.getByRole('button',{name:'Mine',exact:true}).waitFor({timeout:4500});
+  await p.evaluate(()=>ordersQA.liveFrame(false));
+  await p.locator('#interactBtn').tap();
+  const unarmed=await p.evaluate(id=>ordersQA.rockState(id),rock.id);
+  assert.deepEqual(unarmed.orders,[['rock',rock.id,null]]);
+  assert.equal(unarmed.cracks,0);assert.equal(unarmed.stone,9);
+  const struck=await p.evaluate(id=>ordersQA.rockWork(id,800,true),rock.id);
+  assert.equal(struck.cracks,1,JSON.stringify(struck));assert.ok(struck.dry&&struck.walked>50&&struck.maxStep<8,JSON.stringify(struck));
+  assert.equal(struck.broken,false);assert.deepEqual(struck.pieces,[]);
+  await p.reload({waitUntil:'domcontentloaded'});await ready();
+  assert.deepEqual((await p.evaluate(()=>ordersQA.saved())).map(j=>[j.ref.kind,j.ref.id]),[['rock',rock.id]]);
+  assert.equal(await p.evaluate(id=>ordersQA.savedCrack(id),rock.id),1);
+  assert.ok(await p.evaluate(id=>ordersQA.initRock(id),rock.id));
+  const mined=await p.evaluate(id=>ordersQA.rockWork(id,1000),rock.id);
+  assert.ok(mined.dry&&mined.walked<680,JSON.stringify(mined));
+  assert.equal(mined.broken,true,JSON.stringify(mined));assert.equal(mined.cracks,0);
+  assert.deepEqual(mined.orders,[]);assert.equal(mined.pieces.length,3+rock.id%4);
+  assert.equal(new Set(mined.pieces).size,mined.pieces.length);
+  assert.equal(mined.stone,9,'mining generates real pieces, not instant inventory');
+  assert.deepEqual(mined.player,[1540,1406]);
+  await p.reload({waitUntil:'domcontentloaded'});await ready();
+  assert.deepEqual((await p.evaluate(id=>ordersQA.rockState(id),rock.id)).pieces,mined.pieces);
+  const loose=await p.evaluate(id=>ordersQA.oneStone(id),rock.id);assert.ok(loose);
+  await p.touchscreen.tap(loose.at.x,loose.at.y);
+  assert.equal((await p.evaluate(()=>ordersQA.read())).selected,'stone:'+loose.id);
+  assert.equal((await p.evaluate(()=>ordersQA.read())).verb,'Collect');
+  await p.locator('#interactBtn').tap();
+  assert.deepEqual((await p.evaluate(()=>ordersQA.read())).orders,[['stone',loose.id,'inca']]);
+  await p.evaluate(()=>ordersQA.step('log',450));
+  const collected=await p.evaluate(id=>ordersQA.rockState(id),rock.id);
+  assert.equal(collected.stone,10);assert.deepEqual(collected.pieces,mined.pieces.filter(id=>id!==loose.id));
+  console.log('Same touch controls distinguish Mine from Collect; physical Kev, no-tool queue, saved cracks and real rock pieces',width,height,JSON.stringify({struck,mined}));
   assert.deepEqual(errors,[]);
   console.log('Real touch select/clear/confirm, Inca collects the marked log, Kev cuts the marked tree, manual player not moved, reload',width,height,JSON.stringify({collect,chopped}));
   await p.close();

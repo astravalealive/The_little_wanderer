@@ -4857,14 +4857,14 @@ function pickWoodlandFungi(o,inca=false){
 }
 // Physical mining: only pickaxe impacts create collectable small stone. Legacy
 // stone in saved inventories remains untouched. Loot survives save/reload.
-function breakBoulder(o){
+function breakBoulder(o,worker='haigen'){
  if(!o||o.type!=='rock'||state.removed.includes(o.id))return false;
  if(!state.tools.pickaxe)return false;
  const hits=(Number(state.boulderHits[o.id])||0)+1;
  state.boulderHits[o.id]=hits;
- startToolSwing('pickaxe');soundEffect('metal',o);
+ if(worker==='haigen')startToolSwing('pickaxe');soundEffect('metal',o);
  const required=3+(Math.abs(o.id)%3);
- if(hits<required){if(!state.autonomy)notify('⛏️ Boulder cracked: '+hits+'/'+required+' strikes.');save();return true}
+ if(hits<required){if(worker==='haigen'&&!state.autonomy)notify('⛏️ Boulder cracked: '+hits+'/'+required+' strikes.');save();return true}
  delete state.boulderHits[o.id];
  state.removed.push(o.id);state.harvestedAt[o.id]=Date.now();
  const count=3+(Math.abs(o.id)%4);
@@ -4874,9 +4874,12 @@ function breakBoulder(o){
   const px=clamp(o.x+Math.cos(a)*r,WORLD_MIN+55,WORLD-55),py=clamp(o.y+Math.sin(a)*r,WORLD_MIN+55,WORLD-55);
   state.stoneDrops.push({id:'boulder-'+o.id+'-'+Date.now()+'-'+i,x:px,y:py,amount:1,source:o.id});
  }
- mindEvent('gather','mining');state.stoneDrops=state.stoneDrops.slice(-300);
- if(!state.autonomy)notify('💥 Boulder shattered! Collect '+count+' small rock pieces with X.');
- else think('I broke the boulder! Now to gather the pieces.',3800,true);
+ state.stoneDrops=state.stoneDrops.slice(-300);
+ if(worker==='haigen'){
+  mindEvent('gather','mining');
+  if(!state.autonomy)notify('💥 Boulder shattered! Collect '+count+' small rock pieces with X.');
+  else think('I broke the boulder! Now to gather the pieces.',3800,true);
+ }
  save();return true;
 }
 function collectStonePiece(o,inca=false){
@@ -16384,6 +16387,7 @@ const grandWalkActivity={
  roam:'Taking a stroll around camp.'
 };
 const grandGroundWalkActivity={
+ markedRock:'Heading to mine the marked boulder.',
  mushroomPick:'Looking for mushrooms for Mam’s pot.',mushroomDrop:'Taking mushrooms to Mam.',
  light:'Going to light a torch post for the evening.',repair:'Going to repair a damaged torch post.',
  place:'Going to put up a new torch post.',placeRoute:'Going to mark a woodland route with a new torch post.',clear:'Going to clear the camp path.'
@@ -16417,6 +16421,7 @@ function campGrandCheckInActivity(r){
   return 'Walking nearby.';
  }
  if(job==='grounds'&&r.pose==='idle'&&t.elapsed>0){
+  if(t.ground?.kind==='markedRock')return 'Mining the marked boulder.';
   if(t.ground?.kind==='light')return 'Lighting the torch post.';
   if(t.ground?.kind==='repair')return 'Repairing the torch post.';
   if(t.ground?.kind==='placeRoute')return 'Putting up a torch beside the trail.';
@@ -20129,7 +20134,7 @@ const trollStumpHome={x:3712,y:493,width:540,height:360};
 // Remove only border-connected neutral matte and its antialiased fringe.
 const cleanCharacterMatte=window.HaigenCharacterSprites.cleanCharacterMatte;
 // Homes leave small traces made by residents, not changes to player structures.
-const teamOrderLabels={tree:'tree',log:'fallen log',bush:'berries',fungi:'mushrooms',mushroom:'mushrooms',flower:'flowers',stone:'stone piece',debris:'camp debris',meat:'dropped meat',fallen:'fallen timber',eggs:'eggs'};
+const teamOrderLabels={tree:'tree',rock:'boulder',log:'fallen log',bush:'berries',fungi:'mushrooms',mushroom:'mushrooms',flower:'flowers',stone:'stone piece',debris:'camp debris',meat:'dropped meat',fallen:'fallen timber',eggs:'eggs'};
 const teamOrderSet=new Set(Object.keys(teamOrderLabels));
 const teamWorkerNames={amy:'Amy',inca:'Inca',kev:'Kev',haigen:'Haigen'};
 let teamSelection=null;
@@ -20138,6 +20143,7 @@ function teamOrderRef(t){
   (Number.isSafeInteger(t.id)||typeof t.id==='string'&&/^[\w:-]{1,96}$/.test(t.id))?{kind:t.kind,id:t.id}:null;
 }
 function teamOrderKey(t){return t.kind+':'+t.id}
+function teamTargetVerb(kind){return kind==='tree'?'Cut down':kind==='rock'?'Mine':'Collect';}
 state.teamOrders=(Array.isArray(state.teamOrders)?state.teamOrders:[]).map(x=>({ref:teamOrderRef(x?.ref??x),issued:Number.isFinite(x?.issued)?Math.min(state.daytime,x.issued):state.daytime})).filter(x=>x.ref)
  .filter((p,i,a)=>a.findIndex(q=>teamOrderKey(q.ref)===teamOrderKey(p.ref))===i).slice(-6).map(j=>({...j,actor:null,work:0,stalled:0}));
 function teamSceneryOK(o){
@@ -20170,7 +20176,11 @@ function teamTapSelect(wx,wy){
   const t=teamOrderRef({kind,id});
   if(t&&teamCollectible(t))hits.push({t,score:Math.hypot(wx-o.x,(wy-o.y)*.8),y:o.y});
  };
- for(const world of sceneryInView(wx,wy,138,150))if(['tree','bush','flower','mushroom'].includes(world.type))add(world.type,world.id,world,world.type==='tree'?43:32,world.type==='tree'?114:47);
+ for(const world of sceneryInView(wx,wy,138,150)){
+  if(world.type==='rock'){
+   const r=solidRadius(world);add('rock',world.id,world,clamp(r*1.2,23,80),clamp(r*1.7,32,128));
+  }else if(['tree','bush','flower','mushroom'].includes(world.type))add(world.type,world.id,world,world.type==='tree'?43:32,world.type==='tree'?114:47);
+ }
  for(const x of woodlandDetails)if(x.kind==='log'||x.kind==='fungi')add(x.kind,x.seed,x,33,25);
  for(const x of state.fallen)add('fallen',x.id,x,34,25);
  for(const x of state.stoneDrops)add('stone',x.id,x,23,21);
@@ -20183,14 +20193,15 @@ function teamTapSelect(wx,wy){
 function teamOrderVerb(){
  if(!teamSelection||!teamOrderContext())return '';
  if(!teamCollectible(teamSelection)){teamSelection=null;return '';}
- return teamSelection.kind==='tree'?'Cut down':'Collect';
+ return teamTargetVerb(teamSelection.kind);
 }
 function drawTeamSelection(){
  const o=teamSelection&&teamCollectible(teamSelection);
  if(!o)return;
  ctx.save();ctx.strokeStyle='#eed7a9';ctx.lineWidth=2.2;
- ctx.beginPath();ctx.ellipse(o.x,o.y+1,teamSelection.kind==='tree'?22:16,7,0,0,Math.PI*2);ctx.stroke();ctx.restore();
- offerWorldAction(o,teamSelection.kind==='tree'?89:32,(teamSelection.kind==='tree'?'Cut down':'Collect')+' · '+teamOrderLabels[teamSelection.kind],1800);
+ const rock=teamSelection.kind==='rock',r=rock?clamp(solidRadius(o)*.79,17,52):teamSelection.kind==='tree'?22:16;
+ ctx.beginPath();ctx.ellipse(o.x,o.y+1,r,rock?Math.max(7,r*.32):7,0,0,Math.PI*2);ctx.stroke();ctx.restore();
+ offerWorldAction(o,rock?Math.max(32,r*1.5):teamSelection.kind==='tree'?89:32,teamTargetVerb(teamSelection.kind)+' · '+teamOrderLabels[teamSelection.kind],1800);
 }
 function issueTeamOrder(){
  if(!teamOrderVerb())return false;
@@ -20202,22 +20213,26 @@ function issueTeamOrder(){
  const job={ref,actor:null,work:0,stalled:0,issued:state.daytime};
  state.teamOrders.push(job);teamScanOrders();
  save();const who=teamWorkerNames[job.actor];
- notify(who?who+' took the job to '+(ref.kind==='tree'?'cut down the tree.':'collect '+teamOrderLabels[ref.kind]+'.'):'Job queued until someone is free.');return true;
+ const action=ref.kind==='tree'?'cut down the tree.':ref.kind==='rock'?'mine the marked boulder.':'collect '+teamOrderLabels[ref.kind]+'.';
+ notify(who?who+' took the job to '+action:ref.kind==='rock'&&!state.tools.pickaxe?'Boulder marked. The team needs a pickaxe.':'Job queued until someone is free.');return true;
 }
 function teamOrderReady(who,j,o){
  if(!o||campDanger(o.x,o.y)||walkingLakeLevel(o.x,o.y)<1)return false;
+ if(j.ref.kind==='rock'&&!state.tools.pickaxe)return false;
  if((['tree','log'].includes(j.ref.kind)||j.ref.kind==='fallen'&&o.kind==='log')&&state.wood>=woodCarryLimit-1)return false;
  if(who==='amy')return amyCanTakeTeamOrder(j,o);
  if(who==='inca'){
   const a=incaActor,n=state.incaMind?.needs;
-  return j.ref.kind!=='tree'&&a.ready&&controlledSibling!=='inca'&&!a.room&&!a.activity&&!a.napping&&!a.nightRest&&
+  return !['tree','rock'].includes(j.ref.kind)&&a.ready&&controlledSibling!=='inca'&&!a.room&&!a.activity&&!a.napping&&!a.nightRest&&
    !a.foodPause&&!incaVisit&&!siblingAway('inca')&&chosenCampCompanion.phase==='idle'&&n?.energy>45&&n?.hunger>54&&
    dist(a,o)<1150&&!campDanger(a.x,a.y)&&nightStrength()<.65;
  }
  if(who==='kev'){
   const a=grandBook.actors.kev,r=grandparents.runtime.kev;
-  return j.ref.kind==='tree'&&state.campClearingDone&&!grandIsIndoors('kev')&&
-   (!r.task||['walk','roam','sit','carve','whittle'].includes(r.task.kind)||r.task.kind==='grounds'&&r.task.ground?.kind==='markedTree')&&
+  return ['tree','rock'].includes(j.ref.kind)&&state.campClearingDone&&!grandIsIndoors('kev')&&
+   (j.ref.kind!=='rock'||!residentLoreRuns.kev&&!sharedRaftActorRide('kev')&&familyFordWalk?.id!=='kev')&&
+   (!r.task||['walk','roam','sit','carve','whittle'].includes(r.task.kind)||
+    r.task.kind==='grounds'&&r.task.ground?.j===j&&['markedTree','markedRock'].includes(r.task.ground.kind))&&
    a.energy>45&&a.food>59&&dist(a,o)<620&&campDistance(o.x,o.y)<950&&
    !campDanger(a.x,a.y)&&!kevLampRound(kevGroundPhase())&&nightStrength()<.35;
  }
@@ -20266,19 +20281,37 @@ function teamFinish(j,o,who){
  save();notify(teamWorkerNames[who]+(key==='tree'?' cut down the marked tree.':who==='amy'?' picked 3 berries for the group.':' collected '+teamOrderLabels[key]+'.'));
  return true;
 }
+function teamMineStrike(j,o,who){
+ const a=who==='kev'?grandBook.actors.kev:state;
+ if(!state.teamOrders.includes(j)||j.actor!==who||teamCollectible(j.ref)!==o||!teamOrderReady(who,j,o)||
+    dist(a,o)>98||!breakBoulder(o,who))return false;
+ if(state.removed.includes(o.id)){
+  state.teamOrders=state.teamOrders.filter(q=>q!==j);
+  notify(teamWorkerNames[who]+' broke the marked boulder. Collect the loose stones.');
+  save();
+ }
+ return true;
+}
 function teamWalkOrder(who,dt){
  const j=state.teamOrders.find(j=>j.actor===who),o=j&&teamCollectible(j.ref);
  if(!j||!o||!teamOrderReady(who,j,o))return false;
- const p=who==='inca'?incaActor:state;
- if(dist(o,p)>69){
+ const p=who==='inca'?incaActor:state,rock=j.ref.kind==='rock';
+ if(dist(o,p)>(rock?92:69)){
   const x=p.x,y=p.y;
   if(who==='inca'){incaMind().thought='I’m heading to the marked '+teamOrderLabels[j.ref.kind]+'.';incaWalkTo(o,dt,63);}
-  else{autoPlan('go to the marked '+teamOrderLabels[j.ref.kind],'marked:'+teamOrderKey(j.ref));autoTravel(o,dt,63,.12);}
+  else{autoPlan('go to the marked '+teamOrderLabels[j.ref.kind],'marked:'+teamOrderKey(j.ref));autoTravel(o,dt,rock?90:63,.12);}
   j.stalled=Math.hypot(p.x-x,p.y-y)<.08?(j.stalled||0)+dt:0;j.work=0;
   if(j.stalled>7500){j.actor=null;j.stalled=0;j.retryAt=time+5000;}
   return true;
  }
  j.work=(j.work||0)+dt;
+ if(rock){
+  if(j.work>=640){
+   playerMotion.dir=trollFacing(o.x-p.x,o.y-p.y);j.work=0;
+   if(!teamMineStrike(j,o,who)){j.actor=null;j.retryAt=time+6500;}
+  }
+  return true;
+ }
  if(j.work>=(j.ref.kind==='tree'?1500:650)){
   if(!teamFinish(j,o,who)){j.actor=null;j.work=0;j.retryAt=time+6500;}
  }else if(who==='inca')p.moving=false;
@@ -20287,8 +20320,20 @@ function teamWalkOrder(who,dt){
 function kevTeamGround(a){
  const j=state.teamOrders.find(j=>j.actor==='kev'),p=j&&teamCollectible(j.ref);
  if(!p||!teamOrderReady('kev',j,p))return null;
- const goal=kevGroundApproach(a,p);
- return goal?{kind:'markedTree',goal,p,key:'markedTree:'+p.id,j}:null;
+ const rock=j.ref.kind==='rock',kind=rock?'markedRock':'markedTree';
+ const goal=rock?teamRockApproach(a,p):kevGroundApproach(a,p);
+ if(!goal&&rock){j.actor=null;j.work=0;j.retryAt=time+5000;}
+ return goal?{kind,goal,p,key:kind+':'+p.id,j}:null;
+}
+function teamRockApproach(a,p){
+ const r=clamp(solidRadius(p)+13,42,88);
+ for(const radius of [r,Math.min(94,r+12)]){
+  const points=Array.from({length:8},(_,i)=>({x:p.x+Math.cos(i*Math.PI/4)*radius,y:p.y+Math.sin(i*Math.PI/4)*radius}))
+   .filter(q=>grandStand(q.x,q.y)&&!campDanger(q.x,q.y)&&walkingLakeLevel(q.x,q.y)>=1)
+   .sort((x,y)=>dist(a,x)-dist(a,y));
+  if(points.length)return points[0];
+ }
+ return null;
 }
 const seerGroveAPI=window.HaigenSeerGrove;
 let seerTalkOwner=null,seerAtlas=null,seerVerticalAtlas=null;
@@ -27532,7 +27577,8 @@ function kevGroundJob(a,now,id='kev',excluded=null){
 }
 function kevDoGroundJob(a,j,now){
  const p=j.p,phase=kevGroundPhase();kevGroundRetry.set(j.key,now+12000);
- if(dist(a,p)>62||campDanger(a.x,a.y)||campDanger(p.x,p.y))return '';
+ if(dist(a,p)>(j.kind==='markedRock'?98:62)||campDanger(a.x,a.y)||campDanger(p.x,p.y))return '';
+ if(j.kind==='markedRock')return teamMineStrike(j.j,p,'kev')&&state.removed.includes(p.id)?'I mined the marked boulder. The pieces are beside it.':'';
  if(j.kind==='markedTree')return teamFinish(j.j,p,'kev')?'I cut down the marked tree.':'';
  if(j.kind==='mushroomPick'){
   if(a!==grandBook.actors.kev||phase>=kevLampEarly||state.emberCookset!=='installed'||Number(state.kevForageCarry?.mushrooms)>0||!kevForageReady(p,a))return '';
@@ -27648,7 +27694,13 @@ const grandHost={
  groundSelfCover:a=>kevGroundPhase()>=76&&kevLampRound(kevGroundPhase())&&campDistance(a.x,a.y)<680,
  groundStillValid:j=>state.structures.includes(j.p)&&kevCampLamp(j.p)&&!torchPostBurning(j.p)&&!campDanger(j.p.x,j.p.y),
  groundCoverNoticed:helper=>{if(dist(nikoActor(),helper)<275)notify('Mam: The torch posts are still dark. I’ll take the round.');},
- groundDusk:()=>kevLampRound(kevGroundPhase()),groundBeforeBed:()=>kevGroundPhase()>=72&&kevGroundPhase()<119,doGrounds:kevDoGroundJob,groundRetry:(j,now)=>kevGroundRetry.set(j.key,now+16000),groundWear:kevTorchWear,
+ groundOrderValid:j=>j.kind!=='markedRock'||(j.j.actor==='kev'&&state.teamOrders.includes(j.j)&&teamCollectible(j.j.ref)===j.p&&teamOrderReady('kev',j.j,j.p)),
+ repeatGroundWork:j=>j.kind==='markedRock'&&j.j.actor==='kev'&&state.teamOrders.includes(j.j)&&
+  !!state.boulderHits[j.p.id]&&!state.removed.includes(j.p.id),
+ groundDusk:()=>kevLampRound(kevGroundPhase()),groundBeforeBed:()=>kevGroundPhase()>=72&&kevGroundPhase()<119,doGrounds:kevDoGroundJob,groundRetry:(j,now)=>{
+  kevGroundRetry.set(j.key,now+16000);
+  if(j.kind==='markedRock'&&j.j.actor==='kev'){j.j.actor=null;j.j.work=0;j.j.retryAt=time+5000;}
+ },groundWear:kevTorchWear,
  groundCoverAsked:(helper,kev)=>{
   const actor=controlledSibling==='inca'?incaActor:state;
   if(Math.min(dist(actor,helper),dist(actor,kev))<275)notify('Kev: Mam, could you take the torch round this evening?');
@@ -27687,7 +27739,8 @@ const grandHost={
   const a=grandBook.actors[id],r=grandparents.runtime[id],own=sites[id==='kev'?'kevSeat':'chair'];
   // For Mam and Kev the family chair is a fallback, never a replacement for their own favourite seats.
   const meal=grandparents.meal;
-  const phase=kevGroundPhase(),canLearn=(phase<86||phase>=166)&&(id!=='kev'||phase<60)&&a.food>=62&&a.energy>=60&&!meal?.available(id)&&
+  const phase=kevGroundPhase(),canLearn=(phase<86||phase>=166)&&(id!=='kev'||phase<60&&
+   !state.teamOrders.some(j=>j.actor==='kev'&&j.ref.kind==='rock'))&&a.food>=62&&a.energy>=60&&!meal?.available(id)&&
    (id!=='nanny'||!meal?.canCook())&&!grandIsIndoors(id)&&(!r.task||['sit','carve','story','roam'].includes(r.task.kind));
   if(residentLoreTick(id,a,dt,canLearn,grandStand,(goal,elapsed)=>{
    // The home-leg helper deliberately detours via the lakeside cottage.
@@ -28480,7 +28533,8 @@ function drawGrand(id){
  const row=sitting?(id==='kev'?0:1):(id==='kev'?0:3)+({right:0,left:0,up:1,down:2}[facing]??2);
  const column=horn||spoon?1:sitting?({sit:0,carve:1,ritual:2,story:1,rest:3}[r.pose]??0):r.pose==='walk'?Math.floor(r.anim/165)%4:1;
  const p=a,sz=id==='kev'?176:166;
- const showKevCrossbow=id==='kev'&&kevEquipment.weapon==='crossbow'&&!kevGuardPose&&r.pose!=='rest'&&familyFordWalk?.id!=='kev';
+ const mining=id==='kev'&&r.task?.ground?.kind==='markedRock'&&r.pose==='idle'&&r.task.elapsed>0;
+ const showKevCrossbow=id==='kev'&&!mining&&kevEquipment.weapon==='crossbow'&&!kevGuardPose&&r.pose!=='rest'&&familyFordWalk?.id!=='kev';
  if(familyFordWalk?.id===id&&familyFordWalk.phase!=='approach'){
   const art=id==='nanny'?(r.dir==='down'?rebirthNannyFrontWalk(id,r,p,img,row):rebirthNannySideWalk(id,r,p,img,row)):r.dir==='up'?rebirthKevBackWalk(id,r,p,img,row):r.dir==='down'?rebirthKevFrontWalk(id,r,p,img,row):rebirthKevSideWalk(id,r,p,img,row);
   const f={c:art,x:column*192,y:art===img?row*192:0,w:192,h:192};
@@ -28522,6 +28576,16 @@ function drawGrand(id){
   const hx=36,hy=-104,tx=hx+direction*(gesturing?24:28)+Math.sin(phase)*(gesturing?21:14),ty=hy+(gesturing?-26:29)+Math.cos(phase)*(gesturing?10:6);
   ctx.lineCap='round';ctx.strokeStyle='#332317';ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(hx,hy);ctx.lineTo(tx,ty);ctx.stroke();
   ctx.strokeStyle='#c18a54';ctx.lineWidth=3;ctx.stroke();ctx.fillStyle='#593923';ctx.beginPath();ctx.ellipse(tx,ty,7,4,phase*.6,0,Math.PI*2);ctx.fill();
+ }
+ if(mining){
+  const side=r.task.ground.p.x<p.x?-1:1,clock=clamp(r.task.elapsed/1400,0,1),
+   swing=haigenReducedMotion?.matches?0:clock<.82?-1.15+.40*clock:.0+(clock-.82)*5;
+  ctx.save();if(facing==='left'&&!sitting)ctx.scale(-1,1);
+  ctx.translate(side*22,-42);ctx.scale(side,1);ctx.rotate(swing);
+  ctx.lineCap='round';ctx.strokeStyle='#76513a';ctx.lineWidth=4;
+  ctx.beginPath();ctx.moveTo(-6,0);ctx.lineTo(40,0);ctx.stroke();
+  ctx.strokeStyle='#989b92';ctx.lineWidth=4;
+  ctx.beginPath();ctx.moveTo(33,-14);ctx.quadraticCurveTo(46,-5,42,13);ctx.stroke();ctx.restore();
  }
  if(id==='kev'&&r.task?.kind==='house'&&r.task.elapsed>0){
   const phase=r.task.elapsed%650,angle=phase<300?-1.16+phase/300*1.58:.42-(phase-300)/350*1.58;

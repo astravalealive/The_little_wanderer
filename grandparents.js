@@ -209,7 +209,7 @@ function create(book,host){const runtime=Object.fromEntries(ids.map(id=>[id,{id,
  if(covering&&!nannyFree){r.task=null;r.pose='idle';} // Yield without locking Kev out of this post.
  if((kevLead&&!runtime.nanny.task?.cover)||nannyFree&&(covering||canAccept)){
   let existing=r.task?.kind==='grounds'?r.task.ground:null;
-  if(existing&&r.task.lampRound&&host.groundStillValid?.(existing)===false){
+  if(existing&&(host.groundOrderValid?.(existing)===false||r.task.lampRound&&host.groundStillValid?.(existing)===false)){
    existing=null;r.task=null;r.pose='idle';
   }
   const canSwitch=id==='kev'?kevCanSwitch:canAccept;
@@ -218,7 +218,7 @@ function create(book,host){const runtime=Object.fromEntries(ids.map(id=>[id,{id,
   const urgent=job?.kind==='light'||job?.kind==='repair'&&host.groundDusk?.();
   if(job&&(id==='kev'||urgent)&&(r.task?.kind==='grounds'||canSwitch&&(urgent||!night&&(!r.task||!['sleep','wait'].includes(r.task.kind))))){
    if(r.task?.kind!=='grounds'){
-    r.task={kind:'grounds',ground:job,goal:job.goal,elapsed:0,started:now,groundTrip:job.kind==='placeRoute'||dist(a,job.goal)>950,lampRound:urgent,cover:id==='nanny'};
+    r.task={kind:'grounds',ground:job,goal:job.goal,elapsed:0,started:now,groundTrip:job.kind==='markedRock'||job.kind==='placeRoute'||dist(a,job.goal)>950,lampRound:urgent,cover:id==='nanny'};
     if(id==='nanny'){
      if(coverDay!==day){coverDay=day;coverAnnounced=false;}
      if(!coverAnnounced){
@@ -248,6 +248,7 @@ function create(book,host){const runtime=Object.fromEntries(ids.map(id=>[id,{id,
     if(t.elapsed<(urgent?420:1400))continue;
     const result=host.doGrounds?.(a,job,now);
     if(result){remember(a,result);host.save();}
+    if(host.repeatGroundWork?.(job)){t.elapsed=0;continue;}
     r.task=null;r.pose='idle';continue;
    }
   }
