@@ -131,14 +131,14 @@ assert.equal(mc.cookCampMeal(true),null);
 assert.equal(mc.state.eggs,0);assert.equal(mc.state.fish,1);assert.equal(mc.state.food,1);
 console.log('Camp supply checks passed: persisted turns, separate fire records, whole timber bundles and no double-spent ingredients.');
 
-const farmSrc=source.slice(source.indexOf('function farmTask('),source.indexOf('function farmSceneryClear('));
+const farmSrc=source.slice(source.indexOf('const teamCropId='),source.indexOf('function farmSceneryClear('));
 const testHaigen={x:0,y:0,vegetables:0,autonomy:true,gardenTier:1,farmDutyTurn:'inca',energy:80,hunger:80,autoSteps:0,incaMind:{needs:{energy:80,hunger:80}}};
 const testInca={x:0,y:0,ready:true};
 let ripe=false,planted=false,reserve=2,clock=1000;const poses=[],plans=[];
 const fc=vm.createContext({state:testHaigen,incaActor:testInca,incaVisit:false,controlledSibling:'haigen',homeInside:false,visitorRoom:false,
  vegetableBasket:()=>0,vegetableBasketLimit:4,playerMotion:{},gardenCrops:['peas'],gardenPlot:{x:0,y:0},gatheringUntil:[0,0],performance:{now:()=>clock},time:1000,nightStrength:()=>0,campDanger:()=>false,
  dist:(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),farmPlans:()=>({}),farmDimensions:()=>({w:360,h:250}),gardenCapacity:()=>1,
- gardenCropRipe:()=>ripe,farmOccupied:()=>planted,autoGardenCanSow:()=>reserve>=2,farmCropPoint:()=>({x:20,y:10}),
+ gardenSlot:()=>({ready:701}),gardenCropRipe:()=>ripe,farmOccupied:()=>planted,autoGardenCanSow:()=>reserve>=2,farmCropPoint:()=>({x:20,y:10}),
  gardenPlant:()=>{reserve--;planted=true;return true;},harvestGarden:()=>{ripe=false;planted=false;testHaigen.vegetables++;reserve++;return true;},
  gatheringPose:inca=>poses.push(inca?'inca':'haigen'),save(){},incaRemember(){},autoPlan(){},
  incaWalkTo:(goal)=>{plans.push(goal);Object.assign(testInca,goal);return true;},
@@ -149,7 +149,12 @@ assert.equal(fc.farmWork(testHaigen,50),false); // Inca's turn.
 for(let j=0;j<12&&!planted;j++)fc.farmWork(testInca,50,true);
 assert.equal(planted,true);assert.equal(reserve,1);assert.equal(poses.join(','),'inca');
 assert.ok(Math.hypot(testInca.x-20,testInca.y-10)<=5);assert.equal(testHaigen.farmDutyTurn,'haigen');
-ripe=true;testHaigen.x=190;testHaigen.y=-10;
+ripe=true;
+testHaigen.teamOrders=[{ref:{kind:'crop',id:'peas:0:701'}}];
+assert.equal(fc.farmTask(false,true),null,'ordinary rotation leaves the exact marked planting for its order');
+testHaigen.teamOrders=[{ref:{kind:'crop',id:'peas:0:700'}}];
+assert.equal(fc.farmTask(false,true).id,'peas:0:true','a later planting is not reserved by a stale order');
+testHaigen.teamOrders=[];testHaigen.x=190;testHaigen.y=-10;
 for(let j=0;j<35&&ripe;j++)fc.farmWork(testHaigen,50,false,true);
 assert.equal(testHaigen.vegetables,1);assert.equal(poses.join(','),'inca,haigen');
 assert.equal(plans[0].x,0);assert.ok(plans[0].y< -125);

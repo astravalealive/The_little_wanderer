@@ -20,6 +20,43 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
   assert.equal(s.split(key).length,2);
   await r.fulfill({response:a,body:s.replace(key,`
    window.gardenArtQA={
+    orderStart(){
+     this.prepare(1);state.daytime=22*180+31;state.teamOrders=[];teamSelection=null;
+     state.vegetables=2;setVegetableBasket(false,0);setVegetableBasket(true,0);
+     for(const key of gardenCrops)state.gardenSlots[key]=[];
+     state.gardenSeeds.turnips=0;
+     state.gardenSlots.cabbage[1]={ready:Date.now()-4000,picked:0};
+     state.gardenSlots.turnips[10]={ready:Date.now()-5000,picked:0};
+     controlledSibling='haigen';Object.assign(state,{x:1540,y:1406});
+     const a=incaActor;const at=[150,185,116,215].map(d=>({x:gardenPlot.x,y:gardenPlot.y+d}))
+      .find(q=>incaLand(q.x,q.y)&&autoStand(q.x,q.y)&&!campDanger(q.x,q.y));
+     if(!at)return null;
+     Object.assign(a,at,{room:null,ready:true,activity:null,target:null,napping:false,nightRest:false,foodPause:0,farmApproach:null,route:null});
+     Object.assign(incaMind().needs,{hunger:92,energy:94,health:100});
+     const spot=farmCropPoint('turnips',10);draw();
+     const r=gameCanvas.getBoundingClientRect(),z=worldZoom();
+     const point=(x,y)=>({x:r.left+(W/2+(x-cam.x)*z)*r.width/W,y:r.top+(H/2+(y-cam.y)*z)*r.height/H});
+     return {crop:point(spot.x,spot.y-7),empty:point(gardenPlot.x,gardenPlot.y+151),id:teamCropId('turnips',10),
+      pantry:foodStore?.ready};
+    },
+    orderState(){
+     return {selected:teamSelection?.id??null,verb:teamOrderVerb(),orders:state.teamOrders.map(j=>[j.ref.id,j.actor]),
+      marked:gardenCropVisualStage('turnips',10),other:gardenCropVisualStage('cabbage',1),
+      basket:vegetableBasket(true),villager:[incaActor.x,incaActor.y],player:[state.x,state.y],
+      seed:state.gardenSeeds.turnips,pantry:state.vegetables};
+    },
+    orderWork(n){
+     let covered=0,maxStep=0,dry=true;
+     for(let i=0;i<n&&state.teamOrders.length;i++){
+      const a=incaActor,p={x:a.x,y:a.y};time+=50;teamScanOrders();teamWalkOrder('inca',50);
+      const d=dist(a,p);covered+=d;maxStep=Math.max(maxStep,d);dry=dry&&incaLand(a.x,a.y);
+     }
+     return {...this.orderState(),covered,maxStep,dry};
+    },
+    replaceCrop(){
+     state.gardenSlots.turnips[10]={ready:Date.now()-10000,picked:0};
+     teamScanOrders();save();return this.orderState();
+    },
     prepare(tier){
      pageSuspended=true;state.gardenTier=tier;state.autonomy=false;state.resting=false;state.campClearingDone=true;
      state.weather.mode='clear';state.daytime=21*180+50;
@@ -84,8 +121,29 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
  await p.getByRole('button',{name:'Close panel'}).tap();
  if(process.env.GARDEN_QA_OUT)await p.screenshot({path:process.env.GARDEN_QA_OUT+'/garden-'+width+'.png'});
  await p.reload({waitUntil:'domcontentloaded'});await ready();
- assert.equal((await p.evaluate(()=>gardenArtQA.plantState()))[2],picked[2]);assert.deepEqual(errors,[]);
- console.log('PASS current-tier-only requests, fixed geometry, actual crop paint, touch planting, harvest and save',width,height);
+ assert.equal((await p.evaluate(()=>gardenArtQA.plantState()))[2],picked[2]);
+ const garden=await p.evaluate(()=>gardenArtQA.orderStart());assert.ok(garden);
+ await p.touchscreen.tap(garden.crop.x,garden.crop.y);
+ assert.deepEqual(await p.evaluate(()=>[gardenArtQA.orderState().selected,gardenArtQA.orderState().verb]),[garden.id,'Harvest']);
+ await p.touchscreen.tap(garden.empty.x,garden.empty.y);
+ const cleared=await p.evaluate(()=>gardenArtQA.orderState());assert.equal(cleared.selected,null);assert.equal(cleared.basket,0);assert.deepEqual(cleared.orders,[]);
+ await p.touchscreen.tap(garden.crop.x,garden.crop.y);
+ await p.locator('#interactBtn').tap();
+ const queued=await p.evaluate(()=>gardenArtQA.orderState());
+ assert.deepEqual(queued.orders,[[garden.id,'inca']]);assert.equal(queued.basket,0);
+ const savedMark=await p.evaluate(()=>JSON.parse(localStorage.getItem('wandererV127PreviewSave')).teamOrders[0].ref);
+ assert.deepEqual(savedMark,{kind:'crop',id:garden.id});
+ const ripe=await p.evaluate(()=>gardenArtQA.orderWork(480));
+ assert.ok(ripe.dry&&ripe.covered>60&&ripe.maxStep<9&&ripe.orders.length===0,JSON.stringify(ripe));
+ assert.equal(ripe.other,'ripe');assert.notEqual(ripe.marked,'ripe');
+ assert.equal(ripe.basket,1);assert.equal(ripe.seed,1);assert.equal(ripe.pantry,2);
+ assert.deepEqual(ripe.player,[1540,1406]);
+ const next=await p.evaluate(()=>gardenArtQA.orderStart());assert.ok(next);
+ await p.touchscreen.tap(next.crop.x,next.crop.y);await p.locator('#interactBtn').tap();
+ const stale=await p.evaluate(()=>gardenArtQA.replaceCrop());
+ assert.equal(stale.marked,'ripe');assert.equal(stale.basket,0);assert.deepEqual(stale.orders,[]);
+ assert.deepEqual(errors,[]);
+ console.log('PASS current-tier-only requests, fixed geometry, actual crop paint, manual and exact marked harvest, stale target, gate route and basket',width,height);
  await p.close();
 }}finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

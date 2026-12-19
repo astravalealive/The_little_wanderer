@@ -2895,6 +2895,11 @@ function farmCropPoint(crop,k){const {w,h}=farmDimensions(),cols=5+state.gardenT
 function farmProtected(x,y,pad=35){if(!state.gardenTier)return false;const {w,h}=farmDimensions();return Math.abs(x-gardenPlot.x)<w/2+pad&&Math.abs(y-gardenPlot.y)<h/2+pad;}
 function placementAllowed(x,y){return Math.hypot(x-2288,y-1216)>=65&&!farmProtected(x,y)&&autoStand(x,y)&&roadDistance(x,y)>32&&!state.structures.some(s=>Math.hypot(s.x-x,s.y-y)<45);}
 function relocateFarmStructures(){for(const s of state.structures){if(!farmProtected(s.x,s.y))continue;const {w,h}=farmDimensions();for(let i=0;i<48;i++){const a=i*2.399,rad=1+Math.floor(i/12)*.3,x=gardenPlot.x+Math.cos(a)*(w/2+65)*rad,y=gardenPlot.y+Math.sin(a)*(h/2+65)*rad;if(placementAllowed(x,y)){s.x=x;s.y=y;break;}}}}
+// A slot can be replanted while a job waits. The original seed's ready time is part of its identity.
+const teamCropId=(crop,k)=>crop+':'+k+':'+gardenSlot(crop,k)?.ready;
+function teamCropReserved(crop,k){
+ return Array.isArray(state.teamOrders)&&state.teamOrders.some(j=>j.ref.kind==='crop'&&j.ref.id===teamCropId(crop,k));
+}
 function farmTask(inca=false,harvestOnly=false){
  if(!state.gardenTier)return null;
  const own=inca?incaActor.farmApproach:farmRouteAttempt,other=inca?farmRouteAttempt:incaActor.farmApproach;
@@ -2904,7 +2909,7 @@ function farmTask(inca=false,harvestOnly=false){
  for(const pick of harvestOnly?[true]:[true,false])for(const crop of gardenCrops){
   if(!pick&&!autoGardenCanSow(crop))continue;
   for(let k=0;k<gardenCapacity();k++){
-   if(k===reserved||(pick?!gardenCropRipe(crop,k):farmOccupied(k)))continue;
+   if(k===reserved||(pick?!gardenCropRipe(crop,k)||teamCropReserved(crop,k):farmOccupied(k)))continue;
    const id=crop+':'+k+':'+pick;
    if(own?.id===id)return {crop,k,pick,id,goal:farmCropPoint(crop,k)};
    if(!own)return {crop,k,pick,id,goal:farmCropPoint(crop,k)};
@@ -2945,16 +2950,16 @@ function farmDutyAllows(inca,own){
  if(farmDutyWaiting?.owner!==owner)farmDutyWaiting={owner,at:time};
  return time-farmDutyWaiting.at>=3500;
 }
-function farmWork(actor,dt,inca=false,harvestOnly=false){
+function farmWork(actor,dt,inca=false,harvestOnly=false,marked=null){
  if(campDanger(actor.x,actor.y)||campDanger(gardenPlot.x,gardenPlot.y))return false;
  if(performance.now()<gatheringUntil[inca?1:0]){if(inca)actor.moving=false;else playerMotion.moving=false;return true;}
  if(inca?time<incaFarmCooldown:time<farmRouteCooldown)return false;
  if(!inca&&!harvestOnly&&state.gardenTier>0&&state.gardenTier<5&&farmPlans()[state.gardenTier+1]&&dist(actor,gardenPlot)<100&&upgradeFarm()){notify('Haigen expanded the farm using his blueprint.');return true;}
  const basket=vegetableBasket(inca);
- if(basket&&(harvestOnly||basket>=vegetableBasketLimit||!gardenRipe()||state.vegetables>=30))return walkGardenBasket(actor,dt,inca);
- const task=farmTask(inca,harvestOnly);if(!task||state.vegetables>=30)return false;
+ if(!marked&&basket&&(harvestOnly||basket>=vegetableBasketLimit||!gardenRipe()||state.vegetables>=30))return walkGardenBasket(actor,dt,inca);
+ const task=marked||farmTask(inca,harvestOnly);if(!task||state.vegetables>=30)return false;
  let route=inca?actor.farmApproach:farmRouteAttempt;
- if(!farmDutyAllows(inca,route?.id===task.id))return false;
+ if(!marked&&!farmDutyAllows(inca,route?.id===task.id))return false;
  const {crop,k,pick,goal,id}=task,label=(pick?'Harvest ':'Plant ')+crop;
  if(!route||route.id!==id){route=farmGateRoute(actor,id);if(inca)actor.farmApproach=route;else farmRouteAttempt=route;}
  if(time-route.at>(inca?30000:22000)||farmRouteStalled(route,actor)){
@@ -20134,7 +20139,7 @@ const trollStumpHome={x:3712,y:493,width:540,height:360};
 // Remove only border-connected neutral matte and its antialiased fringe.
 const cleanCharacterMatte=window.HaigenCharacterSprites.cleanCharacterMatte;
 // Homes leave small traces made by residents, not changes to player structures.
-const teamOrderLabels={tree:'tree',rock:'boulder',log:'fallen log',bush:'berries',fungi:'mushrooms',mushroom:'mushrooms',flower:'flowers',stone:'stone piece',debris:'camp debris',meat:'dropped meat',fallen:'fallen timber',eggs:'eggs'};
+const teamOrderLabels={tree:'tree',rock:'boulder',crop:'ripe crop',log:'fallen log',bush:'berries',fungi:'mushrooms',mushroom:'mushrooms',flower:'flowers',stone:'stone piece',debris:'camp debris',meat:'dropped meat',fallen:'fallen timber',eggs:'eggs'};
 const teamOrderSet=new Set(Object.keys(teamOrderLabels));
 const teamWorkerNames={amy:'Amy',inca:'Inca',kev:'Kev',haigen:'Haigen'};
 let teamSelection=null;
@@ -20143,15 +20148,38 @@ function teamOrderRef(t){
   (Number.isSafeInteger(t.id)||typeof t.id==='string'&&/^[\w:-]{1,96}$/.test(t.id))?{kind:t.kind,id:t.id}:null;
 }
 function teamOrderKey(t){return t.kind+':'+t.id}
-function teamTargetVerb(kind){return kind==='tree'?'Cut down':kind==='rock'?'Mine':'Collect';}
+function teamTargetVerb(kind){return kind==='tree'?'Cut down':kind==='rock'?'Mine':kind==='crop'?'Harvest':'Collect';}
 state.teamOrders=(Array.isArray(state.teamOrders)?state.teamOrders:[]).map(x=>({ref:teamOrderRef(x?.ref??x),issued:Number.isFinite(x?.issued)?Math.min(state.daytime,x.issued):state.daytime})).filter(x=>x.ref)
  .filter((p,i,a)=>a.findIndex(q=>teamOrderKey(q.ref)===teamOrderKey(p.ref))===i).slice(-6).map(j=>({...j,actor:null,work:0,stalled:0}));
 function teamSceneryOK(o){
  return !!o&&!state.removed.includes(o.id)&&!worldEditorHidden.has(o.id)&&!campsiteProtected(o)&&
   canPlaceScenery(o)&&walkingLakeLevel(o.x,o.y)>=1;
 }
+function teamCropTarget(id){
+ if(typeof id!=='string'||!state.gardenTier)return null;
+ const match=/^([a-z]+):(\d{1,2}):(\d{1,16})$/.exec(id);
+ if(!match)return null;
+ const [,crop,slot]=match,k=Number(slot);
+ if(!gardenCropRipe(crop,k)||id!==teamCropId(crop,k))return null;
+ return {...farmCropPoint(crop,k),crop,k};
+}
+function teamTapCrop(wx,wy){
+ if(!teamOrderContext()||!state.gardenTier||campFacadePreview('garden')||!farmProtected(wx,wy,0))return false;
+ const {w}=farmDimensions(),width=Math.min(40,w*.065),half=width/2+3;
+ let target=null,best=Infinity;
+ for(let k=0;k<gardenCapacity();k++)for(const crop of gardenCrops){
+  if(!gardenCropRipe(crop,k))continue;
+  const p=farmCropPoint(crop,k),dx=wx-p.x,dy=wy-p.y;
+  if(Math.abs(dx)>half||dy<-(width*.75+7)||dy>7)continue;
+  const distance=Math.hypot(dx,dy+width*.25);
+  if(distance<best){best=distance;target={kind:'crop',id:teamCropId(crop,k)};}
+ }
+ if(!target)return false;
+ teamSelection=target;return true;
+}
 function teamCollectible(ref){
  const {kind,id}=ref;
+ if(kind==='crop')return teamCropTarget(id);
  if(kind==='stone')return state.stoneDrops.find(o=>o.id===id)||null;
  if(kind==='meat')return state.meatDrops.find(o=>o.id===id&&meatAge(o)<300000)||null;
  if(kind==='debris')return remainingCampDebris().find(o=>o.id===id)||null;
@@ -20201,7 +20229,7 @@ function drawTeamSelection(){
  ctx.save();ctx.strokeStyle='#eed7a9';ctx.lineWidth=2.2;
  const rock=teamSelection.kind==='rock',r=rock?clamp(solidRadius(o)*.79,17,52):teamSelection.kind==='tree'?22:16;
  ctx.beginPath();ctx.ellipse(o.x,o.y+1,r,rock?Math.max(7,r*.32):7,0,0,Math.PI*2);ctx.stroke();ctx.restore();
- offerWorldAction(o,rock?Math.max(32,r*1.5):teamSelection.kind==='tree'?89:32,teamTargetVerb(teamSelection.kind)+' · '+teamOrderLabels[teamSelection.kind],1800);
+ offerWorldAction(o,rock?Math.max(32,r*1.5):teamSelection.kind==='tree'?89:32,teamTargetVerb(teamSelection.kind)+' · '+(teamSelection.kind==='crop'?o.crop:teamOrderLabels[teamSelection.kind]),1800);
 }
 function issueTeamOrder(){
  if(!teamOrderVerb())return false;
@@ -20213,12 +20241,18 @@ function issueTeamOrder(){
  const job={ref,actor:null,work:0,stalled:0,issued:state.daytime};
  state.teamOrders.push(job);teamScanOrders();
  save();const who=teamWorkerNames[job.actor];
- const action=ref.kind==='tree'?'cut down the tree.':ref.kind==='rock'?'mine the marked boulder.':'collect '+teamOrderLabels[ref.kind]+'.';
+ const action=ref.kind==='tree'?'cut down the tree.':ref.kind==='rock'?'mine the marked boulder.':ref.kind==='crop'?'harvest the marked '+o.crop+'.':'collect '+teamOrderLabels[ref.kind]+'.';
  notify(who?who+' took the job to '+action:ref.kind==='rock'&&!state.tools.pickaxe?'Boulder marked. The team needs a pickaxe.':'Job queued until someone is free.');return true;
 }
 function teamOrderReady(who,j,o){
  if(!o||campDanger(o.x,o.y)||walkingLakeLevel(o.x,o.y)<1)return false;
  if(j.ref.kind==='rock'&&!state.tools.pickaxe)return false;
+ if(j.ref.kind==='crop'){
+  if(who!=='inca'&&who!=='haigen'||state.vegetables>=30||
+     vegetableBasket(who==='inca')>=vegetableBasketLimit||campDanger(gardenPlot.x,gardenPlot.y))return false;
+  if(who==='inca'&&(time<incaFarmCooldown||incaOutingBusy()||incaNightCommitment(incaActor)||sharedRaftActorRide('inca')))return false;
+  if(who==='haigen'&&(time<farmRouteCooldown||siblingAway('haigen')||sharedRaftActorRide('haigen')))return false;
+ }
  if((['tree','log'].includes(j.ref.kind)||j.ref.kind==='fallen'&&o.kind==='log')&&state.wood>=woodCarryLimit-1)return false;
  if(who==='amy')return amyCanTakeTeamOrder(j,o);
  if(who==='inca'){
@@ -20292,9 +20326,21 @@ function teamMineStrike(j,o,who){
  }
  return true;
 }
+function teamFarmOrder(j,o,who,dt){
+ const inca=who==='inca',worker=inca?incaActor:state;
+ const active=farmWork(worker,dt,inca,true,{crop:o.crop,k:o.k,pick:true,id:o.crop+':'+o.k+':true',goal:o});
+ if(!teamCollectible(j.ref)){
+  state.teamOrders=state.teamOrders.filter(q=>q!==j);
+  notify(teamWorkerNames[who]+' harvested the marked '+o.crop+' and put it in their basket.');
+  save();return true;
+ }
+ if(!active){j.actor=null;j.retryAt=time+5000;}
+ return active;
+}
 function teamWalkOrder(who,dt){
  const j=state.teamOrders.find(j=>j.actor===who),o=j&&teamCollectible(j.ref);
  if(!j||!o||!teamOrderReady(who,j,o))return false;
+ if(j.ref.kind==='crop')return teamFarmOrder(j,o,who,dt);
  const p=who==='inca'?incaActor:state,rock=j.ref.kind==='rock';
  if(dist(o,p)>(rock?92:69)){
   const x=p.x,y=p.y;
@@ -26461,6 +26507,7 @@ gameCanvas.addEventListener('pointerup',e=>{
  if(tapAuthoredTownDoor(authoredTownDoorTap(wx,wy)))return;
  teamSelection=null;
  if(tapNannyRecipeBook(wx,wy)||tapJager(wx,wy)||tapFoodStore(wx,wy)||tapNearbyMainHearthFocus(wx,wy)||tapCampCheckIn(wx,wy))return;
+ if(teamTapCrop(wx,wy))return;
  if(controlledSibling==='inca'){
   if(gardenMenuNear()&&farmProtected(wx,wy,0)){gardenHarvestMenu();return;}
   if(teamTapSelect(wx,wy))return;
