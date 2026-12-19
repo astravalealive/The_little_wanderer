@@ -20336,7 +20336,7 @@ function teamRockApproach(a,p){
  return null;
 }
 const seerGroveAPI=window.HaigenSeerGrove;
-let seerTalkOwner=null,seerAtlas=null,seerVerticalAtlas=null,seerHearthArt=null;
+let seerTalkOwner=null,seerAtlas=null,seerVerticalAtlas=null,seerHearthArt=null,seerTendingArt=null;
 const seerGrove=seerGroveAPI.create({
  read:()=>state.seerGrove,
  save:memory=>{state.seerGrove=memory;save();},
@@ -20361,7 +20361,7 @@ function drawSeerActor(){
  if(seerAtlas.naturalWidth!==2048||seerAtlas.naturalHeight!==320)return;
  const side=a.dir==='right'||a.dir==='left',walking=a.walking&&!haigenReducedMotion?.matches;
  const stride=Math.floor(a.clock/178)%4;
- let atlas=seerAtlas,x=({down:0,right:1,up:2,left:3}[a.dir]??0)*256,y=0;
+ let atlas=seerAtlas,x=({down:0,right:1,up:2,left:3}[a.dir]??0)*256,y=0,cellWidth=256;
  if(walking&&side)x=(4+stride)*256;
  if(walking&&!side){
   if(!seerVerticalAtlas){
@@ -20379,17 +20379,42 @@ function drawSeerActor(){
   }
   if(seerHearthArt.naturalWidth===256&&seerHearthArt.naturalHeight===320){atlas=seerHearthArt;x=0;y=0;sitting=true;}
  }
+ let tending=false;
+ if(a.tending&&!a.walking&&!sitting){
+  if(!seerTendingArt){
+   const im=seerTendingArt=new Image();im.decoding='async';im.src='./assets/seer/grove-keeper-tending.webp';
+  }
+  if(seerTendingArt.naturalWidth===960&&seerTendingArt.naturalHeight===320){
+   const phase=haigenReducedMotion?.matches?1:a.work<950?0:a.work<2850?1:2;
+   atlas=seerTendingArt;x=phase*320;y=0;cellWidth=320;tending=true;
+  }
+ }
  const scale=.51;
  ellipse(a.x,a.y+1,sitting?28:21,sitting?8:7,'#2630267d');
  ctx.save();ctx.imageSmoothingEnabled=true;ctx.translate(a.x,a.y);
- if(walking&&a.dir==='left')ctx.scale(-1,1);
- ctx.drawImage(atlas,x,y,256,320,-128*scale,-304*scale,256*scale,320*scale);
+ if(a.dir==='left'&&(walking||tending))ctx.scale(-1,1);
+ ctx.drawImage(atlas,x,y,cellWidth,320,-cellWidth*.5*scale,-304*scale,cellWidth*scale,320*scale);
  ctx.restore();
  if(seerNearby())offerWorldAction(a,sitting?120:144,'Speak to the Völva',83);
 }
 function seerHearthLit(){
  const a=seerGrove.actor;
  return nightStrength()>.08&&state.weather.rain<.73&&dist(a,seerGroveAPI.hearth)<38;
+}
+function drawSeerRootTrace(p,work){
+ const still=haigenReducedMotion?.matches===true,t=clamp(work/4300,0,1);
+ const pulse=still?.68:Math.sin(t*Math.PI);
+ if(pulse<=.03)return;
+ ctx.save();ctx.globalAlpha=pulse*.57;
+ ellipse(p.x,p.y+2,still?13:9+11*t,4,'#c4d89949');
+ ctx.strokeStyle='#c6d99c';ctx.lineWidth=1.25;ctx.beginPath();
+ ctx.ellipse(p.x,p.y+1,still?10:6+12*t,still?3:2+4*t,0,0,Math.PI*2);
+ ctx.stroke();
+ if(!still)for(let i=0;i<4;i++){
+  const phase=(t+i*.22)%1,a=i*2.399;
+  ellipse(p.x+Math.cos(a)*(6+10*phase),p.y+Math.sin(a)*4-17*phase,1.15,.9,'#e0dba2');
+ }
+ ctx.restore();
 }
 function queueSeerGrove(drawables,inView){
  const {actor}=seerGrove,{home,hearth,stone,beds}=seerGroveAPI;
@@ -20405,6 +20430,8 @@ function queueSeerGrove(drawables,inView){
   }
  }});
  const plants=state.seerGrove.plants;
+ const workBed=actor.tending?beds[actor.task?.slot]:null;
+ if(workBed&&inView(workBed.x,workBed.y,55))drawables.push({y:workBed.y+1,draw:()=>drawSeerRootTrace(workBed,actor.work)});
  for(const [i,p] of beds.entries()){
   const plant=plants[i];
   if(!plant||!inView(p.x,p.y,155))continue;

@@ -16,7 +16,12 @@ assert.equal(c.actor.seated,true,'remain seated through an extended rainy spell'
 wet=0;step(3,55);assert.equal(c.actor.seated,false,'stand when the weather clears');
 wet=0;meeting=true;step(600,55);assert.equal(commits,0,'no planting through a live visit');
 meeting=false;unsafe=true;step(600,55);assert.equal(commits,0,'no placement on a dangerous spot');
-unsafe=false;step(1000,55);assert.equal(commits,1,'one completed physical work stop');
+unsafe=false;
+for(let i=0;i<400&&!c.actor.tending;i++)step(1,55);
+assert.ok(c.actor.tending&&c.actor.task.slot===0&&c.actor.dir==='left'&&!c.actor.walking);
+assert.equal(commits,0,'the first active pose does not award growth');
+wet=.95;step(1,55);assert.equal(c.actor.tending,false);assert.equal(commits,0);
+wet=0;step(1000,55);assert.equal(commits,1,'one completed physical work stop');
 step(1000,55);assert.equal(commits,1,'at most one change per day');
 for(let day=1;day<=7;day++)step(1800,day*180+55);
 assert.equal(mem.plants.filter(p=>p!==null).length,6);assert.equal(mem.plants.filter(p=>p.stage===2).length,2);

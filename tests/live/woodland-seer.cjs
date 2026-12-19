@@ -6,7 +6,7 @@ assert.equal(url.hostname,'127.0.0.1');
  const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});
  try{for(const [width,height] of [[390,844],[1024,768]]){
   const p=await browser.newPage({viewport:{width,height},hasTouch:true,isMobile:true}),errors=[],art=[];
-  p.on('pageerror',e=>errors.push(e.message));p.on('request',r=>{if(/grove-keeper(?:-vertical|-hearth)?\.webp/.test(r.url()))art.push(r.url());});
+  p.on('pageerror',e=>errors.push(e.message));p.on('request',r=>{if(/grove-keeper(?:-vertical|-hearth|-tending)?\.webp/.test(r.url()))art.push(r.url());});
   await p.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
   await p.route('**/haigen-engine-v588.js?*',async r=>{
    const res=await r.fetch(),src=await res.text(),at=' window.__v127Bridge={';
@@ -46,11 +46,19 @@ assert.equal(url.hostname,'127.0.0.1');
      supplies(){return [state.wood,state.seeds,state.twigs,state.berries,atelier.purse];},
      verticalArt:()=>seerVerticalAtlas?.naturalWidth||0,
      hearthArt:()=>seerHearthArt?.naturalWidth||0,
+     tendArt:()=>seerTendingArt?.naturalWidth||0,
+     towardBed(){
+      const a=seerGrove.actor;let total=0;
+      for(let i=0;i<340&&!a.tending;i++)total+=this.run(437,1).total;
+      const q=a.task;
+      return {total,tending:a.tending,slot:q?.slot,work:a.work,
+       distance:q?Math.hypot(a.x-q.at.x,a.y-q.at.y):999,dry:autoStand(a.x,a.y),dir:a.dir};
+     },
      gaitStart(dir){
       const a=seerGrove.actor,Y=dir==='up'?4624:4494,goal=dir==='up'?4494:4624;
       state.weather.rain=0;
       Object.assign(a,{x:-1123,y:Y,task:{key:'patrol',at:{x:-1123,y:goal},hold:4000,label:'checking the approach'},
-       path:null,wait:0,work:0,stalled:0,clock:0,cycle:0,walking:false,seated:false});
+       path:null,wait:0,work:0,stalled:0,clock:0,cycle:0,walking:false,seated:false,tending:false});
       return this.gaitStep(1);
      },
      gaitStep(n){
@@ -63,12 +71,16 @@ assert.equal(url.hostname,'127.0.0.1');
       return probes;
      },
      gaitClear(){
-      Object.assign(seerGrove.actor,seerGroveAPI.home,{dir:'down',task:null,path:null,wait:0,work:0,stalled:0,cycle:0,walking:false,seated:false});
+      Object.assign(seerGrove.actor,seerGroveAPI.home,{dir:'down',task:null,path:null,wait:0,work:0,stalled:0,cycle:0,walking:false,seated:false,tending:false});
      },
      rendered(actorOnly=false){
       const cells=[],old=ctx.drawImage;
       ctx.drawImage=function(im,...a){
-       if(im===seerAtlas||im===seerVerticalAtlas||im===seerHearthArt)cells.push({asset:im===seerAtlas?'approved':im===seerHearthArt?'hearth':'vertical',args:a});
+       if(im===seerAtlas||im===seerVerticalAtlas||im===seerHearthArt||im===seerTendingArt){
+        const tr=this.getTransform();
+        cells.push({asset:im===seerAtlas?'approved':im===seerHearthArt?'hearth':im===seerTendingArt?'tending':'vertical',
+         args:a,flip:tr.a*tr.d-tr.b*tr.c<0});
+       }
        return old.call(this,im,...a);
       };
       try{if(actorOnly)drawSeerActor();else draw();}finally{ctx.drawImage=old;}
@@ -122,7 +134,22 @@ assert.equal(url.hostname,'127.0.0.1');
   const wet=await p.evaluate(()=>seerQA.run(437,520,.93));assert.equal(wet.plants.filter(Boolean).length,0);assert.equal(wet.seated,true);
   assert.equal(art.filter(u=>u.includes('-hearth')).length,1);
   const leaving=await p.evaluate(()=>seerQA.run(437,5,0));assert.ok(!leaving.seated&&leaving.total>0&&leaving.dry);
-  const work=await p.evaluate(()=>seerQA.run(437,1100));assert.equal(work.plants.filter(Boolean).length,1,JSON.stringify(work));assert.ok(work.total>50&&work.max<4&&work.dry,JSON.stringify(work));
+  assert.equal(art.filter(u=>u.includes('-tending')).length,0);
+  const tending=await p.evaluate(()=>seerQA.towardBed());
+  assert.ok(tending.tending&&tending.slot===0&&tending.dry&&tending.total>40&&tending.distance<9&&tending.dir==='left',JSON.stringify(tending));
+  await p.evaluate(()=>seerQA.rendered());await p.waitForFunction(()=>seerQA.tendArt()===960);
+  const active=async()=>{const cells=await p.evaluate(()=>seerQA.rendered());assert.equal(cells.length,1);return cells[0];};
+  const raised=await active();assert.equal(raised.asset,'tending');assert.equal(raised.args[0],0);assert.ok(raised.flip);
+  await p.emulateMedia({reducedMotion:'reduce'});
+  assert.equal((await active()).args[0],320,'reduced motion keeps one tending pose');
+  await p.emulateMedia({reducedMotion:'no-preference'});
+  const press=await p.evaluate(()=>seerQA.run(437,24));assert.deepEqual(press.plants.filter(Boolean),[]);
+  assert.equal((await active()).args[0],320);
+  if(process.env.SEER_OUT)await p.screenshot({path:process.env.SEER_OUT+'/tending-'+width+'.png'});
+  const raisedAgain=await p.evaluate(()=>seerQA.run(437,37));assert.deepEqual(raisedAgain.plants.filter(Boolean),[]);
+  assert.equal((await active()).args[0],640);
+  const work=await p.evaluate(()=>seerQA.run(437,1100));assert.equal(work.plants.filter(Boolean).length,1,JSON.stringify(work));assert.ok(work.max<4&&work.dry);
+  assert.equal(art.filter(u=>u.includes('-tending')).length,1);
   const sameDay=await p.evaluate(()=>seerQA.run(437,900));assert.deepEqual(sameDay.plants,work.plants);
   const grown=await p.evaluate(()=>{let v;for(let day=438;day<=444;day++)v=seerQA.run(day,1100);return v;});
   assert.equal(grown.plants.filter(Boolean).length,6);assert.ok(grown.plants.some(p=>p.stage===2));assert.ok(grown.dry&&grown.max<4);
@@ -144,7 +171,7 @@ assert.equal(url.hostname,'127.0.0.1');
   await p.reload({waitUntil:'domcontentloaded'});await ready();
   assert.deepEqual(await p.evaluate(()=>seerQA.loaded()),saved);
   assert.deepEqual(errors,[]);
-  console.log('Verified grounded hearth rest, dawn departure, seated dialogue, lazy assets, four-frame gait, growth and reload',width,height);
+  console.log('Verified three real staff-tending poses, physical approach, reduced motion, growth, hearth rest, dialogue and reload',width,height);
   await p.close();
  }}finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
