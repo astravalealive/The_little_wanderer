@@ -31090,12 +31090,27 @@ function drawStoredTimber(x,y,variant){
  }
  ctx.drawImage(c,x-16,y-19);
 }
-const foodStorageArt=new Image();foodStorageArt.src='food_storage_atlas.png?v=587';
+let foodStorageArt=null,foodStorageArchived=false;
+function visibleFoodStoreArt(){
+ if(foodStorageArt)return foodStorageArt;
+ const im=foodStorageArt=new Image();im.decoding='async';
+ im.onerror=()=>{
+  if(foodStorageArchived)return;
+  // Retry the same approved painted cell, never a flat stand-in.
+  foodStorageArchived=true;im.src='food_storage_atlas.png?v=587';
+ };
+ im.src='./assets/foodstore-weathered.webp';return im;
+}
 function drawFoodStore(){
- if(!foodStorageArt.complete||!foodStorageArt.naturalWidth)return;
- const im=foodStorageArt,sx=im.naturalWidth/1600,sy=im.naturalHeight/600;
+ const im=visibleFoodStoreArt();
+ if(!im.complete||!im.naturalWidth)return;
+ const x=foodStore.x-foodStoreSize.w/2,y=foodStore.y-foodStoreSize.h,{w,h}=foodStoreSize;
  ctx.save();ctx.imageSmoothingEnabled=false;
- ctx.drawImage(gradedCampProp(im,'food'),1284*sx,128*sy,312*sx,184*sy,foodStore.x-foodStoreSize.w/2,foodStore.y-foodStoreSize.h,foodStoreSize.w,foodStoreSize.h);
+ if(!foodStorageArchived)ctx.drawImage(im,x,y,w,h);
+ else{
+  const sx=im.naturalWidth/1600,sy=im.naturalHeight/600;
+  ctx.drawImage(gradedCampProp(im,'food'),1284*sx,128*sy,312*sx,184*sy,x,y,w,h);
+ }
  ctx.restore();
 }
 // Atlas rows group different directions. Use the transparent gutters and
