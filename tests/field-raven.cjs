@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
 const source=fs.readFileSync(path.join(__dirname,'../haigen-engine-v588.js'),'utf8');
-const first=source.indexOf('// Field notes are separate'),last=source.indexOf('function drawRavenPerch(){',first);
+const first=source.indexOf('// Field notes are separate'),last=source.indexOf('function groveBirdOrigin(',first);
 assert.ok(first>0&&last>first);
 function make(saved){
  const c=vm.createContext({
