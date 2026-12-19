@@ -13,6 +13,7 @@ on:
       - tests/live/food-store-art.cjs
       - tests/live/resident-home-clues.cjs
       - tests/live/woodland-seer.cjs
+      - tests/live/tap-team-orders.cjs
       - tests/woodland-seer.cjs
       - woodland-seer.js
       - woodland-elves.js
@@ -35,6 +36,7 @@ on:
       - tests/live/food-store-art.cjs
       - tests/live/resident-home-clues.cjs
       - tests/live/woodland-seer.cjs
+      - tests/live/tap-team-orders.cjs
       - tests/woodland-seer.cjs
       - woodland-seer.js
       - woodland-elves.js
@@ -72,6 +74,7 @@ jobs:
           node tests/live/resident-home-clues.cjs
           node tests/woodland-seer.cjs
           node tests/live/woodland-seer.cjs
+          node tests/live/tap-team-orders.cjs
           node tests/live/first-camp-builds.cjs
           GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/camp-touch-doors.cjs
           GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/sibling-leisure-unavailable.cjs
