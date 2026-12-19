@@ -209,7 +209,7 @@ function create(book,host){const runtime=Object.fromEntries(ids.map(id=>[id,{id,
  if(covering&&!nannyFree){r.task=null;r.pose='idle';} // Yield without locking Kev out of this post.
  if((kevLead&&!runtime.nanny.task?.cover)||nannyFree&&(covering||canAccept)){
   let existing=r.task?.kind==='grounds'?r.task.ground:null;
-  if(existing&&r.task.lampRound&&host.groundStillValid?.(existing)===false){
+  if(existing&&(host.groundOrderValid?.(existing)===false||r.task.lampRound&&host.groundStillValid?.(existing)===false)){
    existing=null;r.task=null;r.pose='idle';
   }
   const canSwitch=id==='kev'?kevCanSwitch:canAccept;

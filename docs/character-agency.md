@@ -27,10 +27,17 @@ A deliberately modest home clearing, not a house. She tends a bounded grove on r
 The playable stories draw on the wedding in *Þrymskviða*, Freyja’s choice in *Grímnismál* 14, the sword exchange in *Skírnismál* 8–9, the mistletoe in *Gylfaginning* 49, and the exchange involving Njörðr in *Vafþrúðnismál* 38–39. Her perspective, the clearing and its magic are original game fiction.
 
 ## Loose direction without a typed command
-Tap an outdoor target to highlight it. The regular action button offers Cut down or Collect. Tap somewhere else to clear the selection; selecting alone never does work. Once requested, a job belongs to that exact object. One suited, nearby free resident takes it, walks to it and rechecks it before acting. Manual control, meals, sleep, distance and danger take priority. Kev can cut an eligible marked tree near camp; Inca can take pickups while not under direct control, with autonomous Haigen a fallback. Small pickups include fallen wood, loose branches/leaves, berries, fungi, flowers, small stones, raw meat, camp debris and reachable coop eggs. This is not a fishing, mining, indoor or wildlife dispatch system. Only six requests can wait; vanished or day-old jobs clear rather than awarding anything. Reload retains exact targets without requiring a chosen actor's obsolete route.
+Tap an outdoor target to highlight it. The regular action button offers Cut down, Mine or Collect. Tap somewhere else to clear the selection; selecting alone never does work. Once requested, a job belongs to that exact object. One suited, nearby free resident takes it, walks to it and rechecks it before acting. Manual control, meals, sleep, distance and danger take priority. Kev can cut an eligible marked tree near camp; Inca can take pickups while not under direct control, with autonomous Haigen a fallback. Small pickups include fallen wood, loose branches/leaves, berries, fungi, flowers, small stones, raw meat, camp debris and reachable coop eggs. Indoor ore, fishing and wildlife are not part of this dispatch system. Only six requests can wait; vanished or day-old jobs clear rather than awarding anything. Reload retains exact targets without requiring a chosen actor's obsolete route.
 
 Amy is a specialist option for ripe berry bushes within her familiar camp
 routes. She must be free, awake and fit to walk there; a meal, torch call,
 danger, or an active errand takes priority. A completed order adds three
 berries to the existing shared inventory rather than her own foraging bag.
 The marked bush remains in the world and shares the ordinary berry cooldown.
+
+Marked mineable outdoor rocks use the existing pickaxe hits and stone drops,
+not a new yield or faster destruction rule. Kev can take a nearby order
+without taking control of either sibling, and autonomous Haigen can also mine.
+A missing pickaxe leaves the order waiting. Large mineable rocks take
+multiple strikes, and you can mark the resulting loose stones with Collect.
+Landmarks and decorative rocks aren’t mineable.
