@@ -4826,10 +4826,14 @@ setInterval(save,5000);addEventListener('pagehide',save);
 const regrowMs={bush:45000,flower:70000,mushroom:55000,tree:48*60*60000,rock:35*60000};const flowerKinds=[{name:'Sunpetal',icon:'🌼',color:'#f4d45a',use:'Healing salves'},{name:'Moonbell',icon:'🪻',color:'#a6a1f7',use:'Night-time remedies'},{name:'Emberbloom',icon:'🌺',color:'#ef7358',use:'Warmth and dyes'},{name:'Frostleaf',icon:'❄️',color:'#a9e6ef',use:'Cooling medicine'},{name:'Honeyheart',icon:'🌸',color:'#f6a9c6',use:'Sweet teas'},{name:'Starwort',icon:'✨',color:'#f8f1b0',use:'Rare restorative potions'}];function flowerKind(o){return flowerKinds[Math.floor(seeded(o.id*9+17)*flowerKinds.length)]}function gatherFlower(o){const f=flowerKind(o);state.herbs[f.name]=(state.herbs[f.name]||0)+1;state.flowerFinds++;mindEvent('gather',f.name);notify(f.icon+' '+f.name+' collected! '+f.use);if(!state.discoveries.includes(f.name)){state.discoveries.push(f.name);memory('Haigen discovered '+f.name+', a flower used for '+f.use.toLowerCase()+'.')}}// A berry harvest takes only fruit: the living bush stays visible between harvests.
 // Existing saves that removed the whole bush are migrated by regenerate().
 function berryReady(o){const at=Number(state.harvestedAt[o.id])||0;return !at||Date.now()-at>=regrowMs.bush}
-function pickBerries(o,inca=false){
- if(!berryReady(o)){notify('🫐 This bush needs time to grow more berries.');return false}
+function takeRipeBerries(o){
+ if(!berryReady(o))return false;
  state.harvestedAt[o.id]=Date.now();
  state.removed=state.removed.filter(id=>id!==o.id);
+ return true;
+}
+function pickBerries(o,inca=false){
+ if(!takeRipeBerries(o)){notify('🫐 This bush needs time to grow more berries.');return false}
  gatheringPose(inca);state.berries+=3;mindEvent('gather','berries');soundEffect('gather');notify('🫐 Picked 3 berries! The bush stays growing.');
  return true;
 }
@@ -20127,6 +20131,7 @@ const cleanCharacterMatte=window.HaigenCharacterSprites.cleanCharacterMatte;
 // Homes leave small traces made by residents, not changes to player structures.
 const teamOrderLabels={tree:'tree',log:'fallen log',bush:'berries',fungi:'mushrooms',mushroom:'mushrooms',flower:'flowers',stone:'stone piece',debris:'camp debris',meat:'dropped meat',fallen:'fallen timber',eggs:'eggs'};
 const teamOrderSet=new Set(Object.keys(teamOrderLabels));
+const teamWorkerNames={amy:'Amy',inca:'Inca',kev:'Kev',haigen:'Haigen'};
 let teamSelection=null;
 function teamOrderRef(t){
  return t&&typeof t.kind==='string'&&teamOrderSet.has(t.kind)&&
@@ -20196,12 +20201,13 @@ function issueTeamOrder(){
  if(state.teamOrders.length>=6){notify('The team has six jobs waiting.');return true;}
  const job={ref,actor:null,work:0,stalled:0,issued:state.daytime};
  state.teamOrders.push(job);teamScanOrders();
- save();const who={inca:'Inca',kev:'Kev',haigen:'Haigen'}[job.actor];
+ save();const who=teamWorkerNames[job.actor];
  notify(who?who+' took the job to '+(ref.kind==='tree'?'cut down the tree.':'collect '+teamOrderLabels[ref.kind]+'.'):'Job queued until someone is free.');return true;
 }
 function teamOrderReady(who,j,o){
  if(!o||campDanger(o.x,o.y)||walkingLakeLevel(o.x,o.y)<1)return false;
  if((['tree','log'].includes(j.ref.kind)||j.ref.kind==='fallen'&&o.kind==='log')&&state.wood>=woodCarryLimit-1)return false;
+ if(who==='amy')return amyCanTakeTeamOrder(j,o);
  if(who==='inca'){
   const a=incaActor,n=state.incaMind?.needs;
   return j.ref.kind!=='tree'&&a.ready&&controlledSibling!=='inca'&&!a.room&&!a.activity&&!a.napping&&!a.nightRest&&
@@ -20220,7 +20226,7 @@ function teamOrderReady(who,j,o){
   (j.ref.kind!=='tree'||!!state.tools.axe);
 }
 function teamPickWorker(j,o){
- const actors=[['inca',incaActor,0],['kev',grandBook.actors.kev,0],['haigen',state,45]];
+ const actors=[['amy',amyActor,-65],['inca',incaActor,0],['kev',grandBook.actors.kev,0],['haigen',state,45]];
  return actors.filter(([w])=>teamOrderReady(w,j,o)&&!state.teamOrders.some(k=>k!==j&&k.actor===w))
  .sort((p,q)=>dist(o,p[1])+p[2]-dist(o,q[1])-q[2])[0]?.[0]??null;
 }
@@ -20234,12 +20240,17 @@ function teamScanOrders(){
 }
 function teamFinish(j,o,who){
  if(!state.teamOrders.includes(j)||j.actor!==who||teamCollectible(j.ref)!==o||!teamOrderReady(who,j,o))return false;
- const p=who==='inca'?incaActor:who==='kev'?grandBook.actors.kev:state;
+ const p=who==='inca'?incaActor:who==='kev'?grandBook.actors.kev:who==='amy'?amyActor:state;
  if(dist(p,o)>81)return false;
  const key=j.ref.kind;
  if(key==='tree'){if(!harvest(o))return false;gainWood(4);state.twigs+=2;}
  else if(key==='log'){if(!claimFallenTimber(o))return false;state.twigs++;}
- else if(key==='bush'){if(!pickBerries(o,who==='inca'))return false;}
+ else if(key==='bush'){
+  if(who==='amy'){
+   if(!takeRipeBerries(o))return false;
+   state.berries+=3;amyRecord('gather','done','berries','goodGathering',o);soundEffect('gather');
+  }else if(!pickBerries(o,who==='inca'))return false;
+ }
  else if(key==='fungi'){if(!pickWoodlandFungi(o,who==='inca'))return false;}
  else if(key==='mushroom'){if(!harvest(o))return false;gatherMushroom(o,who==='inca');}
  else if(key==='flower'){if(!harvest(o))return false;gatherFlower(o);}
@@ -20252,7 +20263,7 @@ function teamFinish(j,o,who){
  state.teamOrders=state.teamOrders.filter(k=>k!==j);
  if(who==='inca')gatheringPose(true,850);
  if(who==='haigen')gatheringPose(false,550);
- save();notify((who==='kev'?'Kev':who==='inca'?'Inca':'Haigen')+(key==='tree'?' cut down the marked tree.':' collected '+teamOrderLabels[key]+'.'));
+ save();notify(teamWorkerNames[who]+(key==='tree'?' cut down the marked tree.':who==='amy'?' picked 3 berries for the group.':' collected '+teamOrderLabels[key]+'.'));
  return true;
 }
 function teamWalkOrder(who,dt){
@@ -26741,7 +26752,7 @@ function amyPathTo(a,goal){
  const route=awakeningRoute(goal,16,a);
  return route.length&&dist(route.at(-1),goal)<19?route:[];
 }
-function amyWalk(goal,dt,reach=19){
+function amyWalk(goal,dt,reach=19,stayClear=false){
  const a=amyActor;if(dist(a,goal)<reach){a.moving=false;return true;}
  // First/resumed frames can have zero elapsed time; that is not a blocked route.
  if(dt*.085<=.05)return false;
@@ -26754,6 +26765,7 @@ function amyWalk(goal,dt,reach=19){
  const g=amyTrip.path[0]||goal,dx=g.x-a.x,dy=g.y-a.y,len=Math.hypot(dx,dy),step=Math.min(len,dt*.085);
  if(!len)return true;
  const x=a.x+dx*step/len,y=a.y+dy*step/len,ox=a.x,oy=a.y;
+ if(stayClear&&(campDanger(x,a.y)||campDanger(x,y)||campDanger(a.x,y))){amyTrip.path=null;return null;}
  if(amyCanStand(x,a.y))a.x=x;
  if(amyCanStand(a.x,y))a.y=y;
  a.moving=dist(a,{x:ox,y:oy})>.05;
@@ -26957,6 +26969,35 @@ function tickAmyTorchDuty(a,dt,now){
  }
  return true;
 }
+function amyCanTakeTeamOrder(j,o){
+ if(j.ref.kind!=='bush'||(j.amyBlockedUntil||0)>time)return false;
+ const a=amyActor,n=residentBook.actors.amy.needs,now=state.residentClock,home=amyHome();
+ return a.ready&&!a.room&&a.wait<=0&&amyTrip.holdUntil<=now&&amyTrip.retry<=now&&!amyTorchDuty&&!residentLoreRuns.amy&&
+  !sharedRaftActorRide('amy')&&(!amyTrip.action||amyTrip.action==='idle')&&
+  !grandparents.meal?.available('amy')&&n.energy>=49&&n.food>=54&&n.health>=65&&
+  dist(a,o)<640&&dist(cottage,o)<950&&amyCanStand(a.x,a.y)&&!campDanger(a.x,a.y)&&
+  (!home||!campDanger(home.x,home.y))&&nightStrength()<.50;
+}
+function amyWalkTeamOrder(a,dt,now){
+ const j=state.teamOrders.find(q=>q.actor==='amy'),o=j&&teamCollectible(j.ref);
+ if(!j||!o||!teamOrderReady('amy',j,o))return false;
+ const abandon=()=>{
+  j.actor=null;j.work=0;j.amyGoal=null;j.amyBlockedUntil=time+11000;amyTrip.path=null;
+ };
+ const goal=j.amyGoal??=kevGroundApproach(a,o,amyCanStand);
+ if(!goal||!amyCanStand(goal.x,goal.y)||campDanger(goal.x,goal.y)){abandon();return false;}
+ endHeadSeat('amy');
+ const arrived=amyWalk(goal,dt,10,true);
+ if(arrived===null){abandon();return false;}
+ if(!arrived){j.work=0;return true;}
+ a.dir=trollFacing(o.x-a.x,o.y-a.y);
+ j.work=(j.work||0)+dt;
+ if(j.work>=1350){
+  if(!teamFinish(j,o,'amy')){abandon();return false;}
+  Object.assign(amyTrip,{action:null,goal:null,path:null,completes:0,retry:now+1200});
+ }
+ return true;
+}
 function tickAmy(dt){
  if(sharedRaftActorRide('amy')||tickSharedRaftVisit('amy',dt)){amyTorchDuty=null;return;}
  const a=amyActor,timeNow=state.residentClock,home=amyHome();if(!home)return;
@@ -26985,7 +27026,7 @@ function tickAmy(dt){
  if(tickAmyTorchDuty(a,dt,timeNow))return;
  if(amyFieldRaven(dt,timeNow))return;
  if(amyOfferWolfWarning())return;
- const readyToLearn=!amyTrip.action&&amyTrip.retry<=timeNow&&residentBook.actors.amy.needs.food>=55&&residentBook.actors.amy.needs.energy>=56&&residentBook.actors.amy.needs.health>=68;
+ const readyToLearn=!amyTrip.action&&!state.teamOrders.some(j=>j.actor==='amy')&&amyTrip.retry<=timeNow&&residentBook.actors.amy.needs.food>=55&&residentBook.actors.amy.needs.energy>=56&&residentBook.actors.amy.needs.health>=68;
  const learn=()=>residentLoreTick('amy',a,dt,readyToLearn,amyCanStand,amyWalk,()=>{a.moving=false;a.dir=trollFacing(ruins.x-a.x,ruins.y-a.y);});
  const needs=residentBook.actors.amy.needs,night=nightStrength()>.55,safe=!campDanger(a.x,a.y);
  const choosing=!amyTrip.action&&amyTrip.retry<=timeNow;
@@ -26996,6 +27037,7 @@ function tickAmy(dt){
  // Keep the scheduled Stone visit, except when Amy is already handling
  // a delivery or a genuine note she needs to take home.
  if((residentLoreRuns.amy||!hasNew&&!deliver)&&learn())return;
+ if(!deliver&&!hasNew&&amyWalkTeamOrder(a,dt,timeNow))return;
  // An existing break may finish, but do not claim the chair before
  // checking whether a healthy Amy has something useful to do.
  if(!amyTrip.action&&headSeatSession?.who==='amy'&&tickHeadSeat('amy',a,dt,false))return;
@@ -29029,9 +29071,9 @@ function talkAmyAgain(){
  if(!amyFollowUpAvailable())return false;
  const warning=amyShareWolfWarning(controlledSibling,30);
  if(warning){open('<h2>Amy</h2><p>“'+safeText(warning)+'”</p>');return true;}
- const action=amyTrip.action,warn=amyRefuge.goal||campDanger(amyActor.x,amyActor.y),line=warn?
+ const action=amyTrip.action??(state.teamOrders.some(j=>j.actor==='amy')?'markedBerries':null),warn=amyRefuge.goal||campDanger(amyActor.x,amyActor.y),line=warn?
   'Careful. I’m staying clear of the wildlife until it moves on.':
-  {tend:'I’m checking the woodland where trees were cut. The young growth needs looking after.',gather:'I’m looking for ripe berries for the camp.',deliver:'I’m taking these berries to Nanny’s ingredient box.',scout:'I’m taking a look around the woods.',eat:'I’m heading back for something to eat.',recover:'I need a little time to recover.',rest:'I’m taking a rest before I head out again.',shelter:'I’m heading back to the lodgings.'}[action]||
+  {tend:'I’m checking the woodland where trees were cut. The young growth needs looking after.',gather:'I’m looking for ripe berries for the camp.',markedBerries:'I’m heading to the bush you marked. These berries are for everyone.',deliver:'I’m taking these berries to Nanny’s ingredient box.',scout:'I’m taking a look around the woods.',eat:'I’m heading back for something to eat.',recover:'I need a little time to recover.',rest:'I’m taking a rest before I head out again.',shelter:'I’m heading back to the lodgings.'}[action]||
   'Let’s keep an eye on the young trees around camp. The woods need time to grow back.';
  amyTrip.holdUntil=state.residentClock+1200;
  open('<h2>Amy</h2><p>“'+safeText(line)+'”</p>');
