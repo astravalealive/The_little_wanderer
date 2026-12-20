@@ -109,3 +109,26 @@ assert.ok(unasked.stats().momWalk>100);
 assert.deepEqual([unasked.book.actors.kev.x,unasked.book.actors.kev.y],[unasked.bed.x,unasked.bed.y]);
 assert.ok(!unasked.book.actors.kev.memories.some(t=>t.includes('asked Big Nanny')),'no invented request');
 console.log('Mam notices on her own after bedtime and the sleeping Kev stays put.');
+
+// Manual retirement of exactly one named Kev site does not change the
+// autonomous planner or his existing torch rounds at other sites.
+const retired=setup(44),rs=retired.state,rc=retired.ctx;
+rs.structures.length=0;
+rc.placementAllowed=()=>true;
+rc.kevHearthPostObscures=()=>false;
+const first=rc.kevGroundJob(retired.book.actors.kev,0);
+assert.equal(first.kind,'place');assert.equal(first.p.id,'kev-camp-post-0');
+assert.match(rc.kevDoGroundJob(first.p,first,100),/put up/);
+const installed=rs.structures[0],stock=[rs.wood,rs.stone,rs.twigs];
+const player={kind:'trailLantern',id:'handmade',x:0,y:0};
+rs.structures.push(player);
+assert.equal(rc.retireKevTorch(player),false);
+assert.equal(rc.retireKevTorch(installed),true);
+assert.equal(rc.retireKevTorch(installed),false);
+assert.deepEqual(Array.from(rs.kevRetiredTorchSites),['kev-camp-post-0']);
+assert.equal(rc.kevDoGroundJob(first.p,first,13000),'','an in-flight construction cannot replace the removed slot');
+assert.deepEqual([rs.wood,rs.stone,rs.twigs],stock);
+assert.equal(rs.structures[0],player);
+const next=rc.kevGroundJob(retired.book.actors.kev,18000);
+assert.equal(next.kind,'place');assert.equal(next.p.id,'kev-camp-post-1','Kev can still choose independent work');
+console.log('Manual torch removal is exact and persistent; Kev can still place at other sites.');

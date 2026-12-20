@@ -26734,7 +26734,7 @@ gameCanvas.addEventListener('pointerup',e=>{
  if(tapWorkshopOrStump(wx,wy))return;
  if(tapAuthoredTownDoor(authoredTownDoorTap(wx,wy)))return;
  teamSelection=null;
- if(tapNannyRecipeBook(wx,wy)||tapJager(wx,wy)||tapFoodStore(wx,wy)||tapNearbyMainHearthFocus(wx,wy)||tapCampCheckIn(wx,wy))return;
+ if(tapNannyRecipeBook(wx,wy)||tapJager(wx,wy)||tapFoodStore(wx,wy)||tapKevTorch(wx,wy)||tapNearbyMainHearthFocus(wx,wy)||tapCampCheckIn(wx,wy))return;
  if(teamTapCrop(wx,wy))return;
  if(controlledSibling==='inca'){
   if(gardenMenuNear()&&farmProtected(wx,wy,0)){gardenHarvestMenu();return;}
@@ -27923,6 +27923,45 @@ const kevLampSpots=[
  [[1318,1695],[1280,1750],[1335,1792],[1320,1650]],
  hearthPostSpots,
 ];
+// A deliberate removal retires only this Kev worksite. Other posts and
+// the dusk round remain independent of building proposals or approvals.
+function kevTorchSiteId(id){
+ return typeof id==='string'&&(kevRouteSites.some(site=>site.id===id)||/^kev-camp-post-[0-2]$/.test(id));
+}
+function kevRetiredTorchIds(raw){
+ return Array.isArray(raw)?Array.from(new Set(raw.filter(kevTorchSiteId))):[];
+}
+function kevTorchRetired(id){return Array.isArray(state.kevRetiredTorchSites)&&state.kevRetiredTorchSites.includes(id);}
+function kevRemovableTorch(p){
+ return p?.kind==='trailLantern'&&p.kevPost===true&&kevTorchSiteId(p.id)&&Number.isFinite(p.x)&&Number.isFinite(p.y);
+}
+function retireKevTorch(p){
+ const i=state.structures.indexOf(p);
+ if(i<0||!kevRemovableTorch(p)||kevTorchRetired(p.id))return false;
+ state.structures.splice(i,1);
+ state.kevRetiredTorchSites=kevRetiredTorchIds([...(Array.isArray(state.kevRetiredTorchSites)?state.kevRetiredTorchSites:[]),p.id]);
+ return true;
+}
+function tapKevTorch(wx,wy){
+ if(!teamOrderContext()||chartIndoors()||!Number.isFinite(wx)||!Number.isFinite(wy))return false;
+ // Pick the foreground post where silhouettes overlap; use the actual
+ // painted width and a small touch allowance rather than a glow radius.
+ const padding=clamp(7/worldZoom(),7,17);
+ const post=state.structures.filter(p=>{
+  if(!kevRemovableTorch(p)||kevTorchRetired(p.id))return false;
+  const m=nordicTorchMount(p),wide=m?clamp(m.w*.36,18,34):19;
+  return Math.abs(wx-p.x)<=wide+padding&&wy>=p.y-(torchPostBurning(p)?149:132)-padding&&wy<=p.y+padding;
+ }).sort((a,b)=>b.y-a.y||Math.abs(a.x-wx)-Math.abs(b.x-wx))[0];
+ if(!post)return false;
+ const who=controlledSibling;
+ open('<h2>Kev’s torch post</h2><p>Take this post down and leave this spot clear? Kev will look after his other torches as usual.</p><div class="item"><button class="btn" id="keepKevTorch">Keep it</button><button class="btn" id="removeKevTorch">Remove torch</button></div>');
+ $('keepKevTorch').onclick=close;
+ $('removeKevTorch').onclick=()=>{
+  if(who!==controlledSibling||!teamOrderContext()||chartIndoors()||!retireKevTorch(post))return close();
+  close();notify('Torch removed. Kev will leave this spot clear.');
+ };
+ return true;
+}
 function kevGroundApproach(a,p,stand=grandStand){
  const candidates=[[0,43],[-44,0],[44,0],[0,-44],[-40,35],[40,35],[-40,-35],[40,-35]];
  return candidates.map(([x,y])=>({x:p.x+x,y:p.y+y})).filter(q=>stand(q.x,q.y)&&!campDanger(q.x,q.y)).sort((u,v)=>dist(a,u)-dist(a,v))[0]||null;
@@ -27962,7 +28001,7 @@ function kevRoutePostFits(site,p){
 }
 function kevRouteBuild(a,add){
  for(const site of kevRouteSites){
-  if(dist(a,site)>1320||state.structures.some(p=>p.id===site.id))continue;
+  if(kevTorchRetired(site.id)||dist(a,site)>1320||state.structures.some(p=>p.id===site.id))continue;
   for(const radius of [56,78,100])for(let i=0;i<12;i++){
    const angle=i*Math.PI/6,p={x:Math.round(site.x+Math.cos(angle)*radius),y:Math.round(site.y+Math.sin(angle)*radius),id:site.id};
    if(!kevRoutePostFits(site,p))continue;
@@ -27992,7 +28031,7 @@ function kevGroundJob(a,now,id='kev',excluded=null){
  }else {
   if(kevPostSupplies(true))for(const p of posts.filter(p=>p.damaged).sort(byNear)){const job=add('repair',p);if(job)return job;}
   if(posts.filter(kevLocalLamp).length<3&&kevPostSupplies(false))for(let i=0;i<kevLampSpots.length;i++){
-   if(posts.some(p=>p.id==='kev-camp-post-'+i||dist(p,{x:kevLampSpots[i][0][0],y:kevLampSpots[i][0][1]})<175))continue;
+   if(kevTorchRetired('kev-camp-post-'+i)||posts.some(p=>p.id==='kev-camp-post-'+i||dist(p,{x:kevLampSpots[i][0][0],y:kevLampSpots[i][0][1]})<175))continue;
    for(const [x,y] of kevLampSpots[i]){
     const p={x,y,id:'kev-camp-post-'+i};if(kevHearthPostObscures(x,y)||!placementAllowed(x,y)||posts.some(q=>dist(p,q)<215))continue;
     const job=add('place',p,i);if(job)return job;
@@ -28036,13 +28075,13 @@ function kevDoGroundJob(a,j,now){
   return 'I cleared a '+p.type+' that was blocking a camp path.';
  }
  if(j.kind==='place'){
-  if(!kevPostSupplies(false)||kevHearthPostObscures(p.x,p.y)||!placementAllowed(p.x,p.y)||state.structures.filter(kevLocalLamp).length>=3||state.structures.some(q=>kevCampLamp(q)&&dist(p,q)<215))return '';
+  if(kevTorchRetired(p.id)||!kevPostSupplies(false)||kevHearthPostObscures(p.x,p.y)||!placementAllowed(p.x,p.y)||state.structures.filter(kevLocalLamp).length>=3||state.structures.some(q=>kevCampLamp(q)&&dist(p,q)<215))return '';
   state.wood--;state.stone-=2;state.twigs--;state.structures.push({...p,kind:'trailLantern',lit:false,kevPost:true,kevBurns:0});
   return 'I put up a torch post beside the camp path.';
  }
  if(j.kind==='placeRoute'){
   const site=kevRouteSites.find(q=>q.id===p.id);
-  if(!site||phase>=kevLampEarly||!kevPostSupplies(false)||!kevRoutePostFits(site,p))return '';
+  if(!site||kevTorchRetired(site.id)||phase>=kevLampEarly||!kevPostSupplies(false)||!kevRoutePostFits(site,p))return '';
   state.wood--;state.stone-=2;state.twigs--;state.structures.push({...p,kind:'trailLantern',lit:false,kevPost:true,kevBurns:0});
   return 'I put up a torch to mark '+site.label+'.';
  }
