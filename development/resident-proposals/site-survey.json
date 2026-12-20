@@ -1,0 +1,58 @@
+{
+  "west": {
+    "x": 4258.747914059334,
+    "y": 4016
+  },
+  "east": {
+    "x": 4423.165028700117,
+    "y": 4016
+  },
+  "mid": {
+    "x": 4340.956471379725,
+    "y": 4016
+  },
+  "channelWidth": 108.4,
+  "bankClearance": [
+    true,
+    true
+  ],
+  "directDry": false,
+  "centerDry": false,
+  "authored": [
+    [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ],
+    [
+      true,
+      true
+    ],
+    [
+      true,
+      true,
+      true,
+      true
+    ]
+  ],
+  "proposedSpan": 164.4,
+  "stonewardCrossingLength": 272,
+  "dryFallback": [
+    {
+      "length": 688.3,
+      "segments": 24
+    },
+    {
+      "length": 537.1,
+      "segments": 24
+    }
+  ],
+  "existingCrossings": [
+    2670,
+    4520,
+    5530
+  ]
+}
