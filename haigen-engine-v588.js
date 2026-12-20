@@ -6235,7 +6235,7 @@ function drawRebirthSalvage(zoom){
  if(!a||cam.x+vx<a.x0||cam.x-vx>a.x0+a.w||cam.y+vy<a.y0||cam.y-vy>a.y0+a.h)return;
  ctx.drawImage(a.c,a.x0,a.y0,a.w,a.h);
 }
-// Local, optional environmental clues. Nothing here writes to the adventure save.
+// Optional environmental clue: only deliberately inspecting it records a witness.
 let landingClueCard=null,landingClueSeen=false,landingClueLook=null,landingClueNextLayout=0;
 function landingClueContext(){
  if(!rebirthWoodlandMode||!companionOutside()||chartIndoors()||campDoorRoom||cameraDetached||
@@ -6263,6 +6263,33 @@ function handleLandingCluePad(accept,back){
  if(back)dismissLandingClue();
  else openLandingClueLook();
 }
+function landingTracksStage(who){
+ if(who!=='haigen'&&who!=='inca')return null;
+ const value=state.landingTracks?.[who];
+ return value==='seen'||value==='told'?value:null;
+}
+function storeLandingTracks(who,stage){
+ // Exactly two optional values, independent of the main story and repeatable camera look.
+ state.landingTracks={haigen:landingTracksStage('haigen'),inca:landingTracksStage('inca'),[who]:stage};
+}
+function rememberLandingTracks(who,line){
+ if(who==='inca')incaRemember(incaMind(),line,'field-note');
+ else mindWrite(line,'field-note');
+}
+function recordLandingTracks(who){
+ if((who!=='haigen'&&who!=='inca')||landingTracksStage(who))return false;
+ storeLandingTracks(who,'seen');
+ rememberLandingTracks(who,'I saw deep drag marks leading out of the water at Forgotten Landing.');
+ save();return true;
+}
+function landingTracksJournal(){
+ const stage=landingTracksStage(controlledSibling);
+ if(!stage)return '';
+ const next=stage==='told'
+  ?'Amy suggested looking where the marks leave the mud. We still don’t know what was dragged ashore.'
+  :'I saw deep drag marks leading out of the water. Tell Amy what I saw.';
+ return '<p id="landingTracksNote"><b>Tracks at Forgotten Landing:</b> '+next+'</p>';
+}
 function openLandingClueLook(){
  const clue=landingClueContext();
  if(landingClueSeen||!clue||!landingClueCard||landingClueCard.style.display==='none')return;
@@ -6270,6 +6297,7 @@ function openLandingClueLook(){
  landingClueLook={who:clue.who,x:clue.x,y:clue.y,expires:performance.now()+2100,
   instant:!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches};
  hideLandingClueCard();
+ if(recordLandingTracks(clue.who))notify('Tracks at Forgotten Landing noted in the journal.');
 }
 function activeLandingClueLook(manual){
  const q=landingClueLook;
@@ -25835,7 +25863,7 @@ function lakeCensusJournal(){
   ' free-swimming fish</b> · '+life.clutches.filter(c=>!c.recruited).length+' nursery clutches</p><p>Since records began: '+
   life.hatchedFish+' fish matured · '+life.otterFish+' caught by the otter · '+life.ospreyFish+' caught by the ospreys · '+(life.rodFish+life.netFish)+' caught by Haigen ('+life.netFish+' with the net).</p></details>';
 }
-function journal(){open(`<section id="discoveryJournal"><h2>📖 The Discovery Journal</h2><p id="journalPadHelp">D-pad: scroll · B or Y: close</p>${chapterJournalBlurb()}${ironsideTrailJournal()}<p>Every woodland adventure becomes part of your story.</p><p><b>🐇 Dylan friendship:</b> ${state.friends.heri}/100<br><b>🦊 Skölli${amyActor.ready?' (Amy’s pet)':''} friendship:</b> ${state.friends.skolli}/100</p><h3>Region: ${expandedRegion(state.x,state.y)?.name||'Haigen’s Woodlands'}</h3><p>Explore the new roads to discover six surrounding landscapes.</p>${boatwrightJournal()}${lakeCensusJournal()}${northernPackJournal()}<h3>Family at First Clearing</h3><p>Grandad Kev and Big Nanny live beside the main woodland campfire, southwest of the cottage. They walk around the hearth and rest nearby. Kev carries a crossbow; his ordinary camp tools are separate.</p><h3>Haigen's thoughts and plans</h3><p>${autoThought()}</p><p><b>Mode:</b> ${state.autonomy?'Haigen is adventuring independently':'You are in control'}</p>${trollHabitats.some(t=>state.discoveries.includes(t.name))?'<h3>Troll sightings</h3><p>'+trollHabitats.filter(t=>state.discoveries.includes(t.name)).map(t=>t.name).join(' · ')+'</p>':''}<h3>Botanical discoveries</h3><p>${state.discoveries.filter(n=>flowerKinds.some(f=>f.name===n)).map(n=>{const f=flowerKinds.find(x=>x.name===n);return f.icon+' '+n+' ('+(state.herbs[n]||0)+') · '+f.use}).join('<br>')||'Explore the woods and collect flowers with X!'}</p><h3>My diary</h3><p>Haigen writes automatically as he discovers and wonders. Open 🐦‍⬛ Raven Post for his letters.</p><p>Mood: ${mood()} · Fun: ${Math.ceil(state.fun)}/100 · Activity: ${Math.ceil(state.activity)}/100</p><textarea id="diaryText" maxlength="800" rows="3" style="width:100%;box-sizing:border-box" placeholder="Today I felt..."></textarea><button class="btn" id="diarySave">📖 Add diary entry</button>${state.diaryEntries.slice(-100).reverse().map(e=>`<p>📝 ${safeText(e.text)}</p>`).join('')}<h3>Memories</h3>${state.memories.map(m=>`<p style="border-bottom:1px solid #ffffff33;padding-bottom:9px">${safeText(m)}</p>`).join('')}</section>`);$('diarySave').onclick=()=>{const v=$('diaryText').value.trim();if(!v)return;state.diaryEntries.push({text:v.slice(0,800),at:Date.now(),mood:mood()});save();journal()}}const recipes=[{kind:'vegetableMeal',name:'🥕 Garden vegetable stew',wood:0,stone:0,vegetables:3,desc:'Cook your vegetable harvest into a filling meal'},{kind:'meatMeal',name:'🍖 Campfire roast',wood:0,stone:0,rawMeat:1,desc:'Cook collected meat into a hearty meal'},{kind:'antidote',name:'🧪 Woodland antidote',wood:0,stone:0,medicinalMushrooms:1,herbs:1,desc:'Combine one blue medicinal mushroom and a flower to cure poison'},{kind:'eggMeal',name:'🍳 Fried eggs',wood:0,stone:0,eggs:2,desc:'Turn two eggs into one hearty meal'},{kind:'fishMeal',name:'🐟 Grilled fish',wood:0,stone:0,fish:1,desc:'Cook a fresh fish caught from the jetty'},{kind:'salve',name:'🌿 Woodland salve',wood:0,stone:0,herbs:2,mushrooms:1,desc:'A healing remedy made from wildflowers and mushrooms'},{kind:'tea',name:'🍵 Forest tea',wood:0,stone:0,herbs:1,berries:2,desc:'A restorative woodland brew'},{kind:'mushroomMeal',name:'🍄 Mushroom stew',wood:0,stone:0,mushrooms:3,desc:'A nourishing meal from gathered fungi'},{kind:'shovel',name:'🥄 Digging shovel',wood:4,stone:0,twigs:2,desc:'Dig soft earth for clay, flint and buried finds'},{kind:'pickaxe',name:'⛏️ Rough flint pickaxe',wood:5,stone:0,twigs:3,desc:'Break large boulders into small stone pieces you can collect'},{kind:'axe',name:'🪓 Stone axe',wood:2,stone:2,desc:'Collect twice as much wood'},{kind:'torch',name:'🔦 Torch',wood:2,stone:1,desc:'A useful tool for future dark adventures'},{kind:'net',name:'🦋 Catch-and-release net',wood:2,stone:0,twigs:3,leaves:2,desc:'Catch butterflies and carry a frog back to its pond before releasing it'},{kind:'meal',name:'🍲 Berry meal',wood:0,stone:0,berries:3,desc:'Prepare food from gathered berries'},{kind:'campfire',name:'🔥 Stone-ring campfire',wood:2,stone:2,twigs:2,desc:'Build a fire circle in the First Clearing'},{kind:'shelter',name:'🏕️ Leaf-and-log lean-to',wood:6,stone:0,twigs:2,leaves:3,desc:'Your first home: a woodland shelter of timber, twigs and leaves'}];recipes.push(...campStages.slice(1));function availableRecipes(){return recipes.map((r,i)=>({r,i})).filter(({r})=>!campStages.some(t=>t.kind===r.kind)||campStages[state.campTier]?.kind===r.kind)}
+function journal(){open(`<section id="discoveryJournal"><h2>📖 The Discovery Journal</h2><p id="journalPadHelp">D-pad: scroll · B or Y: close</p>${chapterJournalBlurb()}${ironsideTrailJournal()}${landingTracksJournal()}<p>Every woodland adventure becomes part of your story.</p><p><b>🐇 Dylan friendship:</b> ${state.friends.heri}/100<br><b>🦊 Skölli${amyActor.ready?' (Amy’s pet)':''} friendship:</b> ${state.friends.skolli}/100</p><h3>Region: ${expandedRegion(state.x,state.y)?.name||'Haigen’s Woodlands'}</h3><p>Explore the new roads to discover six surrounding landscapes.</p>${boatwrightJournal()}${lakeCensusJournal()}${northernPackJournal()}<h3>Family at First Clearing</h3><p>Grandad Kev and Big Nanny live beside the main woodland campfire, southwest of the cottage. They walk around the hearth and rest nearby. Kev carries a crossbow; his ordinary camp tools are separate.</p><h3>Haigen's thoughts and plans</h3><p>${autoThought()}</p><p><b>Mode:</b> ${state.autonomy?'Haigen is adventuring independently':'You are in control'}</p>${trollHabitats.some(t=>state.discoveries.includes(t.name))?'<h3>Troll sightings</h3><p>'+trollHabitats.filter(t=>state.discoveries.includes(t.name)).map(t=>t.name).join(' · ')+'</p>':''}<h3>Botanical discoveries</h3><p>${state.discoveries.filter(n=>flowerKinds.some(f=>f.name===n)).map(n=>{const f=flowerKinds.find(x=>x.name===n);return f.icon+' '+n+' ('+(state.herbs[n]||0)+') · '+f.use}).join('<br>')||'Explore the woods and collect flowers with X!'}</p><h3>My diary</h3><p>Haigen writes automatically as he discovers and wonders. Open 🐦‍⬛ Raven Post for his letters.</p><p>Mood: ${mood()} · Fun: ${Math.ceil(state.fun)}/100 · Activity: ${Math.ceil(state.activity)}/100</p><textarea id="diaryText" maxlength="800" rows="3" style="width:100%;box-sizing:border-box" placeholder="Today I felt..."></textarea><button class="btn" id="diarySave">📖 Add diary entry</button>${state.diaryEntries.slice(-100).reverse().map(e=>`<p>📝 ${safeText(e.text)}</p>`).join('')}<h3>Memories</h3>${state.memories.map(m=>`<p style="border-bottom:1px solid #ffffff33;padding-bottom:9px">${safeText(m)}</p>`).join('')}</section>`);$('diarySave').onclick=()=>{const v=$('diaryText').value.trim();if(!v)return;state.diaryEntries.push({text:v.slice(0,800),at:Date.now(),mood:mood()});save();journal()}}const recipes=[{kind:'vegetableMeal',name:'🥕 Garden vegetable stew',wood:0,stone:0,vegetables:3,desc:'Cook your vegetable harvest into a filling meal'},{kind:'meatMeal',name:'🍖 Campfire roast',wood:0,stone:0,rawMeat:1,desc:'Cook collected meat into a hearty meal'},{kind:'antidote',name:'🧪 Woodland antidote',wood:0,stone:0,medicinalMushrooms:1,herbs:1,desc:'Combine one blue medicinal mushroom and a flower to cure poison'},{kind:'eggMeal',name:'🍳 Fried eggs',wood:0,stone:0,eggs:2,desc:'Turn two eggs into one hearty meal'},{kind:'fishMeal',name:'🐟 Grilled fish',wood:0,stone:0,fish:1,desc:'Cook a fresh fish caught from the jetty'},{kind:'salve',name:'🌿 Woodland salve',wood:0,stone:0,herbs:2,mushrooms:1,desc:'A healing remedy made from wildflowers and mushrooms'},{kind:'tea',name:'🍵 Forest tea',wood:0,stone:0,herbs:1,berries:2,desc:'A restorative woodland brew'},{kind:'mushroomMeal',name:'🍄 Mushroom stew',wood:0,stone:0,mushrooms:3,desc:'A nourishing meal from gathered fungi'},{kind:'shovel',name:'🥄 Digging shovel',wood:4,stone:0,twigs:2,desc:'Dig soft earth for clay, flint and buried finds'},{kind:'pickaxe',name:'⛏️ Rough flint pickaxe',wood:5,stone:0,twigs:3,desc:'Break large boulders into small stone pieces you can collect'},{kind:'axe',name:'🪓 Stone axe',wood:2,stone:2,desc:'Collect twice as much wood'},{kind:'torch',name:'🔦 Torch',wood:2,stone:1,desc:'A useful tool for future dark adventures'},{kind:'net',name:'🦋 Catch-and-release net',wood:2,stone:0,twigs:3,leaves:2,desc:'Catch butterflies and carry a frog back to its pond before releasing it'},{kind:'meal',name:'🍲 Berry meal',wood:0,stone:0,berries:3,desc:'Prepare food from gathered berries'},{kind:'campfire',name:'🔥 Stone-ring campfire',wood:2,stone:2,twigs:2,desc:'Build a fire circle in the First Clearing'},{kind:'shelter',name:'🏕️ Leaf-and-log lean-to',wood:6,stone:0,twigs:2,leaves:3,desc:'Your first home: a woodland shelter of timber, twigs and leaves'}];recipes.push(...campStages.slice(1));function availableRecipes(){return recipes.map((r,i)=>({r,i})).filter(({r})=>!campStages.some(t=>t.kind===r.kind)||campStages[state.campTier]?.kind===r.kind)}
 function recipeCard({r,i},attr){return `<div class="item"><div><b>${r.name}</b><div class="small">${r.desc}<br>🪵 ${r.wood} · 🪨 ${r.stone} · 🌿 ${r.twigs||0} · 🍃 ${r.leaves||0}${r.berries?' · 🍓 '+r.berries:''}${r.mushrooms?' · 🍄 '+r.mushrooms:''}${r.herbs?' · 🌼 '+r.herbs:''}${r.eggs?' · 🥚 '+r.eggs:''}${r.fish?' · 🐟 '+r.fish:''}${r.rawMeat?' · 🥩 '+r.rawMeat:''}${r.vegetables?' · 🥕 '+r.vegetables:''}${r.medicinalMushrooms?' · 🩵 '+r.medicinalMushrooms:''}</div></div><button class="btn" data-${attr}="${i}">Build</button></div>`}
 function campBuild(){const choices=availableRecipes().filter(({r})=>campStages.some(t=>t.kind===r.kind)||r.kind==='campfire');open(`<h2>🏕️ Upgrade First Clearing</h2><p><b>Earned home: Level ${state.campTier} of 5</b> · Viewing Level ${housePreviewTier||state.campTier}</p><div class="item"><div><b>🏡 House artwork preview</b><div class="small">Switch between all five designs without losing upgrades or materials.</div></div><button class="btn" id="housePrev">◀</button><button class="btn" id="houseNext">▶</button><button class="btn" id="houseEarned">Earned</button></div><p>${state.campTier>=5?'All home upgrades completed.':'Each upgrade advances to the next level once, provided you have the materials.'}</p><p class="small">You have 🪵 ${state.wood} carried · 📦 ${state.woodStored} stored · 🪨 ${state.stone} stone · 🌿 ${state.twigs} twigs · 🍃 ${state.leaves} leaves</p>${choices.map(v=>recipeCard(v,'camp-recipe')).join('')}<p class="small">Press B to return to the woodland.</p>`);document.querySelectorAll('[data-camp-recipe]').forEach(b=>b.onclick=()=>build(+b.dataset.campRecipe));$('housePrev').onclick=()=>{housePreviewTier=Math.max(1,(housePreviewTier||state.campTier)-1);campBuild()};$('houseNext').onclick=()=>{housePreviewTier=Math.min(5,(housePreviewTier||state.campTier)+1);campBuild()};$('houseEarned').onclick=()=>{housePreviewTier=0;campBuild()}}
 const craftCategories=[
@@ -29368,7 +29396,7 @@ function amyFollowUpAvailable(reach=30){
   !chartIndoors()&&!state.raftAfloat&&!state.skiffAtSea&&!dunesFerryTrip&&!incaVisit&&collapseRemaining<=0;
 }
 let amyWolfVoice=null,amyWolfCheckAt=0;
-function amyWolfWarningReach(who,reach){
+function amyConversationReach(who,reach){
  const a=nikoActor(who),need=residentBook.actors.amy.needs;
  return !!(a&&state.familyAmyMeet?.[who]&&amyActor.ready&&!amyActor.room&&dist(a,amyActor)<=reach&&
   (who==='haigen'?(!state.resting&&!haigenKnock?.remaining):a.ready&&!a.room&&!a.napping&&!incaStudioVisit&&!siblingAway('inca'))&&
@@ -29377,7 +29405,7 @@ function amyWolfWarningReach(who,reach){
   need.health>=50&&need.food>=37&&need.energy>=30&&!campDanger(a.x,a.y)&&!campDanger(amyActor.x,amyActor.y)&&amyDryLine(amyActor,a));
 }
 function amyShareWolfWarning(who,reach){
- if(!amyWolfWarningReach(who,reach))return null;
+ if(!amyConversationReach(who,reach))return null;
  const now=state.residentClock,options={now,tag:'wolfTrail',inReach:true,firsthand:true};
  const seen=residentAI.shareable(residentBook,'amy',who,options);
  if(!seen?.location)return null;
@@ -29414,10 +29442,24 @@ function drawAmyWolfWarning(){
  const z=worldZoom();
  return drawResidentBubble('Amy: '+v.text,W/2+(amyActor.x-cam.x)*z,H/2+(amyActor.y-174-cam.y)*z-8,false,true);
 }
+function talkLandingTracks(){
+ const who=controlledSibling;
+ if(landingTracksStage(who)!=='seen'||!amyConversationReach(who,30))return false;
+ const name=who==='inca'?'Inca':'Haigen';
+ const reply='Next time you go down there, look where the marks leave the mud. The tracks alone won’t tell you who made them.';
+ storeLandingTracks(who,'told');
+ rememberLandingTracks(who,'I told Amy about the marks at Forgotten Landing. She suggested looking where they leave the mud.');
+ amyTrip.holdUntil=state.residentClock+2200;
+ const actor=nikoActor(who);amyActor.dir=trollFacing(actor.x-amyActor.x,actor.y-amyActor.y);
+ save();
+ open('<h2>Amy</h2><p><b>'+name+':</b> “I saw deep drag marks leading out of the water at Forgotten Landing.”</p><p><b>Amy:</b> “'+reply+'”</p>');
+ return true;
+}
 function talkAmyAgain(){
  if(!amyFollowUpAvailable())return false;
  const warning=amyShareWolfWarning(controlledSibling,30);
  if(warning){open('<h2>Amy</h2><p>“'+safeText(warning)+'”</p>');return true;}
+ if(talkLandingTracks())return true;
  const action=amyTrip.action??(state.teamOrders.some(j=>j.actor==='amy')?'markedBerries':null),warn=amyRefuge.goal||campDanger(amyActor.x,amyActor.y),line=warn?
   'Careful. I’m staying clear of the wildlife until it moves on.':
   {tend:'I’m checking the woodland where trees were cut. The young growth needs looking after.',gather:'I’m looking for ripe berries for the camp.',markedBerries:'I’m heading to the bush you marked. These berries are for everyone.',deliver:'I’m taking these berries to Nanny’s ingredient box.',scout:'I’m taking a look around the woods.',eat:'I’m heading back for something to eat.',recover:'I need a little time to recover.',rest:'I’m taking a rest before I head out again.',shelter:'I’m heading back to the lodgings.'}[action]||

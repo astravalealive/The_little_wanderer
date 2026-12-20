@@ -7,6 +7,7 @@ const route=[{x:1230,y:1482},{x:1060,y:1312},{x:890,y:1142},{x:788,y:1006},{x:96
 const d=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),capture=process.env.PAD_OUT;
 const old=process.env.EXPECT_LEGACY_RECONNECT==='1';
 const baseline=process.env.EXPECT_COUCH_BASELINE==='1';
+const inspectTracks=process.env.CHECK_LANDING_TRACKS==='1';
 (async()=>{
  const layouts=process.env.PAD_LAYOUT
   ?[process.env.PAD_LAYOUT.split('x').map(Number)]
@@ -27,6 +28,20 @@ const baseline=process.env.EXPECT_COUCH_BASELINE==='1';
    };
   });
   await p.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
+  if(inspectTracks&&width>=1200){
+   await p.route('**/haigen-engine-v588.js?*',async r=>{
+    const response=await r.fetch(),source=await response.text(),tag=' window.__v127Bridge={';
+    assert.equal(source.split(tag).length,2);
+    // Read Amy's real walking position and request paths, without changing save or world state.
+    await r.fulfill({response,body:source.replace(tag,`
+     window.tracksQA={
+      sample:()=>({x:state.x,y:state.y,amy:{x:amyActor.x,y:amyActor.y,ready:amyActor.ready},met:state.familyAmyMeet?.haigen===true,
+       inReach:amyIntroductionAvailable(36)||amyFollowUpAvailable(26),stage:state.story.stage}),
+      path:goal=>awakeningRoute(goal,22)
+     };
+    `+tag)});
+   });
+  }
   await p.goto(url.href,{waitUntil:'domcontentloaded'});
   await p.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.__v127Bridge?.snapshot(),null,{timeout:65000});
   const snap=()=>p.evaluate(()=>{const {x,y,scene,equipped}=window.__v127Bridge.snapshot();return{x,y,scene,equipped};});
@@ -193,6 +208,11 @@ const baseline=process.env.EXPECT_COUCH_BASELINE==='1';
     assert.ok(d(before,await camera())<8,'B dismisses without scouting');
    }
    assert.ok(d(end,await snap())<1,'the clue never moves Haigen');
+   if(inspectTracks){
+    const tracks=await p.evaluate(()=>JSON.parse(localStorage.getItem('wandererV127PreviewSave'))?.landingTracks);
+    if(big)assert.deepEqual(tracks,{haigen:'seen',inca:null},'only Haigen inspected the marks');
+    else assert.equal(tracks,undefined,'B dismissed without learning or saving the clue');
+   }
   }else if(baseline){
    await press(0);await press(1);
    assert.equal(await clue.isVisible(),true,'previous release ignores A/B in the clue');
@@ -211,6 +231,60 @@ const baseline=process.env.EXPECT_COUCH_BASELINE==='1';
   }
   assert.ok(d(start,await snap())<22);
   console.log('Real controller-input return to camp passed at '+width+'×'+height);
+  if(inspectTracks&&big){
+   const journal=p.locator('#discoveryJournal'),note=p.locator('#landingTracksNote'),modal=p.locator('#modalBody');
+   const read=()=>p.evaluate(()=>tracksQA.sample());
+   const visitAmy=async()=>{
+    let plan=[],lastGoal=null,redo=0,stalled=0,last=null;
+    try{
+     for(let i=0;i<330;i++){
+      const v=await read();if(v.inReach)return;
+      const g=v.amy;assert.ok(g.ready);
+      if(last)stalled=d(last,v)<1.3?stalled+1:0;
+      last=v;
+      while(plan.length&&d(v,plan[0])<15)plan.shift();
+      if(!plan.length||!lastGoal||d(g,lastGoal)>30||stalled>9){
+       plan=await p.evaluate(q=>tracksQA.path(q),g);lastGoal=g;stalled=0;redo++;
+      }
+      const aim=plan[0]||g,n=d(v,aim),gain=Math.max(.42,Math.min(.90,n/40));
+      await axes((aim.x-v.x)/Math.max(1,n)*gain,(aim.y-v.y)/Math.max(1,n)*gain);
+      await p.waitForTimeout(70);
+     }
+     throw Error('Controller could not approach Amy: '+JSON.stringify({last,lastGoal,redo}));
+    }finally{await axes(0,0);}
+   };
+   await press(3);await journal.waitFor({state:'visible'});
+   assert.match(await note.innerText(),/Tell Amy/);
+   await press(1);
+   const stage=(await read()).stage;
+   await p.reload({waitUntil:'domcontentloaded'});
+   await p.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.tracksQA?.sample().amy.ready,null,{timeout:75000});
+   await press(3);await journal.waitFor({state:'visible'});
+   assert.match(await note.innerText(),/Tell Amy/,'first-hand note survives return and reload');
+   await press(1);
+   let told=false;
+   for(let n=0;n<5&&!told;n++){
+    await visitAmy();
+    await press(2);
+    if(!await p.locator('#overlay.open').count())continue;
+    if(await p.locator('#amyDiaryTalk').count()){
+     await p.waitForSelector('#amyDiaryTalk.pad-choice');
+     await press(0);
+    }
+    told=/look where the marks leave the mud/.test(await modal.innerText());
+    if(told&&capture)await p.screenshot({path:capture+'/amy-tracks-'+width+'.png'});
+    await press(1);
+   }
+   assert.ok(told,'real controller talk at Amy acknowledges the tracks');
+   assert.equal((await read()).stage,stage,'observing and talking do not advance the main story');
+   assert.deepEqual(await p.evaluate(()=>JSON.parse(localStorage.getItem('wandererV127PreviewSave')).landingTracks),{haigen:'told',inca:null});
+   await p.reload({waitUntil:'domcontentloaded'});
+   await p.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady,null,{timeout:75000});
+   await press(3);await journal.waitFor({state:'visible'});
+   assert.match(await note.innerText(),/Amy suggested/,'the received advice survives a second reload');
+   console.log('Real gamepad route: personally inspected, remembered after reload, reported in reach to Amy, and advice persisted.');
+  }
+
   if(width===844&&!old&&!baseline){
    await p.evaluate(()=>pads.connection(false));
    await p.waitForFunction(()=>document.getElementById('controllerIndicator').hidden);
