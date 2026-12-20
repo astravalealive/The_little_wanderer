@@ -26667,6 +26667,16 @@ gameCanvas.addEventListener('pointerup',e=>{
  e.preventDefault();e.stopImmediatePropagation();
 },true);
 gameCanvas.addEventListener('pointercancel',e=>{stumpTapCapture.delete(e.pointerId);mountainTapCapture.delete(e.pointerId);},true);
+// Dismiss without blocking outside taps, camera gestures or other controls.
+document.addEventListener('pointerdown',e=>{
+ if(kevTorchChoice&&e.target!==$('removeKevTorch'))clearKevTorchChoice();
+},true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')clearKevTorchChoice();});
+$('removeKevTorch')?.addEventListener('click',()=>{
+ const post=kevTorchChoice?.post,valid=kevTorchChoiceValid();
+ clearKevTorchChoice();
+ if(valid&&retireKevTorch(post))save();
+});
 const homesteadTap=new Map();
 gameCanvas.addEventListener('pointerdown',e=>{
  if(nikoVisit||duneBasinVisit||mountainInside)return;
@@ -27942,8 +27952,33 @@ function retireKevTorch(p){
  state.kevRetiredTorchSites=kevRetiredTorchIds([...(Array.isArray(state.kevRetiredTorchSites)?state.kevRetiredTorchSites:[]),p.id]);
  return true;
 }
+let kevTorchChoice=null;
+function clearKevTorchChoice(){
+ if(!kevTorchChoice)return;
+ kevTorchChoice=null;
+ $('removeKevTorch').hidden=true;
+}
+function kevTorchChoiceValid(){
+ const c=kevTorchChoice;
+ return !!c&&c.who===controlledSibling&&teamOrderContext()&&!chartIndoors()&&!menuOpen()&&
+  state.structures.includes(c.post)&&kevRemovableTorch(c.post)&&!kevTorchRetired(c.post.id);
+}
+function renderKevTorchChoice(){
+ if(!kevTorchChoice)return;
+ if(!kevTorchChoiceValid())return clearKevTorchChoice();
+ const p=kevTorchChoice.post,z=worldZoom(),r=gameCanvas.getBoundingClientRect();
+ const x=W*.5+(p.x-cam.x)*z,y=H*.5+(p.y-34-cam.y)*z;
+ if(x<0||x>W||y<0||y>H)return clearKevTorchChoice();
+ const button=$('removeKevTorch');
+ const edge=clamp(38*z,18,72)+7;
+ const gap=8;
+ const left=x+edge+84<=W-gap?x+edge:Math.max(gap,x-edge-84);
+ button.style.left=Math.round(r.left+left)+'px';
+ button.style.top=Math.round(r.top+clamp(y,30,H-30))+'px';
+ button.hidden=false;
+}
 function tapKevTorch(wx,wy){
- if(!teamOrderContext()||chartIndoors()||!Number.isFinite(wx)||!Number.isFinite(wy))return false;
+ if(!$('removeKevTorch')||!teamOrderContext()||chartIndoors()||!Number.isFinite(wx)||!Number.isFinite(wy))return false;
  // Pick the foreground post where silhouettes overlap; use the actual
  // painted width and a small touch allowance rather than a glow radius.
  const padding=clamp(7/worldZoom(),7,17);
@@ -27953,13 +27988,8 @@ function tapKevTorch(wx,wy){
   return Math.abs(wx-p.x)<=wide+padding&&wy>=p.y-(torchPostBurning(p)?149:132)-padding&&wy<=p.y+padding;
  }).sort((a,b)=>b.y-a.y||Math.abs(a.x-wx)-Math.abs(b.x-wx))[0];
  if(!post)return false;
- const who=controlledSibling;
- open('<h2>Kev’s torch post</h2><p>Take this post down and leave this spot clear? Kev will look after his other torches as usual.</p><div class="item"><button class="btn" id="keepKevTorch">Keep it</button><button class="btn" id="removeKevTorch">Remove torch</button></div>');
- $('keepKevTorch').onclick=close;
- $('removeKevTorch').onclick=()=>{
-  if(who!==controlledSibling||!teamOrderContext()||chartIndoors()||!retireKevTorch(post))return close();
-  close();notify('Torch removed. Kev will leave this spot clear.');
- };
+ kevTorchChoice={post,who:controlledSibling};
+ renderKevTorchChoice();
  return true;
 }
 function kevGroundApproach(a,p,stand=grandStand){
@@ -32370,12 +32400,13 @@ function frame(now){
   if(buildingSurvey)drawBuildingSurvey();
   if(!duneBasinVisit&&!nikoVisit&&!alfheimVisit){drawWorldLandmarkName(dt,now);drawSaltwickConversation();drawWandererGreeting();drawCampResidentConversation(now);drawWorldActionPrompt(now);}
   renderLandingClueCard(now);
+  renderKevTorchChoice();
   if(measure)diag.renderMs+=performance.now()-t;
   if(!window.__haigenWorldReady)saltwickArt?.warmLodge?.();
   window.__haigenWorldReady=true;
   if(window.__haigenOpeningFrame)window.__haigenOpeningFrame(openingArtworkReady());
   const error=$('worldError');if(error&&error.style.display!=='none'){error.style.display='none';lastWorldError='';}
- }catch(error){hideLandingClueCard();reportWorldError(error);}
+ }catch(error){clearKevTorchChoice();hideLandingClueCard();reportWorldError(error);}
  if(measure){diag.frameMs.push(performance.now()-frameStart);if(diag.frameMs.length>60)diag.frameMs.shift();diag.frameGapMs.push(frameGap);if(diag.frameGapMs.length>60)diag.frameGapMs.shift();diag.frames++;if(now-diag.lastPanel>=500){diag.lastPanel=now;diag.renderPanel()}}
  requestAnimationFrame(frame);
 }// Same-origin GitHub Pages version check. Updates are opt-in, never interrupt play.
