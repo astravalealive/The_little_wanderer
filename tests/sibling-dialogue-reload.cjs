@@ -41,3 +41,30 @@ state=clone();reset();state.sharedSiblingBond.lastAt='50000';state.sharedSibling
 assert.equal(run(),true,'corrupt strings are not accepted as valid clocks');
 assert.equal(state.sharedSiblingBond.memories.length,memoryCount+1,'existing bond memories remain');
 console.log('Sibling dialogue: saved cooldowns, exact encounter boundary, later needs, and invalid clocks passed.');
+
+// The live engine's pacing policy: one readable line at a time, with
+// the longer line getting extra time without changing saved clock state.
+const engine=fs.readFileSync(require.resolve('../haigen-engine-v588.js'),'utf8');
+const pacing=vm.createContext({clamp:(n,lo,hi)=>Math.max(lo,Math.min(hi,n))});
+vm.runInContext(engine.slice(engine.indexOf('function dialogueReadDuration('),engine.indexOf('function layoutWorldToast(')),pacing);
+const duration=pacing.dialogueReadDuration;
+const short='Mind the wolf.';
+const long='I saw a wolf where the path bends by the shore. Go round through the trees and leave it room before you come back towards camp.';
+assert.equal(duration(short),4200);
+assert.ok(duration(long)>=11500&&duration(long)<=12000);
+assert.equal(duration('Very '.repeat(100)),12000);
+state=fresh();reset();
+live.siblingTalk={left:0,lines:[['inca',long],['haigen',short]]};
+let danger=false;
+const spoken=[],cleared=[];
+const hear=dt=>tick(dt,actor,mind,{state,dist:()=>10,nightStrength:()=>0,playerMotion:{},
+ dialogueReadDuration:duration,campDanger:()=>danger,
+ think:(line,ms)=>spoken.push([line,ms]),clearSiblingSpeech:line=>cleared.push(line[1])},live);
+assert.equal(hear(33),true);assert.equal(mind.thought,long);
+assert.equal(live.incaSpeechUntil,duration(long));
+assert.equal(hear(4300),true);assert.deepEqual(spoken,[]);
+assert.equal(hear(duration(long)-4300),true);assert.deepEqual(spoken,[[short,4200]]);
+assert.deepEqual(cleared,[long]);
+danger=true;assert.equal(hear(33),false);
+assert.equal(cleared.at(-1),short);assert.equal(live.siblingTalk,null);
+console.log('Reading pace: short line, longer line, no overlap, bounded timing and immediate danger interruption passed.');

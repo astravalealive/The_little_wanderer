@@ -229,6 +229,10 @@ const checkPadSound=process.env.CHECK_PAD_SOUND==='1';
   if(capture)await p.screenshot({path:capture+'/landing-'+width+'.png'});
   const clueFont=await clue.evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
   assert.equal(clueFont,big?19:14);
+  if(process.env.CHECK_READING_TIME==='1'){
+   await p.waitForTimeout(12000);
+   assert.ok(await clue.isVisible(),'unattended clue stays readable until the player acts');
+  }
   const actionLabels=clue.locator('kbd');
   if(!old&&!baseline){
    assert.deepEqual(await actionLabels.allTextContents(),['A','B']);
@@ -312,6 +316,10 @@ const checkPadSound=process.env.CHECK_PAD_SOUND==='1';
      await press(0);
     }
     told=/look where the marks leave the mud/.test(await modal.innerText());
+    if(told&&process.env.CHECK_READING_TIME==='1'){
+     await p.waitForTimeout(12000);
+     assert.match(await modal.innerText(),/look where the marks leave the mud/,'deliberate dialogue waits for the player');
+    }
     if(told&&capture)await p.screenshot({path:capture+'/amy-tracks-'+width+'.png'});
     await press(1);
    }

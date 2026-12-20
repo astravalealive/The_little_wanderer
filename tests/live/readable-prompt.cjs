@@ -54,6 +54,23 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
       return {drawn,debug:{x:state.x,y:state.y,cam,zoom:worldZoom(),action:typeof worldActionPrompt==='undefined'?null:worldActionPrompt,hud:getWorldNameHud(performance.now()),raft:raftEnds(),interior:[!!homeInside,!!visitorRoom,!!emberRoom,menuOpen(),controlledSibling]},toast:{...toast.getBoundingClientRect().toJSON(),shown:toast.classList.contains('show'),
        pointer:getComputedStyle(toast).pointerEvents,word:toast.textContent},hud,w:W,h:H,built:state.raftBuilt,eggs:state.eggs,nest:state.nestEggs};
      },
+     openingLine(text){
+      // Quiet test world only. Use the same dialogue drawer and timers,
+      // but don't let unrelated residents produce a new line mid-test.
+      pageSuspended=true;
+      state.autonomy=true;state.resting=false;state.daytime=36;
+      incaActor.ready=true;incaActor.room=null;
+      cam.x=state.x;cam.y=state.y;cameraDetached=false;
+      Object.assign(incaActor,{x:state.x+155,y:state.y+130});
+      incaMind().thought=text;
+      incaSpeechLast='';incaSpeechRepeat=0;
+      updateIncaSpeech();
+     },
+     readLine(){
+      updateIncaSpeech();
+      const bubble=$('incaSpeech');
+      return {visible:getComputedStyle(bubble).visibility==='visible',text:bubble.textContent};
+     },
      notify,silence:silenceWorldToast
     };
    `+mark)});
@@ -133,6 +150,16 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   await page.evaluate(t=>promptQA.notify(t),notice);
   await page.getByRole('button',{name:'Adventure menu'}).tap();
   assert.equal(await page.locator('#toast').evaluate(e=>getComputedStyle(e).visibility),'hidden');
+  await page.getByRole('button',{name:'Adventure menu'}).tap();
+  await page.evaluate(()=>promptQA.silence());
+  const line='The deer crossed the lower path this morning. Follow the bank until you see the stones and then look for the tracks in the mud.';
+  await page.evaluate(line=>promptQA.openingLine(line),line);
+  const read=()=>page.evaluate(()=>promptQA.readLine());
+  assert.deepEqual(await read(),{visible:true,text:line});
+  await pause(5300);
+  assert.deepEqual(await read(),{visible:true,text:line},'long character speech survives the old four-and-a-half-second timeout');
+  if(process.env.PROMPT_QA_IMAGE)await page.screenshot({path:process.env.PROMPT_QA_IMAGE+'-speaking.png'});
+  await page.waitForFunction(()=>!promptQA.readLine().visible,null,{timeout:8000});
   assert.deepEqual(errors,[]);
   console.log('PASS readable prompts: dock and coop touch, tablet zooms, four HUD layouts, longer notices and menu clearance.');
  }finally{await b.close();}

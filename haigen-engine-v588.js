@@ -4607,6 +4607,13 @@ function worldToastDuration(message){
  // Allow time to find the notice, then about 185 words per minute.
  return clamp(1250+Math.max(words*325,copy.length*34),3000,11000);
 }
+function dialogueReadDuration(message,minimum=4200){
+ // Time to locate the speaker, then up to 150 words/minute. Longer words
+ // also count, and incidental chatter must still release the actors.
+ const copy=String(message).replace(/\p{Extended_Pictographic}\uFE0F?/gu,'').trim();
+ const words=copy?copy.split(/\s+/).length:0;
+ return Math.max(minimum,clamp(1500+Math.max(words*400,copy.length*45),4200,12000));
+}
 function layoutWorldToast(){
  const toast=$('toast');
  if(!document.body.classList.contains('v127-rpg')||!toast.classList.contains('show'))return;
@@ -6682,7 +6689,7 @@ function pickThought(topic){const pool=dialogue[topic]||dialogue.idle;const fres
 const oddThoughts=['Do frogs know they are damp?','Skölli looks like he knows my secrets.','If I were a mushroom, I would wear a tiny hat.','That stump looks suspiciously employed.','I wonder if squirrels have pockets.','Dylan has never paid rent. Not once.','My imaginary crown is extremely heavy.','I am not lost. The forest is misplaced.'];
 function currentThoughtTopic(){const nearDist=(p,r)=>dist(state,p)<r;if(state.food<2&&state.berries<3)return 'lowFood';if(state.coopTier&&state.nestEggs>=3&&nearDist(chickenNest,260))return 'eggs';if(state.coopTier&&nearDist(chickenNest,240))return 'chicken';if(nearDist(pond,400))return 'lake';if(nearDist(cottage,230))return 'camp';if(companions.some(c=>c.kind==='rabbit'&&nearDist(c,110)))return 'rabbit';if(companions.some(c=>c.kind==='fox'&&nearDist(c,110)))return 'fox';if(state.wood<3)return 'lowWood';if(state.stone<2)return 'lowStone';if(state.daytime%180>=112.5)return 'night';return Math.random()<.32?'silly':'woods'}
 let nextThoughtAt=0;
-function think(message,ms=3400,urgent=false){if(!urgent&&time<nextThoughtAt)return false;autoBubble=message;autoBubbleTimer=ms;nextThoughtAt=time+ms+rand(9000,16000);return true}
+function think(message,ms=3400,urgent=false){if(!urgent&&time<nextThoughtAt)return false;autoBubble=message;autoBubbleTimer=dialogueReadDuration(message,ms);nextThoughtAt=time+autoBubbleTimer+rand(9000,16000);return true}
 // Little Viking Hero: concise, offline, historically qualified Norse lore.
 const norseLore=[
  {topic:'Odin',fact:'Odin is linked with wisdom, poetry, war and the dead in Norse myth. He gave up an eye in a quest for wisdom.'},
@@ -15340,9 +15347,12 @@ function updateIncaSpeech(){
  const a=incaActor,m=state.incaMind,now=performance.now();
  if(siblingAway('inca')||!a.ready||a.room||!m||visitorRoom||homeInside||trollStumpInside||mountainInside||uiPanelOpen()){el.style.visibility='hidden';return;}
  const msg=String(m.thought||'');
- if(msg!==incaSpeechLast||now>=incaSpeechRepeat){incaSpeechLast=msg;incaSpeechUntil=now+4500;incaSpeechRepeat=now+18000;el.textContent=msg;}
+ const line=siblingTalk?.active?.[0]==='inca'&&siblingTalk.active[1]===msg;
+ if(msg!==incaSpeechLast||now>=incaSpeechRepeat){
+  incaSpeechLast=msg;incaSpeechUntil=now+dialogueReadDuration(msg,4500);incaSpeechRepeat=now+18000;el.textContent=msg;
+ }
  const z=worldZoom(),px=(a.x-cam.x)*z+W/2,py=(a.y-cam.y)*z+H/2;
- if(!msg||now>incaSpeechUntil||(msg.startsWith('My painting “')&&now>incaArtAdUntil)||px<0||px>W||py<0||py>H){el.style.visibility='hidden';return;}
+ if(!msg||(!line&&now>incaSpeechUntil)||(msg.startsWith('My painting “')&&now>incaArtAdUntil)||px<0||px>W||py<0||py>H){el.style.visibility='hidden';return;}
  const pad=Math.min(120,W*.23);let x=clamp(px,pad,W-pad),y=py-142*z-14;
  const haigen=$('haigenSpeech');
  if(haigen&&haigen.style.visibility==='visible'&&Math.abs(x-parseFloat(haigen.style.left))<190&&Math.abs(y-parseFloat(haigen.style.top))<75)y-=65;
@@ -20904,8 +20914,9 @@ function incaArtTick(dt,a,m,n){
  }
  incaArtTravel=0;a.moving=false;
  if(offer){
-  offer.advertised=true;incaArtAdUntil=performance.now()+4500;
-  incaRemember(m,'My painting “'+offer.title+'” is for sale for '+offer.price+' gold.','art');
+  const line='My painting “'+offer.title+'” is for sale for '+offer.price+' gold.';
+  offer.advertised=true;incaArtAdUntil=performance.now()+dialogueReadDuration(line,4500);
+  incaRemember(m,line,'art');
   incaArtRetry=performance.now()+15000;save();return true;
  }
  if(!atelier.incaDraft){if(!startIncaPainting(view))return false;incaArtSource=null;}
@@ -29435,7 +29446,7 @@ function amyOfferWolfWarning(){
  if(amyDiaryNear()||(who==='inca'?incaActor.moving:playerMotion.moving))return false;
  const line=amyShareWolfWarning(who,54);
  if(!line)return false;
- amyWolfVoice={who,text:line,until:now+3800};
+ amyWolfVoice={who,text:line,until:now+dialogueReadDuration(line)};
  return true;
 }
 function drawAmyWolfWarning(){
@@ -30456,7 +30467,7 @@ function clearSiblingSpeech(line,m){
  if(line[0]==='inca'&&m.thought===line[1]){m.thought='';incaSpeechUntil=0;}
  if(line[0]==='haigen'&&autoBubble===line[1])autoBubbleTimer=0;
 }
-function sharedEncounter(dt,a,m){return window.HaigenSharedEncounter(dt,a,m,{state,dist,nightStrength,playerMotion,think,paintingNow,homeInside,visitorRoom,mountainInside,frostholdRoom,trollStumpInside,incaRemember,mindWrite,save,sharedCampNeeds,campDanger,pendingIncaWarning,learnIncaWarning,sceneBlocked:siblingTalkSceneBlocked(),clearSiblingSpeech},{get siblingTalk(){return siblingTalk},set siblingTalk(v){siblingTalk=v},get autoPause(){return autoPause},set autoPause(v){autoPause=v},get incaSpeechUntil(){return incaSpeechUntil},set incaSpeechUntil(v){incaSpeechUntil=v},get sharedEncounterCheck(){return sharedEncounterCheck},set sharedEncounterCheck(v){sharedEncounterCheck=v}});}
+function sharedEncounter(dt,a,m){return window.HaigenSharedEncounter(dt,a,m,{state,dist,nightStrength,playerMotion,think,paintingNow,homeInside,visitorRoom,mountainInside,frostholdRoom,trollStumpInside,incaRemember,mindWrite,save,sharedCampNeeds,campDanger,pendingIncaWarning,learnIncaWarning,sceneBlocked:siblingTalkSceneBlocked(),clearSiblingSpeech,dialogueReadDuration},{get siblingTalk(){return siblingTalk},set siblingTalk(v){siblingTalk=v},get autoPause(){return autoPause},set autoPause(v){autoPause=v},get incaSpeechUntil(){return incaSpeechUntil},set incaSpeechUntil(v){incaSpeechUntil=v},get sharedEncounterCheck(){return sharedEncounterCheck},set sharedEncounterCheck(v){sharedEncounterCheck=v}});}
 let siblingExpedition=null,nextSiblingInvite=0;
 const chosenCampCompanion=window.HaigenCampCompanion();
 let companionSafetyAt=-Infinity;
