@@ -1114,18 +1114,31 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
 // Standard Xbox-style mapping: one action per press, never a world action on menu exit.
 {
  const pad={connected:true,mapping:'standard',buttons:Array.from({length:17},()=>({pressed:false,value:0})),axes:[0,0,0,0]};
- let showing=false,maps=0,closed=0,collects=0,swings=0;
+ let showing=false,maps=0,closed=0,collects=0,swings=0,looks=0,dismisses=0,clueNear=true;
+ const clue={style:{display:'none'}};
  const C=vm.createContext({navigator:{getGamepads:()=>[pad]},performance:{now:()=>0},
   menuOpen:()=>showing,showMap(){showing=true;maps++;},close(){showing=false;closed++;},
   $:()=>null,navigateMenu(){},focusChoice(){},viewSince:null,viewOpened:false,menuDirection:0,gamepadStartHeld:false,gamepadBHeld:false,menuAHeld:false,
   gamepadXHeld:false,gamepadRTHeld:false,state:{autonomy:false},controlledSibling:'haigen',emberRoom:null,mountainInside:false,
+  landingClueSeen:false,landingClueCard:clue,landingClueContext:()=>clueNear,
+  openLandingClueLook(){looks++;},dismissLandingClue(){dismisses++;},
   interact(){collects++;},useTool(){swings++;}});
  C.getGameplayPad=()=>Array.from(C.navigator.getGamepads()).find(p=>p&&p.connected);
- vm.runInContext(source.slice(source.indexOf('function menuController(){'),source.indexOf('function call(){',source.indexOf('function checkActions(')))+'\nthis.ctrl={menuController,checkActions};',C);
+ vm.runInContext(source.slice(source.indexOf('function handleLandingCluePad('),source.indexOf('function openLandingClueLook('))+
+  source.slice(source.indexOf('function menuController(){'),source.indexOf('function call(){',source.indexOf('function checkActions(')))+'\nthis.ctrl={menuController,checkActions};',C);
  const frame=()=>{const was=showing;C.ctrl.menuController();if(was||showing)C.ctrl.checkActions(true);if(!showing)C.ctrl.checkActions();};
  const key=(k,v)=>{pad.buttons[k].pressed=v;frame();};
  key(9,true);frame();assert.equal(maps,1);key(9,false);
+ clue.style.display='block';
  key(2,true);pad.buttons[7].value=.8;key(1,true);frame();assert.equal(closed,1);
+ assert.equal(dismisses,0,'B used to close the map cannot dismiss the landing clue');
+ key(1,false);
+ key(1,true);frame();assert.equal(dismisses,1,'fresh B dismisses once');key(1,false);
+ clueNear=false;
+ key(0,true);assert.equal(looks,0,'A revalidates the active clue context');
+ clueNear=true;frame();assert.equal(looks,0,'holding A cannot auto-accept a newly valid clue');
+ key(0,false);key(0,true);frame();assert.equal(looks,1,'fresh A investigates once');
+ key(0,false);clue.style.display='none';
  assert.equal(collects,0);assert.equal(swings,0);
  key(2,false);pad.buttons[7].value=0;frame();
  key(2,true);frame();assert.equal(collects,1);

@@ -6254,6 +6254,15 @@ function landingClueContext(){
 function hideLandingClueCard(){
  if(landingClueCard)landingClueCard.style.display='none';
 }
+function dismissLandingClue(){
+ landingClueSeen=true;
+ hideLandingClueCard();
+}
+function handleLandingCluePad(accept,back){
+ if((!accept&&!back)||landingClueSeen||landingClueCard?.style.display!=='block'||!landingClueContext())return;
+ if(back)dismissLandingClue();
+ else openLandingClueLook();
+}
 function openLandingClueLook(){
  const clue=landingClueContext();
  if(landingClueSeen||!clue||!landingClueCard||landingClueCard.style.display==='none')return;
@@ -6281,23 +6290,25 @@ function renderLandingClueCard(now){
  if(!landingClueCard){
   const card=document.createElement('aside');
   card.id='landingClue';card.setAttribute('aria-label','A clue at Forgotten Landing');
-  card.style.cssText='position:fixed;z-index:9;box-sizing:border-box;width:min(250px,calc(100vw - 24px));padding:8px 9px;color:#fff2cb;background:rgba(26,34,26,.92);border:1px solid #c6a370;border-radius:11px;box-shadow:0 2px 9px #0007;font:600 14px/1.25 system-ui;pointer-events:none';
+  card.style.cssText='position:fixed;z-index:9;box-sizing:border-box;width:min(250px,calc(100vw - 24px));padding:8px 9px;color:#fff2cb;background:rgba(26,34,26,.92);border:1px solid #c6a370;border-radius:11px;box-shadow:0 2px 9px #0007;font:600 var(--landing-clue-type,14px)/1.25 system-ui;pointer-events:none';
   const line=document.createElement('div');line.textContent='Something heavy was dragged up from the lake.';
   const options=document.createElement('div');options.style.cssText='display:flex;gap:6px;margin-top:3px';
-  const button=(text,action)=>{
-   const btn=document.createElement('button');btn.type='button';btn.textContent=text;
-   btn.style.cssText='box-sizing:border-box;flex:1;min-height:44px;padding:3px 4px;border:1px solid #a68556;border-radius:7px;background:#57452d;color:#fff2cb;font:700 13px system-ui;pointer-events:auto;touch-action:manipulation';
+  const button=(text,key,action)=>{
+   const btn=document.createElement('button');btn.type='button';
+   const hint=document.createElement('kbd');hint.setAttribute('aria-hidden','true');hint.textContent=key;
+   btn.append(hint,text);
+   btn.style.cssText='box-sizing:border-box;flex:1;min-height:44px;padding:3px 4px;border:1px solid #a68556;border-radius:7px;background:#57452d;color:#fff2cb;font:700 var(--landing-clue-button,13px) system-ui;pointer-events:auto;touch-action:manipulation';
    btn.addEventListener('click',action);options.appendChild(btn);
   };
-  button('Check it out',openLandingClueLook);
-  button('Not now',()=>{landingClueSeen=true;hideLandingClueCard();});
+  button('Check it out','A',openLandingClueLook);
+  button('Not now','B',dismissLandingClue);
   card.append(line,options);document.body.appendChild(card);landingClueCard=card;
  }
  const card=landingClueCard,frame=gameCanvas.getBoundingClientRect(),z=worldZoom();
  const ax=W/2+(clue.actor.x-cam.x)*z,ay=H/2+(clue.actor.y-cam.y)*z;
  if(ax<5||ax>W-5||ay<5||ay>H-5){hideLandingClueCard();return;}
  card.style.display='block';
- card.style.width=W>H&&H<520?'214px':'min(250px,calc(100vw - 24px))';
+ card.style.width=W>H&&H<520?'214px':'min(var(--landing-clue-width,250px),calc(100vw - 24px))';
  const w=card.offsetWidth,h=card.offsetHeight;
  const project=({left,right,top,bottom},pad=16)=>({
   left:W/2+(left-cam.x)*z-pad,right:W/2+(right-cam.x)*z+pad,
@@ -25431,6 +25442,7 @@ function menuController(){
   if($('worldMap')&&Math.abs(y)>.35&&now-mapZoomLast>90){changeMapZoom(-y*.28);mapZoomLast=now}
  }else{
   focusChoice(null);menuDirection=0;
+  handleLandingCluePad(accept&&!menuAHeld,back&&!gamepadBHeld);
   if(view){
    if(viewSince===null)viewSince=now;
    if(!viewOpened&&now-viewSince>=550){viewOpened=true;playtestMenu()}
