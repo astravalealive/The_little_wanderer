@@ -1,0 +1,15 @@
+# Faction politics: first playable agreement
+
+## Sources and limits
+
+- [Grímnismál, stanzas 5 and 43 (Thorpe translation)](https://wevikings.com/library/grimnismal/benjamin-thorpe-1866/): the gods give Álfheim to Freyr, and Ívaldi’s sons build Skíðblaðnir for Freyr. [Gylfaginning (Brodeur translation)](https://en.wikisource.org/wiki/The_Prose_Edda_%281916_translation_by_Arthur_Gilchrist_Brodeur%29/Gylfaginning) identifies the smiths as dwarves. This is evidence of a relationship through an individual, not an alliance or universal friendship between peoples. There is no universal elf–dwarf feud established by these passages.
+- [Skáldskaparmál (Brodeur translation)](https://mythopedia.com/library/prose-edda-brodeur-1916/skaldskaparmal/) uses overlapping language for the underground smiths in Sif's story. Do not assign every Norse supernatural being a fixed political bloc based on a modern fantasy taxonomy.
+- [Njáls saga (Dasent translation)](https://www.gutenberg.org/ebooks/17919) is a medieval literary source, not a historical record of fantasy beings. Use its witnessed settlements, compensation and failed negotiations for inspiration, not a claim of historical accuracy for the resulting game mechanics.
+
+## Haigen's World: invented, rooted in existing places
+
+The first dispute is about **one marked crossing and one real reserve of fallen wood**. The Ember crew needs fuel to do forge work, woodland residents protect living trees, and the troll household can agree to local passage rather than being hostile to everyone. No existing dwelling, portal, reserve, shop stock, friendly encounter, or save gets overwritten to stage the dispute. Start from neutral local relations. A resident’s standing with another resident and each pair’s agreements are separate; one rude visitor does not become a racial or faction-wide grievance.
+
+An actual shortage starts a request. A real resident meets a counterpart. Acceptance consumes exactly the agreed stock or grants precisely the agreed passage. If a shortage is relieved before the meeting, the request can be withdrawn. Breaking a witnessed, active agreement creates one attributable grievance; if there is no witness, it does not magically reach every resident. Separate inaccurate rumours from confirmed knowledge. Each side can propose restitution, an alternative route, or a witnessed renewal. A household pressing its own claim is not itself evidence that it is at war.
+
+**Scope for the first playable pass:** keep peace, local negotiation, limited refusal and a recoverable suspension of this one agreement. Simulate the same case from both sides: plenty vs shortage, completed bargain vs blocked work, one violation vs double counting, and a mediated return to ordinary trade after reload. Diplomacy and autonomy must run without player input; the player can learn, witness or help. Later, escalation and open conflict can emerge from sustained grievance and failed mediation, but no permanent faction aggression is introduced by this document or this patch.

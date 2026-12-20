@@ -26,6 +26,7 @@
   wolfTrail:Object.freeze({action:'scout',line:'I saw a wolf along the woodland trail. Give that stretch a wide berth.',priority:6,ttl:1466000}),
   blockedRoute:Object.freeze({action:'scout',line:'I could not get through here. Another route is worth trying.',priority:5,ttl:1800000}),
   dryPath:Object.freeze({action:'scout',line:'I found a dry path here.',priority:3,ttl:7200000}),
+  saplingChecked:Object.freeze({action:'tend',line:'I checked on a young tree Amy had tended.',priority:2,ttl:86400000}),
   woodlandTended:Object.freeze({action:'tend',line:'I tended this part of the woodland.',priority:2,ttl:86400000}),
   goodGathering:Object.freeze({action:'gather',line:'I found useful supplies growing here.',priority:4,ttl:5400000}),
   repairNeeded:Object.freeze({action:'repair',line:'There is something here in need of repair.',priority:5,ttl:7200000}),
@@ -171,10 +172,13 @@
   if(!own(a.relationships,id)&&Object.keys(a.relationships).length>=TRUST_LIMIT)return;
   a.relationships[id]=Math.min(100,(a.relationships[id]??50)+delta);
  }
- function shareable(book,from,to,{now,tag,inReach=false,firsthand=false}={}){
+ function shareable(book,from,to,{now,tag,inReach=false,firsthand=false,location=null}={}){
   const a=actor(book,from),b=actor(book,to),time=stamp(now);
   if(!a||!b||from===to||time===null||inReach!==true||tag!=null&&!own(tags,tag))return null;
+  const point=visitPoint(location);
+  if(location&&!point)return null;
   const seen=a.memory.slice().reverse().find(e=>(!tag||e.tag===tag)&&recent(time,e)&&e.author!==to&&
+   (!point||e.location?.x===point.x&&e.location?.y===point.y)&&
    (!firsthand||e.author===from&&e.source===from&&e.via==='firsthand')&&
    !b.memory.some(m=>sameFact(m,e)&&(!firsthand||m.via==='firsthand'||!replacesExpiredWolf(m,e,time))));
   return seen?{...seen,location:visitPoint(seen.location)}:null;
