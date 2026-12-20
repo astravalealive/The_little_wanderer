@@ -6,6 +6,7 @@ assert.equal(url.hostname,'127.0.0.1');url.searchParams.set('rebirth','woodland'
 const route=[{x:1230,y:1482},{x:1060,y:1312},{x:890,y:1142},{x:788,y:1006},{x:960,y:821}];
 const d=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),capture=process.env.PAD_OUT;
 const old=process.env.EXPECT_LEGACY_RECONNECT==='1';
+const baseline=process.env.EXPECT_COUCH_BASELINE==='1';
 (async()=>{
  const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});
  try{for(const [width,height] of [[844,390],[1920,1080]]){
@@ -35,8 +36,25 @@ const old=process.env.EXPECT_LEGACY_RECONNECT==='1';
   if(await p.locator('#overlay.open').count())await press(1);
   await p.waitForTimeout(160);
   const start=await snap();
+  const metrics=()=>p.evaluate(()=>{
+   const size=sel=>parseFloat(getComputedStyle(document.querySelector(sel)).fontSize);
+   const inside=(parent,child)=>{
+    const outer=document.querySelector(parent).getBoundingClientRect(),inner=document.querySelector(child).getBoundingClientRect();
+    return inner.width>0&&inner.height>0&&inner.x>=outer.x-.5&&inner.right<=outer.right+.5&&inner.y>=outer.y-.5&&inner.bottom<=outer.bottom+.5;
+   };
+   const spacing=['.v127-sibling-hud','.v127-period','#interactBtn','#useBtn','.hotbar'].map(sel=>document.querySelector(sel).getBoundingClientRect());
+   const overlap=(a,b)=>a.right>b.left&&a.left<b.right&&a.bottom>b.top&&a.top<b.bottom;
+   return {verb:size('#interactBtn .action-verb'),key:size('#interactBtn kbd'),health:size('.v127-sibling-hud .v127-life span'),day:size('#v127Day'),tool:size('.hotbar .slot.selected small'),
+    keyFits:inside('#interactBtn','#interactBtn kbd'),verbFits:inside('#interactBtn','#interactBtn .action-verb'),dockSeparate:!spacing.some((a,i)=>spacing.slice(i+1).some(b=>overlap(a,b)))};
+  });
+  const padHud=await metrics();
+  const big=width>=1200&&!old&&!baseline;
+  assert.deepEqual([padHud.verb,padHud.key,padHud.health,padHud.day,padHud.tool],big?[21,16,15,20,16]:[12,9,10,15,9]);
+  assert.ok(padHud.keyFits&&padHud.verbFits&&padHud.dockSeparate,JSON.stringify(padHud));
   await press(9);await map.waitFor({state:'visible'});
   assert.equal(await focus(),'mapReturnBtn');
+  const mapText=await p.locator('#mapReturnBtn').evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
+  assert.equal(mapText>=18,big);
   await press(13);assert.equal(await focus(),'mapEmberView');
   await press(12);assert.equal(await focus(),'mapReturnBtn');
   if(capture)await p.screenshot({path:capture+'/map-'+width+'.png'});
@@ -47,6 +65,8 @@ const old=process.env.EXPECT_LEGACY_RECONNECT==='1';
   assert.ok(d(afterMap,start)<2,JSON.stringify({mapMoved:{start,afterMap}}));
   await p.evaluate(()=>{pads.axes(.91,0);pads.connection(false);});
   await p.waitForTimeout(220);const unplugged=await snap();
+  const noPadHud=await metrics();
+  assert.equal(noPadHud.verb,12,'unplug restores the standard HUD');
   await p.waitForTimeout(220);assert.ok(d(unplugged,await snap())<1,'disconnect does not leave the stick moving');
   await p.evaluate(()=>{pads.button(9,true);pads.button(4,true);pads.connection(true);});
   await p.waitForTimeout(320);
@@ -84,10 +104,50 @@ const old=process.env.EXPECT_LEGACY_RECONNECT==='1';
   const end=await snap();
   assert.ok(total>950&&d(end,route.at(-1))<22&&end.scene==='midgard',JSON.stringify({total,end}));
   await p.waitForTimeout(300);assert.ok(d(end,await snap())<1,'neutral stops movement at the landing');
+  const clue=p.locator('#landingClue');
+  await clue.waitFor({state:'visible'});
   if(capture)await p.screenshot({path:capture+'/landing-'+width+'.png'});
+  const clueFont=await clue.evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
+  assert.equal(clueFont,big?19:14);
+  const actionLabels=clue.locator('kbd');
+  if(!old&&!baseline){
+   assert.deepEqual(await actionLabels.allTextContents(),['A','B']);
+   assert.equal(await actionLabels.first().isVisible(),true);
+   await press(9);await map.waitFor({state:'visible'});await press(1);
+   await clue.waitFor({state:'visible'}); // B closed the map, not the hidden clue.
+   const camera=()=>p.evaluate(()=>{const {cameraX:x,cameraY:y}=window.__gloamPort.snapshot();return{x,y};});
+   const before=await camera();
+   if(big){
+    await press(0);
+    await clue.waitFor({state:'hidden'});
+    await p.waitForFunction(({x,y})=>{const v=window.__gloamPort.snapshot();return Math.hypot(v.cameraX-x,v.cameraY-y)>20;},before,{timeout:1700});
+   }else{
+    await press(1);
+    await clue.waitFor({state:'hidden'});
+    await p.waitForTimeout(230);
+    assert.ok(d(before,await camera())<8,'B dismisses without scouting');
+   }
+   assert.ok(d(end,await snap())<1,'the clue never moves Haigen');
+  }else if(baseline){
+   await press(0);await press(1);
+   assert.equal(await clue.isVisible(),true,'previous release ignores A/B in the clue');
+  }
   await press(9);await map.waitFor({state:'visible'});await press(1);assert.equal(await shown(),false);
+  for(const goal of [...route.slice(0,-1).reverse(),start]){
+   let reached=false;
+   for(let i=0;i<190;i++){
+    const v=await snap(),n=d(v,goal);
+    if(n<16){reached=true;break;}
+    const gain=Math.min(.97,Math.max(.48,n/48));
+    await axes((goal.x-v.x)/n*gain,(goal.y-v.y)/n*gain);await p.waitForTimeout(45);
+   }
+   assert.ok(reached,JSON.stringify({width,returnGoal:goal,end:await snap()}));
+   await axes(0,0);
+  }
+  assert.ok(d(start,await snap())<22);
+  console.log('Real controller-input return to camp passed at '+width+'×'+height);
   assert.deepEqual(errors,[]);
-  console.log(JSON.stringify({width,height,total:+total.toFixed(1),end,mapFocus:true,reconnectedWithMap:reconnected,run:old?'baseline':'neutral gate'}));
+  console.log(JSON.stringify({width,height,total:+total.toFixed(1),end,padHud,mapText,clueFont,clue:baseline?'ignored':big?'A scouted':'B dismissed',mapFocus:true,reconnectedWithMap:reconnected,run:old?'baseline':'neutral gate'}));
   await p.close();
  }}finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
