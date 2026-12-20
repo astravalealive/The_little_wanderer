@@ -25439,7 +25439,8 @@ function menuController(){
  else if(menuOpen()){
   navigateMenu(p,now,accept&&!menuAHeld);
   const y=p.axes[3]||0;
-  if($('worldMap')&&Math.abs(y)>.35&&now-mapZoomLast>90){changeMapZoom(-y*.28);mapZoomLast=now}
+  const map=$('worldMap');
+  if(map&&Math.abs(y)>.35)zoomWorldChartWithPad(map,y,now);
  }else{
   focusChoice(null);menuDirection=0;
   handleLandingCluePad(accept&&!menuAHeld,back&&!gamepadBHeld);
@@ -25469,6 +25470,18 @@ function chartCamera(x,y,follow=false){
  focusGameSiblingCamera(follow?chartActor():{x,y});
  if(!follow){cameraDetached=true;chartSurvey=true;setCameraZoom(1.22);}
  close();
+}
+// One disposable zoom per open chart. Camera and world geometry stay untouched;
+// pointer coordinates use the canvas's transformed rectangle.
+const chartPadZoom=new WeakMap();
+function zoomWorldChartWithPad(canvas,axis,now){
+ const current=chartPadZoom.get(canvas);
+ if(!current||now-current.at<90)return;
+ current.at=now;
+ const next=clamp(current.scale-axis*.24,1,2.5);
+ if(next===current.scale)return;
+ current.scale=next;
+ canvas.style.transform=next===1?'':'scale('+next+')';
 }
 const chartLabelSteps=[0,-18,18,-36,36,-54,54,-72,72,-90,90];
 function drawChartLabels(g,labels,reserved){
@@ -25516,13 +25529,14 @@ function grandCottageMapStatus(){
 function showMap(){if(duneBasinVisit){basinMap();return;}
  if(nikoVisit){notify('The Midgard chart opens back through the arch.');return;}
  const name=chartActor()===state?'Haigen':'Inca',grand=grandCottageMapStatus();
- open('<section class="world-chart"><header><h2>Midgard</h2></header><canvas id="worldMap" width="560" height="560" aria-label="Midgard overview. Tap a location to look closer."></canvas><div class="chart-controls"><p id="chartHint">Tap anywhere to look closer. Your character stays put.</p><button class="btn" id="mapReturnBtn" type="button">Back to '+name+'</button><button class="btn" id="mapEmberView" type="button">View Ember Mountain</button><button class="btn" id="mapFrostholdView" type="button">View Frosthold South Gate</button><div class="item"><b>'+grand.label+'</b><p>'+safeText(grand.detail)+'</p>'+(grand.point?'<button class="btn" id="mapGrandHome" type="button">View cottage</button>':'')+'</div><div class="item"><b>Brian’s lodge</b><p>Western shore</p><button class="btn" id="mapBrianHome" type="button">View lodge</button></div></div></section>');
+ open('<section class="world-chart"><header><h2>Midgard</h2></header><div class="chart-map-frame"><canvas id="worldMap" width="560" height="560" aria-label="Midgard overview. Tap a location to look closer."></canvas></div><div class="chart-controls"><p id="chartHint">Tap anywhere to look closer. Your character stays put.</p><p id="chartPadHelp">D-pad: choose · A: select · B: close · Right stick: zoom</p><button class="btn" id="mapReturnBtn" type="button">Back to '+name+'</button><button class="btn" id="mapEmberView" type="button">View Ember Mountain</button><button class="btn" id="mapFrostholdView" type="button">View Frosthold South Gate</button><div class="item"><b>'+grand.label+'</b><p>'+safeText(grand.detail)+'</p>'+(grand.point?'<button class="btn" id="mapGrandHome" type="button">View cottage</button>':'')+'</div><div class="item"><b>Brian’s lodge</b><p>Western shore</p><button class="btn" id="mapBrianHome" type="button">View lodge</button></div></div></section>');
  $('mapReturnBtn').onclick=()=>chartCamera(0,0,true);
  $('mapEmberView').onclick=()=>chartCamera(W<H?7100:7285,1900);
  $('mapFrostholdView').onclick=()=>{const p=frostholdWorld(768,915);chartCamera(p.x,p.y);};
  if($('mapBrianHome'))$('mapBrianHome').onclick=()=>chartCamera(BRIAN_LODGE_SITE.x,BRIAN_LODGE_SITE.y-76);
  if(grand.point)$('mapGrandHome').onclick=()=>chartCamera(grand.point.x,grand.point.y-80);
  const canvas=$('worldMap'),g=canvas.getContext('2d'),sc=canvas.width/WORLD_SPAN;
+ chartPadZoom.set(canvas,{scale:1,at:-Infinity});
  const labels=[],occupied=[];
  const pin=(x,y,r)=>occupied.push({left:x-r-2,right:x+r+2,top:y-r-2,bottom:y+r+2});
  const mx=x=>(x-WORLD_MIN)*sc,my=y=>(y-WORLD_MIN)*sc;
@@ -25538,6 +25552,7 @@ g.save();g.lineCap='round';g.lineJoin='round';g.beginPath();mountainRiverPoints.
  for(const r of expandedRegions)labels.push({name:r.name,x:mx(r.x+r.w*.5),y:my(r.y+r.h*.5),center:true});
  g.restore();
  const actor=chartActor(),px=(actor.x-WORLD_MIN)*sc,py=(actor.y-WORLD_MIN)*sc;
+ canvas.style.transformOrigin=(clamp(px/canvas.width,0,1)*100)+'% '+(clamp(py/canvas.height,0,1)*100)+'%';
  g.beginPath();g.arc(px,py,6,0,Math.PI*2);g.fillStyle='#ffe487';g.strokeStyle='#172d27';g.lineWidth=2;g.fill();g.stroke();
  pin(px,py,7);
  labels.unshift({name:actor===state?'Haigen':'Inca',x:px+11,y:py-10,player:true});

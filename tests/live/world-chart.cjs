@@ -17,7 +17,12 @@ const url=process.env.GAME_PROFILE_URL||'http://127.0.0.1:8769/haigen.html';
     };
    `+mark)});
   });
+  await page.addInitScript(()=>{
+   const pad={index:0,id:'Hybrid fixture',connected:false,mapping:'standard',axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))};
+   navigator.getGamepads=()=>pad.connected?[pad]:[];window.hybridPad=pad;
+  });
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  page.on('console',e=>{if(e.type()==='error'&&e.text().includes('Haigen world rendering error'))errors.push(e.text())});
   await page.goto(url,{waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.chartQA,undefined,{timeout:45000});
   const read=()=>page.evaluate(()=>chartQA.read());
@@ -61,7 +66,27 @@ const url=process.env.GAME_PROFILE_URL||'http://127.0.0.1:8769/haigen.html';
   await mini.tap();await page.getByRole('button',{name:'Back to Inca'}).tap();
   assert.equal((await read()).detached,false);
   await page.keyboard.press('m');assert.equal(await map.isVisible(),true);
+  assert.equal(await page.locator('#chartPadHelp').isVisible(),false);
   await page.keyboard.press('m');assert.equal(await map.isVisible(),false);
+  // Pair a pad on a touch device. Zoom, then touch a known chart coordinate;
+  // the scaled Canvas must project to the same world point as on overview.
+  await page.evaluate(()=>{hybridPad.connected=true;window.dispatchEvent(new Event('gamepadconnected'));});
+  await mini.tap();
+  await page.locator('#chartPadHelp').waitFor({state:'visible'});
+  await page.waitForTimeout(230);
+  await page.evaluate(()=>{hybridPad.axes[3]=-1;});
+  await page.waitForFunction(()=>{const t=getComputedStyle(document.getElementById('worldMap')).transform;return t!=='none'&&new DOMMatrix(t).a===2.5;});
+  await page.evaluate(()=>{hybridPad.axes[3]=0;});
+  const clip=await page.locator('.chart-map-frame').boundingBox(),zoomBox=await map.boundingBox();
+  const target={x:clip.x+clip.width*.64,y:clip.y+clip.height*.37};
+  const projected={x:inca.min+(target.x-zoomBox.x)/zoomBox.width*inca.span,
+   y:inca.min+(target.y-zoomBox.y)/zoomBox.height*inca.span};
+  await page.touchscreen.tap(target.x,target.y);
+  assert.equal(await map.isVisible(),false);
+  const hybrid=await read();
+  assert.deepEqual(hybrid.actor,inca.actor);
+  assert.equal(hybrid.survey,true);
+  assert.ok(Math.hypot(hybrid.cam.x-projected.x,hybrid.cam.y-projected.y)<45,JSON.stringify({hybrid,projected}));
   assert.deepEqual(errors,[]);
   console.log('PASS: minimap tap, readable map at three viewports, drag ignored, location touch zoom/focus without teleporting, Haigen/Inca return, Ember shortcut and keyboard.');
  }finally{await browser.close();}

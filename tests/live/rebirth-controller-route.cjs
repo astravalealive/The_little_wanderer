@@ -20,9 +20,10 @@ const baseline=process.env.EXPECT_COUCH_BASELINE==='1';
    navigator.getGamepads=()=>pad.connected?[pad]:[];
    window.pads={
     axes(x,y){pad.axes[0]=x;pad.axes[1]=y;},
+    chartStick(y){pad.axes[3]=y;},
     button(i,down){pad.buttons[i]={value:down?1:0,pressed:down,touched:down};},
     connection(on,event=true){pad.connected=on;if(event)window.dispatchEvent(new Event(on?'gamepadconnected':'gamepaddisconnected'));},
-    neutral(){this.axes(0,0);for(let i=0;i<17;i++)this.button(i,false);},
+    neutral(){this.axes(0,0);this.chartStick(0);for(let i=0;i<17;i++)this.button(i,false);},
    };
   });
   await p.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
@@ -60,10 +61,38 @@ const baseline=process.env.EXPECT_COUCH_BASELINE==='1';
   assert.equal(mapText>=18,big);
   await press(13);assert.equal(await focus(),'mapEmberView');
   await press(12);assert.equal(await focus(),'mapReturnBtn');
+  const scale=()=>map.evaluate(el=>{const m=getComputedStyle(el).transform;return m==='none'?1:new DOMMatrix(m).a;});
+  const stick=y=>p.evaluate(y=>pads.chartStick(y),y);
+  if(!old&&!baseline){
+   const chartFrame=p.locator('.chart-map-frame'),frame=await chartFrame.boundingBox();
+   const mapCheck=()=>map.evaluate(el=>({
+    zoom:new DOMMatrix(getComputedStyle(el).transform).a,frame:el.parentElement.getBoundingClientRect().toJSON(),
+    overflow:getComputedStyle(el.parentElement).overflow
+   }));
+   assert.equal(await p.locator('#chartPadHelp').isVisible(),true);
+   assert.equal(await scale(),1);
+   await stick(-.19);await p.waitForTimeout(210);assert.equal(await scale(),1,'right-stick drift is ignored');
+   await stick(-1);await p.waitForFunction(()=>{const t=getComputedStyle(document.getElementById('worldMap')).transform;return t!=='none'&&new DOMMatrix(t).a===2.5;});
+   await stick(0);
+   const zoomed=await mapCheck();
+   assert.equal(zoomed.overflow,'hidden');
+   for(const k of ['x','y','width','height'])assert.ok(Math.abs(zoomed.frame[k]-frame[k])<.51,'zoom does not resize the panel');
+   assert.equal(await focus(),'mapReturnBtn');
+   if(capture)await p.screenshot({path:capture+'/zoom-'+width+'.png'});
+   await stick(1);await p.waitForFunction(()=>getComputedStyle(document.getElementById('worldMap')).transform==='none');
+   await stick(0);
+   assert.equal(await scale(),1);
+  }
   if(capture)await p.screenshot({path:capture+'/map-'+width+'.png'});
   await press(0);assert.equal(await shown(),false,'A confirms the return button');
   await press(9);await map.waitFor({state:'visible'});
-  await press(1);assert.equal(await shown(),false,'B closes the map');
+  if(!old&&!baseline){
+   await stick(-1);await p.waitForFunction(()=>{const t=getComputedStyle(document.getElementById('worldMap')).transform;return t!=='none'&&new DOMMatrix(t).a>1.2;});
+   await stick(0);
+   await press(1);assert.equal(await shown(),false,'B closes the zoomed map');
+   await press(9);await map.waitFor({state:'visible'});assert.equal(await scale(),1,'a new chart starts at overview');
+  }
+  await press(1);assert.equal(await shown(),false,'B closes the chart');
   const afterMap=await snap();
   assert.ok(d(afterMap,start)<2,JSON.stringify({mapMoved:{start,afterMap}}));
   await p.evaluate(()=>{pads.axes(.91,0);pads.connection(false);});
