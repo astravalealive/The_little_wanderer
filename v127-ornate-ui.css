@@ -759,3 +759,74 @@ body.v127-rpg .overlay .modal:has(.nanny-cookbook)>.close{min-height:44px;min-wi
 .nanny-book-back{margin-top:5px}
 body.v127-rpg .overlay .modal:has(.nanny-cookbook){background:linear-gradient(135deg,#28352cf5,#21291ff5) !important}
 .nanny-book-spread,.nanny-book-spread *{text-shadow:none!important}
+
+/* Large-screen gamepad HUD. React to the existing connection indicator so
+   keyboard/mouse layouts and all small-screen touch targets stay unchanged. */
+@media (min-width:1200px) and (min-height:650px) and (orientation:landscape){
+ body.v127-rpg:has(#controllerIndicator:not([hidden])){
+  --couch-ink:#211e18;
+  --couch-paper:#fff0cc;
+ }
+ body.v127-rpg:has(#controllerIndicator:not([hidden])) .bottom .action.action-rune{
+  width:232px;min-height:56px;padding:6px 10px;
+  grid-template-columns:26px minmax(0,1fr) auto;gap:8px;
+  font:700 21px/1.13 Georgia,serif;
+ }
+ body.v127-rpg:has(#controllerIndicator:not([hidden])) .action-rune .action-key{
+  min-width:29px;padding:4px 5px;
+  background:var(--couch-ink);color:var(--couch-paper);font-size:16px;
+ }
+ body.v127-rpg:has(#controllerIndicator:not([hidden])) .action-rune .action-verb{
+  overflow-wrap:anywhere;
+ }
+ body.v127-rpg:not(.v127-vale):has(#controllerIndicator:not([hidden])) #v127Root .v127-sibling-hud{
+  width:300px;grid-template-columns:116px minmax(0,1fr);gap:10px;
+ }
+ body.v127-rpg:not(.v127-vale):has(#controllerIndicator:not([hidden])) #v127Root .v127-sibling-badges{
+  grid-template-columns:repeat(2,54px);
+ }
+ body.v127-rpg:not(.v127-vale):has(#controllerIndicator:not([hidden])) #v127Root .v127-sibling-badge > .v127-portrait-name{
+  font-size:15px;line-height:20px;
+ }
+ body.v127-rpg:not(.v127-vale):has(#controllerIndicator:not([hidden])) #v127Root .v127-sibling-gold{
+  font-size:14px;line-height:18px;
+ }
+ body.v127-rpg:not(.v127-vale):has(#controllerIndicator:not([hidden])) #v127Root .v127-sibling-hud > .v127-vitals .v127-life{
+  height:22px;margin-top:3px;
+ }
+ body.v127-rpg:not(.v127-vale):has(#controllerIndicator:not([hidden])) #v127Root .v127-sibling-hud > .v127-vitals .v127-life > span{
+  font:700 15px/18px system-ui;color:var(--couch-paper);background:var(--couch-ink);
+ }
+ body.v127-rpg:has(#controllerIndicator:not([hidden])) #v127Root .v127-period{
+  font-size:20px;color:var(--couch-paper);background:var(--couch-ink);
+ }
+ body.v127-rpg:not(.v127-vale):has(#controllerIndicator:not([hidden])) #v127Root .v127-period{
+  top:calc(env(safe-area-inset-top,0px) + 118px);
+ }
+ body.v127-rpg:has(#controllerIndicator:not([hidden])) .hotbar .slot.selected{
+  min-width:108px;width:auto;
+ }
+ body.v127-rpg:has(#controllerIndicator:not([hidden])) .hotbar .slot.selected small{
+  font-size:16px;background:var(--couch-ink);color:var(--couch-paper);
+ }
+ body.v127-rpg:has(#controllerIndicator:not([hidden])) .world-chart .chart-controls > .btn{
+  min-height:45px;font-size:18px;
+ }
+ body.v127-rpg:has(#controllerIndicator:not([hidden])) .world-chart .chart-controls > .btn.pad-choice{
+  outline:3px solid #fff1a3;outline-offset:2px;
+ }
+}
+
+#landingClue kbd{display:none}
+body:has(#controllerIndicator:not([hidden])) #landingClue kbd{
+ display:inline-block;min-width:1.4em;margin-inline-end:.35em;
+ border:1px solid #d9af74;border-radius:4px;background:#211e18;color:#fff0cc;
+ font:700 .9em/1.25 system-ui;text-align:center;
+}
+@media (min-width:1200px) and (min-height:650px) and (orientation:landscape){
+ body:has(#controllerIndicator:not([hidden])) #landingClue{
+  --landing-clue-width:330px;
+  --landing-clue-type:19px;
+  --landing-clue-button:17px;
+ }
+}
