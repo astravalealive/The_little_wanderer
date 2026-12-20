@@ -8,6 +8,7 @@ const d=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),capture=process.env.PAD_OUT;
 const old=process.env.EXPECT_LEGACY_RECONNECT==='1';
 const baseline=process.env.EXPECT_COUCH_BASELINE==='1';
 const inspectTracks=process.env.CHECK_LANDING_TRACKS==='1';
+const checkPadSound=process.env.CHECK_PAD_SOUND==='1';
 (async()=>{
  const layouts=process.env.PAD_LAYOUT
   ?[process.env.PAD_LAYOUT.split('x').map(Number)]
@@ -28,12 +29,13 @@ const inspectTracks=process.env.CHECK_LANDING_TRACKS==='1';
    };
   });
   await p.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
-  if(inspectTracks&&width>=1200){
+  if(checkPadSound||(inspectTracks&&width>=1200)){
    await p.route('**/haigen-engine-v588.js?*',async r=>{
     const response=await r.fetch(),source=await response.text(),tag=' window.__v127Bridge={';
     assert.equal(source.split(tag).length,2);
     // Read Amy's real walking position and request paths, without changing save or world state.
     await r.fulfill({response,body:source.replace(tag,`
+     window.soundQA=()=>({mode:soundMode,context:soundCtx?.state??'unset',scheduled:soundTimer!==null});
      window.tracksQA={
       sample:()=>({x:state.x,y:state.y,amy:{x:amyActor.x,y:amyActor.y,ready:amyActor.ready},met:state.familyAmyMeet?.haigen===true,
        inReach:amyIntroductionAvailable(36)||amyFollowUpAvailable(26),stage:state.story.stage}),
@@ -72,6 +74,44 @@ const inspectTracks=process.env.CHECK_LANDING_TRACKS==='1';
   assert.ok(padHud.keyFits&&padHud.verbFits&&!padHud.collisions.length,JSON.stringify(padHud));
   await press(9);await map.waitFor({state:'visible'});
   assert.equal(await focus(),'mapReturnBtn');
+  if(checkPadSound){
+   const sound=p.locator('#mapSoundMode'), read=()=>p.evaluate(()=>soundQA());
+   assert.deepEqual(await read(),{mode:0,context:'unset',scheduled:false},'no audio before an explicit sound choice');
+   const baselineSound=process.env.EXPECT_NO_PAD_SOUND==='1';
+   if(baselineSound){assert.equal(await sound.count(),0);console.log('Baseline reproduced: the controller map has no sound control.');continue;}
+   // This fixture cannot provide native gamepad user activation. Use one trusted,
+   // otherwise unbound key in this disposable context to unlock real Web Audio.
+   await p.keyboard.press('BracketRight');
+   assert.equal(await p.evaluate(()=>navigator.userActivation.hasBeenActive),true);
+   await press(13);await press(13);await press(13);
+   assert.equal(await focus(),'mapSoundMode');
+   assert.equal(await sound.innerText(),'Sound: Off');
+   const afterFocus=await snap();
+   await set(0,true);
+   await p.waitForFunction(()=>soundQA().context==='running'&&soundQA().scheduled);
+   await p.waitForTimeout(340);
+   assert.equal((await read()).mode,1,'held A changes only one setting');
+   assert.equal(await sound.innerText(),'Sound: Ambience');
+   await set(0,false);await p.waitForTimeout(100);
+   await press(0);assert.equal((await read()).mode,2);
+   assert.equal(await sound.innerText(),'Sound: Music + ambience');
+   if(capture)await p.screenshot({path:capture+'/controller-sound-'+width+'.png'});
+   await press(1);assert.equal(await shown(),false);
+   assert.deepEqual(await read(),{mode:2,context:'running',scheduled:true});
+   await press(9);assert.equal(await focus(),'mapReturnBtn');
+   await press(13);await press(13);await press(13);
+   assert.equal(await sound.innerText(),'Sound: Music + ambience');
+   await press(0);await p.waitForFunction(()=>soundQA().context==='suspended');
+   assert.deepEqual(await read(),{mode:0,context:'suspended',scheduled:false});
+   assert.equal(await sound.innerText(),'Sound: Off');
+   await p.evaluate(()=>pads.connection(false));await p.waitForFunction(()=>document.getElementById('controllerIndicator').hidden);
+   assert.equal(await sound.isVisible(),false,'touch map keeps its usual layout without a connected pad');
+   await p.evaluate(()=>pads.connection(true));await p.waitForFunction(()=>!document.getElementById('controllerIndicator').hidden);
+   await press(1);assert.equal(await shown(),false);
+   assert.ok(d(afterFocus,await snap())<2,'changing sound did not move Haigen');
+   await press(9);assert.equal(await focus(),'mapReturnBtn');
+   console.log('Sound controls passed at '+width+'×'+height+' with emulated pad and real Web Audio.');
+  }
   const mapText=await p.locator('#mapReturnBtn').evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
   assert.equal(mapText>=18,big);
   await press(13);assert.equal(await focus(),'mapEmberView');

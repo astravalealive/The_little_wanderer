@@ -25580,10 +25580,12 @@ function grandCottageMapStatus(){
 function showMap(){if(duneBasinVisit){basinMap();return;}
  if(nikoVisit){notify('The Midgard chart opens back through the arch.');return;}
  const name=chartActor()===state?'Haigen':'Inca',grand=grandCottageMapStatus();
- open('<section class="world-chart"><header><h2>Midgard</h2></header><div class="chart-map-frame"><canvas id="worldMap" width="560" height="560" aria-label="Midgard overview. Tap a location to look closer."></canvas></div><div class="chart-controls"><p id="chartHint">Tap anywhere to look closer. Your character stays put.</p><p id="chartPadHelp">D-pad: choose · A: select · B: close · Right stick: zoom</p><button class="btn" id="mapReturnBtn" type="button">Back to '+name+'</button><button class="btn" id="mapEmberView" type="button">View Ember Mountain</button><button class="btn" id="mapFrostholdView" type="button">View Frosthold South Gate</button><div class="item"><b>'+grand.label+'</b><p>'+safeText(grand.detail)+'</p>'+(grand.point?'<button class="btn" id="mapGrandHome" type="button">View cottage</button>':'')+'</div><div class="item"><b>Brian’s lodge</b><p>Western shore</p><button class="btn" id="mapBrianHome" type="button">View lodge</button></div></div></section>');
+ open('<section class="world-chart"><header><h2>Midgard</h2></header><div class="chart-map-frame"><canvas id="worldMap" width="560" height="560" aria-label="Midgard overview. Tap a location to look closer."></canvas></div><div class="chart-controls"><p id="chartHint">Tap anywhere to look closer. Your character stays put.</p><p id="chartPadHelp">D-pad: choose · A: select · B: close · Right stick: zoom</p><button class="btn" id="mapReturnBtn" type="button">Back to '+name+'</button><button class="btn" id="mapEmberView" type="button">View Ember Mountain</button><button class="btn" id="mapFrostholdView" type="button">View Frosthold South Gate</button><button class="btn" id="mapSoundMode" type="button">Sound: Off</button><div class="item"><b>'+grand.label+'</b><p>'+safeText(grand.detail)+'</p>'+(grand.point?'<button class="btn" id="mapGrandHome" type="button">View cottage</button>':'')+'</div><div class="item"><b>Brian’s lodge</b><p>Western shore</p><button class="btn" id="mapBrianHome" type="button">View lodge</button></div></div></section>');
  $('mapReturnBtn').onclick=()=>chartCamera(0,0,true);
  $('mapEmberView').onclick=()=>chartCamera(W<H?7100:7285,1900);
  $('mapFrostholdView').onclick=()=>{const p=frostholdWorld(768,915);chartCamera(p.x,p.y);};
+ $('mapSoundMode').onclick=()=>soundButton.click();
+ soundLabel();
  if($('mapBrianHome'))$('mapBrianHome').onclick=()=>chartCamera(BRIAN_LODGE_SITE.x,BRIAN_LODGE_SITE.y-76);
  if(grand.point)$('mapGrandHome').onclick=()=>chartCamera(grand.point.x,grand.point.y-80);
  const canvas=$('worldMap'),g=canvas.getContext('2d'),sc=canvas.width/WORLD_SPAN;
@@ -32555,6 +32557,8 @@ function soundLabel(){
  soundButton.textContent=['🔇 Sound off','🌬️ Ambience','🎶 Music + ambience'][soundMode];
  soundButton.setAttribute('aria-label','Sound mode: '+['off','environmental ambience','music and ambience'][soundMode]);
  soundButton.setAttribute('aria-pressed',String(soundMode>0));
+ const chartSound=$('mapSoundMode');
+ if(chartSound)chartSound.textContent='Sound: '+['Off','Ambience','Music + ambience'][soundMode];
 }
 function initialiseSound(){
  if(soundCtx)return true;

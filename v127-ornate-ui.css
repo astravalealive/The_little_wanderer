@@ -465,6 +465,8 @@ body.v127-rpg .modal:has(.world-chart){background:#203a32f7;}
 .world-chart .chart-map-frame{width:min(100%,560px,max(150px,calc(100dvh - 205px)));overflow:hidden;border-radius:9px;outline:1px solid #c5a772;}
 .world-chart canvas#worldMap{display:block;position:static!important;box-sizing:content-box;width:100%!important;height:auto;aspect-ratio:1;touch-action:none;cursor:crosshair;}
 #chartPadHelp{display:none}
+#mapSoundMode{display:none}
+body:has(#controllerIndicator:not([hidden])) #mapSoundMode{display:inline-block}
 body:has(#controllerIndicator:not([hidden])) #chartPadHelp{display:block;color:#ffdf9b}
 .chart-controls{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:6px 10px;text-align:center;}
 .chart-controls p{width:100%;font-size:13px;line-height:1.2;}
