@@ -25458,13 +25458,42 @@ function chartCamera(x,y,follow=false){
  if(!follow){cameraDetached=true;chartSurvey=true;setCameraZoom(1.22);}
  close();
 }
-function chartLabel(g,label,x,y){
- g.font='bold 14px system-ui';g.lineJoin='round';g.lineWidth=3;
- const half=g.measureText(label).width*(g.textAlign==='center'?.5:0);
- const shift=g.getTransform().e, width=g.canvas.width;
- x=clamp(x,5+half-shift,width-5-(g.textAlign==='center'?half:g.measureText(label).width)-shift);
- g.strokeStyle='#172d27';g.strokeText(label,x,y);
- g.fillStyle='#fff2c9';g.fillText(label,x,y);
+const chartLabelSteps=[0,-18,18,-36,36,-54,54,-72,72,-90,90];
+function drawChartLabels(g,labels,reserved){
+ // Position labels in canvas pixels, after restoring the world translation.
+ // Reserve fixed map pins and place the sibling and named sites before regions.
+ const w=g.canvas.width,h=g.canvas.height;
+ const overlaps=(a,b)=>a.right>b.left&&a.left<b.right&&a.bottom>b.top&&a.top<b.bottom;
+ const occupied=reserved.slice();
+ g.save();g.textAlign='left';g.textBaseline='alphabetic';g.lineJoin='round';g.lineWidth=3;
+ for(const label of labels){
+  const size=label.small?13:16;
+  g.font='bold '+size+'px system-ui';
+  const metrics=g.measureText(label.name);
+  const left=Math.max(0,metrics.actualBoundingBoxLeft||0)+2;
+  const right=Math.max(metrics.width,metrics.actualBoundingBoxRight||0)+2;
+  const top=Math.max(size*.78,metrics.actualBoundingBoxAscent||0)+2;
+  const bottom=Math.max(size*.18,metrics.actualBoundingBoxDescent||0)+2;
+  const origin=label.x-(label.center?metrics.width/2:0);
+  const ax=clamp(origin,5+left,w-5-right),ay=clamp(label.y,5+top,h-5-bottom);
+  let best=null,cost=Infinity;
+  for(const dy of chartLabelSteps){
+   for(const dx of chartLabelSteps){
+    const x=clamp(ax+dx,5+left,w-5-right),y=clamp(ay+dy,5+top,h-5-bottom);
+    const move=Math.abs(x-ax)*1.12+Math.abs(y-ay);
+    if(move>=cost)continue;
+    const box={left:x-left,right:x+right,top:y-top,bottom:y+bottom};
+    if(occupied.some(p=>overlaps(box,p)))continue;
+    best={x,y,box};cost=move;
+   }
+   if(cost===0)break;
+  }
+  if(!best)continue;
+  occupied.push(best.box);
+  g.strokeStyle='#172d27';g.strokeText(label.name,best.x,best.y);
+  g.fillStyle=label.player?'#ffe487':'#fff2c9';g.fillText(label.name,best.x,best.y);
+ }
+ g.restore();
 }
 function grandCottageMapStatus(){
  const h=grandBook.house,stage=h?.stage||0,c=window.HaigenGrandparents.houseStages[stage];
@@ -25481,20 +25510,26 @@ function showMap(){if(duneBasinVisit){basinMap();return;}
  $('mapFrostholdView').onclick=()=>{const p=frostholdWorld(768,915);chartCamera(p.x,p.y);};
  if($('mapBrianHome'))$('mapBrianHome').onclick=()=>chartCamera(BRIAN_LODGE_SITE.x,BRIAN_LODGE_SITE.y-76);
  if(grand.point)$('mapGrandHome').onclick=()=>chartCamera(grand.point.x,grand.point.y-80);
- const canvas=$('worldMap'),g=canvas.getContext('2d'),sc=canvas.width/WORLD_SPAN;const mini=islandOverview();g.drawImage(mini,0,0,560,560);g.save();g.translate(-WORLD_MIN*sc,-WORLD_MIN*sc);
+ const canvas=$('worldMap'),g=canvas.getContext('2d'),sc=canvas.width/WORLD_SPAN;
+ const labels=[],occupied=[];
+ const pin=(x,y,r)=>occupied.push({left:x-r-2,right:x+r+2,top:y-r-2,bottom:y+r+2});
+ const mx=x=>(x-WORLD_MIN)*sc,my=y=>(y-WORLD_MIN)*sc;
+ const mini=islandOverview();g.drawImage(mini,0,0,560,560);g.save();g.translate(-WORLD_MIN*sc,-WORLD_MIN*sc);
 for(const l of landmarks){g.beginPath();g.ellipse(l.x*sc,l.y*sc,(l.kind==='highlands'?620:510)*sc,(l.kind==='highlands'?400:360)*sc,0,0,Math.PI*2);g.fillStyle=l.kind==='highlands'?'#85928a':l.kind==='marsh'?'#6a9b87':'#51865b';g.fill()}g.beginPath();for(let i=0;i<=96;i++){const a=i*Math.PI*2/96,rad=lakeRadius(a),x=(pond.x+Math.cos(a)*pond.rx*rad)*sc,y=(pond.y+Math.sin(a)*pond.ry*rad)*sc;i?g.lineTo(x,y):g.moveTo(x,y)}g.closePath();g.fillStyle='#448caa';g.fill();
-g.save();g.lineCap='round';g.lineJoin='round';g.beginPath();mountainRiverPoints.forEach((p,i)=>i?g.lineTo(p.x*sc,p.y*sc):g.moveTo(p.x*sc,p.y*sc));g.strokeStyle='#3f9fba';g.lineWidth=Math.max(2,110*sc);g.stroke();g.restore();for(const o of objects){if(o.type!=='tree'||o.x>4200||o.y>4200||islandDepth(o.x,o.y)<25||state.removed.includes(o.id))continue;g.fillStyle='#4d8051';g.fillRect(o.x*sc,o.y*sc,2,2)}for(const [p,label,color] of [[cottage,'CAMP','#f9e6a0'],[ruins,'RUNE','#e5c6f7'],[landmarks[0],'HIGHLANDS','#e7e4d4'],[state.story.oldStreamQuestRetired?null:storyStep().place,'QUEST','#f9bd64']]){if(!p)continue;g.fillStyle=color;g.beginPath();g.arc(p.x*sc,p.y*sc,4,0,Math.PI*2);g.fill();g.font='bold 10px system-ui';if(label==='HIGHLANDS')g.fillText('Stoneback',p.x*sc+7,p.y*sc-6)}for(const b of state.structures){g.fillStyle=b.kind==='campfire'?'#efaa5a':'#fff0bc';g.fillRect(b.x*sc-2,b.y*sc-2,4,4)}for(const bridge of easternBridges){const bx=easternRiverX(bridge.y)*sc,by=bridge.y*sc;g.fillStyle='#dfb678';g.fillRect(bx-7,by-2,14,4)}if(state.skiffBerth){
+g.save();g.lineCap='round';g.lineJoin='round';g.beginPath();mountainRiverPoints.forEach((p,i)=>i?g.lineTo(p.x*sc,p.y*sc):g.moveTo(p.x*sc,p.y*sc));g.strokeStyle='#3f9fba';g.lineWidth=Math.max(2,110*sc);g.stroke();g.restore();for(const o of objects){if(o.type!=='tree'||o.x>4200||o.y>4200||islandDepth(o.x,o.y)<25||state.removed.includes(o.id))continue;g.fillStyle='#4d8051';g.fillRect(o.x*sc,o.y*sc,2,2)}for(const [p,label,color] of [[cottage,'CAMP','#f9e6a0'],[ruins,'RUNE','#e5c6f7'],[landmarks[0],'HIGHLANDS','#e7e4d4'],[state.story.oldStreamQuestRetired?null:storyStep().place,'QUEST','#f9bd64']]){if(!p)continue;g.fillStyle=color;g.beginPath();g.arc(p.x*sc,p.y*sc,4,0,Math.PI*2);g.fill();pin(mx(p.x),my(p.y),4);if(label==='HIGHLANDS')labels.push({name:'Stoneback',x:mx(p.x)+8,y:my(p.y)-8,small:true})}for(const b of state.structures){g.fillStyle=b.kind==='campfire'?'#efaa5a':'#fff0bc';g.fillRect(b.x*sc-2,b.y*sc-2,4,4)}for(const bridge of easternBridges){const bx=easternRiverX(bridge.y)*sc,by=bridge.y*sc;g.fillStyle='#dfb678';g.fillRect(bx-7,by-2,14,4)}if(state.skiffBerth){
  const dock=skiffLanding(state.skiffBerth);
- if(dock){g.fillStyle='#172e39';g.fillRect(dock.x*sc-3,dock.y*sc-3,6,6);g.font='bold 9px system-ui';g.fillText('SKIFF',dock.x*sc+5,dock.y*sc-2)}
-}if(grand.point){g.fillStyle='#ffd69a';g.strokeStyle='#38281d';g.lineWidth=1.5;g.beginPath();g.arc(grand.point.x*sc,grand.point.y*sc,4.5,0,Math.PI*2);g.fill();g.stroke();}g.fillStyle='#d8ab76';g.strokeStyle='#38281d';g.lineWidth=1.5;g.beginPath();g.arc(BRIAN_LODGE_SITE.x*sc,BRIAN_LODGE_SITE.y*sc,4.5,0,Math.PI*2);g.fill();g.stroke();drawSaltwickRouteOnChart(g,sc);drawDunesFerryChart(g,sc);
- for(const r of expandedRegions){g.textAlign='center';chartLabel(g,r.name,(r.x+r.w*.5)*sc,(r.y+r.h*.5)*sc);g.textAlign='left'}
- for(const [name,x,y,lift] of [['Elven Root Clearing',abandonedTrollStump.x,abandonedTrollStump.y,13],['Ember Mountain',7000,1580,8],['Great Lake',pond.x-650,pond.y+550,0],['Frosthold',frosthold.x,frosthold.y-80,0]]){
-  chartLabel(g,name,x*sc,y*sc+lift);
- }
+ if(dock){g.fillStyle='#172e39';g.fillRect(dock.x*sc-3,dock.y*sc-3,6,6);pin(mx(dock.x),my(dock.y),3);labels.push({name:'SKIFF',x:mx(dock.x)+8,y:my(dock.y)-8,small:true})}
+}if(grand.point){g.fillStyle='#ffd69a';g.strokeStyle='#38281d';g.lineWidth=1.5;g.beginPath();g.arc(grand.point.x*sc,grand.point.y*sc,4.5,0,Math.PI*2);g.fill();g.stroke();pin(mx(grand.point.x),my(grand.point.y),5);}g.fillStyle='#d8ab76';g.strokeStyle='#38281d';g.lineWidth=1.5;g.beginPath();g.arc(BRIAN_LODGE_SITE.x*sc,BRIAN_LODGE_SITE.y*sc,4.5,0,Math.PI*2);g.fill();g.stroke();pin(mx(BRIAN_LODGE_SITE.x),my(BRIAN_LODGE_SITE.y),5);drawSaltwickRouteOnChart(g,sc);drawDunesFerryChart(g,sc);
+ const sites=[['Frosthold',frosthold.x,frosthold.y-80,0],['Great Lake',pond.x-650,pond.y+550,0],
+  ['Elven Root Clearing',abandonedTrollStump.x,abandonedTrollStump.y,13],['Ember Mountain',7000,1580,8]];
+ for(const [name,x,y,lift] of sites)labels.push({name,x:mx(x),y:my(y)+lift});
+ for(const r of expandedRegions)labels.push({name:r.name,x:mx(r.x+r.w*.5),y:my(r.y+r.h*.5),center:true});
  g.restore();
  const actor=chartActor(),px=(actor.x-WORLD_MIN)*sc,py=(actor.y-WORLD_MIN)*sc;
  g.beginPath();g.arc(px,py,6,0,Math.PI*2);g.fillStyle='#ffe487';g.strokeStyle='#172d27';g.lineWidth=2;g.fill();g.stroke();
- chartLabel(g,actor===state?'Haigen':'Inca',Math.min(515,px+10),Math.max(16,py-9));
+ pin(px,py,7);
+ labels.unshift({name:actor===state?'Haigen':'Inca',x:px+11,y:py-10,player:true});
+ drawChartLabels(g,labels,occupied);
 
  const pointers=new Set();let tap=null;
  canvas.addEventListener('pointerdown',e=>{
