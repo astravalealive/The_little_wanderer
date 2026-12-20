@@ -8877,7 +8877,7 @@ function campTalkChoose(roster){
  return null;
 }
 function drawCampResidentConversation(now){
- if(drawAmyWolfWarning())return;
+ if(drawAmyWolfWarning()||drawSaplingEncounter(now))return;
  if(campTalkBlocked()||dist(cam,firstFire)>990){if(campTalkScene)campTalkAgain=now+28000;campTalkScene=null;return;}
  // One short exchange in the clearing at once. Doesn't touch movement, needs,
  // inventories, quest memories, or the save. Don't queue missed exchanges.
@@ -15346,6 +15346,7 @@ function updateIncaSpeech(){
  if(!el){el=document.createElement('div');el.id='incaSpeech';el.setAttribute('aria-label','Inca thought');el.className='haigen-speech';el.style.visibility='hidden';document.body.appendChild(el);}
  const a=incaActor,m=state.incaMind,now=performance.now();
  if(siblingAway('inca')||!a.ready||a.room||!m||visitorRoom||homeInside||trollStumpInside||mountainInside||uiPanelOpen()){el.style.visibility='hidden';return;}
+ if(saplingEncounterActive(now)){el.style.visibility='hidden';return;}
  const msg=String(m.thought||'');
  const line=siblingTalk?.active?.[0]==='inca'&&siblingTalk.active[1]===msg;
  if(msg!==incaSpeechLast||now>=incaSpeechRepeat){
@@ -23083,7 +23084,7 @@ function updateNico(dt){
  const distance=homeInside||trollStumpInside?Infinity:dist(nico,state);
  const dx=state.x-nico.x,dy=state.y-nico.y;
  const toward={up:dy,down:-dy,left:dx,right:-dx}[playerMotion.dir]||0;
- if(distance<78&&(distance<6||toward>=distance*.55))nico.hoodDown=true;
+ if(distance<=68&&(distance<6||toward>=distance*.55))nico.hoodDown=true;
  if(distance>102)nico.hoodDown=false;
  nico.hoodTime=clamp(nico.hoodTime+(nico.hoodDown?dt:-dt),0,660);
  if(nico.hoodTime&&distance<106&&distance>1)nico.dir=trollFacing(dx,dy);
@@ -27096,6 +27097,124 @@ const residentBook=state.familyResidents=residentAI.load(state.familyResidents,r
 state.residentClock=clamp(Number(state.residentClock)||0,0,9e13);
 const amyLodging=state.amyLodging&&typeof state.amyLodging==='object'&&!Array.isArray(state.amyLodging)?state.amyLodging:{};
 state.amyLodging={berries:clamp(Math.floor(Number(amyLodging.berries)||0),0,8),position:Number.isFinite(amyLodging.position?.x)&&Number.isFinite(amyLodging.position?.y)?{x:amyLodging.position.x,y:amyLodging.position.y}:null,tended:Array.isArray(amyLodging.tended)?amyLodging.tended.filter(Number.isSafeInteger).slice(-32):[]};
+const saplingVisitStates=['waiting','checking','reporting','done'];
+function normalizeSaplingVisit(raw){
+ if(!raw||!Number.isSafeInteger(raw.tree)||raw.tree<=0||!Number.isFinite(raw.cut)||
+    raw.cut<=0||!Number.isFinite(raw.started)||raw.started<0||raw.started>state.residentClock||
+    !saplingVisitStates.includes(raw.phase))return null;
+ if((raw.phase==='reporting'||raw.phase==='done')&&!['growing','grown'].includes(raw.result))return null;
+ return {tree:raw.tree,cut:raw.cut,started:raw.started,phase:raw.phase,
+  result:raw.phase==='reporting'||raw.phase==='done'?raw.result:null};
+}
+state.amyLodging.saplingVisit=normalizeSaplingVisit(amyLodging.saplingVisit);
+let saplingProbeAt=0,saplingTree=null,saplingApproach=null,saplingVoice=null;
+function amyPlansSaplingCheck(tree,now){
+ const bag=state.amyLodging,prior=bag.saplingVisit;
+ if(prior&&now-prior.started<180000&&(prior.phase!=='done'||now-prior.started<45000))return;
+ const cut=state.harvestedAt[tree.id];
+ if(Number.isFinite(cut)&&cut>0){
+  bag.saplingVisit={tree:tree.id,cut,started:now,phase:'waiting',result:null};
+  saplingTree=tree;saplingApproach=null;saplingProbeAt=now;
+ }
+}
+function saplingEncounter(a,first,second){
+ const now=state.residentClock,at=performance.now();
+ saplingVoice={turns:[first,second],until:at,firstUntil:at+dialogueReadDuration(first[1])};
+ saplingVoice.until=saplingVoice.firstUntil+dialogueReadDuration(second[1]);
+ // Give a nearby conversation a beat, but never hold either for its full text.
+ amyTrip.holdUntil=Math.max(amyTrip.holdUntil,now+1400);
+ a.dir=trollFacing(amyActor.x-a.x,amyActor.y-a.y);a.moving=false;
+ amyActor.dir=trollFacing(a.x-amyActor.x,a.y-amyActor.y);
+}
+function saplingEncounterActive(now){
+ const v=saplingVoice;if(!v||now>=v.until||campTalkBlocked()||!amyActor.ready||!incaActor.ready||
+    incaActor.room||siblingAway('inca')||dist(incaActor,amyActor)>135)return false;
+ const a=v.turns[now<v.firstUntil?0:1][0]==='Amy'?amyActor:incaActor,z=worldZoom();
+ return Math.abs(a.x-cam.x)<W/(2*z)&&Math.abs(a.y-cam.y)<H/(2*z)&&
+  !campDanger(incaActor.x,incaActor.y)&&!campDanger(amyActor.x,amyActor.y);
+}
+function drawSaplingEncounter(now){
+ if(!saplingEncounterActive(now))return false;
+ const v=saplingVoice,[who,line]=v.turns[now<v.firstUntil?0:1],a=who==='Amy'?amyActor:incaActor,z=worldZoom();
+ return drawResidentBubble(who+': '+line,W/2+(a.x-cam.x)*z,H/2+(a.y-cam.y)*z-145*z-8,false,true);
+}
+function incaSaplingWalk(a,goal,dt,reach,now){
+ let unsafe=false;
+ const move=(dx,dy,ms)=>{
+  if(campDanger(a.x+dx,a.y)||campDanger(a.x+dx,a.y+dy)||campDanger(a.x,a.y+dy)){
+   unsafe=true;return false;
+  }
+  return moveIncaOutside(dx,dy,ms);
+ };
+ const arrived=incaWalkTo(goal,dt,reach,true,.09,move);
+ if(unsafe){a.route=null;a.moving=false;saplingProbeAt=now+4600;}
+ return unsafe?null:arrived;
+}
+function amyFreeForSapling(){
+ if(!amyActor.ready||amyActor.room||amyTorchDuty||residentLoreRuns.amy)return false;
+ if(!amyTrip.action||amyTrip.action==='idle')return true;
+ const home=amyHome();
+ return amyTrip.action==='shelter'&&home&&dist(amyActor,home)<28;
+}
+function incaSaplingVisit(dt,a,m,n){
+ const job=state.amyLodging.saplingVisit,now=state.residentClock;
+ if(!job||job.phase==='done'||now<job.started||now-job.started>=180000||now<saplingProbeAt)return false;
+ if(controlledSibling==='inca'||!a.ready||a.room||a.napping||
+    incaStudioVisit||incaStudy||a.activity?.directed||a.foodPause>0||a.petSearchAge>0||
+    state.teamOrders.some(j=>j.actor==='inca')||state.divineGoals?.inca?.action||
+    !companionOutside()||n.hunger<52||n.energy<52||n.health<72||nightStrength()>.43||state.weather.rain>.58||
+    dist(a,cottage)>900||campDanger(a.x,a.y))return false;
+ const tree=saplingTree?.id===job.tree?saplingTree:(saplingTree=objects.find(t=>t.id===job.tree&&t.type==='tree'));
+ if(!tree||!state.amyLodging.tended.includes(job.tree)||worldEditorHidden.has(tree.id)||campsiteProtected(tree)||
+    !canPlaceScenery(tree)||dist(tree,cottage)>895||state.removed.includes(tree.id)&&state.harvestedAt[tree.id]!==job.cut){
+  state.amyLodging.saplingVisit=null;saplingApproach=null;save();return false;
+ }
+ const free=amyFreeForSapling(),meet=free&&amyConversationReach('inca',76,false);
+ if(job.phase==='waiting'){
+  // A genuine offer, never a remote order or an interruption of another task.
+  if(!meet||a.activity||dist(a,tree)>570||campDanger(tree.x,tree.y)){saplingProbeAt=now+1600;return false;}
+  const point=kevGroundApproach(a,tree,incaLand);
+  if(!point||!amyPathTo(a,point).length){saplingProbeAt=now+6000;return false;}
+  job.phase='checking';saplingApproach=point;saplingProbeAt=now+1400;
+  incaRemember(m,'Amy asked me to look at the young tree she tended.','woodland');
+  saplingEncounter(a,['Amy','Could you check the young tree I tended?'],['Inca','I’ll take a look when I pass.']);
+  save();return true;
+ }
+ if(job.phase==='checking'){
+  if(campDanger(tree.x,tree.y)||dist(a,tree)>680){saplingProbeAt=now+4600;saplingApproach=null;return false;}
+  if(!saplingApproach)saplingApproach=kevGroundApproach(a,tree,incaLand);
+  const point=saplingApproach;
+  if(!point||!incaLand(point.x,point.y)||campDanger(point.x,point.y)){
+   saplingApproach=null;saplingProbeAt=now+4800;return false;
+  }
+  const step=incaSaplingWalk(a,point,dt,14,now);
+  if(step===null)return false;
+  if(!step){
+   if(!a.moving&&!a.route?.length&&a.navFailures>0){saplingApproach=null;saplingProbeAt=now+2600;return false;}
+   return true;
+  }
+  if(dist(a,tree)>74||!amyDryLine(a,point)){saplingProbeAt=now+4800;saplingApproach=null;return false;}
+  job.result=state.removed.includes(tree.id)?'growing':'grown';job.phase='reporting';
+  a.dir=trollFacing(tree.x-a.x,tree.y-a.y);saplingProbeAt=now+1000;
+  incaRemember(m,job.result==='grown'?'The tree Amy tended has grown back.':'I checked Amy’s sapling. It is still growing.','woodland');
+  residentAI.record(residentBook,'inca',{action:'tend',outcome:'observed',target:'sapling',tag:'saplingChecked',location:tree,now});
+  save();return true;
+ }
+ if(!meet){
+  const distance=dist(a,amyActor);
+  if(!free||distance>490||distance<=68||campDanger(amyActor.x,amyActor.y)){
+   saplingProbeAt=now+1800;return false;
+  }
+  const step=incaSaplingWalk(a,amyActor,dt,68,now);
+  if(!step&&!a.moving&&!a.route?.length&&a.navFailures>0){saplingProbeAt=now+2600;return false;}
+  return step!==null;
+ }
+ residentAI.share(residentBook,'inca','amy',{now,tag:'saplingChecked',inReach:true,firsthand:true,location:tree});
+ job.phase='done';
+ incaRemember(m,'I told Amy what I saw at the tree she tended.','woodland');
+ saplingEncounter(a,['Inca',job.result==='grown'?'Your tree’s grown back, Amy.':'I checked your sapling. It’s still growing.'],['Amy','Thanks for checking. We’ll give it room.']);
+ save();return true;
+}
 const amyTrip={clock:0,retry:0,action:null,goal:null,path:null,holdUntil:0,greetAfter:0,observeAt:0,scoutAfter:0,scoutIndex:0,failedWork:new Map()};
 let amyLease=null;
 const amyRefuge={goal:null,retry:0,settled:false};
@@ -27460,7 +27579,7 @@ function tickAmy(dt){
   const age=Date.now()-state.harvestedAt[resource.id];
   if(age>=0&&age<regrowMs.tree-60000){
    state.harvestedAt[resource.id]-=Math.max(0,Math.min(2*60*60*1000,regrowMs.tree-age-60000));
-   bag.tended=[...bag.tended,resource.id].slice(-32);amyRecord('tend','done','sapling','woodlandTended',resource);
+   bag.tended=[...bag.tended,resource.id].slice(-32);amyRecord('tend','done','sapling','woodlandTended',resource);amyPlansSaplingCheck(resource,timeNow);
   }
  }else if(action==='deliver'){
   const box=nannyBoxPoint();
@@ -29409,9 +29528,9 @@ function amyFollowUpAvailable(reach=30){
   !chartIndoors()&&!state.raftAfloat&&!state.skiffAtSea&&!dunesFerryTrip&&!incaVisit&&collapseRemaining<=0;
 }
 let amyWolfVoice=null,amyWolfCheckAt=0;
-function amyConversationReach(who,reach){
+function amyConversationReach(who,reach,requiresIntroduction=true){
  const a=nikoActor(who),need=residentBook.actors.amy.needs;
- return !!(a&&state.familyAmyMeet?.[who]&&amyActor.ready&&!amyActor.room&&dist(a,amyActor)<=reach&&
+ return !!(a&&(!requiresIntroduction||state.familyAmyMeet?.[who])&&amyActor.ready&&!amyActor.room&&dist(a,amyActor)<=reach&&
   (who==='haigen'?(!state.resting&&!haigenKnock?.remaining):a.ready&&!a.room&&!a.napping&&!incaStudioVisit&&!siblingAway('inca'))&&
   !chartIndoors()&&!incaVisit&&!dunesFerryTrip&&!state.raftAfloat&&!state.skiffAtSea&&
   !sharedRaftActorRide(who)&&!sharedRaftActorRide('amy')&&collapseRemaining<=0&&
@@ -30416,7 +30535,7 @@ function moveIncaOutside(dx,dy,dt,manualWade=false){
  return a.moving;
 }
 const incaRouteAvoid=new Map(),incaBlockedGoals=new Map();
-function incaWalkTo(goal,dt,reach,keepGoal=false,speed=.09){return window.HaigenIncaWalkTo(goal,dt,reach,{incaActor,incaMind,dist,incaBlockedGoals,time,incaRouteAvoid,awakeningRoutes,awakeningRoute,moveIncaOutside,incaLand,speed,preserveGoal:!!(keepGoal||incaActor.activity?.directed||state.divineGoals?.inca?.action)});}
+function incaWalkTo(goal,dt,reach,keepGoal=false,speed=.09,move=moveIncaOutside){return window.HaigenIncaWalkTo(goal,dt,reach,{incaActor,incaMind,dist,incaBlockedGoals,time,incaRouteAvoid,awakeningRoutes,awakeningRoute,moveIncaOutside:move,incaLand,speed,preserveGoal:!!(keepGoal||incaActor.activity?.directed||state.divineGoals?.inca?.action)});}
 function incaMind(){
  return state.incaMind??={version:1,needs:{health:100,hunger:100,energy:100,mana:100},inventory:{berries:0},coins:0,traits:{art:.95,music:.9,animals:.95,berries:.95,exploration:.8,courage:.85,craft:.85,opportunism:.65},skills:{art:0,music:0,bow:0,spear:0,dagger:0},memories:[],relationships:{},thought:'I wonder what I will discover today.',visits:{},harvested:{},position:null};
 }
@@ -30718,7 +30837,7 @@ function incaThink(dt,a){
  else{releaseCampChore('store','inca');const count=Math.min(Math.floor(state.wood)-3,Math.floor(woodStoreLimit()-state.woodStored));if(count>0){state.wood-=count;state.woodStored+=count;finishCampChore('store','inca',count);a.storeTravel=0;a.choreRestUntil=time+20000;a.foodPause=1200;a.moving=false;gatheringPose(true,1000);incaRemember(m,'Stored '+count+' timber for camp.','camp');save();return true;}a.storeTravel=0;a.storeRetry=time+30000;}
  }else a.storeTravel=0;
  if(a.ready&&!a.activity&&!a.target&&!a.foodPause&&!a.room&&n.energy>40&&n.hunger>35&&nightStrength()<=.60&&!campDanger(a.x,a.y)&&vegetableBasket(true)&&(vegetableBasket(true)>=vegetableBasketLimit||!gardenRipe())&&walkGardenBasket(a,dt,true))return true;
- if(fieldRavenIncaPickup(dt,a,n)||teamWalkOrder('inca',dt))return true;
+ if(fieldRavenIncaPickup(dt,a,n)||teamWalkOrder('inca',dt)||incaSaplingVisit(dt,a,m,n))return true;
  return window.HaigenIncaSurvival(dt,a,m,n,{siblingTalk,sharedEncounter,campDanger,campsiteFire,dist,incaLand,incaWalkTo,incaRemember,save,berryReady,state,objects,gatheringPose,gardenPlot,farmWork,siblingLeisureTick,incaChooseActivity,nightStrength,campMealRecipe,cookCampMeal,incaArtTick,nightForage:time<incaNightForageUntil,finishNightForage:()=>{incaNightForageUntil=0},sleepCycle});
 }
 
