@@ -16474,20 +16474,54 @@ const campCheckInHits=[];
 function markCampCheckIn(name,x,y,halfW,height,activity){
  campCheckInHits.push({name,x,y,halfW,height,activity});
 }
+function campCheckInAccessible(){
+ return !chartIndoors()&&!incaVisit&&!siblingAway(controlledSibling)&&!sharedRaftActorRide(controlledSibling)&&
+  !state.skiffAtSea&&!state.raftAfloat&&collapseRemaining<=0;
+}
+function campRequestOffer(id){
+ const a=grandBook.actors[id],phase=kevGroundPhase();
+ if(!grandparents.sites||!state.campClearingDone||!a||!Number.isFinite(a.x)||!Number.isFinite(a.y)||
+    grandIsIndoors(id)||campDanger(a.x,a.y))return '';
+ if(id==='kev'){
+  if(campRequestPending(id)||phase<60||phase>=120)return '';
+  return state.structures.some(p=>kevRequestTorchTarget(a,p))?'Ask Kev to light the torches':'';
+ }
+ if(incey.run?.phase==='ride'&&!incey.run.dismountRequested)return 'Ask Nanny to get down';
+ if(incey.run||campRequestPending(id)||phase<20||phase>=78||inceyWetWeather()||!nico.ready||
+    dist(a,nico)>=840||dist(nico,firstFire)>=970||dist(a,firstFire)>=425)return '';
+ return 'Ask Nanny to ride';
+}
 function tapCampCheckIn(x,y,aboveSeat=false){
- if(chartIndoors()||incaVisit||siblingAway(controlledSibling)||sharedRaftActorRide(controlledSibling)||state.skiffAtSea||state.raftAfloat||collapseRemaining>0)return false;
+ if(!campCheckInAccessible())return false;
  const player=nikoActor();
  for(let i=campCheckInHits.length-1;i>=0;i--){
   const h=campCheckInHits[i];
   if(Math.abs(x-h.x)>h.halfW||y<h.y-h.height||y>h.y+(aboveSeat?-29:4))continue;
   if(dist(player,h)>150)return false;
-  const offer=h.name==='Big Nanny'&&inceyCanRequest('mamPrompt');
+  const who=controlledSibling,id=h.name==='Big Nanny'?'nanny':h.name==='Grandad Kev'?'kev':null;
+  const label=id&&campRequestOffer(id);
+  const pending=id&&campRequestPending(id) &&
+   (id==='kev'?state.structures.some(p=>kevRequestTorchTarget(grandBook.actors.kev,p)):!incey.run);
   open(`<h2>${h.name}</h2><p id="campCheckInActivity">${h.activity}</p>`+
-   (offer?'<button type="button" class="btn" id="nannyCallIncey">Ask Mam to find Niko</button>':''));
-  const call=$('nannyCallIncey');
-  if(call)call.onclick=()=>{
-   if(startInceyRide('mamPrompt')){close();}
-   else $('campCheckInActivity').textContent='Mam needs Niko nearby and a clear stretch of dry ground.';
+   (pending?'<p>The request is on their list.</p>':'')+
+   (label?`<button type="button" class="btn" id="campResidentRequest">${label}</button>`:''));
+  const button=$('campResidentRequest');
+  if(button)button.onclick=()=>{
+   const a=grandBook.actors[id];
+   if(!$('overlay').classList.contains('open')||who!==controlledSibling||!campCheckInAccessible()||
+      dist(nikoActor(),a)>150||campRequestOffer(id)!==label)return close();
+   let reply;
+   if(id==='kev'){
+    state.kevTorchRequestDay=campRequestDay();kevGroundScanAt=0;
+    reply=kevGroundPhase()<kevLampEarly?'Kev: “I’ll do the round at dusk.”':'Kev: “I’ll see to the torches when I’m free.”';
+   }else if(incey.run?.phase==='ride'){
+    incey.run.dismountRequested=true;
+    reply='Nanny: “Aye, as soon as we can stop safely.”';
+   }else {
+    state.nannyRideRequestDay=campRequestDay();incey.requestProbe=0;
+    reply='Nanny: “I’ll ask Niko when I’m free.”';
+   }
+   close();notify(reply);
   };
   return true;
  }
@@ -27913,6 +27947,11 @@ function grandRoamGoal(id,a,leg){
 /* Kev maintains existing First Clearing lamps and makes a few roadside posts.
    No outside trail, interior lamp or live hearth is part of these rounds. */
 const kevLocalLamp=p=>p?.kind==='trailLantern'&&campDistance(p.x,p.y)<=680;
+const campRequestDay=()=>Math.floor(state.daytime/180);
+function campRequestPending(id){
+ const day=campRequestDay(),asked=id==='kev'?state.kevTorchRequestDay:state.nannyRideRequestDay;
+ return Number.isSafeInteger(asked)&&asked>=0&&day>=asked&&day-asked<=(id==='kev'?0:1);
+}
 const kevRouteSites=[
  {id:'kev-route-north',label:'the north trail junction',x:1600,y:1110},
  {id:'kev-route-east',label:'the east woodland fork',x:1930,y:1200},
@@ -28040,6 +28079,10 @@ function kevRouteBuild(a,add){
  }
  return null;
 }
+function kevRequestTorchTarget(a,p){
+ return kevCampLamp(p)&&dist(a,p)<760&&!torchPostBurning(p)&&!campDanger(p.x,p.y)&&
+  (!p.damaged||kevPostSupplies(true))&&!!kevGroundApproach(a,p);
+}
 function kevGroundJob(a,now,id='kev',excluded=null){
  if(!state.campClearingDone||campDanger(a.x,a.y))return null;
  const home=grandHomeObject();
@@ -28054,7 +28097,8 @@ function kevGroundJob(a,now,id='kev',excluded=null){
  if(round){
   const dark=posts.filter(p=>(id==='kev'||kevLocalLamp(p))&&!torchPostBurning(p)&&!campDanger(p.x,p.y)&&(!p.damaged||kevPostSupplies(true))).sort(byNear);
   // Start before dusk for a longer round; don't abandon a round already begun.
-  if(phase<72&&dark.length<2&&!dark.some(p=>dist(a,p)>180)&&!posts.some(torchPostBurning))return null;
+  const asked=id==='kev'&&campRequestPending('kev')&&dark.some(p=>kevRequestTorchTarget(a,p));
+  if(!asked&&phase<72&&dark.length<2&&!dark.some(p=>dist(a,p)>180)&&!posts.some(torchPostBurning))return null;
   for(const p of dark){
    const job=add(p.damaged?'repair':'light',p);if(job)return job;
   }
@@ -28124,6 +28168,7 @@ function kevDoGroundJob(a,j,now){
  if(!kevLampRound(phase)||torchPostBurning(p))return '';
  p.kevLitUntil=Math.floor(state.daytime/180)*180+173;p.lit=true;
  p.kevBurns=(Number(p.kevBurns)||0)+1;
+ if(campRequestPending('kev')&&!state.structures.some(q=>kevRequestTorchTarget(grandBook.actors.kev,q)))delete state.kevTorchRequestDay;
  return j.kind==='repair'?'I replaced the damaged torch fitting and lit the lamp.':phase<72?'I lit a camp lamp early so the path would be ready before dark.':'I lit a camp lamp for the evening.';
 }
 let kevWearClock=-Infinity;
@@ -29111,7 +29156,7 @@ function drawGrand(id){
  if(nannyMove)drawNannyDefence(ctx,a,nannyMove);
 }
 const inceyArt=new Image();inceyArt.decoding='async';inceyArt.src='./assets/grandparents/incey-wincey.webp?v=1';
-const incey={run:null,nextTry:0,lastAutoDay:-1,autoProbe:0,home:null,homeProbe:0};
+const incey={run:null,nextTry:0,lastAutoDay:-1,autoProbe:0,requestProbe:0,home:null,homeProbe:0};
 let inceySitesAt=-Infinity,inceySites=[],inceySweepPose=null;
 function inceySpiderDry(p){
  return !!p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&
@@ -29193,13 +29238,14 @@ function inceyPetHome(){
   .find(q=>dist(q,firstFire)>91&&grandStand(q.x,q.y));
  return incey.home=q||null;
 }
+const inceyWetWeather=()=>state.weather.mode==='rain'||state.weather.rain>.15;
 function inceyCanRide(a){
  const meal=grandparents.meal,r=grandparents.runtime.nanny;
  const phase=kevGroundPhase();
  return !!(state.campClearingDone&&grandparents.sites&&a&&Number.isFinite(a.x)&&
   !grandIsIndoors('nanny')&&!familyFordWalk&&!sharedRaftActorRide('nanny')&&!residentLoreRuns.nanny&&
   !nannyGuard.move&&!chartIndoors()&&!dunesFerryTrip&&!state.skiffAtSea&&!state.raftAfloat&&
-  phase>=20&&phase<82&&state.weather.rain<.55&&dist(a,firstFire)<(incey.run?.source!=='player'&&['seek','ask','approach'].includes(incey.run?.phase)?1050:incey.run?615:425)&&
+  phase>=20&&phase<82&&!inceyWetWeather()&&dist(a,firstFire)<(incey.run?.source!=='player'&&['seek','ask','approach'].includes(incey.run?.phase)?1050:incey.run?615:425)&&
   a.food>=61&&a.energy>=59&&grandStand(a.x,a.y)&&!campDanger(a.x,a.y)&&
   !meal?.canCook()&&!(meal?.available('nanny')&&a.food<91)&&
   (!r.task||['sit','story','roam','social','wait'].includes(r.task.kind))&&r.pose!=='rest');
@@ -29264,6 +29310,7 @@ function startInceyRide(source='mam'){
  incey.run={...route,source,cast,meet,phase:source==='player'?'approach':'seek',age:0,leg:0,taps:0,channeling:false,magicDone:false};
  incey.lastAutoDay=Math.floor(state.daytime/180);incey.nextTry=now+30000;
  endHeadSeat('nanny');r.task=null;r.pose='walk';
+ if(campRequestPending('nanny')){delete state.nannyRideRequestDay;save();}
  if(source==='player')notify('Niko: “I’ll meet Mam in the clearing and grow him there.”');
  return true;
 }
@@ -29322,6 +29369,12 @@ function finishInceyRide(a,r,finished){
 }
 function tickInceyRide(dt,a,r){
  let v=incey.run;
+ if(!v&&campRequestPending('nanny')){
+  if(state.residentClock<incey.requestProbe)return false;
+  incey.requestProbe=state.residentClock+1100;
+  if(!startInceyRide('mam'))return false;
+  v=incey.run;
+ }
  if(!v){
   const phase=kevGroundPhase(),day=Math.floor(state.daytime/180);
   if(phase<38||phase>=54||day%3!==1||incey.lastAutoDay===day||state.residentClock<incey.autoProbe)return false;
@@ -29372,6 +29425,7 @@ function tickInceyRide(dt,a,r){
  }
  if(v.phase==='grow'){if(v.age>=1180){stopInceyMagic();phase('ride');r.pose='incey-ride';}return true;}
  if(v.phase==='shrink'){if(v.age>=850){finishInceyRide(a,r,true);return false;}return true;}
+ if(v.dismountRequested&&inceyGround(a)){r.pose='idle';phase('shrink');return true;}
  const target=v.path[v.leg],d=dist(a,target);
  if(d<.75){
   if(++v.leg>=v.path.length){r.pose='idle';phase('shrink');}

@@ -49,6 +49,38 @@ assert.equal(url.hostname,'127.0.0.1','Use disposable browser saves');
        x:box.left+(W/2+(hit.x-cam.x)*zoom)*box.width/W,
        y:box.top+(H/2+(hit.y-61-cam.y)*zoom)*box.height/H};
      };
+
+     window.kevRequestQA={
+      prepare(who){
+       checkInQA('kev');controlledSibling=who;
+       const a=grandBook.actors.kev,r=grandparents.runtime.kev,from={x:a.x,y:a.y};
+       state.daytime=65;state.structures=state.structures.filter(q=>q.kind!=='trailLantern');
+       state.kevTorchRequestDay=undefined;
+       const lamp=Array.from({length:16},(_,i)=>({x:a.x+124*Math.cos(i*Math.PI/8),y:a.y+124*Math.sin(i*Math.PI/8),id:'requested-test-lamp',kind:'trailLantern',lit:false}))
+        .find(q=>{const g=kevGroundApproach(a,q);return g&&dist(a,g)>47&&campDoorDryLine(a,g)&&campDistance(q.x,q.y)<620;});
+       if(!lamp)throw Error('No short safe lamp route');
+       state.structures.push(lamp);kevGroundRetry.clear();
+       const sibling=nikoActor();Object.assign(sibling,{x:state.x,y:state.y,ready:true});
+       Object.assign(r,{task:null,pose:'idle',dir:'down'});
+       const original=state.residentClock;kevGroundScanAt=0;
+       const unasked=kevGroundJob(a,original);kevGroundScanAt=0;
+       cam.x=from.x;cam.y=from.y-65;draw();
+       const h=campCheckInHits.find(h=>h.name==='Grandad Kev');
+       const box=gameCanvas.getBoundingClientRect(),z=worldZoom();
+       return {unasked:unasked?.kind??null,x:box.left+(W/2+(h.x-cam.x)*z)*box.width/W,y:box.top+(H/2+(h.y-61-cam.y)*z)*box.height/H,...this.info()};
+      },
+      info(){
+       const a=grandBook.actors.kev,lamp=state.structures.find(p=>p.id==='requested-test-lamp'),owner=nikoActor();
+       return {asked:campRequestPending('kev'),now:[a.x,a.y],player:[owner.x,owner.y],who:controlledSibling,lit:!!lamp&&torchPostBurning(lamp),burns:lamp?.kevBurns??0};
+      },
+      play(){
+       const before=this.info();
+       for(let i=0;i<210&&!this.info().lit;i++){
+        time+=50;state.residentClock+=50;grandparents.tick(50,state.residentClock);
+       }
+       return {before,after:this.info()};
+      }
+     };
      window.checkInFallbackQA=()=>{
       const r=grandparents.runtime.nanny;
       Object.assign(r,{task:null,pose:'walk'});
@@ -74,9 +106,22 @@ assert.equal(url.hostname,'127.0.0.1','Use disposable browser saves');
     await p.locator('#overlay .close').tap();
     assert.equal(await p.locator('#overlay.open').count(),0);
    }
+
+   const who=height>800?'haigen':'inca';
+   const offer=await p.evaluate(who=>kevRequestQA.prepare(who),who);
+   assert.equal(offer.unasked,null,'a lone nearby post can wait in the ordinary early-round routine');
+   await p.touchscreen.tap(offer.x,offer.y);
+   await p.getByRole('button',{name:'Ask Kev to light the torches',exact:true}).tap();
+   const asked=await p.evaluate(()=>kevRequestQA.info());
+   assert.equal(asked.asked,true);assert.equal(asked.lit,false,'the tap itself cannot light a post');
+   assert.deepEqual(asked.now,offer.now);assert.deepEqual(asked.player,offer.player);
+   const complete=await p.evaluate(()=>kevRequestQA.play());
+   assert.equal(complete.after.lit,true,JSON.stringify(complete));assert.equal(complete.after.burns,1);
+   assert.equal(complete.after.asked,false);assert.equal(complete.after.who,who);
+   assert.notDeepEqual(complete.before.now,complete.after.now);assert.deepEqual(complete.after.player,offer.player);
    assert.equal(await p.evaluate(()=>checkInFallbackQA()),'Walking nearby.','Do not claim an unknown destination');
    assert.deepEqual(errors,[]);
-   console.log(width+'×'+height+': Kev’s dusk torch round and Mam’s real stroll shown on sprite taps; both panels close.');
+   console.log(width+'×'+height+': Kev’s dusk torch round and Mam’s real stroll shown on sprite taps; and a contextual request sends Kev to light one actual post without changing player control.');
    await p.close();
   }
  }finally{await b.close();}

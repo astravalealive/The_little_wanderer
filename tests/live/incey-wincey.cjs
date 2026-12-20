@@ -17,7 +17,7 @@ assert.equal(url.hostname,'127.0.0.1');
     art:()=>inceyArt.complete&&inceyArt.naturalWidth===481&&grandArt.rest.naturalWidth>0,
     stage(established,playerRequest=false){
      pageSuspended=true;state.daytime=established?395*180+35:35;
-     if(established){state.campTier=5;prepareHomeInteriors();}state.weather.rain=0;state.campClearingDone=true;state.autonomy=false;
+     if(established){state.campTier=5;prepareHomeInteriors();}state.weather.mode='clear';state.weather.rain=0;state.campClearingDone=true;state.autonomy=false;
      state.food=10;state.berries=0;state.vegetables=0;state.fish=0;state.rawMeat=0;state.eggs=0;state.emberCookset='';
      grandparents.tick(0,state.residentClock);
      const r=grandparents.runtime.nanny,a=grandBook.actors.nanny,c=grandparents.sites.nannySeat;
@@ -40,7 +40,7 @@ assert.equal(url.hostname,'127.0.0.1');
      return {tap,small:campCheckInHits.some(h=>h.name==='Incey Wincey'),path:inceyFindLoop(a),ready:inceyCanRequest(playerRequest?'player':'mam'),niko:{x:nico.x,y:nico.y}};
     },
     speak:()=>speakToNico(),
-    info(){const a=grandBook.actors.nanny;return {phase:incey.run?.phase??null,point:{x:a.x,y:a.y},memories:a.memories,position:{x:state.x,y:state.y},camera:{x:cam.x,y:cam.y}};},
+    info(){const a=grandBook.actors.nanny;return {phase:incey.run?.phase??null,asked:campRequestPending('nanny'),point:{x:a.x,y:a.y},memories:a.memories,position:{x:state.x,y:state.y},camera:{x:cam.x,y:cam.y}};},
     play(leaveMounted=false){
      const a=grandBook.actors.nanny,r=grandparents.runtime.nanny,before=this.info();
      let taps=0,walked=0,rideDistance=0,onlyDry=true,nikoDry=true,nikoWalked=0,cast=false,mamAsked=false,firstGrowth=null,largest=0,steps=0,seen=new Set();
@@ -63,6 +63,29 @@ assert.equal(url.hostname,'127.0.0.1');
      }
      const after=this.info();
      return {before,after,steps,taps,walked,rideDistance,onlyDry,largest,firstGrowth,nikoWalked,nikoDry,mamAsked,magicGone:!nico.magic?.incey,seen:[...seen]};
+    },
+    busy(){grandBook.actors.nanny.food=54;},
+    free(){
+     grandBook.actors.nanny.food=100;grandparents.runtime.nanny.task=null;
+     const fire=campsiteFire();
+     if(fire)fire.lit=true;
+     else state.structures.push({...firstFire,kind:'campfire',lit:true,loaded:true,fuel:20});
+    },
+    wait(ms){
+     for(let i=0;i<ms;i+=40){time+=40;state.residentClock+=40;grandparents.tick(40,state.residentClock);}
+     const a=grandBook.actors.nanny,r=grandparents.runtime.nanny;
+     return {...this.info(),check:{can:inceyCanRequest('mam'),ride:inceyCanRide(a),magic:inceyMagicSafe(),food:a.food,energy:a.energy,
+      pose:r.pose,task:r.task?.kind,probe:incey.requestProbe,clock:state.residentClock,next:incey.nextTry,
+      phase:kevGroundPhase(),indoors:grandIsIndoors('nanny'),chart:chartIndoors(),guard:!!nannyGuard.move,
+      lore:!!residentLoreRuns.nanny,wx:a.x,wy:a.y,nico:[nico.x,nico.y],danger:campDanger(a.x,a.y)}};
+    },
+    rideTap(){
+     const a=grandBook.actors.nanny;
+     const neighbor=Array.from({length:12},(_,i)=>({x:a.x+75*Math.cos(i*Math.PI/6),y:a.y+75*Math.sin(i*Math.PI/6)})).find(p=>grandStand(p.x,p.y));
+     if(!neighbor)throw Error('No dry viewpoint near the spider');
+     Object.assign(state,neighbor);cam.x=a.x;cam.y=a.y-65;draw();
+     const r=gameCanvas.getBoundingClientRect(),z=worldZoom();
+     return {x:r.left+W/2,y:r.top+(H/2-52*z)};
     },
     continueCall(){
      const a=grandBook.actors.nanny;
@@ -107,6 +130,35 @@ assert.equal(url.hostname,'127.0.0.1');
   const mounted=await p.evaluate(()=>inceyQA.play(true));assert.equal(mounted.after.phase,'ride',JSON.stringify(mounted));
   assert.ok(mounted.mamAsked&&mounted.firstGrowth?.cast&&mounted.nikoDry&&mounted.walked>100,JSON.stringify(mounted));
   const safe=await p.evaluate(()=>inceyQA.danger());assert.equal(safe.phase,null);assert.ok(safe.dry);assert.deepEqual(errors,[]);
+  const tap=await p.evaluate(value=>inceyQA.stage(value),established);
+  await p.evaluate(()=>inceyQA.busy());
+  await p.touchscreen.tap(tap.tap.x,tap.tap.y);
+  const askRide=p.getByRole('button',{name:'Ask Nanny to ride',exact:true});
+  await askRide.waitFor({state:'visible'});
+  if(process.env.INCEY_QA_CAPTURE)await p.screenshot({path:process.env.INCEY_QA_CAPTURE+'/'+width+'-ask-nanny.png'});
+  await askRide.tap();
+  const waiting=await p.evaluate(()=>inceyQA.wait(360));
+  assert.equal(waiting.phase,null,'request must wait while Nanny attends to her own needs');
+  assert.equal(waiting.asked,true);
+  await p.reload({waitUntil:'domcontentloaded'});await ready();
+  assert.equal(await p.evaluate(()=>inceyQA.info().asked),true,'pending Nanny request survives reload');
+  await p.evaluate(value=>inceyQA.stage(value),established);
+  await p.evaluate(()=>inceyQA.free());
+  const starts=await p.evaluate(()=>inceyQA.wait(1400));
+  assert.equal(starts.asked,false,'accepted when Nanny is free and the real route exists '+JSON.stringify(starts));
+  assert.ok(['seek','ask','approach'].includes(starts.phase),JSON.stringify(starts));
+  const requested=await p.evaluate(()=>inceyQA.play(true));
+  assert.equal(requested.after.phase,'ride');assert.ok(requested.mamAsked&&requested.onlyDry&&requested.rideDistance>45);
+  const rideTap=await p.evaluate(()=>inceyQA.rideTap());
+  await p.touchscreen.tap(rideTap.x,rideTap.y);
+  await p.getByRole('button',{name:'Ask Nanny to get down',exact:true}).tap();
+  const dismount=await p.evaluate(()=>inceyQA.wait(40));
+  assert.equal(dismount.phase,'shrink','the next safe tick starts dismounting');
+  assert.deepEqual(dismount.point,requested.after.point,'no mounted movement or teleport on that tick');
+  const stopped=await p.evaluate(()=>inceyQA.wait(1000));
+  assert.equal(stopped.phase,null,'Nanny finishes dismounting');
+  assert.deepEqual(stopped.position,dismount.position,'the sibling stays the player character');
+  assert.deepEqual(errors,[]);
   console.log(width,height,JSON.stringify({established,tapCount:first.taps,actualRide:Math.round(first.rideDistance+end.rideDistance),safe,phases:first.seen.concat(end.seen)}));
   await p.close();
  }}finally{await b.close();}
