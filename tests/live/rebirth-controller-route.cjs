@@ -93,6 +93,39 @@ const baseline=process.env.EXPECT_COUCH_BASELINE==='1';
    await press(9);await map.waitFor({state:'visible'});assert.equal(await scale(),1,'a new chart starts at overview');
   }
   await press(1);assert.equal(await shown(),false,'B closes the chart');
+  if(!old&&!baseline){
+   const journal=p.locator('#discoveryJournal'),panel=p.locator('#overlay .modal');
+   const scroll=()=>panel.evaluate(el=>el.scrollTop);
+   const readAt=()=>journal.getByRole('heading',{name:'The Discovery Journal'}).evaluate(el=>el.getBoundingClientRect().top);
+   if(process.env.EXPECT_NO_PAD_JOURNAL==='1'){
+    await press(3);
+    assert.equal(await p.getByRole('heading',{name:/Discovery Journal/}).isVisible(),false);
+    console.log('Baseline reproduced: standard Y does not open the Discovery Journal.');continue;
+   }
+   await press(3);await journal.waitFor({state:'visible'});
+   assert.equal(await scroll(),0,'journal opens at the story, not at the diary button');
+   assert.ok(await p.locator('#journalPadHelp').isVisible());
+   if(big)assert.ok(await journal.locator('p:not(#journalPadHelp)').first().evaluate(el=>parseFloat(getComputedStyle(el).fontSize))>=19);
+   const titleY=await readAt();if(capture)await p.screenshot({path:capture+'/journal-'+width+'.png'});
+   await press(0);assert.equal(await scroll(),0,'A cannot accidentally activate the diary control');
+   await set(13,true);await p.waitForFunction(()=>document.querySelector('#overlay .modal').scrollTop>=120);await set(13,false);
+   assert.ok(await readAt()<titleY-100);
+   await set(12,true);await p.waitForFunction(()=>document.querySelector('#overlay .modal').scrollTop===0);await set(12,false);
+   await set(3,true);await journal.waitFor({state:'hidden'});
+   await p.waitForTimeout(210);assert.equal(await journal.isVisible(),false,'held Y cannot reopen the journal');
+   await set(3,false);await p.waitForTimeout(130);
+   await press(3);assert.equal(await scroll(),0);
+   await press(1);assert.equal(await journal.isVisible(),false,'B returns to the world');
+   await press(9);await map.waitFor({state:'visible'});
+   await press(3);assert.ok(await map.isVisible(),'Y leaves another panel intact');
+   await press(1);
+   await p.evaluate(()=>{pads.connection(false);pads.button(3,true);});await p.waitForTimeout(160);
+   await p.evaluate(()=>pads.connection(true));await p.waitForTimeout(210);
+   assert.equal(await journal.isVisible(),false,'held Y on reconnect is ignored');
+   await set(3,false);await p.waitForTimeout(140);
+   await press(3);await journal.waitFor({state:'visible'});
+   await press(1);
+  }
   const afterMap=await snap();
   assert.ok(d(afterMap,start)<2,JSON.stringify({mapMoved:{start,afterMap}}));
   await p.evaluate(()=>{pads.axes(.91,0);pads.connection(false);});
@@ -178,6 +211,25 @@ const baseline=process.env.EXPECT_COUCH_BASELINE==='1';
   }
   assert.ok(d(start,await snap())<22);
   console.log('Real controller-input return to camp passed at '+width+'×'+height);
+  if(width===844&&!old&&!baseline){
+   await p.evaluate(()=>pads.connection(false));
+   await p.waitForFunction(()=>document.getElementById('controllerIndicator').hidden);
+   await p.locator('.v127-utility[data-action="journalBtn"]').tap();
+   const journal=p.locator('#discoveryJournal');
+   await journal.waitFor({state:'visible'});
+   assert.equal(await p.locator('#journalPadHelp').isVisible(),false,'controller instructions do not appear in touch play');
+   const text='Controller regression test: a real touch diary entry';
+   await journal.locator('#diaryText').fill(text);
+   await journal.locator('#diarySave').tap();
+   await journal.getByText(text,{exact:false}).waitFor({state:'attached'});
+   await p.locator('#closeBtn').tap();
+   await p.reload({waitUntil:'domcontentloaded'});
+   await p.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady,null,{timeout:65000});
+   await p.evaluate(()=>pads.connection(false));
+   await p.locator('.v127-utility[data-action="journalBtn"]').tap();
+   await journal.getByText(text,{exact:false}).waitFor({state:'attached'});
+   console.log('Touch diary entry persists on reload; controller hints hidden when disconnected.');
+  }
   assert.deepEqual(errors,[]);
   console.log(JSON.stringify({width,height,total:+total.toFixed(1),end,padHud,mapText,clueFont,clue:baseline?'ignored':big?'A scouted':'B dismissed',mapFocus:true,reconnectedWithMap:reconnected,run:old?'baseline':'neutral gate'}));
   await p.close();

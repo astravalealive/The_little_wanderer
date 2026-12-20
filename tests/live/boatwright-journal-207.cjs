@@ -1,8 +1,8 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
-const source=fs.readFileSync(path.join(__dirname,'../../haigen.html'),'utf8');
+const source=fs.readFileSync(path.join(__dirname,'../../haigen-engine-v588.js'),'utf8');
 const start=source.indexOf('function boatwrightJournal(){'),end=source.indexOf('function journal(){',start);
-assert(start>0&&end>start,'Boatwright helper must be immediately before journal');
+assert(start>0&&end>start,'Boatwright helper must precede the Discovery Journal');
 assert(source.slice(end,end+1800).includes('${boatwrightJournal()}'),'Discovery Journal must display milestones');
 const script=new vm.Script(source.slice(start,end)+';boatwrightJournal()');
 function render(state){return script.runInNewContext({state})}
