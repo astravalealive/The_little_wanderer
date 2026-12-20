@@ -45,6 +45,7 @@ on:
       - 'tests/live/rebirth-torch-seating.cjs'
       - 'tests/live/kev-torch-removal.cjs'
       - 'tests/live/rebirth-camp-conversations.cjs'
+      - 'tests/live/amy-standing-profile.cjs'
       - 'tests/live/amy-daytime-rounds.cjs'
       - 'tests/live/amy-sapling-teamwork.cjs'
       - 'tests/live/ember-camp-dave.cjs'
@@ -88,7 +89,8 @@ jobs:
           node tests/live/rebirth-kev-whittle.cjs
   family-homes:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Full family, profile, and settlement travel regressions can take over ten minutes.
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -105,6 +107,7 @@ jobs:
           export GAME_PROFILE_URL=http://127.0.0.1:8927/haigen.html
           curl -fsS --retry 5 --retry-connrefused "$GAME_PROFILE_URL" -o /dev/null
           node tests/live/family-homesteads.cjs
+          node tests/live/amy-standing-profile.cjs
           node tests/live/amy-daytime-rounds.cjs
           node tests/live/amy-sapling-teamwork.cjs
           JSZIP_FILE="$PWD/node_modules/jszip/dist/jszip.min.js" node tests/live/garden-vegetable-baskets.cjs

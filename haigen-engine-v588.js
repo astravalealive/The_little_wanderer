@@ -27114,21 +27114,8 @@ function prepareAmyFrame(c,g,bakedShadow=false){
   for(let y=t;y<h;y++)for(let x=0;x<w;x++)if(d[(y*w+x)*4+3]>100){l=Math.min(l,x);r=Math.max(r,x);b=Math.max(b,y);}
   if(l>r)return null;
  }
- const height=b-t+1,width=r-l+1,body=[];
- for(let y=t+Math.floor(height*.30);y<t+Math.floor(height*.55);y++){
-  let span=0;for(let x=l;x<=r;x++)if(d[(y*w+x)*4+3]>100)span++;
-  body.push(span);
- }
- body.sort((a,b)=>a-b);
  g.putImageData(p,0,0);
- return {c,x:l,y:t,w:width,h:height,coreRatio:(body[Math.floor(body.length/2)]||width)/height};
-}
-function amyFrameWidth(frame,walk,height){
- if(!frame.sideIdle)return height*frame.w/frame.h;
- const body=(walk||[]).map(f=>f.coreRatio).filter(v=>v>0).sort((a,b)=>a-b);
- const target=body[Math.floor(body.length/2)]||.25;
- const match=Math.max(1.15,Math.min(1.51,target/Math.max(.05,frame.coreRatio)));
- return height*frame.w/frame.h*match;
+ return {c,x:l,y:t,w:r-l+1,h:b-t+1};
 }
 amyArt.onload=()=>{
  const sx=amyArt.naturalWidth/1536,sy=amyArt.naturalHeight/1024;
@@ -27148,7 +27135,7 @@ amySideIdle.onload=()=>{
   const c=document.createElement('canvas');c.width=Math.floor(amySideIdle.naturalWidth/2);c.height=amySideIdle.naturalHeight;
   const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(amySideIdle,i*c.width,0,c.width,c.height,0,0,c.width,c.height);
   const f=prepareAmyFrame(c,g);
-  if(f)amyFrames.idle[dir]={...f,sideIdle:true};
+  if(f)amyFrames.idle[dir]=f;
  }
 };
 amySideIdle.src='./amy_side_idle.png?v=2';
@@ -30642,7 +30629,8 @@ function drawAmy(){
  if(sharedRaftAfloat('amy'))return;
  if(isHeadSeated('amy')&&headAmyArt.naturalWidth)return;
  const a=amyActor,frames=amyFrames.walk[a.dir],f=(a.moving&&frames?.length?frames[Math.floor(a.anim/155)%frames.length]:null)||amyFrames.idle[a.dir];if(!f)return;
- const h=178,w=amyFrameWidth(f,frames,h),feet=siblingFrameFeet(f.c,f.x,f.y,f.w,f.h),left=siblingGroundedLeft(a.x,w,feet);
+ // Preserve each pose’s painted aspect ratio; side-on idle is narrower than a stride.
+ const h=178,w=h*f.w/f.h,feet=siblingFrameFeet(f.c,f.x,f.y,f.w,f.h),left=siblingGroundedLeft(a.x,w,feet);
  markCampCheckIn('Amy',a.x,a.y,36,h-14,amyTorchDuty?(a.moving?'Going to light a camp torch post.':'Lighting a camp torch post.'):a.moving?'Walking.':'Standing nearby.');
  ctx.save();ctx.imageSmoothingEnabled=false;
  drawFamilyFordAdult('amy',a,f,a.dir,(sink,kit)=>{

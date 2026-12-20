@@ -726,13 +726,10 @@ console.log('Pose anchor checks passed: boots and breathing stay fixed through p
  const c={width,height},g={getImageData:()=>p,putImageData:noop};
  const wf=a.prepareAmyFrame(c,g,true);
  assert.equal(wf.y,4);assert.equal(wf.y+wf.h,91,'Amy stands on boots, not baked shading');
- const still={h:820,w:202,coreRatio:.176,sideIdle:true},walk=[{coreRatio:.242},{coreRatio:.258},{coreRatio:.251}];
- const scaled=a.amyFrameWidth(still,walk,178);
- assert.ok(scaled>55&&scaled<68,'side still matches width of the walking torso, not its wide stride');
- assert.equal(a.amyFrameWidth({w:40,h:100},walk,178),71.2);
- assert.match(source,/w=amyFrameWidth\(f,frames,h\),feet=siblingFrameFeet/);
+ assert.match(source,/const h=178,w=h\*f\.w\/f\.h,feet=siblingFrameFeet/,'Amy preserves the painted pose proportions and boot anchor');
+ assert.doesNotMatch(sourceRange('function prepareAmyFrame','const ironsideActor'),/coreRatio|sideIdle\s*:/);
 }
-console.log('Amy scale checks passed: consistent adult height and torso width, boots stay on the ground.');
+console.log('Amy scale checks passed: original pose proportions and grounded boots.');
 
 {
  const raw=fs.readFileSync('ironside-animation.js','utf8'),gaps=[],draws=[];
