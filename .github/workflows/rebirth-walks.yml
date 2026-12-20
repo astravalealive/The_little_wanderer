@@ -13,6 +13,8 @@ on:
       - 'incey-woodland.js'
       - 'tests/live/incey-woodland.cjs'
       - 'tests/live/camp-character-check-in.cjs'
+      - 'tests/live/woodland-harvest-drops.cjs'
+      - 'assets/woodland-harvest-drops.webp'
       - 'assets/grandparents/**'
       - 'tests/live/rebirth-*-walk.cjs'
       - 'tests/live/rebirth-nanny-chair.cjs'
@@ -236,6 +238,7 @@ jobs:
           node tests/live/incey-woodland.cjs
           node tests/live/kev-camp-grounds.cjs
           node tests/live/camp-character-check-in.cjs
+          node tests/live/woodland-harvest-drops.cjs
           node tests/live/knowledge-stone-family.cjs
           node tests/live/amy-skolli-pet.cjs
           node tests/live/wolf-fang-stone.cjs

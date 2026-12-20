@@ -21,3 +21,5 @@ Unbuilt Rebirth homestead sites use four timber survey stakes even where the
 woodland floor texture fades into the next biome. Building placement, tap
 radii, construction, preview facades and built storage are unchanged. Classic
 keeps its own survey marks; the garden is drawn only by its dedicated renderer.
+
+Chopped logs, loose twigs and mined stone pieces use a single small painted WebP sheet. The freshly cut rings, narrow broken branches and cool stone facets read separately at normal play zoom; each sprite keeps the original pickup’s position, grounded depth order and economic value. The sheet loads only if a matching drop is visible, retries the same art if delivery fails, and does not draw the retired block, stroke or old small-rock shape in its place. The mine, axe, ground-selection and save logic are unchanged.
