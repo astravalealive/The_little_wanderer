@@ -835,3 +835,19 @@ body:has(#controllerIndicator:not([hidden])) #landingClue kbd{
   --landing-clue-button:17px;
  }
 }
+
+/* Controller reading mode keeps the same journal and the touch diary intact. */
+#journalPadHelp{display:none}
+body:has(#controllerIndicator:not([hidden])) #journalPadHelp{display:block;color:#ffdf9b}
+body:has(#controllerIndicator:not([hidden])) #overlay .modal:has(#discoveryJournal){
+ background:linear-gradient(140deg,#18251f,#151b19);color:#fff0cf;
+}
+body:has(#controllerIndicator:not([hidden])) .v127-utility[data-action="journalBtn"]::after{
+ content:"Y";position:absolute;right:-4px;top:-5px;min-width:16px;padding:1px 3px;
+ border:1px solid #cba771;border-radius:4px;background:#19241d;color:#fff1c9;font:700 12px/15px system-ui;
+}
+@media(min-width:1200px) and (min-height:650px) and (orientation:landscape){
+ body:has(#controllerIndicator:not([hidden])) #overlay .modal:has(#discoveryJournal){width:min(90vw,690px)}
+ body:has(#controllerIndicator:not([hidden])) #discoveryJournal{font-size:20px;line-height:1.45}
+ body:has(#controllerIndicator:not([hidden])) #journalPadHelp{font-size:16px}
+}

@@ -1118,7 +1118,7 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
  const clue={style:{display:'none'}};
  const C=vm.createContext({navigator:{getGamepads:()=>[pad]},performance:{now:()=>0},
   menuOpen:()=>showing,showMap(){showing=true;maps++;},close(){showing=false;closed++;},
-  $:()=>null,navigateMenu(){},focusChoice(){},viewSince:null,viewOpened:false,menuDirection:0,gamepadStartHeld:false,gamepadBHeld:false,menuAHeld:false,
+  $:()=>null,navigateMenu(){},focusChoice(){},viewSince:null,viewOpened:false,menuDirection:0,gamepadStartHeld:false,gamepadBHeld:false,menuAHeld:false,journalYHeld:false,
   gamepadXHeld:false,gamepadRTHeld:false,state:{autonomy:false},controlledSibling:'haigen',emberRoom:null,mountainInside:false,
   landingClueSeen:false,landingClueCard:clue,landingClueContext:()=>clueNear,
   openLandingClueLook(){looks++;},dismissLandingClue(){dismisses++;},
