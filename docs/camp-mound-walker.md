@@ -1,0 +1,6 @@
+# The Mound-Walker
+Inspired by the frightening farm visitation in [Grettir’s Saga](https://lrc.la.utexas.edu/eieol/norol/30). The visitor here is an original shadow, not Glámr or a member of the family. Standing firelight repelling it is an original rule for Haigen’s World.
+
+A rare night warning is only possible with a nearby observer and a real dry, uncovered path at the edge of First Clearing. An unbuilt post can leave a gap. Building and lighting a correctly positioned post closes it; an extinguished post re-opens the gap, and a real relight sends the visitor back. Other standing lights can also cut off the route. The rule uses the game's actual ground light and collision geometry, not firefly color. If the authored trail has a real obstruction, the visitor follows a checked nearby trail line or does not approach. No damage, forced movement, sleep-state edits or automatic torch changes.
+
+The browser fixture compares a missing post, Kev’s real placement and light, a dark approach and a real relight, and verifies that Inca can see while Haigen sleeps. Observer direction, very near dry steps, the unaffected sleeper and the persisted cooldown are covered. This is touch Chromium, not physical Apple-device testing, and the night scene is a safe first encounter rather than a combat system.

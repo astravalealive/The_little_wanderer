@@ -18,6 +18,10 @@ on:
       - 'tests/live/resident-wood-proposal.cjs'
       - 'tests/live/firefly-foreground.cjs'
       - 'tests/live/inca-night-watch.cjs'
+      - 'camp-mound-walker.js'
+      - 'tests/camp-mound-walker.cjs'
+      - 'tests/live/camp-mound-walker.cjs'
+      - 'tests/live/mossfen-lygtemand.cjs'
       - 'assets/woodland-harvest-drops.webp'
       - 'assets/grandparents/**'
       - 'tests/live/rebirth-*-walk.cjs'
@@ -302,3 +306,25 @@ jobs:
           done
           node tests/live/firefly-foreground.cjs
           node tests/live/inca-night-watch.cjs
+  camp-night-encounters:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright-core@1.56.1 jszip@3.10.1
+      - name: Mossfen fog, dry rescue, and actual torchlight repelling the night visitor
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8943 --bind 127.0.0.1 >/tmp/camp-night-encounters-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          export GAME_PROFILE_URL=http://127.0.0.1:8943/haigen.html
+          export JSZIP_FILE="$PWD/node_modules/jszip/dist/jszip.min.js"
+          curl -fsS --retry 5 --retry-connrefused "$GAME_PROFILE_URL" -o /dev/null
+          node tests/camp-mound-walker.cjs
+          node tests/live/mossfen-lygtemand.cjs
+          node tests/live/camp-mound-walker.cjs

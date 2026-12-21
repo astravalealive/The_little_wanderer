@@ -8437,6 +8437,7 @@ function autonomousTick(dt){
  }
  if(capacity&&state.playerInstruction?.family&&state.playerInstruction.type==='ember-cookset'&&instructionTick(dt))return;
  if(capacity&&volunteerCookset())return;
+ if(tickMossfenHaigen(dt))return;
  if(!state.skiffAtSea&&!state.raftAfloat&&!haigenNightCommitment()&&(!learnedJourney&&!autoDestination||autoJobId==='nanny-meal')&&dinnerWalk('haigen',state,dt))return;
  if(dark>=.60&&capacity){
   if(state.playerInstruction&&instructionTick(dt))return;
@@ -15491,7 +15492,7 @@ function tickButterflyEcology(){
  }
 }
 
-function updateWoodlandCritters(dt){updateFrogs();updateBirds(dt);updateDucks(dt);inceyEcology?.tick(dt);tickMamButterfly();tickButterflyEcology();for(const c of woodlandCritters){if(c.kind==='squirrel'){updateSquirrel(c,dt);continue}if(dist(c,state)<115&&time>c.scaredUntil)c.scaredUntil=time+rand(1900,3300)}}
+function updateWoodlandCritters(dt){tickCampMoundWalker(dt);updateFrogs();updateBirds(dt);updateDucks(dt);inceyEcology?.tick(dt);tickMamButterfly();tickButterflyEcology();for(const c of woodlandCritters){if(c.kind==='squirrel'){updateSquirrel(c,dt);continue}if(dist(c,state)<115&&time>c.scaredUntil)c.scaredUntil=time+rand(1900,3300)}}
 
 // A DOM speech bubble is tied to Haigen's screen location, not world pixels.
 // Paragraph wrapping, touch visibility and font size remain stable at any zoom.
@@ -16752,7 +16753,7 @@ function draw(){campCheckInHits.length=0;fireflyMoonLights.length=0;if(frosthold
  const nightMix=0;ctx.fillStyle=mixColour('#7f9f64','#283c65',nightMix);ctx.fillRect(cam.x-W/(2*zoom)-120,cam.y-H/(2*zoom)-120,W/zoom+240,H/zoom+240);drawExpandedTerrain(nightMix);drawFenDetail(nightMix);overhaulBiomeFloor(nightMix);drawEmberGround();ctx.save();/* V154: do not clip actors and shoreline to obsolete original-island outline; expanded coast lies beyond it. *//* Woodland floor now baked into continuous terrain; retire cell overlays. */if(!woodlandFloorTile)drawHomesteadStyleLock(nightMix);if(!draw.groundPatchLayout){draw.groundPatchLayout=Array.from({length:410},(_,i)=>({x:WORLD_MIN+seeded(i+950)*WORLD_SPAN,y:WORLD_MIN+seeded(i+1200)*WORLD_SPAN,rx:30+seeded(i+800)*90,ry:18+seeded(i+700)*65,shade:i%2}))}for(const p of draw.groundPatchLayout){if(Math.abs(p.x-cam.x)>1100||Math.abs(p.y-cam.y)>850||expandedRegion(p.x,p.y)||!expandedRegion(p.x,p.y))continue;ellipse(p.x,p.y,p.rx,p.ry,mixColour(p.shade?'#8bb06c':'#648c58',p.shade?'#2f4658':'#39547c',nightMix)+'66')}for(const l of landmarks){if(Math.abs(l.x-cam.x)>1300||Math.abs(l.y-cam.y)>1000||(woodlandFloorTile&&rbWoodland(l.x,l.y)))continue;ctx.save();ctx.translate(l.x,l.y);ctx.scale(l.kind==='highlands'?620:510,l.kind==='highlands'?400:360);
 const tint=ctx.createRadialGradient(0,0,.04,0,0,1),shade=l.kind==='highlands'?'#829480':l.kind==='marsh'?'#6e9d83':'#5b9564';
 tint.addColorStop(0,shade+'cc');tint.addColorStop(.67,shade+'77');tint.addColorStop(1,shade+'00');
-ctx.fillStyle=tint;ctx.fillRect(-1,-1,2,2);ctx.restore();for(const p of l.detailOffsets){const px=l.x+p.x,py=l.y+p.y;if(!expandedRegion(px,py))continue;if(l.kind==='highlands'){poly([[px-42,py+20],[px,py-62],[px+44,py+20]],p.shape?'#a6aaa0':'#c1bdb0')}else if(l.kind==='marsh'){ellipse(px,py,32,14,p.shade?'#80b9a4':'#507f6b')}else{ellipse(px,py-28,32,42,p.shade?'#477c4e':'#396a49')}}ctx.fillStyle='#f5e5b5';ctx.font='bold 20px system-ui';ctx.textAlign='center';ctx.fillText(l.name,l.x,l.y-285)}sacredGrovePath();path();drawSaltwickGround();sacredGroveGround();drawWetGround();drawEasternIslandLandmarks();if(window.__gloamAddon)window.__gloamAddon.drawGround();if(window.__thrummaw)window.__thrummaw.ground();if(window.__krakkle)window.__krakkle.draw();if(window.__swampBosses)window.__swampBosses.draw();drawCampDecor();drawDigPatches();lakeShape();ctx.fillStyle=mixColour('#69b6bd','#446b91',nightMix);ctx.fill();drawLakeBank(zoom);drawLakeDepthWash(zoom);
+ctx.fillStyle=tint;ctx.fillRect(-1,-1,2,2);ctx.restore();for(const p of l.detailOffsets){const px=l.x+p.x,py=l.y+p.y;if(!expandedRegion(px,py))continue;if(l.kind==='highlands'){poly([[px-42,py+20],[px,py-62],[px+44,py+20]],p.shape?'#a6aaa0':'#c1bdb0')}else if(l.kind==='marsh'){ellipse(px,py,32,14,p.shade?'#80b9a4':'#507f6b')}else{ellipse(px,py-28,32,42,p.shade?'#477c4e':'#396a49')}}ctx.fillStyle='#f5e5b5';ctx.font='bold 20px system-ui';ctx.textAlign='center';ctx.fillText(l.name,l.x,l.y-285)}sacredGrovePath();path();drawSaltwickGround();sacredGroveGround();drawWetGround();drawMossfenPools();drawEasternIslandLandmarks();if(window.__gloamAddon)window.__gloamAddon.drawGround();if(window.__thrummaw)window.__thrummaw.ground();if(window.__krakkle)window.__krakkle.draw();if(window.__swampBosses)window.__swampBosses.draw();drawCampDecor();drawDigPatches();lakeShape();ctx.fillStyle=mixColour('#69b6bd','#446b91',nightMix);ctx.fill();drawLakeBank(zoom);drawLakeDepthWash(zoom);
  // The depth wash is opaque in the middle; paint the soft lake colour above
  // it, but still below reflected stems, wildlife and the raft.
  drawRebirthLakeGlaze(zoom);drawRebirthRushReflections(zoom,nightMix);drawRebirthSalvage(zoom);
@@ -17233,6 +17234,7 @@ drawFrosthold();drawEmberMountain();drawEmberCrossing(drawables);
  const meadow=rebirthWoodlandMode&&rebirthMeadowStep(zoom,time);if(meadow)drawRebirthMeadow(false);
  for(const c of [...elfGroveClues(),...yardClues()])if(inView(c.x,c.y,100))drawables.push({y:c.y,draw:()=>drawElfGroveClue(c)});
  queueSeerGrove(drawables,inView);
+ queueCampMoundWalker(drawables,inView);
  queueGroveRaven(drawables,inView);
  drawables.push({y:WORLD,draw:drawTeamSelection});
  queueRebirthInlet(zoom,drawables);
@@ -19978,7 +19980,7 @@ function update(dt){
   updateWeather(dt);updateTrolls(dt);updateRegionalWildlife(dt);updateWoodlandCritters(dt);updateChickens(dt);updateBeasts(dt);
   time+=dt;state.daytime+=dt*.00015;checkActions();return;
  }
- updateSurvival(dt);updateWastelandGhosts(dt);if(ghostStunMs>0){time+=dt;return}if(collapseRemaining>0){time+=dt;return}state.energy=sleepCycle.applyEnergy(state.energy,dt,nightStrength(),{sleeping:state.resting,active:!!playerMotion.moving});if(state.resting)state.health=Math.min(100,state.health+dt*.0015);state.fun=Math.max(0,state.fun-dt*.000035);state.activity=Math.max(0,state.activity-dt*.00005);state.hungerClock+=dt;if(state.hungerClock>=1000){const ticks=Math.floor(state.hungerClock/1000);state.hungerClock-=ticks*1000;const oldHunger=state.hunger;state.hunger=Math.max(0,state.hunger-ticks*.069);if(oldHunger>45&&state.hunger<=45)notify('🍎 Haigen is getting hungry. Gather food or cook a meal!');if(oldHunger>20&&state.hunger<=20)notify('🥣 Haigen needs something to eat soon.');if(state.hunger===0)state.health=Math.max(10,state.health-ticks*.012)}updateWeather(dt);mindTick(dt);storyTick();updateTrolls(dt);updateRegionalWildlife(dt);updateWoodlandCritters(dt);updateChickens(dt);checkFishingBite();updateBeasts(dt);// Old saves could retain an outdoor sleep pose directly on the house roof.
+ updateSurvival(dt);updateWastelandGhosts(dt);if(ghostStunMs>0){time+=dt;return}if(collapseRemaining>0){time+=dt;return}state.energy=sleepCycle.applyEnergy(state.energy,dt,nightStrength(),{sleeping:state.resting,active:!!playerMotion.moving});if(state.resting)state.health=Math.min(100,state.health+dt*.0015);state.fun=Math.max(0,state.fun-dt*.000035);state.activity=Math.max(0,state.activity-dt*.00005);state.hungerClock+=dt;if(state.hungerClock>=1000){const ticks=Math.floor(state.hungerClock/1000);state.hungerClock-=ticks*1000;const oldHunger=state.hunger;state.hunger=Math.max(0,state.hunger-ticks*.069);if(oldHunger>45&&state.hunger<=45)notify('🍎 Haigen is getting hungry. Gather food or cook a meal!');if(oldHunger>20&&state.hunger<=20)notify('🥣 Haigen needs something to eat soon.');if(state.hunger===0)state.health=Math.max(10,state.health-ticks*.012)}updateWeather(dt);tickMossfenLantern(dt);mindTick(dt);storyTick();updateTrolls(dt);updateRegionalWildlife(dt);updateWoodlandCritters(dt);updateChickens(dt);checkFishingBite();updateBeasts(dt);// Old saves could retain an outdoor sleep pose directly on the house roof.
  // Wake Haigen there so he can approach the proper door and rest in bed.
  if(state.autonomy&&state.resting&&!homeInside&&state.campTier>1&&homeExteriorBlocked(state.x,state.y,true)){
   interruptHaigenRest();
@@ -28129,6 +28131,358 @@ function grandRoamGoal(id,a,leg){
 
 /* Kev maintains existing First Clearing lamps and makes a few roadside posts.
    No outside trail, interior lamp or live hearth is part of these rounds. */
+/* Lygtemand: a local night landmark, never a player hazard or a spawned quest.
+   The light uses Mossfen's existing painted pools; only the light crosses water. */
+const mossfenMarsh=landmarks.find(l=>l.kind==='marsh');
+const mossfenPools=mossfenMarsh.detailOffsets.map((p,i)=>({x:mossfenMarsh.x+p.x,y:mossfenMarsh.y+p.y,i})).filter(p=>p.y>mossfenMarsh.y-16&&p.y<mossfenMarsh.y+144&&Math.abs(p.x-mossfenMarsh.x)<235);
+let mossfenLantern=null,mossfenVisit=null,mossfenCheckAt=0,mossfenPoolTile=null;
+// Old saves have no marker. Ignore corrupt, fractional and future values.
+if(!Number.isSafeInteger(state.mossfenLastNight)||state.mossfenLastNight<0||state.mossfenLastNight>Math.floor(state.daytime/180))delete state.mossfenLastNight;
+function mossfenOutside(){
+ return !chartIndoors()&&!incaVisit&&!siblingAway(controlledSibling)&&!state.skiffAtSea&&!state.raftAfloat&&
+  !dunesFerryTrip&&!sharedRaftActorRide(controlledSibling)&&!collapseRemaining;
+}
+function mossfenPost(){
+ return state.structures.find(p=>p.id==='kev-route-marsh'&&kevRouteLamp(p)&&torchPostBurning(p));
+}
+function mossfenFog(){
+ // Local ground mist after rain has stopped; independent of the lantern roll.
+ return state.weather.mode==='clear'&&state.weather.rain<.12&&state.weather.wetness>.50&&nightStrength()>.82;
+}
+function mossfenDry(p){
+ if(!autoStand(p.x,p.y)||familyWadeDepth(p.x,p.y)>0||fishableWaterAt(p.x,p.y)||onJetty(p.x,p.y)||incaDoorAt(p))return false;
+ return !mossfenPools.some(q=>Math.hypot((p.x-q.x)/42,(p.y-q.y)/24)<1);
+}
+function mossfenDryLine(a,b,danger=true){
+ const n=Math.max(1,Math.ceil(dist(a,b)/7));
+ for(let i=0;i<=n;i++){
+  const t=i/n,p={x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t};
+  if(!mossfenDry(p)||(danger&&campDanger(p.x,p.y)))return false;
+ }
+ return true;
+}
+function mossfenSurvey(post){
+ const pools=mossfenPools.filter(p=>p.y>post.y+35&&dist(post,p)>93&&dist(post,p)<265).sort((a,b)=>dist(post,a)-dist(post,b));
+ for(const pool of pools){
+  // Static bank and lamp-side waypoints, both outside the painted water and solids.
+  const a=Math.atan2(post.y-pool.y,post.x-pool.x),dx=Math.cos(a),dy=Math.sin(a),tx=-dy,ty=dx;
+  if(mossfenPools.some(p=>p!==pool&&dist(p,pool)<32))continue;
+  const origin={x:pool.x-29,y:pool.y-5};
+  const finish={x:pool.x+29,y:pool.y+5};
+  if([origin,pool,finish].some(p=>!autoStand(p.x,p.y)||campDanger(p.x,p.y)))continue;
+  for(const shift of [0,-24,24,-46,46]){
+   const bank={x:pool.x+dx*66+tx*shift,y:pool.y+dy*47+ty*shift};
+   const homeD=dist(bank,post);
+   if(homeD<64)continue;
+   const home={x:post.x+(bank.x-post.x)*32/homeD,y:post.y+(bank.y-post.y)*32/homeD};
+   if(mossfenDryLine(home,bank))return {pool,origin,finish,bank,home};
+  }
+ }
+ return null;
+}
+function tickMossfenLantern(dt){
+ const day=Math.floor(state.daytime/180),phase=kevGroundPhase(),a=chartActor();
+ if(mossfenVisit&&(!mossfenHaigenFree()||!state.structures.includes(mossfenVisit.post)))mossfenVisit=null;
+ if(mossfenLantern&&(mossfenLantern.day!==day||phase<94||phase>=161||!mossfenOutside()||
+    dist(a,mossfenMarsh)>600||!state.structures.includes(mossfenLantern.post)||
+    !torchPostBurning(mossfenLantern.post)))mossfenLantern=null;
+ if(mossfenLantern){
+  mossfenAdvance(dt,a);
+  return;
+ }
+ if(day===state.mossfenLastNight||phase<94||phase>=152||!mossfenOutside()||time<mossfenCheckAt||dist(a,mossfenMarsh)>440)return;
+ mossfenCheckAt=time+1200;
+ const post=mossfenPost();if(!post||dist(a,post)>300||!mossfenDry(a))return;
+ const fog=mossfenFog();
+ const roll=seeded(day*137+26217);
+ if(roll>=(fog?.58:.28))return;
+ const site=mossfenSurvey(post);if(!site)return;
+ mossfenLantern={...site,post,day,age:0,noticed:false,fog,investigation:fog&&seeded(day*197+13307)<.13};
+ state.mossfenLastNight=day;save();
+}
+function mossfenAdvance(dt,a){
+ const s=mossfenLantern;s.age+=dt;
+ if(dist(a,s.bank)<78){s.noticed=true;}
+ // Ignored lights breathe once then fade; a closer look reveals the drift.
+ if(s.age>(s.noticed?9800:6200))mossfenLantern=null;
+}
+function mossfenLampFrame(s){
+ const q=haigenReducedMotion?.matches?0:coastSmooth(2600,8100,s.age);
+ const mood=haigenReducedMotion?.matches?1:.94+.06*Math.sin(s.age*.0019);
+ return {x:s.origin.x+(s.finish.x-s.origin.x)*q,
+  y:s.origin.y+(s.finish.y-s.origin.y)*q-17,
+  alpha:mood*coastSmooth(0,650,s.age)*(1-coastSmooth(s.noticed?8050:4900,s.noticed?9800:6200,s.age))};
+}
+function mossfenPoolArt(){
+ if(mossfenPoolTile)return mossfenPoolTile;
+ const tile=document.createElement('canvas'),scale=3;
+ tile.width=78*scale;tile.height=40*scale;
+ const paint=tile.getContext('2d');
+ paint.setTransform(scale,0,0,scale,39*scale,20*scale);
+ paint.save();paint.scale(1,.5);
+ const g=paint.createRadialGradient(0,0,1,0,0,39);
+ g.addColorStop(0,'#436f65d9');g.addColorStop(.69,'#55786ad2');g.addColorStop(.89,'#756e4e88');g.addColorStop(1,'#786f4b00');
+ paint.fillStyle=g;paint.fillRect(-39,-39,78,78);paint.restore();
+ paint.strokeStyle='#a3b9a237';paint.lineWidth=1.2;
+ paint.beginPath();paint.ellipse(0,0,23,7,0,.04,2.1);paint.stroke();
+ paint.beginPath();paint.ellipse(-5,-4,17,5,0,3.38,5.48);paint.stroke();
+ return mossfenPoolTile=tile;
+}
+function drawMossfenPools(){
+ if(dist(cam,mossfenMarsh)>1000)return;
+ // Seasonal shallows, not player physics. One lazy-baked tile for all six.
+ const tile=mossfenPoolArt();
+ for(const p of mossfenPools)ctx.drawImage(tile,p.x-39,p.y-20,78,40);
+}
+function mossfenHaigenFree(){
+ return controlledSibling==='inca'&&incaActor.ready&&state.autonomy&&mossfenOutside()&&!siblingAway('haigen')&&
+ !state.resting&&!state.playerInstruction&&!haigenNightCommitment()&&!haigenKnock&&!state.poisonMs&&
+ state.hunger>=46&&state.health>=77&&state.energy>=33&&!menuOpen()&&!isHeadSeated('haigen');
+}
+function mossfenHaigenStep(to,dt){
+ const d=dist(state,to),t=d?Math.min(1,Math.min(55,dt)*.085/d):0;
+ const p={x:state.x+(to.x-state.x)*t,y:state.y+(to.y-state.y)*t};
+ if(!mossfenDryLine(state,p))return false;
+ if(t){state.dir=trollFacing(to.x-state.x,to.y-state.y);state.x=p.x;state.y=p.y;state.steps+=dt*.085;}
+ return true;
+}
+function tickMossfenHaigen(dt){
+ const s=mossfenLantern;
+ if(!mossfenHaigenFree()||(mossfenVisit&&!torchPostBurning(mossfenVisit.post))){
+  mossfenVisit=null;return false;
+ }
+ if(!mossfenVisit){
+  if(!s?.investigation||s.tried||!s.noticed||!mossfenFog()||state.energy>57||
+     dist(state,s.bank)<14||dist(state,s.bank)>125||dist(incaActor,state)>133)return false;
+  s.tried=true;
+  if(!mossfenDryLine(state,s.bank))return false;
+  mossfenVisit={bank:s.bank,home:s.home,post:s.post,stage:'look',age:0};
+ }
+ const v=mossfenVisit;
+ if(!mossfenPost()||!mossfenDry(state)||campDanger(state.x,state.y)){mossfenVisit=null;return false;}
+ v.age+=dt;
+ if(v.age>15000||nightStrength()<.65||dist(incaActor,state)>230){
+  mossfenVisit=null;return false;
+ }
+ if(v.stage==='look'&&dist(state,v.bank)>5){
+  if(!mossfenHaigenStep(v.bank,dt)){mossfenVisit=null;return false;}
+  return true;
+ }
+ if(v.stage==='look'){v.stage='wait';v.waitSince=v.age;notify('Haigen stops at the reeds. Inca can lead him back towards Kev’s torch.');}
+ if(dist(state,v.home)<8){mossfenVisit=null;return false;}
+ const d=dist(state,incaActor),behindLamp=dist(incaActor,v.home)+12<dist(state,v.home);
+ let target=null;
+ if(d<=100&&dist(incaActor,v.home)<14&&mossfenDryLine(state,v.home))target=v.home;
+ else if(d>=22&&d<=100&&behindLamp&&mossfenDryLine(state,incaActor))target=incaActor;
+ // Never leave him stranded for ignoring the encounter. He can walk back
+ // independently when the brief pause is over, if the bank is still clear.
+ else if(v.age-v.waitSince>6500&&mossfenDryLine(state,v.home))target=v.home;
+ if(target&&!mossfenHaigenStep(target,dt)){mossfenVisit=null;return false;}
+ return true;
+}
+
+function drawMossfenNight(){
+ const s=mossfenLantern;
+ if(cameraZoom<.18||!mossfenOutside()||nightStrength()<.77||dist(cam,mossfenMarsh)>760)return;
+ const z=worldZoom(),px=p=>W/2+(p.x-cam.x)*z,py=p=>H/2+(p.y-cam.y)*z;
+ ctx.save();
+ ctx.setTransform(ctx.canvas.width/W,0,0,ctx.canvas.height/H,0,0);
+ if(mossfenFog()){
+  // Low, stationary veils; no screen-wide haze or moving fog in reduced motion.
+  ctx.save();ctx.translate(px(mossfenMarsh),py(mossfenMarsh)+16*z);ctx.scale(1,.31);
+  const r=280*z,g=ctx.createRadialGradient(0,0,0,0,0,r);
+  g.addColorStop(0,'rgba(173,193,188,.19)');g.addColorStop(.58,'rgba(173,193,188,.11)');g.addColorStop(1,'rgba(173,193,188,0)');
+  ctx.fillStyle=g;ctx.fillRect(-r,-r,r*2,r*2);ctx.restore();
+ }
+ if(s){
+  const p=mossfenLampFrame(s),x=px(p),y=py(p),r=28*z;
+  if(x+r>0&&x-r<W&&y+r>0&&y-r<H){
+   ctx.globalAlpha=p.alpha;ctx.globalCompositeOperation='screen';
+   const g=ctx.createRadialGradient(x,y,0,x,y,r);
+   g.addColorStop(0,'rgba(255,167,71,.63)');g.addColorStop(.26,'rgba(231,132,52,.29)');g.addColorStop(1,'rgba(223,120,30,0)');
+   ctx.fillStyle=g;ctx.fillRect(x-r,y-r,r*2,r*2);
+   ctx.globalCompositeOperation='source-over';
+   // A capped amber lantern and its small surface reflection read differently
+   // from a green pinprick or the broad light thrown by a real torch.
+   ctx.save();ctx.translate(x,y);ctx.scale(z,z);
+   ellipse(0,17,8,1.7,'rgba(238,161,88,.31)');
+   poly([[-3.8,-4.7],[3.8,-4.7],[3.2,4.8],[-3.2,4.8]],'#71432f');
+   poly([[-2.7,-3.6],[2.7,-3.6],[2.2,3.3],[-2.2,3.3]],'#eea358');
+   ellipse(-.2,-.35,1.45,2.5,'#ffe1a7');
+   ctx.strokeStyle='#be905d';ctx.lineWidth=1;ctx.beginPath();ctx.arc(0,-4.8,1.9,Math.PI,Math.PI*2);ctx.stroke();
+   ctx.restore();
+  }
+ }
+ ctx.restore();
+}
+
+// The Mound-Walker is a camp story vignette, not a hostile wildlife actor.
+// Only standing light on its actual dry route matters, including a real hearth.
+const campMoundRoutes=[
+ {id:'north',lampId:'kev-route-north',label:'north trail',post:{x:1600,y:1110},points:[[1540,810],[1636,1085],[1580,1240]]},
+ {id:'east-yard',lampId:'kev-camp-post-0',label:'east side of camp',post:{x:1586,y:1656},points:[[2000,1430],[1622,1631],[1430,1660]]}
+].map(r=>({...r,points:r.points.map(([x,y])=>({x,y}))}));
+function campMoundDry(p){
+ return !!p&&campDistance(p.x,p.y)<820&&[[0,0],[-13,0],[13,0],[0,-9],[0,10]].every(([dx,dy])=>
+  autoStand(p.x+dx,p.y+dy)&&!incaDoorAt({x:p.x+dx,y:p.y+dy}));
+}
+function campMoundLine(a,b,check){
+ const n=Math.max(1,Math.ceil(dist(a,b)/8));
+ for(let i=0;i<=n;i++){
+  if(!check({x:a.x+(b.x-a.x)*i/n,y:a.y+(b.y-a.y)*i/n}))return false;
+ }
+ return true;
+}
+function campMoundInLight(p,f){
+ if(f.kind==='trailLantern'){
+  // The air glow illuminates the torch head; its second, actual ground wash blocks feet.
+  const l=standaloneTorchNightLights(f,time)[1];
+  return !!l&&Math.hypot(p.x-l[0],p.y-l[1])<l[2]*.76;
+ }
+ if(f.kind!=='campfire'||!f.lit)return false;
+ const [x,y,r]=campfireNightLight(f,time);
+ return Math.hypot(p.x-x,p.y-y)<r*.69;
+}
+function campMoundLitAt(p){
+ return state.structures.some(f=>Math.abs(p.x-f.x)<340&&Math.abs(p.y-f.y)<350&&campMoundInLight(p,f));
+}
+function campMoundBarrier(route){
+ // A burning actual lamp closes the gate only if its rendered light crosses it;
+ // merely holding a torch or seeing a firefly doesn't alter this standing-light test.
+ const lamps=state.structures.filter(p=>campMoundFitting(route,p)&&torchPostBurning(p));
+ return lamps.length>0&&route.points.some((b,i)=>i>0&&!campMoundLine(route.points[i-1],b,p=>!lamps.some(f=>campMoundInLight(p,f))));
+}
+function campMoundViewer(){
+ if(!state.campClearingDone||!teamOrderContext()||chartIndoors()||
+    chartSurvey||worldEditorActive||nightStrength()<.82)return null;
+ const useInca=controlledSibling==='inca'||(state.resting&&!!incaNightWatch&&!incaNightWatch.from);
+ if(!useInca&&state.resting)return null;
+ const a=useInca?incaActor:state;
+ if(useInca&&(!a.ready||a.room||a.napping||a.nightRest))return null;
+ return campDistance(a.x,a.y)<760&&!campDanger(a.x,a.y)?a:null;
+}
+function campMoundFitting(route,lamp){
+ return lamp.kind==='trailLantern'&&dist(lamp,route.post)<=(lamp.id===route.lampId?112:36);
+}
+function campMoundSelectRoute(r,lamp=null){
+ if(lamp&&!campMoundFitting(r,lamp))return null;
+ const [first,gate,inner]=r.points,centre=lamp?{x:lamp.x,y:lamp.y-17}:r.post;
+ // Try a few neighbouring entries and edges of the same trail if the saved
+ // layout blocks an authored point. Never teleport across an obstacle.
+ const nudge=(p,ds)=>ds.map(([dx,dy])=>({x:p.x+dx,y:p.y+dy})).filter(campMoundDry);
+ const entries=nudge(first,[[0,0],[80,0],[-45,0],[0,45],[112,17]]),ends=nudge(inner,[[0,0],[-27,-12],[32,10],[0,-34]]);
+ if(!entries.length||!ends.length)return null;
+ // Kev's installed post may itself occupy the centre of the trail. Sample a
+ // short fixed set of flank anchors; accept one only if the actual ground
+ // wash will cross it when lit and the entire route clears the new footprint.
+ const offsets=[[-45,-33],[-48,-14],[-47,10],[-45,29],[45,-33],[48,-14],[47,10],[45,29],[0,-47],[0,47]];
+ const foot=lamp||r.post,pivots=[gate,...offsets.map(([x,y])=>({x:foot.x+x,y:foot.y+y}))];
+ for(const pivot of pivots){
+  if(lamp&&dist(pivot,lamp)<33||dist(pivot,centre)>58||!campMoundDry(pivot))continue;
+  const from=entries.find(p=>campMoundLine(p,pivot,campMoundDry)),to=ends.find(p=>campMoundLine(pivot,p,campMoundDry));
+  if(from&&to)return {...r,points:[from,pivot,to],lamp};
+ }
+ return null;
+}
+function campMoundRoute(){
+ const viewer=campMoundViewer();if(!viewer)return null;
+ for(const r of campMoundRoutes.slice().sort((a,b)=>dist(a.points[0],viewer)-dist(b.points[0],viewer))){
+  if(dist(r.points[0],viewer)>410||campDanger(r.points[0].x,r.points[0].y)||campMoundLitAt(r.points[0]))continue;
+  const fittings=state.structures.filter(p=>campMoundFitting(r,p)).sort((a,b)=>dist(a,r.post)-dist(b,r.post));
+  // Unfitted lanes are themselves gaps: a new lantern can close one in play.
+  // A fitting has a solid footing, so use the guarded flank path once it exists.
+  const lamp=fittings[0];
+  const route=campMoundSelectRoute(r,lamp||null);
+  if(route&&dist(route.points[0],viewer)<=410&&!campMoundLitAt(route.points[0])&&
+     !campDanger(route.points[0].x,route.points[0].y)&&!campMoundBarrier(route))return route;
+ }
+ return null;
+}
+function campMoundNotice(kind,a){
+ const viewer=campMoundViewer();if(!viewer)return;
+ const d=dist(viewer,a),sighting=d<360&&woodlandSightFrom(viewer,{day:390,night:350}).sees(a);
+ if(kind==='warning'&&d<412){
+  if(!a.route.lamp)notify((sighting?'Something tall waits on the ':'Slow steps on the ')+a.route.label+'. This path needs a torch.');
+  else if(sighting)notify('Something tall waits beyond the dark torch on the '+a.route.label+'. Keep the post lit.');
+  else notify('Slow steps on the '+a.route.label+'. Its torch is out. Ask Kev for a light.');
+ }else if(kind==='repelled'&&d<370){
+  if(sighting)notify('The Mound-Walker backs away from the firelight.');
+  else notify('The footsteps retreat from the light.');
+ }else if(kind==='watch'&&sighting)notify('The Mound-Walker waits at the edge of camp. Light the path before getting any closer.');
+}
+const campMoundWalker=window.HaigenCampMoundWalker?.create({
+ active:()=>!!campMoundViewer(),day:()=>Math.floor(state.daytime/180),
+ lastNight:()=>state.moundWalkerLastNight,markNight:day=>{state.moundWalkerLastNight=day;save();},
+ route:campMoundRoute,present:r=>!!r,barrier:campMoundBarrier,litAt:campMoundLitAt,dry:campMoundDry,note:campMoundNotice
+});
+let campMoundSightAt=0,campMoundSightActor=null,campMoundSightVisible=false;
+function tickCampMoundWalker(dt){
+ if(!campMoundWalker)return;
+ campMoundWalker.tick(dt);
+ const a=campMoundWalker.encounter;
+ if(!a){campMoundSightActor=null;campMoundSightVisible=false;return;}
+ if(a===campMoundSightActor&&time<campMoundSightAt)return;
+ campMoundSightActor=a;campMoundSightAt=time+240;
+ const viewer=campMoundViewer();
+ campMoundSightVisible=!!viewer&&dist(viewer,a)<365&&woodlandSightFrom(viewer,{day:390,night:350}).sees(a);
+}
+function drawCampMoundWalker(a){
+ const reduced=haigenReducedMotion?.matches;
+ const stride=reduced?0:Math.sin(a.walk*.12)*(a.phase==='advance'||a.phase==='retreat'?1:0);
+ const slack=reduced?0:Math.sin(time*.0029)*1.5;
+ const fade=a.phase==='fade'?1-clamp(a.age/650,0,1):1;
+ ctx.save();ctx.globalAlpha*=fade*.89;
+ // Low, broken contact shadow and ochre linen catch the forest's ambient grade.
+ ellipse(a.x-2,a.y+3,35,10,'#1716104b');
+ ellipse(a.x,a.y+1,22,6,'#100f0c98');
+ ctx.translate(a.x,a.y);ctx.scale(a.face||1,1);
+ ctx.strokeStyle='#221f19';ctx.lineWidth=7;ctx.lineCap='round';
+ ctx.beginPath();ctx.moveTo(-10,-22);ctx.lineTo(-15+stride*7,-2);ctx.lineTo(-9+stride*7,-1);
+ ctx.moveTo(11,-24);ctx.lineTo(13-stride*7,1);ctx.lineTo(20-stride*7,1);ctx.stroke();
+ // Paint the frayed edge instead of outlining a clean silhouette.
+ const linen=ctx.createLinearGradient(-31,-144,30,-30);
+ linen.addColorStop(0,'#7b7260');linen.addColorStop(.36,'#494439');
+ linen.addColorStop(.72,'#312d25');linen.addColorStop(1,'#514737');
+ const shroud=new Path2D();
+ shroud.moveTo(-24,-123);shroud.quadraticCurveTo(-13,-140,2,-143);shroud.quadraticCurveTo(20,-141,24,-128);
+ shroud.quadraticCurveTo(33,-118,28,-103);shroud.lineTo(32,-94);shroud.lineTo(26,-75);
+ shroud.lineTo(20,-53);shroud.lineTo(24,-31);shroud.lineTo(25+slack,-9);shroud.lineTo(21,-20);
+ shroud.lineTo(17,-13);shroud.lineTo(10,-5);shroud.lineTo(11,-23);shroud.lineTo(3,-13);
+ shroud.lineTo(-6,-7);shroud.lineTo(-9,-23);shroud.lineTo(-19,-12);shroud.lineTo(-23+slack,-5);shroud.lineTo(-23,-23);
+ shroud.lineTo(-30,-12);shroud.lineTo(-34,-18);shroud.lineTo(-30,-37);shroud.lineTo(-32,-62);
+ shroud.lineTo(-35,-76);shroud.lineTo(-32,-84);shroud.quadraticCurveTo(-38,-98,-24,-123);shroud.closePath();
+ ctx.fillStyle=linen;ctx.fill(shroud);ctx.save();ctx.clip(shroud);
+ ctx.globalAlpha*=.62;
+ const folds=[
+  ['#211f19',4,[-17,-127,-7,-106,-18,-74,-22,-18]],
+  ['#95856c',1.9,[-21,-120,-15,-101,-25,-71,-26,-44]],
+  ['#6f604e',2.3,[2,-131,11,-111,-3,-85,-6,-31]],
+  ['#201e19',5,[14,-117,23,-102,15,-77,11,-30]],
+  ['#8e7960',2,[19,-106,27,-91,18,-76,15,-43]],
+  ['#7f6a52',1.7,[-27,-84,-16,-76,-6,-75,-3,-72]],
+  ['#29241c',3,[-29,-53,-22,-47,-16,-47,-8,-44]]
+ ];
+ for(const [colour,w,p] of folds){ctx.strokeStyle=colour;ctx.lineWidth=w;ctx.beginPath();
+  ctx.moveTo(p[0],p[1]);ctx.bezierCurveTo(...p.slice(2));ctx.stroke();}
+ ctx.globalAlpha*=.67;
+ for(let j=0;j<92;j++){const x=((j*47+5)%69)-35,y=((j*37+13)%139)-143;
+  ctx.strokeStyle=j%4===0?'#a89779':j%3===0?'#6b5c48':'#26231b';ctx.lineWidth=.45+(j%3)*.18;
+  ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+(j%3)-1,y+3+(j%9));ctx.stroke();}
+ ctx.restore();
+ ctx.fillStyle='#645947';ctx.beginPath();ctx.moveTo(-15,-143);ctx.lineTo(-20,-155);ctx.lineTo(-17,-163);
+ ctx.lineTo(-9,-171);ctx.lineTo(0,-174);ctx.lineTo(7,-170);ctx.lineTo(14,-164);
+ ctx.lineTo(19,-152);ctx.lineTo(18,-143);ctx.lineTo(11,-134);ctx.lineTo(-4,-137);ctx.closePath();ctx.fill();
+ ctx.fillStyle='#251f1a';ctx.beginPath();ctx.moveTo(-6,-159);ctx.lineTo(6,-163);ctx.lineTo(14,-157);
+ ctx.lineTo(18,-148);ctx.lineTo(10,-139);ctx.lineTo(4,-138);ctx.lineTo(-3,-143);ctx.closePath();ctx.fill();
+ ctx.strokeStyle='#97896f';ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(-16,-155);ctx.lineTo(-15,-162);
+ ctx.lineTo(-10,-167);ctx.moveTo(-6,-169);ctx.lineTo(0,-171);ctx.lineTo(4,-169);ctx.stroke();
+ ellipse(8,-151,1.3,.8,'#90846d');ellipse(13,-150,1.1,.7,'#7d725f');
+ ctx.restore();
+}
+function queueCampMoundWalker(drawables,inView){
+ const a=campMoundWalker?.encounter;
+ if(a&&campMoundSightVisible&&inView(a.x,a.y,185))drawables.push({y:a.y,draw:()=>drawCampMoundWalker(a)});
+}
 const kevLocalLamp=p=>p?.kind==='trailLantern'&&campDistance(p.x,p.y)<=680;
 const campRequestDay=()=>Math.floor(state.daytime/180);
 function campRequestPending(id){
@@ -32833,7 +33187,7 @@ function frame(now){
   if(!Number.isFinite(cam.x)||!Number.isFinite(cam.y)){cam.x=Number(state.x)||1250;cam.y=Number(state.y)||1310;}
   let t=measure?performance.now():0;
   worldActionPrompt=null;worldNameBox=null;
-  if(duneBasinVisit){drawDuneBasin();updateIncaHud();}else if(nikoVisit){drawNikoVale();updateIncaHud();}else if(alfheimVisit){drawAlfheim();updateIncaHud();}else if(emberRoom){drawEmberInterior();updateIncaHud();}else{draw();drawMoonlight();updateIncaHud();
+  if(duneBasinVisit){drawDuneBasin();updateIncaHud();}else if(nikoVisit){drawNikoVale();updateIncaHud();}else if(alfheimVisit){drawAlfheim();updateIncaHud();}else if(emberRoom){drawEmberInterior();updateIncaHud();}else{draw();drawMoonlight();drawMossfenNight();updateIncaHud();
   if(visitorRoom==='ship')drawShipRoom();
   else if(visitorRoom==='hall')drawIncaStudioRoom();
   else if(visitorRoom==='saltwick'||visitorRoom==='family-cottage'||visitorRoom==='brian-lodge')drawSaltwickInterior();
