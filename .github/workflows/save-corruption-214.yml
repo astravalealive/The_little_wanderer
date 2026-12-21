@@ -3,14 +3,19 @@ on:
   pull_request:
     paths:
       - haigen.html
+      - 'haigen-engine-v*.js'
       - tests/live/save-corruption-214.cjs
       - .github/workflows/save-corruption-214.yml
   workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   save-recovery:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

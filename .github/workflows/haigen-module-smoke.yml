@@ -1,5 +1,7 @@
 name: Haigen module smoke checks
 on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
   smoke:
     runs-on: ubuntu-latest
@@ -8,6 +10,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Check navigation watchdog and canonical long-route collisions
+        run: node experiments/engine-foundations/navigation-watchdog.test.cjs
       - run: node tests/lake-fish-swim-equivalence.cjs && node tests/haigen-module-smoke.cjs
       - run: node tests/saltwick-life.cjs
       - run: node tests/saltwick-hamlet.cjs
