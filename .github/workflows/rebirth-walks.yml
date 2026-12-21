@@ -14,6 +14,10 @@ on:
       - 'tests/live/incey-woodland.cjs'
       - 'tests/live/camp-character-check-in.cjs'
       - 'tests/live/woodland-harvest-drops.cjs'
+      - 'tests/live/resident-home-clues.cjs'
+      - 'tests/live/resident-wood-proposal.cjs'
+      - 'tests/live/firefly-foreground.cjs'
+      - 'tests/live/inca-night-watch.cjs'
       - 'assets/woodland-harvest-drops.webp'
       - 'assets/grandparents/**'
       - 'tests/live/rebirth-*-walk.cjs'
@@ -271,3 +275,30 @@ jobs:
           node tests/live/nanny-defence.cjs
           node tests/live/grandparents-evening.cjs
           node tests/live/brian-evening.cjs
+  overnight-world-polish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright-core@1.56.1 jszip@3.10.1
+      - name: Resident choices and night lighting at two touch sizes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8942 --bind 127.0.0.1 >/tmp/overnight-world-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          export GAME_PROFILE_URL=http://127.0.0.1:8942/haigen.html
+          export JSZIP_FILE="$PWD/node_modules/jszip/dist/jszip.min.js"
+          curl -fsS --retry 5 --retry-connrefused "$GAME_PROFILE_URL" -o /dev/null
+          node tests/live/resident-home-clues.cjs
+          for width in 390 1024; do
+            for decision in approve decline; do
+              PROPOSAL_WIDTH="$width" PROPOSAL_DECISION="$decision" node tests/live/resident-wood-proposal.cjs
+            done
+          done
+          node tests/live/firefly-foreground.cjs
+          node tests/live/inca-night-watch.cjs

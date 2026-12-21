@@ -146,6 +146,23 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.ht
       }
       return {...this.berryState(),walked,maxStep,dry};
      },
+     inspectFrame(){
+      const drawn=[],saved=ctx.fillText;
+      ctx.fillText=function(text,x,y,maxWidth){
+       if(/^(Assigned:|Needs pickaxe$|Waiting for worker$)/.test(text))
+        drawn.push({text,x,y,width:Math.min(ctx.measureText(text).width,maxWidth||Infinity)});
+       return saved.apply(this,arguments);
+      };
+      try{worldActionPrompt=null;draw();drawWorldActionPrompt(performance.now());}finally{ctx.fillText=saved;}
+      return {drawn,verb:teamOrderVerb(),orders:this.read().orders};
+     },
+     kevEnergy(n){grandBook.actors.kev.energy=n;},
+     readyKev(){
+      Object.assign(grandBook.actors.kev,{energy:90,food:86});
+      Object.assign(grandparents.runtime.kev,{task:null,pose:'idle'});
+      teamScanOrders();
+      return this.read();
+     },
      read(){
       return {selected:teamSelection&&teamOrderKey(teamSelection),verb:teamOrderVerb(),wood:state.wood,
        orders:state.teamOrders.map(j=>[j.ref.kind,j.ref.id,j.actor]),
@@ -179,6 +196,19 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.ht
   const collect=await p.evaluate(()=>ordersQA.step('log',1400));
   assert.equal(collect.orders.length,0,JSON.stringify(collect));assert.equal(collect.wood,2);assert.ok(collect.walked>50&&collect.max<12,JSON.stringify(collect));
   assert.deepEqual(collect.player,[1540,1406]);
+  const chip=async text=>{
+   const f=await p.evaluate(()=>ordersQA.inspectFrame());
+   assert.equal(f.verb,text,JSON.stringify(f));
+   const button=p.getByRole('button',{name:text,exact:true});
+   await button.waitFor({timeout:5000});
+   assert.ok(await button.evaluate(b=>{
+    const l=b.querySelector('.action-verb'),box=b.getBoundingClientRect(),ink=l?.getBoundingClientRect();
+    return !!ink&&ink.left>=box.left&&ink.right<=box.right&&ink.top>=box.top&&ink.bottom<=box.bottom&&
+     l.scrollWidth<=l.clientWidth+1&&l.scrollHeight<=l.clientHeight+1;
+   }),'status button text fits');
+   assert.ok(f.drawn.some(d=>d.text===text&&d.x-d.width/2>=0&&d.x+d.width/2<=width&&d.y>0&&d.y<height),JSON.stringify(f));
+   return f;
+  };
   const t=await p.evaluate(()=>ordersQA.init('tree'));assert.ok(t);
   await p.touchscreen.tap(t.at.x,t.at.y);
   assert.match((await p.evaluate(()=>ordersQA.read())).selected??'',/^tree:/);
@@ -189,6 +219,19 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.ht
   if(process.env.ORDERS_OUT)await p.screenshot({path:process.env.ORDERS_OUT+'/tree-'+width+'.png'});
   await p.locator('#interactBtn').tap();
   assert.equal((await p.evaluate(()=>ordersQA.read())).tree,false);
+  await p.evaluate(()=>ordersQA.readyKev());
+  await p.touchscreen.tap(t.at.x,t.at.y);
+  const assigned=await chip('Assigned: Kev');
+  assert.equal(assigned.orders.length,1,'inspection never reissues or changes the order');
+  if(process.env.ORDERS_OUT)await p.screenshot({path:process.env.ORDERS_OUT+'/assigned-'+width+'.png'});
+  await p.evaluate(()=>ordersQA.kevEnergy(20));
+  const stale=await chip('Waiting for worker');
+  assert.equal(stale.orders[0][2],'kev','display validates stale ownership without changing scheduling');
+  await p.evaluate(()=>ordersQA.kevEnergy(90));
+  await p.touchscreen.tap(t.empty.x,t.empty.y);
+  const cleared=await p.evaluate(()=>ordersQA.inspectFrame());
+  assert.equal(cleared.verb,'');assert.deepEqual(cleared.drawn,[]);assert.deepEqual(cleared.orders,assigned.orders);
+
   const chopped=await p.evaluate(()=>ordersQA.step('tree',1400));
   assert.equal(chopped.tree,true,JSON.stringify(chopped));assert.equal(chopped.wood,4);assert.ok(chopped.walked>40&&chopped.max<12,JSON.stringify(chopped));
   assert.deepEqual(chopped.player,[1540,1406]);
@@ -236,6 +279,11 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.ht
   const unarmed=await p.evaluate(id=>ordersQA.rockState(id),rock.id);
   assert.deepEqual(unarmed.orders,[['rock',rock.id,null]]);
   assert.equal(unarmed.cracks,0);assert.equal(unarmed.stone,9);
+  await p.touchscreen.tap(rock.at.x,rock.at.y);
+  const waiting=await chip('Needs pickaxe');
+  assert.deepEqual(waiting.orders,unarmed.orders);
+  if(process.env.ORDERS_OUT)await p.screenshot({path:process.env.ORDERS_OUT+'/waiting-'+width+'.png'});
+
   const struck=await p.evaluate(id=>ordersQA.rockWork(id,800,true),rock.id);
   assert.equal(struck.cracks,1,JSON.stringify(struck));assert.ok(struck.dry&&struck.walked>50&&struck.maxStep<8,JSON.stringify(struck));
   assert.equal(struck.broken,false);assert.deepEqual(struck.pieces,[]);

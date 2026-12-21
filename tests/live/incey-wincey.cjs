@@ -1,5 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
+const fs=require('node:fs');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
 const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.html');
 assert.equal(url.hostname,'127.0.0.1');
@@ -10,7 +11,7 @@ assert.equal(url.hostname,'127.0.0.1');
   p.on('pageerror',e=>errors.push(e.message));
   await p.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
   await p.route('**/haigen-engine-v588.js?*',async r=>{
-   const response=await r.fetch(),src=await response.text(),anchor=' window.__v127Bridge={';
+   const response=await r.fetch(),src=process.env.INCEY_BASE_ENGINE?fs.readFileSync(process.env.INCEY_BASE_ENGINE,'utf8'):await response.text(),anchor=' window.__v127Bridge={';
    assert.equal(src.split(anchor).length,2);
    await r.fulfill({response,body:src.replace(anchor,`
    window.inceyQA={
@@ -63,6 +64,22 @@ assert.equal(url.hostname,'127.0.0.1');
      }
      const after=this.info();
      return {before,after,steps,taps,walked,rideDistance,onlyDry,largest,firstGrowth,nikoWalked,nikoDry,mamAsked,magicGone:!nico.magic?.incey,seen:[...seen]};
+    },
+    poseArt(){return typeof inceyMountPortrait!=='function'||inceyMountPortrait()?.row===0;},
+    poseFrame(phase,age,side){
+     const v=incey.run,a=grandBook.actors.nanny,r=grandparents.runtime.nanny;
+     if(!v||v.phase!=='ride')throw Error('Must physically reach the real mount before requesting comparison frames');
+     const prev={phase:v.phase,age:v.age,rideFacing:v.rideFacing},prevDir=r.dir;
+     try{
+      Object.assign(v,{phase,age,rideFacing:side});r.dir=side;
+      cam.x=a.x;cam.y=a.y-110;draw();
+      const hits=campCheckInHits.filter(h=>h.name==='Big Nanny').map(h=>({x:h.x,y:h.y,height:h.height,activity:h.activity}));
+      const q=typeof inceyMountLayout==='function'?inceyMountLayout(v,a,false,r.anim):null;
+      const quiet=typeof inceyMountLayout==='function'?inceyMountLayout(v,a,true,r.anim):null;
+      const rect=gameCanvas.getBoundingClientRect();
+      const screen={x:rect.left+rect.width/2,y:rect.top+rect.height/2,z:worldZoom()*rect.width/W};
+      return {anchor:{x:a.x,y:a.y},hits,q,quiet,screen};
+     }finally{Object.assign(v,prev);r.dir=prevDir;}
     },
     busy(){grandBook.actors.nanny.food=54;},
     free(){
@@ -117,6 +134,30 @@ assert.equal(url.hostname,'127.0.0.1');
   assert.ok(first.firstGrowth?.cast&&first.firstGrowth.action==='cast'&&first.firstGrowth.to&&first.nikoWalked>60&&first.nikoDry&&first.magicGone,JSON.stringify(first));
   assert.ok(first.onlyDry&&first.rideDistance>45&&first.largest<6,JSON.stringify(first));
   assert.deepEqual(first.before.position,first.after.position);
+  if(!process.env.INCEY_BASE_ENGINE)await p.waitForFunction(()=>inceyQA.poseArt(),null,{timeout:10000});
+  const labels=['grow-early','board-up','ride-right','ride-left','step-down','shrink-end'];
+  const specs=[['grow',170,'right'],['grow',860,'right'],['ride',10,'right'],['ride',10,'left'],['shrink',280,'left'],['shrink',815,'left']];
+  const proofs=[];
+  for(const [i,spec] of specs.entries()){
+   const v=await p.evaluate(spec=>inceyQA.poseFrame(...spec),spec);proofs.push(v);
+   if(process.env.INCEY_QA_CAPTURE&&width===390)
+    await p.screenshot({path:process.env.INCEY_QA_CAPTURE+'/'+width+'-incey-'+labels[i]+'.png'});
+  }
+  if(!process.env.INCEY_BASE_ENGINE){
+   const [early,boarding,right,left,down,ending]=proofs;
+   const eps=(a,b)=>Math.abs(a-b)<.001;
+   for(const v of proofs){assert.equal(v.hits.length,1,'one selectable Nanny on every transition frame');assert.equal(v.quiet.lean,0);}
+   assert.ok(early.q.fraction<.35&&early.q.boarding===0&&early.q.seated===0);
+   assert.ok(boarding.q.fraction===1&&boarding.q.boarding>.4&&boarding.q.boarding<.75&&boarding.q.reach.y<early.q.reach.y-15);
+   assert.ok(right.q.size===210&&left.q.size===210&&right.q.seated===1&&left.q.seated===1);
+   assert.ok(eps(right.q.seat.x+left.q.seat.x,right.anchor.x*2)&&eps(right.q.seat.y,left.q.seat.y));
+   assert.ok(eps(right.q.reach.x,right.q.seat.x)&&eps(left.q.reach.x,left.q.seat.x)&&left.q.reach.y<left.anchor.y-40);
+   assert.ok(down.q.fraction===1&&down.q.boarding<.6&&down.q.reach.y>left.q.reach.y+16);
+   assert.ok(ending.q.fraction<.07&&ending.q.seated===0&&Math.hypot(ending.q.reach.x-ending.anchor.x,ending.q.reach.y-ending.anchor.y)<3);
+   assert.ok(right.hits[0].activity.includes('riding')&&down.hits[0].activity.includes('Climbing down'));
+   console.log('Incey mount art '+width+'×'+height,JSON.stringify(proofs.map((v,i)=>({frame:labels[i],facing:v.q.facing,seat:[v.q.seat.x,v.q.seat.y].map(Math.round),rider:[v.q.reach.x,v.q.reach.y].map(Math.round),size:Math.round(v.q.size)}))));
+  }
+  await p.evaluate(()=>inceyQA.poseFrame('ride',10,'right'));
   if(process.env.INCEY_QA_CAPTURE)await p.screenshot({path:process.env.INCEY_QA_CAPTURE+'/'+width+'-incey-ride.png'});
   const end=await p.evaluate(()=>inceyQA.play());
   assert.equal(end.after.phase,null);assert.ok(end.onlyDry&&end.rideDistance+first.rideDistance>190);
