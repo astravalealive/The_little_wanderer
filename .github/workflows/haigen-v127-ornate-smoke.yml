@@ -10,6 +10,7 @@ on:
       - v127-ornate-ui.js
       - tests/live/v127-ornate-smoke-contract.cjs
       - tests/live/inca-control-portrait.cjs
+      - tests/live/rebirth-controller-route.cjs
       - assets/inca-control-portrait.webp
       - tests/live/readable-prompt.cjs
       - tests/live/hud-contrast.cjs
@@ -90,6 +91,7 @@ on:
       - v127-ornate-ui.js
       - tests/live/v127-ornate-smoke-contract.cjs
       - tests/live/inca-control-portrait.cjs
+      - tests/live/rebirth-controller-route.cjs
       - assets/inca-control-portrait.webp
       - tests/live/readable-prompt.cjs
       - tests/live/hud-contrast.cjs
@@ -317,6 +319,8 @@ jobs:
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/saltwick-land-route.cjs
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/lake-action-polish.cjs
           node tests/live/sibling-route-warning.cjs
+          # One controller-only couch case on the existing server; no new job or artifact.
+          PAD_LAYOUT=1920x1080 CHECK_LANDING_TRACKS=1 CHECK_READING_TIME=1 node tests/live/rebirth-controller-route.cjs
           node tests/live/fresh-ironside-opening.cjs
           node tests/live/offscreen-wildlife.cjs
           REBIRTH_QA_URL=http://127.0.0.1:8766/haigen.html node tests/live/rebirth-bird-pixel.cjs
