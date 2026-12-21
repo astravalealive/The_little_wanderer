@@ -38,7 +38,7 @@ const temperaments=[
  {role:'Grove keeper',trait:'patient',verb:'checking the plants',pause:8800,pace:.056,order:[0,1,2],bundle:1},
  {role:'Patch finder',trait:'sociable',verb:'looking for a fresh patch',pause:4900,pace:.070,order:[0,2,1],bundle:1}
 ];
-const elfResidents=['male','female','elder','blonde'].map((name,i)=>({name,i,residentRouteKey:'elf:'+i,x:[.26,.34,.76,.79][i],y:[.70,.78,.77,.68][i],room:'stump',activity:'home',outingDay:-1,dir:'up',clock:0,wait:2500+i*4000,walking:false,goal:null,frames:[],profile:temperaments[i],satchel:0,worked:0,checked:[],gatherFor:0,chatFor:0,lastMeet:-1,report:null,shared:null}));
+const elfResidents=['male','female','elder','blonde'].map((name,i)=>({name,i,residentRouteKey:'elf:'+i,x:[.26,.34,.76,.79][i],y:[.70,.78,.77,.68][i],room:'stump',activity:'home',outingDay:-1,dir:'up',clock:0,wait:2500+i*4000,walking:false,goal:null,frames:[],profile:temperaments[i],satchel:0,clueMaterials:0,worked:0,checked:[],gatherFor:0,chatFor:0,lastMeet:-1,report:null,shared:null}));
 for(const e of elfResidents){
  const img=new Image();
  img.onload=()=>{
@@ -144,7 +144,7 @@ function updateElves(dt){
    if(e.goal.exit){
     const door=doors.find(p=>stand(p.x,p.y));
     if(!door){clearGoal(e);e.wait=2500;continue;}
-    Object.assign(e,door,{room:'woods',activity:'heading out',outingDay:day,failed:0,workIndex:0,returnIndex:0,satchel:0,worked:0,checked:[],gatherFor:0,report:null,shared:null,chatFor:0,clueMiss:0});
+    Object.assign(e,door,{room:'woods',activity:'heading out',outingDay:day,failed:0,workIndex:0,returnIndex:0,satchel:0,clueMaterials:0,worked:0,checked:[],gatherFor:0,report:null,shared:null,chatFor:0,clueMiss:0});
     e.wait=260+e.i*300;
    }else e.wait=4000;
    clearGoal(e);continue;
@@ -161,6 +161,9 @@ function updateElves(dt){
     // A short real visit credits one patch per outing, never a stationary farm.
     if(!e.checked.includes(e.goal.patch)){
      e.checked.push(e.goal.patch);e.satchel=Math.min(6,e.satchel+e.profile.bundle);
+     // A first completed stop yields one small packet of usable offcuts;
+     // revisits cannot replenish it. Keep this separate from seed and player stock.
+     if(e.checked.length===1)e.clueMaterials=1;
     }
     e.report={x:e.goal.x,y:e.goal.y};e.worked++;
    }

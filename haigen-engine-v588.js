@@ -2837,6 +2837,8 @@ if(state.gardenTier&&!state.gardenReadyAt)state.gardenReadyAt=Date.now()+50000;
 if(oldGardenBuilt)state.structures=state.structures.filter(q=>q.kind!=='garden');
 state.lifeProject=state.lifeProject&&typeof state.lifeProject==='object'&&['coop','woodstore'].includes(state.lifeProject.kind)?state.lifeProject:null;
 if(state.lifeProject){state.lifeProject.stage=clamp(Math.floor(Number(state.lifeProject.stage)||0),0,2);state.lifeProject.work=clamp(Number(state.lifeProject.work)||0,0,2500)}
+// A single reviewed resident proposal; old saves and old commissioned projects remain valid.
+if(!['offered','declined','approved','built'].includes(state.residentWoodProposal))state.residentWoodProposal=null;
 state.lifeProjectsDone=Array.isArray(state.lifeProjectsDone)?state.lifeProjectsDone.filter(k=>['coop','woodstore'].includes(k)).slice(0,3):[];
 // V306: independent harvest cycles and four named crops, migrated from legacy garden timer.
 const gardenCrops=['turnips','cabbage','onions','leeks','peas','parsnips'];
@@ -6412,7 +6414,7 @@ function finishSharedHome(){
  state.structures=state.structures.filter(q=>!campStages.some(t=>t.kind===q.kind));
  housePreviewTier=0;
 }
-function drawLanding(){const p=landingSite();if(!p)return;prepareLandingHall(p);const a=landingFacade(p);if(a.complete&&a.naturalWidth){const h=700*a.naturalHeight/a.naturalWidth;rebirthBuildingContact(p.x,p.y+195,700,h);ctx.drawImage(rebirthMaterialArt(a,p.x,p.y,'timber'),p.x-350,p.y+195-h,700,h);}
+function drawLanding(){const p=landingSite();if(!p)return;prepareLandingHall(p);const a=landingFacade(p);if(a.complete&&a.naturalWidth){const h=700*a.naturalHeight/a.naturalWidth;rebirthBuildingContact(p.x,p.y+195,700,h);ctx.drawImage(rebirthMaterialArt(a,p.x,p.y,'timber'),p.x-350,p.y+195-h,700,h);coverFireflyLights(a,p.x-350,p.y+195-h,700,h);}
  if(!p.restored&&a===landingWreck&&a.naturalWidth){
   const h=700*a.naturalHeight/a.naturalWidth;
   drawShipContents(p,p.x-350,p.y+195-h,700,h);
@@ -6491,6 +6493,7 @@ function drawHaigenLookout(){
  if(lookoutTowerArt.complete&&lookoutTowerArt.naturalWidth){
  const h=360,w=h*2/3; // Exact approved foot plane and 1024:1536 aspect.
  ctx.drawImage(lookoutTowerArt,p.x-w/2,p.y+65-h,w,h);
+ coverFireflyLights(lookoutTowerArt,p.x-w/2,p.y+65-h,w,h);
  }
 }
 function haigenLookoutPanel(){
@@ -6513,7 +6516,7 @@ function mindWish(){
  if(state.hunger<48)return ['food','Could we store some emergency meals? Exploration is hungry business.'];
  if(!state.coopTier)return ['coop','I dream of keeping chickens and waking up to eggs at camp.'];
 
- if(!state.woodStorageTier)return ['wood','A log store would be wonderful. I am always carrying branches home.'];
+ if(!state.woodStorageTier&&state.residentWoodProposal!=='declined')return ['wood','A log store would be wonderful. I am always carrying branches home.'];
  if(state.story?.stage<6)return ['pond','Something is wrong at the Silent Pond. I would like to investigate it.'];
  if(!state.tools.pickaxe)return ['tool:pickaxe','I want to make a pickaxe so I can start mining stone for new builds.'];
  if(state.stone<7)return ['mine','I want to break boulders and use their pieces for a new project.'];
@@ -7394,9 +7397,98 @@ const lifeBlueprints={
 let lifeBuilderBusy=false;
 function lifeBlueprint(){return state.lifeProject?lifeBlueprints[state.lifeProject.kind]:null}
 function lifeProjectSummary(){const p=state.lifeProject,b=lifeBlueprint();return b?b.name+' · '+(p.stage+1)+'/3: '+b.stages[p.stage].label:'No current project'}
+const residentWoodCost=Object.freeze({wood:7,stone:3});
+function residentWoodPile(){return {x:woodPlot.x-108,y:woodPlot.y+45,id:'resident-wood-pile'};}
+function residentWoodSiteSafe(){
+ if(state.woodStorageTier||!state.campClearingDone||campDanger(woodPlot.x,woodPlot.y))return false;
+ const p=residentWoodPile();
+ if(!incaLand(p.x,p.y)||campDanger(p.x,p.y))return false;
+ // The fixed plot's tier-one collision footprint, including the front approach.
+ for(const dx of [-100,-50,0,50,100])for(const dy of [-65,-32,6]){
+  const x=woodPlot.x+dx,y=woodPlot.y+dy;
+  if(!incaLand(x,y))return false;
+ }
+ return campDoorDryLine(p,{x:woodPlot.x-54,y:woodPlot.y+22});
+}
+function residentWoodNeed(){
+ // Steer stored materials toward a genuine recurring chore, but keep a full
+ // ordinary fire load and a working bundle in reserve even after approval.
+ return !state.woodStorageTier&&state.wood>=14&&state.stone>=residentWoodCost.stone;
+}
+function residentWoodWorker(){
+ return state.autonomy&&!state.playerInstruction&&!state.resting&&!state.raftAfloat&&!state.skiffAtSea&&
+  !siblingAway('haigen')&&!chartIndoors()&&!campDoorRoom&&!worldEditorActive&&!campDanger(state.x,state.y);
+}
+function residentWoodTryOffer(dt){
+ if(state.lifeProject||state.residentWoodProposal!==null||!residentWoodNeed()||!residentWoodWorker()||
+    dist(state,woodPlot)>1050||!residentWoodSiteSafe())return false;
+ const p=residentWoodPile();
+ if(dist(state,p)>42){autoPlan('survey a dry place for our stacked firewood','wood-proposal-survey');autoTravel(p,dt,42,.12);return true;}
+ state.residentWoodProposal='offered';
+ if(!save()){state.residentWoodProposal=null;return false;}
+ notify('Haigen stacked out a plan for a wood shed. Tap the supplies to see it.');
+ autoPause=650;return true;
+}
+function residentWoodInReach(){
+ if(state.residentWoodProposal!=='offered'||state.woodStorageTier||chartIndoors()||campDoorRoom||!companionOutside())return false;
+ const a=nikoActor(),p=residentWoodPile();
+ return !!a&&!a.room&&dist(a,p)<=84&&campDoorDryLine(a,p);
+}
+function openResidentWoodProposal(){
+ if(!residentWoodInReach())return false;
+ open('<section aria-label="Haigen’s wood shed proposal"><h2>Haigen’s wood shed proposal</h2>'+
+  '<p>Haigen wants a dry place to put the timber he keeps bringing back.</p>'+
+  '<img id="residentWoodDesign" alt="Finished First Clearing wood shed" style="display:block;max-width:100%;width:230px;margin:8px auto" src="'+woodShedArtSource+'">'+
+  '<p><b>Build cost: 7 carried wood and 3 stone.</b> Nothing is spent until you approve. 7 wood must stay free for camp. Haigen will build it when he is free to work independently.</p>'+
+  '<p id="residentWoodMessage" role="status"></p>'+
+  '<p><button type="button" class="btn" id="residentWoodApprove" disabled>Approve build</button> <button type="button" class="btn" id="residentWoodDecline">Decline</button></p>'+
+  '<button type="button" class="btn" id="residentWoodDismiss">Close preview</button></section>');
+ const finish=(approved)=>{
+  const failed=(line)=>{const n=$('residentWoodMessage');if(n)n.textContent=line;};
+  if(!residentWoodInReach())return failed('This proposal is no longer available here.');
+  if(approved&&(!$('residentWoodDesign')?.naturalWidth||!residentWoodSiteSafe()||state.lifeProject||!residentWoodNeed()||
+    !Number.isSafeInteger(state.wood)||!Number.isSafeInteger(state.stone)))return failed('Haigen needs a clear site, 7 wood and 3 stone, plus 7 wood left for camp.');
+  const before={residentWoodProposal:state.residentWoodProposal,lifeProject:state.lifeProject,wood:state.wood,stone:state.stone};
+  state.residentWoodProposal=approved?'approved':'declined';
+  if(approved){
+   state.wood-=residentWoodCost.wood;state.stone-=residentWoodCost.stone;
+   state.lifeProject={kind:'woodstore',stage:0,work:0,residentProposal:true};
+  }
+  if(!writeGameSave(true)){Object.assign(state,before);return failed('Could not save this decision. No materials were spent.');}
+  if(approved){independentAgenda.kind='build';independentAgenda.remaining=29000;autoResetNav();}
+  close();notify(approved?'Approved. Haigen will build the shed.':'Proposal declined. Nothing was spent.');
+ };
+ const art=$('residentWoodDesign'),approve=$('residentWoodApprove');
+ const artReady=()=>{approve.disabled=!art.complete||!art.naturalWidth;};
+ art.onload=artReady;art.onerror=()=>{artReady();const n=$('residentWoodMessage');if(n)n.textContent='The design did not load. Close the preview and try again.';};
+ artReady();approve.onclick=()=>finish(true);
+ $('residentWoodDecline').onclick=()=>finish(false);
+ $('residentWoodDismiss').onclick=close;
+ $('residentWoodDismiss').focus({preventScroll:true});
+ return true;
+}
+function tapResidentWoodPile(wx,wy){
+ if(!residentWoodInReach())return false;
+ const p=residentWoodPile();
+ return Math.abs(wx-p.x)<=30&&wy>=p.y-38&&wy<=p.y+12&&openResidentWoodProposal();
+}
+function drawResidentWoodPile(){
+ if(state.residentWoodProposal!=='offered'||state.woodStorageTier)return;
+ const p=residentWoodPile();
+ if(Math.abs(p.x-cam.x)>950||Math.abs(p.y-cam.y)>750)return;
+ ctx.save();ctx.translate(p.x,p.y);
+ ellipse(0,1,31,10,'#221b1654');
+ for(const [x,y] of [[-18,-8],[-6,-8],[7,-8],[-15,-17],[-2,-17],[-12,-25]])drawStoredTimber(x,y,3);
+ for(const [x,y,w] of [[14,-5,11],[22,-3,10],[17,-11,8]]){
+  poly([[x-w/2,y],[x-w/2-2,y-4],[x,y-9],[x+w/2,y-6],[x+w/2+2,y]],'#68665a','#3b3d36');
+  ctx.strokeStyle='#a6a397';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x-3,y-5);ctx.lineTo(x,y-7);ctx.stroke();
+ }
+ ctx.restore();
+ offerWorldAction(p,50,'Preview Haigen’s wood shed',85);
+}
 function lifeChoose(){
  if(state.lifeProject)return state.lifeProject;
- const kind=!state.coopTier?'coop':!state.woodStorageTier?'woodstore':null;
+ const kind=!state.coopTier?'coop':null;
  if(!kind)return null;
  state.lifeProject={kind,stage:0,work:0};const b=lifeBlueprints[kind];
  mindWrite('I have decided to build a '+b.name.toLowerCase()+'. I will work out what I need and do it myself.','idea');save();
@@ -7405,7 +7497,10 @@ function lifeChoose(){
 function lifeFinish(){
  const p=state.lifeProject,b=lifeBlueprint();if(!p||!b)return;
  if(p.kind==='coop'&&!state.coopTier){state.coopTier=1;state.henCount=Math.max(2,state.henCount||0);state.lastEggAt=Date.now();syncChickens()}
- if(p.kind==='woodstore'&&!state.woodStorageTier)state.woodStorageTier=1;
+ if(p.kind==='woodstore'&&!state.woodStorageTier){
+  state.woodStorageTier=1;
+  if(p.residentProposal===true)state.residentWoodProposal='built';
+ }
  if(!state.lifeProjectsDone.includes(p.kind))state.lifeProjectsDone.push(p.kind);
  mindEvent('build',b.name);mindWrite('I completed my '+b.name.toLowerCase()+'. I gathered the supplies and made a place of my own.','growth');
  memory('🏡 Haigen independently built '+b.name+'!');think('I built that '+b.name.toLowerCase()+' myself!',5000,true);
@@ -7427,8 +7522,12 @@ function lifeGather(need,dt){
 function lifeProjectTick(dt){
  if(!state.autonomy||state.playerInstruction)return false;
  if(state.hunger<55&&state.food<1&&state.eggs<2&&state.vegetables<2&&state.berries<3)return false;
+ if(!state.lifeProject&&state.coopTier)return residentWoodTryOffer(dt);
  const p=lifeChoose(),b=lifeBlueprint();if(!p||!b)return false;
- if(state[b.tier]){state.lifeProject=null;save();return false}
+ const prepaid=p.residentProposal===true;
+ if(prepaid&&(state.residentWoodProposal!=='approved'||p.kind!=='woodstore'||!residentWoodWorker()))return false;
+ if(state[b.tier]){if(prepaid)state.residentWoodProposal='built';state.lifeProject=null;save();return false}
+ if(prepaid&&!residentWoodSiteSafe()){lifeBuilderBusy=false;return false;}
  const debris=remainingCampDebris();
  if(debris.length){
   autoPlan('clear the first campsite','project-clear');
@@ -7439,16 +7538,19 @@ function lifeProjectTick(dt){
  }
  const cost=b.stages[p.stage];
  const wood=state.wood+(state.woodStorageTier?state.woodStored:0);
- const missing=wood<cost.wood?'wood':state.stone<cost.stone?'stone':state.twigs<cost.twigs?'twigs':null;
+ const missing=prepaid?null:wood<cost.wood?'wood':state.stone<cost.stone?'stone':state.twigs<cost.twigs?'twigs':null;
  if(missing){lifeBuilderBusy=false;lifeGather(missing,dt);return true}
- const site={id:'build-'+p.kind,x:b.plot.x+88,y:b.plot.y+40};
+ const site=prepaid?residentWoodPile():{id:'build-'+p.kind,x:b.plot.x+88,y:b.plot.y+40};
  autoPlan('build '+b.name+': '+cost.label,'project-build:'+p.kind+':'+p.stage);
  if(dist(state,site)>65){lifeBuilderBusy=false;autoTravel(site,dt,65,.12);return true}
  lifeBuilderBusy=true;p.work=Math.min(2500,p.work+dt);
  if(p.work<2400)return true;
- if(availableCampWood()<cost.wood||state.stone<cost.stone||state.twigs<cost.twigs){p.work=0;lifeBuilderBusy=false;return true}
- if(!spendCampWood(cost.wood)){p.work=0;lifeBuilderBusy=false;return true}
- state.stone-=cost.stone;state.twigs-=cost.twigs;p.stage++;p.work=0;lifeBuilderBusy=false;state.autoSteps++;
+ if(!prepaid){
+  if(availableCampWood()<cost.wood||state.stone<cost.stone||state.twigs<cost.twigs){p.work=0;lifeBuilderBusy=false;return true}
+  if(!spendCampWood(cost.wood)){p.work=0;lifeBuilderBusy=false;return true}
+  state.stone-=cost.stone;state.twigs-=cost.twigs;
+ }
+ p.stage++;p.work=0;lifeBuilderBusy=false;state.autoSteps++;
  mindWrite('I have finished the '+cost.label.toLowerCase()+' for my '+b.name.toLowerCase()+'.','plan');
  if(p.stage>=3)lifeFinish();else{autoPause=650;save()}
  return true;
@@ -7988,7 +8090,7 @@ function independentChoiceTick(dt){
    state.coopTier&&state.nestEggs>=2&&haigenCampWorkNearby('eggs')||
    inCamp&&(state.gardenTier&&gardenRipe()||
    state.food<2&&(state.rawMeat||state.vegetables>=3||state.eggs>=2||state.fish||state.mushrooms>=3||state.berries>=6)));
-  const unbuilt=!state.coopTier||!state.woodStorageTier;
+  const unbuilt=!!state.lifeProject||!state.coopTier||state.residentWoodProposal===null&&residentWoodNeed();
   const weights=[
    ['build',unbuilt?1.5+haigenMind.patience/75:0],
    ['chores',chores?1.7+(state.hunger<75?0.5:0)+(morning||evening?3:0):0],
@@ -8013,6 +8115,7 @@ function independentChoiceTick(dt){
   }
   autoDestination=null;autoWaypoint=null;autoResetNav();autoJobId='';
  }
+ if(state.lifeProject?.residentProposal===true&&lifeProjectTick(dt))return true;
  const kind=independentAgenda.kind;
  const acted=kind==='build'?lifeProjectTick(dt):kind==='chores'?autoCampChores(dt):autoFreedomTick(dt);
  if(acted)return true;
@@ -9946,7 +10049,7 @@ function worldSprite(kind,x,y,w,h,variant=0){
 }
 // V195: layered, textured pixel-style town assets. Reuses existing world-object IDs.
 function drawHamletScenery(o){
- if(window.HaigenSaltwickArt?.building(ctx,o))return;
+ if(window.HaigenSaltwickArt?.building(ctx,o,time,coverFireflyLights))return;
  const kind=o.type.slice(7),v=Math.abs(o.id||0)%5;
  const wall=['#cab392','#d2b99a','#c3a68a','#e0c2a3','#bca68c'][v];
  const timber=['#624630','#513b32','#5e4737','#775039','#594237'][v];
@@ -10537,7 +10640,7 @@ function drawRebirthBentCrown(art,sx,sy,sw,sh,x,y,w,h,sway,fraction){
  ctx.drawImage(art,sx,sy,sw,split,x,y,w,cut);
  ctx.restore();
 }
-function drawForestVariety(o){const i=forestVarietyIndex(o);if(i<0)return false;const c=forestVarietySprites[i].canvas;if(!c)return false;const h=136*(o.size||1)*(.88+seeded(o.id*37+5)*.27),w=h*c.width/c.height;ctx.save();ctx.globalAlpha*=foliageVisibility(o,w,h);ctx.imageSmoothingEnabled=true;ellipse(o.x,o.y+2,w*.13,h*.022,'#292a2728');const art=rebirthMaterialArt(c,o.x,o.y,'foliage'),sway=rebirthCrownSway(o.x,o.y,h);if(Math.abs(sway)>.1)drawRebirthBentCrown(art,0,0,art.width,art.height,o.x-w/2,o.y-h+4,w,h,sway,.48);else ctx.drawImage(art,o.x-w/2,o.y-h+4,w,h);drawHollowEyes(o,i,o.x-w/2,o.y-h+4,w,h);ctx.restore();return true;}
+function drawForestVariety(o){const i=forestVarietyIndex(o);if(i<0)return false;const c=forestVarietySprites[i].canvas;if(!c)return false;const h=136*(o.size||1)*(.88+seeded(o.id*37+5)*.27),w=h*c.width/c.height;ctx.save();ctx.globalAlpha*=foliageVisibility(o,w,h);ctx.imageSmoothingEnabled=true;ellipse(o.x,o.y+2,w*.13,h*.022,'#292a2728');const art=rebirthMaterialArt(c,o.x,o.y,'foliage'),sway=rebirthCrownSway(o.x,o.y,h);if(Math.abs(sway)>.1)drawRebirthBentCrown(art,0,0,art.width,art.height,o.x-w/2,o.y-h+4,w,h,sway,.48);else ctx.drawImage(art,o.x-w/2,o.y-h+4,w,h);coverFireflyLights(c,o.x-w/2,o.y-h+4,w,h,ctx.globalAlpha);drawHollowEyes(o,i,o.x-w/2,o.y-h+4,w,h);ctx.restore();return true;}
 const saplingAtlas=new Image(),saplingFrames=[];
 saplingAtlas.onload=()=>{const w=saplingAtlas.naturalWidth,h=saplingAtlas.naturalHeight;
  for(let row=0;row<3;row++)for(let col=0;col<4;col++){
@@ -10602,6 +10705,7 @@ function drawWoodlandArtwork(o,height=null){
   ctx.drawImage(art,sx,sy+canopyH-seam,192,seam,o.x-size/2,seamY,size,size*seam/192);
   ctx.restore();
  }else ctx.drawImage(art,sx,sy,192,192,o.x-size/2,top,size,size);
+ coverFireflyLights(woodlandSceneryArt,o.x-size/2,top,size,size,ctx.globalAlpha,sx,sy,192,192);
  if(type==='rock'&&state.boulderHits[o.id]){
   ctx.strokeStyle='#332f2a';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(o.x-size*.08,o.y-size*.26);
   ctx.lineTo(o.x+2,o.y-size*.18);ctx.lineTo(o.x-3,o.y-size*.08);ctx.stroke();
@@ -11176,6 +11280,7 @@ function worldDrawHomestead(p,tier){
    const {w,h}=coopSize(tier);
    ctx.save();ctx.translate(x,y);ctx.imageSmoothingEnabled=false;
    ctx.drawImage(woodlandCoopArt,Math.round(-w/2),Math.round(15-h),w,h);
+   coverFireflyLights(woodlandCoopArt,x+Math.round(-w/2),y+Math.round(15-h),w,h);
    ctx.restore();
   }
   return true;
@@ -11398,7 +11503,7 @@ function drawLifeConstruction(p,foreground=false){
    for(let i=0;i<5;i++){const px=x-42+i*17;ctx.fillStyle=i%2?'#725a44':'#8a7054';ctx.fillRect(px,y-36,15,46);ctx.strokeStyle='#483c31';ctx.lineWidth=1;ctx.strokeRect(px,y-36,15,46)}
    poly([[x-56,y-54],[x,y-84],[x+56,y-54]],'#586761');
   }
-  if(lifeBuilderBusy&&dist(state,p)<180){
+  if(lifeBuilderBusy&&state.autonomy&&dist(state,p)<180){
    ctx.save();ctx.translate(state.x+14,state.y-28);ctx.rotate(-.4+Math.sin(time*.013)*.43);
    ctx.strokeStyle='#856846';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(15,-19);ctx.stroke();
    ctx.fillStyle='#73807a';ctx.fillRect(9,-23,16,8);ctx.restore();
@@ -11495,7 +11600,10 @@ function homesteadMenu(kind){
  }else if(kind==='woodstore'){
   if(!state.woodStorageTier){
    info='Build a proper shed where logs are stored and the graphic grows with each upgrade.';
-   items.push(['Build wood shed · 7 wood, 3 stone',()=>{
+   if(state.lifeProject?.residentProposal===true&&state.residentWoodProposal==='approved'){
+    info='Haigen has the approved supplies and will build this shed when he can work independently.';
+   }else items.push(['Build wood shed · 7 wood, 3 stone',()=>{
+    if(state.lifeProject?.residentProposal===true&&state.residentWoodProposal==='approved')return;
     if(!homesteadCost(7,3))return;state.woodStorageTier=1;
     notify('🪵 Wood shed built. Bring gathered logs here!');save();homesteadMenu(kind)
    }]);
@@ -12227,6 +12335,7 @@ function drawCampHome(){
  rebirthBuildingContact(x,stepY,w,h);
  ctx.save();ctx.imageSmoothingEnabled=false;
  ctx.drawImage(rebirthMaterialArt(sprite,x,stepY,'timber'),Math.round(x-w/2),Math.round(top),w,h);
+ coverFireflyLights(sprite,Math.round(x-w/2),Math.round(top),w,h);
  ctx.restore();
 }
 let toolSwing=null;
@@ -14698,6 +14807,35 @@ function fireflyVisibleAtDusk(woodland,nightOnly,night){return (!woodland||night
 // Bake two very small halos once. shadowBlur on each moving insect cost more
 // and looked like the same fuzzy yellow disk at every brightness.
 const fireflyHaloArt=[null,null],fireflyMoonLights=[];
+const fireflyCoverCache=new WeakMap();
+const fireflyCoverPixels=48;
+function coverFireflyLights(im,x,y,w,h,opacity=1,sx=0,sy=0,sw=im?.naturalWidth||im?.width,sh=im?.naturalHeight||im?.height,flip=false){
+ // Called by actual foreground draws in depth order; a later fly remains visible.
+ // Read only a tiny cached source alpha map, never the world canvas.
+ if(!fireflyMoonLights.length||!im||opacity<.8||!w||!h||!sw||!sh)return;
+ let mask,loaded=false;
+ for(let i=fireflyMoonLights.length-1;i>=0;i--){
+  const q=fireflyMoonLights[i],u=(q[0]-x)/w,v=(q[1]-y)/h;
+  if(u<0||u>=1||v<0||v>=1)continue;
+  if(!loaded){
+   loaded=true;
+   let cache=fireflyCoverCache.get(im);
+   if(!cache){cache=new Map();fireflyCoverCache.set(im,cache);}
+   const key=sx+':'+sy+':'+sw+':'+sh;
+   if(cache.has(key))mask=cache.get(key);
+   else{
+    try{
+     const a=document.createElement('canvas'),n=fireflyCoverPixels;a.width=a.height=n;
+     const c=a.getContext('2d',{willReadFrequently:true});
+     c.drawImage(im,sx,sy,sw,sh,0,0,n,n);mask=c.getImageData(0,0,n,n).data;
+    }catch{mask=null;}
+    cache.set(key,mask);
+   }
+  }
+  const n=fireflyCoverPixels,px=Math.floor(u*n),py=Math.floor(v*n);
+  if(mask&&mask[(py*n+(flip?n-1-px:px))*4+3]*opacity>=210)fireflyMoonLights.splice(i,1);
+ }
+}
 function fireflyHalo(amber){
  const index=amber?1:0;
  if(fireflyHaloArt[index])return fireflyHaloArt[index];
@@ -17070,6 +17208,7 @@ const visible=sceneryInView(cam.x,cam.y,W/zoom/2+150,H/zoom/2+150).filter(o=>Mat
  if(collapseRemaining<=0&&time<damageFlashUntil)ctx.globalAlpha*=Math.floor(time/95)%2===0?.34:1;
  const depth=familyWadeDepth(state.x,state.y);if(sharedRaftAfloat('haigen')){}else if(state.raftAfloat){drawRaft()}else if(state.skiffAtSea){drawSkiff();character(state.x,state.y,'boy')}else if(dunesFerryTrip){drawDunesFerry(true)}else if(depth>0){drawHaigenWading(state.x,state.y,depth);}else if(state.resting||collapseRemaining>0){drawSleepingHaigen(state.x,state.y);drawRebirthRainCrown(state,40,0);}else if(paintingNow){paintHaigen();drawRebirthRainCrown(state,105+haigenHeightLift,0);}else {character(state.x,state.y,'boy');const sitting=!playerMotion.moving&&haigenLeisure?.seat&&dist(state,haigenLeisure.seat)<=8;drawRebirthRainCrown(sitting?haigenLeisure.seat:state,sitting?73:105+haigenHeightLift,0);}ctx.restore()}},...chickens.map(h=>({y:h.y,draw:()=>{drawHen(h);rebirthMobileTrack(h,true,rebirthGroundBird);}})),...companions.filter(c=>c!==rescuePassenger()||!state.raftAfloat).map(c=>({y:c.y,draw:()=>{if(c===rescuePassenger()){drawIllustratedCompanion(c.x+32,c.y+8,c.kind,c);return}const depth=onLakeIsland(c.x,c.y)?1.1:lakeLevel(c.x,c.y);if(depth<1){ctx.save();ctx.beginPath();ctx.rect(c.x-48,c.y-85,96,87);ctx.clip();ctx.translate(0,depth<.65?21:10);character(c.x,c.y,c.kind,c);ctx.restore();ellipse(c.x,c.y+3,23,6,'#b3e4dc99');ctx.strokeStyle='#e4f7e8a9';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(c.x,c.y+3,28,9,0,0,Math.PI*2);ctx.stroke()}else {character(c.x,c.y,c.kind,c);rebirthMobileTrack(c,c.mode!=='pouncing',rebirthWildTrackSpec(c.kind));}}}))];drawables.push(...state.pondFamilies.filter(f=>f.stage!=='gather'||f.twigs>=2).map(f=>({y:f.nestY,draw:()=>drawDuckNest(f)})));
 drawables.push(...state.pondFamilies.flatMap(f=>f.chicks).filter(ch=>Math.abs(ch.x-cam.x)<1100&&Math.abs(ch.y-cam.y)<900).map(ch=>({y:ch.y,draw:()=>drawDuckling(ch,faunaAtlasView)})));drawables.push(...ducks.filter(d=>Math.abs(d.x-cam.x)<1100&&Math.abs(d.y-cam.y)<900).map(d=>({y:d.y,draw:()=>{drawDuck(d,faunaAtlasView);rebirthMobileTrack(d,!d.flight&&!d.air&&lakeLevel(d.x,d.y)>=1,rebirthWebbed);}})));drawables.push(...birds.filter(b=>islandDepth(b.x,b.y)>50&&Math.abs(b.x-cam.x)<1100&&Math.abs(b.y-cam.y)<900).map(b=>({y:b.y,draw:()=>drawBird(b,faunaAtlasView)})));if(state.coopTier){drawables.push({y:chickenNest.y,draw:drawChickenNest});if(state.rooster)drawables.push({y:coopPlot.y+52,draw:drawRooster})}// Queue deer and regional wildlife by ground position alongside rocks and the troll stump.
+if(state.residentWoodProposal==='offered'&&!state.woodStorageTier)drawables.push({y:woodPlot.y+45,draw:drawResidentWoodPile});
 drawIronsideTrailClue(zoom,drawables);drawDunesFerrySlips(drawables,zoom);if(!dunesFerryTrip)drawDunesFerry(false);
 drawables.push(...woodlandDeer.filter(a=>a.placed&&Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>{worldFaunaDraw('stag',a.x,a.y,a.face<0?'left':'right',a.walking,a.gait*150,2.1,time<a.scaredUntil?'flee':time<a.alertUntil?'alert':a.walking?'walk':'forage');rebirthMobileTrack(a,a.walking,rebirthHoof);}})));
 drawables.push(...regionalWildlife.filter(a=>animalAlive(a)&&Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>{drawWildAnimal(a);rebirthMobileTrack(a,a.walking,rebirthWildTrackSpec(a.type));}})));
@@ -20389,10 +20528,27 @@ function teamTapSelect(wx,wy){
  hits.sort((a,b)=>a.score-b.score||b.y-a.y);
  teamSelection=hits[0]?.t??null;return !!teamSelection;
 }
+// Existing work orders are inspected, not reissued. Resolve the status from
+// the live scheduler so a tired or displaced worker is never shown as assigned.
+function inspectedTeamJob(ref){
+ if(ref?.kind!=='tree'&&ref?.kind!=='rock')return null;
+ return state.teamOrders.find(j=>j.ref.kind===ref.kind&&j.ref.id===ref.id&&state.daytime-j.issued<=180)||null;
+}
+function teamJobStatus(j,o){
+ if(j.actor&&teamOrderReady(j.actor,j,o))return 'Assigned: '+teamWorkerNames[j.actor];
+ if(j.ref.kind==='rock'&&!state.tools.pickaxe)return 'Needs pickaxe';
+ if(campDanger(o.x,o.y))return 'Waiting: danger';
+ if(walkingLakeLevel(o.x,o.y)<1)return 'Waiting: wet ground';
+ if(j.ref.kind==='tree'&&state.wood>=woodCarryLimit-1)return 'Timber load full';
+ if(time<(j.retryAt||0))return 'Retry pending';
+ return 'Waiting for worker';
+}
 function teamOrderVerb(){
  if(!teamSelection||!teamOrderContext())return '';
- if(!teamCollectible(teamSelection)){teamSelection=null;return '';}
- return teamTargetVerb(teamSelection.kind);
+ const o=teamCollectible(teamSelection);
+ if(!o){teamSelection=null;return '';}
+ const job=inspectedTeamJob(teamSelection);
+ return job?teamJobStatus(job,o):teamTargetVerb(teamSelection.kind);
 }
 function drawTeamSelection(){
  const o=teamSelection&&teamCollectible(teamSelection);
@@ -20400,14 +20556,21 @@ function drawTeamSelection(){
  ctx.save();ctx.strokeStyle='#eed7a9';ctx.lineWidth=2.2;
  const rock=teamSelection.kind==='rock',r=rock?clamp(solidRadius(o)*.79,17,52):teamSelection.kind==='tree'?22:16;
  ctx.beginPath();ctx.ellipse(o.x,o.y+1,r,rock?Math.max(7,r*.32):7,0,0,Math.PI*2);ctx.stroke();ctx.restore();
- offerWorldAction(o,rock?Math.max(32,r*1.5):teamSelection.kind==='tree'?89:32,teamTargetVerb(teamSelection.kind)+' · '+(teamSelection.kind==='crop'?o.crop:teamOrderLabels[teamSelection.kind]),1800);
+ const lift=rock?Math.max(32,r*1.5):teamSelection.kind==='tree'?89:32;
+ const job=inspectedTeamJob(teamSelection);
+ if(job&&teamOrderContext()){
+  // An explicit tap takes precedence over passive landmark labels, including
+  // when the camera is on a different worker or Inca is selected.
+  worldActionPrompt={point:o,lift,text:teamJobStatus(job,o),distance:0,actor:controlledSibling==='inca'?incaActor:state};
+ }else offerWorldAction(o,lift,teamTargetVerb(teamSelection.kind)+' · '+(teamSelection.kind==='crop'?o.crop:teamOrderLabels[teamSelection.kind]),1800);
 }
 function issueTeamOrder(){
  if(!teamOrderVerb())return false;
  const ref=teamSelection;teamSelection=null;
  const o=teamCollectible(ref);
  if(!o)return true;
- if(state.teamOrders.some(j=>teamOrderKey(j.ref)===teamOrderKey(ref))){notify('That job is already on the list.');return true;}
+ const existing=state.teamOrders.find(j=>teamOrderKey(j.ref)===teamOrderKey(ref));
+ if(existing){notify(inspectedTeamJob(ref)?teamJobStatus(existing,o):'That job is already on the list.');return true;}
  if(state.teamOrders.length>=6){notify('The team has six jobs waiting.');return true;}
  const job={ref,actor:null,work:0,stalled:0,issued:state.daytime};
  state.teamOrders.push(job);teamScanOrders();
@@ -20736,7 +20899,7 @@ function elfClueWorksite(p){
 }
 function elfClueJob(e,day,home){
  const i=e.i,plan=elfCluePlans[i],saved=elfClueSaved(i);
- if(!plan||(!home&&saved)||(home&&(!saved||plan.kind!=='torch'||saved.litDay===day)))return null;
+ if(!plan||(!home&&(saved||e.clueMaterials!==1))||(home&&(!saved||plan.kind!=='torch'||saved.litDay===day)))return null;
  const indices=saved?[saved.site]:plan.variants.map((_,j)=>j);
  for(const j of indices){
   const p=elfCluePoint(i,j),a=elfClueWorksite(p);
@@ -20754,6 +20917,7 @@ function finishElfClue(e,g,day){
   if(v)clues[k]={site:v.site,litDay:Number.isSafeInteger(v.litDay)?v.litDay:-1};
  }
  clues[e.i]={site:g.site,litDay:g.clue==='light'?day:-1};
+ if(g.clue==='place')e.clueMaterials=0;
  state.elfGroveClues=clues;save();return true;
 }
 // Optional settlement chores are separate from forge stock, player torches,
@@ -20871,6 +21035,16 @@ function drawElfGroveClue(c){
    ctx.strokeStyle='#352d27';ctx.lineWidth=6;ctx.stroke();
    ctx.strokeStyle=violet?['#a58098','#d2ae6c','#597f76'][i]:['#8f9d60','#a49354','#628372'][i];ctx.lineWidth=3.6;ctx.stroke();
    if(!violet)for(let j=0;j<3;j++)ellipse(xx+(j%2?3:-3),tail-7+j*3,3.1,1.6,j%2?'#a7a663':'#667e50');
+  }
+  if(!violet){
+   // Carved leaf below the herb sprigs, clear of the foreground birch.
+   ctx.translate(0,12);
+   poly([[-9,-36],[-5,-40],[9,-38],[11,-21],[5,-18],[-8,-20]],'#88795a','#322d21');
+   poly([[-9,-36],[-5,-40],[9,-38],[7,-35],[-7,-33]],'#bd9767');
+   ctx.strokeStyle='#453829';ctx.lineWidth=1.4;ctx.beginPath();
+   ctx.moveTo(-4,-24);ctx.quadraticCurveTo(-6,-32,5,-34);ctx.quadraticCurveTo(8,-27,-4,-24);
+   ctx.moveTo(-6,-21);ctx.lineTo(4,-32);ctx.stroke();
+   ctx.strokeStyle='#c4a67b';ctx.lineWidth=.8;ctx.beginPath();ctx.moveTo(-4,-23);ctx.lineTo(6,-32);ctx.stroke();
   }
  }
  ctx.restore();
@@ -25110,6 +25284,7 @@ function actionButtonState(){
  if(ragnhildDiaryNear())return {verb:'Read Ragnhild’s diary',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  const basin=duneBasinAction();if(basin)return {verb:basin,cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  if(amyDiaryNear()&&!(amyActor.ready&&dist(nikoActor(),amyActor)<46&&!state.familyAmyMeet?.[controlledSibling]))return {verb:'Read Amy’s diary',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
+ if(residentWoodInReach())return {verb:'Preview wood shed',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  if(foodStoreReach(nikoActor())&&companionOutside())return {verb:'Food store',cue:'pack',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  if(controlledSibling==='inca'&&gardenMenuNear())return {verb:'Viking farm',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  if(amyFollowUpAvailable())return {verb:'Talk to Amy',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
@@ -25141,7 +25316,7 @@ function actionButtonState(){
  else if(office)verb=office.verb;else if(artStallNear())verb='View paintings';else if(verb==='Interact')verb=dunesFerryAction()||saltwickActionVerb()||(jagerPetNear()?'Pet Jager':brianInviteAvailable()?'Ask Brian':incaNearbyInvite()?'Ask Inca':verb);
  return {verb,cue,tool,secondary,toolDisabled,toolReady};
 }
-function interact(){if(issueTeamOrder())return;if(openSharedRaft())return;if(workshopSurvey){workshopLeave();return;}if(campDoorRoom){if(campDoorCanExit())finishCampDoor();else if(campDoorRoom.kind==='hall')incaStudioUse(incaStudioNearest());else if(!(longshipRepairNear()&&openLongshipRepair())&&!campDoorUseHearth())notify('Walk back to the doorway.');return;}if(lodgeDoorAction()){
+function interact(){if(issueTeamOrder())return;if(openResidentWoodProposal())return;if(openSharedRaft())return;if(workshopSurvey){workshopLeave();return;}if(campDoorRoom){if(campDoorCanExit())finishCampDoor();else if(campDoorRoom.kind==='hall')incaStudioUse(incaStudioNearest());else if(!(longshipRepairNear()&&openLongshipRepair())&&!campDoorUseHearth())notify('Walk back to the doorway.');return;}if(lodgeDoorAction()){
  const door=campDoorAdapters().find(d=>d.id==='brian-lodge');
  if(door&&startCampDoorWalk(door))return;
  notify('Walk closer to the lodge entrance.');return;
@@ -26791,7 +26966,7 @@ gameCanvas.addEventListener('pointerup',e=>{
  const chair=[headSeatPoint(),...campGuestSeats()].filter(Boolean).find(p=>
   Math.abs(wx-p.x)<(p.kind==='log'?61:53)&&wy>=p.y-(p.kind==='log'?44:p.kind==='chair'?111:158)&&wy<=p.y+9);
  if(chair&&(tapCampCheckIn(wx,wy,true)||useHeadSeat(chair)))return;
- if(tapCampDoor(wx,wy)||fieldRavenTap(wx,wy))return;
+ if(tapCampDoor(wx,wy)||fieldRavenTap(wx,wy)||tapResidentWoodPile(wx,wy))return;
  if(tapLandingFacadePreview(wx,wy)||campFacadeTap(wx,wy))return;
  const hall=landingSite();
  if(hall?.restored&&Math.abs(wx-hall.x)<320&&wy>=hall.y-180&&wy<=hall.y+208){artGallery(null,true);return;}
@@ -29516,7 +29691,7 @@ function queueGrandparents(drawables){
  if(!grandEnabled()||!grandparents.sites)return;
  queueInceyWincey(drawables);
  const sites=grandparents.sites,h=grandBook.house,box=nannyBoxPoint(),garden=grandBook.garden;if(garden.plot&&garden.stage)drawables.push({y:garden.plot.y,draw:()=>drawKevGarden(garden)});if(grandparents.runtime.kev.pose==='ritual')drawables.push({y:firstFire.y+3,draw:drawKevRitualSmoke});if(box)drawables.push({y:box.y,draw:()=>drawNannyBox(box)});
- if(h&&!grandOverlapsKitchenGarden(h)){const o=grandHomeObject();drawables.push({y:h.y+1,draw:()=>o?saltwickArt.building(ctx,o,time):drawGrandHomeBuild(h)});}
+ if(h&&!grandOverlapsKitchenGarden(h)){const o=grandHomeObject();drawables.push({y:h.y+1,draw:()=>o?saltwickArt.building(ctx,o,time,coverFireflyLights):drawGrandHomeBuild(h)});}
  if(sites.kevSeat)drawables.push({y:sites.kevSeat.y-1,draw:()=>drawGrandFurniture('kev',sites.kevSeat,'stool')});
  if(!grandBook.chair&&sites.nannySeat)drawables.push({y:sites.nannySeat.y-1,draw:()=>drawGrandFurniture('nanny',sites.nannySeat,'stool')});
  if(grandBook.chair&&grandBook.chairAt){const p=grandBook.chairAt;drawables.push({y:p.y-1,draw:()=>drawGrandFurniture('nanny',p,'chair')});}
@@ -30595,7 +30770,7 @@ function tickBrian(dt){
 function queueBrianLodge(drawables,zoom){
  const o=brianHomeObject();
  if(Math.abs(o.x-cam.x)>W/(2*zoom)+310||Math.abs(o.y-cam.y)>H/(2*zoom)+303)return;
- drawables.push({y:o.y+1,draw:()=>saltwickArt.building(ctx,o,time)});
+ drawables.push({y:o.y+1,draw:()=>saltwickArt.building(ctx,o,time,coverFireflyLights)});
 }
 function queueBrian(drawables,zoom){
  const a=brianActor;
@@ -31950,7 +32125,7 @@ function drawMoonlight(){
  if(moonMask.width!==mw||moonMask.height!==mh){moonMask.width=mw;moonMask.height=mh;}
  const g=moonMask.getContext('2d');g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,mw,mh);
  g.globalCompositeOperation='source-over';const twilight=Math.sin(Math.PI*n);const red=Math.round(12+22*twilight),green=Math.round(23+5*twilight),blue=Math.round(55-10*twilight);g.fillStyle='rgba('+red+','+green+','+blue+','+(n*.60)+')';g.fillRect(0,0,mw,mh);
- const lights=fireflyMoonLights.slice();
+ const lights=[];
  if(seerHearthLit())lights.push([seerGroveAPI.hearth.x,seerGroveAPI.hearth.y-16,107,'255,168,73',.84,.23]);
  for(const c of [...elfGroveClues(),...yardClues()])if(elfClueIsLit(c)){
   const scale=c.kind==='ironTorch'?.76:c.kind==='stoneTorch'?.54:.61,f=nordicTorchFlame({x:0,y:0},time);
@@ -31963,9 +32138,24 @@ function drawMoonlight(){
  for(const f of state.structures){if(f.kind==='campfire'&&f.lit)lights.push(campfireNightLight(f,time));if(f.kind==='trailLantern')lights.push(...standaloneTorchNightLights(f,time));}
  if(state.equipped==='torch'&&controlledSibling!=='inca'&&!state.raftAfloat&&!state.skiffAtSea&&!familyWadeDepth(state.x,state.y))lights.push([state.x,state.y-45,185,'255,174,76']);lights.push([ruins.x,ruins.y-65,155,'95,190,255']);const hearth=shipHearthGlow(landingSite());if(hearth)lights.push([hearth.x,hearth.y,175,'255,168,65']);
  g.globalCompositeOperation='destination-out';
- for(const [x,y,r,,cut=.98] of lights){const px=((x-cam.x)*z+W/2)*sx/3,py=((y-cam.y)*z+H/2)*sy/3,rr=r*z*sx/3;if(px+rr<0||py+rr<0||px-rr>mw||py-rr>mh)continue;const a=g.createRadialGradient(px,py,0,px,py,rr);a.addColorStop(0,'rgba(0,0,0,'+cut+')');a.addColorStop(.35,'rgba(0,0,0,'+(cut*.837)+')');a.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=a;g.fillRect(px-rr,py-rr,rr*2,rr*2);}
+ for(const [x,y,r,,cut=.98] of (fireflyMoonLights.length?lights.concat(fireflyMoonLights):lights)){const px=((x-cam.x)*z+W/2)*sx/3,py=((y-cam.y)*z+H/2)*sy/3,rr=r*z*sx/3;if(px+rr<0||py+rr<0||px-rr>mw||py-rr>mh)continue;const a=g.createRadialGradient(px,py,0,px,py,rr);a.addColorStop(0,'rgba(0,0,0,'+cut+')');a.addColorStop(.35,'rgba(0,0,0,'+(cut*.837)+')');a.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=a;g.fillRect(px-rr,py-rr,rr*2,rr*2);}
  ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.imageSmoothingEnabled=true;ctx.drawImage(moonMask,0,0,w,h);
  for(const [x,y,r,color='255,168,65',,warm=.30] of lights){const px=((x-cam.x)*z+W/2)*sx,py=((y-cam.y)*z+H/2)*sy,rr=r*z*sx;if(px+rr<0||py+rr<0||px-rr>w||py-rr>h)continue;const a=ctx.createRadialGradient(px,py,0,px,py,rr);a.addColorStop(0,'rgba('+color+','+(n*warm)+')');a.addColorStop(1,'rgba('+color+',0)');ctx.fillStyle=a;ctx.fillRect(px-rr,py-rr,rr*2,rr*2);}
+ // Actual foreground removed covered flies before we get here. Tint last
+ // so larger fire/torch washes do not swallow a small surviving halo.
+ if(fireflyMoonLights.length){
+  ctx.globalCompositeOperation='screen';
+  for(const [x,y,r,color,,warm] of fireflyMoonLights){
+   const px=((x-cam.x)*z+W/2)*sx,py=((y-cam.y)*z+H/2)*sy,rr=r*z*sx;
+   if(px+rr<0||py+rr<0||px-rr>w||py-rr>h)continue;
+   const a=ctx.createRadialGradient(px,py,0,px,py,rr);
+   const amount=Math.min(.34,n*warm*1.65);
+   a.addColorStop(0,'rgba('+color+','+amount+')');
+   a.addColorStop(.42,'rgba('+color+','+(amount*.25)+')');
+   a.addColorStop(1,'rgba('+color+',0)');
+   ctx.fillStyle=a;ctx.fillRect(px-rr,py-rr,rr*2,rr*2);
+  }
+ }
  ctx.restore();
 }
 

@@ -102,7 +102,7 @@
   }
   g.restore();
  }
- function paintStockhouse(g,o){
+ function paintStockhouse(g,o,cover){
   const spec=homeSpec(o);
   if(!spec)return false;
   if(spec===brianhouse){
@@ -113,6 +113,7 @@
    g.fillStyle='#160f0b';g.beginPath();g.moveTo(o.x-37,o.y-13);g.lineTo(o.x-37,o.y-115);
    g.quadraticCurveTo(o.x,o.y-132,o.x+37,o.y-115);g.lineTo(o.x+37,o.y-13);g.closePath();g.fill();
    g.drawImage(brianhouseArt.image,Math.round(o.x-spec.ax),Math.round(o.y-spec.ay));
+   cover?.(brianhouseArt.image,Math.round(o.x-spec.ax),Math.round(o.y-spec.ay),spec.w,spec.h,g.globalAlpha);
    g.restore();return true;
   }
   if(spec===grandhouse){
@@ -120,6 +121,7 @@
    homeApron(g,o);groundContact(g,o.x,o.y,spec.w,.85);
    g.save();g.imageSmoothingEnabled=false;
    g.drawImage(grandhouseArt.image,Math.round(o.x-spec.ax),Math.round(o.y-spec.ay),spec.w,spec.h);
+   cover?.(grandhouseArt.image,Math.round(o.x-spec.ax),Math.round(o.y-spec.ay),spec.w,spec.h,g.globalAlpha);
    g.restore();return true;
   }
   const asset=spec===office?officeArt:spec===loomhouse?loomhouseArt:spec===sharedBarn?sharedBarnArt:spec===shepherdhouse?shepherdhouseArt:
@@ -131,6 +133,7 @@
   groundContact(g,o.x+w*.5-ax,o.y,w,.85);
   g.save();g.imageSmoothingEnabled=false;
   g.drawImage(asset.image,Math.round(o.x-ax),Math.round(o.y-ay));
+  cover?.(asset.image,Math.round(o.x-ax),Math.round(o.y-ay),spec.w,spec.h,g.globalAlpha);
   g.restore();
   return true;
  }
@@ -468,8 +471,8 @@
   }
   g.restore();
  }
- function building(g,o){
-  if(homeSpec(o)&&paintStockhouse(g,o))return true;
+ function building(g,o,now,cover){
+  if(homeSpec(o)&&paintStockhouse(g,o,cover))return true;
   if(o.id===280000){fishRack(g,o.x,o.y);return true;}
   const k=o.type.slice(7),i=kits[k],s=o.size||1;
   if((o.id<280000||o.id>280013)&&!(o.id>=24000&&o.id<=24007))return false;
@@ -488,6 +491,12 @@
   const sill=o.y+Math.round(w*3/224);
   if(custom)blit(g,services.image,2,224,224,c%2,Math.floor(c/2),o.x,sill,w,w,k==='chandlery');
   else blit(g,architecture.image,3,224,224,i%3,Math.floor(i/3),o.x,sill,w,w,k==='house'&&o.id%2===1);
+  if(!feature&&cover){
+   const image=custom?services.image:architecture.image,index=custom?c:i,cols=custom?2:3;
+   const flip=custom?k==='chandlery':k==='house'&&o.id%2===1;
+   const left=Math.round(o.x)+(flip?Math.round(w/2)-w:-Math.round(w/2));
+   cover(image,left,Math.round(sill)-w,w,w,g.globalAlpha,(index%cols)*224,Math.floor(index/cols)*224,224,224,flip);
+  }
   return true;
  }
  const coats=['#4b6575','#a47c63','#596953','#a88949'];
