@@ -26,6 +26,7 @@ on:
       - 'assets/grandparents/**'
       - 'tests/live/rebirth-*-walk.cjs'
       - 'tests/live/rebirth-nanny-chair.cjs'
+      - 'tests/live/cold-inland-terrain.cjs'
       - 'tests/live/rebirth-meadow-motion.cjs'
       - 'tests/live/rebirth-camp-shore-layout.cjs'
       - 'tests/live/rebirth-crown-motion.cjs'
@@ -152,6 +153,7 @@ jobs:
           trap 'kill "$server"' EXIT
           export REBIRTH_QA_URL=http://127.0.0.1:8934/haigen.html
           curl -fsS --retry 5 --retry-connrefused "$REBIRTH_QA_URL" -o /dev/null
+          node tests/live/cold-inland-terrain.cjs
           node tests/live/rebirth-meadow-motion.cjs
           node tests/live/woodland-stag-gait.cjs
           node tests/live/rebirth-crown-motion.cjs

@@ -15,6 +15,7 @@ assert.equal(url.hostname,'127.0.0.1','Only use a disposable local game origin')
     const response=await r.fetch(),src=await response.text(),m=' window.__v127Bridge={';assert.equal(src.split(m).length,2);
     await r.fulfill({response,body:src.replace(m,`
     window.moundWalkerQA={
+     houseReady(tier){return !!cleanHouseArt[tier]?.naturalWidth;},
      staging(tier){
       pageSuspended=true;state.campTier=tier;state.campClearingDone=true;prepareHomeInteriors();
       state.autonomy=false;state.resting=false;chartSurvey=false;cameraDetached=false;controlledSibling='haigen';
@@ -130,6 +131,9 @@ assert.equal(url.hostname,'127.0.0.1','Only use a disposable local game origin')
    await p.goto(url.href,{waitUntil:'domcontentloaded'});
    const ready=()=>p.waitForFunction(()=>window.__haigenWorldReady&&window.__haigenTrailsReady&&window.moundWalkerQA,null,{timeout:90000});
    await ready();
+   // The route uses the earned house collision footprint, which changes from
+   // its temporary fallback as the exterior image loads (notably at tier 5).
+   await p.waitForFunction(t=>window.moundWalkerQA.houseReady(t),tier,{timeout:30000});
    const staged=await p.evaluate(t=>moundWalkerQA.staging(t),tier);
    assert.ok(staged.valid&&/put up a torch/.test(staged.fitted),JSON.stringify(staged));
    assert.deepEqual(await p.evaluate(()=>moundWalkerQA.watchObserver()),{manual:true,autonomic:true,withoutWatch:true});

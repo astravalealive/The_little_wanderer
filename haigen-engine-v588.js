@@ -590,7 +590,7 @@ function emberCrossingDeck(x,y){
  const b=emberLavaCrossing;
  return x>=b.left&&x<=b.right&&Math.abs(y-b.y)<=b.half;
 }
-function islandTerrainRGB(x,y,regionIndices=null){
+function islandTerrainRGB(x,y,regionIndices=null,deep=false){
  // Job 233: ~12% calmer base woodland green (LTTP-readable field, not vivid soup).
  let red=138,green=168,blue=108,snow=0,waste=0,desert=0,downs=0,coast=0,dunes=0,cover=0;
  const regions=regionIndices?.length??biomePalette.length;
@@ -617,7 +617,7 @@ function islandTerrainRGB(x,y,regionIndices=null){
   else if(r.id==='downs')downs=w;else if(r.id==='coast')coast=w;else if(r.id==='eastDunes')dunes=w;
  }
  const river=easternRiverDepth(x,y);
- const d=islandDepth(x,y);
+ const d=deep?541:islandDepth(x,y);
  const mouth=easternMouthWeight(x,y,d);
  // Before the terminal stretch, keep the original inland palette and
  // bank pixel-for-pixel. At the inlet, composite the channel on both
@@ -1254,14 +1254,26 @@ function groundChunkPalette(ix,iy){
  }
  return active;
 }
+function islandChunkEntirelyInlandForPaint(ix,iy){
+ // Beyond 540 all depth-dependent base-colour ramps are saturated.
+ // Bound the mainland at the furthest box corner, subtract every possible
+ // ridge/bight cut and ignore the nonnegative north and south additions.
+ // This test is for the paint bake only, never for actual world depth.
+ const size=islandChunkSize,x=ix*size,y=iy*size;
+ const {cx,cy,rx,ry,scale,cutA,cutB,cutC,bight}=mainlandDepthShape;
+ const dx=Math.max(Math.abs(x-cx),Math.abs(x+size-cx))/rx;
+ const dy=Math.max(Math.abs(y-cy),Math.abs(y+size-cy))/ry;
+ return (1-Math.abs(cutA)-Math.abs(cutB)-Math.abs(cutC)-Math.abs(bight)-Math.hypot(dx,dy))*scale>541;
+}
 function islandChunk(ix,iy){
  const key=ix+','+iy;
  if(islandCache.has(key)){const c=islandCache.get(key);islandCache.delete(key);islandCache.set(key,c);return c}
  const c=document.createElement('canvas');c.width=c.height=islandResolution;
  const g=c.getContext('2d'),pixels=g.createImageData(islandResolution,islandResolution);let i=0;
+ const deep=islandChunkEntirelyInlandForPaint(ix,iy);
  const indices=rebirthWoodlandMode?groundChunkPalette(ix,iy):null;
  for(let y=0;y<islandResolution;y++)for(let x=0;x<islandResolution;x++){
-  const rgb=islandTerrainRGB((ix+(x+.5)/islandResolution)*islandChunkSize,(iy+(y+.5)/islandResolution)*islandChunkSize,indices);
+  const rgb=islandTerrainRGB((ix+(x+.5)/islandResolution)*islandChunkSize,(iy+(y+.5)/islandResolution)*islandChunkSize,indices,deep);
   pixels.data[i++]=Math.max(0,Math.min(255,rgb[0]));pixels.data[i++]=Math.max(0,Math.min(255,rgb[1]));
   pixels.data[i++]=Math.max(0,Math.min(255,rgb[2]));pixels.data[i++]=255;
  }
