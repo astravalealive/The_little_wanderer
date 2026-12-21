@@ -855,4 +855,4 @@ body:has(#controllerIndicator:not([hidden])) .v127-utility[data-action="journalB
 }
 
 /* Portal guide owns the upper right; diagnostics remain readable on the left. */
-body.v127-rpg.haigen-diagnostics.v127-vale #coordinateReadout{right:auto!important;left:clamp(9px,3vw,24px)!important}
+body.v127-rpg.haigen-diagnostics.v127-vale #coordinateReadout{right:auto!important;left:clamp(9px,3vw,24px)!important;top:auto!important;bottom:calc(env(safe-area-inset-bottom,0px) + 15px)!important}
