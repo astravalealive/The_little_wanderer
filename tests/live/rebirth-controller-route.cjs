@@ -188,11 +188,23 @@ const checkPadSound=process.env.CHECK_PAD_SOUND==='1';
   }
   const afterMap=await snap();
   assert.ok(d(afterMap,start)<2,JSON.stringify({mapMoved:{start,afterMap}}));
-  await p.evaluate(()=>{pads.axes(.91,0);pads.connection(false);});
+  // Follow the first known dry route leg, then unplug while the left stick is still held.
+  const leg=route[0],length=d(afterMap,leg);
+  assert.ok(length>30,'starting stretch must leave room to verify movement');
+  await axes(.91*(leg.x-afterMap.x)/length,.91*(leg.y-afterMap.y)/length);
+  const moved=await p.waitForFunction(from=>{
+   const {x,y,scene}=window.__v127Bridge.snapshot();
+   const distance=Math.hypot(x-from.x,y-from.y);
+   return scene===from.scene&&distance>=8?distance:0;
+  },afterMap,{timeout:2500}).then(handle=>handle.jsonValue());
+  await p.evaluate(()=>pads.connection(false));
   await p.waitForTimeout(220);const unplugged=await snap();
+  await p.waitForTimeout(220);
+  const drift=d(unplugged,await snap());
+  assert.ok(drift<1,'disconnect does not leave the stick moving: '+drift.toFixed(2)+' units');
   const noPadHud=await metrics();
   assert.equal(noPadHud.verb,12,'unplug restores the standard HUD');
-  await p.waitForTimeout(220);assert.ok(d(unplugged,await snap())<1,'disconnect does not leave the stick moving');
+  console.log('Disconnect while moving: '+moved.toFixed(2)+' units before unplug, '+drift.toFixed(2)+' after settling.');
   await p.evaluate(()=>{pads.button(9,true);pads.button(4,true);pads.connection(true);});
   await p.waitForTimeout(320);
   const reconnected=await shown(),afterReconnect=await snap();
