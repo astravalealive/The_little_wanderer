@@ -61,6 +61,13 @@ const dist=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y);
        pos:[a.x,a.y],speech:[overlaps($('haigenSpeech')),overlaps($('incaSpeech'))],
        lift:rebirthLandscapeLift(a,z,Math.min(48,H*.07)/z),cam:[cam.x,cam.y],detached:cameraDetached};
      },
+     frameSettled(){
+      const a=controlledSibling==='inca'?incaActor:state,z=Math.max(.01,worldZoom());
+      const bandX=Math.min(64,W*.08)/z,bandY=Math.min(48,H*.07)/z;
+      const portraitLift=presentationPortraitFraming()?Math.min(110,H*.075)/z:0;
+      const focusY=a.y-portraitLift+rebirthLandscapeLift(a,z,bandY);
+      return !cameraDetached&&Math.abs(cam.x-a.x)<=bandX+.35&&Math.abs(cam.y-focusY)<=bandY+.35;
+     },
      frameSpeech(){
       if(controlledSibling==='inca'){
        state.incaMind.thought='I want to see what lies beyond here.';
@@ -75,7 +82,7 @@ const dist=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y);
       return {visibility:el?.style.visibility||null,actorOverlap:this.frameRead().speech[controlledSibling==='inca'?1:0]};
      },
      frameReset(){rebirthWoodlandMode=true;controlledSibling='haigen';},
-     markers(kind){
+     markers(kind,active){
       const p=kind==='coop'?coopPlot:jettyPlot;
       const offsets=[[146,0],[-146,0],[140,50],[140,-50],[-140,50],[-140,-50],[126,80],[126,-80],[-126,80],[-126,-80]];
       const proximity=offsets.map(([x,y])=>({x:p.x+x,y:p.y+y})).find(q=>autoStand(q.x,q.y));
@@ -84,17 +91,24 @@ const dist=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y);
       Object.assign(state,{...proximity,autonomy:false,resting:false,daytime:55});
       focusGameSiblingCamera(state);
       cameraLastPanAt=performance.now();
-      const modes=[false,true].map(mode=>{
-       rebirthWoodlandMode=mode;worldActionPrompt=null;
-       ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,160,126);ctx.translate(80-p.x,62-p.y);
-       drawHomesteadPlotGround(p);
-       ctx.restore();
-       const rgba=ctx.getImageData(0,0,160,126).data;let occupied=0;
-       for(let i=3;i<rgba.length;i+=4)if(rgba[i]>24)occupied++;
-       const alpha=rgba[(62*160+80)*4+3];
-       return {alpha,occupied,offer:worldActionPrompt?.text};
-      });
-      rebirthWoodlandMode=old;draw();return modes;
+      // NPCs can start a project before this check runs. Sample both labels
+      // explicitly without running a simulation tick or touching saved work.
+      const project=state.lifeProject;
+      try{
+       state.lifeProject=active?{kind}:null;
+       return [false,true].map(mode=>{
+        rebirthWoodlandMode=mode;worldActionPrompt=null;
+        ctx.save();
+        try{
+         ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,160,126);ctx.translate(80-p.x,62-p.y);
+         drawHomesteadPlotGround(p);
+        }finally{ctx.restore();}
+        const rgba=ctx.getImageData(0,0,160,126).data;let occupied=0;
+        for(let i=3;i<rgba.length;i+=4)if(rgba[i]>24)occupied++;
+        const alpha=rgba[(62*160+80)*4+3];
+        return {alpha,occupied,offer:worldActionPrompt?.text};
+       });
+      }finally{state.lifeProject=project;rebirthWoodlandMode=old;draw();}
      },
      markerTap(kind){
       const p=kind==='coop'?coopPlot:jettyPlot,r=gameCanvas.getBoundingClientRect(),z=worldZoom();
@@ -131,7 +145,11 @@ const dist=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y);
   });
   const address=new URL(url);address.searchParams.set('rebirth','woodland');
   await page.goto(address.href,{waitUntil:'domcontentloaded'});
-  const ready=()=>page.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&campQA?.ready(),undefined,{timeout:65000});
+  const ready=async()=>{
+   await page.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&campQA?.ready(),undefined,{timeout:65000});
+   // The opening overlay can still own taps during its fade, including on a save reload.
+   await page.locator('#woodlandOpening').waitFor({state:'hidden',timeout:12000});
+  };
   await ready();
   const landscape=width>height&&width<=960&&height<=480;
   for(const who of ['haigen','inca']){
@@ -139,7 +157,8 @@ const dist=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y);
    for(const mode of [false,true]){
     await page.evaluate(([a,b])=>campQA.frameStart(a,b),[who,mode]);
     if(landscape&&mode)await page.waitForFunction(()=>campQA.frameRead().gap>=8,undefined,{timeout:5000});
-    await page.waitForTimeout(900);
+    // Wait on real camera convergence, not a wall-clock sleep during cold art decode.
+    await page.waitForFunction(()=>campQA.frameSettled(),undefined,{timeout:15000});
     const f=await page.evaluate(()=>campQA.frameRead());samples.push(f);
     if(landscape&&mode){
      const speech=await page.evaluate(()=>campQA.frameSpeech());
@@ -157,9 +176,13 @@ const dist=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y);
   await page.evaluate(()=>campQA.frameReset());
   if(width===667||process.env.REBIRTH_FRAMING_ONLY){assert.deepEqual(errors,[]);await page.close();continue;}
   for(const [kind,title] of [['coop','Chicken Coop'],['jetty','Fishing Jetty']]){
-   const [classic,rebirth]=await page.evaluate(k=>campQA.markers(k),kind);
-   assert.equal(classic.alpha,255);assert.equal(rebirth.alpha,0);assert.ok(rebirth.occupied>90&&rebirth.occupied<classic.occupied/3);
-   assert.equal(rebirth.offer,title+' · Build');assert.equal(classic.offer,rebirth.offer);
+   for(const active of [false,true]){
+    const [classic,rebirth]=await page.evaluate(([k,a])=>campQA.markers(k,a),[kind,active]);
+    assert.equal(classic.alpha,255);assert.equal(rebirth.alpha,0);assert.ok(rebirth.occupied>90&&rebirth.occupied<classic.occupied/3);
+    assert.equal(rebirth.offer,active?'Work site: '+title:title+' · Build');
+    assert.equal(classic.offer,rebirth.offer);
+    console.log('PASS unchanged plot prompt',width,height,kind,active?'active project':'available build',classic.occupied,rebirth.occupied);
+   }
    const budget=await page.evaluate(()=>campQA.budget());
    const target=await page.evaluate(k=>campQA.markerTap(k),kind);
    assert.equal(await page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.id,target),'game');
@@ -167,7 +190,7 @@ const dist=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y);
    await page.locator('#modalBody h2').getByText(title,{exact:true}).waitFor({state:'visible',timeout:5500});
    assert.deepEqual(await page.evaluate(()=>campQA.budget()),budget);
    await page.locator('#closeBtn').tap();
-   console.log('PASS unchanged build prompt & touch target',width,height,kind,classic.occupied,rebirth.occupied);
+   console.log('PASS unchanged touch target & budget',width,height,kind);
   }
   await page.evaluate(()=>campQA.place());
   const snap=async(t)=>{if(out)await page.screenshot({path:path.join(out,width+'x'+height+'-'+t+'.png')});};
