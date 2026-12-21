@@ -9,6 +9,8 @@ on:
       - v127-ornate-ui.css
       - v127-ornate-ui.js
       - tests/live/v127-ornate-smoke-contract.cjs
+      - tests/live/inca-control-portrait.cjs
+      - assets/inca-control-portrait.webp
       - tests/live/readable-prompt.cjs
       - tests/live/hud-contrast.cjs
       - tests/live/ashen-bridge-route.cjs
@@ -87,6 +89,8 @@ on:
       - v127-ornate-ui.css
       - v127-ornate-ui.js
       - tests/live/v127-ornate-smoke-contract.cjs
+      - tests/live/inca-control-portrait.cjs
+      - assets/inca-control-portrait.webp
       - tests/live/readable-prompt.cjs
       - tests/live/hud-contrast.cjs
       - tests/live/ashen-bridge-route.cjs
@@ -270,6 +274,7 @@ jobs:
             await browser.close();
           })().catch(e=>{console.error(e);process.exit(1)});
           NODE
+          node tests/live/inca-control-portrait.cjs
       - name: Gameplay prompts, crossings and story at tablet zoom
         shell: bash
         run: |

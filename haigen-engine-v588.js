@@ -31275,6 +31275,11 @@ function drawAmy(){
  ctx.restore();
 }
 const incaActor={x:0,y:0,homeX:0,homeY:0,dir:'down',moving:false,anim:0,wait:0,target:null,ready:false};
+// The HUD only needs a 68px headshot. Do not wait for the full character sheet
+// to finish loading and slicing before showing the Control Inca button's art.
+const incaControlPortrait=new Image();
+incaControlPortrait.fetchPriority='high';
+incaControlPortrait.src='./assets/inca-control-portrait.webp?v=1';
 const incaFrames={idle:{},walk:{}};
 window.HaigenCharacterSprites.loadInca(incaFrames);
 function incaLand(x,y){
@@ -32559,7 +32564,16 @@ function updateIncaHud(){
   else pick('haigen');
  }
  if(performance.now()-incaHudLast<250)return;incaHudLast=performance.now();for(const [id,amount] of [['haigenGoldHud',atelier.purse],['incaGoldHud',m.coins]]){const el=$(id);if(el)el.textContent='🪙 '+Math.max(0,Math.floor(Number(amount)||0));}
- const f=incaFrames.idle.down,p=$('incaPortrait');if(f&&p&&!p.dataset.ready){const g=p.getContext('2d');g.imageSmoothingEnabled=false;const sh=f.h*.34,scale=Math.min(64/f.w,64/sh),dw=f.w*scale,dh=sh*scale;g.clearRect(0,0,68,68);g.drawImage(f.c,f.x,f.y,f.w,sh,(68-dw)/2,(68-dh)/2,dw,dh);p.dataset.ready='1';}
+ const f=incaFrames.idle.down,p=$('incaPortrait');
+ if(p&&!p.dataset.ready){
+  const g=p.getContext('2d');g.imageSmoothingEnabled=false;
+  if(incaControlPortrait.naturalWidth){
+   g.clearRect(0,0,68,68);g.drawImage(incaControlPortrait,0,0,68,68);p.dataset.ready='1';
+  }else if(f){
+   const sh=f.h*.34,scale=Math.min(64/f.w,64/sh),dw=f.w*scale,dh=sh*scale;
+   g.clearRect(0,0,68,68);g.drawImage(f.c,f.x,f.y,f.w,sh,(68-dw)/2,(68-dh)/2,dw,dh);p.dataset.ready='1';
+  }
+ }
  for(const [key,label,color] of [['health','Health','#73c977'],['energy','Sleep','#3985d6'],['hunger','Food','#e99535'],['mana','Mana','#935acb']]){const meter=$('incaMeter_'+key),v=Math.max(0,Math.min(100,Number(m.needs[key])||0));if(!meter)continue;meter.setAttribute('aria-valuenow',String(Math.ceil(v)));const fill=meter.firstChild;fill.style.width=v+'%';fill.style.background=v<=20?'#e35c55':color;}
 }
 
