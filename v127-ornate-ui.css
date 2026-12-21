@@ -853,3 +853,6 @@ body:has(#controllerIndicator:not([hidden])) .v127-utility[data-action="journalB
  body:has(#controllerIndicator:not([hidden])) #discoveryJournal{font-size:20px;line-height:1.45}
  body:has(#controllerIndicator:not([hidden])) #journalPadHelp{font-size:16px}
 }
+
+/* Portal guide owns the upper right; diagnostics remain readable on the left. */
+body.v127-rpg.haigen-diagnostics.v127-vale #coordinateReadout{right:auto!important;left:clamp(9px,3vw,24px)!important}

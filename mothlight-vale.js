@@ -10,6 +10,46 @@
  const TOPICS=Object.freeze(['wood','ships','yggdrasil']);
  const MATERIALS=Object.freeze(['wood','stone','fibre','clay','iron']);
  const ENTRY=Object.freeze({x:3,y:9}),NIKO=Object.freeze({x:14,y:12}),HEARTH=Object.freeze({x:14,y:14});
+ const HOME=Object.freeze({x:12,y:10}), RELEASE=Object.freeze({x:18,y:15});
+ const TREES=Object.freeze([[2,5,7,126],[5,4,8,142],[8,5,1,120],[15,4,4,145],[17,6,8,154],[20,7,7,124],[2,13,8,137],[6,15,7,120],[8,18,8,151],[11,17,1,120],[15,18,7,143],[19,18,8,147],[20,12,1,129],[19,3,8,130],[21,16,4,102]].map(Object.freeze));
+ const cabin=(x,y)=>x>=10&&x<=14&&y>=6&&y<=9;
+ const grove=(x,y)=>TREES.some(t=>t[0]===x&&t[1]===y);
+ const species=Object.freeze(['butterfly','firefly']);
+ const animalId=p=>typeof p==='string'&&/^[0-9]{1,7}:[0-9]{1,7}:[0-9]{1,7}$/.test(p);
+ const blankHideaway=()=>({cargo:null,released:{},trip:null,nextDay:0});
+ function loadHideaway(raw){
+  const h=blankHideaway();
+  for(const kind of species){
+   const r=raw?.released?.[kind];
+   if(animalId(r?.id))h.released[kind]={id:r.id};
+  }
+  const r=raw?.cargo;
+  if(species.includes(r?.kind)&&animalId(r.id)&&!h.released[r.kind])h.cargo={kind:r.kind,id:r.id};
+  const t=raw?.trip,anchor=point(t?.anchor,4200);
+  if(anchor?.x>=0&&anchor.y>=0&&anchor.y<3100)h.trip={anchor,leaveDay:Math.max(0,Number.isFinite(t.leaveDay)?t.leaveDay:0),releasedWait:0,restMs:Math.max(0,Math.min(120000,Number(t.restMs)||0))};
+  h.nextDay=Math.max(0,Number.isFinite(raw?.nextDay)?raw.nextDay:0);
+  return h;
+ }
+ function takeWildlife(h,kind,id){
+  if(!h||h.trip||h.cargo||!species.includes(kind)||!animalId(id)||h.released[kind])return false;
+  h.cargo={kind,id};return true;
+ }
+ function enterHideaway(s,anchor,leaveDay){
+  const a=point(anchor,4200),h=s?.hideaway;
+  if(!h||h.trip||!a||a.x<0||a.y<0||a.y>=3100||!Number.isFinite(leaveDay))return false;
+  h.trip={anchor:a,leaveDay,releasedWait:0,restMs:0};s.mage={...ENTRY};return true;
+ }
+ function releaseWildlife(s){
+  const h=s?.hideaway;
+  if(!h?.trip||!h.cargo||distance(s.mage,RELEASE)>0)return false;
+  const {kind,id}=h.cargo;
+  h.released[kind]={id};h.cargo=null;return true;
+ }
+ function leaveHideaway(s,nextDay){
+  const h=s?.hideaway;
+  if(!h?.trip||h.cargo||distance(s.mage,ENTRY)>0||!Number.isFinite(nextDay))return false;
+  h.trip=null;h.nextDay=nextDay;return true;
+ }
  const nodes=Object.freeze({wood:Object.freeze({x:4,y:15}),stone:Object.freeze({x:14,y:15}),fibre:Object.freeze({x:14,y:11})});
  const catalog=Object.freeze({
   longhouse:Object.freeze({name:'Timber longhouse',culture:'historical',topic:'wood',size:[6,3],work:15,cost:{wood:8,stone:2,fibre:3},condition:'meadow',evidence:'https://trelleborgsmuseer.se/en/viking-museum-trelleborgen/'}),
@@ -56,7 +96,7 @@
   return ground===r.condition;
  }
  function canBuild(s,id,x,y){
-  if(!own(catalog,id)||!Number.isInteger(x)||!Number.isInteger(y))return false;
+  if(s.hideaway||!own(catalog,id)||!Number.isInteger(x)||!Number.isInteger(y))return false;
   const r=catalog[id],[w,h]=r.size;
   for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++){
    if(!permitTerrain(r,x,y,i,j)||distance({x:i,y:j},ENTRY)<=3||Object.values(nodes).some(p=>distance({x:i,y:j},p)<=1))return false;
@@ -100,8 +140,9 @@
    s.archivedProjects.push(JSON.parse(data));chars+=data.length;
   };
  }
- function load(raw){
+ function load(raw,{hideaway=false}={}){
   const s=blank();
+  if(hideaway||raw?.hideaway)s.hideaway=loadHideaway(raw?.hideaway);
   if(!raw||raw.version!==VERSION){
    if(Number.isSafeInteger(raw?.version)&&raw.version>VERSION)protectSave(s);
    return s;
@@ -123,7 +164,7 @@
    if(records.length>MAX_SCAN)protectSave(s);
    for(let i=0;i<Math.min(MAX_SCAN,records.length);i++){
     const p=records[i];
-    if(records===raw.archivedProjects||!s.portal||s.projects.length>=MAX_PROJECTS||
+    if(records===raw.archivedProjects||s.hideaway||!s.portal||s.projects.length>=MAX_PROJECTS||
        !p||!ACTORS.includes(p.owner)||!own(catalog,p.id)||(own(p,'recipeVersion')&&p.recipeVersion!==1)||
        !phases.has(p.phase)||s.projects.some(q=>q.owner===p.owner&&q.id===p.id)||
        !s.knowledge[p.owner].includes(catalog[p.id].topic)||!canBuild(s,p.id,p.x,p.y)){
@@ -139,6 +180,7 @@
   // Older saves start at the hearth. The saved mage cannot appear inside a completed build.
   const mage=point(raw.mage,WIDTH);
   if(mage&&walkable(s,mage.x,mage.y))s.mage=mage;
+  if(s.hideaway?.trip&&!walkable(s,s.mage.x,s.mage.y))s.mage={...ENTRY};
   // Never restore a worker inside a new footprint.
   for(const who of ACTORS){
    if(!walkable(s,s.positions[who].x,s.positions[who].y))s.positions[who]=spawn()[who];
@@ -324,7 +366,7 @@
   }
  }
  function advance(s,activeMs,{manual=null,paused=false,active=null,mentor=false}={}){
-  if(!s.portal||paused||!s.settlers.haigen&&!s.settlers.inca)return [];
+  if(s.hideaway||!s.portal||paused||!s.settlers.haigen&&!s.settlers.inca)return [];
   s.credit=Math.min(MAX_CREDIT,s.credit+(Number.isFinite(activeMs)?Math.max(0,Math.min(activeMs,MAX_CREDIT)):0));
   const events=[];
   while(s.credit>=STEP){
@@ -335,7 +377,7 @@
  }
  function walkable(s,x,y){
   const ground=landscape(x,y);
-  if(ground==='boundary')return false;
+  if(ground==='boundary'||s.hideaway&&(cabin(x,y)||grove(x,y)))return false;
   const completed=s.projects.find(p=>p.phase==='complete'&&footprintContains(p,{x,y}));
   if(completed)return isDeck(completed);
   return ground!=='water';
@@ -346,5 +388,5 @@
   if(!walkable(s,x,y))return false;
   s.positions[who]={x,y};return true;
  }
- return Object.freeze({VERSION,WIDTH,HEIGHT,ENTRY,NIKO,HEARTH,MATERIALS,STOCK_CAP,nodes,catalog,blank,load,isOpenClearing,request,advanceInvitation,open,noteStudy,enter,exit,advance,move,landscape,canBuild,walkable,chooseProject,setFocus,setFree,supply,nextStep});
+ return Object.freeze({VERSION,WIDTH,HEIGHT,ENTRY,NIKO,HEARTH,HOME,RELEASE,TREES,takeWildlife,enterHideaway,releaseWildlife,leaveHideaway,MATERIALS,STOCK_CAP,nodes,catalog,blank,load,isOpenClearing,request,advanceInvitation,open,noteStudy,enter,exit,advance,move,landscape,canBuild,walkable,chooseProject,setFocus,setFree,supply,nextStep});
 });

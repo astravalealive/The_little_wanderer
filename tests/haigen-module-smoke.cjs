@@ -1209,3 +1209,5 @@ require('./mam-recipe-book.cjs');
 require('./mam-dinner-horn.cjs');
 
 require('./live/landing-tracks-state.cjs');
+
+require('./mothlight-hideaway.cjs');

@@ -14891,7 +14891,7 @@ function drawFireflyGlow(x,y,phase,night,woodland,nightOnly,view){
  ellipse(x,y,core,core,amber?'#fff8cc':'#f4ffdb');
  ctx.restore();
 }
-function drawWoodlandCritter(c,view=null){if(c.hiddenUntil>time)return;
+function drawWoodlandCritter(c,view=null){if(c.hiddenUntil>time||nikoCritterTransferred(c))return;
  if(c.kind==='squirrel'){
   const mode=c.squirrelMode||'forage',moving=['scamper','flee','climb','descend'].includes(mode);
   const action=mode==='flee'?'flee':mode==='scamper'||mode==='climb'||mode==='descend'?'walk':mode==='watch'||mode==='perch'?'alert':'forage';
@@ -15395,7 +15395,7 @@ function butterflyGone(c){
  const v=butterflyVacancies()?.[butterflyHomeKey(c)];
  return Number.isFinite(v)&&v>=0;
 }
-function woodlandButterflyVisible(c){return c?.kind==='butterfly'&&!butterflyGone(c)&&!(c.hiddenUntil>time);}
+function woodlandButterflyVisible(c){return c?.kind==='butterfly'&&!butterflyGone(c)&&!(c.hiddenUntil>time)&&!nikoCritterTransferred(c);}
 function mamButterflyShoulder(){
  const a=grandBook.actors.nanny;
  return {x:a.x+166*(113/192-.5),y:a.y+166*(70-184)/192};
@@ -15504,7 +15504,7 @@ function tickButterflyEcology(){
  }
 }
 
-function updateWoodlandCritters(dt){tickCampMoundWalker(dt);updateFrogs();updateBirds(dt);updateDucks(dt);inceyEcology?.tick(dt);tickMamButterfly();tickButterflyEcology();for(const c of woodlandCritters){if(c.kind==='squirrel'){updateSquirrel(c,dt);continue}if(dist(c,state)<115&&time>c.scaredUntil)c.scaredUntil=time+rand(1900,3300)}}
+function updateWoodlandCritters(dt){tickCampMoundWalker(dt);updateFrogs();updateBirds(dt);updateDucks(dt);inceyEcology?.tick(dt);tickMamButterfly();tickButterflyEcology();for(const c of woodlandCritters){if(nikoCritterTransferred(c))continue;if(c.kind==='squirrel'){updateSquirrel(c,dt);continue}if(dist(c,state)<115&&time>c.scaredUntil)c.scaredUntil=time+rand(1900,3300)}}
 
 // A DOM speech bubble is tied to Haigen's screen location, not world pixels.
 // Paragraph wrapping, touch visibility and font size remain stable at any zoom.
@@ -17225,7 +17225,7 @@ if(state.residentWoodProposal==='offered'&&!state.woodStorageTier)drawables.push
 drawIronsideTrailClue(zoom,drawables);drawDunesFerrySlips(drawables,zoom);if(!dunesFerryTrip)drawDunesFerry(false);
 drawables.push(...woodlandDeer.filter(a=>a.placed&&Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>{worldFaunaDraw('stag',a.x,a.y,a.face<0?'left':'right',a.walking,a.gait*150,2.1,time<a.scaredUntil?'flee':time<a.alertUntil?'alert':a.walking?'walk':'forage');rebirthMobileTrack(a,a.walking,rebirthHoof);}})));
 drawables.push(...regionalWildlife.filter(a=>animalAlive(a)&&Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>{drawWildAnimal(a);rebirthMobileTrack(a,a.walking,rebirthWildTrackSpec(a.type));}})));
-drawables.push(...beasts.filter(animalAlive).map(b=>({y:b.y,draw:()=>{drawBeast(b);if(!isWolfFang(b)||dist(b,ruins)>260)rebirthMobileTrack(b,true,rebirthWildTrackSpec(b.kind));}})));for(const t of caveTrolls){if(t.room==='woods'&&Math.abs(t.x-cam.x)<1050&&Math.abs(t.y-cam.y)<800)drawables.push({y:t.y,draw:()=>{drawTrollSprite(t.sprite,t.x,t.y,trollSpriteSize,t.dir,t.walking,t.clock);rebirthRainPerson(t,123,19+(t.sprite||0),t.walking,32);}});}const tradingElf=nearbySeedElf();for(const e of elfResidents)if(e.room==='woods'&&Math.abs(e.x-cam.x)<W/(2*zoom)+180&&Math.abs(e.y-cam.y)<H/(2*zoom)+180)drawables.push({y:e.y,draw:()=>{drawOutdoorElf(e,e===tradingElf);rebirthRainPerson(e,112,13+(e.i||0),e.walking||e.moving,24);}});drawSaltwickVillage(drawables);drawSaltwickHamlet(drawables);drawSaltwickCarrier(drawables);drawDunePassScenery(drawables,zoom);drawNorthernWild(drawables,zoom);artDrawables(drawables);workshopDrawables(drawables);if(nico.ready&&!sharedRaftAfloat('niko'))drawables.push({y:nico.y,draw:()=>{drawNico();rebirthRainPerson(nico,91*nikoVisualScale,4,nico.action==='walk',24*nikoVisualScale);}});{const diary=amyHome();if(diary&&Math.abs(diary.x-cam.x)<W/(2*zoom)+40&&Math.abs(diary.y-cam.y)<H/(2*zoom)+40)drawables.push({y:diary.y,draw:drawAmyDiary});}{const gate=nikoExteriorGate(),a=ELF_BRANCH_GATE;
+drawables.push(...beasts.filter(animalAlive).map(b=>({y:b.y,draw:()=>{drawBeast(b);if(!isWolfFang(b)||dist(b,ruins)>260)rebirthMobileTrack(b,true,rebirthWildTrackSpec(b.kind));}})));for(const t of caveTrolls){if(t.room==='woods'&&Math.abs(t.x-cam.x)<1050&&Math.abs(t.y-cam.y)<800)drawables.push({y:t.y,draw:()=>{drawTrollSprite(t.sprite,t.x,t.y,trollSpriteSize,t.dir,t.walking,t.clock);rebirthRainPerson(t,123,19+(t.sprite||0),t.walking,32);}});}const tradingElf=nearbySeedElf();for(const e of elfResidents)if(e.room==='woods'&&Math.abs(e.x-cam.x)<W/(2*zoom)+180&&Math.abs(e.y-cam.y)<H/(2*zoom)+180)drawables.push({y:e.y,draw:()=>{drawOutdoorElf(e,e===tradingElf);rebirthRainPerson(e,112,13+(e.i||0),e.walking||e.moving,24);}});drawSaltwickVillage(drawables);drawSaltwickHamlet(drawables);drawSaltwickCarrier(drawables);drawDunePassScenery(drawables,zoom);drawNorthernWild(drawables,zoom);artDrawables(drawables);workshopDrawables(drawables);if(nico.ready&&!nikoAtHideaway()&&!sharedRaftAfloat('niko'))drawables.push({y:nico.y,draw:()=>{drawNico();rebirthRainPerson(nico,91*nikoVisualScale,4,nico.action==='walk',24*nikoVisualScale);}});{const diary=amyHome();if(diary&&Math.abs(diary.x-cam.x)<W/(2*zoom)+40&&Math.abs(diary.y-cam.y)<H/(2*zoom)+40)drawables.push({y:diary.y,draw:drawAmyDiary});}{const gate=nikoExteriorGate(),a=ELF_BRANCH_GATE;
  if(Math.abs(a.x-cam.x)<W/(2*zoom)+130&&Math.abs(a.y-cam.y)<H/(2*zoom)+160)drawables.push({y:a.y+15,draw:()=>{drawElfRootClearing(a.x,a.y);drawElfBranchArch(a.x,a.y,1,gate===a);}});
  if(gate&&gate!==a&&Math.abs(gate.x-cam.x)<W/(2*zoom)+96&&Math.abs(gate.y-cam.y)<H/(2*zoom)+96)drawables.push({y:gate.y,draw:()=>drawNikoGate(gate.x,gate.y,1)});}if(wanderer.ready)queueWanderer(drawables,zoom);drawables.push({y:trollStumpHome.y+24,draw:drawTrollStump});if(state.skiffBerth&&!state.skiffAtSea)drawSkiff();if(incaActor.ready&&!siblingAway('inca')&&!incaActor.room&&!incaStudioVisit&&Math.abs(incaActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(incaActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:incaActor.y,draw:()=>{drawInca();const sitting=!incaActor.moving&&incaLeisure?.seat&&dist(incaActor,incaLeisure.seat)<=8;drawRebirthRainCrown(sitting?incaLeisure.seat:incaActor,incaActor.napping?37:sitting?82:119,1);}});if(amyActor.ready&&Math.abs(amyActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(amyActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:amyActor.y,draw:()=>{drawAmy();drawRebirthRainCrown(amyActor,174,2);}});queueGrandparents(drawables);queueHeadSeat(drawables,zoom);queueCampGuestSeats(drawables,zoom);queueBrianLodge(drawables,zoom);queueBrian(drawables,zoom);queueSharedRafts(drawables,zoom);if(ironsideActor.ready&&Math.abs(ironsideActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(ironsideActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:ironsideActor.y,draw:()=>{drawIronside();rebirthRainPerson(ironsideActor,150,30,ironsideActor.moving);}});sacredGroveQueue(drawables);queueEmberDwarves(drawables);queueEmberArch(drawables);
 drawFrosthold();drawEmberMountain();drawEmberCrossing(drawables);
@@ -21506,11 +21506,133 @@ function elfBranchPassable(){
 function enterNikoPortal(){return nikoOrder?.realm==='alfheim'?enterWoodlandAlfheim():enterNikoVale();}
 
 // The saved Vale anchor is return-location metadata, not an open exterior portal.
-function nikoExteriorGate(){return nikoOrder?.phase==='open'&&Date.now()<nikoOrder.expiresAt?nikoOrder.gate:null;}
+function nikoExteriorGate(){return nikoOrder?.phase==='open'&&Date.now()<nikoOrder.expiresAt?nikoOrder.gate:nikoHideGate();}
 function nikoGateUsable(g){return g&&nikoLand(g)&&!incaDoorAt(g)&&!campDanger(g.x,g.y);}
 const nikoSandboxAPI=window.HaigenNikoSandbox;
 const nikoTopics=['wood','ships','yggdrasil'];
 let nikoSandbox=null;
+// Niko's custody is tied to a deterministic wildlife source, not a species counter.
+let nikoHideTravel=null,nikoHideArch=null,nikoHideVisual=null,nikoHideProbe=0,nikoHideReleaseFx=null,nikoEmergence=null;
+const nikoHideDay=()=>state.daytime/180;
+function nikoWildId(c){
+ return c.valeId??=(Math.round(c.homeX*1000)+':'+Math.round(c.homeY*1000)+':'+Math.round(c.phase*1000));
+}
+function nikoCritterTransferred(c){
+ const h=nikoSandbox?.hideaway;
+ if(!h||c.kind!=='butterfly'&&c.kind!=='firefly')return false;
+ const row=h.cargo?.kind===c.kind?h.cargo:h.released[c.kind];
+ return !!row&&row.id===nikoWildId(c);
+}
+function nikoAtHideaway(){return !!nikoSandbox?.hideaway?.trip;}
+function nikoHideGate(){
+ return nikoHideArch&&time<nikoHideArch.until?nikoHideArch.gate:null;
+}
+function nikoFindHideGate(){
+ if(!nikoLand(nico)||campDanger(nico.x,nico.y))return null;
+ const a0=seeded(Math.floor(state.daytime/15)+19)*Math.PI*2;
+ for(const radius of [54,82,114,148])for(let i=0;i<8;i++){
+  const a=a0+i*Math.PI/4,at={x:Math.round(nico.x+radius*Math.cos(a)),y:Math.round(nico.y+radius*Math.sin(a))};
+  if(nikoClearPad(at)&&!campDanger(at.x,at.y)&&nikoDryLine(nico,at,8,true))return at;
+ }
+ return null;
+}
+function nikoHideOutside(dt){
+ const h=nikoSandbox?.hideaway;
+ if(!h||h.trip||nikoOrder||!state.metNico)return false;
+ if(!nikoHideTravel){
+  if(!nikoOutside()||!nico.ready||nico.action==='cast'||nico.action==='wave'||state.weather.rain>.74)return false;
+  if(!h.cargo&&(!h.nextDay||nikoHideDay()<h.nextDay)){
+   if(!h.nextDay)h.nextDay=nikoHideDay()+.36+seeded(Math.floor(nikoHideDay())+71)*.42;
+   return false;
+  }
+  if(time<nikoHideProbe)return false;
+  nikoHideProbe=time+8000;
+  const gate=nikoFindHideGate();if(!gate)return false;
+  const d=dist(nico,gate),stand={x:gate.x+(nico.x-gate.x)*28/d,y:gate.y+(nico.y-gate.y)*28/d};
+  if(!nikoDryLine(nico,stand,8,true))return false;
+  nikoHideTravel={gate,stand,phase:'walk',ms:0};
+  nico.goal=null;nico.route=[];nico.search=null;nico.followTime=0;
+  if(state.nicoMind)state.nicoMind.thought=h.cargo?'Taking a live specimen home':'Heading home to Mothlight Vale';
+ }
+ const t=nikoHideTravel,gate=t.gate;
+ if(time>=(t.riskAt||0)&&(t.riskAt=time+320,!nikoClearPad(gate)||campDanger(gate.x,gate.y)||campDanger(nico.x,nico.y))){
+  nikoHideTravel=null;nikoHideArch=null;nico.magic=null;nicoAction('idle');return false;
+ }
+ t.ms+=dt;nico.elapsed+=dt;
+ if(t.phase==='cast'){
+  if(t.ms<800)return true;
+  t.phase='through';nikoHideArch={gate,until:time+11000};nico.magic=null;
+ }
+ const target=t.phase==='walk'?t.stand:gate,d=dist(nico,target);
+ if(d>.6){
+  const k=Math.min(d,dt*(t.phase==='walk'?.094:.159))/d;
+  const n={x:nico.x+(target.x-nico.x)*k,y:nico.y+(target.y-nico.y)*k};
+  if(!nikoLand(n)){nikoHideTravel=null;nikoHideArch=null;nicoAction('idle');return false;}
+  if(nico.action!=='walk')nicoAction('walk');
+  Object.assign(nico,n,{dir:trollFacing(target.x-nico.x,target.y-nico.y),hoodTime:0});
+  state.nicoPosition={...n};return true;
+ }
+ if(t.phase==='walk'){
+  t.phase='cast';t.ms=0;nico.dir=trollFacing(gate.x-nico.x,gate.y-nico.y);
+  nicoAction('cast');nico.magic={...gate,color:'#b8ecc3'};return true;
+ }
+ if(nikoSandboxAPI.enterHideaway(nikoSandbox,gate,nikoHideDay()+.24+seeded(Math.floor(state.daytime)+96)*.34)){
+  nikoHideVisual=null;nikoHideReleaseFx=null;nicoAction('idle');save();
+ }
+ nikoHideTravel=null;return true;
+}
+function tickNikoHideaway(dt){
+ const h=nikoSandbox?.hideaway;
+ if(!h)return;
+ if(!h.trip){
+  // A player following the arch can load the Vale before Niko finishes his own walk.
+  if(nikoVisit&&nikoHideTravel)nikoHideOutside(dt);
+  return;
+ }
+ const home=nikoSandboxAPI.HOME,entry=nikoSandboxAPI.ENTRY,releaseAt=nikoSandboxAPI.RELEASE;
+ const work=h.cargo?releaseAt:nikoHideDay()>=h.trip.leaveDay||h.trip.restMs>=46000?entry:home;
+ const m=nikoHideVisual??={...nikoTileCenter(nikoSandbox.mage),dir:'down',anim:0};
+ const to=nikoTileCenter(nikoSandbox.mage),d=dist(m,to);
+ m.moving=d>.35;
+ if(m.moving){
+  const dx=to.x-m.x,dy=to.y-m.y,k=Math.min(d,dt*.052)/d;
+  m.x+=dx*k;m.y+=dy*k;m.dir=trollFacing(dx,dy);m.anim+=dt;return;
+ }
+ if(nikoSandbox.mage.x!==work.x||nikoSandbox.mage.y!==work.y){
+  const p=nikoSandboxAPI.nextStep(nikoSandbox,nikoSandbox.mage,work);
+  if(p)nikoSandbox.mage=p;return;
+ }
+ if(h.cargo){
+  h.trip.releasedWait=(h.trip.releasedWait||0)+dt;
+  if(h.trip.releasedWait<720){m.dir='right';return;}
+  const cameThrough=h.cargo;
+  if(nikoSandboxAPI.releaseWildlife(nikoSandbox)){
+   nikoHideReleaseFx={kind:cameThrough.kind,at:time};
+   h.trip.leaveDay=Math.max(h.trip.leaveDay,nikoHideDay()+.24);h.trip.restMs=0;
+   if(state.nicoMind)state.nicoMind.thought='Released a '+nikoJarSpecies[cameThrough.kind].toLowerCase()+' in the Vale';
+   if(nikoVisit)notify('Niko opens the jar. The '+nikoJarSpecies[cameThrough.kind].toLowerCase()+' flies free.');
+   save();
+  }
+  return;
+ }
+ if(work===home){h.trip.restMs+=dt;return;}
+ if(work!==entry||nikoOrder||sharedRaftActorRide('niko'))return;
+ const anchor=h.trip.anchor;
+ const gate=nikoGateUsable(anchor)?anchor:nikoReturnSpot(anchor);
+ const land=gate&&nikoReturnSpot({x:gate.x,y:gate.y+28});
+ if(!land)return;
+ if(!h.trip.returning){h.trip.returning=1;nikoHideArch={gate,until:time+6250};return;}
+ h.trip.returning+=dt;
+ if(h.trip.returning<740)return;
+ if(!nikoSandboxAPI.leaveHideaway(nikoSandbox,nikoHideDay()+.9+seeded(Math.floor(state.daytime)+132)*1.35))return;
+ nikoHideArch={gate,until:time+5400};nikoHideVisual=null;
+ Object.assign(nico,{...gate,ready:true,dir:'down',hoodTime:0,magic:null,goal:null,route:[],search:null,wait:0});
+ // The arrival starts at the arch itself, then takes a visible step onto dry ground.
+ nikoEmergence=dist(gate,land)>6&&nikoDryLine(gate,land,4,true)?land:null;
+ nicoAction(nikoEmergence?'walk':'idle');
+ state.nicoPosition={...gate};save();
+}
+
 // Dunewatch is a separate local map. Older Eastern Dunes positions and ferry saves never move.
 const duneBasinAPI=window.HaigenDunewatchBasin,duneBasinArt=window.HaigenDunewatchArt?.create();
 let duneBasinVisit=null,duneBasinReturnAt=0,duneBasinView=null;
@@ -21875,7 +21997,7 @@ function nikoDryLine(a,b,spacing=16,avoidDanger=false){
 function askNikoFollow(realm='vale'){
  const a=nikoActor();
  if(nikoExteriorGate()){notify('Niko’s portal is already open.');return;}
- if(!nikoOutside()||!nico.ready||dist(nico,a)>=106||!nikoLand(a))return;
+ if(!nikoOutside()||!nico.ready||nikoAtHideaway()||nikoHideTravel||dist(nico,a)>=106||!nikoLand(a))return;
  if(controlledSibling==='haigen'&&state.autonomy)setAutonomy(false);
  if(controlledSibling==='haigen')state.resting=false;
  stopNikoOrder();
@@ -22058,12 +22180,12 @@ function tickNikoOrder(dt){
  return true;
 }
 function nikoActionLabel(){
- if(nikoVisit)return nikoVisit.watching?'Take control':dist(nikoVisit,NIKO_VALE.gate)<51?'Return to Midgard':'Vale projects';
+ if(nikoVisit)return dist(nikoVisit,NIKO_VALE.gate)<51?'Return to Midgard':'Niko’s hideaway';
  if(!nikoOutside())return null;
  const a=nikoActor(),q=nikoOrder,g=nikoExteriorGate();
- if(g&&dist(a,g)<60&&nikoGateUsable(g))return q.realm==='alfheim'?'Enter Álfheim':'Enter Mothlight Vale';
+ if(g&&dist(a,g)<60&&nikoGateUsable(g))return q?.realm==='alfheim'?'Enter Álfheim':'Enter Mothlight Vale';
  if(nikoGuideActive(q)&&q.who===controlledSibling&&dist(nico,a)<245)return q.assist?'Walk yourself':'Follow Niko';
- return nico.ready&&dist(a,nico)<106?'Speak to Niko':null;
+ return nico.ready&&!nikoAtHideaway()&&dist(a,nico)<106?'Speak to Niko':null;
 }
 function nikoInteract(){
  if(nikoVisit){
@@ -22080,7 +22202,7 @@ function nikoInteract(){
   notify(q.assist?'Following Niko. Steer to take over.':'You’re steering. Niko will keep leading.');
   return true;
  }
- if(nico.ready&&dist(a,nico)<106)return speakToNico(a);
+ if(nico.ready&&!nikoAtHideaway()&&dist(a,nico)<106)return speakToNico(a);
  return false;
 }
 function enterNikoVale(){
@@ -22099,9 +22221,12 @@ function enterNikoVale(){
  nikoSandbox.positions[who]=at;
  nikoVisit={who,...nikoTileCenter(at),dir:'right',entry:{...entry},returnArmed:false};
  if(controlledSibling==='haigen'&&state.autonomy)setAutonomy(false);
- stopNikoOrder();cameraDetached=false;look.x=look.y=0;cameraTouches.clear();pinchDistance=0;
+ stopNikoOrder();
+ if(q?.realm==='vale'&&!nikoAtHideaway()&&dist(nico,g)<120&&nikoDryLine(nico,g,8,true))
+  nikoHideTravel={gate:g,stand:g,phase:'through',ms:0};
+ cameraDetached=false;look.x=look.y=0;cameraTouches.clear();pinchDistance=0;
  if(controlledSibling==='haigen')state.resting=false;
- save();notify('Mothlight Vale · Follow the path to your projects.');
+ save();notify('Mothlight Vale · Niko’s woodland hideaway.');
  return true;
 }
 function nikoReturnSpot(p,ignoreDanger=false){
@@ -22212,7 +22337,7 @@ function nikoValeStatus(v){
  if(v.boating)return 'Rowing the lake';
  if(v.care)return dist(v,nikoValeHearth())>13?'Heading to the hearth':v.care==='eat'?'Having a meal':v.care==='rest'?'Resting at the hearth':'Recovering by the hearth';
  if(v.watching)return 'Working in the Vale';
- return 'Exploring the Vale';
+ return nikoAtHideaway()?(nikoSandbox.hideaway.cargo?'Niko is carrying a jar':'Niko is home'):'Woodland sanctuary';
 }
 function saveNikoVale(){
  if(!nikoVisitReady)return;
@@ -22225,7 +22350,7 @@ function saveNikoVale(){
 function restoreNikoVale(){
  nikoVisitReady=true;
  if(!nikoSandboxAPI){delete state.nikoVisit;return;}
- nikoSandbox=nikoSandboxAPI.load(state.nikoSandbox);
+ nikoSandbox=nikoSandboxAPI.load(state.nikoSandbox,{hideaway:true});
  if(nikoSandbox.saveProtected){
   nikoValePreserveOriginal=true;
   offerNikoValeSaveProtection();
@@ -22239,7 +22364,7 @@ function restoreNikoVale(){
  if(!nikoValeGround(v.x,v.y,v.boating)){Object.assign(v,nikoTileCenter(nikoSandbox.positions[v.who]));v.boating=false;}
  nikoSandbox.arrivals={haigen:null,inca:null};nikoSandbox.arrivals[v.who]={...v.entry};
  nikoSandbox.settlers[v.who]=true;
- const visit={who:v.who,x:v.x,y:v.y,dir:['up','left','down','right'].includes(v.dir)?v.dir:'up',entry:{x:v.entry.x,y:v.entry.y},boating:v.boating,returnArmed:dist(v,NIKO_VALE.gate)>38,awayTime:clamp(Number(v.awayTime)||0,0,60000),watching:v.watching===true};
+ const visit={who:v.who,x:v.x,y:v.y,dir:['up','left','down','right'].includes(v.dir)?v.dir:'up',entry:{x:v.entry.x,y:v.entry.y},boating:v.boating,returnArmed:dist(v,NIKO_VALE.gate)>38,awayTime:clamp(Number(v.awayTime)||0,0,60000),watching:false};
  if(v.who==='haigen')state.autonomy=false;
  else{
   const anchor=nikoReturnSpot(v.entry,true);
@@ -22266,6 +22391,15 @@ function nikoBuildProgress(who){
 }
 function nikoValePanel(){
  const v=nikoVisit;if(!v)return;
+ if(nikoSandbox.hideaway){
+  const h=nikoSandbox.hideaway,count=nikoSandbox.archivedProjects.length;
+  const species=Object.entries(h.released).map(([k])=>nikoJarSpecies[k]).join(' and ');
+  open('<h2>Niko’s hideaway</h2><p>A place to rest, study and release the small lives he finds in the woods.</p>'+
+   '<p>'+(species?'Living in the Vale: '+safeText(species)+'.':'No wildlife has been released here yet.')+'</p>'+
+   (count?'<p class="small">'+count+' old Vale project records are preserved in your save.</p>':'')+
+   '<p class="small">Walk back through the lit arch when you’re ready.</p>');
+  return;
+ }
  const name=v.who==='inca'?'Inca':'Haigen',projects=nikoBuildProgress(v.who);
  const tasks=projects.map(r=>{
   const plan=nikoSandboxAPI.catalog[r.id],materials=Object.keys(plan.cost).filter(k=>plan.cost[k]).map(k=>safeText(k)+' '+(r.used[k]||0)+'/'+plan.cost[k]).join(' · ');
@@ -22341,7 +22475,7 @@ function nikoVisitMotion(v,dx,dy,dt){
 function updateNikoVale(dt,background=null){
  const v=background||nikoVisit,pad=background?null:controllerMove();
  if(!background){checkActions();if(v!==nikoVisit||menuOpen())return;}
- nikoValeMoveMage(v,dt);
+ if(!nikoSandbox.hideaway)nikoValeMoveMage(v,dt);
  const dx=background?0:joy.x+pad.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0);
  const dy=background?0:joy.y+pad.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);
  const mag=Math.hypot(dx,dy),needs=nikoValeNeeds(v.who);
@@ -22362,7 +22496,7 @@ function updateNikoVale(dt,background=null){
   const at=nikoTileAt(v);nikoSandbox.positions[v.who]=at;
   v.workPose=0;if(!background)time+=dt;return;
  }
- if(!v.watching){v.moving=false;if(!background)time+=dt;return;}
+ if(nikoSandbox.hideaway||!v.watching){v.moving=false;if(!background)time+=dt;return;}
  const available=Object.entries(nikoSandboxAPI.catalog).some(([k,r])=>nikoSandbox.knowledge[v.who].includes(r.topic)&&!nikoBuildProgress(v.who).some(p=>p.id===k&&p.phase==='complete'));
  if(nikoSandbox.intent[v.who].mode==='paused'||!available){v.watching=false;v.moving=false;if(!background)time+=dt;return;}
  const dest=nikoTileCenter(nikoSandbox.positions[v.who]);
@@ -22556,15 +22690,26 @@ function makeNikoVale(){
    for(let k=0;k<3;k++)g.fillRect(x+4+k*3,y+18-(k%2)*3,1,2+k);
   }
  }
- const guide=[[NIKO_VALE.gate.x,NIKO_VALE.gate.y], [166,246],[218,251],[288,261],[361,274],[445,257],[508,247]],h=nikoValeHearth();
- guide.push([h.x,h.y]);
+ const h=nikoValeHearth(),home=nikoTileCenter(nikoSandboxAPI.HOME),release=nikoTileCenter(nikoSandboxAPI.RELEASE);
+ const guide=[[NIKO_VALE.gate.x,NIKO_VALE.gate.y],[158,248],[212,252],[258,277],[home.x,home.y],[home.x+19,294],[h.x,h.y],[h.x+57,h.y+17],[release.x,release.y]];
+ // Soft moss and bare earth steer the eye through the clearing without paving it.
+ for(const [px,py,r,colour] of [[238,220,150,'#293f26'],[364,343,115,'#b9a570'],[446,380,109,'#5c7840'],[221,390,83,'#3c5128']]){
+  const a=g.createRadialGradient(px,py,0,px,py,r);a.addColorStop(0,colour+'73');a.addColorStop(1,colour+'00');
+  g.fillStyle=a;g.fillRect(px-r,py-r,r*2,r*2);
+ }
+ for(let i=0;i<1850;i++){
+  const px=80+seeded(i*2129+82)*452,py=117+seeded(i*5413+2)*357,t=nikoTileAt({x:px,y:py});
+  if(!['bank','meadow'].includes(land(t.x,t.y)))continue;
+  g.fillStyle=['#c3b48539','#25392345','#82945152','#a3ad6c28'][i%4];
+  g.beginPath();g.ellipse(px,py,1.3+i%6,.7+i%3*.36,.2,0,6.283);g.fill();
+ }
  for(let i=1;i<guide.length;i++){
   const [ax,ay]=guide[i-1],[bx,by]=guide[i],n=Math.ceil(Math.hypot(bx-ax,by-ay)/3);
   for(let j=0;j<n;j++)for(let dy=-11;dy<=11;dy+=3){
    const x=ax+(bx-ax)*j/n,y=ay+(by-ay)*j/n+dy+Math.sin(j*.22+i)*3;
    const t=nikoTileAt({x,y}),r=seeded(i*173+j*239+dy*99);
    if(land(t.x,t.y)==='water'||Math.abs(dy)>8+r*6)continue;
-   g.fillStyle=r>.7?'#a2a07a8b':r>.45?'#8c8e6cc2':'#757d5daf';g.fillRect(x|0,y|0,3,3);
+   g.fillStyle=r>.7?'#a2a07a8b':r>.45?'#8c8e6cc2':'#757d5daf';g.beginPath();g.ellipse(x,y,2.6,1.5,.25,0,6.283);g.fill();
   }
  }
  // Tree lines frame the scene while leaving building plots visually clear.
@@ -22698,7 +22843,46 @@ function nikoValePointer(e){
  return {x:m.x+(e.clientX-r.left-r.width/2)*gameCanvas.width/r.width/m.scale,y:m.y+(e.clientY-r.top-r.height/2)*gameCanvas.height/r.height/m.scale};
 }
 const nikoValeCharacterScale=.52; // Common dry-ground scale for Niko and Haigen.
+const nikoHideHomeArt=new Image();
+function prepareNikoHideHomeArt(){
+ if(!nikoHideHomeArt.hasAttribute('src'))nikoHideHomeArt.src='./assets/niko-mothlight-home.webp';
+}
+function nikoHideGlow(x,y,r,rgb,power){
+ const g=ctx.createRadialGradient(x,y,0,x,y,r);
+ g.addColorStop(0,'rgba('+rgb+','+Math.max(0,Math.min(1,power))+')');
+ g.addColorStop(1,'rgba('+rgb+',0)');ctx.fillStyle=g;ctx.fillRect(x-r,y-r,r*2,r*2);
+}
+function paintNikoHideHome(home){
+ const floor=home.y-12,w=158;
+ ellipse(home.x,floor-2,w*.47,21,'#16251478');
+ if(nikoHideHomeArt.naturalWidth){
+  const h=w*nikoHideHomeArt.naturalHeight/nikoHideHomeArt.naturalWidth;
+  ctx.save();ctx.imageSmoothingEnabled=true;
+  ctx.drawImage(nikoHideHomeArt,home.x-w/2,floor-h,w,h);ctx.restore();
+ }
+}
+function paintValeRelease(kind,where){
+ const h=nikoSandbox.hideaway,record=h.released[kind];
+ if(!record)return;
+ const calm=haigenReducedMotion?.matches,age=calm?7300:nikoHideReleaseFx?.kind===kind?Math.max(0,time-nikoHideReleaseFx.at):8000;
+ const takeoff=Math.min(age/4600,1),t=calm?0:time;
+ if(kind==='firefly'&&nightStrength()<.27&&age>7000)return;
+ const phase=Number(record.id.split(':')[2])/1000;
+ const x=where.x+Math.sin(t*.0011+phase)*28*takeoff+(kind==='firefly'?6:-10);
+ const y=where.y-15-Math.sin(t*.0013+phase)*10*takeoff-12*takeoff;
+ if(kind==='firefly'){
+  nikoHideGlow(x,y,25,'221,246,129',.85);
+  ellipse(x,y,1.6,1.6,'#fbffd1');return;
+ }
+ const im=butterflySpeciesAtlas;
+ if(im.naturalWidth){
+  const row=Math.floor(seeded(phase+37)*5),col=butterflyWings(t,phase,false),f=butterflyFrame(row,col,im.naturalWidth,im.naturalHeight);
+  ctx.save();ctx.translate(x,y);ctx.scale(.63,.63);ctx.imageSmoothingEnabled=true;
+  ctx.drawImage(im,f.x,f.y,f.w,f.h,f.dx,f.dy,f.w*f.sx,f.h*f.sy);ctx.restore();
+ }
+}
 function drawNikoVale(){
+ prepareNikoHideHomeArt();
  const v=nikoVisit,w=ctx.canvas.width,h=ctx.canvas.height,scale=Math.max(w/525,h/530);
  const halfX=w/(2*scale),halfY=h/(2*scale),x=clamp(v.x,halfX-16,NIKO_VALE.w-halfX+16),y=clamp(v.y,halfY-67,NIKO_VALE.h-halfY+43);
  nikoValeView={x,y,scale};
@@ -22715,27 +22899,49 @@ function drawNikoVale(){
   ctx.globalAlpha=.10+(.5+.5*Math.sin(time*.0014+i*2))*.27;ctx.fillStyle='#acd1bd';ctx.fillRect(a|0,b|0,5+i%11,1);
  }
  ctx.globalAlpha=1;
- const gate=NIKO_VALE.gate,hearth=nikoValeHearth(),mage=nikoValeMageAt();
+ const gate=NIKO_VALE.gate,hearth=nikoValeHearth(),mage=nikoHideVisual||nikoTileCenter(nikoSandbox.mage),home=nikoTileCenter(nikoSandboxAPI.HOME),releaseAt=nikoTileCenter(nikoSandboxAPI.RELEASE);
+ const dark=nightStrength();
+ if(dark>.16){ctx.fillStyle='rgba(17,31,44,'+(dark*.32)+')';ctx.fillRect(0,0,NIKO_VALE.w,NIKO_VALE.h);}
  ctx.fillStyle='#1a322bbb';ctx.fillRect(gate.x-33,gate.y+14,66,14);ctx.fillStyle='#efe6ba';ctx.font='10px Georgia';ctx.textAlign='center';ctx.fillText('TO MIDGARD',gate.x,gate.y+24);
- const list=[{y:gate.y,paint:()=>drawNikoGate(gate.x,gate.y,.7)},{y:mage.y,paint:()=>{
+ const list=[{y:gate.y,paint:()=>drawNikoGate(gate.x,gate.y,.7)},
+ {y:home.y-12,paint:()=>paintNikoHideHome(home)}];
+ if(nikoAtHideaway())list.push({y:mage.y,paint:()=>{
   ctx.save();ctx.translate(mage.x,mage.y);ctx.scale(nikoValeCharacterScale,nikoValeCharacterScale);
   const walking=!!mage.moving,dir=walking?mage.dir:trollFacing(v.x-mage.x,v.y-mage.y),cast=!walking&&time<(v.nikoCastUntil||0);
   drawNico({...nico,x:0,y:0,dir,ready:true,action:cast?'cast':walking?'walk':'idle',elapsed:cast?1180-(v.nikoCastUntil-time):walking?mage.anim:time,hoodTime:0,magic:null});ctx.restore();
+  if(nikoSandbox.hideaway.cargo)drawNikoCarryJar(mage,mage.dir,.63);
   if(dist(v,mage)<100){ctx.fillStyle='#e8dfad';ctx.textAlign='center';ctx.font='11px Georgia';ctx.fillText('Niko',mage.x,mage.y+10);}
- }},{y:hearth.y,paint:()=>{
+ }});
+ list.push({y:hearth.y,paint:()=>{
+  const hx=hearth.x,hy=hearth.y;
+  if(dark>.15)nikoHideGlow(hx,hy-12,57,'240,179,92',dark*.73);
+  if(drawWoodlandHearth(hx,hy,true,true,.37))return;
   ellipse(hearth.x,hearth.y,26,11,'#322a238e');
   for(let i=0;i<8;i++){
    const a=i/8*6.283;ellipse(hearth.x+Math.cos(a)*14,hearth.y+Math.sin(a)*8,4,3,i%2?'#9b9b82':'#777f71');
   }
-  const hx=hearth.x,hy=hearth.y;
   ctx.fillStyle='#834e34';ctx.fillRect(hx-7,hy-2,14,4);
   ctx.fillStyle='#df8b53';ctx.fillRect(hx-3,hy-9,8,8);
   ctx.fillStyle='#eccc77';ctx.fillRect(hx-1,hy-13-(Math.sin(time*.011)*3|0),3,11);
- }}];
- for(const [kind,node] of Object.entries(nikoSandboxAPI.nodes)){
-  const at=nikoTileCenter(node);list.push({y:at.y,paint:()=>drawValeResource(kind,at.x,at.y)});
+ }});
+ for(const [tx,ty,index,th] of nikoSandboxAPI.TREES){
+  const at=nikoTileCenter({x:tx,y:ty});
+  if(Math.abs(at.x-x)>halfX+115||at.y<y-halfY-24||at.y>y+halfY+th+16)continue;
+  const tr=forestVarietySprites[index]?.canvas;
+  if(tr)list.push({y:at.y,paint:()=>{
+   ellipse(at.x,at.y,th*.22,th*.052,'#16281970');
+   const tw=th*tr.width/tr.height;ctx.save();ctx.imageSmoothingEnabled=true;
+   ctx.drawImage(tr,at.x-tw/2,at.y-th,tw,th);ctx.restore();
+  }});
  }
- for(const p of nikoSandbox.projects)list.push({y:nikoOrigin.y+(p.y+nikoSandboxAPI.catalog[p.id].size[1])*nikoTile,paint:()=>drawValeProject(p)});
+ for(let i=0;i<31;i++){
+  const a=i*2.39996,rad=9+i%7*4,px=releaseAt.x+Math.cos(a)*rad,py=releaseAt.y+Math.sin(a)*rad*.7;
+  list.push({y:py,paint:()=>{
+   ellipse(px,py,3,1.6,'#435b40');
+   ellipse(px,py-2-i%5,1.8,1.3,['#ceb77c','#d9c0ae','#91a69a','#a994bf'][i%4]);
+  }});
+ }
+ list.push({y:releaseAt.y+6,paint:()=>{paintValeRelease('butterfly',releaseAt);paintValeRelease('firefly',releaseAt);}});
  list.push({y:v.y,paint:()=>{
   const actor=v.workPose&&!v.moving?{...v,action:'gather',gathering:true}:v;
   if(v.boating){
@@ -23259,8 +23465,8 @@ function showNikoJars(){
  const art=(kind,big=false)=>'<span aria-hidden="true" style="display:inline-grid;place-items:center;position:relative;width:'+(big?44:28)+'px;height:'+(big?55:34)+'px;margin:8px 10px 2px 0;vertical-align:middle;border:2px solid #a6bfa7;border-radius:6px 6px 9px 9px;background:linear-gradient(110deg,#68a4936b,#253c4799 38%,#283641ee);box-shadow:inset 3px 0 #e1f9e82b"><span style="position:absolute;top:-5px;width:80%;height:7px;border:1px solid #87724f;background:#ad925d;border-radius:3px"></span>'+(kind==='butterfly'?'🦋':kind==='firefly'?'<span style="color:#f6ee8a;text-shadow:0 0 8px #f6ee8a">✦</span>':'')+'</span>';
  const rows=Object.keys(nikoJarSpecies).map(kind=>{
   const row=jars.small[kind];
-  const holding=nico.jarHolding?.kind===kind&&nico.jarHolding.until>time;
-  return '<div>'+art(row?kind:null)+'<strong>'+nikoJarSpecies[kind]+'</strong> · '+(holding?'In the jar for a moment.':row?'Studied on day '+row.day+'. Released again.':'Not yet studied.')+'</div>';
+  const holding=nikoSandbox?.hideaway?.cargo?.kind===kind,released=nikoSandbox?.hideaway?.released?.[kind];
+  return '<div>'+art(row?kind:null)+'<strong>'+nikoJarSpecies[kind]+'</strong> · '+(holding?'In the jar, travelling to Mothlight Vale.':released?'Released in Mothlight Vale.':row?'Studied on day '+row.day+'. Released in the woodland.':'Not yet studied.')+'</div>';
  }).join('');
  open('<h2>Niko’s specimen jars</h2><p>“I keep the notes, not the wings.”</p>'+rows+
   '<div>'+art(null,true)+'<strong>Large specimen jar</strong> · Empty</div><p class="small">Room for something bigger, like a scorpion’s cast-off shell.</p><button class="btn" id="nikoJarBack">Back to Niko</button>');
@@ -23269,22 +23475,22 @@ function showNikoJars(){
 function nicoStudyJar(){
  if(nikoOrder||!state.metNico||!nikoOutside()||campDanger(nico.x,nico.y))return false;
  const jars=cleanNikoJars(state.nikoJarBook);
- if(Object.keys(jars.small).length===2)return false;
+ const hide=nikoSandbox?.hideaway;
+ if(!hide||hide.cargo||hide.trip||nikoHideTravel)return false;
  const night=nightStrength(),hand={x:nico.x,y:nico.y-32};
  let best=null,reach=64;
  for(const c of woodlandCritters){
-  if(!Object.hasOwn(nikoJarSpecies,c.kind)||jars.small[c.kind]||c.hiddenUntil>time||c.kind==='butterfly'&&butterflyGone(c)||c!==mamButterflyVisit?.c&&dist(nico,c)>150)continue;
+  if(!Object.hasOwn(nikoJarSpecies,c.kind)||hide.released[c.kind]||c.hiddenUntil>time||c===mamButterflyVisit?.c||c.kind==='butterfly'&&butterflyGone(c)||dist(nico,c)>150)continue;
   if(c.kind==='firefly'&&night<.38)continue;
   const at=c.kind==='butterfly'?butterflyFlightPose(c,time):{x:c.x,y:c.y-22},d=dist(at,hand);
-  if(d>=reach)continue;best={c,at};reach=d;
+  if(d>=reach||!nikoDryLine(nico,{x:c.homeX,y:c.homeY},12,true))continue;best={c,at};reach=d;
  }
  if(!best)return false;
  const {c,at}=best;
- // Only the encountered insect is temporarily hidden; reload naturally releases it.
- c.hiddenUntil=time+4500;nico.jarHolding={kind:c.kind,until:c.hiddenUntil};
+ if(!nikoSandboxAPI.takeWildlife(hide,c.kind,nikoWildId(c)))return false;
  jars.small[c.kind]={day:Math.min(1e8,Math.max(1,Math.floor(state.daytime/180)+1)),x:Math.round(nico.x),y:Math.round(nico.y)};
  state.nikoJarBook=jars;
- state.nicoMind.thought='Studying a '+nikoJarSpecies[c.kind].toLowerCase()+' before letting it go';
+ state.nicoMind.thought='Carrying a '+nikoJarSpecies[c.kind].toLowerCase()+' to Mothlight Vale';
  nico.dir=trollFacing(at.x-nico.x,at.y-nico.y);
  nicoAction('cast');nico.magic={...at,color:'#d9edb2'};nico.wait=2200;save();
  return true;
@@ -23319,8 +23525,17 @@ function nicoThink(dt){
 function updateNico(dt){
  if(sharedRaftActorRide('niko')||tickSharedRaftVisit('niko',dt))return;
 
+ if(nikoAtHideaway())return;
  if(!nico.ready&&!placeNico())return;
- if(tickNikoOrder(dt))return;
+ if(nikoEmergence){
+  const d=dist(nico,nikoEmergence),dx=nikoEmergence.x-nico.x,dy=nikoEmergence.y-nico.y;
+  if(d>1){
+   const k=Math.min(d,dt*.091)/d,at={x:nico.x+dx*k,y:nico.y+dy*k};
+   if(nikoLand(at)){Object.assign(nico,at,{dir:trollFacing(dx,dy)});nico.elapsed+=dt;state.nicoPosition=at;return;}
+  }
+  nikoEmergence=null;nicoAction('idle');save();
+ }
+ if(tickNikoOrder(dt)||nikoHideOutside(dt))return;
  if(tickInceyNiko(dt))return;
  dt=wildlifeBudget(nico,dt,nico.action==='cast'||nico.action==='wave'||!!nico.hoodTime);
  if(!dt)return;
@@ -23365,7 +23580,7 @@ function updateNico(dt){
  wanderNico(dt);
 }
 function speakToNico(actor=state){
- if(!nico.ready||!nikoOutside()||dist(nico,actor)>=106)return false;
+ if(!nico.ready||nikoAtHideaway()||!nikoOutside()||dist(nico,actor)>=106)return false;
  if(nico.action==='cast'||nikoGuideActive()){nicoStall();return true}
  nico.dir=trollFacing(actor.x-nico.x,actor.y-nico.y);
  nico.target=null;nico.greeted=true;nicoAction('cast');
@@ -23379,6 +23594,15 @@ function speakToNico(actor=state){
  return true;
 }
 const nikoSpriteSize=132,nikoVisualScale=nikoSpriteSize/108;
+function drawNikoCarryJar(at,dir,k){
+ ctx.save();ctx.translate(at.x+(dir==='left'?-13:13)*k,at.y-31*k);ctx.scale(k,k);
+ nikoHideGlow(0,0,15,'202,237,163',.55);
+ ctx.fillStyle='#8ab29abd';ctx.strokeStyle='#d0dac0';ctx.lineWidth=.85;
+ ctx.beginPath();ctx.roundRect(-4,-4,8,10,2);ctx.fill();ctx.stroke();
+ ctx.fillStyle='#8a6b46';ctx.fillRect(-3,-6,6,2);
+ ctx.fillStyle='#f5f0b6';ctx.fillRect(-1,Math.sin(time*.004)*2,2,1.5);
+ ctx.restore();
+}
 function drawNico(actor=nico){
  if(!actor.ready||!nicoArt.naturalWidth||homeInside)return;
  const animation=nicoAnimations[actor.action+'_'+actor.dir];
@@ -23395,6 +23619,7 @@ function drawNico(actor=nico){
   const row=actor.hoodTime<220?0:actor.hoodTime<440?1:cast?3:2;
   ctx.drawImage(nicoRevealArt,col*160,row*160,160,160,actor.x-size/2,actor.y-size*300/320,size,size);
  }else ctx.drawImage(nicoArt,x/2,y/2,w/2,h/2,actor.x-size/2,actor.y-size*300/320,size,size);
+ if(actor===nico&&nikoSandbox?.hideaway?.cargo)drawNikoCarryJar(actor,actor.dir,1);
  if(actor.magic){const p=actor.magic,t=Math.min(1,actor.elapsed/650);ctx.globalAlpha=1-t*.65;ctx.strokeStyle=p.color;ctx.lineWidth=3;ctx.beginPath();const fromY=actor.y-45*nikoVisualScale;ctx.moveTo(actor.x,fromY);ctx.lineTo(actor.x+(p.x-actor.x)*t,fromY+(p.y-15-fromY)*t);ctx.stroke();ctx.beginPath();ctx.arc(p.x,p.y-15,12+25*t,0,Math.PI*2);ctx.stroke();}
  ctx.restore();
 }
@@ -26295,8 +26520,9 @@ window.__haigenSetCoordsVisible=setCoordinateReadoutVisible;
 let lastCoordinateMarkup='';
 function updateCoordinateReadout(){
  if(!showCoordinateReadout)return;
- const hx=Math.round(state.x),hy=Math.round(state.y),cx=Math.round(cam.x),cy=Math.round(cam.y);
- const markup='<span>HAIGEN '+hx+', '+hy+'</span><span style="color:#b9d9ca">VIEW '+cx+', '+cy+'</span>';
+ const here=nikoVisit||state,centre=nikoVisit?(nikoValeView||nikoVisit):cam;
+ const hx=Math.round(here.x),hy=Math.round(here.y),cx=Math.round(centre.x),cy=Math.round(centre.y);
+ const markup='<span>'+(nikoVisit?'VALE':'HAIGEN')+' '+hx+', '+hy+'</span><span style="color:#b9d9ca">VIEW '+cx+', '+cy+'</span>';
  if(markup===lastCoordinateMarkup)return;
  lastCoordinateMarkup=markup;coordinateReadout.innerHTML=markup;
  coordinateReadout.title='Haigen position and current camera centre (updates when you walk or pan)';
@@ -26835,7 +27061,7 @@ function visitTappedBuilding(x,y){
  return false;
 }
 const stumpTapCapture=new Map(),mountainTapCapture=new Map();
-function nikoTapped(x,y){return nikoOutside()&&nico.ready&&Math.abs(x-nico.x)<=42&&y>=nico.y-108&&y<=nico.y+8&&dist(nico,nikoActor())<106;}
+function nikoTapped(x,y){return nikoOutside()&&nico.ready&&!nikoAtHideaway()&&Math.abs(x-nico.x)<=42&&y>=nico.y-108&&y<=nico.y+8&&dist(nico,nikoActor())<106;}
 gameCanvas.addEventListener('pointerdown',e=>{
  if(mountainInside){
   if(e.isPrimary!==false&&e.button===0&&!uiPanelOpen())mountainTapCapture.set(e.pointerId,{x:e.clientX,y:e.clientY});
@@ -26852,9 +27078,9 @@ gameCanvas.addEventListener('pointerdown',e=>{
   return;
  }
  if(nikoVisit){
-  const at=nikoValePointer(e),g=NIKO_VALE.gate,n=nikoValeMageAt();
+  const at=nikoValePointer(e),g=NIKO_VALE.gate,n=nikoAtHideaway()?nikoHideVisual:null,home=nikoTileCenter(nikoSandboxAPI.HOME);
   const target=nikoVisit.placePlan&&at?'vale-plot':!nikoVisit.watching&&at&&Math.abs(at.x-g.x)<=28&&at.y>=g.y-66&&at.y<=g.y+10?'vale-return':
-   at&&n&&Math.abs(at.x-n.x)<=24&&at.y>=n.y-65&&at.y<=n.y+10?'vale-niko':null;
+   at&&(n&&Math.abs(at.x-n.x)<=24&&at.y>=n.y-65&&at.y<=n.y+10||Math.abs(at.x-home.x)<=72&&at.y>=home.y-160&&at.y<=home.y)?'vale-niko':null;
   if(target)stumpTapCapture.set(e.pointerId,{x:e.clientX,y:e.clientY,kind:target});
   return;
  }
@@ -33208,7 +33434,7 @@ function frame(now){
   if(menuWasOpen||menuOpen())checkActions(true);
   if(menuOpen())window.__gloamAddon?.cancelArchery?.();
   window.__gloamAddon?.invalidateArchery?.();
-  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;clearMainHearthOccupants();update(dt);backgroundPortal(dt);if(!nikoVisit&&!duneBasinVisit){advanceSaltwickNetwork();tickNorthernWild(dt);}if(siblingTalk&&siblingTalkSceneBlocked())sharedEncounter(0,incaActor,incaMind());if(workshopInside&&chosenCampCompanion.phase==='following')chosenCampCompanion.dismiss(companionFrame(),companionMovement());if(!duneBasinVisit&&!nikoVisit&&!alfheimVisit&&!workshopInside){state.residentClock+=Math.min(100,dt);tickSharedRafts(dt);tickInca(dt);if(!frostholdRoom){tickAmy(dt);if(companionOutside()||familyFordWalk?.id==='brian'||brianVoyageState().phase!=='moored')tickBrian(dt);tickJager(dt);tickNannyDefence();tickKevCrossbow();grandparents.tick(dt,state.residentClock);if(!siblingAway('haigen'))maybeAutonomousDiary('haigen',state);if(!siblingAway('inca'))maybeAutonomousDiary('inca',incaActor);}tickIronside(dt);tickCampRodents(dt);tickWildRabbits(dt);tickBlue(dt);}if(!nikoVisit&&!duneBasinVisit){tickIronsideTrailClue();campSteps(dt);}if(measure)diag.updateMs+=performance.now()-t}else campActionAudio?.reset();
+  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;clearMainHearthOccupants();update(dt);tickNikoHideaway(dt);backgroundPortal(dt);if(!nikoVisit&&!duneBasinVisit){advanceSaltwickNetwork();tickNorthernWild(dt);}if(siblingTalk&&siblingTalkSceneBlocked())sharedEncounter(0,incaActor,incaMind());if(workshopInside&&chosenCampCompanion.phase==='following')chosenCampCompanion.dismiss(companionFrame(),companionMovement());if(!duneBasinVisit&&!nikoVisit&&!alfheimVisit&&!workshopInside){state.residentClock+=Math.min(100,dt);tickSharedRafts(dt);tickInca(dt);if(!frostholdRoom){tickAmy(dt);if(companionOutside()||familyFordWalk?.id==='brian'||brianVoyageState().phase!=='moored')tickBrian(dt);tickJager(dt);tickNannyDefence();tickKevCrossbow();grandparents.tick(dt,state.residentClock);if(!siblingAway('haigen'))maybeAutonomousDiary('haigen',state);if(!siblingAway('inca'))maybeAutonomousDiary('inca',incaActor);}tickIronside(dt);tickCampRodents(dt);tickWildRabbits(dt);tickBlue(dt);}if(!nikoVisit&&!duneBasinVisit){tickIronsideTrailClue();campSteps(dt);}if(measure)diag.updateMs+=performance.now()-t}else campActionAudio?.reset();
   if(!menuOpen())fieldRavenTick(dt);
   if(!Number.isFinite(cam.x)||!Number.isFinite(cam.y)){cam.x=Number(state.x)||1250;cam.y=Number(state.y)||1310;}
   let t=measure?performance.now():0;
