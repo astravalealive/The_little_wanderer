@@ -1,0 +1,15 @@
+{
+  "browser": "158.0.8127.0",
+  "viewport": {
+    "width": 844,
+    "height": 390
+  },
+  "engineSHA256": "ffa639b73ed6559e08e884904314cc2b66a2dfe9f97cbdb49912c2336ae8863b",
+  "travel": 1118.9554923730711,
+  "routeLegs": 5,
+  "wreckDoor": {
+    "entry": true,
+    "reload": true,
+    "dryExit": true
+  }
+}
