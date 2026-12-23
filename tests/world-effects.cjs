@@ -79,3 +79,14 @@ assert.equal(step.step(250,0,180,true,'inca'),false,'long frame resets');
 assert.equal(step.step(250,0,16,false,'inca'),false,'muted no step');
 console.log(JSON.stringify(summaries,null,2));
 console.log('PASS all '+api.kinds.length+' cues x3 finite, deterministic and quiet endpoints; unique variants, max voices, cache, attenuation, context/mute lifecycle and contact distance.');
+// Footsteps are light Foley textures, never a sequence of pitched drums.
+const stepKinds=['grass','trail','plank','sand','shallow','stone','snow','mud','leaf'];
+function periodicity(a){
+ let strongest=0;
+ for(let lag=24;lag<224;lag++){let dot=0,x=0,y=0;for(let i=lag;i<a.length;i++){dot+=a[i]*a[i-lag];x+=a[i]*a[i];y+=a[i-lag]*a[i-lag]}strongest=Math.max(strongest,Math.abs(dot)/Math.sqrt(x*y||1));}
+ return strongest;
+}
+const stepsCtx=context(),stepFx=api.create();
+for(const kind of stepKinds){for(let v=0;v<3;v++)assert.ok(periodicity(api.makeSamples(kind,v))<.19,kind+' non-tonal Foley');
+ assert.ok(stepFx.play(stepsCtx,output,kind));assert.ok(stepsCtx.gains.at(-1).gain.value<=.19,kind+' softly mixed');stepsCtx.sources.at(-1).finish();}
+console.log('PASS all nine footsteps avoid a stable drum-like tone, with quiet gain and distinct textures.');

@@ -1214,3 +1214,6 @@ require('./mothlight-hideaway.cjs');
 
 require("./world-music.cjs");
 require("./world-effects.cjs");
+
+require("./building-foundations.cjs");
+require("./roof-preview.cjs");

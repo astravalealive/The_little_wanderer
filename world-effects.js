@@ -117,11 +117,50 @@
   if(out.length){out[0]=0;out[out.length-1]=0;}
   return out;
  }
- const volumes=Object.freeze({grass:.31,trail:.36,plank:.34,sand:.30,shallow:.31,chop:.43,dig:.32,gather:.25,harbourWash:.24});
+ // Foley footsteps are filtered noise, not pitched impacts. Across materials
+ // a light heel contact gives way to a soft toe scrape, dry grit or water fizz.
+ const stepFoley=Object.freeze({
+  grass:[.19,.16,.30,.38,.042,.104,.25],
+  trail:[.15,.26,.40,.26,.027,.076,.36],
+  plank:[.14,.31,.21,.14,.022,.070,.18],
+  sand:[.19,.11,.36,.24,.038,.106,.24],
+  shallow:[.23,.18,.33,.43,.030,.112,.42],
+  stone:[.125,.23,.40,.32,.019,.063,.39],
+  snow:[.21,.10,.36,.45,.036,.110,.43],
+  mud:[.23,.24,.20,.12,.047,.135,.17],
+  leaf:[.21,.11,.29,.55,.026,.105,.53]
+ });
+ function footstepSamples(kind,variant,sampleRate){
+  const [length,bass,grit,edge,heelAt,toeAt,crackle]=stepFoley[kind],duration=length*(.94+variant*.055);
+  const n=Math.round(sampleRate*duration),out=new Float32Array(n);
+  let seed=hashKind(kind,variant),low=0,mid=0,fast=0,fuzz=0,grain=0,slow=0;
+  const noise=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/2147483648-1};
+  const hump=(t,p,w)=>{const q=(t-p)/w;return Math.exp(-q*q);};
+  for(let i=0;i<n;i++){
+   const t=i/sampleRate,u=i/(n-1),w=noise(),m=noise();
+   low+=(w-low)*.027;mid+=(w-mid)*.18;fast+=(w-fast)*.54;
+   slow+=(m-slow)*.005;fuzz+=(m-fuzz)*.12;
+   if(m>.965)grain=.45+(m-.965)*12;grain*=.968;
+   const pressure=hump(t,heelAt*.8,.021)+.42*hump(t,toeAt,.042);
+   const scuff=.58*hump(t,heelAt+.016,.047)+.56*hump(t,toeAt,.043);
+   const grainEnv=.68*hump(t,heelAt,.033)+.48*hump(t,toeAt+.008,.036);
+   // No oscillator or stable resonant note, only filtered independent noise.
+   // Gradual stochastic pressure avoids a repeated drum envelope.
+   let value=low*bass*pressure+(mid-low)*grit*scuff*1.65+(fast-mid)*edge*grainEnv*1.5;
+   value+=(w-fast)*crackle*grain*grainEnv*.54;
+   if(kind==='shallow'||kind==='mud')value+=(fuzz-slow)*(.42*scuff+.24*grainEnv)*(kind==='mud'?.66:1.1);
+   if(kind==='plank')value+=(fuzz-slow)*.18*hump(t,toeAt,.025);
+   const gate=Math.max(0,Math.min(1,t/.009,(duration-t)/.026));
+   out[i]=clamp(value*gate,-.56,.56);
+  }
+  out[0]=out[n-1]=0;return out;
+ }
+ const volumes=Object.freeze({grass:.15,trail:.17,plank:.15,sand:.13,shallow:.19,stone:.17,snow:.16,mud:.15,leaf:.15,chop:.43,dig:.32,gather:.25,harbourWash:.24});
  function makeSamples(kind,variant,sampleRate=RENDER_RATE){
   if(!owns(kind))return null;
   if(!Number.isFinite(sampleRate)||sampleRate<8000||sampleRate>96000)return null;
   variant=Math.abs(Math.trunc(Number.isFinite(variant)?variant:0))%3;
+  if(steps.has(kind))return footstepSamples(kind,variant,sampleRate);
   if(!own(recipes,kind))return newSamples(kind,variant,sampleRate);
   const r=recipes[kind];
   const [duration,pitch,toneDamp,noiseDamp,body,edge,brush]=r;

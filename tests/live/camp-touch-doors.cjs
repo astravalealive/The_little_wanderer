@@ -81,8 +81,8 @@ if(out)fs.mkdirSync(out,{recursive:true});
       const est={x:foot.x,y:foot.y+96},off=[[400,410],[434,360],[350,495],[360,320],[590,390],[-480,400]]
        .map(([x,y])=>({x:cottage.x+x,y:cottage.y+y})).find(p=>incaLand(p.x,p.y)&&dist(p,foot)>430);
       if(!off)throw Error('No dry other-sibling fixture');
-      const a=mode==='far'?off:mode==='walk'?est:foot;
-      if(!incaLand(a.x,a.y)||mode==='walk'&&!campDoorDryLine(a,foot))throw Error('Unexpected fixture terrain '+JSON.stringify({mode,a,foot}));
+      const a=mode==='far'?off:(mode==='walk'||mode==='walkSurvey')?est:foot;
+      if(!incaLand(a.x,a.y)||(mode==='walk'||mode==='walkSurvey')&&!campDoorDryLine(a,foot))throw Error('Unexpected fixture terrain '+JSON.stringify({mode,a,foot}));
       Object.assign(state,who==='haigen'?a:off);
       Object.assign(incaActor,who==='inca'?a:off,{ready:true,room:null,napping:false,moving:false});
       incaMind().position={x:incaActor.x,y:incaActor.y,room:null};incaMindRestored=true;
@@ -91,7 +91,7 @@ if(out)fs.mkdirSync(out,{recursive:true});
       Object.assign(cam,mode==='far'?{x:door.feet.x+(W/H>1.45?155:-70),y:door.feet.y-91}:a);
       // Hold recentering after fixture placement until the next real pointerdown.
       // That handler releases the hold normally and owns the camera during touch.
-      cameraDetached=mode==='far';chartSurvey=mode==='far';
+      cameraDetached=mode==='far'||mode.endsWith('Survey');chartSurvey=cameraDetached;
       cameraReleaseAt=Infinity;cameraLastPanAt=performance.now();
       return this.snapshot();
      },
@@ -215,10 +215,27 @@ if(out)fs.mkdirSync(out,{recursive:true});
    }
    await tap('ship','exit');const exited=await snap();assert.equal(exited.physical,null);assert.equal(exited.save,null);await checkPointerPair(who);still(entered,exited,who,'exit');
   }
-  const walk=await p.evaluate(()=>campDoorQA.setup('ship','inca',2,'walk'));
-  await tap('ship','door');const queued=await snap();assert.equal(queued.queued,'inca',JSON.stringify(queued));assert.equal(queued.physical,null);
-  await p.waitForFunction(()=>campDoorQA.snapshot().physical?.who==='inca',undefined,{timeout:7000});
-  const walked=await snap();assert.ok(walk.i[1]-walked.i[1]>70);still(walk,walked,'inca');
+  // A detached camera may still be viewing the selected sibling's physical
+  // doorstep (e.g. after resume or map survey). This is not a guest visit.
+  for(const who of ['haigen','inca']){
+   const actual=await p.evaluate(who=>campDoorQA.setup('home',who,2,'nearSurvey'),who);
+   await tap('home','door');const entered=await snap();
+   assert.equal(entered.physical?.who,who,JSON.stringify({width,who,entered}));
+   assert.equal(entered.physical?.kind,'home');assert.equal(entered.save?.who,who);
+   await checkPointerPair(who);still(actual,entered,who);
+   await p.reload({waitUntil:'domcontentloaded'});await ready();const reload=await snap();
+   assert.equal(reload.physical?.who,who);still(entered,reload,who);
+   await tap('home','exit');const exited=await snap();
+   assert.equal(exited.physical,null);assert.equal(exited.save,null);
+   assert.equal(exited[who==='inca'?'incaOnDry':'haigenOnDry'],true);
+   await checkPointerPair(who);
+  }
+  for(const mode of ['walk','walkSurvey']){
+   const walk=await p.evaluate(mode=>campDoorQA.setup('ship','inca',2,mode),mode);
+   await tap('ship','door');const queued=await snap();assert.equal(queued.queued,'inca',JSON.stringify(queued));assert.equal(queued.physical,null);
+   await p.waitForFunction(()=>campDoorQA.snapshot().physical?.who==='inca',undefined,{timeout:7000});
+   const walked=await snap();assert.ok(walk.i[1]-walked.i[1]>70);still(walk,walked,'inca');
+  }
   const far=await p.evaluate(()=>campDoorQA.setup('home','haigen',2,'far'));
   await tap('home','door');const view=await snap();assert.equal(view.room,'home');assert.equal(view.physical,null);assert.deepEqual(view.h,far.h);
   await tap('home','exit');assert.equal((await snap()).room,null);

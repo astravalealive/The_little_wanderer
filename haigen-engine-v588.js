@@ -1464,9 +1464,9 @@ function shoreSceneryClearance(o){
 function habitatClearance(o){return [[2500,2200,450,550],[3712,493,365,430]].some(([x,y,w,h])=>Math.abs(o.x-x)<w&&o.y>y-h&&o.y<y+150)}
 // View coordinates supplied by the world designer; ground anchors account for sprite height.
 // Family homes use the map's VIEW centre, adjusted only to keep the cottage sill entirely dry.
-const GRAND_LAKESIDE_SITE=Object.freeze({x:304,y:-480}),BRIAN_LODGE_SITE=Object.freeze({x:-1043,y:-782});
+const GRAND_LAKESIDE_SITE=Object.freeze({x:396,y:-480}),BRIAN_LODGE_SITE=Object.freeze({x:-1043,y:-782});
 const familyDryApproach=Object.freeze([[1532,1932],[2012,1404],[1796,876],[1628,684],[1604,588],[1472,192],[1152,0],[832,-64],[768,-64]].map(([x,y])=>Object.freeze({x,y})));
-const grandDryApproach=Object.freeze([...familyDryApproach,{x:320,y:-448},{x:304,y:-443}]);
+const grandDryApproach=Object.freeze([...familyDryApproach,{x:320,y:-448},{x:396,y:-443}]);
 const brianDryApproach=Object.freeze([...familyDryApproach,{x:192,y:-384},{x:-576,y:-832},{x:-1024,y:-768},{x:-1043,y:-744}]);
 const brianPiers=Object.freeze({
  home:Object.freeze({x:-888,y:-622,angle:.75,ux:Math.cos(.75),uy:Math.sin(.75),length:197}),
@@ -5851,38 +5851,58 @@ const campPreviewStages={
 function campFacadePreview(kind){
  return kind==='home'?housePreviewTier:state.devKitEnabled?(campFacadePreviews[kind]||0):0;
 }
+function campPreviewEarnedTier(kind){
+ return ({home:state.campTier,coop:state.coopTier,woodstore:state.woodStorageTier,garden:state.gardenTier})[kind]||0;
+}
 function clearBuildingPreviews(){
  landingFacadePreview=null;housePreviewTier=0;
  for(const kind of Object.keys(campFacadePreviews))campFacadePreviews[kind]=0;
 }
 function editCampFacade(kind){
  if(!state.devKitEnabled||!Object.hasOwn(campPreviewStages,kind))return;
- const [name,stages]=campPreviewStages[kind],selected=campFacadePreview(kind);
+ const [name,stages]=campPreviewStages[kind],selected=campFacadePreview(kind),earned=campPreviewEarnedTier(kind),current=selected||earned;
  open('<h2>Building preview · '+name+'</h2><p>Appearance only. Entrances, paths and upgrades still use your actual building.'+(kind==='garden'?' This shows empty beds, not your crops.':'')+'</p>'+
+  '<p>Showing: '+(current?'Level '+current+' of '+stages.length:'Not built')+' · Actual: '+(earned?'Level '+earned:'Not built')+'</p>'+
+  '<p><button class="btn" data-preview-level="'+Math.max(1,current-1)+'"'+(current<=1?' disabled':'')+'>− Preview downgrade</button> <button class="btn" data-preview-level="'+Math.min(stages.length,current+1)+'"'+(current>=stages.length?' disabled':'')+'>+ Preview upgrade</button></p>'+
   stages.map((label,i)=>'<button class="btn" data-preview-level="'+(i+1)+'" aria-pressed="'+(i+1===selected)+'">'+label+'</button> ').join('')+
   '<p><button class="btn" data-preview-level="0" aria-pressed="'+!selected+'">Use actual building</button> <button class="btn" id="backToPreviews">All building previews</button></p>');
  $('backToPreviews').onclick=()=>landingPreviewMenu(true);
  $('modalBody').querySelectorAll('[data-preview-level]').forEach(btn=>btn.onclick=()=>{
-  if(!state.devKitEnabled)return;
+  if(!state.devKitEnabled||btn.disabled)return;
   const tier=Number(btn.dataset.previewLevel);
+  if(!Number.isInteger(tier)||tier<0||tier>stages.length)return;
   if(kind==='home')housePreviewTier=tier;else campFacadePreviews[kind]=tier;
   close();notify(tier?name+' · '+stages[tier-1]+' preview. Tap it to change it.':name+' · Showing actual building.');
  });
 }
+// The visible roof band is derived from the authored silhouette, not a full
+// building rectangle. Earned structure and preview doors never belong to it.
+function homeFacadeRoofHit(x,y){
+ const g=homeFacadeGeometry(),tier=housePreviewTier&&cleanHouseArt[housePreviewTier]?.naturalWidth?housePreviewTier:displayedHouseTier();
+ if(homeDoorHit(x,y,g)||homeDoorHit(x,y))return false;
+ const u=(x-g.x)/g.w+.5,v=(y-g.top)/g.h,line=homeSilhouette(tier).slice(1,-1);
+ for(let i=1;i<line.length;i++){
+  const [a,ay]=line[i-1],[b,by]=line[i];
+  if(u<a||u>b||b===a)continue;
+  const roof=ay+(by-ay)*(u-a)/(b-a);
+  return v>=roof&&v<=Math.min([0,.78,.65,.56,.60,.56][tier],roof+.32);
+ }
+ return false;
+}
 function campFacadeTap(x,y){
  if(!state.devKitEnabled)return false;
- // Only an actively previewed building captures taps. Real doors already had first refusal.
- if(campFacadePreview('home')){
-  const {x:cx,top,w,h}=homeFacadeGeometry();
-  if(Math.abs(x-cx)<w*.39&&y>top+h*.22&&y<top+h*.57){editCampFacade('home');return true;}
+ // Real doors already had first refusal. Only built structures (or an active
+ // facade preview) expose their roof; roofless beds retain normal crop taps.
+ if((campFacadePreview('home')||campPreviewEarnedTier('home'))&&homeFacadeRoofHit(x,y)){editCampFacade('home');return true;}
+ const coop=campFacadePreview('coop')||campPreviewEarnedTier('coop');
+ if(coop){
+  const {w,h}=coopSize(coop);
+  if(Math.abs(x-coopPlot.x)<w*.39&&y>coopPlot.y+15-h*.91&&y<coopPlot.y+15-h*.48){editCampFacade('coop');return true;}
  }
- if(campFacadePreview('coop')){
-  const {w,h}=coopSize(campFacadePreview('coop'));
-  if(Math.abs(x-coopPlot.x)<w*.39&&y>coopPlot.y+15-h&&y<coopPlot.y+15-h*.48){editCampFacade('coop');return true;}
- }
- if(campFacadePreview('woodstore')){
-  const w=[0,236,300,360][campFacadePreview('woodstore')];
-  if(Math.abs(x-woodPlot.x)<w*.39&&y>woodPlot.y+11-w*.69&&y<woodPlot.y+11-w*.31){editCampFacade('woodstore');return true;}
+ const wood=campFacadePreview('woodstore')||campPreviewEarnedTier('woodstore');
+ if(wood){
+  const w=[0,236,300,360][wood];
+  if(Math.abs(x-woodPlot.x)<w*.39&&y>woodPlot.y+11-w*.65&&y<woodPlot.y+11-w*.38){editCampFacade('woodstore');return true;}
  }
  if(campFacadePreview('garden')){
   const {w,h}=farmDimensions(campFacadePreview('garden'));
@@ -5906,16 +5926,25 @@ function buildingSurveyBox(o){
  const g=saltwickArt.homeSpec(o);
  return {left:o.x-g.wallLeft,right:o.x+g.wallRight,top:o.y-g.depth,bottom:o.y+2};
 }
+function buildingDryFoundation(o){
+ let g=saltwickArt.homeSpec(o);
+ if(!g&&o?.type?.startsWith('hamlet-')){
+  const kind=o.type.slice(7),coast=o.id>=280000&&o.id<=280013;
+  const half=coast?({inn:147,barn:123,boathouse:136,market:90,well:60,bakery:117,netmaker:106,chandlery:103,harbourmaster:116}[kind]||100):({inn:93,barn:87,boathouse:87,market:75,well:50,bakery:80,shop:80,netmaker:80,chandlery:80,harbourmaster:80}[kind]||69);
+  g={wallLeft:half,wallRight:half,ax:half,w:half*2,depth:kind==='well'?31:58,doorHalf:Math.min(32,half*.45)};
+ }
+ if(!g)return 'No authored foundation.';
+ // The painted sill can extend beyond the collision wall. Check the full visible
+ // base width with a margin; never treat a dry centre or lake-only test as adequate.
+ const left=o.x-Math.max(g.wallLeft,g.ax-6),right=o.x+Math.max(g.wallRight,g.w-g.ax-6),top=o.y-g.depth,bottom=o.y+10;
+ const nx=Math.ceil((right-left)/10),ny=Math.ceil((bottom-top)/10);
+ for(let iy=0;iy<=ny;iy++)for(let ix=0;ix<=nx;ix++)if(!drySceneryGround(left+(right-left)*ix/nx,top+(bottom-top)*iy/ny,12))return 'Foundation reaches water or unsafe ground.';
+ for(const dx of [-1,0,1])for(const dy of [12,26,44,64])if(!drySceneryGround(o.x+g.doorHalf*dx,o.y+dy,12))return 'Door approach reaches water or unsafe ground.';
+ return '';
+}
 function buildingSurveyCheck(o){
  const g=saltwickArt.homeSpec(o),b=buildingSurveyBox(o);
- // Probe the actual foundation and a short apron, not the decorative roof.
- for(let iy=0;iy<=4;iy++)for(let ix=0;ix<=10;ix++){
-  const x=b.left+(b.right-b.left)*ix/10,y=b.top+(b.bottom-b.top)*iy/4;
-  if(!drySceneryGround(x,y,12))return 'Foundation reaches water or unsafe ground.';
- }
- for(const dx of [-.7,0,.7])for(const dy of [12,26,44,64]){
-  if(!drySceneryGround(o.x+g.doorHalf*dx,o.y+dy,12))return 'Door approach reaches water or unsafe ground.';
- }
+ const wet=buildingDryFoundation(o);if(wet)return wet;
  for(const other of [...buildingSurveySources(),...worldEditorBuiltinBuildings,...worldEditorData.placed]){
   if(other.id===o.id||worldEditorHidden.has(other.id)||!other.type.startsWith('hamlet-'))continue;
   const a=saltwickArt.homeSpec(other)?buildingSurveyBox(other):{left:other.x-82,right:other.x+82,top:other.y-62,bottom:other.y+7};
@@ -6045,10 +6074,10 @@ function landingPreviewMenu(all=false){
  if($('landingPreviewOff'))$('landingPreviewOff').onclick=()=>{landingFacadePreview=null;close();notify('Building preview off. Your adventure is unchanged.');};
 }
 function tapLandingFacadePreview(x,y){
- if(!state.devKitEnabled||!landingFacadePreview)return false;
+ if(!state.devKitEnabled)return false;
  const p=landingSite();if(!p)return false;
  const art=landingFacade(p),h=art.naturalWidth?700*art.naturalHeight/art.naturalWidth:360;
- if(Math.abs(x-p.x)>266||y<p.y+195-h*.91||y>p.y+114)return false;
+ if(Math.abs(x-p.x)>266||y<p.y+195-h*.91||y>(landingFacadePreview?p.y+114:p.y+195-h*.48))return false;
  landingPreviewMenu();return true;
 }
 let rebirthLandingTrail=null;
@@ -17589,10 +17618,11 @@ function worldEditorPick(x,y){
  ranked.sort((a,b)=>a.score-b.score);
  return ranked[0]?.o||null;
 }
-function validEditorSurface(x,y,kind){
- // Deliberate crossing and landmark objects are not random land clutter.
- return kind==='bridge'||kind==='lighthouse'||(drySceneryGround(x,y,16)&&
-  (worldEditorGroundKinds.has(kind)||(islandDepth(x,y)>=70&&easternRiverDepth(x,y)>=80)));
+function validEditorSurface(x,y,kind,object=null){
+ // Bridges and lighthouse islands are functional water features, not houses.
+ if(kind==='bridge'||kind==='lighthouse')return true;
+ if(!drySceneryGround(x,y,16)||!worldEditorGroundKinds.has(kind)&&(islandDepth(x,y)<70||easternRiverDepth(x,y)<80))return false;
+ return !kind.startsWith('hamlet-')||!buildingDryFoundation({...object,type:kind,x,y});
 }
 function worldEditorPlace(x,y,kind){
  if(worldEditorData.placed.length>=2200){notify('Editor object limit reached. Export or delete objects.');return null}
@@ -26622,7 +26652,7 @@ gameCanvas.addEventListener('pointermove',e=>{
    if(!d.changed&&movement>2){worldEditorHistory();d.changed=true}
    if(d.changed){
     const nx=clamp(p.x+d.offsetX,WORLD_MIN+20,WORLD-20),ny=clamp(p.y+d.offsetY,WORLD_MIN+20,WORLD-20);
-    if(validEditorSurface(nx,ny,d.object.type))worldEditorMove(d.object,nx,ny);
+    if(validEditorSurface(nx,ny,d.object.type,d.object))worldEditorMove(d.object,nx,ny);
    }
   }else if(d.scrolled){
    editorCanvasPan(dx,dy);
@@ -26851,8 +26881,10 @@ function lodgeDoorAction(){
 function startCampDoorWalk(door){
  const who=controlledSibling,a=who==='inca'?incaActor:state,feet=campDoorFoot(door);
  if(collapseRemaining||state.raftAfloat||state.skiffAtSea||dunesFerryTrip||chartIndoors()||!feet)return false;
- if(!chartSurvey&&beginCampDoor(door,who,feet))return true;
- if(chartSurvey||dist(a,feet)>(door.reach??175)||
+ // A map/camera survey is only a guest view when the selected sibling is
+ // not physically in reach. A near, dry doorway keeps physical ownership.
+ if(beginCampDoor(door,who,feet)){focusGameSiblingCamera(a);return true;}
+ if(dist(a,feet)>(door.reach??175)||
     (who==='inca'&&(!a.ready||a.room)))return false;
  const shore=!incaLand(a.x,a.y)&&door.id==='brian-lodge'?lodgeDryStart(a,feet):null;
  if(!shore&&!incaLand(a.x,a.y))return false;
@@ -27203,10 +27235,13 @@ gameCanvas.addEventListener('pointerup',e=>{
  const wx=cam.x+((e.clientX-bounds.left)*W/bounds.width-W/2)/z;
  const wy=cam.y+((e.clientY-bounds.top)*H/bounds.height-H/2)/z;
  teamSelection=null;
+ // An actual doorway takes precedence over a painted chair or a character
+ // standing in front of it; the other exterior hit areas stay unchanged.
+ if(tapCampDoor(wx,wy))return;
  const chair=[headSeatPoint(),...campGuestSeats()].filter(Boolean).find(p=>
   Math.abs(wx-p.x)<(p.kind==='log'?61:53)&&wy>=p.y-(p.kind==='log'?44:p.kind==='chair'?111:158)&&wy<=p.y+9);
  if(chair&&(tapCampCheckIn(wx,wy,true)||useHeadSeat(chair)))return;
- if(tapCampDoor(wx,wy)||fieldRavenTap(wx,wy)||tapResidentWoodPile(wx,wy))return;
+ if(fieldRavenTap(wx,wy)||tapResidentWoodPile(wx,wy))return;
  if(tapLandingFacadePreview(wx,wy)||campFacadeTap(wx,wy))return;
  const hall=landingSite();
  if(hall?.restored&&Math.abs(wx-hall.x)<320&&wy>=hall.y-180&&wy<=hall.y+208){artGallery(null,true);return;}
@@ -28100,6 +28135,7 @@ function grandOverlapsKitchenGarden(p){
 function grandHomePlotSafe(p){
  if(p.x!==GRAND_LAKESIDE_SITE.x||p.y!==GRAND_LAKESIDE_SITE.y||grandOverlapsKitchenGarden(p))return false;
  const porch={x:p.x,y:p.y+37};
+ if(buildingDryFoundation({id:grandHouseId,...p}))return false;
  return [26,37,64,81].every(dy=>[-24,0,24].every(dx=>incaLand(p.x+dx,p.y+dy)))&&
   !incaDoorAt(porch)&&[-305,-230,-155,-75,0,75,155,230,305].every(dx=>
    [-210,-125,-43,0,12].every(dy=>walkingLakeLevel(p.x+dx,p.y+dy)>1.045&&islandDepth(p.x+dx,p.y+dy)>73));
@@ -28118,7 +28154,8 @@ function repairGrandHomePlot(){
  // Already built by the family when introduced. Preserve existing materials and garden;
  // a resident at the old porch stands up there and walks the next trip.
  if(old&&!state.previousGrandHome)state.previousGrandHome={...old};
- grandBook.house={...site,stage:3};
+ const stage=old&&Number.isInteger(old.stage)&&old.stage>=0&&old.stage<=3?old.stage:3;
+ grandBook.house={...old,...site,stage};
  for(const id of ['kev','nanny']){
   const r=grandparents.runtime[id];
   r.task=null;r.retry=0;r.pose='idle';
