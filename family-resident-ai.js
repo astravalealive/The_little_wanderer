@@ -14,6 +14,10 @@
   amy:profile({food:82,energy:89,health:94},{tend:40,gather:25,study:33,scout:23,repair:16,socialize:32}),
   ironside:profile({food:68,energy:78,health:88},{repair:44,scout:35,craft:37,shelter:22,patrol:28,study:18}),
   elf:profile({food:86,energy:84,health:98},{tend:42,study:40,gather:34,trade:22,socialize:23}),
+  'elf-scout':profile({food:86,energy:89,health:98,knowledge:38,company:74},{scout:48,gather:35,rest:13,shelter:15,socialize:23}),
+  'elf-gatherer':profile({food:84,energy:85,health:98,knowledge:65,company:68},{scout:23,gather:49,rest:12,shelter:14,socialize:22}),
+  'elf-keeper':profile({food:88,energy:82,health:98,knowledge:51,company:69},{scout:30,gather:41,rest:18,shelter:19,socialize:25}),
+  'elf-finder':profile({food:85,energy:87,health:98,knowledge:44,company:46},{scout:39,gather:42,rest:12,shelter:13,socialize:43}),
   troll:profile({food:77,energy:94,health:96},{shelter:30,gather:27,repair:35,craft:37,patrol:33}),
   dwarf:profile({food:80,energy:88,health:92},{forge:44,repair:37,craft:30,trade:32,gather:24}),
   villager:profile({food:83,energy:86,health:91},{trade:32,gather:35,herd:36,fish:36,bake:36,craft:29,tend:37,repair:22}),
@@ -98,6 +102,8 @@
   const effort=activity==='working'?1.4:activity==='moving'?1:.48,n=a.needs;
   n.food=Math.max(0,n.food-dt*.064*effort);
   n.energy=Math.max(0,n.energy-dt*.082*effort);
+  if(own(n,'knowledge'))n.knowledge=Math.max(0,n.knowledge-dt*.028);
+  if(own(n,'company'))n.company=Math.max(0,n.company-dt*.038);
   if(n.food===0)n.health=Math.max(0,n.health-dt*.018);
   return true;
  }
@@ -118,6 +124,8 @@
   for(const k of candidates){
    let score=profiles[a.kind].weights[k];
    if(k==='eat')score+=Math.max(0,73-n.food)*2;
+   if(k==='scout'&&own(n,'knowledge'))score+=Math.max(0,68-n.knowledge)*.8;
+   if(k==='socialize'&&own(n,'company'))score+=Math.max(0,70-n.company)*1.1;
    if(k==='recover')score+=Math.max(0,79-n.health)*2;
    if(k==='rest')score+=Math.max(0,74-n.energy)*2+(night?48:0);
    if(k==='shelter')score+=!safe?88:(night?13:0);
@@ -137,6 +145,28 @@
    if(score>high){high=score;best=k;}
   }
   a.decision=best;a.decisionAt=now;
+  return best;
+ }
+ function chooseSite(book,id,candidates,{now,location,goal='gather'}={}){
+  const a=actor(book,id),time=stamp(now),origin=visitPoint(location);
+  if(!a||time===null||!origin||!Array.isArray(candidates))return null;
+  let best=null;
+  for(const raw of candidates.slice(0,24)){
+   const p=visitPoint(raw);if(!p||raw.available===false)continue;
+   const near=a.memory.filter(e=>e.location&&Math.hypot(e.location.x-p.x,e.location.y-p.y)<72&&recent(time,e));
+   const danger=near.some(e=>e.tag==='danger'||e.tag==='wolfTrail');
+   if(danger)continue;
+   const blocked=near.some(e=>e.tag==='blockedRoute'&&Math.hypot(e.location.x-p.x,e.location.y-p.y)<28&&time-e.at<30000);
+   const heard=near.some(e=>e.tag==='goodGathering'&&e.author!==id);
+   const visited=near.some(e=>e.author===id&&e.tag==='goodGathering');
+   let score=100-Math.hypot(p.x-origin.x,p.y-origin.y)*.028-clamp(raw.rank,0,23)*4;
+   if(raw.checked)score-=65;
+   if(blocked)score-=30;
+   if(heard)score-=goal==='eat'?0:27;
+   if(visited)score-=goal==='scout'?34:8;
+   if(goal==='scout'&&!visited&&!heard)score+=18;
+   if(!best||score>best.score)best={site:raw,score,reason:blocked?'Last route was blocked':goal==='scout'&&!visited&&!heard?'I want to learn about this patch':heard?'A neighbour already checked nearby':goal==='eat'?'I need food':'I can reach this patch'};
+  }
   return best;
  }
  function addMemory(a,e){
@@ -164,7 +194,8 @@
   const tag=o.tag,location=visitPoint(o.location);
   if(location&&own(tags,tag)&&INSIGHT_ACTIONS.has(o.action)&&tags[tag].action===o.action&&
    (o.outcome!=='blocked'||tag==='blockedRoute'||tag==='mealScarce')){
-   addMemory(a,{tag,location,at:now,author:id,source:id,via:'firsthand'});
+   const newFact=!a.memory.some(e=>e.tag===tag&&e.author===id&&locKey(e.location)===locKey(location));
+   if(addMemory(a,{tag,location,at:now,author:id,source:id,via:'firsthand'})&&newFact&&own(a.needs,'knowledge'))a.needs.knowledge=Math.min(100,a.needs.knowledge+16);
   }
   return true;
  }
@@ -189,6 +220,8 @@
   const a=actor(book,from),b=actor(book,to);
   if(!addMemory(b,{...chosen,source:from,via:'conversation'}))return false;
   improveTrust(b,from,3);improveTrust(a,to,1);b.decisionAt=null;
+  if(own(b.needs,'knowledge'))b.needs.knowledge=Math.min(100,b.needs.knowledge+9);
+  for(const person of [a,b])if(own(person.needs,'company'))person.needs.company=Math.min(100,person.needs.company+18);
   return true;
  }
  // A repeated read never renews a warning. Only a newer physical observation
@@ -229,5 +262,5 @@
   if(!addMemory(b,{tag,at,location,author,source:author,via:'diary'}))return false;
   improveTrust(b,author,1);b.decisionAt=null;return true;
  }
- return Object.freeze({VERSION,THINK_MS,MEMORY_LIMIT,DIARY_LIMIT,TRUST_LIMIT,ROSTER_LIMIT,ACTIONS,profiles,tags,load,advance,decide,record,share,shareable,hasDiaryNote,writeDiary,readDiary,learnDiary});
+ return Object.freeze({VERSION,THINK_MS,MEMORY_LIMIT,DIARY_LIMIT,TRUST_LIMIT,ROSTER_LIMIT,ACTIONS,profiles,tags,load,advance,decide,chooseSite,record,share,shareable,hasDiaryNote,writeDiary,readDiary,learnDiary});
 });

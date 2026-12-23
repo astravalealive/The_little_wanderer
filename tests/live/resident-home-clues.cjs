@@ -8,7 +8,11 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.ht
   p.on('pageerror',e=>err.push(e.message));
   await p.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
   await p.route('**/haigen-engine-v588.js?*',async r=>{
-   const res=await r.fetch(),s=await res.text(),k=' window.__v127Bridge={';assert.equal(s.split(k).length,2);
+   const res=await r.fetch(),raw=await res.text(),k=' window.__v127Bridge={';
+   // Stop fixture simulation on the first ready frame, before slow remote sprite
+   // loading can allow the real residents to finish their morning jobs.
+   const boot='window.__haigenWorldReady=true;';assert.equal(raw.split(boot).length,2);
+   const s=raw.replace(boot,boot+'pageSuspended=true;');assert.equal(s.split(k).length,2);
    await r.fulfill({response:res,body:s.replace(k,`
     const restoredClues=[structuredClone(state.elfGroveClues??null),structuredClone(state.residentYardClues??null)];
     window.clueQA={
@@ -39,7 +43,7 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.ht
       const n=kind==='elf'?2100:1150;
       for(let j=0;j<n;j++){
        const before=readPos().map(e=>[e.x,e.y,e.room,e.mode]);time+=50;
-       if(kind==='elf')updatePeacefulElves(50);
+       if(kind==='elf'){state.residentClock+=50; /* mirror the real unpaused resident clock */ updatePeacefulElves(50);}
        if(kind==='troll')updateCaveResidents(50);
        if(kind==='dwarf')tickEmberCrew(50);
        const after=readPos();if(kind==='elf')for(const e of after)if(e.clueMaterials===1)earned.add(e.i);after.forEach((e,i)=>{

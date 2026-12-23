@@ -30,7 +30,7 @@ const elfSeedExchange=Object.freeze({
  }
 });
 window.HaigenElfSeedExchange=elfSeedExchange;
-window.HaigenElves=function({ctx,cleanCharacterMatte,getStump,getDaytime,trollRoomWalkable,trollFacing,stand,woodland,awakeningRoute,exchanging=()=>false,onDeposit=()=>{},delivered=()=>false,clueJob=()=>null,finishClue=()=>false}){
+window.HaigenElves=function({ctx,cleanCharacterMatte,getStump,getDaytime,trollRoomWalkable,trollFacing,stand,woodland,awakeningRoute,exchanging=()=>false,onDeposit=()=>{},delivered=()=>false,clueJob=()=>null,finishClue=()=>false,mind=()=>null,mindAPI=()=>null,clock=()=>0,saveMind=()=>{},foodSites=()=>[],eatFood=()=>false,threat=()=>null}){
 // Trait differences affect pace, attention and destination, not only dialogue.
 const temperaments=[
  {role:'Trail scout',trait:'curious',verb:'checking the trail',pause:3900,pace:.076,order:[0,2,1],bundle:1},
@@ -103,6 +103,20 @@ function stepTo(e,p,dt,speed){
  return true;
 }
 function clearGoal(e){e.goal=null;e.route=null;e.routeAge=0;e.clueWork=0;}
+const elfId=e=>'elf-'+e.name;
+const thinking=e=>mind()?.actors?.[elfId(e)];
+function remember(e,o){
+ const b=mind(),api=mindAPI();if(!b||!api)return false;
+ return api.record(b,elfId(e),{...o,now:clock()});
+}
+function shareThoughts(from,to){
+ const b=mind(),api=mindAPI();
+ if(!b||!api||from.room!==to.room)return false;
+ const outside=from.room==='woods',reach=outside?116:.13,walk=outside?stand:(x,y)=>trollRoomWalkable(x,y,false);
+ if(dist(from,to)>reach||!isClear(from,to,walk,outside?12:.018))return false;
+ const opts={now:clock(),inReach:true,firsthand:true};
+ return api.share(b,elfId(from),elfId(to),{...opts,tag:'danger'})||api.share(b,elfId(from),elfId(to),opts);
+}
 function updateElves(dt){
  if(!Number.isFinite(dt)||dt<=0)return;
  dt=Math.min(65,dt);
@@ -121,14 +135,51 @@ function updateElves(dt){
   anchor.lastMeet=other.lastMeet=day;anchor.shared=other.report;
   if(anchor.report)other.shared=anchor.report;
   anchor.partner=other;other.partner=anchor;
-  anchor.chatFor=other.chatFor=3800;
+  anchor.chatFor=other.chatFor=5200;
+  const sharedA=shareThoughts(other,anchor),sharedB=shareThoughts(anchor,other);
+  if(sharedA||sharedB)saveMind();
   anchor.dir=trollFacing(other.x-anchor.x,other.y-anchor.y);other.dir=trollFacing(anchor.x-other.x,anchor.y-other.y);
+ }
+ // Share firsthand discoveries over a short exchange when physically together.
+ // A resident who heard a report doesn't claim it was their own discovery.
+ for(const e of elfResidents){
+  if(e.room!=='stump'||clock()<(e.nextHomeChat||0))continue;
+  e.nextHomeChat=clock()+10000;
+  const q=elfResidents.find(q=>q!==e&&q.room==='stump'&&dist(e,q)<=.13);
+  if(q&&shareThoughts(e,q)){e.reason='I told a neighbour what I found.';saveMind();}
  }
  for(const e of elfResidents){
   const start=3+e.i*5,end=59+e.i*3,workWindow=phase>=start&&phase<end;
+  const book=mind(),api=mindAPI(),m=thinking(e),now=clock();
+  e.mindElapsed=(e.mindElapsed||0)+dt;
+  if(m&&api){
+   api.advance(book,elfId(e),dt,{activity:e.walking?'moving':e.activity==='collecting seeds'?'working':'idle'});
+   if(e.room==='stump'){
+    e.restElapsed=(e.restElapsed||0)+dt;
+    if(e.restElapsed>=12000){
+     e.restElapsed=0;
+     if(m.needs.energy<93&&remember(e,{action:'rest',outcome:'done',target:'elf-stump',gain:23}))saveMind();
+     if(m.needs.health<95&&m.needs.food>=35&&remember(e,{action:'recover',outcome:'done',target:'elf-stump',gain:7}))saveMind();
+    }
+   }else{
+    e.restElapsed=0;
+    const seen=threat(e);
+    if(seen){
+     e.reason='I see danger. I need to get away.';
+     if(now>=(e.nextThreatMemory||0)){
+      e.nextThreatMemory=now+12000;
+      if(remember(e,{action:'scout',outcome:'observed',tag:'danger',target:'woodland-threat',location:seen}))saveMind();
+     }
+     e.chatFor=0;clearGoal(e);e.activity='returning';e.wait=0;
+     // Existing physical defence handles the actual retreat, not this planner.
+     continue;
+    }
+   }
+  }
   e.walking=false;e.wait=Math.max(0,e.wait-dt);
   if(e.room==='stump'){
-   const shouldLeave=workWindow&&e.outingDay!==day&&!delivered(e,day);
+   const shouldLeave=workWindow&&e.outingDay!==day&&!delivered(e,day)&&(!m||m.needs.energy>=42);
+   if(m&&!shouldLeave)e.reason=m.needs.energy<42?'I need to rest before going out.':'I’m resting at home.';
    if(!shouldLeave&&e.goal?.exit)clearGoal(e);
    if(e.wait>0)continue;
    if(!e.goal){
@@ -144,7 +195,7 @@ function updateElves(dt){
    if(e.goal.exit){
     const door=doors.find(p=>stand(p.x,p.y));
     if(!door){clearGoal(e);e.wait=2500;continue;}
-    Object.assign(e,door,{room:'woods',activity:'heading out',outingDay:day,failed:0,workIndex:0,returnIndex:0,satchel:0,clueMaterials:0,worked:0,checked:[],gatherFor:0,report:null,shared:null,chatFor:0,clueMiss:0});
+    Object.assign(e,door,{room:'woods',activity:'heading out',outingDay:day,failed:0,workIndex:0,returnIndex:0,satchel:0,clueMaterials:0,worked:0,checked:[],gatherFor:0,report:null,shared:null,chatFor:0,clueMiss:0,blockedUntil:{}});
     e.wait=260+e.i*300;
    }else e.wait=4000;
    clearGoal(e);continue;
@@ -152,34 +203,57 @@ function updateElves(dt){
   if(!workWindow&&e.activity!=='returning'){
    e.activity='returning';e.wait=0;e.failed=0;e.chatFor=0;clearGoal(e);
   }
-  if(e.wait>0)continue;
+  if(e.wait>0||e.chatFor>0)continue;
+  if(m&&workWindow&&!exchanging(e)&&!e.chatFor&&e.activity!=='returning'){
+   const n=m.needs;
+   if(n.energy<30||n.health<24&&n.food>=35){
+    e.reason='I need to rest before I can work.';e.activity='returning';clearGoal(e);
+   }else if(n.food<55&&!e.goal?.food&&(!e.goal||n.food<30)&&now>=(e.foodRetry||0)){
+    const candidates=foodSites(e),choice=api.chooseSite(book,elfId(e),candidates,{now,location:e,goal:'eat'});
+    if(choice){clearGoal(e);e.goal=choice.site;e.activity='finding food';e.reason='I’m hungry. I’m heading to a berry bush.';}
+    else {e.foodRetry=now+8000;e.reason='I cannot see ripe berries nearby.';}
+   }
+  }
   if(e.activity==='collecting seeds'){
    if(e.goal&&dist(e,e.goal)<=40){
     if(e.chatFor>0||exchanging(e))continue;
     e.gatherFor-=dt;
     if(e.gatherFor>0)continue;
     // A short real visit credits one patch per outing, never a stationary farm.
-    if(!e.checked.includes(e.goal.patch)){
+    const newPatch=!e.checked.includes(e.goal.patch);
+    if(newPatch){
      e.checked.push(e.goal.patch);e.satchel=Math.min(6,e.satchel+e.profile.bundle);
      // A first completed stop yields one small packet of usable offcuts;
      // revisits cannot replenish it. Keep this separate from seed and player stock.
      if(e.checked.length===1)e.clueMaterials=1;
     }
     e.report={x:e.goal.x,y:e.goal.y};e.worked++;
+    if(newPatch&&remember(e,{action:'gather',outcome:'done',tag:'goodGathering',target:'patch-'+e.goal.patch,location:e.goal}))saveMind();
    }
    e.activity='heading out';clearGoal(e); // also replans after a threat moves the elf
   }
   const home=e.activity==='returning';
+  if(!home&&!e.goal&&e.worked>0&&m&&m.needs.company<65&&e.lastMeet!==day&&now>=(e.socialRetry||0)){
+   const q=elfResidents.find(q=>q!==e&&q.room==='woods'&&q.report&&q.lastMeet!==day&&!exchanging(q)&&dist(e,q)<230&&isClear(e,q,stand,12));
+   if(q){
+    e.goal={x:q.x,y:q.y,social:q.name};e.reason='I want to hear what a neighbour discovered.';
+   }
+  }
   if(!e.goal&&e.worked>0&&e.clueMiss<2)e.goal=clueJob(e,day,home);
-  const reach=e.goal?.clue?11:home?12:18;
+  const reach=e.goal?.social?65:e.goal?.food?10:e.goal?.clue?11:home?12:18;
   if(!e.goal){
    const candidates=home?doors:e.profile.order.map(patch=>{
     const [dx,dy]=workOffsets[e.i][patch];return {x:a.x+dx,y:a.y+dy,patch};
    });
    const index=home?'returnIndex':'workIndex';
-   // Shared observations can skip a nearby redundant visit, but never strand
-   // the elf if a blocker leaves only one physically reachable option.
-   for(let pass=0;pass<(home?1:2)&&!e.goal;pass++)for(let k=0;k<candidates.length;k++){
+   if(!home&&m&&api){
+    const action=api.decide(book,elfId(e),{enabled:true,now,location:e,available:['scout','gather'],safe:true});
+    const sites=candidates.map((p,i)=>({...p,rank:(i-(e.workIndex||0)%candidates.length+candidates.length)%candidates.length,checked:e.checked.includes(p.patch),available:stand(p.x,p.y)&&woodland(p.x,p.y)&&(e.blockedUntil?.[p.patch]||0)<=e.mindElapsed}));
+    const pick=api.chooseSite(book,elfId(e),sites,{now,location:e,goal:action});
+    if(pick){e.goal=pick.site;e.reason=pick.reason;e.workIndex=(candidates.findIndex(p=>p.patch===pick.site.patch)+1)%candidates.length;}
+    else if(sites.some(p=>p.available)){e.activity='returning';e.reason='I remember danger in the available patches. I’m going home.';}
+    else {e.reason='I could not find a route. I’ll try again.';}
+   }else for(let pass=0;pass<(home?1:2)&&!e.goal;pass++)for(let k=0;k<candidates.length;k++){
     const p=candidates[e[index]++%candidates.length];
     if(!home&&!pass&&e.shared&&dist(p,e.shared)<72)continue;
     if(stand(p.x,p.y)&&(home||woodland(p.x,p.y))){e.goal=p;break;}
@@ -187,6 +261,24 @@ function updateElves(dt){
    if(!e.goal){e.wait=2500;continue;}
   }
   if(dist(e,e.goal)<=reach&&isClear(e,e.goal,stand,7)){
+   if(e.goal.social){
+    const q=elfResidents.find(q=>q.name===e.goal.social);
+    if(q&&q.room==='woods'&&dist(e,q)<=116&&isClear(e,q,stand,12)&&!exchanging(q)){
+     const one=shareThoughts(e,q),two=shareThoughts(q,e);
+     if(one||two){e.lastMeet=q.lastMeet=day;e.shared=q.report;if(e.report)q.shared=e.report;
+      e.partner=q;q.partner=e;e.chatFor=q.chatFor=5200;e.reason='We exchanged what we found.';saveMind();}
+    }
+    clearGoal(e);e.socialRetry=now+10000;e.wait=700;continue;
+   }
+   if(e.goal.food){
+    e.clueWork=(e.clueWork||0)+dt;
+    if(e.clueWork<1800)continue;
+    if(eatFood(e,e.goal)){
+     remember(e,{action:'eat',outcome:'done',target:'wild-berries',gain:38});
+     e.reason='I found ripe berries and ate.';saveMind();
+    }else{remember(e,{action:'gather',outcome:'blocked',target:'wild-berries'});e.foodRetry=now+8000;}
+    clearGoal(e);e.activity='heading out';e.wait=550;continue;
+   }
    if(e.goal.clue){
     e.clueWork=(e.clueWork||0)+dt;
     if(e.clueWork<1350)continue;
@@ -195,6 +287,7 @@ function updateElves(dt){
    }
    if(home){
     if(e.satchel>0){onDeposit(e,e.satchel,day);e.satchel=0;}
+    if(api?.writeDiary(book,elfId(e),{now,atHome:true,home:'elf-stump',location:a}))saveMind();
     Object.assign(e,aisle[5],{room:'stump',activity:'home',wait:2200});clearGoal(e);
    }else{
     e.activity='collecting seeds';e.route=null;e.failed=0;
@@ -212,6 +305,10 @@ function updateElves(dt){
   e.routeAge+=dt;
   if(p&&e.routeAge<14000&&stepTo(e,p,dt,e.profile.pace))continue;
   if(e.goal.clue)e.clueMiss++;
+  if(Number.isInteger(e.goal.patch)){e.blockedUntil??={};e.blockedUntil[e.goal.patch]=e.mindElapsed+12000;}
+  if(e.goal.social)e.socialRetry=now+10000;
+  if(e.goal.food){e.foodRetry=now+8000;e.activity='heading out';}
+  if(remember(e,{action:'scout',outcome:'blocked',tag:'blockedRoute',target:'woodland-route',location:e.goal}))saveMind();
   clearGoal(e);e.failed++;e.wait=Math.min(4500,600+e.failed*500);
   if(!home&&e.failed>=6){e.activity='returning';e.failed=0;}
  }

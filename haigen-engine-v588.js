@@ -21119,7 +21119,31 @@ function recordElfStumpDelivery(e,count,day){
  state.elfStumpLedger={day,bundles:{...bundles,[e.name]:count}};
  save();
 }
-const {elfResidents,drawElf,updateElves}=window.HaigenElves({ctx,cleanCharacterMatte,getStump:()=>abandonedTrollStump,getDaytime:()=>state.daytime,trollRoomWalkable:(...a)=>trollRoomWalkable(...a),trollFacing:(...a)=>trollFacing(...a),stand:(...a)=>autoStand(...a),woodland:(...a)=>rbWoodland(...a),awakeningRoute:(...a)=>awakeningRoute(...a),exchanging:e=>activeElfExchange===e&&canMeetSeedElf(e)&&$('overlay').classList.contains('open')&&!!$('modalBody').querySelector('[data-elfseed],#elfTradeAgain'),onDeposit:recordElfStumpDelivery,delivered:elfStumpDelivery,clueJob:elfClueJob,finishClue:finishElfClue});
+// Search only the elf's local surroundings, with real finite berry bushes.
+function elfFoodSites(e){
+ const home=abandonedTrollStump,out=[];
+ for(const row of objects){
+  if(row.type!=='bush'||dist(row,e)>260||dist(row,home)>870||!berryReady(row)||state.removed.includes(row.id)||worldEditorHidden.has(row.id)||!canPlaceScenery(row)||campDanger(row.x,row.y))continue;
+  for(const [dx,dy] of [[0,32],[32,0],[-32,0],[0,-32]]){
+   const p={x:row.x+dx,y:row.y+dy};
+   if(autoStand(p.x,p.y)&&walkingLakeLevel(p.x,p.y)>=1&&!campDanger(p.x,p.y)){out.push({...p,food:true,foodId:row.id});break;}
+  }
+ }
+ return out.sort((p,q)=>dist(e,p)-dist(e,q)).slice(0,12);
+}
+function elfEatFood(e,g){
+ const row=objects.find(o=>o.id===g.foodId);
+ if(!row||row.type!=='bush'||e.room!=='woods'||dist(e,g)>12||dist(e,row)>48||!berryReady(row)||state.removed.includes(row.id)||worldEditorHidden.has(row.id)||!canPlaceScenery(row)||campDanger(e.x,e.y)||!autoStand(e.x,e.y))return false;
+ state.harvestedAt[row.id]=Date.now();return true;
+}
+function elfPerceivedThreat(e){
+ if(e.room!=='woods')return null;
+ // Only local line-of-sight. A hidden or distant hostile is not knowledge.
+ const nearby=[...beasts,...regionalWildlife].filter(b=>animalAlive(b)&&hostileWildlife(b)&&dist(b,e)<155);
+ return nearby.find(b=>[.2,.4,.6,.8].every(f=>!blockedBySolid(e.x+(b.x-e.x)*f,e.y+(b.y-e.y)*f)))||null;
+}
+const {elfResidents,drawElf,updateElves}=window.HaigenElves({ctx,cleanCharacterMatte,getStump:()=>abandonedTrollStump,getDaytime:()=>state.daytime,trollRoomWalkable:(...a)=>trollRoomWalkable(...a),trollFacing:(...a)=>trollFacing(...a),stand:(...a)=>autoStand(...a),woodland:(...a)=>rbWoodland(...a),awakeningRoute:(...a)=>awakeningRoute(...a),exchanging:e=>activeElfExchange===e&&canMeetSeedElf(e)&&$('overlay').classList.contains('open')&&!!$('modalBody').querySelector('[data-elfseed],#elfTradeAgain'),onDeposit:recordElfStumpDelivery,delivered:elfStumpDelivery,clueJob:elfClueJob,finishClue:finishElfClue,mind:()=>residentBook,
+ mindAPI:()=>residentAI,clock:()=>state.residentClock,saveMind:()=>save(),foodSites:elfFoodSites,eatFood:elfEatFood,threat:elfPerceivedThreat});
 const trollStumpImage=new Image();trollStumpImage.src='./assets/troll-cave.png';
 var stumpPositionReady=false;
 let trollStumpInside=false;
@@ -23335,7 +23359,7 @@ function drawOutdoorElf(elf,highlight){
   const dust=elf.clueWork?Math.sin(Math.PI*elf.clueWork/1350):Math.max(0,Math.min(1,elf.gatherFor/900,(elf.profile.pause+720-elf.gatherFor)/900));
   ctx.save();ctx.translate(elf.x,elf.y);ctx.scale(1+.018*dust,1-.075*dust);drawElf(elf,0,0,120);ctx.restore();
  }else drawElf(elf,elf.x,elf.y,120);
- if(elf.activity==='collecting seeds'&&elf.chatFor>0&&elf.name==='blonde'&&(!activeElfExchange||!$('overlay').classList.contains('open'))){
+ if(elf.chatFor>0&&elf.name==='blonde'&&(!activeElfExchange||!$('overlay').classList.contains('open'))){
   const z=worldZoom(),x=W/2+(elf.x-cam.x)*z,y=H/2+(elf.y-133-cam.y)*z;
   drawResidentBubble('Thanks. I’ll check a different patch.',x,y,false,true);
   return;
@@ -23350,7 +23374,9 @@ function speakToSeedElf(elf=nearbySeedElf()){
  const trade=window.HaigenElfSeedExchange,quote=trade.offer(state,gardenCrops,elf);
  const left=Math.max(0,trade.limit-quote.used),body=$('modalBody');
  activeElfExchange=elf;
- const field=elf.profile?'<p>'+safeText(elf.profile.role)+': I’m '+safeText(elf.profile.verb)+(elf.shared?' where the others haven’t been.':'.')+'</p>':'';
+ const mind=residentBook.actors['elf-'+elf.name];
+ const field=elf.profile?'<p>'+safeText(elf.profile.role)+' · '+safeText(elf.profile.trait)+'</p><p>'+safeText(elf.reason||('I’m '+elf.profile.verb+'.'))+'</p>'+
+ (mind?'<p>Food '+Math.round(mind.needs.food)+'% · Energy '+Math.round(mind.needs.energy)+'% · Curiosity '+(100-Math.round(mind.needs.knowledge))+'% · '+mind.memory.length+' remembered observations</p>':''):'';
  open('<h2>Woodland elf · Seed exchange</h2><p>'+trade.price+' berries for one seed. Berries carried: '+state.berries+' · Trades left with this elf today: '+left+'</p>'+field+
  quote.crops.map(c=>'<div class="item"><span>'+safeText(c)+' · '+state.gardenSeeds[c]+' owned</span><button type="button" class="btn" data-elfseed="'+c+'" '+(trade.canBuy(state,quote,c)?'':'disabled')+'>Trade '+trade.price+' berries</button></div>').join(''));
  let spent=false;
@@ -23910,7 +23936,7 @@ function updateFoodinis(dt){for(const f of caveFoodinis()){if(f.hopLeft>0){const
 // V545: peaceful resident defence, no damage or loot.
 function residentDefence(t,dt,isTroll){
  if(t.room!=='woods')return false;
- const threat=beasts.find(b=>animalAlive(b)&&hostileWildlife(b)&&dist(b,t)<(isTroll?115:155));
+ const threat=isTroll?beasts.find(b=>animalAlive(b)&&hostileWildlife(b)&&dist(b,t)<115):elfPerceivedThreat(t);
  if(!threat)return false;
  const dx=t.x-threat.x,dy=t.y-threat.y,angle=Math.atan2(dy,dx);
  if(isTroll&&dist(t,threat)<95){
@@ -23920,7 +23946,7 @@ function residentDefence(t,dt,isTroll){
  }
  for(const off of [0,.65,-.65,1.3,-1.3]){
   const step=Math.min(dt,50)*.12,x=t.x+Math.cos(angle+off)*step,y=t.y+Math.sin(angle+off)*step;
-  if(!blockedBySolid(x,y)){t.dir=trollFacing(x-t.x,y-t.y);t.x=x;t.y=y;t.walking=true;t.clock=(t.clock||0)+dt;return true;}
+  if(!blockedBySolid(x,y)&&(isTroll||autoStand(x,y))){t.dir=trollFacing(x-t.x,y-t.y);t.x=x;t.y=y;t.walking=true;t.clock=(t.clock||0)+dt;return true;}
  }
  t.walking=false;return true;
 }
@@ -27615,7 +27641,7 @@ const ironsideFrames={walk:{},idle:{}};
 const drawIronside=window.HaigenIronsideAnimation(ironsideFrames,ironsideActor,ctx,cleanCharacterMatte);
 // Resident memory is canonical and local. Character/world adapters attest to actual actions.
 const residentAI=window.HaigenFamilyResidentAI;
-const residentRoster={haigen:'haigen',inca:'inca',amy:'amy',ironside:'ironside',ragnhild:'villager'};
+const residentRoster={haigen:'haigen',inca:'inca',amy:'amy',ironside:'ironside',ragnhild:'villager','elf-male':'elf-scout','elf-female':'elf-gatherer','elf-elder':'elf-keeper','elf-blonde':'elf-finder'};
 const residentBook=state.familyResidents=residentAI.load(state.familyResidents,residentRoster);
 state.residentClock=clamp(Number(state.residentClock)||0,0,9e13);
 const amyLodging=state.amyLodging&&typeof state.amyLodging==='object'&&!Array.isArray(state.amyLodging)?state.amyLodging:{};
