@@ -34,6 +34,10 @@ on:
       - 'tests/live/ember-housing-live.cjs'
       - 'tests/live/ember-crew.cjs'
       - 'tests/ember-east-crew.cjs'
+      - 'tests/dwarf-mind.cjs'
+      - 'tests/live/dwarf-minds-browser.cjs'
+      - 'family-resident-ai.js'
+      - 'resident-senses.js'
       - 'ember-showroom.js'
       - 'tests/ember-showroom.cjs'
       - 'tests/live/ember-showroom.cjs'
@@ -181,6 +185,8 @@ jobs:
           node tests/live/ember-housing-live.cjs
           node tests/live/ember-crew.cjs
           node tests/ember-east-crew.cjs
+          node tests/dwarf-mind.cjs
+          node tests/live/dwarf-minds-browser.cjs
   live-showroom:
     runs-on: ubuntu-latest
     timeout-minutes: 8

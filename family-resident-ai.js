@@ -24,6 +24,10 @@
   'troll-orla':profile({food:83,energy:86,health:96,knowledge:53,company:55},{gather:44,scout:31,patrol:29,shelter:24,rest:19,socialize:34}),
   'troll-tor':profile({food:81,energy:92,health:96,knowledge:60,company:70},{gather:34,scout:32,patrol:48,shelter:22,rest:14,socialize:21}),
   dwarf:profile({food:80,energy:88,health:92},{forge:44,repair:37,craft:30,trade:32,gather:24}),
+  'dwarf-brokkr':profile({food:80,energy:88,health:96,knowledge:60,company:68},{forge:51,repair:43,craft:41,trade:27,scout:27,patrol:38,socialize:25}),
+  'dwarf-sindri':profile({food:80,energy:88,health:96,knowledge:32,company:59},{forge:45,craft:49,trade:32,scout:46,patrol:22,socialize:32}),
+  'dwarf-dave':profile({food:80,energy:88,health:96,knowledge:46,company:42},{forge:31,craft:24,trade:53,scout:39,patrol:25,socialize:43}),
+  'dwarf-watch':profile({food:80,energy:88,health:96,knowledge:60,company:62},{forge:29,craft:33,trade:33,scout:31,patrol:52,socialize:29}),
   villager:profile({food:83,energy:86,health:91},{trade:32,gather:35,herd:36,fish:36,bake:36,craft:29,tend:37,repair:22}),
   haigen:profile({food:80,energy:83,health:93},{scout:37,fish:38,repair:34,study:26,socialize:22}),
   inca:profile({food:82,energy:86,health:93},{study:40,tend:35,craft:37,gather:27,socialize:26})
@@ -43,6 +47,8 @@
   mealScarce:Object.freeze({action:'eat',line:'The pantry was low when I looked.',priority:5,ttl:1800000}),
   mealShared:Object.freeze({action:'eat',line:'We had enough food to share here.',priority:3,ttl:1800000}),
   forgeStock:Object.freeze({action:'forge',line:'The smithy had materials ready to work.',priority:3,ttl:5400000}),
+  barFinished:Object.freeze({action:'forge',line:'I helped finish a real iron bar at the forge.',priority:4,ttl:86400000}),
+  deliveredFood:Object.freeze({action:'trade',line:'I carried real supplies back to the forge pantry.',priority:4,ttl:86400000}),
   marketStock:Object.freeze({action:'trade',line:'There were supplies available at market.',priority:3,ttl:3600000}),
   livestockSafe:Object.freeze({action:'herd',line:'I checked the animals and they were safe here.',priority:2,ttl:3600000}),
   fishingWater:Object.freeze({action:'fish',line:'I found water worth fishing here.',priority:4,ttl:5400000}),
@@ -100,6 +106,13 @@
   return {version:VERSION,actors};
  }
  const actor=(b,id)=>own(b?.actors,id)?b.actors[id]:null;
+ function advanceSocial(book,id,elapsedMs){
+  const a=actor(book,id);if(!a||!Number.isFinite(elapsedMs)||elapsedMs<=0)return false;
+  const dt=Math.min(elapsedMs,60000)/1000,n=a.needs;
+  if(own(n,'knowledge'))n.knowledge=Math.max(0,n.knowledge-dt*.028);
+  if(own(n,'company'))n.company=Math.max(0,n.company-dt*.038);
+  return true;
+ }
  function advance(book,id,elapsedMs,{activity='idle'}={}){
   const a=actor(book,id);if(!a||!Number.isFinite(elapsedMs)||elapsedMs<=0)return false;
   const dt=Math.min(elapsedMs,60000)/1000;
@@ -107,8 +120,7 @@
   const effort=activity==='working'?1.4:activity==='moving'?1:.48,n=a.needs;
   n.food=Math.max(0,n.food-dt*.064*effort);
   n.energy=Math.max(0,n.energy-dt*.082*effort);
-  if(own(n,'knowledge'))n.knowledge=Math.max(0,n.knowledge-dt*.028);
-  if(own(n,'company'))n.company=Math.max(0,n.company-dt*.038);
+  advanceSocial(book,id,elapsedMs);
   if(n.food===0)n.health=Math.max(0,n.health-dt*.018);
   return true;
  }
@@ -281,5 +293,5 @@
   if(!addMemory(b,{tag,at,location,author,source:author,via:'diary'}))return false;
   improveTrust(b,author,1);b.decisionAt=null;return true;
  }
- return Object.freeze({VERSION,THINK_MS,MEMORY_LIMIT,DIARY_LIMIT,TRUST_LIMIT,ROSTER_LIMIT,ACTIONS,profiles,tags,load,advance,decide,feeling,chooseSite,record,share,shareable,hasDiaryNote,writeDiary,readDiary,learnDiary});
+ return Object.freeze({VERSION,THINK_MS,MEMORY_LIMIT,DIARY_LIMIT,TRUST_LIMIT,ROSTER_LIMIT,ACTIONS,profiles,tags,load,advance,advanceSocial,decide,feeling,chooseSite,record,share,shareable,hasDiaryNote,writeDiary,readDiary,learnDiary});
 });

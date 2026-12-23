@@ -18617,21 +18617,102 @@ function dwarfForgeSpotOpen(a,p,group,reserve){
  return group.every(b=>b===a||(Math.hypot(p.x-b.x,p.y-b.y)>=(reserve?105:54)&&
   (!reserve||!b.target||Math.hypot(p.x-b.target.x,p.y-b.target.y)>=125)));
 }
+const dwarfMindId=d=>['dwarf-brokkr','dwarf-sindri','dwarf-dave','dwarf-watch'][d.id];
+const dwarfMind=d=>residentBook.actors[dwarfMindId(d)];
+function dwarfMindSync(d,dt=0){
+ const m=dwarfMind(d);if(!m)return null;
+ m.needs.food=clamp(100-d.hunger,0,100);m.needs.energy=clamp(100-d.fatigue,0,100);
+ if(dt>0){residentAI.advanceSocial(residentBook,dwarfMindId(d),dt);
+  if(d.hunger>=99)m.needs.health=Math.max(0,m.needs.health-Math.min(dt,100)*.000018);}
+ return m;
+}
+function dwarfRecord(d,action,outcome,target,tag=null,location=null){
+ const m=dwarfMindSync(d);if(!m)return false;
+ const ok=residentAI.record(residentBook,dwarfMindId(d),{now:state.residentClock,action,outcome,target,tag,location,gain:0});
+ // Actual forge hunger/fatigue are always authoritative; record() grants no duplicate meal or sleep.
+ dwarfMindSync(d);return ok;
+}
+function dwarfForgeLocation(){return emberCrewTrail.at(-1);}
+function dwarfLocalShare(a,b,pa,pb,inside){
+ if(a===b||!pa||!pb||dist(pa,pb)>(inside?145:130))return false;
+ if(inside){
+  if(emberInteriorAPI.area(pa.x,pa.y)!==emberInteriorAPI.area(pb.x,pb.y)||
+     ![.25,.5,.75].every(f=>emberInteriorAPI.walkable(pa.x+(pb.x-pa.x)*f,pa.y+(pb.y-pa.y)*f)))return false;
+ }else if(![.25,.5,.75].every(f=>!blockedBySolid(pa.x+(pb.x-pa.x)*f,pa.y+(pb.y-pa.y)*f)))return false;
+ const options={now:state.residentClock,inReach:true,firsthand:true};
+ const one=residentAI.share(residentBook,dwarfMindId(a),dwarfMindId(b),options),two=residentAI.share(residentBook,dwarfMindId(b),dwarfMindId(a),options);
+ if(one||two)save();return one||two;
+}
+function dwarfListen(d,pose,space){
+ if(!pose||d.mode==='sleep')return;
+ const sounds=residentSenses.hear({listener:dwarfMindId(d),space,x:pose.x,y:pose.y,now:state.residentClock,after:d.heardAfter||0,
+  obstructed:(p,q)=>[.25,.5,.75].some(f=>space==='ember-forge'?!emberInteriorAPI.walkable(p.x+(q.x-p.x)*f,p.y+(q.y-p.y)*f):blockedBySolid(p.x+(q.x-p.x)*f,p.y+(q.y-p.y)*f))});
+ if(!sounds.length)return;
+ const heard=sounds[0];d.heardAfter=Math.max(...sounds.map(x=>x.id));
+ const point=space==='midgard'?elfInvestigate(heard.investigate):dwarfForgeLocation();
+ if(point){dwarfRecord(d,'scout','observed','unidentified-noise','heardNoise',point);if(space==='midgard')d.lastHeard={point,at:heard.at};}
+}
+let dwarfShareAt=0;
+function dwarfMindContacts(){
+ if(emberCrewTime<dwarfShareAt)return;dwarfShareAt=emberCrewTime+2200;
+ const poses=state.emberForgeWork?emberForge.insideCrew(emberCrew,state.emberForgeWork,emberKitchenRooms()):[];
+ for(const d of emberCrew.people){const inside=emberForge.inRoom(d);dwarfListen(d,inside?poses.find(p=>p.id===d.id):d,inside?'ember-forge':'midgard');}
+ for(let i=0;i<emberCrew.people.length;i++)for(let j=i+1;j<emberCrew.people.length;j++){
+  const a=emberCrew.people[i],b=emberCrew.people[j],ia=emberForge.inRoom(a),ib=emberForge.inRoom(b);
+  if(ia!==ib||a.mode==='sleep'||b.mode==='sleep')continue;
+  dwarfLocalShare(a,b,ia?poses.find(p=>p.id===a.id):a,ib?poses.find(p=>p.id===b.id):b,ia);
+ }
+}
 function updateEmberDwarf(d,group,now,stand,route,roll){
  const dt=Math.min(50,Math.max(0,now-(d.lastTick??now)));d.lastTick=now;d.moving=false;d.dir??='front';
  if(!d.home){d.home={x:d.x,y:d.y};d.waitUntil=now+1000+roll()*5000;}
  const park=delay=>{d.target=null;d.path=[];d.stalledMs=0;d.waitUntil=now+delay;};
  if(!d.target&&now>=d.waitUntil){
+  const m=dwarfMindSync(d),peer=m&&m.needs.company<55&&d.hunger<52&&d.fatigue<45&&now>=(d.socialRetry||0)?
+   group.find(q=>q!==d&&q.mode==='yard'&&dist(q,d)>140&&dist(q,d)<290&&dwarfMind(q)?.memory.some(e=>e.via==='firsthand')&&
+    [.25,.5,.75].every(f=>!blockedBySolid(d.x+(q.x-d.x)*f,d.y+(q.y-d.y)*f))):null;
+  const decision=m?residentAI.decide(residentBook,dwarfMindId(d),{now:state.residentClock,enabled:true,available:['scout','patrol',...(peer?['socialize']:[])],location:d,safe:!campDanger(d.x,d.y)}):'scout';
+  dwarfListen(d,d,'midgard');
+  if(m&&m.needs.knowledge<70&&d.hunger<48&&d.fatigue<45&&d.lastHeard&&state.residentClock-d.lastHeard.at<=3500&&now>=(d.soundRetry||0)){
+   const p=elfInvestigate(d.lastHeard.point);
+   if(p&&stand(p.x,p.y)&&dwarfForgeSpotOpen(d,p,group,true)){
+    const path=route(p,12,d);if(path.length){d.target={...p,mindGoal:'sound'};d.path=path;d.reason='I heard something nearby. I’ll check the area.';}
+   }
+   d.lastHeard=null;d.soundRetry=now+22000;
+  }
+  if(!d.target&&peer&&decision==='socialize'){
+   const v=dist(peer,d),p={x:peer.x+(d.x-peer.x)*112/v,y:peer.y+(d.y-peer.y)*112/v};
+   if(stand(p.x,p.y)&&dwarfForgeSpotOpen(d,p,group,true)){
+    const path=route(p,12,d);
+    if(path.length){d.target={...p,mindGoal:'socialize',peer:peer.id};d.path=path;d.reason='I want to hear what my neighbour has learnt.';}
+   }
+   if(!d.target)d.socialRetry=now+12000;
+  }
+  const sites=[];
   for(let j=0;j<12;j++){
-   const angle=roll()*Math.PI*2,r=80+roll()*275,p={x:d.home.x+Math.cos(angle)*r,y:d.home.y+Math.sin(angle)*r};
+   const angle=roll()*Math.PI*2,r=80+roll()*(decision==='patrol'?140:275),p={x:d.home.x+Math.cos(angle)*r,y:d.home.y+Math.sin(angle)*r,rank:j};
    if(Math.hypot(p.x-d.x,p.y-d.y)<68||!dwarfForgeSpotOpen(d,p,group,true)||!stand(p.x,p.y))continue;
    if(d.lastStop&&Math.hypot(p.x-d.lastStop.x,p.y-d.lastStop.y)<85)continue;
-   const path=route(p,18,d);if(path.length){d.target=p;d.path=path;break;}
+   sites.push(p);
+  }
+  for(let tries=0;!d.target&&tries<4&&sites.length;tries++){
+   const pick=m?residentAI.chooseSite(residentBook,dwarfMindId(d),sites,{now:state.residentClock,location:d,goal:decision}):{site:sites[0]};
+   if(!pick)break;
+   const p=pick.site,path=route(p,18,d);
+   if(path.length){d.target={...p,mindGoal:decision};d.path=path;d.reason=decision==='patrol'?'Checking the forge approaches.':'Looking for a new path near the forge.';break;}
+   sites.splice(sites.indexOf(p),1);
   }
   if(!d.target)park(3500+roll()*5000);
  }
  if(!d.target)return;
- if(Math.hypot(d.x-d.target.x,d.y-d.target.y)<=18){d.lastStop=d.target;park(4500+roll()*10500);return;}
+ if(Math.hypot(d.x-d.target.x,d.y-d.target.y)<=18){
+  if(d.target.mindGoal==='socialize'){
+   const q=group.find(q=>q.id===d.target.peer&&q.mode==='yard');
+   if(q&&dwarfLocalShare(d,q,d,q,false)){d.reason='We shared what we learnt.';q.waitUntil=Math.max(q.waitUntil||0,now+3800);}
+   d.socialRetry=now+13000;
+  }else if(d.target.mindGoal){const m=dwarfMind(d);if(!m?.memory.some(e=>e.tag==='dryPath'&&e.location&&dist(e.location,d.target)<48&&state.residentClock-e.at<300000))dwarfRecord(d,'scout','observed','forge-yard','dryPath',d.target);}
+  d.lastStop=d.target;park(4500+roll()*10500);return;
+ }
  while(d.path.length&&Math.hypot(d.path[0].x-d.x,d.path[0].y-d.y)<1)d.path.shift();
  const p=d.path[0];if(!p){park(2200+roll()*4200);return;}
  const dx=p.x-d.x,dy=p.y-d.y,len=Math.hypot(dx,dy),step=Math.min(len,dt*.055);
@@ -18875,18 +18956,27 @@ function emberCampOpenForDeparture(){
  return autoStand(last.a.x+last.dx,last.a.y+last.dy);
 }
 function emberCampCandidate(){
- return emberCampAPI.order(state.emberCampVisit.visits).map(id=>emberCrew.people[id]).find(d=>
-  d.fatigue<55&&d.hunger<92&&['yard','work'].includes(d.mode)&&!(d.id===3&&(emberClerk||emberShopCalled())));
+ const ordered=emberCampAPI.order(state.emberCampVisit.visits).map(id=>emberCrew.people[id]),now=state.residentClock;
+ return ordered.map((d,rank)=>{
+  const m=dwarfMindSync(d);
+  if(d.fatigue>=55||d.hunger>=92||(m?.needs.health??100)<42||!['yard','work'].includes(d.mode)||d.id===3&&(emberClerk||emberShopCalled()))return null;
+  const weight=m?residentAI.profiles[m.kind].weights.trade:30;
+  const learned=m?.memory.some(e=>e.tag==='marketStock'&&now>=e.at&&now-e.at<5400000)?5:0;
+  // Dave's established preference and the alternating local rotation are
+  // preserved at comparable fitness, rather than forcing an exhausted trader.
+  const score=100-rank*14+weight*.30-d.fatigue*.75+Math.min(70,d.hunger)*.18-Math.max(0,d.hunger-70)*.8+learned;
+  return {d,score,rank};
+ }).filter(Boolean).sort((a,b)=>b.score-a.score||a.rank-b.rank)[0]?.d;
 }
 function tickEmberCampVisitor(dt){
  const c=state.emberCampVisit,trade=state.emberTrade,existing=state.emberSupply;
  if(emberCampAPI.canRequest(c,state.daytime,trade,{provisions:emberKitchenAPI.count(emberKitchen,emberCrew)},
     existing.kind==='idle'&&!worldEditorActive&&state.campClearingDone)&&emberCampOpenForDeparture()){
   const actor=emberCampCandidate();
-  if(actor&&emberCampAPI.request(c,actor.id,state.daytime))save();
+  if(actor&&emberCampAPI.request(c,actor.id,state.daytime)){dwarfRecord(actor,'eat','observed','forge-pantry','mealScarce',dwarfForgeLocation());save();}
  }
  if(c.kind==='idle')return;
- const d=emberCrew.people[c.id],prev=c.kind;
+ const d=emberCrew.people[c.id],prev=c.kind,deliveredBefore=c.delivered;
  const keep=!!(trade?.active&&trade.gold>=emberTrade.RATION_PRICE&&emberKitchenAPI.count(emberKitchen,emberCrew)<=2);
  if(prev==='assemble'&&keep&&d?.mode==='yard'){
   const target=emberCampRoute.spans[0].a;
@@ -18904,6 +18994,8 @@ function tickEmberCampVisitor(dt){
  const saved=emberCampAPI.tick(c,emberCampRoute,dt,emberCrew,autoStand,keep,key=>emberKitchenAPI.stock(emberKitchen,emberCrew,key));
  if(prev!=='assemble')alignEmberCampActor();
  else if(c.kind==='idle'&&d){d.campNav=null;d.campRetry=0;}
+ if(d&&c.delivered>deliveredBefore)dwarfRecord(d,'trade','done','forge-delivery','deliveredFood',dwarfForgeLocation());
+ if(d&&prev==='visiting'&&c.kind==='return'&&c.cargo===0)dwarfRecord(d,'trade','blocked','camp-market');
  if(saved)save();
 }
 function emberCampGuestNear(){
@@ -18926,7 +19018,9 @@ function openEmberCampGuest(message=''){
   pantry.provisions+c.cargo>=emberTrade.PANTRY_LIMIT?'Our pantry won’t take any more.':
   !goods.some(k=>state[k]>0)?'You aren’t carrying any of the ingredients I need.':'';
  const labels={vegetables:'vegetable',rawMeat:'raw meat',fish:'fish'};
+ const mind=dwarfMindSync(d),feeling=residentAI.feeling(residentBook,dwarfMindId(d),{now:state.residentClock,location:d});
  open('<h2>'+safeText(d.name)+' · Visiting First Clearing</h2><p>'+detail+'</p>'+
+  (mind?'<p class="small">Feeling: '+safeText(feeling)+' · Food '+Math.round(mind.needs.food)+'% · Energy '+Math.round(mind.needs.energy)+'% · '+mind.memory.length+' remembered observations</p>':'')+
   '<p>Your purse: <b>'+atelier.purse+'</b> gold · Packed: '+c.cargo+' / '+emberCampAPI.CAMP_LIMIT+'</p>'+
   (browse?'<p>Haigen handles the settlement’s supplies and trade purse.</p>':'')+
   (stock?'<p>'+stock+'</p>':'')+(message?'<p>'+message+'</p>':'')+
@@ -18943,6 +19037,7 @@ function openEmberCampGuest(message=''){
    Object.assign(c,{cargo,bought,paid,packed});state[k]=quantity;l.gold=gold;atelier.purse=purse;
    openEmberCampGuest('Couldn’t save the trade. No ingredient was taken.');return;
   }
+  dwarfRecord(d,'trade','done','camp-market','marketStock',{x:d.x,y:d.y});
   openEmberCampGuest('Packed for the Forge. They’ll use it for provisions when the trader gets home.');
  });
  return true;
@@ -19113,8 +19208,10 @@ function showEmberShowroom(message=''){
 function tickEmberCrew(dt){
  // No session runs off the page clock. Background/off-camera visitors still use this same roster.
  emberCrewTime+=dt;
+ for(const d of emberCrew.people)dwarfMindSync(d,dt);
  tickEmberCampVisitor(dt);
- const work=state.emberForgeWork,trade=state.emberTrade;
+ const work=state.emberForgeWork,trade=state.emberTrade,workedBefore=work?.completed??0,phaseBefore=work?.phase;
+ const before=emberCrew.people.map(d=>({id:d.id,mode:d.mode,hunger:d.hunger,fatigue:d.fatigue}));
  const kitchen={lead:emberKitchenLead(),animal:()=>Math.min(emberCrew.provisions,emberKitchen.animal),
   takeAnimal:()=>{if(emberKitchen.animal>0)emberKitchen.animal--;},
   active:id=>emberKitchen.batch?.cook===id,
@@ -19127,9 +19224,19 @@ function tickEmberCrew(dt){
   }};
  emberForge.duty(emberCrew,work,dt,walkEmberDuty,emberKitchenRooms(),emberTrade.wants(trade,work),
   emberTrade.beforeNextCharge(trade,work,emberCrew),tickEmberShowroom(dt),emberShopCalled(),state.emberCampVisit.kind==='assemble'?state.emberCampVisit.id:null,kitchen);
+ if(work?.phase==='hammer'&&phaseBefore!=='hammer')residentSenses.emit({kind:'forging',actor:'dwarf-brokkr',space:'ember-forge',x:661,y:332,now:state.residentClock});
  tickEmberKitchen(dt,work);
  if(trade&&work)emberTrade.tick(trade,work,dt,emberForge.crewReady(emberCrew));
  tickEmberSupply(dt);
+ for(const d of emberCrew.people){
+  const previous=before[d.id],m=dwarfMindSync(d);
+  if(previous?.mode==='meal'&&d.mode!=='meal'&&d.hunger<previous.hunger){
+   dwarfRecord(d,'eat','done','forge-meal','mealShared',dwarfForgeLocation());if(m)m.needs.health=Math.min(100,m.needs.health+3);}
+  if(previous?.mode==='sleep'&&d.mode!=='sleep'&&d.fatigue<previous.fatigue){
+   dwarfRecord(d,'rest','done','forge-bunk');if(m&&m.needs.food>=35)m.needs.health=Math.min(100,m.needs.health+4);}
+  if(work&&(work.completed??0)>workedBefore&&d.id<3&&d.mode==='work')dwarfRecord(d,'forge','done','iron-bar','barFinished',dwarfForgeLocation());
+ }
+ dwarfMindContacts();
 }
 function emberForgeWork(){
  if(!state.emberForgeWork)state.emberForgeWork=emberForge.clean(null);
@@ -27741,7 +27848,7 @@ function elfInvestigate(p){
  }
  return null;
 }
-const residentRoster={haigen:'haigen',inca:'inca',amy:'amy',ironside:'ironside',ragnhild:'villager','elf-male':'elf-scout','elf-female':'elf-gatherer','elf-elder':'elf-keeper','elf-blonde':'elf-finder','troll-bram':'troll-bram','troll-pip':'troll-pip','troll-orla':'troll-orla','troll-tor':'troll-tor'};
+const residentRoster={haigen:'haigen',inca:'inca',amy:'amy',ironside:'ironside',ragnhild:'villager','elf-male':'elf-scout','elf-female':'elf-gatherer','elf-elder':'elf-keeper','elf-blonde':'elf-finder','troll-bram':'troll-bram','troll-pip':'troll-pip','troll-orla':'troll-orla','troll-tor':'troll-tor','dwarf-brokkr':'dwarf-brokkr','dwarf-sindri':'dwarf-sindri','dwarf-dave':'dwarf-dave','dwarf-watch':'dwarf-watch'};
 const residentBook=state.familyResidents=residentAI.load(state.familyResidents,residentRoster);
 state.residentClock=clamp(Number(state.residentClock)||0,0,9e13);
 const amyLodging=state.amyLodging&&typeof state.amyLodging==='object'&&!Array.isArray(state.amyLodging)?state.amyLodging:{};

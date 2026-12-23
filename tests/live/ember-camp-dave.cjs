@@ -15,6 +15,9 @@ assert.equal(url.hostname,'127.0.0.1');
    await r.fulfill({response,body:source.replace(m,`
     window.daveVisitQA={
      setup(){
+      // This fixture advances the real crew by explicit ticks. Do not let the
+      // visible frame run that same clock or move the camera between touch samples.
+      pageSuspended=true;
       Object.assign(state,{daytime:41,food:4,vegetables:6,rawMeat:3,fish:3,autonomy:false,resting:false,campClearingDone:true});
       state.emberTrade={...emberTrade.clean(null),active:true,gold:8};
       state.emberForgeWork=emberForge.clean(null);
@@ -32,6 +35,7 @@ assert.equal(url.hostname,'127.0.0.1');
       for(const d of emberCrew.people)Object.assign(d,{mode:'work',elapsed:d.id===3?12000:0,leg:-1,hunger:20,fatigue:3,campNav:null});
      },
      run(to,id=2){
+      pageSuspended=true;
       let walked=0,steps=0,max=0,minDry=true;
       while(state.emberCampVisit.kind!==to&&steps++<4300){
        const d=emberCrew.people[id],active=d.mode==='supply',prev={x:d.x,y:d.y};
@@ -52,7 +56,7 @@ assert.equal(url.hostname,'127.0.0.1');
      },
      approach(id=2){
       const d=emberCrew.people[id];state.x=d.x+37;state.y=d.y+24;focusGameSiblingCamera(state);
-      cam.x=d.x;cam.y=d.y-25;
+      pageSuspended=true;cam.x=d.x;cam.y=d.y-25;draw();
       return actionButtonState().verb;
      },
      target(id=2){
@@ -62,7 +66,12 @@ assert.equal(url.hostname,'127.0.0.1');
     };`+m)});
   });
   await p.goto(url.href,{waitUntil:'domcontentloaded'});
-  const ready=()=>p.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.daveVisitQA,undefined,{timeout:50000});
+  const ready=async()=>{
+   await p.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.daveVisitQA,undefined,{timeout:50000});
+   // World readiness occurs before the real Knowledge Stone loading fade completes.
+   // Keep the real frame running until the canvas can receive touch.
+   await p.waitForFunction(()=>{const opening=document.getElementById('woodlandOpening');return !opening||opening.hidden||getComputedStyle(opening).pointerEvents==='none';},undefined,{timeout:60000});
+  };
   await ready();
   const setup=await p.evaluate(()=>daveVisitQA.setup());assert.equal(setup.roster[2],'Dave Ironroot');
   assert.ok(setup.length>4000);assert.deepEqual(setup.blocked,[]);
@@ -70,7 +79,10 @@ assert.equal(url.hostname,'127.0.0.1');
   assert.equal(there.kind,'visiting');assert.equal(there.id,2);assert.equal(there.copies,1);assert.equal(there.inside,false);
   assert.ok(there.minDry&&there.max<5.51&&there.walked>=setup.length-6);assert.equal(there.stock,0);
   assert.equal(await p.evaluate(()=>daveVisitQA.approach()),'Trade for provisions');
-  const q=await p.evaluate(()=>daveVisitQA.target());await p.touchscreen.tap(q.x,q.y);
+  const q=await p.evaluate(()=>daveVisitQA.target());
+  const firstHits=await p.evaluate(({x,y})=>document.elementsFromPoint(x,y).slice(0,5).map(e=>({tag:e.tagName,id:e.id,cls:e.className,text:e.innerText?.slice(0,130),outer:e.outerHTML?.slice(0,180)})),q);
+  if(firstHits[0]?.id!=='game'){console.log('DAVE TAP BLOCKED',q,firstHits);if(process.env.DAVE_QA_OUT)await p.screenshot({path:process.env.DAVE_QA_OUT+'/blocked-dave.png'});}
+  assert.equal(firstHits[0]?.id,'game');await p.touchscreen.tap(q.x,q.y);
   await p.getByRole('heading',{name:'Dave Ironroot · Visiting First Clearing'}).waitFor({timeout:4000});
   assert.equal(await p.locator('[data-ember-camp-ingredient]').count(),1);
   await p.getByRole('button',{name:'Sell a vegetable · 2 gold'}).tap();
@@ -89,7 +101,9 @@ assert.equal(url.hostname,'127.0.0.1');
    assert.ok(guest.walked>=setup.length-6&&guest.minDry&&guest.max<5.51);
    if(id===0){
     assert.equal(await p.evaluate(i=>daveVisitQA.approach(i),id),'Trade for provisions');
-    const t=await p.evaluate(i=>daveVisitQA.target(i),id);await p.touchscreen.tap(t.x,t.y);
+    const t=await p.evaluate(i=>daveVisitQA.target(i),id);const hits=await p.evaluate(({x,y})=>document.elementsFromPoint(x,y).slice(0,5).map(e=>({tag:e.tagName,id:e.id,cls:e.className,text:e.innerText?.slice(0,130),outer:e.outerHTML?.slice(0,180)})),t);
+    if(hits[0]?.id!=='game'){console.log('BROKKR TAP BLOCKED',t,hits);if(process.env.DAVE_QA_OUT)await p.screenshot({path:process.env.DAVE_QA_OUT+'/blocked.png'});}
+    assert.equal(hits[0]?.id,'game');await p.touchscreen.tap(t.x,t.y);
     await p.getByRole('heading',{name:'Brokkr · Visiting First Clearing'}).waitFor({timeout:4000});
     assert.equal(await p.locator('[data-ember-camp-ingredient]').count(),3);
     await p.getByRole('button',{name:'Sell a fish · 2 gold'}).tap();

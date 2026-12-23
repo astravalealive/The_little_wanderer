@@ -9,6 +9,7 @@
  const definitions=Object.freeze({
   chopping:Object.freeze({radius:260,ttl:2200,interest:18}),
   mining:Object.freeze({radius:230,ttl:2000,interest:16}),
+  forging:Object.freeze({radius:280,ttl:2500,interest:18}),
   splash:Object.freeze({radius:180,ttl:1300,interest:13}),
   animalAlarm:Object.freeze({radius:270,ttl:2400,interest:45}),
   calling:Object.freeze({radius:200,ttl:3500,interest:35}),
