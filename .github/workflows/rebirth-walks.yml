@@ -15,6 +15,9 @@ on:
       - 'tests/live/camp-character-check-in.cjs'
       - 'tests/live/woodland-harvest-drops.cjs'
       - 'tests/live/resident-home-clues.cjs'
+      - 'woodland-troll-outdoor.js'
+      - 'tests/troll-mind.cjs'
+      - 'tests/live/troll-minds-browser.cjs'
       - 'tests/live/resident-wood-proposal.cjs'
       - 'tests/live/firefly-foreground.cjs'
       - 'tests/live/inca-night-watch.cjs'
@@ -306,6 +309,8 @@ jobs:
           export JSZIP_FILE="$PWD/node_modules/jszip/dist/jszip.min.js"
           curl -fsS --retry 5 --retry-connrefused "$GAME_PROFILE_URL" -o /dev/null
           node tests/live/resident-home-clues.cjs
+          node tests/troll-mind.cjs
+          node tests/live/troll-minds-browser.cjs
           for width in 390 1024; do
             for decision in approve decline; do
               PROPOSAL_WIDTH="$width" PROPOSAL_DECISION="$decision" node tests/live/resident-wood-proposal.cjs

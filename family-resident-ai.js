@@ -19,6 +19,10 @@
   'elf-keeper':profile({food:88,energy:82,health:98,knowledge:51,company:69},{scout:30,gather:41,rest:18,shelter:19,socialize:25}),
   'elf-finder':profile({food:85,energy:87,health:98,knowledge:44,company:46},{scout:39,gather:42,rest:12,shelter:13,socialize:43}),
   troll:profile({food:77,energy:94,health:96},{shelter:30,gather:27,repair:35,craft:37,patrol:33}),
+  'troll-bram':profile({food:79,energy:90,health:96,knowledge:45,company:63},{gather:38,scout:40,patrol:43,shelter:24,rest:15,socialize:28}),
+  'troll-pip':profile({food:76,energy:94,health:96,knowledge:35,company:48},{gather:43,scout:42,patrol:25,shelter:17,rest:12,socialize:40}),
+  'troll-orla':profile({food:83,energy:86,health:96,knowledge:53,company:55},{gather:44,scout:31,patrol:29,shelter:24,rest:19,socialize:34}),
+  'troll-tor':profile({food:81,energy:92,health:96,knowledge:60,company:70},{gather:34,scout:32,patrol:48,shelter:22,rest:14,socialize:21}),
   dwarf:profile({food:80,energy:88,health:92},{forge:44,repair:37,craft:30,trade:32,gather:24}),
   villager:profile({food:83,energy:86,health:91},{trade:32,gather:35,herd:36,fish:36,bake:36,craft:29,tend:37,repair:22}),
   haigen:profile({food:80,energy:83,health:93},{scout:37,fish:38,repair:34,study:26,socialize:22}),
@@ -173,7 +177,7 @@
    if(danger)continue;
    const blocked=near.some(e=>e.tag==='blockedRoute'&&Math.hypot(e.location.x-p.x,e.location.y-p.y)<28&&time-e.at<30000);
    const heard=near.some(e=>e.tag==='goodGathering'&&e.author!==id);
-   const visited=near.some(e=>e.author===id&&e.tag==='goodGathering');
+   const visited=near.some(e=>e.author===id&&(e.tag==='goodGathering'||goal==='scout'&&e.tag==='dryPath'));
    let score=100-Math.hypot(p.x-origin.x,p.y-origin.y)*.028-clamp(raw.rank,0,23)*4;
    if(raw.checked)score-=65;
    if(blocked)score-=30;

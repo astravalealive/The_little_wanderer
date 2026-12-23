@@ -1,0 +1,26 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const api=require('../family-resident-ai.js');
+const roster={bram:'troll-bram',pip:'troll-pip',orla:'troll-orla',tor:'troll-tor'};
+const book=api.load(null,roster),choices=Object.keys(roster).map(id=>api.decide(book,id,{now:1000,enabled:true,available:['scout','patrol']}));
+assert.ok(new Set(choices).size>=2);
+const ctx={window:{}};vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../woodland-troll-outdoor.js'),'utf8'),ctx);
+const make=({food,energy=90,berries=[],frogs=[],ripe=true}={})=>{
+ const t={x:0,y:0,sprite:2,clueRetry:2000,stops:0,soundRetry:2000,outingUntil:60000};
+ const state={gardenTier:1,removed:[],nextTrollFrogHuntAt:0,nextTrollVegRaidAt:0};
+ const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+ const system=ctx.window.HaigenTrollOutdoor({farmDimensions:()=>({w:100,h:100}),gardenPlot:{x:100,y:0},trollStumpHome:{x:50,y:50},state,caveTrolls:[t],farmTask:()=>ripe?{pick:true,crop:'cabbage',k:0,goal:{x:100,y:0}}:null,frogs,time:1000,blockedBySolid:()=>false,walkingLakeLevel:()=>1,dist,atelier:{works:[]},artCart:{x:200,y:0},objects:[],trollInterests:[[],[],[]],nicoGround:()=>true,mind:()=>({needs:{food,energy,knowledge:80}}),foodSites:()=>berries,chooseSite:(t,sites)=>sites.length?{site:sites[0],reason:'reachable'}:null,decide:()=> 'scout'});
+ return system.outdoorGoal(t);
+};
+assert.ok(!make({food:75}).raid);
+assert.ok(!make({food:35}).raid);
+assert.ok(make({food:15}).raid);
+assert.ok(!make({food:15,ripe:false}).raid);
+assert.equal(make({food:15,berries:[{x:50,y:30,food:true,foodId:23}]}).foodId,23);
+assert.equal(make({food:55,energy:20}).to,'home');
+const frog=(n,pond)=>Array.from({length:n},(_,i)=>({id:i+1,x:i+1,y:20,habitat:i<pond?'pond':'marsh'}));
+assert.ok(!make({food:35,frogs:frog(26,26)}).frogId);
+assert.ok(!make({food:35,frogs:frog(31,18)}).frogId);
+assert.ok(make({food:35,frogs:frog(31,19)}).frogId);
+assert.ok(!make({food:75,frogs:frog(31,19)}).frogId);
+console.log('PASS differentiated troll decisions; finite forage first, food shortage, desperate crop raid, exhaustion, real frog population floors.');
