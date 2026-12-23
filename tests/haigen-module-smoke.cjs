@@ -1211,3 +1211,6 @@ require('./mam-dinner-horn.cjs');
 require('./live/landing-tracks-state.cjs');
 
 require('./mothlight-hideaway.cjs');
+
+require("./world-music.cjs");
+require("./world-effects.cjs");

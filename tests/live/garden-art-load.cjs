@@ -12,9 +12,9 @@ const sizes=[[1419,537],[1536,1024],[1672,925],[1672,924],[1671,941]];
 const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});
 try{for(const [width,height] of [[390,844],[1024,768]]){
  const p=await browser.newPage({viewport:{width,height},hasTouch:true,isMobile:true}),errors=[],requests=[];
- p.on('pageerror',e=>errors.push(e.message));p.on('request',r=>{if(/viking_farm_|a_clean_transparent_background_like_sprite_sheet|garden-tier-/.test(r.url()))requests.push(r.url())});
+ p.on('pageerror',e=>errors.push(e.message));p.on('request',r=>{if(/viking_farm_|garden-crops-weathered|garden-tier-/.test(r.url()))requests.push(r.url())});
  await p.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
- if(width===1024)await p.route('**/a_clean_transparent_background_like_sprite_sheet.png*',r=>r.request().url().includes('?retry=1')?r.continue():r.abort());
+ if(width===1024)await p.route('**/assets/garden-crops-weathered.webp*',r=>r.request().url().includes('?retry=1')?r.continue():r.abort());
  await p.route('**/haigen-engine-v588.js?*',async r=>{
   const a=await r.fetch(),s=await a.text(),key=' window.__v127Bridge={';
   assert.equal(s.split(key).length,2);
@@ -95,7 +95,7 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
  });
  const ready=()=>p.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.gardenArtQA,null,{timeout:65000,polling:200});
  await p.goto(url.href,{waitUntil:'domcontentloaded'});await ready();
- assert.ok(requests.every(s=>s.includes('/viking_farm_1.png')),'startup must not fetch other tiers or crop atlas');
+ assert.ok(requests.every(s=>s.includes('/viking_farm_1-weathered.webp')),'startup must not fetch other tiers or crop atlas');
  for(const t of [1,2,3,4,5]){
   const start=await p.evaluate(t=>gardenArtQA.prepare(t),t);
   const [iw,ih]=sizes[t-1],w=[360,440,520,600,680][t-1];
@@ -105,7 +105,7 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
   assert.deepEqual(end.geom,start.geom);assert.deepEqual(end.loaded,sizes[t-1]);
   assert.deepEqual(end.reached,Array.from({length:t},(_,i)=>i+1));
  }
- assert.ok(requests.every(s=>!s.includes('sprite_sheet')&&!s.includes('garden-tier-')));
+ assert.ok(requests.every(s=>!s.includes('garden-crops-weathered')&&!s.includes('garden-tier-')));
  assert.equal(requests.filter(s=>s.includes('viking_farm_')).length,5);
  const point=await p.evaluate(()=>gardenArtQA.plantReady());await p.touchscreen.tap(point.x,point.y);
  await p.getByRole('button',{name:'Plant or harvest crops'}).tap();
@@ -113,7 +113,7 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
  assert.deepEqual(await p.evaluate(()=>gardenArtQA.plantState()),[0,'planted',0]);
  await p.getByRole('button',{name:'Close panel'}).tap();
  await p.waitForFunction(()=>gardenArtQA.growth().crop===1536&&gardenArtQA.growth().paint>0,null,{timeout:25000,polling:200});
- assert.equal(requests.filter(s=>s.includes('sprite_sheet')).length,width===1024?2:1);
+ assert.equal(requests.filter(s=>s.includes('garden-crops-weathered')).length,width===1024?2:1);
  assert.equal(await p.evaluate(()=>gardenArtQA.ripen()),'ripe');
  await p.touchscreen.tap(point.x,point.y);await p.getByRole('button',{name:'Plant or harvest crops'}).tap();
  await p.locator('[data-pick="turnips:0"]').tap();

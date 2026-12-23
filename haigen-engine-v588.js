@@ -2894,7 +2894,7 @@ function harvestGarden(crop,k,inca=false){
  crop=crop||gardenCrops.find(c=>gardenCropRipe(c));if(!gardenCrops.includes(crop))return false;
  if(k===undefined)k=Array.from({length:gardenCapacity()},(_,i)=>i).find(i=>gardenCropRipe(crop,i));
  if(!gardenCropRipe(crop,k)||vegetableBasket(inca)>=vegetableBasketLimit)return false;
- const seeds=Number(state.gardenSeeds[crop]);state.gardenSlots[crop][k]={ready:0,picked:Date.now()};setVegetableBasket(inca,vegetableBasket(inca)+1);state.gardenSeeds[crop]=(Number.isFinite(seeds)?Math.max(0,Math.floor(seeds)):0)+1;gatheringPose(inca);save();return true;
+ const seeds=Number(state.gardenSeeds[crop]);state.gardenSlots[crop][k]={ready:0,picked:Date.now()};setVegetableBasket(inca,vegetableBasket(inca)+1);state.gardenSeeds[crop]=(Number.isFinite(seeds)?Math.max(0,Math.floor(seeds)):0)+1;gatheringPose(inca);soundEffect('gather',inca?incaActor:state);save();return true;
 }
 function gardenCropVisualStage(crop,k=0){const s=gardenSlot(crop,k);if(gardenCropRipe(crop,k))return 'ripe';if(s?.ready)return gardenCropProgress(crop,k)<.28?'planted':'growing';return s?.picked&&Date.now()-s.picked<900?'picked':'empty'}
 // Approved painted ground aspect is geometric data, not an image load event.
@@ -3047,7 +3047,7 @@ function checkFishingBite(){
  if(!state.castAt)return;
  if(!heldFishingLine()){clearFishingLine();return;}
  if(Date.now()>=state.biteAt&&!state.biteNotified){
-  state.biteNotified=true;notify('🎣 The float is bobbing! Reel in with your fishing rod!');
+  state.biteNotified=true;soundEffect('water',state.rodCast);notify('🎣 The float is bobbing! Reel in with your fishing rod!');
  }
 }
 function updateChickens(dt){
@@ -3312,7 +3312,7 @@ function hitWildlife(){
 function collectMeat(){
  const item=state.meatDrops.filter(d=>meatAge(d)<300000&&dist(d,state)<98).sort((a,b)=>dist(a,state)-dist(b,state))[0];
  if(!item)return false;
- state.rawMeat+=item.amount;state.meatDrops=state.meatDrops.filter(d=>d.id!==item.id);
+ state.rawMeat+=item.amount;state.meatDrops=state.meatDrops.filter(d=>d.id!==item.id);soundEffect('gather',item);
  notify('🥩 Collected '+item.amount+' raw meat. Cook it at camp.');save();return true;
 }
 function applyPoison(){
@@ -4860,7 +4860,7 @@ function takeRipeBerries(o){
 }
 function pickBerries(o,inca=false){
  if(!takeRipeBerries(o)){notify('🫐 This bush needs time to grow more berries.');return false}
- gatheringPose(inca);state.berries+=3;mindEvent('gather','berries');soundEffect('gather');notify('🫐 Picked 3 berries! The bush stays growing.');
+ gatheringPose(inca);state.berries+=3;mindEvent('gather','berries');soundEffect('gather',o);notify('🫐 Picked 3 berries! The bush stays growing.');
  return true;
 }
 // Forest-floor mushroom clusters are no longer just decorative.
@@ -4878,7 +4878,7 @@ function woodlandFungiReady(o){const at=Number(state.harvestedAt['fungi:'+o.seed
 function pickWoodlandFungi(o,inca=false){
  if(!woodlandFungiReady(o))return false;
  state.harvestedAt['fungi:'+o.seed]=Date.now();
- gatherMushroom(o,inca);soundEffect('gather');
+ gatherMushroom(o,inca);soundEffect('gather',o);
  return true;
 }
 // Physical mining: only pickaxe impacts create collectable small stone. Legacy
@@ -4913,7 +4913,7 @@ function collectStonePiece(o,inca=false){
  const i=state.stoneDrops.findIndex(d=>d.id===o.id);
  if(i<0)return false;
  gatheringPose(inca);const piece=state.stoneDrops[i];state.stone+=Math.max(1,Number(piece.amount)||1);
- state.stoneDrops.splice(i,1);
+ state.stoneDrops.splice(i,1);soundEffect('gather',piece);
  if(!state.autonomy)notify('🪨 Collected a small stone piece.');
  save();return true;
 }
@@ -7225,7 +7225,7 @@ function drawSmallTrailFire(p,lit){
 }
 function fireLoaded(f){return f.loaded===true||f.lit===true}
 function loadCampfire(f,actor=state){if(fireLoaded(f)||dist(actor,f)>112)return false;const availableStore=Number.isFinite(state.woodStored)?Math.max(0,state.woodStored):0;const carried=Number.isFinite(state.wood)?Math.max(0,state.wood):0;const stored=state.woodStorageTier&&dist(actor,cottage)<510?availableStore:0;if(stored+carried<3)return false;const fromStore=Math.min(3,stored);state.woodStored=availableStore-fromStore;state.wood=carried-(3-fromStore);f.loaded=true;f.lit=false;f.fuel=0;save();notify('🪵 Campfire loaded.');return true}
-function lightCampfire(f,actor=state){if(!fireLoaded(f)||f.lit===true||dist(actor,f)>112)return false;f.lit=true;f.fuel=1200;save();notify('🔥 Campfire lit!');return true}
+function lightCampfire(f,actor=state){if(!fireLoaded(f)||f.lit===true||dist(actor,f)>112)return false;f.lit=true;f.fuel=1200;soundEffect('firelight',f);save();notify('🔥 Campfire lit!');return true}
 function tendFire(f,actor){
  if(!f||dist(actor,f)>112)return false;
  if(!fireLoaded(f))return loadCampfire(f,actor);
@@ -7580,7 +7580,7 @@ function claimFallenTimber(o){
 function collectLooseWood(o){
  if(!claimFallenTimber(o))return false;
  state.twigs++;state.autoSteps++;
- startHaigenAction('gather',550);
+ soundEffect('gather',o);startHaigenAction('gather',550);
  if(!state.autonomy)notify('🪵 Picked up fallen timber and a twig.');
  save();return true;
 }
@@ -11451,8 +11451,8 @@ function paintedGardenImage(src){
 // real planted crop can be drawn. An offline load never switches styles.
 const vikingFarmImages=Array(5).fill(null);
 let vikingCropAtlas=null;
-function vikingFarmImage(tier){return vikingFarmImages[tier-1]??=paintedGardenImage('viking_farm_'+tier+'.png');}
-function vikingCropImage(){return vikingCropAtlas??=paintedGardenImage('a_clean_transparent_background_like_sprite_sheet.png');}
+function vikingFarmImage(tier){return vikingFarmImages[tier-1]??=paintedGardenImage('assets/viking_farm_'+tier+'-weathered.webp');}
+function vikingCropImage(){return vikingCropAtlas??=paintedGardenImage('assets/garden-crops-weathered.webp');}
 // Survey pegs on bare ground. No change to authored plot locations or tap radii.
 function drawRebirthPlotMarker(p){
  const x=p.x,y=p.y,jetty=p.kind==='jetty',hx=jetty?42:69,top=jetty?17:46,bottom=jetty?11:44;
@@ -14167,7 +14167,7 @@ function drawCampDebris(d){
 }
 function collectCampDebris(d){
  if(state.campClearingDone||state.campClearingPicked.includes(d.id))return;
- state.campClearingPicked.push(d.id);
+ state.campClearingPicked.push(d.id);soundEffect('gather',d);
  if(d.kind==='stones')state.stone+=2;
  else if(d.kind==='branches'){gainWood(1);state.twigs+=2}
  else{state.twigs+=2;state.leaves+=2}
@@ -20640,12 +20640,12 @@ function teamFinish(j,o,who){
  const p=who==='inca'?incaActor:who==='kev'?grandBook.actors.kev:who==='amy'?amyActor:state;
  if(dist(p,o)>81)return false;
  const key=j.ref.kind;
- if(key==='tree'){if(!harvest(o))return false;gainWood(4);state.twigs+=2;}
+ if(key==='tree'){if(!harvest(o))return false;gainWood(4);state.twigs+=2;soundEffect('chop',o);}
  else if(key==='log'){if(!claimFallenTimber(o))return false;state.twigs++;}
  else if(key==='bush'){
   if(who==='amy'){
    if(!takeRipeBerries(o))return false;
-   state.berries+=3;amyRecord('gather','done','berries','goodGathering',o);soundEffect('gather');
+   state.berries+=3;amyRecord('gather','done','berries','goodGathering',o);soundEffect('gather',o);
   }else if(!pickBerries(o,who==='inca'))return false;
  }
  else if(key==='fungi'){if(!pickWoodlandFungi(o,who==='inca'))return false;}
@@ -21561,7 +21561,7 @@ function nikoHideOutside(dt){
  t.ms+=dt;nico.elapsed+=dt;
  if(t.phase==='cast'){
   if(t.ms<800)return true;
-  t.phase='through';nikoHideArch={gate,until:time+11000};nico.magic=null;
+  t.phase='through';nikoHideArch={gate,until:time+11000};nico.magic=null;soundEffect('portal',gate);
  }
  const target=t.phase==='walk'?t.stand:gate,d=dist(nico,target);
  if(d>.6){
@@ -21621,7 +21621,7 @@ function tickNikoHideaway(dt){
  const gate=nikoGateUsable(anchor)?anchor:nikoReturnSpot(anchor);
  const land=gate&&nikoReturnSpot({x:gate.x,y:gate.y+28});
  if(!land)return;
- if(!h.trip.returning){h.trip.returning=1;nikoHideArch={gate,until:time+6250};return;}
+ if(!h.trip.returning){h.trip.returning=1;nikoHideArch={gate,until:time+6250};soundEffect('portal',gate);return;}
  h.trip.returning+=dt;
  if(h.trip.returning<740)return;
  if(!nikoSandboxAPI.leaveHideaway(nikoSandbox,nikoHideDay()+.9+seeded(Math.floor(state.daytime)+132)*1.35))return;
@@ -22145,7 +22145,7 @@ function tickNikoOrder(dt){
   if(dist(a,q.gate)>104){stopNikoOrder('Niko lowered his staff. Stay in the clearing while he casts.');return false;}
   if(q.age>=800){
    if(!nikoOrderPad(q)||campDanger(q.gate.x,q.gate.y)){stopNikoOrder('Niko cannot open the gate here.');return false;}
-   Object.assign(q,{phase:'open',age:0,expiresAt:Date.now()+NIKO_PORTAL_LIFETIME,entry:{x:a.x,y:a.y},probe:0});
+   Object.assign(q,{phase:'open',age:0,expiresAt:Date.now()+NIKO_PORTAL_LIFETIME,entry:{x:a.x,y:a.y},probe:0});soundEffect('portal',q.gate);
    nico.magic=null;nicoAction('idle');notify((q.realm==='alfheim'?'Álfheim':'Mothlight Vale')+' · Walk into the arch within one minute.');
   }
   return true;
@@ -22226,7 +22226,7 @@ function enterNikoVale(){
   nikoHideTravel={gate:g,stand:g,phase:'through',ms:0};
  cameraDetached=false;look.x=look.y=0;cameraTouches.clear();pinchDistance=0;
  if(controlledSibling==='haigen')state.resting=false;
- save();notify('Mothlight Vale · Niko’s woodland hideaway.');
+ save();soundEffect('portal');notify('Mothlight Vale · Niko’s woodland hideaway.');
  return true;
 }
 function nikoReturnSpot(p,ignoreDanger=false){
@@ -22253,7 +22253,7 @@ function leaveNikoVale(v=nikoVisit){
  if(away){awayPortal=null;save();return true;}
  cam.x=p.x;cam.y=p.y;nikoVisit=null;nikoValeView=null;release();
  cameraDetached=false;look.x=look.y=0;cameraTouches.clear();pinchDistance=0;
- save();notify(near?'Haigen’s Woodlands · Midgard':'The arch found another dry landing in Midgard.');
+ save();soundEffect('portal');notify(near?'Haigen’s Woodlands · Midgard':'The arch found another dry landing in Midgard.');
  return true;
 }
 function nikoValeGround(x,y,boat=false){
@@ -25752,7 +25752,7 @@ function haigenUseNet(){
   frog.x=pos.x;frog.y=pos.y;frog.fromX=pos.x;frog.fromY=pos.y;
   frog.toX=pos.x;frog.toY=pos.y;frog.hopUntil=0;frog.hopAt=time+1400;frog.safeUntil=time+5500;
   state.carriedFrogId=-1;state.frogsReleased++;
-  startHaigenAction('release',850);
+  startHaigenAction('release',850);soundEffect('splash',pos);
   notify('🐸 Released gently back into its habitat!');save();return true;
  }
  // Choose the nearest target, with a short no-recapture period for frogs.
@@ -25765,12 +25765,12 @@ function haigenUseNet(){
  const target=targets[0];
  if(target?.kind==='frog'){
   state.carriedFrogId=target.creature.id;
-  startHaigenAction('catch',950);
+  startHaigenAction('catch',950);soundEffect('gather',target.creature);
   notify('🐸 Gently scooped up a frog. Return to the pond and use the net to release it.');save();return true;
  }
  if(target?.kind==='butterfly'){
   target.creature.hiddenUntil=time+20000;state.butterfliesCaught++;
-  startHaigenAction('net',850);
+  startHaigenAction('net',850);soundEffect('gather',target.creature);
   notify('🦋 Caught a butterfly! It will flutter free again shortly.');save();return true;
  }
  if(wet&&water==='lake'&&!state.raftAfloat&&!state.skiffAtSea){
@@ -25779,7 +25779,7 @@ function haigenUseNet(){
   const at={x:state.x+delta[0],y:state.y+delta[1]};
   const common=lakeWildlifeAPI.takeRodFish(schools,1,at,54);
   startHaigenAction('net',800);
-  if(common){state.fish++;state.fishLifecycle.netFish++;notify('🐟 Scooped a fish from the shallows.');save();return true;}
+  if(common){state.fish++;state.fishLifecycle.netFish++;soundEffect('splash',at);notify('🐟 Scooped a fish from the shallows.');save();return true;}
   notify('Wait for a fish to swim close enough to the net.');return false;
  }
  startHaigenAction('net',650);
@@ -25870,8 +25870,8 @@ function haigenUseRod(){
   state.castAt=Date.now();
   state.biteAt=state.castAt+5500+Math.floor(Math.random()*4000);
   state.biteNotified=false;
-  startHaigenAction('cast',1050);
-  notify('🎣 Cast! Watch the float for a bite.');save();return true;
+  startHaigenAction('cast',1050);soundEffect('cast',spot);
+  soundEffect('splash',spot);notify('🎣 Cast! Watch the float for a bite.');save();return true;
  }
  if(Date.now()<state.biteAt){
   startHaigenAction('reel',650);
@@ -25883,7 +25883,7 @@ function haigenUseRod(){
  if(!qty){notify('🎣 The fish got away. Give the lake time to recover.');save();return false;}
  if(line.water==='lake')state.fishLifecycle.rodFish+=qty;
  state.fish+=qty;
- startHaigenAction('land',1400);
+ startHaigenAction('land',1400);soundEffect('splash',line);
  notify('🐟 Haigen landed '+qty+' fish!');save();return true;
 }
 function useTool(){if(sharedRaftActorRide(controlledSibling))return;if(campDoorRoom||nikoVisit||duneBasinVisit)return;if(dunesFerryTrip)return;if(mountainInside)return;if(stockhouseVisit)return;if(alfheimVisit)return;if(emberRoom){notify('Tools stay sheathed inside the forge.');return;}if(controlledSibling==='inca')return;if(state.equipped==='hammer'&&workshopPlan().hammer){repairWorkshop();return;}if(state.skiffAtSea||collapseRemaining>0)return;if(state.autonomy)setAutonomy(false);if((state.equipped==='bow'||state.equipped==='crossbow')&&window.__gloamAddon?.useTool())return;if(window.__krakkle&&window.__krakkle.strike())return;if(window.__swampBosses&&window.__swampBosses.strike())return;if(window.__thrummaw&&window.__thrummaw.useTool&&window.__thrummaw.useTool())return;if(window.__gloamAddon&&window.__gloamAddon.useTool())return;if(state.equipped==='net'){haigenUseNet();return}if(state.equipped==='rod'){haigenUseRod();return}if(hitWildlife()){if(state.equipped!=='hands')startToolSwing(state.equipped);return}if(state.equipped!=='hands'&&state.tools[state.equipped])startToolSwing(state.equipped);if(state.equipped==='pickaxe'&&state.tools.pickaxe){const rock=objects.filter(o=>o.type==='rock'&&!state.removed.includes(o.id)&&!campsiteProtected(o)&&dist(o,state)<130).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(rock){breakBoulder(rock);return}digGround('pickaxe');return}if(state.equipped==='shovel'&&state.tools.shovel){digGround('shovel');return}if(state.equipped==='axe'&&state.tools.axe){const tree=objects.filter(o=>o.type==='tree'&&!campsiteProtected(o)&&!state.removed.includes(o.id)&&near(o,145)).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(tree){soundEffect('chop',tree);const hits=(state.treeHits[tree.id]||0)+1;state.treeHits[tree.id]=hits;if(hits>=3){harvest(tree);mindEvent('gather','tree');delete state.treeHits[tree.id];if(tree.id===runeGuardianId)memory('ᚠ Haigen cleared the guardian tree and uncovered the ancient rune stone!');const base=Date.now()+'-'+tree.id;for(const [i,kind] of ['log','log','twig','leaves'].entries())state.fallen.push({id:base+'-'+i,x:clamp(tree.x+(i-1.5)*23,WORLD_MIN+50,WORLD-50),y:clamp(tree.y+20+(i%2)*25,WORLD_MIN+50,WORLD-50),kind});notify('🌲 TIMBER! Collect logs, twigs and leaves with X.')}else notify('🪓 Chop! '+hits+'/3 hits.');save()}else{soundEffect('swing');notify('🪓 Swing! Move closer to a tree.')}}else if(state.equipped==='torch'&&state.tools.torch){soundEffect('swing');notify('🔦 Haigen raises his torch.')}else notify('✋ Equip a tool using LB/RB or the hotbar.')}let gamepadXHeld=false,gamepadRTHeld=false;let gamepadStartHeld=false,gamepadBHeld=false;
@@ -26360,7 +26360,7 @@ if(category==='building'){campBuild();return}
 const choices=availableRecipes().filter(({r})=>selected.kinds.includes(r.kind));
 open(`<h2>${selected.title}</h2><p>${selected.subtitle}</p><button class="btn" id="craftBack" type="button">← All categories</button>${choices.map(v=>recipeCard(v,'recipe')).join('')||'<p>Nothing available yet.</p>'}<p class="small">🪵 ${state.wood} carried · 📦 ${state.woodStored} stored · 🪨 ${state.stone} stone · 🌿 ${state.twigs} twigs · 🍃 ${state.leaves} leaves</p>${category==='tools'?'<p class="small">Your crafted tools appear in the hotbar.</p>':''}${category==='remedies'?'<p class="small">🍓 '+state.berries+' berries · 🍄 '+state.mushrooms+' edible mushrooms · 🩵 '+state.medicinalMushrooms+' medicinal · 🥩 '+state.rawMeat+' raw meat · 🧪 '+state.antidotes+' antidotes</p>':''}<p class="small">Press B to return to the woodland.</p>`);
 document.getElementById('craftBack').onclick=()=>craft();document.querySelectorAll('[data-recipe]').forEach(b=>b.onclick=()=>build(+b.dataset.recipe))}
-function build(i){let r=recipes[i];if(!r)return;if(r.kind==='fishMeal'){const f=campsiteFire();if(interactFishRoast(f))close();return}if(window.__gloamAddon?.craftLocked(r))return;if(['salve','tea','mushroomMeal','meal','eggMeal','fishMeal','meatMeal','antidote','vegetableMeal'].includes(r.kind)&&dist(state,cottage)>270&&!state.structures.some(f=>f.kind==='campfire'&&dist(state,f)<160)){notify('🔥 Return to camp or a campfire to prepare this.');return}if(campStages.some(t=>t.kind===r.kind)&&campStages[state.campTier]?.kind!==r.kind){notify('🔒 Finish the current home upgrade first.');return}const herbTotal=Object.values(state.herbs).reduce((a,b)=>a+b,0);if(availableCampWood()<r.wood||state.stone<r.stone||state.berries<(r.berries||0)||state.mushrooms<(r.mushrooms||0)||state.eggs<(r.eggs||0)||state.fish<(r.fish||0)||state.rawMeat<(r.rawMeat||0)||state.vegetables<(r.vegetables||0)||state.medicinalMushrooms<(r.medicinalMushrooms||0)||herbTotal<(r.herbs||0)||state.twigs<(r.twigs||0)||state.leaves<(r.leaves||0)){notify('Not enough materials yet!');return}let firstBuild;const portable=['salve','tea','mushroomMeal','eggMeal','fishMeal','meatMeal','antidote','vegetableMeal','axe','torch','shovel','pickaxe','net','meal'].includes(r.kind)||campStages.some(t=>t.kind===r.kind);if(!portable){firstBuild=r.kind==='shelter'&&!state.structures.some(q=>q.kind==='shelter')?{x:cottage.x+35,y:cottage.y-10}:r.kind==='campfire'&&!state.structures.some(q=>q.kind==='campfire')?firstFire:{x:clamp(state.x+rand(70,125),WORLD_MIN+100,WORLD-100),y:clamp(state.y+rand(55,105),WORLD_MIN+100,WORLD-100)};if(r.kind==='campfire'&&spareFireCrowdsLonghouse(firstBuild.x,firstBuild.y)){notify('Leave the longhouse steps clear.');return;}if(!placementAllowed(firstBuild.x,firstBuild.y)){notify('Choose clear ground away from farms and paths.');return;}}spendCampWood(r.wood);state.stone-=r.stone;state.berries-=r.berries||0;state.mushrooms-=r.mushrooms||0;state.eggs-=r.eggs||0;state.fish-=r.fish||0;state.rawMeat-=r.rawMeat||0;state.vegetables-=r.vegetables||0;state.medicinalMushrooms-=r.medicinalMushrooms||0;state.twigs-=r.twigs||0;state.leaves-=r.leaves||0;let need=r.herbs||0;for(const k of Object.keys(state.herbs)){const used=Math.min(need,state.herbs[k]);state.herbs[k]-=used;need-=used;if(!need)break}if(window.__gloamAddon?.crafted(r)){close();save();return}if(['salve','tea','mushroomMeal','eggMeal','fishMeal','meatMeal','antidote','vegetableMeal'].includes(r.kind)){startHaigenAction('cook',1100);if(r.kind==='salve')state.potions++;else if(r.kind==='antidote')state.antidotes++;else state.food++;close();notify(r.name+' prepared!');save();return}if(['axe','torch','shovel','pickaxe','net'].includes(r.kind)){state.tools[r.kind]++;equipTool(r.kind);close();notify(r.name+' crafted!');save();return}if(r.kind==='meal'){state.food++;startHaigenAction('cook',1100);close();notify('🍲 Meal prepared!');save();return}if(campStages.some(t=>t.kind===r.kind)){state.campTier++;prepareHomeInteriors();housePreviewTier=0;mindEvent('build',r.name);state.structures=state.structures.filter(q=>!campStages.some(t=>t.kind===q.kind));memory('🏡 Haigen upgraded the campsite: '+r.name+'!');close();notify('✨ New home built! Another plan has been unlocked.');save();return}state.structures.push({kind:r.kind,x:firstBuild.x,y:firstBuild.y,...(r.kind==='campfire'?{lit:false,loaded:false,fuel:0}:{})});if(r.kind==='shelter')memory('🏕️ Haigen built his first woodland shelter in the clearing!');if(r.kind==='campfire')memory('🔥 Haigen laid a stone-ring fire pit for his first camp!');mindEvent('build',r.name);if(!state.quests.home){state.quests.home=true;memory('Haigen built his first woodland structure!')}close();notify(`${r.name} built!`);save()}function help(){open(`<h2>🌲 Welcome to Haigen's World</h2>
+function build(i){let r=recipes[i];if(!r)return;if(r.kind==='fishMeal'){const f=campsiteFire();if(interactFishRoast(f))close();return}if(window.__gloamAddon?.craftLocked(r))return;if(['salve','tea','mushroomMeal','meal','eggMeal','fishMeal','meatMeal','antidote','vegetableMeal'].includes(r.kind)&&dist(state,cottage)>270&&!state.structures.some(f=>f.kind==='campfire'&&dist(state,f)<160)){notify('🔥 Return to camp or a campfire to prepare this.');return}if(campStages.some(t=>t.kind===r.kind)&&campStages[state.campTier]?.kind!==r.kind){notify('🔒 Finish the current home upgrade first.');return}const herbTotal=Object.values(state.herbs).reduce((a,b)=>a+b,0);if(availableCampWood()<r.wood||state.stone<r.stone||state.berries<(r.berries||0)||state.mushrooms<(r.mushrooms||0)||state.eggs<(r.eggs||0)||state.fish<(r.fish||0)||state.rawMeat<(r.rawMeat||0)||state.vegetables<(r.vegetables||0)||state.medicinalMushrooms<(r.medicinalMushrooms||0)||herbTotal<(r.herbs||0)||state.twigs<(r.twigs||0)||state.leaves<(r.leaves||0)){notify('Not enough materials yet!');return}let firstBuild;const portable=['salve','tea','mushroomMeal','eggMeal','fishMeal','meatMeal','antidote','vegetableMeal','axe','torch','shovel','pickaxe','net','meal'].includes(r.kind)||campStages.some(t=>t.kind===r.kind);if(!portable){firstBuild=r.kind==='shelter'&&!state.structures.some(q=>q.kind==='shelter')?{x:cottage.x+35,y:cottage.y-10}:r.kind==='campfire'&&!state.structures.some(q=>q.kind==='campfire')?firstFire:{x:clamp(state.x+rand(70,125),WORLD_MIN+100,WORLD-100),y:clamp(state.y+rand(55,105),WORLD_MIN+100,WORLD-100)};if(r.kind==='campfire'&&spareFireCrowdsLonghouse(firstBuild.x,firstBuild.y)){notify('Leave the longhouse steps clear.');return;}if(!placementAllowed(firstBuild.x,firstBuild.y)){notify('Choose clear ground away from farms and paths.');return;}}spendCampWood(r.wood);state.stone-=r.stone;soundEffect('craft');state.berries-=r.berries||0;state.mushrooms-=r.mushrooms||0;state.eggs-=r.eggs||0;state.fish-=r.fish||0;state.rawMeat-=r.rawMeat||0;state.vegetables-=r.vegetables||0;state.medicinalMushrooms-=r.medicinalMushrooms||0;state.twigs-=r.twigs||0;state.leaves-=r.leaves||0;let need=r.herbs||0;for(const k of Object.keys(state.herbs)){const used=Math.min(need,state.herbs[k]);state.herbs[k]-=used;need-=used;if(!need)break}if(window.__gloamAddon?.crafted(r)){close();save();return}if(['salve','tea','mushroomMeal','eggMeal','fishMeal','meatMeal','antidote','vegetableMeal'].includes(r.kind)){startHaigenAction('cook',1100);if(r.kind==='salve')state.potions++;else if(r.kind==='antidote')state.antidotes++;else state.food++;close();notify(r.name+' prepared!');save();return}if(['axe','torch','shovel','pickaxe','net'].includes(r.kind)){state.tools[r.kind]++;equipTool(r.kind);close();notify(r.name+' crafted!');save();return}if(r.kind==='meal'){state.food++;startHaigenAction('cook',1100);close();notify('🍲 Meal prepared!');save();return}if(campStages.some(t=>t.kind===r.kind)){state.campTier++;prepareHomeInteriors();housePreviewTier=0;mindEvent('build',r.name);state.structures=state.structures.filter(q=>!campStages.some(t=>t.kind===q.kind));memory('🏡 Haigen upgraded the campsite: '+r.name+'!');close();notify('✨ New home built! Another plan has been unlocked.');save();return}state.structures.push({kind:r.kind,x:firstBuild.x,y:firstBuild.y,...(r.kind==='campfire'?{lit:false,loaded:false,fuel:0}:{})});if(r.kind==='shelter')memory('🏕️ Haigen built his first woodland shelter in the clearing!');if(r.kind==='campfire')memory('🔥 Haigen laid a stone-ring fire pit for his first camp!');mindEvent('build',r.name);if(!state.quests.home){state.quests.home=true;memory('Haigen built his first woodland structure!')}close();notify(`${r.name} built!`);save()}function help(){open(`<h2>🌲 Welcome to Haigen's World</h2>
 <p><b>Move:</b> Use the touch joystick, left stick, or WASD / arrow keys.</p>
 <p><b>Collect:</b> Stand beside what you want to pick up or interact with. Tap Collect, press Xbox X, or press Space.</p>
 <p><b>Use a tool:</b> Pick a tool in the hotbar, then tap Use tool or press Xbox RT. Pick up fallen timber with Collect; use an axe on trees and a pickaxe on rock.</p>
@@ -26788,7 +26788,7 @@ function beginCampDoor(door,who,foot){
  campDoorWalk=null;campDoorRoom={kind:door.id,who,x:.5,y,dir:'up',moving:false,anim:0,entry,preview:door.preview===true};
  visitorRoom=door.id;visitorBuilding=familyDoorBuilding(door.id);visitorDoor=null;visitorInnerDoor=null;
  releaseMovement();
- if(!door.preview){state.campDoorVisit={kind:door.id,who,x:.5,y,entry};save();}
+ if(!door.preview){state.campDoorVisit={kind:door.id,who,x:.5,y,entry};save();soundEffect('door');}
  return true;
 }
 function restoreCampDoor(){
@@ -26821,7 +26821,7 @@ function finishCampDoor(){
  if(out)Object.assign(a,out);
  if(v.who==='inca'){Object.assign(a,{moving:false,room:null});incaMind().position={x:a.x,y:a.y,room:null};}
  campDoorRoom=null;delete state.campDoorVisit;visitorRoom=null;visitorDoor=null;visitorInnerDoor=null;
- campDoorReadyAt=performance.now()+650;releaseMovement();focusGameSiblingCamera(a);idleTime=0;save();return true;
+ campDoorReadyAt=performance.now()+650;releaseMovement();focusGameSiblingCamera(a);idleTime=0;save();soundEffect('door');return true;
 }
 function lodgeShoreLine(a,b,minLevel){
  const n=Math.max(1,Math.ceil(dist(a,b)/4));
@@ -28941,7 +28941,7 @@ function kevDoGroundJob(a,j,now){
   if(!kevLampRound(phase))return 'I replaced a damaged torch fitting.';
  }
  if(!kevLampRound(phase)||torchPostBurning(p))return '';
- p.kevLitUntil=Math.floor(state.daytime/180)*180+173;p.lit=true;
+ p.kevLitUntil=Math.floor(state.daytime/180)*180+173;p.lit=true;soundEffect('torchlight',p);
  p.kevBurns=(Number(p.kevBurns)||0)+1;
  if(campRequestPending('kev')&&!state.structures.some(q=>kevRequestTorchTarget(grandBook.actors.kev,q)))delete state.kevTorchRequestDay;
  return j.kind==='repair'?'I replaced the damaged torch fitting and lit the lamp.':phase<72?'I lit a camp lamp early so the path would be ready before dark.':'I lit a camp lamp for the evening.';
@@ -31948,7 +31948,7 @@ function enterWoodlandAlfheim(){
  else {state.resting=false;state.autonomy=false;playerMotion.moving=false;autoResetNav();}
  stopNikoOrder();release();alfheimVisit=p;document.body.classList.add('alfheim-active');
  cameraDetached=false;look.x=look.y=0;cameraTouches.clear();pinchDistance=0;
- save();notify('Álfheim · Lightleaf Terrace');return true;
+ save();soundEffect('portal');notify('Álfheim · Lightleaf Terrace');return true;
 }
 function leaveAlfheim(v=alfheimVisit,away=false){
  if(!v)return false;
@@ -33787,7 +33787,8 @@ setTimeout(checkForUpdates,5000);setInterval(checkForUpdates,60000);addEventList
 
 
 // V107 opt-in procedural audio: original music, region-specific ambience and small sound cues.
-const campActionAudio=window.HaigenCampActionAudio?.create();
+const campActionAudio=window.HaigenWorldEffects?.create()||window.HaigenCampActionAudio?.create();
+const worldMusic=window.HaigenWorldMusic?.create();
 const soundProfiles={
  woodland:{root:50,seq:[0,null,3,7,10,null,7,3,12,null,7,5,3,null,0,5],voice:'sine',air:560,wind:.055},
  downs:{root:53,seq:[0,4,7,null,12,9,7,null,4,7,11,null,12,7,4,null],voice:'triangle',air:970,wind:.045},
@@ -33798,12 +33799,15 @@ const soundProfiles={
  fen:{root:45,seq:[0,null,3,5,null,7,6,null,3,null,0,10,null,5,3,null],voice:'triangle',air:330,wind:.089}
 };
 let soundMode=0,soundCtx=null,soundMaster=null,soundBed=null,soundFilter=null;
-let soundTimer=null,soundBeat=0,soundRegion='';
+let soundTimer=null,soundBeat=0,soundRegion='',soundRequest=0;const soundPrefKey='haigen-audio-mode-v1';let rememberedSound=0;try{rememberedSound=[0,1,2].includes(Number(localStorage.getItem(soundPrefKey)))?Number(localStorage.getItem(soundPrefKey)):0;}catch(_){}
 const soundButton=document.createElement('button');
 soundButton.type='button';soundButton.id='soundBtn';soundButton.className='btn';
 soundButton.title='Cycle through sound off, natural ambience and original music';
 document.querySelector('.hud>.right').append(soundButton);
-function soundArea(){return expandedRegion(state.x,state.y)?.id||'woodland'}
+function soundListener(){return controlledSibling==='inca'?incaActor:state;}
+function soundOutdoor(){return !chartIndoors()&&!dunesFerryTrip;}
+function soundArea(){const a=soundListener();return nikoVisit?'vale':alfheimVisit?'alfheim':emberRoom?'ember':duneBasinVisit?'desert':frostholdRoom?'snow':expandedRegion(a.x,a.y)?.id||'woodland';}
+function soundSourceDistance(source){if(!source)return 0;if(!soundOutdoor()||!Number.isFinite(source.x)||!Number.isFinite(source.y))return Infinity;return dist(soundListener(),source);}
 function soundLabel(){
  soundButton.textContent=['🔇 Sound off','🌬️ Ambience','🎶 Music + ambience'][soundMode];
  soundButton.setAttribute('aria-label','Sound mode: '+['off','environmental ambience','music and ambience'][soundMode]);
@@ -33842,7 +33846,7 @@ let woodlandCallUntil=0;
 function woodlandWildlifeSound(kind,source){
  // Job 23: one brief, distance-faded call at a time, through the existing mute/master bus.
  if(!soundMode||!soundCtx||soundCtx.state!=='running'||document.hidden||!source)return;
- const distance=Math.hypot(source.x-state.x,source.y-state.y);
+ const distance=soundSourceDistance(source);
  if(distance>210)return;
  const now=performance.now();
  if(now<woodlandCallUntil||now-(soundLast[kind]||-999999)<9000)return;
@@ -33854,11 +33858,11 @@ function woodlandWildlifeSound(kind,source){
 }
 function soundEffect(kind,source){
  if(!soundMode||!soundCtx||soundCtx.state!=='running'||document.hidden)return;
- if(source&&Math.hypot(source.x-state.x,source.y-state.y)>270)return;
+ const distance=soundSourceDistance(source);if(distance>270)return;
  const now=performance.now(),spacing=['bird','frog','animal','chicken','duck','owl','wolf'].includes(kind)?2300:kind==='rooster'?8500:kind==='hurt'?750:kind==='chop'||kind==='swing'||kind==='metal'?160:500;
  if(now-(soundLast[kind]||-999999)<spacing)return;
  soundLast[kind]=now;
- if((kind==='chop'||kind==='dig'||kind==='gather')&&rbWoodland(state.x,state.y)&&campActionAudio?.play(soundCtx,soundMaster,kind))return;
+ if(campActionAudio?.play(soundCtx,soundMaster,kind,Math.max(.13,1-distance/305)))return;
  if(kind==='hurt')soundTone(196,.28,.13,'sawtooth',82);
  else if(kind==='gather')soundTone(523,.17,.05,'sine',659);
  else if(kind==='chop'){soundTone(160,.13,.10,'triangle',90);soundTone(85,.19,.037,'sine',55)}
@@ -33926,15 +33930,15 @@ function campSteps(dt){
  const {x,y}=actor;
  const coastal=harbourFootfall(x,y);
  if(coastal){campActionAudio.play(soundCtx,soundMaster,coastal);return;}
- if(!rbWoodland(x,y)||islandDepth(x,y)<0){campActionAudio.reset();return;}
+ if(islandDepth(x,y)<0){campActionAudio.reset();return;}
  const wet=walkingLakeLevel(x,y);
  if(wet<.82){campActionAudio.reset();return;}
- campActionAudio.play(soundCtx,soundMaster,onJetty(x,y)?'plank':wet<1?'shallow':roadDistance(x,y)<52?'trail':'grass');
+ const region=terrainAt(x,y);campActionAudio.play(soundCtx,soundMaster,onJetty(x,y)?'plank':wet<1?'shallow':roadDistance(x,y)<52?'trail':region==='snow'?'snow':['desert','eastDunes','coast','shore'].includes(region)?'sand':['highlands','wasteland'].includes(region)?'stone':['fen','marsh'].includes(region)?'mud':'grass');
 }
 function nearbyWildlifeCall(){
  // Keep existing animal calls from overlapping the new woodland wildlife calls.
  if(soundArea()==='woodland'&&performance.now()<woodlandCallUntil)return;
- const nearAnimals=[...beasts,...regionalWildlife].filter(a=>animalAlive(a)&&dist(state,a)<195);
+ if(!soundOutdoor())return;const nearAnimals=[...beasts,...regionalWildlife].filter(a=>animalAlive(a)&&dist(soundListener(),a)<195);
  if(nearAnimals.length&&Math.random()<.075){
   const before=soundLast.animal||0;
   soundEffect('animal',nearAnimals[Math.floor(Math.random()*nearAnimals.length)]);
@@ -33951,61 +33955,68 @@ function localHarbourWash(at){
 }
 function soundPulse(){
  if(!soundMode||!soundCtx||soundCtx.state!=='running'||document.hidden)return;
- const biome=soundArea(),profile=soundProfiles[biome]||soundProfiles.woodland;
+ const biome=soundArea(),a=soundListener(),profile=soundProfiles[biome==='eastDunes'?'desert':biome==='rainforest'?'fen':biome]||soundProfiles.woodland;
  if(soundRegion!==biome){soundRegion=biome;soundBeat=0}
  const now=soundCtx.currentTime,wet=state.weather?.mode==='rain';
- soundFilter.frequency.setTargetAtTime(profile.air*(wet?1.6:1),now,1.1);
- soundBed.gain.setTargetAtTime(profile.wind*(wet?1.35:1),now,1.1);
- if(soundMode===2){
+ soundFilter.frequency.setTargetAtTime(profile.air*(wet?1.6:1)*(soundOutdoor()?1:.48),now,1.1);
+ soundBed.gain.setTargetAtTime(profile.wind*(wet?1.35:1)*(soundOutdoor()?1:.33),now,1.1);
+ if(soundMode===2&&worldMusic){const theme=biome==='eastDunes'?'desert':biome==='rainforest'?'fen':frostholdRoom?'hel':biome==='woodland'&&(homeInside||campDistance(a.x,a.y)<130)?'camp':biome;worldMusic.pulse(soundCtx,soundMaster,{region:theme,night:nightStrength()>.5,enabled:true});}
+ else if(soundMode===2){
   const semi=profile.seq[soundBeat%profile.seq.length];
   if(semi!==null){const hz=440*Math.pow(2,(profile.root+semi-69)/12);soundTone(hz,biome==='snow'?1.8:1.17,.055,profile.voice)}
   if(soundBeat%8===0){const hz=440*Math.pow(2,(profile.root-81)/12);soundTone(hz,4.3,.028,'sine')}
   soundBeat++;
  }
+ if(!soundOutdoor())return;
  if(biome==='woodland'){
   // Reuse the existing bird call; alternate rare squirrel/deer calls without overlap.
   if(performance.now()>woodlandCallUntil){
    const roll=Math.random();
    if(roll<.07){
-    const bird=birds.find(b=>rbWoodland(b.x,b.y)&&dist(b,state)<180);
+    const bird=birds.find(b=>rbWoodland(b.x,b.y)&&dist(b,a)<180);
     if(bird){soundEffect('bird',bird);woodlandCallUntil=performance.now()+950}
    }else if(roll<.105){
-    const squirrel=woodlandCritters.find(c=>c.kind==='squirrel'&&rbWoodland(c.x,c.y)&&dist(c,state)<185);
+    const squirrel=woodlandCritters.find(c=>c.kind==='squirrel'&&rbWoodland(c.x,c.y)&&dist(c,a)<185);
     woodlandWildlifeSound('squirrel',squirrel);
    }else if(roll<.13){
-    const deer=woodlandDeer.find(d=>dist(d,state)<200);
+    const deer=woodlandDeer.find(d=>dist(d,a)<200);
     woodlandWildlifeSound('deer',deer);
    }
   }
- }else if(biome==='downs'){if(Math.random()<.10&&birds.some(b=>dist(b,state)<180))soundEffect('bird')}
- else if(biome==='fen'){if(Math.random()<.11&&regionalWildlife.some(a=>a.type==='frog'&&animalAlive(a)&&dist(a,state)<200))soundEffect('frog')}
+ }else if(biome==='downs'){if(Math.random()<.10&&birds.some(b=>dist(b,a)<180))soundEffect('bird')}
+ else if(biome==='fen'){if(Math.random()<.11&&regionalWildlife.some(f=>f.type==='frog'&&animalAlive(f)&&dist(f,a)<200))soundEffect('frog')}
  else if(biome==='wasteland'){if(Math.random()<.08)soundEffect('ash')}
  else if(biome==='coast'){if(!localHarbourWash(now)&&Math.random()<.11)soundEffect('surf')}
+ const hearth=state.structures.find(f=>f.kind==='campfire'&&f.lit&&dist(f,a)<145);
+ if(hearth&&soundCtx.currentTime%5<1.3)soundEffect('hearth',hearth);
+ if(wet&&soundCtx.currentTime%4<1.3)soundEffect('rain');
  nearbyWildlifeCall();
 }
 function setSoundMode(next){
- soundMode=next;soundLabel();
+ const request=++soundRequest;soundMode=next;rememberedSound=next;soundLabel();try{localStorage.setItem(soundPrefKey,String(next));}catch(_){}if(next!==2)worldMusic?.reset();
  if(soundMode===0){
-  campActionAudio?.reset();
+  campActionAudio?.reset();campActionAudio?.stopAll?.();
   if(soundTimer!==null){clearInterval(soundTimer);soundTimer=null}
   if(soundCtx){soundMaster.gain.setTargetAtTime(0,soundCtx.currentTime,.08);
    // Suspend after the short fade; keeps muted audio off the CPU.
-   soundCtx.suspend().catch(()=>{})}
+   setTimeout(()=>{if(request===soundRequest&&!soundMode)soundCtx.suspend().catch(()=>{});},120)}
   return;
  }
  try{
   if(!initialiseSound()){soundMode=0;soundLabel();notify('🔇 Audio is unavailable in this browser.');return}
   soundCtx.resume().then(()=>{
-   if(!soundMode)return;
+   if(request!==soundRequest||!soundMode||document.hidden)return;
    soundMaster.gain.setTargetAtTime(.7,soundCtx.currentTime,.13);
    if(soundTimer===null){soundPulse();soundTimer=setInterval(soundPulse,1300)}
   }).catch(()=>{soundMode=0;soundLabel();notify('🔇 Tap sound again to unlock audio.')});
  }catch(e){soundMode=0;soundLabel();notify('🔇 Audio is unavailable on this device.')}
 }
 soundButton.addEventListener('click',()=>setSoundMode((soundMode+1)%3));
+function restoreSoundGesture(e){if(!e.isTrusted||!rememberedSound||soundCtx||e.target?.closest?.('#soundBtn,#v127Sound,#mapSoundMode'))return;setSoundMode(rememberedSound);}
+document.addEventListener('pointerup',restoreSoundGesture,true);document.addEventListener('keydown',restoreSoundGesture,true);
 document.addEventListener('visibilitychange',()=>{
  if(!soundCtx)return;
- if(document.hidden){campActionAudio?.reset();soundCtx.suspend().catch(()=>{});return}
+ if(document.hidden){campActionAudio?.reset();campActionAudio?.stopAll?.();worldMusic?.reset();soundCtx.suspend().catch(()=>{});return}
  if(soundMode)soundCtx.resume().then(()=>{if(soundMode)soundPulse()}).catch(()=>{});
 });
 soundLabel();
