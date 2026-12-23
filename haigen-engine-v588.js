@@ -23,6 +23,8 @@ window.__haigenGameBoot=(async()=>{'use strict';
   }catch(_){return 'legacy';}
  }
  let haigenSaveOwner=await claimHaigenSaveOwner();
+ const southernRiver=window.HaigenSouthernRiver;
+ let southernRiverTerrainReady=false;
  window.__haigenSaveOwnerBlocked=haigenSaveOwner==='busy';
  const cv=document.getElementById('game'),ctx=cv.getContext('2d');let W=0,H=0,dpr=1,cameraViewportChanged=null;function resize(){
  const bounds=cv.getBoundingClientRect();
@@ -590,7 +592,7 @@ function emberCrossingDeck(x,y){
  const b=emberLavaCrossing;
  return x>=b.left&&x<=b.right&&Math.abs(y-b.y)<=b.half;
 }
-function islandTerrainRGB(x,y,regionIndices=null,deep=false){
+function islandTerrainRGB(x,y,regionIndices=null,deep=false,overview=false){
  // Job 233: ~12% calmer base woodland green (LTTP-readable field, not vivid soup).
  let red=138,green=168,blue=108,snow=0,waste=0,desert=0,downs=0,coast=0,dunes=0,cover=0;
  const regions=regionIndices?.length??biomePalette.length;
@@ -618,6 +620,8 @@ function islandTerrainRGB(x,y,regionIndices=null,deep=false){
  }
  const river=easternRiverDepth(x,y);
  const d=deep?541:islandDepth(x,y);
+ const southernDepth=overview&&southernRiverTerrainReady?southernRiver.depth(x,y):9999;
+ if(southernDepth<0&&d>=0)return easternRiverPaint(x,y,southernDepth);
  const mouth=easternMouthWeight(x,y,d);
  // Before the terminal stretch, keep the original inland palette and
  // bank pixel-for-pixel. At the inlet, composite the channel on both
@@ -1374,6 +1378,7 @@ function drawExpandedTerrain(night){
     if(!art||!opaqueWoodlandChunks.has(art)||!hasOpaqueWoodlandFloor())ctx.drawImage(islandChunk(ix,iy),x,y,s,s);
     if(art)ctx.drawImage(art,x,y,s,s);
    }
+ if(southernRiverTerrainReady)southernRiver.draw(ctx,{left,right,top,bottom,time,reduced:false,seaDepth:islandDepth});
  if(night>.01){ctx.fillStyle='rgba(20,31,55,'+(night*.26)+')';ctx.fillRect(left,top,right-left,bottom-top)}
  drawRiverwatchTownGround(left,right,top,bottom);
  worldEditorGround(left,right,top,bottom);
@@ -1392,8 +1397,9 @@ function drawExpandedTerrain(night){
   const pts=[edge(a,b,[x,y],[x+step,y]),edge(b,c,[x+step,y],[x+step,y+step]),edge(c,d,[x+step,y+step],[x,y+step]),edge(d,a,[x,y+step],[x,y])].filter(Boolean);
   if(pts.length>=2){
    const mouth=easternMouthWeight((pts[0][0]+pts[1][0])/2,(pts[0][1]+pts[1][1])/2,phase);
-   if(mouth>.98)continue;
-   ctx.globalAlpha=1-mouth;ctx.beginPath();ctx.moveTo(...pts[0]);ctx.lineTo(...pts[1]);ctx.stroke();
+   const southernMouth=southernRiverTerrainReady?southernRiver.depth((pts[0][0]+pts[1][0])/2,(pts[0][1]+pts[1][1])/2):9999;
+   if(mouth>.98||southernMouth<0)continue;
+   ctx.globalAlpha=(1-mouth)*clamp(southernMouth/30,0,1);ctx.beginPath();ctx.moveTo(...pts[0]);ctx.lineTo(...pts[1]);ctx.stroke();
   }
  }
  ctx.restore();
@@ -1489,6 +1495,7 @@ function emberApproachClutter(o){
  return ['tree','fir','bareTree','rock','stump','bush','log'].includes(o.type||o.kind)&&(emberDoorApron(o.x,o.y)||emberInteriorAPI.exteriorSolid(o.x,o.y));
 }
 function drySceneryGround(x,y,margin=0){
+ if(southernRiverTerrainReady&&southernRiver.depth(x,y)<=margin)return false;
  if(islandDepth(x,y)<=margin||easternRiverDepth(x,y)<=margin||emberLavaAt(x,y))return false;
  if(!onLakeIsland(x,y)&&lakeSceneryOverlap(x,y,margin))return false;
  if(x>=mountainRiverBounds.left-margin&&x<=mountainRiverBounds.right+margin&&
@@ -1501,9 +1508,9 @@ function landSceneryFootprint(o){
  const margin=(type==='tree'||type==='fir'||type==='palm'||type==='bareTree'?28:type==='rock'||type==='stump'||type==='log'?20:12)*
   Math.max(.7,Math.min(3,Number(o.size)||1));
  const cached=sceneryWaterCache.get(o);
- if(cached&&cached.x===o.x&&cached.y===o.y&&cached.margin===margin)return cached.dry;
+ if(cached&&cached.x===o.x&&cached.y===o.y&&cached.margin===margin&&cached.river===southernRiverTerrainReady)return cached.dry;
  const dry=drySceneryGround(o.x,o.y,margin);
- sceneryWaterCache.set(o,{x:o.x,y:o.y,margin,dry});return dry;
+ sceneryWaterCache.set(o,{x:o.x,y:o.y,margin,dry,river:southernRiverTerrainReady});return dry;
 }
 function canPlaceScenery(o){return !stumpEntranceClear(o)&&!farmSceneryClear(o)&&!workshopClearing(o)&&!sacredGroveClear(o)&&!frostholdSceneryClear(o)&&!habitatClearance(o)&&islandDepth(o.x,o.y)>shoreSceneryClearance(o)&&landSceneryFootprint(o)&&!saltwickVergeHidden.has(o.id)&&!emberApproachClutter(o)}
 const objects=[];for(let i=0;i<1050;i++){let x=80+seeded(i*3)*2840,y=80+seeded(i*3+1)*2840;if(Math.hypot(x-1500,y-1500)<235)continue;const r=seeded(i*3+2);objects.push({id:i,x,y,type:r<.48?'tree':r<.69?'rock':r<.88?'bush':'flower',size:rand(0.85,1.25)})}for(let i=1050;i<1230;i++){let x=80+seeded(i*3)*2840,y=80+seeded(i*3+1)*2840;objects.push({id:i,x,y,type:'mushroom',size:.65+seeded(i*3+2)*.5})}for(let i=1230;i<2030;i++){const x=80+seeded(i*3)*2840,y=80+seeded(i*3+1)*2840;const v=seeded(i*3+2);objects.push({id:i,x,y,type:v<.42?'flower':v<.73?'bush':v<.92?'mushroom':'tree',size:.7+v*.5})}// New outer woodland ring preserves every original object and existing save coordinate.
@@ -2444,6 +2451,9 @@ function paintLakeBankTile(tx,ty,spec){
      a+=(1-a)*band*(.73+grit*.19);
     }
    }
+   // The new outlet cuts the original bank texture, not the original
+   // lake's water, wildlife or navigation. Fade the edge into its banks.
+   if(southernRiverTerrainReady&&y>1870&&y<2180&&x> -950&&x< -550)a*=shoreEase(southernRiver.depth(x,y)/18);
    if(a<.003)continue;
    rgba[idx]=r;
    rgba[idx+1]=g;
@@ -2455,6 +2465,7 @@ function paintLakeBankTile(tx,ty,spec){
  g.setTransform(ds,0,0,ds,1-tx*px,1-ty*px);
  const earthDetail=['#bc9b61','#736244','#a99362'],waterDetail=['#ada778','#83a69a','#648e74'];
  for(const v of details){
+  if(southernRiverTerrainReady&&v.y>1870&&v.y<2180&&v.x> -950&&v.x< -550&&southernRiver.depth(v.x,v.y)<8)continue;
   g.save();g.translate(v.x,v.y);g.rotate(Math.atan2(-v.nx,v.ny));
   if(v.shingle){
    g.globalAlpha=v.water?.30:.46;g.fillStyle=v.water?'#31534d':'#40392c';
@@ -2907,7 +2918,7 @@ function farmDimensions(tier=Math.max(1,Math.min(5,state.gardenTier||1))){
 function farmFenceBlocked(x,y){if(!state.gardenTier)return false;const {w,h}=farmDimensions(),u=(x-gardenPlot.x)/w,v=(y-gardenPlot.y)/h;const side=Math.abs(u)>.40&&Math.abs(u)<.49&&Math.abs(v)<.43;const end=Math.abs(v)>.35&&Math.abs(v)<.45&&Math.abs(u)<.49&&Math.abs(u)>.15;return side||end;}
 function farmCropPoint(crop,k){const {w,h}=farmDimensions(),cols=5+state.gardenTier,rows=Math.ceil(gardenCapacity()/cols);return {x:gardenPlot.x+((k%cols)/(cols-1)-.5)*w*.68,y:gardenPlot.y+(Math.floor(k/cols)/Math.max(1,rows-1)-.5)*h*.55};}
 function farmProtected(x,y,pad=35){if(!state.gardenTier)return false;const {w,h}=farmDimensions();return Math.abs(x-gardenPlot.x)<w/2+pad&&Math.abs(y-gardenPlot.y)<h/2+pad;}
-function placementAllowed(x,y){return Math.hypot(x-2288,y-1216)>=65&&!farmProtected(x,y)&&autoStand(x,y)&&roadDistance(x,y)>32&&!state.structures.some(s=>Math.hypot(s.x-x,s.y-y)<45);}
+function placementAllowed(x,y){return (!southernRiverTerrainReady||!southernRiver.bridgeApproach(x,y,32)&&southernRiver.depth(x,y)>32)&&Math.hypot(x-2288,y-1216)>=65&&!farmProtected(x,y)&&autoStand(x,y)&&roadDistance(x,y)>32&&!state.structures.some(s=>Math.hypot(s.x-x,s.y-y)<45);}
 function relocateFarmStructures(){for(const s of state.structures){if(!farmProtected(s.x,s.y))continue;const {w,h}=farmDimensions();for(let i=0;i<48;i++){const a=i*2.399,rad=1+Math.floor(i/12)*.3,x=gardenPlot.x+Math.cos(a)*(w/2+65)*rad,y=gardenPlot.y+Math.sin(a)*(h/2+65)*rad;if(placementAllowed(x,y)){s.x=x;s.y=y;break;}}}}
 // A slot can be replanted while a job waits. The original seed's ready time is part of its identity.
 const teamCropId=(crop,k)=>crop+':'+k+':'+gardenSlot(crop,k)?.ready;
@@ -13810,7 +13821,7 @@ function drawApprovedRestingHaigen(x,y){
 // The spill channel shares its visible course with the ford. Keep the
 // authored deep lake and ocean limits unchanged for every land walker.
 function familyWadeDepth(x,y,lake=walkingLakeLevel(x,y),sea=islandDepth(x,y)){
- if(onJetty(x,y)||onLakeIsland(x,y))return 0;
+ if(onJetty(x,y)||onLakeIsland(x,y)||southernRiverTerrainReady&&southernRiver.onBridge(x,y))return 0;
  const lakeWade=clamp((1-lake)/.56,0,1),r=mountainRiverBounds;
  if(lake>.87&&x>r.left&&x<r.right&&y>r.top&&y<r.bottom){
   const channel=mountainRiverDistance(x,y);
@@ -15958,6 +15969,7 @@ function worldNameCandidates(){
   ['saltwick-fold','Livestock Fold',1280,7760,72,7650,true],
   ['riverwatch','Riverwatch Lighthouse',6100,6600,245,6444,true],
   ...crossings.map((b,i)=>['crossing-'+i,b.name,easternRiverX(b.y),b.y,185,b.y-52,true]),
+  ...(southernRiverTerrainReady?southernRiver.bridges:[]).map((b,i)=>['southern-crossing-'+i,b.name,b.x,b.y,185,b.y-50,true]),
  ];
  if(jagerOutdoors())marks.push(['jager','Jager',jager.x,jager.y,97,jager.y-84,true]);
  if(ship)marks.push(['landing',ship.restored?'Hall of Visions':'The Forgotten Landing',ship.x,ship.y+225,190,ship.y+45,true]);
@@ -16506,7 +16518,7 @@ function rebirthWetSoil(x,y,soft=false){
 }
 const rebirthFootLife={mud:rebirthMudLife,splash:rebirthSplashLife,damp:rebirthDampLife};
 function rebirthFootSurface(x,y){
- if(onJetty(x,y)||onLakeIsland(x,y))return null;
+ if(onJetty(x,y)||onLakeIsland(x,y)||southernRiverTerrainReady&&southernRiver.onBridge(x,y))return null;
  const lake=walkingLakeLevel(x,y);
  const wade=familyWadeDepth(x,y,lake);
  if(wade>0&&(lake>=1||haigenLakeBasinLevel(x,y,lake)>=lakeDeepArt.edge))return {kind:'splash',depth:clamp(wade*1.8,.06,1),shore:true};
@@ -17578,6 +17590,7 @@ function worldEditorRefresh(){
  if(worldEditorPanel)worldEditorDrawPanel();
 }
 function worldEditorReplace(raw){
+ if(southernRiverTerrainReady&&southernRiverLayoutConflict(worldEditorNormalise(raw))){notify('This layout would block the new river or crossing. Existing layout preserved.');return false;}
  for(const [id,m] of Object.entries(worldEditorData.moves)){
   const o=worldEditorBuiltinById.get(Number(id));if(o){o.x=m.ox;o.y=m.oy}
  }
@@ -17620,6 +17633,7 @@ function worldEditorPick(x,y){
 }
 function validEditorSurface(x,y,kind,object=null){
  // Bridges and lighthouse islands are functional water features, not houses.
+ if(southernRiverTerrainReady&&southernRiver.bridgeApproach(x,y,kind.startsWith('hamlet-')?120:35))return false;
  if(kind==='bridge'||kind==='lighthouse')return true;
  if(!drySceneryGround(x,y,16)||!worldEditorGroundKinds.has(kind)&&(islandDepth(x,y)<70||easternRiverDepth(x,y)<80))return false;
  return !kind.startsWith('hamlet-')||!buildingDryFoundation({...object,type:kind,x,y});
@@ -17944,7 +17958,7 @@ function worldEditorDrawPanel(){
      try{const file=input.files[0];if(!file)return;const parsed=JSON.parse(await file.text());
       if(parsed.format!=='haigen-world-layout')throw new Error('Not a Haigen world editor layout.');
       if(!confirm('Replace the current editor layout with this file?'))return;
-      worldEditorHistory();worldEditorReplace(parsed);notify('World layout imported.');
+      worldEditorHistory();if(worldEditorReplace(parsed)!==false)notify('World layout imported.');
      }catch(error){notify('Could not import layout: '+String(error.message||error))}
     };input.click();
    }
@@ -18020,7 +18034,7 @@ function tidySceneryPlacement(){
   return d>=110||d>=((solidTypes.has(p.type)?solidRadius(p)+12:9)+24);
  }
  const trunks=all.filter(o=>trees.has(o.type));
- function dry(p){const margin=trees.has(p.type)?45*(p.size||1):18;return !inPond(p.x,p.y,margin)&&mountainRiverDistance(p.x,p.y)>margin&&islandDepth(p.x,p.y)>margin;}
+ function dry(p){const margin=trees.has(p.type)?45*(p.size||1):18;return (!southernRiverTerrainReady||(southernRiver.depth(p.x,p.y)>margin&&!southernRiver.bridgeApproach(p.x,p.y,margin)))&&!inPond(p.x,p.y,margin)&&mountainRiverDistance(p.x,p.y)>margin&&islandDepth(p.x,p.y)>margin;}
  // The texture-driven tidy can relocate a generated rock onto a shared
  // family waypoint. Reserve the dry lane for relocation destinations only;
  // existing obstacles and player edits retain their normal collision.
@@ -19826,7 +19840,7 @@ function clearMainHearthOccupants(){
   }
  }
 }
-function blockedBySolid(x,y,haigenWading=false){if(mainHearthBlocks(x,y)||wandererFireBlocks(x,y))return true;if(Math.hypot((x-2288)/32,(y-1216)/18)<1)return true;if(foodStoreBlocked(x,y))return true;if(emberMountainBlocked(x,y)||(emberLavaAt(x,y)&&!emberCrossingDeck(x,y)))return true;if(workshopExteriorBlocked(x,y))return true;if(sacredGroveBlocked(x,y))return true;if(landingBlocked(x,y))return true;if(frostholdBlocked(x,y))return true;if(window.__gloamAddon?.arena(x,y))return false;
+function blockedBySolid(x,y,haigenWading=false){if(southernRiverTerrainReady&&southernRiver.blocked(x,y))return true;if(mainHearthBlocks(x,y)||wandererFireBlocks(x,y))return true;if(Math.hypot((x-2288)/32,(y-1216)/18)<1)return true;if(foodStoreBlocked(x,y))return true;if(emberMountainBlocked(x,y)||(emberLavaAt(x,y)&&!emberCrossingDeck(x,y)))return true;if(workshopExteriorBlocked(x,y))return true;if(sacredGroveBlocked(x,y))return true;if(landingBlocked(x,y))return true;if(frostholdBlocked(x,y))return true;if(window.__gloamAddon?.arena(x,y))return false;
  if(saltwickFenceBlocked(x,y)||easternRiverWalkBlocked(x,y))return true;
  if(worldEditorBuildingBlocks(x,y)||inlandFarm?.fenceBlocked?.(x,y))return true;
  if(islandDepth(x,y)<(haigenWading===true?haigenSeaWadeFloor:-105))return true; // Deep water is still boat-only.
@@ -25820,6 +25834,7 @@ function fishableWaterAt(x,y){
  if(lakeLevel(x,y)<1)return 'lake';
  if(mountainRiverDistance(x,y)<0)return 'mountain-river';
  if(easternRiverDepth(x,y)<0)return 'eastern-river';
+ if(southernRiverTerrainReady&&southernRiver.depth(x,y)<0&&!southernRiver.onBridge(x,y))return 'southern-river';
  if(fenWater(x,y)>.72)return 'fen';
  return islandDepth(x,y)<0?'sea':null;
 }
@@ -26110,6 +26125,12 @@ g.save();g.lineCap='round';g.lineJoin='round';g.beginPath();mountainRiverPoints.
  const dock=skiffLanding(state.skiffBerth);
  if(dock){g.fillStyle='#172e39';g.fillRect(dock.x*sc-3,dock.y*sc-3,6,6);pin(mx(dock.x),my(dock.y),3);labels.push({name:'SKIFF',x:mx(dock.x)+8,y:my(dock.y)-8,small:true})}
 }if(grand.point){g.fillStyle='#ffd69a';g.strokeStyle='#38281d';g.lineWidth=1.5;g.beginPath();g.arc(grand.point.x*sc,grand.point.y*sc,4.5,0,Math.PI*2);g.fill();g.stroke();pin(mx(grand.point.x),my(grand.point.y),5);}g.fillStyle='#d8ab76';g.strokeStyle='#38281d';g.lineWidth=1.5;g.beginPath();g.arc(BRIAN_LODGE_SITE.x*sc,BRIAN_LODGE_SITE.y*sc,4.5,0,Math.PI*2);g.fill();g.stroke();pin(mx(BRIAN_LODGE_SITE.x),my(BRIAN_LODGE_SITE.y),5);drawSaltwickRouteOnChart(g,sc);drawDunesFerryChart(g,sc);
+ if(southernRiverTerrainReady){
+  g.save();g.strokeStyle='#5096ad';g.lineWidth=Math.max(1.5,120*sc);g.lineJoin='round';g.lineCap='round';g.beginPath();
+  southernRiver.points.forEach((p,i)=>i?g.lineTo(p.x*sc,p.y*sc):g.moveTo(p.x*sc,p.y*sc));g.stroke();
+  for(const b of southernRiver.bridges){g.strokeStyle='#a78c62';g.lineWidth=2;g.beginPath();g.moveTo((b.x-b.half*b.ux)*sc,(b.y-b.half*b.uy)*sc);g.lineTo((b.x+b.half*b.ux)*sc,(b.y+b.half*b.uy)*sc);g.stroke();}
+  g.restore();
+ }
  const sites=[['Frosthold',frosthold.x,frosthold.y-80,0],['Great Lake',pond.x-650,pond.y+550,0],
   ['Elven Root Clearing',abandonedTrollStump.x,abandonedTrollStump.y,13],['Ember Mountain',7000,1580,8]];
  for(const [name,x,y,lift] of sites)labels.push({name,x:mx(x),y:my(y)+lift});
@@ -26474,7 +26495,7 @@ let overviewTerrain=null;
 function islandOverview(){
  if(overviewTerrain)return overviewTerrain;
  const mini=document.createElement('canvas');mini.width=mini.height=280;const mg=mini.getContext('2d'),pixels=mg.createImageData(280,280);let i=0;
-for(let y=0;y<280;y++)for(let x=0;x<280;x++){const rgb=islandTerrainRGB(WORLD_MIN+(x+.5)*WORLD_SPAN/280,WORLD_MIN+(y+.5)*WORLD_SPAN/280);pixels.data[i++]=rgb[0];pixels.data[i++]=rgb[1];pixels.data[i++]=rgb[2];pixels.data[i++]=255}
+for(let y=0;y<280;y++)for(let x=0;x<280;x++){const rgb=islandTerrainRGB(WORLD_MIN+(x+.5)*WORLD_SPAN/280,WORLD_MIN+(y+.5)*WORLD_SPAN/280,null,false,true);pixels.data[i++]=rgb[0];pixels.data[i++]=rgb[1];pixels.data[i++]=rgb[2];pixels.data[i++]=255}
 mg.putImageData(pixels,0,0);
  overviewTerrain=mini;
  return mini;
@@ -33970,7 +33991,7 @@ function campSteps(dt){
  if(islandDepth(x,y)<0){campActionAudio.reset();return;}
  const wet=walkingLakeLevel(x,y);
  if(wet<.82){campActionAudio.reset();return;}
- const region=terrainAt(x,y);campActionAudio.play(soundCtx,soundMaster,onJetty(x,y)?'plank':wet<1?'shallow':roadDistance(x,y)<52?'trail':region==='snow'?'snow':['desert','eastDunes','coast','shore'].includes(region)?'sand':['highlands','wasteland'].includes(region)?'stone':['fen','marsh'].includes(region)?'mud':'grass');
+ const region=terrainAt(x,y);campActionAudio.play(soundCtx,soundMaster,(onJetty(x,y)||southernRiverTerrainReady&&southernRiver.onBridge(x,y))?'plank':wet<1?'shallow':roadDistance(x,y)<52?'trail':region==='snow'?'snow':['desert','eastDunes','coast','shore'].includes(region)?'sand':['highlands','wasteland'].includes(region)?'stone':['fen','marsh'].includes(region)?'mud':'grass');
 }
 function nearbyWildlifeCall(){
  // Keep existing animal calls from overlapping the new woodland wildlife calls.
@@ -34244,5 +34265,101 @@ function applyIsolatedPlacementRehearsal(){
  setStatus('placed',(buildingSurveyNames[o.id]||'Building')+' moved in this copy only. Close this tab to return.');
 }
 applyIsolatedPlacementRehearsal();
+// Survey the moved generated scenery without dropping stable resource IDs.
+// Player construction and saved objects are separately protected before activation.
+function planSouthernGeneratedScenery(){
+ const planned=[],marginFor=o=>(['tree','fir','palm','bareTree'].includes(o.type)?45:25)*Math.max(.7,Math.min(3,o.size||1));
+ const oldReady=southernRiverTerrainReady;southernRiverTerrainReady=true;
+ try{
+  for(const o of objects.concat(woodlandDetails)){
+   if(worldEditorData.moves[o.id]||worldEditorHidden.has(o.id)||o.type?.startsWith('hamlet-'))continue;
+   const m=marginFor(o);
+   if(southernRiver.depth(o.x,o.y)>m&&!southernRiver.bridgeApproach(o.x,o.y,m))continue;
+   const target=southernRiver.bankPlacement(o.x,o.y,m,q=>{
+    const candidate={...o,...q};
+    if(!drySceneryGround(q.x,q.y,m)||!canPlaceScenery(candidate)||roadDistance(q.x,q.y)<40||blockedBySolid(q.x,q.y))return false;
+    return !planned.some(a=>dist(a.target,q)<m+marginFor(a.object));
+   });
+   if(!target)return {ok:false,id:o.id,planned};
+   planned.push({object:o,old:{x:o.x,y:o.y},target});
+  }
+  return {ok:true,planned};
+ }finally{southernRiverTerrainReady=oldReady;}
+}
+// River introduction is a single in-memory transaction before the first frame.
+// User construction is never relocated by the terrain update.
+function southernRiverFootprintConflict(o,margin=32){
+ if(!o||!Number.isFinite(o.x)||!Number.isFinite(o.y))return false;
+ const b=southernRiver.bounds;
+ if(o.x+margin<b.left||o.x-margin>b.right||o.y+margin<b.top||o.y-margin>b.bottom)return false;
+ // Sample the full conservative footprint, including large buildings whose
+ // centre may be outside the river's narrow-phase query range.
+ const n=Math.max(1,Math.ceil(margin*2/20));
+ for(let i=0;i<=n;i++)for(let j=0;j<=n;j++){
+  const x=o.x-margin+2*margin*i/n,y=o.y-margin+2*margin*j/n;
+  if(southernRiver.depth(x,y)<14||southernRiver.bridgeApproach(x,y,14))return true;
+ }
+ return false;
+}
+function southernRiverLayoutConflict(layout){
+ const hidden=new Set(layout.hidden);
+ for(const o of layout.placed)if(!hidden.has(o.id)&&southernRiverFootprintConflict(o,o.type.startsWith('hamlet-')?210:o.type==='lighthouse'?180:52))return true;
+ for(const [id,m] of Object.entries(layout.moves)){
+  const o=worldEditorBuiltinById.get(Number(id));
+  if(o&&!hidden.has(o.id)&&southernRiverFootprintConflict(m,o.type.startsWith('hamlet-')?210:70))return true;
+ }
+ return false;
+}
+function activateSouthernRiver(){
+ if(!southernRiver)return {ok:false,reason:'module-unavailable'};
+ if(southernRiverTerrainReady)return {ok:true,already:true};
+ if(southernRiverLayoutConflict(worldEditorData))return {ok:false,reason:'custom-layout'};
+ // Preserve existing permanent building sites, and conservatively defer
+ // rather than moving a house or a coordinated plot without consent.
+ if(state.structures.some(o=>!['trailLantern','campfire'].includes(o.kind)&&southernRiverFootprintConflict(o,180)))return {ok:false,reason:'existing-building'};
+ if([state.nikoVisit?.entry,state.alfheimVisit?.entry,state.campDoorVisit?.entry,state.alfheimStumpReturn?.entry].some(o=>southernRiverFootprintConflict(o,22)))return {ok:false,reason:'active-return-anchor'};
+ const landscape=planSouthernGeneratedScenery();
+ if(!landscape.ok)return {ok:false,reason:'scenery',id:landscape.id};
+ const staged=[],seen=new Set();
+ const undo=()=>{for(const a of staged)Object.assign(a.object,a.old);for(const a of landscape.planned)Object.assign(a.object,a.old);southernRiverTerrainReady=false;rebuildWorldEditorSolids();};
+ try{
+  for(const a of landscape.planned)Object.assign(a.object,a.target);
+  southernRiverTerrainReady=true;rebuildWorldEditorSolids();
+  function stage(o,margin=22,actor=false){
+   if(!o||seen.has(o)||!Number.isFinite(o.x)||!Number.isFinite(o.y))return true;seen.add(o);
+   if(southernRiver.depth(o.x,o.y)>margin&&!southernRiver.bridgeApproach(o.x,o.y,margin))return true;
+   if(actor&&southernRiver.onBridge(o.x,o.y))return true;
+   const dest=southernRiver.bankPlacement(o.x,o.y,margin,p=>autoStand(p.x,p.y)&&drySceneryGround(p.x,p.y,margin)&&!state.structures.some(s=>s!==o&&dist(s,p)<42)&&!staged.some(s=>dist(s.target,p)<35));
+   if(!dest)return false;
+   staged.push({object:o,old:{x:o.x,y:o.y},target:dest});Object.assign(o,dest);return true;
+  }
+  for(const o of state.structures.filter(s=>['trailLantern','campfire'].includes(s.kind)))if(!stage(o,60))throw Error('structure');
+  for(const o of [...state.fallen,...state.stoneDrops,...state.meatDrops])if(!stage(o,20))throw Error('resource');
+  // The primary state and resident position records are Midgard anchors;
+  // do not move in-room/realm tile coordinates or a character standing on a deck.
+  for(const o of [state,state.incaMind?.position,state.amyLodging?.position,state.uncleBrian,state.nicoPosition,state.wandererPosition,...Object.values(grandBook.actors)]){
+   if(o?.room||o?.inside)continue;
+   if(!stage(o,18,true))throw Error('resident');
+  }
+  if(staged.length){
+   // No separate editor write. Keep an exact raw rollback copy before any
+   // autosave of modified positions, and respect the existing tab lease.
+   const key='haigenSouthernRiverPreUpdateV1';
+   if(haigenSaveOwner==='busy'||window.__haigenSaveWriteBlocked||haigenSaveConflict||nikoValeSaveProtected()||haigenSaveBaseline===undefined||localStorage.getItem('wandererV127PreviewSave')!==haigenSaveBaseline)throw Error('save-owner');
+   const backup=JSON.stringify({game:haigenSaveBaseline,layout:localStorage.getItem(worldEditorStorageKey)});
+   const prior=localStorage.getItem(key);
+   if(!prior)localStorage.setItem(key,backup);
+   if(localStorage.getItem(key)!==backup)throw Error('backup');
+  }
+  // Cached tiles might have been generated by startup routines while the
+  // river was inactive. Nothing else from the old world is invalidated.
+  islandCache.clear();overviewTerrain=null;if(lakeBankArt)lakeBankArt.tiles.clear();
+  if(staged.some(a=>a.object===state)){cam.x=state.x;cam.y=state.y;autoResetNav();}
+  return {ok:true,generated:landscape.planned.length,saved:staged.length};
+ }catch(err){undo();return {ok:false,reason:String(err.message||err)};}
+}
+const southernRiverStatus=Object.freeze(activateSouthernRiver());
+window.__haigenRiverStatus=southernRiverStatus;
+if(!southernRiverStatus.ok)setTimeout(()=>notify('The new river is held back to protect this saved world. Existing progress and layout remain available.'),2400);
 setInterval(()=>{runeKnowledgeBtn.style.display=stoneWithinReach(controlledSibling==='inca'?'inca':'haigen')?'block':'none'},600);
 requestAnimationFrame(frame);/* Clean Slate: retired one-off destructive survival test. */if(new URLSearchParams(location.search).get('activateHaigen')==='1'&&!state.autonomy){setAutonomy(true,true);}if(!alfheimVisit&&state.returnReport.length)setTimeout(showReturnReport,350);setTimeout(()=>notify(nikoVisit?'Mothlight Vale · Return through the arch':alfheimVisit?'Álfheim · Lightleaf Terrace':emberRoom?'Ember Mountain · '+emberInteriorAPI.area(emberRoom.x,emberRoom.y):!state.campClearingDone?'🏕️ First task: clear 7 brush piles at camp with X Collect.':woodlandOpeningHint()?.line||(state.story.oldStreamQuestRetired?'🌲 Welcome back! Explore the Great Lake and the woodland trails.':state.story.stage===0?'🌲 Welcome! Explore the forest and listen for something strange near the pond.':'🌲 Welcome back! 📜 The Silent Pond quest awaits.')),700)})();

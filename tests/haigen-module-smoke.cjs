@@ -1217,3 +1217,5 @@ require("./world-effects.cjs");
 
 require("./building-foundations.cjs");
 require("./roof-preview.cjs");
+
+require("./southern-river.cjs");
