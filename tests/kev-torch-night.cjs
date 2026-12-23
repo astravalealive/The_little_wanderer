@@ -9,7 +9,8 @@ function setup(phase){
  const posts=[{kind:'trailLantern',x:1600,y:1650,lit:false},{kind:'trailLantern',x:1700,y:1650,lit:false}];
  const state={daytime:phase,campClearingDone:true,structures:posts,wood:15,twigs:4,stone:5};
  let unsafe=false,steps=0,saves=0,asked=0,momWalk=0,momCooking=false,momAway=false,selfCover=false,noticed=0;
- const ctx=vm.createContext({state,cottage,dist,objects:[],hearthPostSpots:[],campDistance:(x,y)=>dist(cottage,{x,y}),
+ const cues=[];
+ const ctx=vm.createContext({state,cottage,dist,soundEffect:(kind,post)=>cues.push([kind,post.x,post.y,post.lit]),objects:[],hearthPostSpots:[],campDistance:(x,y)=>dist(cottage,{x,y}),
   grandHomeObject:()=>null,grandStand:()=>true,campDanger:()=>unsafe,save:()=>saves++});
  vm.runInContext(code.slice(start,end)+';globalThis.lampWindow=kevLampRound;',ctx);
  const book=GP.load({version:1,chair:true,actors:{kev:{x:1580,y:1665,food:84,energy:84}}});
@@ -23,7 +24,7 @@ function setup(phase){
   step:(a,g,dt)=>{steps++;const d=dist(a,g);const n=d?Math.min(d,dt*.11)/d:0;if(a===book.actors.nanny&&g.kevRound)momWalk+=d*n;return {x:a.x+(g.x-a.x)*n,y:a.y+(g.y-a.y)*n}},
   save:()=>saves++,groundCoverAsked:()=>asked++,shoreOuting:id=>id==='nanny'&&momAway};
  const routine=GP.create(book,host);
- return {posts,routine,ctx,book,bed,state,run:(from,to)=>{for(let now=from;now<=to;now+=50)routine.tick(50,now)},unsafe:v=>{unsafe=v;},cooking:v=>{momCooking=v},away:v=>{momAway=v},notice:v=>{selfCover=v;},stats:()=>({steps,saves,asked,momWalk,noticed})};
+ return {posts,routine,ctx,book,bed,state,cues,run:(from,to)=>{for(let now=from;now<=to;now+=50)routine.tick(50,now)},unsafe:v=>{unsafe=v;},cooking:v=>{momCooking=v},away:v=>{momAway=v},notice:v=>{selfCover=v;},stats:()=>({steps,saves,asked,momWalk,noticed})};
 }
 const late=setup(109);
 late.routine.runtime.kev.task={kind:'sleep',goal:late.bed};
@@ -33,6 +34,7 @@ assert.ok(late.stats().steps>8,'walks to the posts instead of lighting them from
 assert.ok(late.posts.every(p=>p.lit&&p.kevLitUntil===173),'both old anonymous posts get lit after the old cutoff');
 assert.equal(late.state.wood,15,'ordinary lighting does not invent or charge repairs');
 assert.equal(late.posts[0].kevBurns,1);
+assert.deepEqual(late.cues,late.posts.map(p=>['torchlight',p.x,p.y,true]),'each successful real torch lighting emits exactly one cue');
 late.state.daytime=173;
 late.ctx.kevTorchWear();
 assert.ok(late.posts.every(p=>!p.lit),'posts still go out at dawn');
@@ -43,8 +45,10 @@ protectedSleep.routine.runtime.kev.pose='rest';
 protectedSleep.run(0,3000);
 assert.deepEqual([protectedSleep.book.actors.kev.x,protectedSleep.book.actors.kev.y],[protectedSleep.bed.x,protectedSleep.bed.y]);
 assert.ok(protectedSleep.posts.every(p=>!p.lit),'does not wake Kev from bed');
+assert.equal(protectedSleep.cues.length,0,'sleeping Kev emits no false torch cue');
 const blocked=setup(110);blocked.unsafe(true);blocked.run(0,3000);
 assert.ok(blocked.posts.every(p=>!p.lit),'danger takes precedence');
+assert.equal(blocked.cues.length,0,'danger abort emits no false torch cue');
 const tooLate=setup(149);tooLate.run(0,3000);
 assert.ok(tooLate.posts.every(p=>!p.lit),'does not start a late-night round');
 const distant=setup(109);const trail={kind:'trailLantern',x:2700,y:1850,lit:false};distant.state.structures.push(trail);distant.run(0,4000);

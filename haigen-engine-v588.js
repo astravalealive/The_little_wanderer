@@ -34008,7 +34008,7 @@ function setSoundMode(next){
    if(request!==soundRequest||!soundMode||document.hidden)return;
    soundMaster.gain.setTargetAtTime(.7,soundCtx.currentTime,.13);
    if(soundTimer===null){soundPulse();soundTimer=setInterval(soundPulse,1300)}
-  }).catch(()=>{soundMode=0;soundLabel();notify('🔇 Tap sound again to unlock audio.')});
+  }).catch(()=>{if(request===soundRequest){soundMode=0;soundLabel();notify('🔇 Tap sound again to unlock audio.')}});
  }catch(e){soundMode=0;soundLabel();notify('🔇 Audio is unavailable on this device.')}
 }
 soundButton.addEventListener('click',()=>setSoundMode((soundMode+1)%3));
