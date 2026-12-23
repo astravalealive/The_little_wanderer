@@ -7,29 +7,65 @@ const b=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.e
 try{for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
  const page=await b.newPage({viewport:{width,height},isMobile:true,hasTouch:true}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
+ page.on('console',m=>{if(m.type()==='error'&&m.text().includes('Haigen world rendering error'))errors.push(m.text());});
  await page.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
  await page.route('**/haigen-engine-v588.js?*',async r=>{
  const response=await r.fetch(),body=await response.text();
  assert.ok(body.includes(' window.__v127Bridge={'),'Game fixture anchor missing');
  await r.fulfill({response,body:body.replace(' window.__v127Bridge={',`
  window.nikoQA={
- jarStudy(kind='butterfly',night=false){
-  state.metNico=true;state.daytime=night?135:45;state.autonomy=false;
-  const pose=c=>kind==='butterfly'?butterflyFlightPose(c,time):{x:c.x,y:c.y-22};
-  const p=woodlandCritters.find(c=>{
-   if(c.kind!==kind||dist(c,cottage)<750)return false;
-   const at=pose(c),f={x:at.x,y:at.y+32};
-   return f.x>200&&f.x<3800&&f.y>300&&f.y<2800&&!campDanger(f.x,f.y)&&nikoLand(f);
-  });
-  if(!p)throw Error('No actual '+kind+' in accessible ground');
-  const original={x:p.x,y:p.y},when=time,at=pose(p);
-  Object.assign(nico,{x:at.x,y:at.y+32,ready:true,followTime:0,thinkWait:0,spellWait:20000});
-  Object.assign(state,{x:at.x+400,y:at.y});
-  Object.assign(incaActor,{x:at.x-400,y:at.y,ready:true});
-  nicoThink(50);
-  const book=cleanNikoJars(state.nikoJarBook),hidden=p.hiddenUntil>when;
-  return {book,hidden,madeOfRealInsect:woodlandCritters.includes(p)&&p.x===original.x&&p.y===original.y,
-   releaseMs:p.hiddenUntil-when,remainingFrogs:frogs.length};
+ // Fixture-only accelerated clock uses actual capture, route, portal, release and return routines.
+ custody(){
+  const h=nikoSandbox.hideaway, kind=h.cargo?.kind||Object.keys(h.released)[0];
+  const row=h.cargo||h.released[kind],source=row&&woodlandCritters.find(c=>c.kind===kind&&nikoWildId(c)===row.id);
+  return {cargo:h.cargo,released:h.released,trip:h.trip?.anchor||null,source:!!source,hidden:!!source&&nikoCritterTransferred(source),frogs:frogs.length,mage:{...nikoSandbox.mage}};
+ },
+ soloCapture(kind){
+  state.metNico=true;state.daytime=kind==='firefly'?145:45;state.autonomy=false;
+  if(nikoAtHideaway()||nikoSandbox.hideaway.cargo)throw Error('Niko must be outside with an empty jar');
+  let site=null;
+  for(const c of woodlandCritters){
+   if(c.kind!==kind||c.x<1000||c.x>3300||c.y<1100||c.y>2720)continue;
+   for(const [dx,dy] of [[0,0],[24,0],[-24,0],[0,24],[0,-24]]){
+    const p={x:c.x+dx,y:c.y+dy};
+    if(!nikoGateUsable(p)||kind==='firefly'&&woodlandCritters.some(b=>b.kind==='butterfly'&&dist(b,p)<155))continue;
+    Object.assign(nico,p,{ready:true,action:'idle',elapsed:0,wait:0});
+    const gate=nikoFindHideGate();
+    if(!gate)continue;
+    if(kind==='firefly'){
+     state.daytime=45;
+     if(nicoStudyJar()||nikoSandbox.hideaway.cargo)throw Error('Firefly captured in daylight');
+     state.daytime=145;
+    }
+    if(nicoStudyJar()){
+     if(nikoSandbox.hideaway.cargo.kind!==kind)throw Error('Unexpected captured species');
+     site={p,gate,kind};break;
+    }
+   }
+   if(site)break;
+  }
+  if(!site)throw Error('No actual specimen and reachable clearing');
+  return {...site,...this.custody()};
+ },
+ soloCross(){
+  nicoAction('idle');nikoHideProbe=0;
+  for(let i=0;i<220&&!nikoAtHideaway();i++){time+=40;nikoHideOutside(40);}
+  const gate=nikoHideGate();if(!gate)throw Error('Expected open gate after independent walk');
+  const p=[[0,36],[36,0],[-36,0],[0,-36]].map(([dx,dy])=>({x:gate.x+dx,y:gate.y+dy})).find(nikoGateUsable);
+  if(!p)throw Error('No dry visitor approach');
+  Object.assign(nikoActor(),p,{resting:false,autonomy:false});cam.x=p.x;cam.y=p.y;
+  return {...this.custody(),npc:{x:nico.x,y:nico.y},gate,visitor:p};
+ },
+ finishRelease(){for(let i=0;i<850&&nikoSandbox.hideaway.cargo;i++){time+=40;tickNikoHideaway(40);}return this.custody();},
+ finishNiko(){
+  for(let i=0;i<200&&nikoHideTravel&&!nikoAtHideaway();i++){time+=40;tickNikoHideaway(40);}
+  if(nikoAtHideaway()){
+   state.daytime+=180;
+   for(let i=0;i<850&&nikoAtHideaway();i++){time+=40;tickNikoHideaway(40);}
+  }
+  const returned=!nikoAtHideaway(),gate=nikoHideGate();
+  time+=12000;nikoHideProbe=time+1000000;
+  return {returned,gate,dry:nikoLand(nico)};
  },
  jarSaved(){return cleanNikoJars(state.nikoJarBook);},
  studyAtStone(who,id){
@@ -44,23 +80,7 @@ try{for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
  },
  counters(){return [state.wood,state.stone,state.twigs,state.berries,state.eggs,state.fish];},
  studyProof(who,id){return loreBook(who)[id]?.source;},
- advance(until){
-  const seen=new Set(),mageSeen=new Set(),handoffs=[],v=nikoVisit;
-  for(let i=0;i<2400;i++){
-   const stock={...nikoSandbox.stock[v.who]};
-   updateNikoVale(50);const p=nikoSandbox.positions[v.who];
-   seen.add(p.x+','+p.y);
-   const m=nikoValeMageAt();mageSeen.add(m.x.toFixed(0)+','+m.y.toFixed(0));
-   for(const k of Object.keys(stock)){const n=nikoSandbox.stock[v.who][k]-stock[k];if(n>0)handoffs.push({k,n,d:Math.hypot(p.x-nikoSandbox.mage.x,p.y-nikoSandbox.mage.y)});}
-   const project=nikoSandbox.projects.find(r=>r.owner===v.who);
-   if(project&&until==='half'&&Object.values(project.used).reduce((a,b)=>a+b,0)>=2)break;
-   if(project?.phase==='complete')break;
-  }
-  return {seen:[...seen],mageSeen:[...mageSeen],handoffs,projects:nikoSandbox.projects,watching:v.watching};
- },
  projects(){return nikoSandbox.projects;},
- mentorState(){return {mage:nikoSandbox.mage,intent:nikoSandbox.intent[nikoVisit.who]};},
- mentorNear(){const d=dist(nikoValeMageAt(),nikoVisit);return d>=43&&d<=60;},
  archive(){return nikoSandbox.archivedProjects;},
  seedUnknown(count){
   const raw=JSON.parse(JSON.stringify(gameSaveSnapshot()));
@@ -68,6 +88,14 @@ try{for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
    id:'future-lakeside-bowl-'+i,recipeVersion:2,owner:nikoVisit.who,x:5,y:9,
    work:4,phase:'building',used:{clay:4,amber:2},details:{kind:'future-vessel',finish:'grain'}
   }));
+  if(count===23){
+   // A legacy known plan and spent stock must survive the intentional reset as data.
+   const old=nikoSandboxAPI.blank(),p={x:900,y:500};
+   nikoSandboxAPI.open(old,{stage:'open',anchor:p});nikoSandboxAPI.enter(old,nikoVisit.who,p,()=>true);
+   nikoSandboxAPI.noteStudy(old,nikoVisit.who,'wood',{nearStone:true,authoredStoneLesson:true});
+   if(!nikoSandboxAPI.chooseProject(old,nikoVisit.who,'longhouse',{x:9,y:6}))throw Error('Legacy plan fixture');
+   old.projects[0].used.wood=4;records.push(old.projects[0]);raw.nikoSandbox.stock[nikoVisit.who].iron=7;
+  }
   raw.nikoSandbox.projects.unshift(...records);
   const original=JSON.stringify(raw);
   if(!commitHaigenSaveRaw(original,true))throw Error('Could not write legacy-save fixture');
@@ -97,7 +125,7 @@ try{for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
   Object.assign(nikoVisit,p,{watching:false,boating:false,care:null});return nikoActionLabel();
  },
  setup(who='haigen'){
- state.daytime=32;state.autonomy=false;state.resting=false;controlledSibling=who;
+ state.daytime=32;state.autonomy=false;state.resting=false;controlledSibling=who;nikoHideProbe=time+1000000;
  const pts=[];
  for(let y=2070;y<=2630;y+=40)for(let x=2380;x<=2920;x+=40){
   const a={x,y};if(!nikoLand(a)||!nikoClearing(a))continue;
@@ -140,18 +168,11 @@ try{for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
  });
  await page.goto(url.href,{waitUntil:'domcontentloaded',timeout:60000});
  await page.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.nikoQA,{},{timeout:60000});
- const wanted=who==='haigen'?'ships':'yggdrasil',expected=who==='haigen'?'clinker':'worldtree';
+ const wanted=who==='haigen'?'ships':'yggdrasil',kind=who==='haigen'?'butterfly':'firefly';
  await page.evaluate(([w,id])=>nikoQA.studyAtStone(w,id),[who,wanted]);
  await page.locator('[data-niko-study="'+wanted+'"]').tap();
  assert.equal(await page.evaluate(([w,id])=>nikoQA.studyProof(w,id),[who,wanted]),'Knowledge Stone');
  await page.locator('#closeBtn').tap();
- const butterfly=await page.evaluate(()=>nikoQA.jarStudy());
- assert.ok(butterfly.book.small.butterfly&&butterfly.hidden&&butterfly.madeOfRealInsect&&butterfly.releaseMs===4500&&butterfly.remainingFrogs===22,JSON.stringify(butterfly));
- const midday=await page.evaluate(()=>nikoQA.jarStudy('firefly',false));
- assert.ok(!midday.hidden&&!midday.book.small.firefly,JSON.stringify(midday));
- const jar=await page.evaluate(()=>nikoQA.jarStudy('firefly',true));
- assert.ok(jar.book.small.firefly&&jar.hidden&&jar.madeOfRealInsect&&jar.releaseMs===4500&&jar.remainingFrogs===22,JSON.stringify(jar));
- assert.deepEqual(jar.book.small.butterfly,butterfly.book.small.butterfly);
  const fixture=await page.evaluate(w=>nikoQA.setup(w),who);console.log('fixture',fixture);assert.ok(fixture.count);
  await page.waitForFunction(()=>document.querySelector('#interactBtn')?.getAttribute('aria-label')==='Speak to Niko');
  if(who==='inca'){const pt=await page.evaluate(()=>nikoQA.screen());await page.touchscreen.tap(pt.x,pt.y);}else await page.getByRole('button',{name:'Speak to Niko',exact:true}).tap();
@@ -223,67 +244,31 @@ try{for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
  await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
  const beforeReload=await page.evaluate(()=>nikoQA.get().visit);
  assert.ok(beforeReload.x>183);
- await page.getByRole('button',{name:'Vale projects',exact:true}).tap();
- await page.locator('#nikoObserve').tap();
- const midway=await page.evaluate(()=>nikoQA.advance('half'));
- assert.ok(midway.mageSeen.length>=5&&midway.handoffs.length===1&&midway.handoffs[0].d<=1.45&&midway.projects[0].phase==='gathering'&&midway.projects[0].id===expected,JSON.stringify(midway));
- await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:x+30,y,id:1}]});
- await page.waitForFunction(()=>nikoQA.get().visit.watching===false);
- await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
- await page.getByRole('button',{name:'Vale projects',exact:true}).tap();
- await page.locator('#nikoFocus').tap();
- assert.equal((await page.evaluate(()=>nikoQA.mentorState())).intent.mode,'focused');
+ await page.getByRole('button',{name:'Niko’s hideaway',exact:true}).tap();
+ assert.match(await page.locator('#modalBody').innerText(),/A place to rest, study and release/);
+ assert.equal(await page.locator('#nikoObserve').count(),0,'old autonomous building control is gone');
  await page.locator('#closeBtn').tap();
- const mentorBefore=await page.evaluate(()=>nikoQA.mentorState());
  const savedPosition=await page.evaluate(()=>nikoQA.get().visit);
  const oldSave=await page.evaluate(()=>nikoQA.seedUnknown(23));
  await page.reload({waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.nikoQA?.get().visit,{},{timeout:60000});
  const resumed=await page.evaluate(()=>nikoQA.get().visit);assert.equal(resumed.x,savedPosition.x);assert.equal(resumed.who,who);
- assert.deepEqual(await page.evaluate(()=>nikoQA.projects()),midway.projects);
- assert.deepEqual(await page.evaluate(()=>nikoQA.mentorState()),mentorBefore);
+ assert.deepEqual(await page.evaluate(()=>nikoQA.projects()),[]);
  assert.deepEqual(await page.evaluate(()=>nikoQA.archive()),oldSave.records);
- // The record at the gate is inert, and stays aside on the next real autosave/reload.
+ assert.equal((await page.evaluate(()=>nikoQA.realm())).stock.iron,7);
  assert.equal(await page.evaluate(()=>nikoQA.save()),true);
  await page.reload({waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.__haigenWorldReady&&window.nikoQA?.get().visit,{},{timeout:60000});
  assert.deepEqual(await page.evaluate(()=>nikoQA.archive()),oldSave.records);
- await page.getByRole('button',{name:'Vale projects',exact:true}).tap();
- await page.locator('#nikoObserve').tap();
- const finished=await page.evaluate(()=>nikoQA.advance('complete'));
- assert.equal(finished.projects[0].phase,'complete');
- const closeEnough=await page.evaluate(()=>nikoQA.mentorNear());
- assert.ok(closeEnough,'Niko leaves visible space beside the builder at the worksite');
- assert.ok(finished.handoffs.length>0&&finished.handoffs.every(h=>h.d<=1.45));
- const materialTotals=Object.fromEntries([...midway.handoffs,...finished.handoffs].map(h=>[h.k,h.n]));
- const cost=await page.evaluate(id=>window.HaigenNikoSandbox.catalog[id].cost,expected);
- assert.deepEqual(materialTotals,Object.fromEntries(Object.entries(cost).filter(([,amount])=>amount>0)));
- assert.equal((await page.evaluate(()=>nikoQA.mentorState())).intent.mode,'paused');
- assert.equal(finished.projects.length,1,'focus completes without starting an additional project');
- assert.ok(await page.evaluate(()=>nikoQA.solid()));
- assert.deepEqual(await page.evaluate(()=>nikoQA.counters()),untouched);
- if(process.env.NIKO_QA_SCREEN_DIR)await page.screenshot({path:require('node:path').join(process.env.NIKO_QA_SCREEN_DIR,'built-'+width+'.png')});
- await page.evaluate(()=>nikoQA.positionAtMage());
- await page.getByRole('button',{name:'Vale projects',exact:true}).tap();
- await page.locator('[data-vale-material="iron"]').tap();
- assert.equal((await page.evaluate(()=>nikoQA.realm())).stock.iron,4);
- await page.locator('#closeBtn').tap();
+ assert.deepEqual(await page.evaluate(()=>nikoQA.projects()),[]);
  await page.evaluate(()=>nikoQA.setLowNeeds());
  const care=await page.evaluate(()=>nikoQA.careTick());console.log('Vale self-care:',care);
  assert.ok(care.seen.includes('Heading to the hearth')&&care.seen.includes('Having a meal')&&care.seen.includes('Resting at the hearth')&&care.seen.includes('Recovering by the hearth'),JSON.stringify(care));
  assert.ok(care.needs.health>=80&&care.needs.energy>=85&&care.needs.hunger>=82&&care.needs.mana>=care.needs.manaMax*.7);
  assert.deepEqual(await page.evaluate(()=>nikoQA.counters()),untouched);
- if(who==='haigen'){
-  await page.evaluate(()=>nikoQA.shoreline());
-  await page.getByRole('button',{name:'Vale projects',exact:true}).tap();
-  await page.locator('#nikoRow').tap();
-  await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:x+38,y,id:1}]});
-  await page.waitForFunction(()=>nikoQA.wet(),null,{timeout:6000});
-  await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-  assert.ok(await page.evaluate(()=>nikoQA.get().visit.boating));
-  if(process.env.NIKO_QA_SCREEN_DIR)await page.screenshot({path:require('node:path').join(process.env.NIKO_QA_SCREEN_DIR,'rowing-'+width+'.png')});
- }
-
+ // Niko's visit can end on his own while the sibling is still in the Vale.
+ const homecoming=await page.evaluate(()=>nikoQA.finishNiko());
+ assert.ok(homecoming.returned&&homecoming.dry,JSON.stringify(homecoming));
  assert.equal(await page.evaluate(()=>nikoQA.approachArch()),'Return to Midgard');
  if(who==='haigen'){
   await page.evaluate(()=>{const v=nikoQA.get().visit; if(!v)throw Error('expected visit');});
@@ -303,10 +288,30 @@ try{for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
  await page.evaluate(gate=>{for(let i=0;i<20;i++)nikoQA.direct(gate);},open.gate);
  assert.equal(await page.evaluate(()=>nikoQA.exterior()),null,'saved anchor does not reopen portal');
  assert.deepEqual(await page.evaluate(o=>{if(!nikoQA.reopen(o.gate,o.entry))throw Error('portal did not reopen');return nikoQA.expire();},open),{before:true,after:false,closed:true});
- assert.ok(await page.evaluate(o=>nikoQA.reopen(o.gate,o.entry,true),open));
+ // No player command is issued for this second visit. Catch a specific wild insect,
+ // watch the mage walk and open his own arch, then use the real entry button.
+ const caught=await page.evaluate(k=>nikoQA.soloCapture(k),kind);
+ assert.ok(caught.source&&caught.hidden&&caught.cargo?.kind===kind&&caught.frogs===22,JSON.stringify(caught));
+ const crossed=await page.evaluate(()=>nikoQA.soloCross());
+ assert.ok(crossed.trip&&crossed.hidden&&crossed.cargo.id===caught.cargo.id&&Math.hypot(crossed.npc.x-caught.p.x,crossed.npc.y-caught.p.y)>24,JSON.stringify(crossed));
  await page.getByRole('button',{name:'Enter Mothlight Vale',exact:true}).tap();
  assert.ok((await page.evaluate(()=>nikoQA.get())).visit);
- assert.ok((await page.evaluate(()=>nikoQA.projects())).find(p=>p.id===expected&&p.phase==='complete'));
+ assert.equal(await page.evaluate(()=>nikoQA.save()),true);
+ await page.reload({waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>window.__haigenWorldReady&&window.nikoQA?.get().visit,{},{timeout:60000});
+ const held=await page.evaluate(()=>nikoQA.custody());
+ assert.ok(held.trip&&held.hidden&&held.cargo.id===caught.cargo.id);
+ const released=await page.evaluate(()=>nikoQA.finishRelease());
+ assert.ok(released.hidden&&released.source&&!released.cargo&&released.released[kind].id===caught.cargo.id,JSON.stringify(released));
+ assert.deepEqual(await page.evaluate(()=>nikoQA.archive()),oldSave.records);
+ assert.equal((await page.evaluate(()=>nikoQA.realm())).stock.iron,7);
+ assert.equal(await page.evaluate(()=>nikoQA.save()),true);
+ await page.reload({waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>window.__haigenWorldReady&&window.nikoQA?.get().visit,{},{timeout:60000});
+ const persistent=await page.evaluate(()=>nikoQA.custody());
+ assert.ok(persistent.hidden&&!persistent.cargo&&persistent.released[kind].id===caught.cargo.id);
+ const arrived=await page.evaluate(()=>nikoQA.finishNiko());
+ assert.ok(arrived.returned&&arrived.gate&&arrived.dry,JSON.stringify(arrived));
  if(who==='haigen'){
   const {original}=await page.evaluate(()=>nikoQA.seedUnknown(129));
   await page.reload({waitUntil:'domcontentloaded'});
@@ -319,7 +324,7 @@ try{for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
   assert.equal(backup.saved.wandererV127PreviewSave,original);
   assert.deepEqual(backup.progress.nikoSandbox,JSON.parse(original).nikoSandbox);
  }
- assert.deepEqual(await page.evaluate(()=>nikoQA.jarSaved()),jar.book);
- assert.deepEqual(errors,[]);console.log('PASS lore and persistent project round trip',width,height,who,expected,midway.seen.length,finished.seen.length);await page.close();
+ assert.ok((await page.evaluate(()=>nikoQA.jarSaved())).small[kind]);
+ assert.deepEqual(errors,[]);console.log('PASS lore, escorted arch, old project archive, independent wildlife round trip with reload, safe return and protected overflow',width,height,who,kind);await page.close();
 }}finally{await b.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
