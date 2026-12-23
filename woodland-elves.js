@@ -30,7 +30,7 @@ const elfSeedExchange=Object.freeze({
  }
 });
 window.HaigenElfSeedExchange=elfSeedExchange;
-window.HaigenElves=function({ctx,cleanCharacterMatte,getStump,getDaytime,trollRoomWalkable,trollFacing,stand,woodland,awakeningRoute,exchanging=()=>false,onDeposit=()=>{},delivered=()=>false,clueJob=()=>null,finishClue=()=>false,mind=()=>null,mindAPI=()=>null,clock=()=>0,saveMind=()=>{},foodSites=()=>[],eatFood=()=>false,threat=()=>null}){
+window.HaigenElves=function({ctx,cleanCharacterMatte,getStump,getDaytime,trollRoomWalkable,trollFacing,stand,woodland,awakeningRoute,exchanging=()=>false,onDeposit=()=>{},delivered=()=>false,clueJob=()=>null,finishClue=()=>false,mind=()=>null,mindAPI=()=>null,clock=()=>0,saveMind=()=>{},foodSites=()=>[],eatFood=()=>false,threat=()=>null,hear=()=>[],investigate=()=>null}){
 // Trait differences affect pace, attention and destination, not only dialogue.
 const temperaments=[
  {role:'Trail scout',trait:'curious',verb:'checking the trail',pause:3900,pace:.076,order:[0,2,1],bundle:1},
@@ -163,6 +163,18 @@ function updateElves(dt){
     }
    }else{
     e.restElapsed=0;
+    // Sample a bounded, real in-world auditory event; hearing doesn't identify
+    // an exact source, and a curious mind may investigate only dry safe ground.
+    if(workWindow&&now>=(e.nextHearing||0)){
+     e.nextHearing=now+450;
+     const sounds=hear(e,e.heardAfter||0);
+     if(sounds.length){
+      const heard=sounds[0];e.heardAfter=Math.max(...sounds.map(x=>x.id));
+      const p=investigate(heard.investigate); // Approximate location (not source).
+      e.lastHeard={kind:heard.kind,at:heard.at,point:p};
+      if(p&&remember(e,{action:'scout',outcome:'observed',tag:'heardNoise',target:'unidentified-noise',location:p}))saveMind();
+     }
+    }
     const seen=threat(e);
     if(seen){
      e.reason='I see danger. I need to get away.';
@@ -214,6 +226,12 @@ function updateElves(dt){
     else {e.foodRetry=now+8000;e.reason='I cannot see ripe berries nearby.';}
    }
   }
+  if(m&&e.activity==='heading out'&&e.goal&&!e.goal.food&&!e.goal.clue&&!e.goal.social&&!e.goal.sound&&
+   e.lastHeard?.point&&now-e.lastHeard.at<=3500&&m.needs.knowledge<58&&m.needs.food>=55&&m.needs.energy>=48&&now>=(e.soundRetry||0)){
+   const p=investigate(e.lastHeard.point);
+   if(p){clearGoal(e);e.goal={...p,sound:true};e.reason='I heard something. I want to find out what it was.';e.soundBubbleUntil=now+5200;}
+   e.lastHeard=null;e.soundRetry=now+22000;
+  }
   if(e.activity==='collecting seeds'){
    if(e.goal&&dist(e,e.goal)<=40){
     if(e.chatFor>0||exchanging(e))continue;
@@ -233,6 +251,12 @@ function updateElves(dt){
    e.activity='heading out';clearGoal(e); // also replans after a threat moves the elf
   }
   const home=e.activity==='returning';
+  if(!home&&!e.goal&&m&&e.lastHeard&&e.lastHeard.point&&now-e.lastHeard.at<=3500&&
+   now>=(e.soundRetry||0)&&m.needs.knowledge<75&&m.needs.food>=55&&m.needs.energy>=48){
+   const p=investigate(e.lastHeard.point);
+   if(p){e.goal={...p,sound:true};e.reason='I heard something. I want to find out what it was.';e.soundBubbleUntil=now+5200;}
+   e.lastHeard=null;e.soundRetry=now+22000;
+  }
   if(!home&&!e.goal&&e.worked>0&&m&&m.needs.company<65&&e.lastMeet!==day&&now>=(e.socialRetry||0)){
    const q=elfResidents.find(q=>q!==e&&q.room==='woods'&&q.report&&q.lastMeet!==day&&!exchanging(q)&&dist(e,q)<230&&isClear(e,q,stand,12));
    if(q){
@@ -261,6 +285,12 @@ function updateElves(dt){
    if(!e.goal){e.wait=2500;continue;}
   }
   if(dist(e,e.goal)<=reach&&isClear(e,e.goal,stand,7)){
+   if(e.goal.sound){
+    // We reached the area, but never claim the cause was seen unless the separate
+    // sight system actually observes it. The fact is that this patch is reachable.
+    if(remember(e,{action:'scout',outcome:'observed',tag:'dryPath',target:'sound-area',location:e.goal}))saveMind();
+    clearGoal(e);e.reason='I checked the area. I still don’t know what made the sound.';e.wait=1200;continue;
+   }
    if(e.goal.social){
     const q=elfResidents.find(q=>q.name===e.goal.social);
     if(q&&q.room==='woods'&&dist(e,q)<=116&&isClear(e,q,stand,12)&&!exchanging(q)){

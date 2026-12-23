@@ -29,3 +29,14 @@ assert.equal(api.chooseSite(b,'gatherer',sites,{now:7000,location:point}).site.i
 assert.equal(b.actors.gatherer.relationships.scout,53);
 assert.equal(api.chooseSite(b,'gatherer',sites,{now:api.tags.danger.ttl+now+1,location:point}).site.id,1,'expired observation is not permanent omniscience');
 console.log('PASS distinctive goals, sensory locality, learning, relationships, needs and reload.');
+const moodBook=api.load(null,roster);
+assert.equal(api.feeling(moodBook,'finder',{now:1000,location:point}),'Lonely');
+assert.equal(api.feeling(moodBook,'scout',{now:1000,location:point}),'Curious');
+moodBook.actors.scout.needs.food=32;assert.equal(api.feeling(moodBook,'scout',{now:1000,location:point}),'Hungry');
+moodBook.actors.scout.needs.food=85;
+assert.ok(api.record(moodBook,'scout',{now:1000,action:'scout',outcome:'observed',tag:'danger',location:point}));
+assert.equal(api.feeling(moodBook,'scout',{now:2000,location:point}),'Uneasy');
+assert.notEqual(api.feeling(moodBook,'scout',{now:20000,location:{x:400,y:300}}),'Uneasy');
+assert.ok(api.record(moodBook,'scout',{now:22000,action:'scout',outcome:'blocked',tag:'blockedRoute',location:point}));
+assert.equal(api.feeling(moodBook,'scout',{now:22500,location:point}),'Frustrated');
+console.log('PASS operational feelings derived from actual needs, danger and route outcomes.');

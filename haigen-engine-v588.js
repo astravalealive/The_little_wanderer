@@ -4899,7 +4899,7 @@ function breakBoulder(o,worker='haigen'){
  if(!state.tools.pickaxe)return false;
  const hits=(Number(state.boulderHits[o.id])||0)+1;
  state.boulderHits[o.id]=hits;
- if(worker==='haigen')startToolSwing('pickaxe');soundEffect('metal',o);
+ if(worker==='haigen')startToolSwing('pickaxe');residentSound('mining',worker,o);soundEffect('metal',o);
  const required=3+(Math.abs(o.id)%3);
  if(hits<required){if(worker==='haigen'&&!state.autonomy)notify('⛏️ Boulder cracked: '+hits+'/'+required+' strikes.');save();return true}
  delete state.boulderHits[o.id];
@@ -20684,7 +20684,7 @@ function teamFinish(j,o,who){
  const p=who==='inca'?incaActor:who==='kev'?grandBook.actors.kev:who==='amy'?amyActor:state;
  if(dist(p,o)>81)return false;
  const key=j.ref.kind;
- if(key==='tree'){if(!harvest(o))return false;gainWood(4);state.twigs+=2;soundEffect('chop',o);}
+ if(key==='tree'){if(!harvest(o))return false;gainWood(4);state.twigs+=2;residentSound('chopping',who,o);soundEffect('chop',o);}
  else if(key==='log'){if(!claimFallenTimber(o))return false;state.twigs++;}
  else if(key==='bush'){
   if(who==='amy'){
@@ -21143,7 +21143,7 @@ function elfPerceivedThreat(e){
  return nearby.find(b=>[.2,.4,.6,.8].every(f=>!blockedBySolid(e.x+(b.x-e.x)*f,e.y+(b.y-e.y)*f)))||null;
 }
 const {elfResidents,drawElf,updateElves}=window.HaigenElves({ctx,cleanCharacterMatte,getStump:()=>abandonedTrollStump,getDaytime:()=>state.daytime,trollRoomWalkable:(...a)=>trollRoomWalkable(...a),trollFacing:(...a)=>trollFacing(...a),stand:(...a)=>autoStand(...a),woodland:(...a)=>rbWoodland(...a),awakeningRoute:(...a)=>awakeningRoute(...a),exchanging:e=>activeElfExchange===e&&canMeetSeedElf(e)&&$('overlay').classList.contains('open')&&!!$('modalBody').querySelector('[data-elfseed],#elfTradeAgain'),onDeposit:recordElfStumpDelivery,delivered:elfStumpDelivery,clueJob:elfClueJob,finishClue:finishElfClue,mind:()=>residentBook,
- mindAPI:()=>residentAI,clock:()=>state.residentClock,saveMind:()=>save(),foodSites:elfFoodSites,eatFood:elfEatFood,threat:elfPerceivedThreat});
+ mindAPI:()=>residentAI,clock:()=>state.residentClock,saveMind:()=>save(),foodSites:elfFoodSites,eatFood:elfEatFood,threat:elfPerceivedThreat,hear:elfHear,investigate:elfInvestigate});
 const trollStumpImage=new Image();trollStumpImage.src='./assets/troll-cave.png';
 var stumpPositionReady=false;
 let trollStumpInside=false;
@@ -21629,7 +21629,7 @@ function nikoHideOutside(dt){
  t.ms+=dt;nico.elapsed+=dt;
  if(t.phase==='cast'){
   if(t.ms<800)return true;
-  t.phase='through';nikoHideArch={gate,until:time+11000};nico.magic=null;soundEffect('portal',gate);
+  t.phase='through';nikoHideArch={gate,until:time+11000};nico.magic=null;residentSound('portal','niko',gate);soundEffect('portal',gate);
  }
  const target=t.phase==='walk'?t.stand:gate,d=dist(nico,target);
  if(d>.6){
@@ -21689,7 +21689,7 @@ function tickNikoHideaway(dt){
  const gate=nikoGateUsable(anchor)?anchor:nikoReturnSpot(anchor);
  const land=gate&&nikoReturnSpot({x:gate.x,y:gate.y+28});
  if(!land)return;
- if(!h.trip.returning){h.trip.returning=1;nikoHideArch={gate,until:time+6250};soundEffect('portal',gate);return;}
+ if(!h.trip.returning){h.trip.returning=1;nikoHideArch={gate,until:time+6250};residentSound('portal','niko',gate);soundEffect('portal',gate);return;}
  h.trip.returning+=dt;
  if(h.trip.returning<740)return;
  if(!nikoSandboxAPI.leaveHideaway(nikoSandbox,nikoHideDay()+.9+seeded(Math.floor(state.daytime)+132)*1.35))return;
@@ -22213,7 +22213,7 @@ function tickNikoOrder(dt){
   if(dist(a,q.gate)>104){stopNikoOrder('Niko lowered his staff. Stay in the clearing while he casts.');return false;}
   if(q.age>=800){
    if(!nikoOrderPad(q)||campDanger(q.gate.x,q.gate.y)){stopNikoOrder('Niko cannot open the gate here.');return false;}
-   Object.assign(q,{phase:'open',age:0,expiresAt:Date.now()+NIKO_PORTAL_LIFETIME,entry:{x:a.x,y:a.y},probe:0});soundEffect('portal',q.gate);
+   Object.assign(q,{phase:'open',age:0,expiresAt:Date.now()+NIKO_PORTAL_LIFETIME,entry:{x:a.x,y:a.y},probe:0});residentSound('portal','niko',q.gate);soundEffect('portal',q.gate);
    nico.magic=null;nicoAction('idle');notify((q.realm==='alfheim'?'Álfheim':'Mothlight Vale')+' · Walk into the arch within one minute.');
   }
   return true;
@@ -23359,6 +23359,10 @@ function drawOutdoorElf(elf,highlight){
   const dust=elf.clueWork?Math.sin(Math.PI*elf.clueWork/1350):Math.max(0,Math.min(1,elf.gatherFor/900,(elf.profile.pause+720-elf.gatherFor)/900));
   ctx.save();ctx.translate(elf.x,elf.y);ctx.scale(1+.018*dust,1-.075*dust);drawElf(elf,0,0,120);ctx.restore();
  }else drawElf(elf,elf.x,elf.y,120);
+ if(elf.goal?.sound&&state.residentClock<(elf.soundBubbleUntil||0)&&!$('overlay').classList.contains('open')){
+  const z=worldZoom(),x=W/2+(elf.x-cam.x)*z,y=H/2+(elf.y-133-cam.y)*z;
+  drawResidentBubble('What was that?',x,y,false,true);return;
+ }
  if(elf.chatFor>0&&elf.name==='blonde'&&(!activeElfExchange||!$('overlay').classList.contains('open'))){
   const z=worldZoom(),x=W/2+(elf.x-cam.x)*z,y=H/2+(elf.y-133-cam.y)*z;
   drawResidentBubble('Thanks. I’ll check a different patch.',x,y,false,true);
@@ -23376,7 +23380,7 @@ function speakToSeedElf(elf=nearbySeedElf()){
  activeElfExchange=elf;
  const mind=residentBook.actors['elf-'+elf.name];
  const field=elf.profile?'<p>'+safeText(elf.profile.role)+' · '+safeText(elf.profile.trait)+'</p><p>'+safeText(elf.reason||('I’m '+elf.profile.verb+'.'))+'</p>'+
- (mind?'<p>Food '+Math.round(mind.needs.food)+'% · Energy '+Math.round(mind.needs.energy)+'% · Curiosity '+(100-Math.round(mind.needs.knowledge))+'% · '+mind.memory.length+' remembered observations</p>':''):'';
+ (mind?'<p>Food '+Math.round(mind.needs.food)+'% · Energy '+Math.round(mind.needs.energy)+'% · Curiosity '+(100-Math.round(mind.needs.knowledge))+'% · '+mind.memory.length+' remembered observations</p><p>Feeling: '+safeText(residentAI.feeling(residentBook,'elf-'+elf.name,{now:state.residentClock,location:elf}))+'</p>':''):'';
  open('<h2>Woodland elf · Seed exchange</h2><p>'+trade.price+' berries for one seed. Berries carried: '+state.berries+' · Trades left with this elf today: '+left+'</p>'+field+
  quote.crops.map(c=>'<div class="item"><span>'+safeText(c)+' · '+state.gardenSeeds[c]+' owned</span><button type="button" class="btn" data-elfseed="'+c+'" '+(trade.canBuy(state,quote,c)?'':'disabled')+'>Trade '+trade.price+' berries</button></div>').join(''));
  let spent=false;
@@ -25957,7 +25961,7 @@ function haigenUseRod(){
  startHaigenAction('land',1400);soundEffect('splash',line);
  notify('🐟 Haigen landed '+qty+' fish!');save();return true;
 }
-function useTool(){if(sharedRaftActorRide(controlledSibling))return;if(campDoorRoom||nikoVisit||duneBasinVisit)return;if(dunesFerryTrip)return;if(mountainInside)return;if(stockhouseVisit)return;if(alfheimVisit)return;if(emberRoom){notify('Tools stay sheathed inside the forge.');return;}if(controlledSibling==='inca')return;if(state.equipped==='hammer'&&workshopPlan().hammer){repairWorkshop();return;}if(state.skiffAtSea||collapseRemaining>0)return;if(state.autonomy)setAutonomy(false);if((state.equipped==='bow'||state.equipped==='crossbow')&&window.__gloamAddon?.useTool())return;if(window.__krakkle&&window.__krakkle.strike())return;if(window.__swampBosses&&window.__swampBosses.strike())return;if(window.__thrummaw&&window.__thrummaw.useTool&&window.__thrummaw.useTool())return;if(window.__gloamAddon&&window.__gloamAddon.useTool())return;if(state.equipped==='net'){haigenUseNet();return}if(state.equipped==='rod'){haigenUseRod();return}if(hitWildlife()){if(state.equipped!=='hands')startToolSwing(state.equipped);return}if(state.equipped!=='hands'&&state.tools[state.equipped])startToolSwing(state.equipped);if(state.equipped==='pickaxe'&&state.tools.pickaxe){const rock=objects.filter(o=>o.type==='rock'&&!state.removed.includes(o.id)&&!campsiteProtected(o)&&dist(o,state)<130).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(rock){breakBoulder(rock);return}digGround('pickaxe');return}if(state.equipped==='shovel'&&state.tools.shovel){digGround('shovel');return}if(state.equipped==='axe'&&state.tools.axe){const tree=objects.filter(o=>o.type==='tree'&&!campsiteProtected(o)&&!state.removed.includes(o.id)&&near(o,145)).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(tree){soundEffect('chop',tree);const hits=(state.treeHits[tree.id]||0)+1;state.treeHits[tree.id]=hits;if(hits>=3){harvest(tree);mindEvent('gather','tree');delete state.treeHits[tree.id];if(tree.id===runeGuardianId)memory('ᚠ Haigen cleared the guardian tree and uncovered the ancient rune stone!');const base=Date.now()+'-'+tree.id;for(const [i,kind] of ['log','log','twig','leaves'].entries())state.fallen.push({id:base+'-'+i,x:clamp(tree.x+(i-1.5)*23,WORLD_MIN+50,WORLD-50),y:clamp(tree.y+20+(i%2)*25,WORLD_MIN+50,WORLD-50),kind});notify('🌲 TIMBER! Collect logs, twigs and leaves with X.')}else notify('🪓 Chop! '+hits+'/3 hits.');save()}else{soundEffect('swing');notify('🪓 Swing! Move closer to a tree.')}}else if(state.equipped==='torch'&&state.tools.torch){soundEffect('swing');notify('🔦 Haigen raises his torch.')}else notify('✋ Equip a tool using LB/RB or the hotbar.')}let gamepadXHeld=false,gamepadRTHeld=false;let gamepadStartHeld=false,gamepadBHeld=false;
+function useTool(){if(sharedRaftActorRide(controlledSibling))return;if(campDoorRoom||nikoVisit||duneBasinVisit)return;if(dunesFerryTrip)return;if(mountainInside)return;if(stockhouseVisit)return;if(alfheimVisit)return;if(emberRoom){notify('Tools stay sheathed inside the forge.');return;}if(controlledSibling==='inca')return;if(state.equipped==='hammer'&&workshopPlan().hammer){repairWorkshop();return;}if(state.skiffAtSea||collapseRemaining>0)return;if(state.autonomy)setAutonomy(false);if((state.equipped==='bow'||state.equipped==='crossbow')&&window.__gloamAddon?.useTool())return;if(window.__krakkle&&window.__krakkle.strike())return;if(window.__swampBosses&&window.__swampBosses.strike())return;if(window.__thrummaw&&window.__thrummaw.useTool&&window.__thrummaw.useTool())return;if(window.__gloamAddon&&window.__gloamAddon.useTool())return;if(state.equipped==='net'){haigenUseNet();return}if(state.equipped==='rod'){haigenUseRod();return}if(hitWildlife()){if(state.equipped!=='hands')startToolSwing(state.equipped);return}if(state.equipped!=='hands'&&state.tools[state.equipped])startToolSwing(state.equipped);if(state.equipped==='pickaxe'&&state.tools.pickaxe){const rock=objects.filter(o=>o.type==='rock'&&!state.removed.includes(o.id)&&!campsiteProtected(o)&&dist(o,state)<130).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(rock){breakBoulder(rock);return}digGround('pickaxe');return}if(state.equipped==='shovel'&&state.tools.shovel){digGround('shovel');return}if(state.equipped==='axe'&&state.tools.axe){const tree=objects.filter(o=>o.type==='tree'&&!campsiteProtected(o)&&!state.removed.includes(o.id)&&near(o,145)).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(tree){residentSound('chopping',controlledSibling,tree);soundEffect('chop',tree);const hits=(state.treeHits[tree.id]||0)+1;state.treeHits[tree.id]=hits;if(hits>=3){harvest(tree);mindEvent('gather','tree');delete state.treeHits[tree.id];if(tree.id===runeGuardianId)memory('ᚠ Haigen cleared the guardian tree and uncovered the ancient rune stone!');const base=Date.now()+'-'+tree.id;for(const [i,kind] of ['log','log','twig','leaves'].entries())state.fallen.push({id:base+'-'+i,x:clamp(tree.x+(i-1.5)*23,WORLD_MIN+50,WORLD-50),y:clamp(tree.y+20+(i%2)*25,WORLD_MIN+50,WORLD-50),kind});notify('🌲 TIMBER! Collect logs, twigs and leaves with X.')}else notify('🪓 Chop! '+hits+'/3 hits.');save()}else{soundEffect('swing');notify('🪓 Swing! Move closer to a tree.')}}else if(state.equipped==='torch'&&state.tools.torch){soundEffect('swing');notify('🔦 Haigen raises his torch.')}else notify('✋ Equip a tool using LB/RB or the hotbar.')}let gamepadXHeld=false,gamepadRTHeld=false;let gamepadStartHeld=false,gamepadBHeld=false;
 let menuAHeld=false, journalYHeld=false, menuDirection=0, menuRepeatAt=0, menuChoice=null;
 let viewSince=null, viewOpened=false;
 const menuOpen=()=>$('overlay').classList.contains('open');
@@ -27641,6 +27645,25 @@ const ironsideFrames={walk:{},idle:{}};
 const drawIronside=window.HaigenIronsideAnimation(ironsideFrames,ironsideActor,ctx,cleanCharacterMatte);
 // Resident memory is canonical and local. Character/world adapters attest to actual actions.
 const residentAI=window.HaigenFamilyResidentAI;
+// Physics emits short-lived world sounds even with muted playback. No camera-
+// relative ambience, microphone, remote voices or manufactured observations.
+const residentSenses=window.HaigenResidentSenses.create();
+function residentSound(kind,actor,at){
+ if(!at||!['haigen','inca','amy','kev','niko'].includes(actor))return null;
+ return residentSenses.emit({kind,actor,space:'midgard',x:at.x,y:at.y,now:state.residentClock});
+}
+function elfHear(e,after){
+ return residentSenses.hear({listener:'elf-'+e.name,space:'midgard',x:e.x,y:e.y,now:state.residentClock,after,
+  obstructed:(p,q)=>[.25,.5,.75].some(f=>blockedBySolid(p.x+(q.x-p.x)*f,p.y+(q.y-p.y)*f))});
+}
+function elfInvestigate(p){
+ if(!p)return null;
+ for(const [dx,dy] of [[0,0],[22,0],[-22,0],[0,22],[0,-22],[34,34],[-34,-34]]){
+  const q={x:p.x+dx,y:p.y+dy};
+  if(autoStand(q.x,q.y)&&walkingLakeLevel(q.x,q.y)>=1&&!campDanger(q.x,q.y))return q;
+ }
+ return null;
+}
 const residentRoster={haigen:'haigen',inca:'inca',amy:'amy',ironside:'ironside',ragnhild:'villager','elf-male':'elf-scout','elf-female':'elf-gatherer','elf-elder':'elf-keeper','elf-blonde':'elf-finder'};
 const residentBook=state.familyResidents=residentAI.load(state.familyResidents,residentRoster);
 state.residentClock=clamp(Number(state.residentClock)||0,0,9e13);

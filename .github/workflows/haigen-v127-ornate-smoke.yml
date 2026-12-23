@@ -78,6 +78,9 @@ on:
       - tests/live/woodland-elf-rounds.cjs
       - tests/elf-mind.cjs
       - tests/live/elf-mind-browser.cjs
+      - resident-senses.js
+      - tests/resident-senses.cjs
+      - tests/live/elf-hearing-browser.cjs
       - woodland-elves.js
       - wanderer-market-routine.js
       - einar-world-routine.js
@@ -160,6 +163,9 @@ on:
       - tests/live/woodland-elf-rounds.cjs
       - tests/elf-mind.cjs
       - tests/live/elf-mind-browser.cjs
+      - resident-senses.js
+      - tests/resident-senses.cjs
+      - tests/live/elf-hearing-browser.cjs
       - woodland-elves.js
       - wanderer-market-routine.js
       - einar-world-routine.js
@@ -332,6 +338,8 @@ jobs:
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/woodland-elf-rounds.cjs
           node tests/elf-mind.cjs
           GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/elf-mind-browser.cjs
+          node tests/resident-senses.cjs
+          GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/elf-hearing-browser.cjs
   ferry-browser:
     runs-on: ubuntu-latest
     timeout-minutes: 13

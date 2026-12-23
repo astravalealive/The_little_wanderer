@@ -1,0 +1,18 @@
+'use strict';
+const assert=require('node:assert/strict'),api=require('../resident-senses.js');
+const bus=api.create(),heard=(more={})=>bus.hear({listener:'elf-scout',space:'midgard',x:0,y:0,now:1000,...more});
+const e={kind:'chopping',actor:'kev',space:'midgard',x:100,y:15,now:1000};
+const id=bus.emit(e);assert.ok(id);assert.equal(bus.emit({...e,now:1050}),null);
+const [sound]=heard();assert.equal(sound.kind,'chopping');assert.equal(sound.band,'middle');assert.equal(sound.actor,undefined);assert.equal(sound.x,undefined);assert.notEqual(sound.investigate.x,e.x);
+assert.deepEqual(heard({space:'alfheim'}),[],'no cross-realm information');
+assert.deepEqual(heard({x:-300}),[],'outside audible range');
+assert.deepEqual(heard({listener:'kev'}),[],'own action is not external knowledge');
+assert.deepEqual(heard({after:id}),[],'no double response to same sensation');
+assert.deepEqual(heard({now:5000}),[],'expired sound does not become current knowledge');
+bus.emit({...e,kind:'animalAlarm',x:180,now:5000});
+assert.deepEqual(heard({now:5000,obstructed:()=>true}),[],'distant sound through wall is inaudible');
+assert.equal(heard({now:5000})[0].kind,'animalAlarm');
+assert.equal(bus.emit({...e,kind:'unknown'}),null);
+for(let i=0;i<100;i++)bus.emit({kind:'calling',actor:'actor-'+i,space:'midgard',x:i*2,y:0,now:5001});
+assert.equal(bus.size(),api.MAX_EVENTS);
+console.log('PASS bounded simulation sound, distinct realms, local range, obstruction, expiry, identity and position ambiguity.');

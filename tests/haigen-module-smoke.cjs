@@ -834,7 +834,7 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
  const modal={querySelectorAll:()=>buttons},overlay={classList:{contains:()=>shown}};
  const shop=vm.createContext({activeElfExchange:null,state:shopState,controlledSibling:'haigen',homeInside:false,visitorRoom:false,
   trollStumpInside:false,mountainInside:false,frostholdRoom:false,workshopInside:false,worldEditorActive:false,
-  elfResidents:[vendor],residentBook:{actors:{'elf-male':{needs:{food:73,energy:85,knowledge:42},memory:[{tag:'goodGathering'}]}}},gardenCrops:elfCrops,dist:(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),window:{HaigenElfSeedExchange:elfTrade},
+  elfResidents:[vendor],residentAI:require('../family-resident-ai.js'),residentBook:{actors:{'elf-male':{needs:{food:73,energy:85,knowledge:42},memory:[{tag:'goodGathering'}]}}},gardenCrops:elfCrops,dist:(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),window:{HaigenElfSeedExchange:elfTrade},
   safeText:String,save(){writes++;},notify(){},$:id=>({modalBody:modal,overlay,elfTradeAgain:next})[id],
   open(html){
    for(const b of buttons)b.isConnected=false;

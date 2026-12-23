@@ -29,6 +29,7 @@
   danger:Object.freeze({action:'scout',line:'I noticed danger on this stretch of wood or trail.',priority:6,ttl:3600000}),
   wolfTrail:Object.freeze({action:'scout',line:'I saw a wolf along the woodland trail. Give that stretch a wide berth.',priority:6,ttl:1466000}),
   blockedRoute:Object.freeze({action:'scout',line:'I could not get through here. Another route is worth trying.',priority:5,ttl:1800000}),
+  heardNoise:Object.freeze({action:'scout',line:'I heard something nearby, but did not see what made it.',priority:2,ttl:60000}),
   dryPath:Object.freeze({action:'scout',line:'I found a dry path here.',priority:3,ttl:7200000}),
   saplingChecked:Object.freeze({action:'tend',line:'I checked on a young tree Amy had tended.',priority:2,ttl:86400000}),
   woodlandTended:Object.freeze({action:'tend',line:'I tended this part of the woodland.',priority:2,ttl:86400000}),
@@ -147,6 +148,20 @@
   a.decision=best;a.decisionAt=now;
   return best;
  }
+ // Explain an operational feeling from real needs and dated observations;
+ // this is a simulation state, not a claim of consciousness.
+ function feeling(book,id,{now,location,safe=true}={}){
+  const a=actor(book,id),time=stamp(now),loc=visitPoint(location);
+  if(!a||time===null)return 'Settled';
+  const n=a.needs,close=e=>e.location&&loc&&Math.hypot(e.location.x-loc.x,e.location.y-loc.y)<180;
+  if(!safe||a.memory.some(e=>e.via==='firsthand'&&e.tag==='danger'&&close(e)&&recent(time,e)&&time-e.at<18000))return 'Uneasy';
+  if(n.food<45)return 'Hungry';
+  if(n.energy<40)return 'Tired';
+  if(a.lastOutcome==='blocked'&&a.lastOutcomeAt!==null&&time>=a.lastOutcomeAt&&time-a.lastOutcomeAt<9000)return 'Frustrated';
+  if(own(n,'company')&&n.company<52)return 'Lonely';
+  if(own(n,'knowledge')&&n.knowledge<65)return 'Curious';
+  return 'Settled';
+ }
  function chooseSite(book,id,candidates,{now,location,goal='gather'}={}){
   const a=actor(book,id),time=stamp(now),origin=visitPoint(location);
   if(!a||time===null||!origin||!Array.isArray(candidates))return null;
@@ -262,5 +277,5 @@
   if(!addMemory(b,{tag,at,location,author,source:author,via:'diary'}))return false;
   improveTrust(b,author,1);b.decisionAt=null;return true;
  }
- return Object.freeze({VERSION,THINK_MS,MEMORY_LIMIT,DIARY_LIMIT,TRUST_LIMIT,ROSTER_LIMIT,ACTIONS,profiles,tags,load,advance,decide,chooseSite,record,share,shareable,hasDiaryNote,writeDiary,readDiary,learnDiary});
+ return Object.freeze({VERSION,THINK_MS,MEMORY_LIMIT,DIARY_LIMIT,TRUST_LIMIT,ROSTER_LIMIT,ACTIONS,profiles,tags,load,advance,decide,feeling,chooseSite,record,share,shareable,hasDiaryNote,writeDiary,readDiary,learnDiary});
 });
