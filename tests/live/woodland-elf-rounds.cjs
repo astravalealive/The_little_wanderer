@@ -28,7 +28,7 @@ assert.equal(url.hostname,'127.0.0.1');
       const footprint=[];
       for(let j=0;j<n;j++){
        const before=elfResidents.map(e=>[e.room,e.x,e.y]);
-       time+=50;updatePeacefulElves(50);
+       time+=50;state.residentClock+=50; /* mirror the real unpaused resident clock */ updatePeacefulElves(50);
        for(const e of elfResidents)if(e.room==='woods'){
         if(!autoStand(e.x,e.y))bad++;
         if(before[e.i][0]==='woods'){

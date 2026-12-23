@@ -828,13 +828,13 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
 
 // Exercise the real modal handler, including an old node's retained callback.
 {
- const vendor={room:'woods',activity:'collecting seeds',name:'male',i:0,x:10,y:10};
+ const vendor={room:'woods',activity:'collecting seeds',name:'male',i:0,x:10,y:10,profile:{role:'Trail scout',trait:'curious',verb:'checking the trail'},reason:'I want to learn about this patch'};
  const shopState={x:10,y:10,daytime:5,berries:9,gardenSeeds:{...seeds},elfSeedTrades:{'x:bad':1,'-9:male':2}};
  let buttons=[],next,markup,shown=true,writes=0;
  const modal={querySelectorAll:()=>buttons},overlay={classList:{contains:()=>shown}};
  const shop=vm.createContext({activeElfExchange:null,state:shopState,controlledSibling:'haigen',homeInside:false,visitorRoom:false,
   trollStumpInside:false,mountainInside:false,frostholdRoom:false,workshopInside:false,worldEditorActive:false,
-  elfResidents:[vendor],gardenCrops:elfCrops,dist:(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),window:{HaigenElfSeedExchange:elfTrade},
+  elfResidents:[vendor],residentBook:{actors:{'elf-male':{needs:{food:73,energy:85,knowledge:42},memory:[{tag:'goodGathering'}]}}},gardenCrops:elfCrops,dist:(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),window:{HaigenElfSeedExchange:elfTrade},
   safeText:String,save(){writes++;},notify(){},$:id=>({modalBody:modal,overlay,elfTradeAgain:next})[id],
   open(html){
    for(const b of buttons)b.isConnected=false;
@@ -845,6 +845,7 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
   }});
  vm.runInContext(sourceRange('function canMeetSeedElf(', 'function speakToWanderer('),shop);
  assert(shop.speakToSeedElf());
+ assert.match(markup,/Trail scout · curious/);assert.match(markup,/I want to learn about this patch/);assert.match(markup,/Food 73% · Energy 85% · Curiosity 58% · 1 remembered/);
  const stale=buttons[0];stale.onclick();stale.onclick();assert.equal(writes,1);assert.equal(shopState.berries,6);
  assert.equal(shopState.elfSeedTrades['-9:male'],undefined);assert.equal(shopState.elfSeedTrades['x:bad'],undefined);
  assert.match(markup,/Choose another exchange/);next.onclick();
