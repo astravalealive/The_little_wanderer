@@ -24,11 +24,15 @@ assert.equal(url.hostname,'127.0.0.1');
        get(){return {wood:state.wood,memories:state.memories,conflicted:haigenSaveConflict};},
        save(wood){state.wood=wood;return writeGameSave(true);},
        current(){return JSON.parse(localStorage.getItem('wandererV127PreviewSave'));},
-       baseline(){return haigenSaveBaseline;}
+       baseline(){return haigenSaveBaseline;},
+       // Pause world simulation (including genuine NPC outcomes that may save)
+       // only in this conflict fixture. Keep the real writer and recovery UI.
+       freeze(){pageSuspended=true;return writeGameSave(true);}
       };
     `+mark)});
    });
    const b=await open();
+   assert.equal(await b.evaluate(()=>saveQA.freeze()),true,'freeze and snapshot real initial owner before peer reads');
    // A second real same-origin tab runs the exact game save transport without
    // drawing a second full landscape; CI's headless memory is not device RAM.
    const a=await context.newPage();

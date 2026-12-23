@@ -21120,10 +21120,11 @@ function recordElfStumpDelivery(e,count,day){
  save();
 }
 // Search only the elf's local surroundings, with real finite berry bushes.
-function elfFoodSites(e){
- const home=abandonedTrollStump,out=[];
+function elfFoodSites(e){return residentWildFoodSites(e,abandonedTrollStump);}
+function residentWildFoodSites(e,home=null){
+ const out=[];
  for(const row of objects){
-  if(row.type!=='bush'||dist(row,e)>260||dist(row,home)>870||!berryReady(row)||state.removed.includes(row.id)||worldEditorHidden.has(row.id)||!canPlaceScenery(row)||campDanger(row.x,row.y))continue;
+  if(row.type!=='bush'||dist(row,e)>260||(home&&dist(row,home)>870)||!berryReady(row)||state.removed.includes(row.id)||worldEditorHidden.has(row.id)||!canPlaceScenery(row)||campDanger(row.x,row.y))continue;
   for(const [dx,dy] of [[0,32],[32,0],[-32,0],[0,-32]]){
    const p={x:row.x+dx,y:row.y+dy};
    if(autoStand(p.x,p.y)&&walkingLakeLevel(p.x,p.y)>=1&&!campDanger(p.x,p.y)){out.push({...p,food:true,foodId:row.id});break;}
@@ -21131,7 +21132,8 @@ function elfFoodSites(e){
  }
  return out.sort((p,q)=>dist(e,p)-dist(e,q)).slice(0,12);
 }
-function elfEatFood(e,g){
+function elfEatFood(e,g){return residentEatWildFood(e,g);}
+function residentEatWildFood(e,g){
  const row=objects.find(o=>o.id===g.foodId);
  if(!row||row.type!=='bush'||e.room!=='woods'||dist(e,g)>12||dist(e,row)>48||!berryReady(row)||state.removed.includes(row.id)||worldEditorHidden.has(row.id)||!canPlaceScenery(row)||campDanger(e.x,e.y)||!autoStand(e.x,e.y))return false;
  state.harvestedAt[row.id]=Date.now();return true;
@@ -23881,7 +23883,63 @@ const trollDoors={
 };
 for(const t of caveTrolls){t.homeVault=t.vault;t.room=t.vault?'vault':'home';}
 const {changeTrollLocation,chooseIndoorGoal,stepIndoorResident}=window.HaigenTrollIndoor({getHome:()=>trollStumpHome,trollDoors,indoorInterests,indoorRoute:(...a)=>indoorRoute(...a),indoorClear:(...a)=>indoorClear(...a),trollFacing});
-function trollOutdoorSystem(){return window.HaigenTrollOutdoor({farmDimensions,gardenPlot,trollStumpHome,state,caveTrolls,farmTask,frogs,time,blockedBySolid,walkingLakeLevel,dist,atelier,artCart,nicoGround,objects,trollInterests,gardenCropRipe,notify,save,sellPainting,artForSale,trollHabitats,trollFacing,islandDepth,localClue:t=>yardClueJob('troll',t.sprite,t,true),finishLocalClue:(t,g)=>finishYardClue('troll',t.sprite,t,g)});}
+const trollMindId=t=>({2:'troll-bram',3:'troll-pip',4:'troll-orla',5:'troll-tor'}[t.sprite]);
+const trollMind=t=>residentBook.actors[trollMindId(t)];
+function trollOutcome(t,action,outcome,target,location,tag,gain){
+ const m=trollMind(t);
+ if(['dryPath','blockedRoute'].includes(tag)&&location&&m?.memory.some(e=>e.tag===tag&&e.location&&dist(e.location,location)<(tag==='dryPath'?48:24)&&state.residentClock-e.at<(tag==='dryPath'?300000:30000)))return false;
+ // Perception is already in the canonical saved book. The ordinary
+ // autosave/pagehide writer persists it without serializing the whole game
+ // for every new trail step or obstruction an offscreen troll notices.
+ return residentAI.record(residentBook,trollMindId(t),{now:state.residentClock,action,outcome,target,location,tag,gain});
+}
+function trollMeal(t,target,location,gain=38){
+ const ok=trollOutcome(t,'eat','done',target,location,null,gain);
+ // A real food debit and its nutrition are committed in one save.
+ save();return ok;
+}
+function trollCanShare(t,q){
+ if(!t||!q||t===q||t.room!==q.room||dist(t,q)>110)return false;
+ return t.room==='woods'?[.25,.5,.75].every(f=>!blockedBySolid(t.x+(q.x-t.x)*f,t.y+(q.y-t.y)*f)):
+  t.room==='mountain'&&!caveDutyInRoom(t)&&!caveDutyInRoom(q)&&mountainLane(t.x,t.y,q.x,q.y);
+}
+function trollShare(t,q){
+ if(!trollCanShare(t,q))return false;
+ const options={now:state.residentClock,inReach:true,firsthand:true};
+ const one=residentAI.share(residentBook,trollMindId(t),trollMindId(q),options),two=residentAI.share(residentBook,trollMindId(q),trollMindId(t),options);
+ if(one||two)save();
+ return one||two;
+}
+function trollLocalKnowledge(t,dt){
+ const m=trollMind(t);if(!m)return;
+ residentAI.advance(residentBook,trollMindId(t),dt,{activity:t.walking?'moving':'idle'});
+ if(t.room==='woods'&&state.residentClock>=(t.nextMindDanger||0)){
+  const hostile=beasts.find(b=>animalAlive(b)&&hostileWildlife(b)&&dist(b,t)<115&&[.25,.5,.75].every(f=>!blockedBySolid(t.x+(b.x-t.x)*f,t.y+(b.y-t.y)*f)));
+  if(hostile){t.nextMindDanger=state.residentClock+12000;trollOutcome(t,'scout','observed','woodland-threat',hostile,'danger');}
+ }
+ if(!['woods','mountain'].includes(t.room)||state.residentClock<(t.nextMindShare||0))return;
+ t.nextMindShare=state.residentClock+9000;
+ const q=caveTrolls.find(other=>trollCanShare(t,other));
+ if(q)trollShare(t,q);
+}
+function trollHear(t){
+ const sounds=residentSenses.hear({listener:trollMindId(t),space:'midgard',x:t.x,y:t.y,now:state.residentClock,after:t.heardAfter||0,
+  obstructed:(p,q)=>[.25,.5,.75].some(f=>blockedBySolid(p.x+(q.x-p.x)*f,p.y+(q.y-p.y)*f))});
+ if(!sounds.length)return null;
+ t.heardAfter=Math.max(...sounds.map(x=>x.id));
+ const p=elfInvestigate(sounds[0].investigate);
+ if(p)trollOutcome(t,'scout','observed','unidentified-noise',p,'heardNoise');
+ return p;
+}
+function trollOutdoorSystem(){return window.HaigenTrollOutdoor({farmDimensions,gardenPlot,trollStumpHome,state,caveTrolls,farmTask,frogs,time,blockedBySolid,walkingLakeLevel,dist,atelier,artCart,nicoGround,objects,trollInterests,gardenCropRipe,notify,save,sellPainting,artForSale,trollHabitats,trollFacing,islandDepth,localClue:t=>yardClueJob('troll',t.sprite,t,true),finishLocalClue:(t,g)=>finishYardClue('troll',t.sprite,t,g),
+ mind:trollMind,foodSites:t=>residentWildFoodSites(t),eatFood:(t,g)=>residentEatWildFood(t,g),
+ meal:(t,target,p)=>trollMeal(t,target,p),outcome:trollOutcome,
+ chooseSite:(t,sites,goal)=>residentAI.chooseSite(residentBook,trollMindId(t),sites,{now:state.residentClock,location:t,goal}),
+ hear:trollHear,
+ decide:(t,company)=>residentAI.decide(residentBook,trollMindId(t),{now:state.residentClock,enabled:true,available:['scout','patrol',...(company?['socialize']:[])],location:t,safe:!campDanger(t.x,t.y)}),
+ socialPeer:t=>caveTrolls.find(q=>q!==t&&q.room==='woods'&&!q.frogMeal&&!q.goal?.food&&!q.goal?.raid&&dist(t,q)<210&&dist(t,q)>35&&
+   trollMind(q)?.memory.some(m=>m.via==='firsthand')&&[.25,.5,.75].every(f=>!blockedBySolid(t.x+(q.x-t.x)*f,t.y+(q.y-t.y)*f))),
+ share:trollShare});}
 function trollFarmRoute(t,g){return trollOutdoorSystem().trollFarmRoute(t,g);}
 function outdoorGoal(t){return trollOutdoorSystem().outdoorGoal(t);}
 function stepWoodlandResident(t,dt){return trollOutdoorSystem().stepWoodlandResident(t,dt);}
@@ -23958,12 +24016,24 @@ function updatePeacefulElves(dt){
  updateElves(dt);
  for(const e of elfResidents)residentDefence(e,dt,false);
 }
+function finishTrollFrogMeal(t,roll=Math.random){
+ if(t.room!=='mountain'||!t.frogMeal||t.node<2)return false;
+ let result='missing';
+ if(t.caughtFrog){
+  if(roll()<.35&&mountainWalkable(t.x,t.y)){caveFoodinis().push({...t.caughtFrog,x:t.x,y:t.y,wait:0,hopLeft:0});if(mountainInside)notify('A frog has performed a Foodini!');result='escaped';}
+  else {trollMeal(t,'frog-supper',null,42);result='eaten';}
+ }
+ t.caughtFrog=null;t.frogMeal=false;t.nextFrogHunt=time+900000;t.wait=12000;
+ if(result==='escaped')save();
+ return result;
+}
 function updateCaveResidents(frameDt){
  updateFoodinis(frameDt);
  for(const t of caveTrolls){
   // Cave coordinates are local, not world coordinates. Keep all residents responsive while visiting.
   const dt=t.room==='woods'?wildlifeBudget(t,frameDt,false):t.room==='mountain'?caveResidentBudget(t,frameDt):frameDt;
   if(!dt)continue;
+  trollLocalKnowledge(t,dt);
   if(t.room==='woods'){
    if(!mountainInside&&!homeInside&&!visitorRoom&&!trollStumpInside&&Math.hypot(t.x-state.x,t.y-state.y)<95&&Date.now()>(t.nextTalk||0)){t.nextTalk=Date.now()+90000;if(Math.random()<.3){notify(['','','Bram','Pip','Orla','Tor'][t.sprite]+': Good day, Haigen!');t.wait=2500;}}
    if(t.wait>0){t.wait-=dt;t.walking=false;continue}
@@ -23972,11 +24042,11 @@ function updateCaveResidents(frameDt){
   if(t.room!=='mountain'){t.nextOutingAt=time+3000+Math.random()*18000;t.room='mountain';t.routeIndex=0;t.node=0;const p=mountainRoutes[t.routeIndex][0];t.x=p[0];t.y=p[1];t.wait=1000+t.sprite*700;t.direction=1;}
   if(advanceMountainDuty(t,dt))continue;
   t.walking=false;if(t.wait>0){t.wait-=dt;continue}
-  if(t.frogMeal&&t.node>=2){if(t.caughtFrog&&Math.random()<.35&&mountainWalkable(t.x,t.y)){caveFoodinis().push({...t.caughtFrog,x:t.x,y:t.y,wait:0,hopLeft:0});if(mountainInside)notify('A frog has performed a Foodini!');}t.caughtFrog=null;t.frogMeal=false;t.nextFrogHunt=time+900000;t.wait=12000;continue;}
-  const prey=caveFoodinis().filter(f=>dist(t,f)<180).sort((a,b)=>dist(t,a)-dist(t,b))[0];if(prey&&time>(t.nextCaveHunt||0)){const d=dist(t,prey);if(d<9&&!prey.hopLeft){caveFoodinis().splice(caveFoodinis().indexOf(prey),1);t.nextCaveHunt=time+120000;t.wait=9000;continue;}if(d>0){const step=Math.min(d,dt*.045),x=t.x+(prey.x-t.x)/d*step,y=t.y+(prey.y-t.y)/d*step;if(mountainWalkable(x,y)){t.dir=trollFacing(x-t.x,y-t.y);t.x=x;t.y=y;t.walking=true;t.clock+=dt;continue;}}}
+  if(t.frogMeal&&t.node>=2){finishTrollFrogMeal(t);continue;}
+  const prey=caveFoodinis().filter(f=>dist(t,f)<180).sort((a,b)=>dist(t,a)-dist(t,b))[0];if(prey&&time>(t.nextCaveHunt||0)){const d=dist(t,prey);if(d<9&&!prey.hopLeft){caveFoodinis().splice(caveFoodinis().indexOf(prey),1);trollMeal(t,'cave-frog',null,35);t.nextCaveHunt=time+120000;t.wait=9000;continue;}if(d>0){const step=Math.min(d,dt*.045),x=t.x+(prey.x-t.x)/d*step,y=t.y+(prey.y-t.y)/d*step;if(mountainWalkable(x,y)){t.dir=trollFacing(x-t.x,y-t.y);t.x=x;t.y=y;t.walking=true;t.clock+=dt;continue;}}}
   const route=mountainRoutes[t.routeIndex],p=route[t.node],dx=p[0]-t.x,dy=p[1]-t.y,d=Math.hypot(dx,dy),step=Math.min(d,dt*.035);
   if(d>1){t.x+=dx/d*step;t.y+=dy/d*step;t.dir=trollFacing(dx,dy);t.walking=true;t.clock+=dt;continue}
-  if(t.node===route.length-1)t.direction=-1;if(t.node===0){t.direction=1;if(time<(t.nextOutingAt||0)&&!t.frogMeal){t.wait=1000;continue;}}
+  if(t.node===route.length-1)t.direction=-1;if(t.node===0){t.direction=1;const needs=trollMind(t)?.needs;if((time<(t.nextOutingAt||0)||needs&&needs.energy<45&&needs.food>=22)&&!t.frogMeal){t.wait=1000;continue;}}
   if(t.node===0&&time>(t.nextOutingAt||0)&&!t.frogMeal){t.outingUntil=time+300000+Math.random()*900000;t.room='woods';const exits=Array.from({length:12},(_,i)=>({x:trollStumpHome.x+Math.cos(i*Math.PI/11)*150,y:trollStumpHome.y+125+Math.sin(i*Math.PI/11)*100}));const exit=exits.filter(p=>!blockedBySolid(p.x,p.y)&&walkingLakeLevel(p.x,p.y)>=1).sort((a,b)=>dist(a,{x:trollStumpHome.x,y:trollStumpHome.y+125})-dist(b,{x:trollStumpHome.x,y:trollStumpHome.y+125}))[0];if(!exit){t.room='mountain';t.nextOutingAt=time+5000;continue;}t.x=exit.x;t.y=exit.y;t.goal=null;t.leg=null;t.stops=0;t.headingHome=false;continue}
   t.node+=t.direction;t.wait=700+Math.random()*2500;
  }
@@ -24061,6 +24131,9 @@ function mountainGuestReason(t){
  if(d?.key==='shop')return 'I’m headed for the stone bench. What brings you under the mountain?';
  if(d?.key==='pantry')return 'I’m on pantry duty. What brings you down here?';
  if(d?.key==='bunks')return 'I’m bound for the moss bunks. Looking for somewhere to sit?';
+ const needs=trollMind(t)?.needs;
+ if(needs&&needs.food<40)return 'I’m hungry. I need to find something to eat.';
+ if(needs&&needs.energy<40)return 'I’m worn out. I’m looking for somewhere to rest.';
  return ({2:'We don’t often get visitors down here. What brings you in?',3:'Did you follow the little stream in? What are you looking for?',
   4:'Mind your boots on the wet stone. What brings you to our cavern?',5:'That’s not one of ours on the stairs. What can I do for you?'})[t.sprite];
 }
@@ -24177,15 +24250,18 @@ function caveDutyStep(actor,point,dt){
 }
 function advanceMountainDuty(t,dt){
  let d=caveDuty.get(t);
+ const n=trollMind(t)?.needs,restNeed=!!n&&n.energy<45&&n.food>=22;
+ // A starving resident seeks food rather than beginning optional room duties.
+ if(!d?.key&&n&&n.food<22){t.nextOutingAt=Math.min(t.nextOutingAt||time,time);return false;}
  if(!d){
-  if(!mountainInside||t.frogMeal||t.room!=='mountain')return false;
+  if((!mountainInside&&!restNeed)||t.frogMeal||t.room!=='mountain')return false;
   d={wait:9000+(t.sprite-2)*4500};caveDuty.set(t,d);
  }
  if(!d.key){
-  if(!mountainInside||t.frogMeal)return false;
+  if((!mountainInside&&!restNeed)||t.frogMeal)return false;
   d.wait-=dt;if(d.wait>0)return false;
   // Use the current game night when a resident chooses its next outing.
-  const key=nightStrength()>.55?'bunks':t.sprite%2?'pantry':'shop';
+  const key=restNeed||nightStrength()>.55?'bunks':t.sprite%2?'pantry':'shop';
   if(caveTrolls.some(a=>a!==t&&caveDuty.get(a)?.key===key)){d.wait=5000;return false;}
   const room=mountainChambers[key],path=mountainDutyPath(t.x,t.y,room.mouth);
   if(!path){d.wait=3500;return false;}
@@ -24203,6 +24279,7 @@ function advanceMountainDuty(t,dt){
  if(d.phase==='busy'){
   d.work-=dt;d.clock+=dt;
   if(d.work<=0){
+   if(d.key==='bunks'){trollOutcome(t,'rest','done','mountain-bunk',null,null,47);if((trollMind(t)?.needs.food??0)>=35)trollOutcome(t,'recover','done','mountain-bunk',null,null,7);save();}
    if(d.key==='shop'){state.trollDressedStone=Math.min(9999,Math.max(0,Number(state.trollDressedStone)||0)+1);save();}
    d.phase='depart';
   }
@@ -27664,7 +27741,7 @@ function elfInvestigate(p){
  }
  return null;
 }
-const residentRoster={haigen:'haigen',inca:'inca',amy:'amy',ironside:'ironside',ragnhild:'villager','elf-male':'elf-scout','elf-female':'elf-gatherer','elf-elder':'elf-keeper','elf-blonde':'elf-finder'};
+const residentRoster={haigen:'haigen',inca:'inca',amy:'amy',ironside:'ironside',ragnhild:'villager','elf-male':'elf-scout','elf-female':'elf-gatherer','elf-elder':'elf-keeper','elf-blonde':'elf-finder','troll-bram':'troll-bram','troll-pip':'troll-pip','troll-orla':'troll-orla','troll-tor':'troll-tor'};
 const residentBook=state.familyResidents=residentAI.load(state.familyResidents,residentRoster);
 state.residentClock=clamp(Number(state.residentClock)||0,0,9e13);
 const amyLodging=state.amyLodging&&typeof state.amyLodging==='object'&&!Array.isArray(state.amyLodging)?state.amyLodging:{};
