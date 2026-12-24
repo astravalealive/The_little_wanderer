@@ -227,16 +227,35 @@ function portrait(){
  g.fillStyle='#937a58';g.fillRect(0,0,68,68);g.fillStyle='#29251f';g.font='bold 33px Georgia';g.fillText('H',23,45);
  return false;
 }
+// The Midgard terrain sampler is static for exact world coordinates. Cache only
+// the last opaque ground image; dynamic markers and the existing refresh cadence
+// are always redrawn. Exact centre/radius/size/sampler identity invalidates it.
+let miniGround=null,miniGroundKey=null;
 function minimap(state,now){
  if(now<lastMini)return;lastMini=now+1300;
  const cv=$('v127MiniCanvas'),g=cv.getContext('2d'),cells=28,unit=cv.width/cells,at=state.mapFocus||state;
- for(let row=0;row<cells;row++)for(let col=0;col<cells;col++){
-  const wx=at.x+(col+.5-cells/2)*2*radius/cells;
-  const wy=at.y+(row+.5-cells/2)*2*radius/cells;
-  let rgb=[75,115,75];
-  try{rgb=engine.terrain(wx,wy)}catch(e){}
-  g.fillStyle=Array.isArray(rgb)?'rgb('+rgb.slice(0,3).map(n=>Math.max(0,Math.min(255,Math.round(n)))).join(',')+')':'#5e8863';
-  g.fillRect(col*unit,row*unit,Math.ceil(unit),Math.ceil(unit));
+ const key=[at.x,at.y,radius,cv.width,cv.height,engine.terrain];
+ const reusable=cv.width===cv.height&&cv.width>0&&Number.isFinite(at.x)&&Number.isFinite(at.y);
+ if(reusable&&miniGroundKey&&key.every((v,i)=>Object.is(v,miniGroundKey[i]))){
+  g.drawImage(miniGround,0,0);
+ }else{
+  miniGroundKey=null;
+  let valid=reusable;
+  for(let row=0;row<cells;row++)for(let col=0;col<cells;col++){
+   const wx=at.x+(col+.5-cells/2)*2*radius/cells;
+   const wy=at.y+(row+.5-cells/2)*2*radius/cells;
+   let rgb=[75,115,75];
+   try{rgb=engine.terrain(wx,wy)}catch(e){valid=false;}
+   if(!Array.isArray(rgb)||rgb.length<3||!rgb.slice(0,3).every(Number.isFinite))valid=false;
+   g.fillStyle=Array.isArray(rgb)?'rgb('+rgb.slice(0,3).map(n=>Math.max(0,Math.min(255,Math.round(n)))).join(',')+')':'#5e8863';
+   g.fillRect(col*unit,row*unit,Math.ceil(unit),Math.ceil(unit));
+  }
+  if(valid){
+   if(!miniGround)miniGround=document.createElement('canvas');
+   if(miniGround.width!==cv.width||miniGround.height!==cv.height){miniGround.width=cv.width;miniGround.height=cv.height;}
+   miniGround.getContext('2d').drawImage(cv,0,0);
+   miniGroundKey=key;
+  }
  }
  const hx=56+(1500-at.x)/radius*56,hy=56+(1500-at.y)/radius*56;
  if(hx>0&&hy>0&&hx<112&&hy<112){g.fillStyle='#211c18';g.fillRect(hx-4,hy-4,8,8);g.fillStyle='#ffdb8e';g.fillRect(hx-3,hy-3,6,6)}
