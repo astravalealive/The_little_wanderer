@@ -23340,21 +23340,22 @@ function wanderNico(dt){
 
 const wandererArt=new Image();
 wandererArt.src='./assets/merchant/merchant-complete.png';
+const wandererSleepArt=new Image();wandererSleepArt.src='./assets/merchant/merchant-sleep.webp?v=sha-c5576689a07a';
 function drawWanderer(){
  if(!wanderer.ready||homeInside||!wandererArt.naturalWidth)return;
  const row=({down:0,left:1,right:2,up:3})[wanderer.dir]??0;
  const col=wanderer.action==='walk'?1+Math.floor(time/250)%2:0;
  const size=160;
  const action=wanderer.action;
- markCampCheckIn('The Wanderer',wanderer.x,wanderer.y,action==='sleep'?34:32,action==='sleep'?24:action==='eat'?92:128,action==='sleep'?'Sleeping.':action==='eat'?'Eating.':action==='walk'?'Walking.':'Standing nearby.');
+ markCampCheckIn('The Wanderer',wanderer.x,wanderer.y,action==='sleep'?78:32,action==='sleep'?60:action==='eat'?92:128,action==='sleep'?'Sleeping.':action==='eat'?'Eating.':action==='walk'?'Walking.':'Standing nearby.');
  ctx.save();ctx.imageSmoothingEnabled=false;
  if(wanderer.action==='sleep'){
-  ctx.translate(wanderer.x,wanderer.y-3);
-  ellipse(0,1,40,14,'#292b2369');
-  ctx.fillStyle='#59604a';ctx.strokeStyle='#a29477';ctx.lineWidth=2;
-  ctx.beginPath();ctx.roundRect(-35,-13,70,22,7);ctx.fill();ctx.stroke();
-  ctx.save();ctx.translate(19,-2);ctx.rotate(-Math.PI/2+.10);
-  ctx.drawImage(wandererArt,0,0,256,256,-43,-82,86,86);ctx.restore();
+  // A purpose-made adult resting silhouette, not a shrunken rotated idle.
+  if(wandererSleepArt.naturalWidth){
+   const w=148,h=w*wandererSleepArt.naturalHeight/wandererSleepArt.naturalWidth;
+   ellipse(wanderer.x,wanderer.y+9,w*.47,13,'#292b2355');
+   ctx.drawImage(wandererSleepArt,wanderer.x-w/2,wanderer.y+15-h,w,h);
+  }
   ctx.restore();return;
  }
  ellipse(wanderer.x,wanderer.y,13,5,'#1a312b67');
@@ -23404,14 +23405,14 @@ function updateWandererRackNotice(key,before=null){
 function wandererFireBlocks(x,y){
  const api=window.HaigenWandererRoutine,kit=state.wandererProvisions,t=state.daytime;
  if(!kit?.camp||!api?.flame(kit,t))return false;
- const p=api.stops[kit.camp.key];return Math.hypot(x-p.x-34,y-p.y-15)<19;
+ const p=api.stops[kit.camp.key];return Math.hypot(x-p.x,y-p.y-66)<19;
 }
 function queueWanderer(drawables,z){
  const c=wandererMarket.activeCamp(wandererKit,state.daytime);
  if(c){
   const p=wandererMarket.stops[c.key];
   if(Math.abs(p.x-cam.x)<W/(2*z)+90&&Math.abs(p.y-cam.y)<H/(2*z)+90)
-   drawables.push({y:p.y+15,draw:()=>drawSmallTrailFire(p,wandererMarket.flame(wandererKit,state.daytime))});
+   drawables.push({y:p.y+66,draw:()=>drawSmallTrailFire({x:p.x-34,y:p.y+42},wandererMarket.flame(wandererKit,state.daytime))});
  }
  if(Math.abs(wanderer.x-cam.x)<W/(2*z)+170&&Math.abs(wanderer.y-cam.y)<H/(2*z)+170)
   drawables.push({y:wanderer.y,draw:()=>{drawWanderer();if(wanderer.action!=='sleep')drawRebirthRainCrown(wanderer,119,3);}});
@@ -23423,6 +23424,7 @@ function wandererMindSync(){
  const m=residentBook.actors.wanderer;if(!m)return;
  m.needs.food=wandererKit.food;m.needs.energy=wandererKit.sleep;
 }
+const wandererCampFailed=new Map();
 const wandererMindRun={probe:0,shareAfter:0,heardAfter:0,retry:0,foodProbe:0,socialProbe:0,restProbe:0,trip:null};
 function wandererMindRecord(action,outcome,target,tag,location=wanderer){
  const m=residentBook.actors.wanderer;if(!m)return false;
@@ -23482,8 +23484,8 @@ function wandererMindPlan(night,trading){
   if(choice)return r.trip={kind:'gather',goal:choice.site,until:now+18000};
  }
  if(now>=r.restProbe&&wandererKit.sleep<25){r.restProbe=now+2500;
-  if(wandererDry(wandererMarket.stops.rest.x,wandererMarket.stops.rest.y)&&!campDanger(wandererMarket.stops.rest.x,wandererMarket.stops.rest.y)&&dist(wanderer,wandererMarket.stops.rest)<620)
-   return r.trip={kind:'rest',goal:wandererMarket.stops.rest,until:now+90000};
+  const camp=wandererCampChoice(false);
+  if(camp)return r.trip={kind:'rest',camp,goal:wandererMarket.stops[camp],until:now+90000};
  }
  if(m.needs.knowledge<65&&r.noise?.expires>=now&&dist(wanderer,r.noise)>22){
   const goal=r.noise;r.noise=null;
@@ -23843,7 +23845,26 @@ function wandererWalkingPath(stop){
  if(quick)return [quick];
  const path=awakeningRoute(stop,2,wanderer);
  // Camp, trade and sightings all require arriving at the real stop.
- return path.length&&dist(path.at(-1),stop)<3?path:[];
+ return path.length&&(dist(path.at(-1),stop)<3||dist(wanderer,stop)>1234&&dist(path.at(-1),stop)<dist(wanderer,stop)-56)?path:[];
+}
+function wandererCampHealthy(k){
+ const p=wandererMarket.stops[k];if(!wandererMarket.campKey(k)||!p||!safeTravelCamp(p.x,p.y)||!wandererDry(p.x,p.y))return false;
+ if(dist(p,wandererMarket.stops.stall)<440)return false;
+ if(![-68,-34,0,34,68].every(dx=>[-15,0,15].every(dy=>wandererDry(p.x+dx,p.y+dy))))return false;
+ const ownFire=wandererMarket.activeCamp(wandererKit,state.daytime)?.key===k&&wandererMarket.flame(wandererKit,state.daytime);
+ return (ownFire||wandererDry(p.x,p.y+66))&&wandererDry(p.x,p.y+92);
+}
+function wandererCampChoice(night){
+ let keys=wandererMarket.camps(state.daytime);
+ if(!night)keys=keys.slice().sort((a,b)=>dist(wanderer,wandererMarket.stops[a])-dist(wanderer,wandererMarket.stops[b]));
+ return keys.find(k=>!(wandererCampFailed.get(k)>state.residentClock)&&wandererCampHealthy(k)&&
+   (dist(wanderer,wandererMarket.stops[k])<3||wandererWalkingPath(wandererMarket.stops[k]).length))||'';
+}
+function wandererCampBlocked(key){
+ if(!wandererMarket.campKey(key))return;
+ wandererCampFailed.set(key,state.residentClock+12000);
+ if(wandererMindRun.trip?.kind==='rest'){wandererMindRun.trip=null;wandererMindRun.retry=state.residentClock+600;wandererMindRun.restProbe=0;}
+ wanderer.campSite='';wanderer.campCheck=0;wanderer.target=null;wanderer.waypoints=[];
 }
 function updateWanderer(dt){
  if(!wanderer.ready){
@@ -23854,6 +23875,10 @@ function updateWanderer(dt){
    if(nicoGround(x,y)){Object.assign(wanderer,{x,y,ready:true});break}
   }
   if(!wanderer.ready)return;
+  // Older saved beds were close to the cart. Never move their ephemeral
+  // campfire to a new point or grant a second fuel use; the person walks.
+  const prior=wandererMarket.activeCamp(wandererKit,state.daytime);
+  if(prior&&dist(wanderer,wandererMarket.stops[prior.key])>10){wandererKit.camp=null;save();}
  }
  dt=wildlifeBudget(wanderer,dt,false);
  if(!dt)return;
@@ -23871,15 +23896,14 @@ function updateWanderer(dt){
  if(night){
   wanderer.campCheck=Math.max(0,(wanderer.campCheck||0)-dt);
   if(!wanderer.campCheck||wanderer.campDay!==day){
-   wanderer.campCheck=2400;wanderer.campDay=day;
-   const healthy=k=>{const p=wandererMarket.stops[k];return safeTravelCamp(p.x,p.y)&&wandererDry(p.x,p.y)&&
-    (wandererMarket.activeCamp(wandererKit,state.daytime)?.key===k&&wandererMarket.flame(wandererKit,state.daytime)||wandererDry(p.x+34,p.y+15));};
-   const preferred=wanderer.campSite;
-   const candidates=wandererMarket.camps(state.daytime);
-   // Keep an already occupied dry camp, otherwise choose a site he can actually reach.
-   wanderer.campSite=preferred&&healthy(preferred)&&(wanderer.marketStop===preferred&&
-    (wanderer.target||wanderer.waypoints.length)||dist(wanderer,wandererMarket.stops[preferred])<3)?preferred:
-    candidates.find(k=>healthy(k)&&(dist(wanderer,wandererMarket.stops[k])<3||wandererWalkingPath(wandererMarket.stops[k]).length))||'';
+   const newDay=wanderer.campDay!==day;wanderer.campCheck=2400;wanderer.campDay=day;
+   const active=wandererMarket.activeCamp(wandererKit,state.daytime)?.key,preferred=wanderer.campSite;
+   // Alternate on successive nights, but honour a valid current-night site
+   // from an actual save and keep traversing the same route while en route.
+   wanderer.campSite=active&&wandererCampHealthy(active)&&dist(wanderer,wandererMarket.stops[active])<3?active:
+    !newDay&&preferred&&wandererCampHealthy(preferred)&&!(wandererCampFailed.get(preferred)>state.residentClock)&&
+      (wanderer.marketStop===preferred&&(wanderer.target||wanderer.waypoints.length)||dist(wanderer,wandererMarket.stops[preferred])<3)?preferred:
+    wandererCampChoice(true);
   }
   key=wanderer.campSite||'lane';
  }
@@ -23947,7 +23971,7 @@ function updateWanderer(dt){
     if([.25,.5,.75,1].every(f=>nicoGround(wanderer.x+(x-wanderer.x)*f,wanderer.y+(y-wanderer.y)*f))){wanderer.target={x,y};break}
    }
   }
-  if(!wanderer.target){wanderer.wait=1400;wanderer.action='idle';return;}
+  if(!wanderer.target){if(night&&wanderer.campSite||trip?.kind==='rest')wandererCampBlocked(night?wanderer.campSite:trip.camp);wanderer.wait=1400;wanderer.action='idle';return;}
  }
  const dx=wanderer.target.x-wanderer.x,dy=wanderer.target.y-wanderer.y,d=Math.hypot(dx,dy);
  if(d<.25){wanderer.target=null;wanderer.wait=wanderer.waypoints.length?0:450;wanderer.action='idle';return}
@@ -23955,6 +23979,7 @@ function updateWanderer(dt){
  if(!(wanderer.marketPath?wandererDry(x,y):nicoGround(x,y))){
   for(const key of awakeningRoutes.keys())if(key.startsWith('wanderer:'))awakeningRoutes.delete(key);
   wandererMindRecord('scout','blocked','trail-route','blockedRoute',{x,y});
+  if(night&&wanderer.campSite||trip?.kind==='rest')wandererCampBlocked(night?wanderer.campSite:trip.camp);
   wanderer.target=null;wanderer.waypoints=[];wanderer.wait=1000;wanderer.action='idle';return;
  }
  const previous=dist(wanderer,wandererMarket.stops.stall)<=76?{x:wanderer.x,y:wanderer.y}:null;
@@ -28412,6 +28437,19 @@ function normalizeSaplingVisit(raw){
   result:raw.phase==='reporting'||raw.phase==='done'?raw.result:null};
 }
 state.amyLodging.saplingVisit=normalizeSaplingVisit(amyLodging.saplingVisit);
+function normalizeAmySupplyPlan(raw){
+ if(!raw||raw.version!==1||!Number.isFinite(raw.started)||raw.started<0||raw.started>state.residentClock||
+    !Number.isSafeInteger(raw.replans)||raw.replans<0||raw.replans>4||
+    !Number.isSafeInteger(raw.picked)||raw.picked<0||raw.picked>9||
+    !Array.isArray(raw.steps)||raw.steps.length<1||raw.steps.length>4)return null;
+ const last=raw.steps.at(-1),sources=raw.steps.slice(0,-1);
+ if(last?.kind!=='deliver'||!Number.isSafeInteger(last.amount)||last.amount<1||last.amount>6||
+    sources.some(s=>s?.kind!=='gather'||!Number.isSafeInteger(s.id)||s.id<1)||new Set(sources.map(s=>s.id)).size!==sources.length)return null;
+ const excluded=Array.isArray(raw.excluded)?[...new Set(raw.excluded.slice(-32).filter(x=>Number.isSafeInteger(x)&&x>0))].slice(-8):[];
+ return {version:1,started:raw.started,replans:raw.replans,picked:raw.picked,excluded,steps:[...sources.map(s=>({kind:'gather',id:s.id})),{kind:'deliver',amount:last.amount}]};
+}
+state.amyLodging.supplyPlan=normalizeAmySupplyPlan(amyLodging.supplyPlan);
+const amySupplyRun={retry:0,key:null,goal:null,workAt:0,checkAt:0};
 let saplingProbeAt=0,saplingPauseUntil=0,saplingTree=null,saplingApproach=null,saplingVoice=null;
 function amyPlansSaplingCheck(tree,now){
  const bag=state.amyLodging,prior=bag.saplingVisit;
@@ -28653,9 +28691,10 @@ function amyTendableTree(row,now=Date.now()){
  const age=now-state.harvestedAt[row.id];
  return Number.isFinite(age)&&age>=0&&age<regrowMs.tree-60000;
 }
-function amyWorkTarget(a,kind){
+function amyWorkTarget(a,kind,excluded=null,onlyId=null){
  const candidates=[],tending=kind==='tend',now=Date.now();
  for(const row of objects){
+  if(excluded?.has(row.id)||onlyId!==null&&row.id!==onlyId)continue;
   if(tending?!amyTendableTree(row,now):row.type!=='bush'||!berryReady(row))continue;
   const metric=dist(a,row);
   if(metric>=(tending?950:680)||dist(cottage,row)>(tending?895:650)||campDanger(row.x,row.y)||
@@ -28684,6 +28723,87 @@ function amyWorkTarget(a,kind){
   }
  }
  return null;
+}
+// Plan only against a genuine meal shortage and use the existing finite
+// bushes, personal bag, physical walking and Nanny's conserved delivery ledger.
+function amySupplyDemand(){
+ const meal=grandparents.meal,m=meal?.m;
+ return meal?.needsIngredients()&&meal.offer('amy','berries')?Math.max(0,6-m.stash.berries):0;
+}
+function amySupplyReset(now,clear=true){
+ if(clear)state.amyLodging.supplyPlan=null;
+ Object.assign(amySupplyRun,{key:null,goal:null,workAt:0,checkAt:0,retry:now+2200});
+ if(!amyTrip.action){amyTrip.path=null;amyTrip.goal=null;}
+}
+function amySupplyPlan(a,now,old=null){
+ const box=nannyBoxPoint(),amount=amySupplyDemand(),bag=state.amyLodging.berries;
+ if(!amount||!box||!amyCanStand(box.x,box.y)||campDanger(box.x,box.y))return null;
+ const sources=[],excluded=new Set(old?.excluded||[]);
+ if(bag<2+amount){
+  for(let i=0;i<4;i++){
+   const target=amyWorkTarget(a,'gather',excluded);
+   if(!target)break;const id=target.resource.id;excluded.add(id);
+   sources.push({id,x:target.x,y:target.y,yield:3});
+  }
+ }
+ const chosen=residentAI.planSupply({origin:a,destination:box,carried:bag,reserve:2,amount,capacity:8,sources});
+ if(!chosen)return null;
+ return {version:1,started:old?.started??now,replans:old?.replans??0,picked:old?.picked??0,excluded:old?.excluded||[],steps:chosen.steps};
+}
+function amySupplyTick(a,dt,now){
+ const bag=state.amyLodging,needs=residentBook.actors.amy.needs,meal=grandparents.meal,r=amySupplyRun;
+ let plan=bag.supplyPlan;
+ if(!plan&&(now<r.retry||amyTrip.action||amyTrip.retry>now||bag.berries>=3))return false;
+ const amount=amySupplyDemand();
+ // A fulfilled demand, tired resident or a prioritized player order must
+ // not leave an orphaned trip or consume the personal food reserve.
+ if(plan&&(!amount||state.teamOrders.some(j=>j.actor==='amy')||now-plan.started>90000||needs.food<62||needs.energy<56||needs.health<70||nightStrength()>.35)){
+  amySupplyReset(now);save();return false;
+ }
+ if(amyTrip.action||state.teamOrders.some(j=>j.actor==='amy')||residentLoreRuns.amy||a.room||
+   needs.food<62||needs.energy<56||needs.health<70||nightStrength()>.35||campDanger(a.x,a.y))return false;
+ if(plan&&now<r.retry)return true;
+ if(!plan){
+  if(now<r.retry||amyTrip.retry>now||!amount||bag.berries>=3)return false;
+  plan=amySupplyPlan(a,now);
+  if(!plan){r.retry=now+8000;return false;}
+  bag.supplyPlan=plan;save();
+ }
+ const replan=(id)=>{
+  if(id&&!plan.excluded.includes(id))plan.excluded=[...plan.excluded,id].slice(-8);
+  plan.replans++;amySupplyReset(now,false);
+  const next=plan.replans<=4?amySupplyPlan(a,now,plan):null;
+  bag.supplyPlan=next;r.retry=now+750;save();return !!next;
+ };
+ if(plan.steps.at(-1).amount!==amount)return replan(null);
+ const step=plan.steps[0],key=step.kind==='gather'?'gather:'+step.id:'deliver:'+step.amount;
+ if(key!==r.key){
+  r.key=key;r.workAt=0;r.checkAt=0;amyTrip.path=null;
+  r.goal=step.kind==='gather'?amyWorkTarget(a,'gather',null,step.id):nannyBoxPoint();
+  if(!r.goal)return replan(step.id);
+ }
+ const goal=r.goal,resource=goal.resource;
+ if(!amyCanStand(goal.x,goal.y)||campDanger(goal.x,goal.y)||
+    step.kind==='gather'&&(!resource||!berryReady(resource)||worldEditorHidden.has(resource.id)||!canPlaceScenery(resource)))return replan(step.id);
+ if(step.kind==='deliver'&&bag.berries<step.amount+2)return replan(null);
+ endHeadSeat('amy');amyTrip.goal=goal;
+ const arrival=amyWalk(goal,dt,18,true);
+ if(arrival===null)return replan(step.id);
+ if(!arrival){r.workAt=0;return true;}
+ if(!r.workAt){r.workAt=now+(step.kind==='gather'?1500:850);return true;}
+ if(now<r.workAt)return true;
+ if(step.kind==='gather'){
+  if(!berryReady(resource)||dist(a,resource)>83||bag.berries>=8)return replan(step.id);
+  state.harvestedAt[resource.id]=Date.now();const gained=Math.min(3,8-bag.berries);bag.berries+=gained;
+  plan.picked+=gained;plan.steps.shift();amyRecord('gather','done','berries','goodGathering',resource);
+  r.key=null;r.goal=null;r.workAt=0;amyTrip.path=null;amyTrip.goal=null;save();return true;
+ }
+ const box=nannyBoxPoint();
+ if(!box||dist(a,box)>26||dist(goal,box)>2||campDanger(box.x,box.y))return replan(null);
+ const delivered=meal?.deliver('amy','berries',bag,Math.min(step.amount,bag.berries-2))||0;
+ if(delivered!==step.amount)return replan(null);
+ amyRecord('gather','done','supper-berries','campSuppliesDelivered',box);
+ amySupplyReset(now);amyTrip.retry=now+1800;save();return true;
 }
 function amyScoutTarget(a,home){
  // Prefer a real circuit outside the seating area, with the shorter
@@ -28879,7 +28999,7 @@ function tickAmy(dt){
  if(amyTrip.holdUntil>timeNow)return;
  if(amyTrip.observeAt<=timeNow){amyTrip.observeAt=timeNow+3100;amyInspectWood(a);}
  amyMindPerceive(a,dt,timeNow);
- if(amyShelterFromDanger(a,home,dt,timeNow)){amyTorchDuty=null;return;}
+ if(amyShelterFromDanger(a,home,dt,timeNow)){if(state.amyLodging.supplyPlan){amySupplyReset(timeNow);save();}amyTorchDuty=null;return;}
  // Give approaching siblings a short chance to say hello. It is a
  // cooldown, not a camp assignment: Amy resumes the same job if ignored.
  if(timeNow>=amyTrip.greetAfter&&amyIntroductionAvailable(52)&&!cameraDetached&&
@@ -28888,10 +29008,11 @@ function tickAmy(dt){
   amyTrip.greetAfter=timeNow+10000;amyTrip.holdUntil=timeNow+2500;
   a.dir=trollFacing(guest.x-a.x,guest.y-a.y);return;
  }
- if(!amyTrip.action&&amyTrip.retry<=timeNow&&dinnerWalk('amy',a,dt)){amyTorchDuty=null;endHeadSeat('amy');return;}
+ if(!amyTrip.action&&!state.amyLodging.supplyPlan&&amyTrip.retry<=timeNow&&dinnerWalk('amy',a,dt)){amyTorchDuty=null;endHeadSeat('amy');return;}
  if(tickAmyTorchDuty(a,dt,timeNow))return;
  if(amyFieldRaven(dt,timeNow))return;
  if(amyOfferWolfWarning())return;
+ if(amySupplyTick(a,dt,timeNow))return;
  const readyToLearn=!amyTrip.action&&!state.teamOrders.some(j=>j.actor==='amy')&&amyTrip.retry<=timeNow&&residentBook.actors.amy.needs.food>=55&&residentBook.actors.amy.needs.energy>=56&&residentBook.actors.amy.needs.health>=68;
  const learn=()=>residentLoreTick('amy',a,dt,readyToLearn,amyCanStand,amyWalk,()=>{a.moving=false;a.dir=trollFacing(ruins.x-a.x,ruins.y-a.y);});
  const needs=residentBook.actors.amy.needs,night=nightStrength()>.55,safe=!campDanger(a.x,a.y);
@@ -31723,9 +31844,9 @@ function talkAmyAgain(){
  const warning=amyShareWolfWarning(controlledSibling,30);
  if(warning){open('<h2>Amy</h2><p>“'+safeText(warning)+'”</p>');return true;}
  if(talkLandingTracks())return true;
- const action=amyTrip.action??(state.teamOrders.some(j=>j.actor==='amy')?'markedBerries':null),warn=amyRefuge.goal||campDanger(amyActor.x,amyActor.y),line=warn?
+ const action=amyTrip.action??(state.teamOrders.some(j=>j.actor==='amy')?'markedBerries':state.amyLodging.supplyPlan?.steps[0]?.kind==='gather'?'supplyGather':state.amyLodging.supplyPlan?'supplyDeliver':null),warn=amyRefuge.goal||campDanger(amyActor.x,amyActor.y),line=warn?
   'Careful. I’m staying clear of the wildlife until it moves on.':
-  {tend:'I’m checking the woodland where trees were cut. The young growth needs looking after.',gather:'I’m looking for ripe berries for the camp.',markedBerries:'I’m heading to the bush you marked. These berries are for everyone.',deliver:'I’m taking these berries to Nanny’s ingredient box.',scout:amyTrip.goal?.noise?'I heard something in the woods. I’m going to look, but I don’t know what made the sound.':'I’m taking a look around the woods.',socialize:'I’m going to catch up with someone nearby.',eat:'I’m heading back for something to eat.',recover:'I need a little time to recover.',rest:'I’m taking a rest before I head out again.',shelter:'I’m heading back to the lodgings.'}[action]||
+  {supplyGather:'Nanny is short on ingredients. I’m finding berries first, then I’ll take our spare ones back.',supplyDeliver:'I’m taking the berries I gathered to Nanny. I’ll keep a little for myself.',tend:'I’m checking the woodland where trees were cut. The young growth needs looking after.',gather:'I’m looking for ripe berries for the camp.',markedBerries:'I’m heading to the bush you marked. These berries are for everyone.',deliver:'I’m taking these berries to Nanny’s ingredient box.',scout:amyTrip.goal?.noise?'I heard something in the woods. I’m going to look, but I don’t know what made the sound.':'I’m taking a look around the woods.',socialize:'I’m going to catch up with someone nearby.',eat:'I’m heading back for something to eat.',recover:'I need a little time to recover.',rest:'I’m taking a rest before I head out again.',shelter:'I’m heading back to the lodgings.'}[action]||
   'Let’s keep an eye on the young trees around camp. The woods need time to grow back.';
  amyTrip.holdUntil=state.residentClock+1200;
  const n=residentBook.actors.amy.needs;

@@ -16,7 +16,7 @@ assert.equal(url.hostname,'127.0.0.1');
    await r.fulfill({response,body:raw.replace(mark,`
     const loadedMarket={receipt:{...wandererReceipt},position:state.wandererPosition,news:state.wandererTrailNews,kit:structuredClone(wandererKit),rack:structuredClone(state.wandererRackNote||null),day:state.daytime};
     window.wandererQA={
-     artReady:()=>artProps.naturalWidth>0&&wandererArt.naturalWidth>0,
+     artReady:()=>artProps.naturalWidth>0&&wandererArt.naturalWidth>0&&wandererSleepArt.naturalWidth>0,
      loaded:()=>loadedMarket,
      rack(){return wandererRackNotice();},
      atRack(){
@@ -26,8 +26,8 @@ assert.equal(url.hostname,'127.0.0.1');
      },
      read(){return {point:[wanderer.x,wanderer.y],receipt:{...wandererReceipt},
       news:state.wandererTrailNews||null,key:wanderer.marketStop,greeting:wanderer.greeting,
-      kit:structuredClone(wandererKit),action:wanderer.action,isLit:wandererMarket.flame(wandererKit,state.daytime),
-      blocked:(()=>{const c=wandererMarket.activeCamp(wandererKit,state.daytime);if(!c)return false;const q=wandererMarket.stops[c.key];return blockedBySolid(q.x+34,q.y+15)})(),
+      kit:structuredClone(wandererKit),campPoint:wandererKit.camp?wandererMarket.stops[wandererKit.camp.key]:null,action:wanderer.action,isLit:wandererMarket.flame(wandererKit,state.daytime),
+      blocked:(()=>{const c=wandererMarket.activeCamp(wandererKit,state.daytime);if(!c)return false;const q=wandererMarket.stops[c.key];return blockedBySolid(q.x,q.y+66)})(),
       gold:atelier.purse,food:state.food,far:Math.hypot(wanderer.x-cam.x,wanderer.y-cam.y),plan:farmPlans()[2]===true,
       seed:gardenCrops.map(c=>state.gardenSeeds[c]||0),allDry:nicoGround(wanderer.x,wanderer.y)}},
      away(){state.autonomy=false;state.resting=false;autoDestination=null;joy={x:0,y:0};cam.x=state.x=3600;cam.y=state.y=2700;cameraDetached=true;},
@@ -48,7 +48,7 @@ assert.equal(url.hostname,'127.0.0.1');
       this.away();state.daytime=t;state.weather.rain=0;delete state.wandererTrailNews;delete state.wandererRackNote;wanderer.rackDepartureReady=false;Object.assign(wandererKit,wandererMarket.provision());
       Object.assign(wandererReceipt,wandererMarket.restore());
       Object.assign(wanderer,{x,y,ready:false,target:null,wait:0,marketStop:'',greeting:0,greetAgain:0,greeted:false,scoutCheck:0,skippedScout:'',campCheck:0});
-      state.wandererPosition={x,y};atelier.purse=0;state.food=0;state.gardenTier=1;state.farmBlueprints={};
+      wandererCampFailed.clear();wandererMindRun.trip=null;wandererMindRun.retry=0;wanderer.campSite='';state.wandererPosition={x,y};atelier.purse=0;state.food=0;state.gardenTier=1;state.farmBlueprints={};
      },
      weather(n){state.weather.rain=n;},
      earlyLegacyTrip(forceFallback=false){
@@ -101,7 +101,8 @@ assert.equal(url.hostname,'127.0.0.1');
      hearthSource(broken){woodlandHearthArt.src=broken?'data:image/webp,unreadable':'./assets/first-clearing-hearth-v1.webp';},
      hearthFailed(){return woodlandHearthArt.complete&&!woodlandHearthArt.naturalWidth;},
      fireFrame(phase,mode='wanderer',later=0){
-      const site=mode==='travel'?wandererMarket.stops.campWest:wandererMarket.stops[wandererKit.camp.key];
+      const site=wandererMarket.stops[wandererKit.camp.key];
+      const fireX=mode==='travel'?site.x+34:site.x,fireY=mode==='travel'?site.y+24:site.y+66;
       const saved={daytime:state.daytime,resting:state.resting,travelCamp,time,wandererReady:wanderer.ready};
       cam.x=site.x+12;cam.y=site.y-60;cameraDetached=true;
       state.daytime=phase;time+=later;
@@ -109,7 +110,7 @@ assert.equal(url.hostname,'127.0.0.1');
       const calls=[],original=ctx.drawImage;
       ctx.drawImage=function(source,...a){
        if((source===woodlandHearthArt||campfireArt.includes(source))&&
-          Math.abs(a.at(-4)+a.at(-2)/2-(site.x+34))<.1)
+          Math.abs(a.at(-4)+a.at(-2)/2-fireX)<.1)
         calls.push({source:source===woodlandHearthArt?'hearth':campfireArt.indexOf(source),a});
        return original.call(this,source,...a);
       };
@@ -117,7 +118,7 @@ assert.equal(url.hostname,'127.0.0.1');
        ctx.drawImage=original;state.daytime=saved.daytime;state.resting=saved.resting;
        travelCamp=saved.travelCamp;time=saved.time;wanderer.ready=saved.wandererReady;
       }
-      return {calls,x:site.x+34,y:site.y+24};
+      return {calls,x:fireX,y:fireY};
      },
      freeze(){pageSuspended=true;const ok=writeGameSave(true);if(!ok)throw Error(window.__haigenLastSaveError||'fixture save failed');return this.read();}
     };
@@ -136,7 +137,7 @@ assert.equal(url.hostname,'127.0.0.1');
   assert.ok(Math.hypot(ordinary.point[0]-1570,ordinary.point[1]-1050)<3);
   assert.equal(ordinary.receipt.site,''); 
   const night=await p.evaluate(()=>wandererQA.run(160,700));
-  assert.ok(Math.hypot(night.point[0]-1150,night.point[1]-840)<3&&night.dry&&night.max<8,JSON.stringify(night));
+  assert.ok(night.kit.camp?.key?.startsWith('campWest')&&night.campPoint&&Math.hypot(night.point[0]-night.campPoint.x,night.point[1]-night.campPoint.y)<3&&Math.hypot(night.point[0]-1410,night.point[1]-930)>440&&night.dry&&night.max<8,JSON.stringify(night));
   assert.equal(night.isLit,true);assert.equal(night.blocked,true);assert.equal(night.kit.wood,1);
   assert.equal(night.kit.meals,2,'meal must warm before consumption');
   const eaten=await p.evaluate(()=>wandererQA.run(161,20));
@@ -169,7 +170,8 @@ assert.equal(url.hostname,'127.0.0.1');
   await p.emulateMedia({reducedMotion:'no-preference'});
   const travel=await capture(90,'travel',process.env.WANDERER_DAY_SCREENSHOT);
   painted(travel,true);
-  assert.deepEqual(travel.calls[0].a,nightFrame.calls[0].a,'temporary player camp shares the painted art and anchor');
+  assert.deepEqual(travel.calls[0].a.slice(0,4),nightFrame.calls[0].a.slice(0,4),'temporary player camp shares the painted art cut');
+  assert.deepEqual(travel.calls[0].a.slice(6),nightFrame.calls[0].a.slice(6),'same painted hearth scale, separately grounded clear of the adult bedroll');
   await p.evaluate(()=>wandererQA.hearthSource(true));
   await p.waitForFunction(()=>wandererQA.hearthFailed());
   const fallback=await frame(161);
@@ -192,7 +194,7 @@ assert.equal(url.hostname,'127.0.0.1');
   for(const force of [false,true]){
    const early=await p.evaluate(force=>wandererQA.earlyLegacyTrip(force),force);
    assert.ok(early.phase<39&&early.news?.side==='west'&&early.dry&&early.max<8,JSON.stringify({force,early}));
-   assert.ok(Math.hypot(early.point[0]-1190,early.point[1]-846)<3);
+   assert.ok(Math.hypot(early.point[0]-860,early.point[1]-1250)<3);
   }
   console.log('A legacy rack sale does not hold him at the rack; a blocked short route takes the dry fallback.');
 
@@ -203,12 +205,12 @@ assert.equal(url.hostname,'127.0.0.1');
   assert.ok(Math.hypot(westBend.point[0]-1290,westBend.point[1]-892)<3&&westBend.dry&&westBend.max<8,JSON.stringify(westBend));
   assert.equal(westBend.news,null,'a route intention is not a trail report');
   const west=await p.evaluate(()=>wandererQA.run(63,360));
-  assert.ok(Math.hypot(west.point[0]-1190,west.point[1]-846)<3&&west.dry&&west.max<8,JSON.stringify(west));
+  assert.ok(Math.hypot(west.point[0]-860,west.point[1]-1250)<3&&west.dry&&west.max<8,JSON.stringify(west));
   assert.deepEqual(west.news,{day:0,side:'west'});
   const eastBend=await p.evaluate(()=>{wandererQA.away();wandererQA.run(90,660);return wandererQA.run(101,340)});
   assert.ok(Math.hypot(eastBend.point[0]-1650,eastBend.point[1]-1040)<3&&eastBend.dry&&eastBend.max<8,JSON.stringify(eastBend));
   const east=await p.evaluate(()=>wandererQA.run(109,360));
-  assert.ok(Math.hypot(east.point[0]-1780,east.point[1]-985)<3&&east.dry&&east.max<8,JSON.stringify(east));
+  assert.ok(Math.hypot(east.point[0]-2050,east.point[1]-700)<3&&east.dry&&east.max<8,JSON.stringify(east));
   assert.deepEqual(east.news,{day:0,side:'east'});
   await visit();
   assert.match(await p.locator('#modalBody').innerText(),/far bend in the eastern woods today/);
@@ -225,8 +227,8 @@ assert.equal(url.hostname,'127.0.0.1');
   assert.deepEqual(wet.point,[1410,930]);assert.equal(wet.news,null);assert.equal(wet.key,'stall');
   console.log('Both trails completed, greeting released, shop conversation held, reports reload, storms postpone the outing.');
   const eastCamp=await p.evaluate(()=>{wandererQA.seed(320,1570,1050);return wandererQA.run(336,700)});
-  assert.ok(Math.hypot(eastCamp.point[0]-1850,eastCamp.point[1]-800)<3&&eastCamp.dry&&eastCamp.max<8,JSON.stringify(eastCamp));
-  assert.equal(eastCamp.kit.camp.key,'campEast');assert.equal(eastCamp.kit.wood,1);
+  assert.ok(eastCamp.kit.camp?.key?.startsWith('campEast')&&eastCamp.campPoint&&Math.hypot(eastCamp.point[0]-eastCamp.campPoint.x,eastCamp.point[1]-eastCamp.campPoint.y)<3&&Math.hypot(eastCamp.point[0]-1410,eastCamp.point[1]-930)>440&&eastCamp.dry&&eastCamp.max<8,JSON.stringify(eastCamp));
+  assert.ok(eastCamp.kit.camp.key.startsWith('campEast'));assert.equal(eastCamp.kit.wood,1);
   const rainCamp=await p.evaluate(()=>{wandererQA.weather(.95);return wandererQA.run(337,120)});
   assert.equal(rainCamp.isLit,false);assert.equal(rainCamp.blocked,false);
   painted(await frame(337),false);

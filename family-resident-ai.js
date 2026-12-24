@@ -337,5 +337,36 @@
   if(!addMemory(b,{tag,at,location,author,source:author,via:'diary'}))return false;
   improveTrust(b,author,1);b.decisionAt=null;return true;
  }
- return Object.freeze({VERSION,THINK_MS,MEMORY_LIMIT,DIARY_LIMIT,TRUST_LIMIT,ROSTER_LIMIT,ACTIONS,profiles,tags,load,advance,advanceSocial,decide,feeling,chooseSite,record,share,shareable,hasDiaryNote,writeDiary,readDiary,learnDiary});
+ // Bounded, side-effect-free lookahead for a real finite supply delivery.
+ // The adapter supplies validated approach points, stock and expected yields,
+ // and must revalidate each step before actual movement or inventory changes.
+ function planSupply({origin,destination,carried,reserve,amount,capacity,sources}={}){
+  if(!visitPoint(origin)||!visitPoint(destination)||![carried,reserve,amount,capacity].every(Number.isSafeInteger)||
+    carried<0||reserve<0||amount<1||capacity<1||capacity>100||carried>capacity||reserve+amount>capacity||!Array.isArray(sources))return null;
+  const seen=new Set(),candidates=[];
+  for(const s of sources.slice(0,8)){
+   if(!Number.isSafeInteger(s?.id)||s.id<1||seen.has(s.id)||!visitPoint(s)||!Number.isSafeInteger(s.yield)||s.yield<1||s.yield>capacity)continue;
+   seen.add(s.id);candidates.push(s);
+  }
+  const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  let best=null,nodes=0;
+  function search(at,bag,steps,used,cost){
+   if(++nodes>128)return;
+   if(bag>=reserve+amount){
+    const total=cost+distance(at,destination);
+    if(!best||total<best.cost)best={steps:[...steps,{kind:'deliver',amount}],cost:total};
+    return;
+   }
+   if(steps.length>=3)return;
+   for(const s of candidates){
+    if(used.has(s.id))continue;
+    const nextCost=cost+distance(at,s)+20;
+    if(best&&nextCost>=best.cost)continue;
+    used.add(s.id);search(s,Math.min(capacity,bag+s.yield),[...steps,{kind:'gather',id:s.id}],used,nextCost);used.delete(s.id);
+   }
+  }
+  search(origin,carried,[],new Set(),0);
+  return best?{...best,nodes:Math.min(nodes,128)}:null;
+ }
+ return Object.freeze({VERSION,THINK_MS,MEMORY_LIMIT,DIARY_LIMIT,TRUST_LIMIT,ROSTER_LIMIT,ACTIONS,profiles,tags,load,advance,advanceSocial,decide,feeling,chooseSite,planSupply,record,share,shareable,hasDiaryNote,writeDiary,readDiary,learnDiary});
 });

@@ -5,8 +5,8 @@
  'use strict';
  const point=(x,y)=>Object.freeze({x,y});
  const stops=Object.freeze({stall:point(1410,930),lane:point(1570,1050),rest:point(1305,990),
-  westBend:point(1290,892),westTrail:point(1190,846),
-  eastBend:point(1650,1040),eastTrail:point(1780,985),campWest:point(1150,840),campEast:point(1850,800)});
+  westBend:point(1290,892),westTrail:point(860,1250),
+  eastBend:point(1650,1040),eastTrail:point(2050,700),campWest:point(860,1250),campEast:point(2050,700),campWestBackup:point(950,1274),campEastBackup:point(2150,960)});
  const journeys=Object.freeze({
   westBend:Object.freeze({side:'west',start:55,end:70}),
   westTrail:Object.freeze({side:'west',start:55,end:70}),
@@ -79,7 +79,7 @@
   if(report.side==='east')return 'I made it to the far bend in the eastern woods today.';
   return '';
  }
- const campKey=k=>k==='campWest'||k==='campEast';
+ const campKey=k=>['campWest','campEast','campWestBackup','campEastBackup'].includes(k);
  const cap=(v,a,b,f)=>Number.isFinite(v)?Math.min(b,Math.max(a,v)):f;
  const int=(v,a,b,f)=>Math.floor(cap(v,a,b,f));
  const night=t=>Number.isFinite(t)&&t>=0&&t%180>=144&&t%180<171;
@@ -90,7 +90,7 @@
    litDay:stamp(v.litDay),mealDay:stamp(v.mealDay),
    camp:campKey(c?.key)&&stamp(c.day)>=0?{key:c.key,day:c.day,until:cap(c.until,c.day*180,c.day*180+171,0),warmAt:cap(c.warmAt,0,c.day*180+171,0)}:null};
  }
- function camps(t){return day(t)%2===0?['campWest','campEast']:['campEast','campWest'];}
+ function camps(t){return day(t)%2===0?['campWest','campEast','campWestBackup','campEastBackup']:['campEast','campWest','campEastBackup','campWestBackup'];}
  function activeCamp(v,t){
   const c=v?.camp;return night(t)&&campKey(c?.key)&&c.day===day(t)?c:null;
  }
@@ -125,5 +125,5 @@
    :m==='lane'?'I’m coming back to the woodland lane this afternoon. We traded there last time.'
    :'Try Inca’s stall in the morning or the woodland lane later. I walk the trails between stops.';
  }
- return {stops,journeys,restore,stop,record,target,line,greet,trailNews,provision,camps,activeCamp,flame,pay,earn,tend,snack};
+ return {stops,journeys,restore,stop,record,target,line,greet,trailNews,provision,camps,campKey,activeCamp,flame,pay,earn,tend,snack};
 });

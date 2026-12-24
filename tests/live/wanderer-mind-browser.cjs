@@ -17,14 +17,14 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
    Object.assign(wanderer,{x:pos.x,y:pos.y,ready:true,action:'idle',greetAgain:999999,greeting:0,tradeWait:999999,target:null,waypoints:[],marketStop:'',wait:0,mealPoseUntil:0,dayMealHold:0,scoutCheck:0,campCheck:0,campSite:null});
    Object.assign(wandererKit,wandererMarket.provision({version:1,food:90,sleep:90,...kit}));
    Object.assign(wandererMindRun,{trip:null,retry:0,probe:0,shareAfter:0,foodProbe:0,socialProbe:0,restProbe:0,noise:null});
-   this.m.needs.knowledge=95;this.m.needs.company=95;
+   this.m.needs.knowledge=95;this.m.needs.company=95;wandererCampFailed.clear();
   },
   tick(){state.residentClock+=50;time+=50;updateWanderer(50);},
-  walk(max,stop){let length=0,was={x:wanderer.x,y:wanderer.y};for(let i=0;i<max;i++){this.tick();length+=dist(was,wanderer);was={x:wanderer.x,y:wanderer.y};if(stop())break;}return length;},
+  walk(max,stop){let length=0,was={x:wanderer.x,y:wanderer.y};this.lastDry=true;for(let i=0;i<max;i++){this.tick();const moved=dist(was,wanderer);length+=moved;was={x:wanderer.x,y:wanderer.y};if(moved>.05)this.lastDry&&=wandererDry(was.x,was.y);if(stop())break;}return length;},
   trail(){
    this.setup(62,wandererMarket.stops.westBend);
    const length=this.walk(1700,()=>state.wandererTrailNews?.day===440&&state.wandererTrailNews.side==='west');
-   return {length,news:state.wandererTrailNews,dry:wandererDry(wanderer.x,wanderer.y),fact:this.m.memory.some(e=>e.tag==='dryPath'&&e.via==='firsthand')};
+   return {length,news:state.wandererTrailNews,dry:this.lastDry&&wandererDry(wanderer.x,wanderer.y),far:dist(wanderer,wandererMarket.stops.stall),fact:this.m.memory.some(e=>e.tag==='dryPath'&&e.via==='firsthand')};
   },
   trade(){
    this.setup(48,wandererMarket.stops.stall,{meals:1,gold:24});
@@ -66,8 +66,32 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
   rest(){
    this.setup(48,wandererMarket.stops.stall,{sleep:18,food:85});
    const length=this.walk(2400,()=>wanderer.action==='sleep'&&wandererKit.sleep>=58);
-   const result={length,energy:wandererKit.sleep,pose:wanderer.action,near:dist(wanderer,wandererMarket.stops.rest),sync:this.m.needs.energy===wandererKit.sleep};
+   const result={length,energy:wandererKit.sleep,pose:wanderer.action,near:Math.min(...wandererMarket.camps(state.daytime).map(k=>dist(wanderer,wandererMarket.stops[k]))),far:dist(wanderer,wandererMarket.stops.stall),dry:this.lastDry,sync:this.m.needs.energy===wandererKit.sleep};
    result.resumed=this.walk(100,()=>wanderer.action==='walk');return result;
+  },
+  artReady(){return wandererArt.naturalWidth>0&&wandererSleepArt.naturalWidth>0;},
+  night(){
+   this.setup(156,wandererMarket.stops.rest,{sleep:30,food:85,wood:2,meals:1,litDay:440,camp:{key:'campWest',day:440,until:440*180+167,warmAt:0}});
+   // Old saved camp position: do not teleport or move the old burning fire.
+   wanderer.ready=false;const original={x:state.wandererPosition.x,y:state.wandererPosition.y};
+   this.tick();const migrated=!wandererKit.camp&&dist(wanderer,original)<5,wood=wandererKit.wood;
+   const walk=this.walk(2200,()=>wanderer.action==='sleep'&&!!wandererKit.camp);
+   const first={walk,dry:this.lastDry,site:wandererKit.camp?.key,far:dist(wanderer,wandererMarket.stops.stall),wood:wandererKit.wood,energy:wandererKit.sleep};
+   const a={x:wanderer.x,y:wanderer.y},call=[],oldDraw=ctx.drawImage;
+   ctx.drawImage=function(...args){if(args[0]===wandererSleepArt||args[0]===wandererArt)call.push({sleep:args[0]===wandererSleepArt,coords:args.slice(1)});return oldDraw.apply(this,args);};
+   ctx.save();ctx.setTransform(1,0,0,1,0,0);drawWanderer();ctx.restore();ctx.drawImage=oldDraw;
+   const paint=call.find(e=>e.sleep);
+   const photo={x:wanderer.x,y:wanderer.y};
+   state.daytime=441*180+156;wandererKit.camp=null;wandererKit.sleep=35;wandererKit.food=85;wandererKit.wood=2;wandererKit.meals=1;wanderer.campSite='';wanderer.campCheck=0;
+   Object.assign(wanderer,{...wandererMarket.stops.lane,action:'idle',target:null,waypoints:[],wait:0,marketStop:''});
+   const walk2=this.walk(2200,()=>wanderer.action==='sleep'&&!!wandererKit.camp);
+   const second={walk:walk2,dry:this.lastDry,site:wandererKit.camp?.key,far:dist(wanderer,wandererMarket.stops.stall),wood:wandererKit.wood,energy:wandererKit.sleep,flame:wandererMarket.flame(wandererKit,state.daytime)};
+   const prior={x:wanderer.x,y:wanderer.y};state.daytime=441*180+172;
+   const departed=this.walk(2400,()=>dist(wanderer,wandererMarket.stops.stall)<3);
+   return {migrated,wood,first,second,paint,photo,departed,dawnDry:this.lastDry,returned:dist(wanderer,wandererMarket.stops.stall),left:dist(prior,wanderer)};
+  },
+  preview(){
+   const q=wandererMarket.stops.campWest;Object.assign(wanderer,q,{ready:true,action:'sleep'});Object.assign(state,{x:q.x-150,y:q.y+64});cam.x=q.x-30;cam.y=q.y+10;cameraZoom=2;state.daytime=48;draw();return {x:q.x,y:q.y};
   },
   hear(){
    const pool=objects.filter(o=>o.type==='rock'&&!state.removed.includes(o.id)&&dist(o,wandererMarket.stops.lane)<400&&!campDanger(o.x,o.y));
@@ -96,18 +120,23 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
  };
  `+k)});});
  const ready=()=>p.waitForFunction(()=>window.__haigenWorldReady&&window.__haigenTrailsReady&&window.__v127UIReady&&window.travelerQA,null,{timeout:65000});
- await p.goto(url.href,{waitUntil:'domcontentloaded'});await ready();
- const r=await p.evaluate(()=>{const a=travelerQA;return {trail:a.trail(),trade:a.trade(),hunger:a.hunger(),scarce:a.scarce(),meal:a.meal(),rest:a.rest(),hear:a.hear(),share:a.share(),saved:a.saveProof()};});
+ await p.goto(url.href,{waitUntil:'domcontentloaded'});await ready();await p.waitForFunction(()=>travelerQA.artReady(),null,{timeout:35000});
+ const r=await p.evaluate(()=>{const a=travelerQA;return {trail:a.trail(),trade:a.trade(),hunger:a.hunger(),scarce:a.scarce(),meal:a.meal(),rest:a.rest(),night:a.night(),hear:a.hear(),share:a.share(),saved:a.saveProof()};});
  console.log('PROOF',width,height,JSON.stringify({...r,saved:undefined}));
- assert.ok(r.trail.length>60&&r.trail.news?.side==='west'&&r.trail.dry&&r.trail.fact);
+ assert.ok(r.trail.length>350&&r.trail.far>440&&r.trail.news?.side==='west'&&r.trail.dry&&r.trail.fact);
  assert.deepEqual(r.trade.before,[10,24,0,1]);assert.deepEqual(r.trade.after,[7,27,1,0]);assert.ok(r.trade.bought&&!r.trade.again&&r.trade.noReplay&&r.trade.sold&&r.trade.fact);assert.deepEqual(r.trade.final,r.trade.before);
  assert.ok(r.hunger.length>10&&r.hunger.eaten&&r.hunger.food>35&&r.hunger.playerUnchanged&&r.hunger.sync);
  assert.ok(r.scarce.food<=18&&r.scarce.meals===0&&r.scarce.berries===0);
  assert.ok(r.meal.food>55&&r.meal.pose==='eat'&&r.meal.meals===0&&r.meal.stamp===440&&r.meal.after<=r.meal.food&&r.meal.afterMeals===0);
- assert.ok(r.rest.length>50&&r.rest.energy>=58&&r.rest.pose==='sleep'&&r.rest.near<3&&r.rest.sync&&r.rest.resumed>0);
+ assert.ok(r.rest.length>440&&r.rest.energy>=58&&r.rest.pose==='sleep'&&r.rest.near<3&&r.rest.far>440&&r.rest.dry&&r.rest.sync&&r.rest.resumed>0);
+ assert.ok(r.night.migrated&&r.night.first.walk>440&&r.night.first.dry&&r.night.first.far>440&&r.night.first.wood===r.night.wood);
+ assert.ok(r.night.second.walk>400&&r.night.second.dry&&r.night.second.far>440&&r.night.second.site!==r.night.first.site&&r.night.second.flame&&r.night.second.wood===1);
+ assert.ok(r.night.paint?.coords[2]>=140&&r.night.paint.coords[3]>50&&r.night.paint.coords[3]<75);
+ assert.ok(r.night.departed>440&&r.night.dawnDry&&r.night.returned<3&&r.night.left>440);
  assert.ok(r.hear.hit&&r.hear.after===1&&r.hear.soundMode===0&&r.hear.oneHit&&r.hear.heard?.tag==='heardNoise'&&r.hear.distance>70&&r.hear.trip==='scout'&&r.hear.length>10&&r.hear.found);
  assert.ok(r.share.result&&r.share.fact&&!r.share.remote);
  await p.reload({waitUntil:'domcontentloaded'});await ready();const loaded=await p.evaluate(()=>travelerQA.loaded());
  const stable=({decision,decisionAt,...m})=>m;assert.deepEqual(stable(loaded.mind),stable(r.saved.mind));assert.deepEqual(loaded.kit,r.saved.kit);assert.deepEqual(loaded.position,r.saved.position);assert.deepEqual(errors,[]);
+ if(process.env.WANDERER_PREVIEW){await p.evaluate(()=>travelerQA.preview());await p.screenshot({path:process.env.WANDERER_PREVIEW+'-'+width+'.png'});}
  console.log('PASS',width,height,'traveller physical route, personal kit, food trade, local hearing, sharing, reload');await p.close();
  }}finally{await browser.close();}})().catch(e=>{console.error(e);process.exit(1);});
