@@ -5278,6 +5278,14 @@ function residentStudyStone(id,a,topic){
  if(!entry||loreKnown(book,topic))return false;
  book[topic]={topic:entry[1],text:entry[2],kind:entry[3],source:loreSources.stone,at:Date.now(),day:Math.floor(state.daytime/180)};
  if(id==='kev'||id==='nanny'){a.memories=[...a.memories,'I learned about '+entry[1]+' at the Knowledge Stone.'].slice(-16);}
+ const mind=residentBook.actors[id];
+ if(mind){
+  const prior=mind.needs.knowledge;
+  residentAI.record(residentBook,id,{now:state.residentClock,action:'study',outcome:'done',target:topic,tag:'stoneLesson',location:a,gain:0});
+  // The real lore book just accepted a previously unknown subject; subsequent
+  // topics also satisfy curiosity without inventing another place/fact.
+  if(Number.isFinite(prior)&&mind.needs.knowledge===prior)mind.needs.knowledge=Math.min(100,prior+9);
+ }
  save();return true;
 }
 // Optional daylight visit. Only an arrived actor gets a lesson. Needs, local
@@ -21633,10 +21641,10 @@ function nicoStall(story=null,message=''){
  function wallet(key){return key==='purse'?atelier:key==='crystal'?state.minerals:state}
  const stock=goods.map(([name,item,qty,key,price,label],i)=>{
   const owned=item==='mothCharm'&&state.mothCharm;
-  const available=wallet(key)[key]||0;
-  return '<button class="btn" data-nico-buy="'+i+'" '+(owned||available<price?'disabled':'')+'>'+name+' · '+(owned?'Owned':price+' '+label)+'</button>';
+  const available=wallet(key)[key]||0,full=!nikoProvisionCanAccept(key,price);
+  return '<button class="btn" data-nico-buy="'+i+'" '+(owned||available<price||full?'disabled':'')+'>'+name+' · '+(owned?'Owned':full?'Pouch full':price+' '+label)+'</button>';
  }).join(' ');
- open('<h2>Nico the Mothkeeper</h2><p>Woodland ally · '+atelier.purse+' gold · '+(state.mana||0)+' mana</p>'+
+ open('<h2>Nico the Mothkeeper</h2><p>Woodland ally · '+atelier.purse+' gold · '+(state.mana||0)+' mana</p>'+nikoMindStatus()+
   (story?'<h3>'+story[0]+'</h3><p>'+story[1]+'</p>':'')+
   '<button class="btn" id="nicoStory">Hear a woodland story</button>'+
   '<button class="btn" id="nicoJarBook">Look at Niko’s jars</button>'+
@@ -21658,8 +21666,10 @@ function nicoStall(story=null,message=''){
  };
  $('modalBody').querySelectorAll('[data-nico-buy]').forEach(b=>b.onclick=()=>{
   const [name,item,qty,key,price]=goods[Number(b.dataset.nicoBuy)],bag=wallet(key);
-  if((bag[key]||0)<price||(item==='mothCharm'&&state.mothCharm))return;
-  bag[key]-=price;state[item]=(state[item]||0)+qty;save();nicoStall(story,'Received '+name+'.');
+  if((bag[key]||0)<price||(item==='mothCharm'&&state.mothCharm)||!nikoProvisionCanAccept(key,price))return;
+  bag[key]-=price;state[item]=(state[item]||0)+qty;
+  if(Object.hasOwn(nikoProvisions,key)){nikoProvisions[key]+=price;nikoMindRecord('trade','done','ingredient-trade','mageTradeFood',nico);}
+  save();nicoStall(story,'Received '+name+'.');
  });
 }
 function placeArtCart(){
@@ -21721,7 +21731,7 @@ function nikoHideOutside(dt){
  if(!h||h.trip||nikoOrder||!state.metNico)return false;
  if(!nikoHideTravel){
   if(!nikoOutside()||!nico.ready||nico.action==='cast'||nico.action==='wave'||state.weather.rain>.74)return false;
-  if(!h.cargo&&(!h.nextDay||nikoHideDay()<h.nextDay)){
+  if(!h.cargo&&residentBook.actors.niko.needs.energy>=40&&(!h.nextDay||nikoHideDay()<h.nextDay)){
    if(!h.nextDay)h.nextDay=nikoHideDay()+.36+seeded(Math.floor(nikoHideDay())+71)*.42;
    return false;
   }
@@ -21730,7 +21740,7 @@ function nikoHideOutside(dt){
   const gate=nikoFindHideGate();if(!gate)return false;
   const d=dist(nico,gate),stand={x:gate.x+(nico.x-gate.x)*28/d,y:gate.y+(nico.y-gate.y)*28/d};
   if(!nikoDryLine(nico,stand,8,true))return false;
-  nikoHideTravel={gate,stand,phase:'walk',ms:0};
+  nikoHideTravel={gate,stand,phase:'walk',ms:0};nikoMindTrip=null;
   nico.goal=null;nico.route=[];nico.search=null;nico.followTime=0;
   if(state.nicoMind)state.nicoMind.thought=h.cargo?'Taking a live specimen home':'Heading home to Mothlight Vale';
  }
@@ -21757,13 +21767,14 @@ function nikoHideOutside(dt){
   nicoAction('cast');nico.magic={...gate,color:'#b8ecc3'};return true;
  }
  if(nikoSandboxAPI.enterHideaway(nikoSandbox,gate,nikoHideDay()+.24+seeded(Math.floor(state.daytime)+96)*.34)){
-  nikoHideVisual=null;nikoHideReleaseFx=null;nicoAction('idle');save();
+  nikoHideVisual=null;nikoHideReleaseFx=null;nicoAction('idle');nikoMindRecord('scout','observed','vale-crossing','valeCrossing',gate);save();
  }
  nikoHideTravel=null;return true;
 }
 function tickNikoHideaway(dt){
- const h=nikoSandbox?.hideaway;
+ const h=nikoSandbox?.hideaway,advanced=nikoMindOutsideAdvanced;nikoMindOutsideAdvanced=false;
  if(!h)return;
+ if(h.trip&&!advanced)nikoMindAdvance(dt,true);
  if(!h.trip){
   // A player following the arch can load the Vale before Niko finishes his own walk.
   if(nikoVisit&&nikoHideTravel)nikoHideOutside(dt);
@@ -21790,12 +21801,15 @@ function tickNikoHideaway(dt){
    nikoHideReleaseFx={kind:cameThrough.kind,at:time};
    h.trip.leaveDay=Math.max(h.trip.leaveDay,nikoHideDay()+.24);h.trip.restMs=0;
    if(state.nicoMind)state.nicoMind.thought='Released a '+nikoJarSpecies[cameThrough.kind].toLowerCase()+' in the Vale';
+   nikoMindRecord('study','done','specimen-release','specimenReleased',h.trip.anchor);
    if(nikoVisit)notify('Niko opens the jar. The '+nikoJarSpecies[cameThrough.kind].toLowerCase()+' flies free.');
    save();
   }
   return;
  }
- if(work===home){h.trip.restMs+=dt;return;}
+ if(work===home){const before=h.trip.restMs;h.trip.restMs+=dt;
+  if(before<9000&&h.trip.restMs>=9000){nikoMindRecord('rest','done','vale-home',null,null,42);save();}
+  if(residentBook.actors.niko.needs.food<45)nikoMindEat();return;}
  if(work!==entry||nikoOrder||sharedRaftActorRide('niko'))return;
  const anchor=h.trip.anchor;
  const gate=nikoGateUsable(anchor)?anchor:nikoReturnSpot(anchor);
@@ -23677,20 +23691,131 @@ function nicoStudyJar(){
  jars.small[c.kind]={day:Math.min(1e8,Math.max(1,Math.floor(state.daytime/180)+1)),x:Math.round(nico.x),y:Math.round(nico.y)};
  state.nikoJarBook=jars;
  state.nicoMind.thought='Carrying a '+nikoJarSpecies[c.kind].toLowerCase()+' to Mothlight Vale';
+ nikoMindRecord('study','done','live-specimen','specimenStudied',nico);
  nico.dir=trollFacing(at.x-nico.x,at.y-nico.y);
  nicoAction('cast');nico.magic={...at,color:'#d9edb2'};nico.wait=2200;save();
  return true;
 }
+// Real provisions, personal needs and local observations for the existing mage.
+const NIKO_POUCH_LIMIT=60;
+const nikoProvisions=state.nikoProvisions=Object.fromEntries(['berries','mushrooms'].map(k=>[k,clamp(Math.floor(Number(state.nikoProvisions?.[k])||0),0,NIKO_POUCH_LIMIT)]));
+const nikoMindRuntime={probe:0,retry:0,shareAfter:0,heardAfter:0,noise:null};
+let nikoMindTrip=null,nikoMindOutsideAdvanced=false;
+function nikoProvisionCanAccept(key,count){
+ return !Object.hasOwn(nikoProvisions,key)||Number.isSafeInteger(count)&&count>0&&nikoProvisions[key]+count<=NIKO_POUCH_LIMIT;
+}
+function nikoMindSyncMana(){
+ const m=residentBook.actors.niko;if(!m)return;
+ m.needs.mana=clamp(Number(state.nicoMind?.mana??100)||0,0,100);
+}
+function nikoMindRecord(action,outcome,target,tag,location=nico,gain){
+ nikoMindSyncMana();
+ const ok=residentAI.record(residentBook,'niko',{now:state.residentClock,action,outcome,target,tag,location,gain});
+ if(ok&&outcome==='done'&&(action==='eat'||action==='rest')){
+  const n=residentBook.actors.niko.needs;if(n.food>=45&&n.energy>=40)n.health=Math.min(100,n.health+2);
+ }
+ return ok;
+}
+function nikoMindEat(){
+ const m=residentBook.actors.niko;if(!m||m.needs.food>=45)return false;
+ const choice=nikoProvisions.berries>=2?['berries',2,34]:nikoProvisions.mushrooms>=1?['mushrooms',1,38]:nikoProvisions.berries===1?['berries',1,20]:null;
+ if(!choice)return false;
+ const [key,count,gain]=choice;
+ if(!nikoMindRecord('eat','done','mage-provisions',null,null,gain))return false;
+ nikoProvisions[key]-=count;save();return true;
+}
+function nikoMindPeers(){
+ const actors=[...['kev','nanny'].map(id=>({id,a:grandBook.actors[id],eligible:grandMindOutside(id,grandBook.actors[id])})),
+  {id:'brian',a:brianActor,eligible:brianMindOutside(brianActor)},
+  {id:'haigen',a:state,eligible:!siblingAway('haigen')&&dinnerOutside(state)&&!state.raftAfloat&&!state.skiffAtSea},
+  {id:'inca',a:incaActor,eligible:incaActor.ready&&!incaActor.room&&!siblingAway('inca')&&!incaVisit}];
+ return actors.filter(q=>q.eligible&&Number.isFinite(q.a.x)&&Number.isFinite(q.a.y)&&dist(nico,q.a)<=165&&
+   !campDanger(q.a.x,q.a.y)&&grandMindClear(nico,q.a));
+}
+function nikoMindShare(peer){
+ if(!peer||nikoAtHideaway()||!nico.ready||!nicoGround(nico.x,nico.y)||!nikoOutside()||campDanger(nico.x,nico.y)||
+    dist(nico,peer.a)>105||!nikoMindPeers().some(p=>p.id===peer.id))return false;
+ const opts={now:state.residentClock,inReach:true,firsthand:true};
+ const one=residentAI.share(residentBook,'niko',peer.id,opts),two=residentAI.share(residentBook,peer.id,'niko',opts);
+ if(one||two)save();return one||two;
+}
+function nikoMindAdvance(dt,inside=false){
+ const m=residentBook.actors.niko,r=nikoMindRuntime,now=state.residentClock;
+ if(!m||!Number.isFinite(dt)||dt<=0)return;
+ residentAI.advance(residentBook,'niko',Math.min(100,dt),{activity:inside?'idle':nico.action==='walk'?'moving':nico.action==='cast'?'working':'idle'});
+ nikoMindSyncMana();
+ if(inside||!nico.ready||!nikoOutside()||now<r.probe)return;r.probe=now+1200;
+ const threat=[...beasts,...regionalWildlife].find(b=>animalAlive(b)&&hostileWildlife(b)&&dist(nico,b)<145&&grandMindClear(nico,b));
+ if(threat&&now>=(r.dangerAfter||0)){r.dangerAfter=now+12000;nikoMindRecord('scout','observed','woodland-threat','danger',threat);}
+ if(campDanger(nico.x,nico.y))return;
+ if(now>=r.shareAfter){const peer=nikoMindPeers().find(p=>dist(nico,p.a)<=105);if(peer&&nikoMindShare(peer))r.shareAfter=now+9000;}
+ const sounds=residentSenses.hear({listener:'niko',space:'midgard',x:nico.x,y:nico.y,now,after:r.heardAfter,obstructed:(p,q)=>!grandMindClear(p,q)});
+ if(sounds.length){r.heardAfter=Math.max(...sounds.map(x=>x.id));const p=elfInvestigate(sounds[0].investigate);
+  if(p&&nicoGround(p.x,p.y)){r.noise={...p,expires:now+10000};nikoMindRecord('scout','observed','unidentified-noise','heardNoise',p);}
+ }
+}
+function nikoMindLeisure(dt,nearby){
+ const m=residentBook.actors.niko,r=nikoMindRuntime,now=state.residentClock,h=nikoSandbox?.hideaway;
+ if(!m||!nico.ready||!nikoOutside()||!state.metNico||nikoOrder||nikoHideTravel||h?.cargo||h?.trip||residentLoreRuns.niko||campDanger(nico.x,nico.y)){
+  nikoMindTrip=null;return false;
+ }
+ const n=m.needs;
+ if(nikoMindTrip){
+  const t=nikoMindTrip,d=dist(nico,t.goal);
+  if(now>=t.until||!nicoGround(t.goal.x,t.goal.y)||!nikoDryLine(nico,t.goal,8,true)||nearby.some(k=>dist(nico,k.actor)<70)){
+   if(now>=t.until&&d>10)nikoMindRecord('scout','blocked','mage-route','blockedRoute',t.goal);
+   nikoMindTrip=null;r.retry=now+5000;return false;
+  }
+  if(d>9){const k=Math.min(d,dt*.067)/d,p={x:nico.x+(t.goal.x-nico.x)*k,y:nico.y+(t.goal.y-nico.y)*k};
+   if(!nicoGround(p.x,p.y)||campDanger(p.x,p.y)){nikoMindTrip=null;r.retry=now+5000;return false;}
+   Object.assign(nico,p,{dir:trollFacing(t.goal.x-nico.x,t.goal.y-nico.y)});if(nico.action!=='walk')nicoAction('walk');state.nicoPosition=p;return true;
+  }
+  nicoAction('idle');
+  if(t.kind==='eat'){
+   if(residentEatWildFood({...nico,room:'woods'},t.goal)){nikoMindRecord('gather','done','berry-patch','goodGathering',t.goal);nikoMindRecord('eat','done','wild-berries',null,nico,36);save();}
+   else nikoMindRecord('eat','blocked','berry-patch','mealScarce',nico);
+  }else if(t.kind==='socialize'){const peer=nikoMindPeers().find(p=>p.id===t.peer);if(peer)nikoMindShare(peer);}
+  else nikoMindRecord('scout','observed','mage-trail','dryPath',nico);
+  nikoMindTrip=null;r.retry=now+4000;nico.wait=800;return true;
+ }
+ if(nico.followTime||nearby.some(k=>dist(nico,k.actor)<106)||now<r.retry)return false;
+ if(n.food<45){
+  if(nikoMindEat()){nicoAction('idle');r.retry=now+3500;return true;}
+  const candidates=residentWildFoodSites(nico).filter(p=>nicoGround(p.x,p.y)&&!campsiteProtected(objects.find(o=>o.id===p.foodId))&&nikoDryLine(nico,p,8,true));
+  const choice=residentAI.chooseSite(residentBook,'niko',candidates,{now,location:nico,goal:'eat'});
+  if(choice){nico.goal=null;nico.route=[];nico.search=null;nikoMindTrip={kind:'eat',goal:choice.site,until:now+16000};return true;}
+  r.retry=now+7000;return false;
+ }
+ if(n.company<52){
+  const peer=nikoMindPeers().find(p=>dist(nico,p.a)>105&&residentBook.actors[p.id]?.needs.food>=45&&residentBook.actors[p.id]?.needs.energy>=38&&
+   (!['kev','nanny'].includes(p.id)||!grandparents.runtime[p.id].task||['sit','carve','roam','story','visit'].includes(grandparents.runtime[p.id].task.kind)));
+  if(peer){
+   const d=dist(nico,peer.a),goal={x:peer.a.x+(nico.x-peer.a.x)*65/d,y:peer.a.y+(nico.y-peer.a.y)*65/d};
+   if(nicoGround(goal.x,goal.y)&&nikoDryLine(nico,goal,8,true)&&dist(nico,goal)>35){
+    nico.goal=null;nico.route=[];nico.search=null;nikoMindTrip={kind:'socialize',goal,peer:peer.id,until:now+12000};return true;
+   }
+  }
+ }
+ if(n.knowledge<60&&r.noise?.expires>=now&&dist(nico,r.noise)>35&&nicoGround(r.noise.x,r.noise.y)&&nikoDryLine(nico,r.noise,8,true)){
+  const goal=r.noise;r.noise=null;nico.goal=null;nico.route=[];nico.search=null;nikoMindTrip={kind:'scout',goal,until:now+16000};return true;
+ }
+ return false;
+}
+function nikoMindStatus(){
+ const m=residentBook.actors.niko;if(!m)return '';
+ nikoMindSyncMana();const n=m.needs,feel=residentAI.feeling(residentBook,'niko',{now:state.residentClock,location:nico,safe:!campDanger(nico.x,nico.y)});
+ return '<p id="nikoMindStatus">'+feel+' · Food '+Math.round(n.food)+'% · Energy '+Math.round(n.energy)+'% · Mana '+Math.round(n.mana)+'% · '+m.memory.length+' observations</p>';
+}
 function nicoThink(dt){
  const m=state.nicoMind??={mana:100,moths:{},thought:'Exploring the woodland'};
- m.mana=Math.min(100,(Number(m.mana)||0)+dt*.0015);
+ m.mana=Math.min(100,(Number(m.mana)||0)+dt*.0015);nikoMindSyncMana();
  nico.spellWait=Math.max(0,(nico.spellWait||0)-dt);
  nico.followTime=Math.max(0,(nico.followTime||0)-dt);
  nico.thinkWait=Math.max(0,(nico.thinkWait||0)-dt);
  const kids=[];if(!emberRoom&&!homeInside&&!trollStumpInside&&!workshopInside&&!mountainInside&&!frostholdRoom&&!visitorRoom&&!state.raftAfloat&&!state.skiffAtSea)kids.push({actor:state,name:'Haigen',needs:state});
  if(incaActor.ready&&!incaActor.room&&!incaVisit)kids.push({actor:incaActor,name:'Inca',needs:incaMind().needs});
  const nearby=kids.filter(k=>dist(nico,k.actor)<155);
- const cast=(target,cost,color,thought)=>{m.mana-=cost;nico.spellWait=18000;nico.dir=trollFacing(target.x-nico.x,target.y-nico.y);nicoAction('cast');nico.magic={x:target.x,y:target.y,color};m.thought=thought;save();return true};
+ const cast=(target,cost,color,thought)=>{m.mana-=cost;nikoMindSyncMana();nico.spellWait=18000;nico.dir=trollFacing(target.x-nico.x,target.y-nico.y);nicoAction('cast');nico.magic={x:target.x,y:target.y,color};m.thought=thought;save();return true};
  if(!nico.spellWait&&m.mana>=20){
  const hurt=nearby.find(k=>k.needs.health>0&&k.needs.health<75);
  if(hurt){hurt.needs.health=Math.min(100,hurt.needs.health+18);return cast(hurt.actor,20,'#8ee9ad','Healing '+hurt.name)}
@@ -23701,18 +23826,20 @@ function nicoThink(dt){
  if(changed){m.growthAt=now+300000;return cast(gardenPlot,25,'#b5e878','Encouraging the crops')}
  }
  }
+ if(nikoMindLeisure(dt,nearby))return true;
  if(nico.thinkWait)return false;nico.thinkWait=5000;
- if(!nico.followTime&&nearby.length&&Math.random()<.12){nico.followName=nearby[Math.floor(Math.random()*nearby.length)].name;nico.followTime=45000+Math.random()*45000;}
+ if(!nico.followTime&&!residentLoreRuns.niko&&nearby.length&&(residentBook.actors.niko.needs.company<52||Math.random()<.12)){nico.followName=nearby[Math.floor(Math.random()*nearby.length)].name;nico.followTime=45000+Math.random()*45000;}
  const follow=nico.followTime&&kids.find(k=>k.name===nico.followName);
  if(follow){const d=dist(nico,follow.actor);if(d>650){nico.followTime=0;}else if(d>120){const x=follow.actor.x+(nico.x-follow.actor.x)/d*85,y=follow.actor.y+(nico.y-follow.actor.y)/d*85;if(nicoGround(x,y)){nico.goal={x,y};nico.route=[];nico.search=null;nico.wait=0;m.thought='Exploring with '+follow.name;}}}
  else if(nearby.every(k=>dist(nico,k.actor)>=106)&&nicoStudyJar())return true;
  return false;
 }
 function updateNico(dt){
- if(sharedRaftActorRide('niko')||tickSharedRaftVisit('niko',dt))return;
+ if(sharedRaftActorRide('niko')||tickSharedRaftVisit('niko',dt)){if(nico.ready){nikoMindAdvance(dt);nikoMindOutsideAdvanced=true;}return;}
 
  if(nikoAtHideaway())return;
  if(!nico.ready&&!placeNico())return;
+ nikoMindAdvance(dt);nikoMindOutsideAdvanced=true;
  if(nikoEmergence){
   const d=dist(nico,nikoEmergence),dx=nikoEmergence.x-nico.x,dy=nikoEmergence.y-nico.y;
   if(d>1){
@@ -27851,7 +27978,7 @@ function elfInvestigate(p){
  }
  return null;
 }
-const residentRoster={haigen:'haigen',inca:'inca',amy:'amy',ironside:'ironside',ragnhild:'villager','elf-male':'elf-scout','elf-female':'elf-gatherer','elf-elder':'elf-keeper','elf-blonde':'elf-finder','troll-bram':'troll-bram','troll-pip':'troll-pip','troll-orla':'troll-orla','troll-tor':'troll-tor','dwarf-brokkr':'dwarf-brokkr','dwarf-sindri':'dwarf-sindri','dwarf-dave':'dwarf-dave','dwarf-watch':'dwarf-watch',kev:'grand-kev',nanny:'grand-nanny',brian:'brian'};
+const residentRoster={haigen:'haigen',inca:'inca',amy:'amy',ironside:'ironside',ragnhild:'villager','elf-male':'elf-scout','elf-female':'elf-gatherer','elf-elder':'elf-keeper','elf-blonde':'elf-finder','troll-bram':'troll-bram','troll-pip':'troll-pip','troll-orla':'troll-orla','troll-tor':'troll-tor','dwarf-brokkr':'dwarf-brokkr','dwarf-sindri':'dwarf-sindri','dwarf-dave':'dwarf-dave','dwarf-watch':'dwarf-watch',kev:'grand-kev',nanny:'grand-nanny',brian:'brian',niko:'niko'};
 const residentBook=state.familyResidents=residentAI.load(state.familyResidents,residentRoster);
 state.residentClock=clamp(Number(state.residentClock)||0,0,9e13);
 const amyLodging=state.amyLodging&&typeof state.amyLodging==='object'&&!Array.isArray(state.amyLodging)?state.amyLodging:{};

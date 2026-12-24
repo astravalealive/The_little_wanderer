@@ -28,6 +28,7 @@
   'dwarf-sindri':profile({food:80,energy:88,health:96,knowledge:32,company:59},{forge:45,craft:49,trade:32,scout:46,patrol:22,socialize:32}),
   'dwarf-dave':profile({food:80,energy:88,health:96,knowledge:46,company:42},{forge:31,craft:24,trade:53,scout:39,patrol:25,socialize:43}),
   'dwarf-watch':profile({food:80,energy:88,health:96,knowledge:60,company:62},{forge:29,craft:33,trade:33,scout:31,patrol:52,socialize:29}),
+  niko:profile({food:86,energy:93,health:97,knowledge:35,company:68,mana:100},{study:53,scout:48,tend:35,gather:28,trade:31,socialize:30,rest:18,shelter:18}),
   brian:profile({food:84,energy:91,health:96,knowledge:55,company:65},{patrol:49,scout:43,repair:32,gather:29,socialize:29,rest:14,study:26}),
   'grand-kev':profile({food:82,energy:88,health:96,knowledge:55,company:68},{repair:53,craft:46,patrol:39,scout:33,gather:31,socialize:28}),
   'grand-nanny':profile({food:85,energy:84,health:96,knowledge:47,company:42},{gather:40,scout:30,socialize:48,tend:38,study:34}),
@@ -47,6 +48,10 @@
   goodGathering:Object.freeze({action:'gather',line:'I found useful supplies growing here.',priority:4,ttl:5400000}),
   repairNeeded:Object.freeze({action:'repair',line:'There is something here in need of repair.',priority:5,ttl:7200000}),
   repairDone:Object.freeze({action:'repair',line:'I finished a repair here.',priority:2,ttl:86400000}),
+  mageTradeFood:Object.freeze({action:'trade',line:'I received genuine ingredients in trade.',priority:3,ttl:5400000}),
+  specimenStudied:Object.freeze({action:'study',line:'I safely took a real woodland specimen to study.',priority:4,ttl:86400000}),
+  valeCrossing:Object.freeze({action:'scout',line:'I walked through my own portal into Mothlight Vale.',priority:3,ttl:86400000}),
+  specimenReleased:Object.freeze({action:'study',line:'I released a living specimen in Mothlight Vale through this portal.',priority:5,ttl:86400000}),
   torchLit:Object.freeze({action:'repair',line:'I lit a real torch on the camp route.',priority:3,ttl:1800000}),
   campPathCleared:Object.freeze({action:'repair',line:'I cleared an obstruction from the camp path.',priority:3,ttl:86400000}),
   mealPrepared:Object.freeze({action:'eat',line:'I prepared a real meal for our camp.',priority:3,ttl:1800000}),
@@ -59,6 +64,7 @@
   marketStock:Object.freeze({action:'trade',line:'There were supplies available at market.',priority:3,ttl:3600000}),
   livestockSafe:Object.freeze({action:'herd',line:'I checked the animals and they were safe here.',priority:2,ttl:3600000}),
   fishingWater:Object.freeze({action:'fish',line:'I found water worth fishing here.',priority:4,ttl:5400000}),
+  stoneLesson:Object.freeze({action:'study',line:'I learned an actual lesson at the Knowledge Stone.',priority:4,ttl:86400000}),
   woodLore:Object.freeze({action:'study',line:'I learnt that wood should be split along the grain before shaping it.',priority:2,ttl:86400000})
  });
  const own=(o,k)=>!!o&&Object.hasOwn(o,k);

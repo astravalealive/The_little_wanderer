@@ -84,6 +84,10 @@ assert.equal(url.hostname,'127.0.0.1');
     busy(){grandBook.actors.nanny.food=54;},
     free(){
      grandBook.actors.nanny.food=100;grandparents.runtime.nanny.task=null;
+     // This synthetic scenario is after an ordinary family meal. Real saved
+     // ingredients may still be in the box, but a closed meal is not a cooking
+     // obligation. Keep the stock, and make the 'free' fixture truly free.
+     Object.assign(grandBook.meal,{phase:'closed',slot:Math.floor(state.daytime/180)*2,portions:0,served:[],left:0,batch:null});
      const fire=campsiteFire();
      if(fire)fire.lit=true;
      else state.structures.push({...firstFire,kind:'campfire',lit:true,loaded:true,fuel:20});

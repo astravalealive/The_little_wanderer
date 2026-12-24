@@ -74,7 +74,7 @@ assert.equal(url.hostname,'127.0.0.1');
      const q={x:nico.x,y:nico.y};time+=50;state.residentClock+=50;updateNico(50);
      const d=dist(q,nico);total+=d;max=Math.max(max,d);if(d>.02)dry&&=nicoGround(nico.x,nico.y);
     }
-    answers.niko={dry,total,max,lesson:stoneTeachings('niko'),gap:dist(nico,ruins)};
+    answers.niko={dry,total,max,lesson:stoneTeachings('niko'),gap:dist(nico,ruins),mind:residentBook.actors.niko.memory.some(e=>e.tag==='stoneLesson'&&e.via==='firsthand')};
     return answers;
    },
    check(){pageSuspended=true;return {moments:state.stoneMemorial,brian:stoneTeachings('brian'),amy:stoneTeachings('amy'),realms:ancestralLore.filter(e=>e[3]==='realm lore').length,dog:state.jager?.phase};}
@@ -104,6 +104,7 @@ assert.equal(url.hostname,'127.0.0.1');
  for(const id of ['nanny','kev','niko']){
   const e=extra[id];assert.ok(e.lesson.length&&e.dry&&e.gap<165&&e.total>100&&e.max<5,JSON.stringify(e));
  }
+ assert.equal(extra.niko.mind,true,'Actual Stone lesson teaches the mage mind');
  const baseline=await p.evaluate(()=>stoneQA.check());assert.equal(baseline.realms,9);
  assert.deepEqual(Object.keys(baseline.moments).sort(),['brian','haigen','inca']);
  await p.reload({waitUntil:'commit',timeout:90000});await p.waitForFunction(()=>window.stoneQA,null,{timeout:90000});

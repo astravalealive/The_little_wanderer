@@ -37,6 +37,7 @@ on:
       - tests/live/lake-companion-rescue.cjs
       - tests/live/camp-rescue-and-sleep.cjs
       - tests/live/niko-portal-round-trip.cjs
+      - tests/live/niko-mind-browser.cjs
       - tests/live/alfheim-terrace.cjs
       - tests/live/haigen-brain-fallback.cjs
       - tests/live/save-multiple-tabs.cjs
@@ -122,6 +123,7 @@ on:
       - tests/live/lake-companion-rescue.cjs
       - tests/live/camp-rescue-and-sleep.cjs
       - tests/live/niko-portal-round-trip.cjs
+      - tests/live/niko-mind-browser.cjs
       - tests/live/alfheim-terrace.cjs
       - tests/live/haigen-brain-fallback.cjs
       - tests/live/save-multiple-tabs.cjs
@@ -396,6 +398,7 @@ jobs:
           node tests/live/niko-vale-hud.cjs
           node tests/live/sibling-cross-realm.cjs
           node tests/live/niko-portal-round-trip.cjs
+          node tests/live/niko-mind-browser.cjs
           node tests/live/alfheim-terrace.cjs
           node tests/live/haigen-brain-fallback.cjs
           node tests/live/haigen-talk-scroll.cjs
