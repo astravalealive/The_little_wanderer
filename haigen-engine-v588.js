@@ -20892,12 +20892,113 @@ function teamRockApproach(a,p){
  return null;
 }
 const seerGroveAPI=window.HaigenSeerGrove;
+// The seer's native grove stages remain the authority for actual magic work.
+// The shared resident mind learns from those events and local physical journeys.
+const volvaMindRuntime={probe:0,foodRetry:0,shareAfter:0,heardAfter:0,noise:null,restMs:0,optionalRetry:0};
+function volvaMindRecord(action,outcome,target,tag,location=seerGrove.actor,gain){
+ const m=residentBook.actors.volva;if(!m)return false;
+ const ok=residentAI.record(residentBook,'volva',{now:state.residentClock,action,outcome,target,tag,location,gain});
+ if(ok&&outcome==='done'&&(action==='eat'||action==='rest')&&m.needs.food>=45&&m.needs.energy>=40)m.needs.health=Math.min(100,m.needs.health+2);
+ return ok;
+}
+function volvaMindPeers(a){
+ if(!companionOutside()||!Number.isFinite(a.x)||!Number.isFinite(a.y))return [];
+ return [{id:'haigen',a:state,eligible:!siblingAway('haigen')&&dinnerOutside(state)&&!state.raftAfloat&&!state.skiffAtSea},
+  {id:'inca',a:incaActor,eligible:incaActor.ready&&!incaActor.room&&!siblingAway('inca')&&!incaVisit}]
+  .filter(p=>p.eligible&&Number.isFinite(p.a.x)&&Number.isFinite(p.a.y)&&dist(a,p.a)<=180&&!campDanger(p.a.x,p.a.y)&&grandMindClear(a,p.a));
+}
+function volvaMindShare(a,peer){
+ if(!peer||campDanger(a.x,a.y)||dist(a,peer.a)>105||!volvaMindPeers(a).some(p=>p.id===peer.id))return false;
+ const opts={now:state.residentClock,inReach:true,firsthand:true};
+ const one=residentAI.share(residentBook,'volva',peer.id,opts),two=residentAI.share(residentBook,peer.id,'volva',opts);
+ if(one||two)save();return one||two;
+}
+function volvaMindTick(a,dt){
+ const m=residentBook.actors.volva,r=volvaMindRuntime,now=state.residentClock;if(!m)return;
+ residentAI.advance(residentBook,'volva',dt,{activity:a.walking?'moving':a.tending?'working':'idle'});
+ if(!a.seated)r.restMs=0;
+ if(now<r.probe)return;r.probe=now+1300;
+ const threat=[...beasts,...regionalWildlife].find(b=>animalAlive(b)&&hostileWildlife(b)&&dist(a,b)<145&&grandMindClear(a,b));
+ if(threat&&now>=(r.dangerAfter||0)){r.dangerAfter=now+12000;volvaMindRecord('scout','observed','grove-threat','danger',threat);}
+ if(campDanger(a.x,a.y))return;
+ if(now>=r.shareAfter){const p=volvaMindPeers(a).find(p=>dist(a,p.a)<=105);if(p&&volvaMindShare(a,p))r.shareAfter=now+9000;}
+ const sounds=residentSenses.hear({listener:'volva',space:'midgard',x:a.x,y:a.y,now,after:r.heardAfter,obstructed:(p,q)=>!grandMindClear(p,q)});
+ if(sounds.length){r.heardAfter=Math.max(...sounds.map(x=>x.id));const p=elfInvestigate(sounds[0].investigate);
+  if(p&&dist(p,seerGroveAPI.home)<390){r.noise={...p,expires:now+10000};volvaMindRecord('scout','observed','grove-noise','heardNoise',p);}
+ }
+}
+function volvaMindRest(a,dt){
+ const m=residentBook.actors.volva,r=volvaMindRuntime;if(!m||!a.seated)return;
+ r.restMs+=dt;if(r.restMs<9000)return;r.restMs=0;
+ if(m.needs.energy<96||m.needs.mana<96){
+  if(volvaMindRecord('rest','done','grove-hearth',null,a,32)){m.needs.mana=Math.min(100,m.needs.mana+24);save();}
+ }
+}
+function volvaWantsRest(){
+ const n=residentBook.actors.volva?.needs;
+ return !!n&&(n.energy<42||n.mana<24);
+}
+function volvaMindUrgent(a){
+ const m=residentBook.actors.volva,r=volvaMindRuntime,now=state.residentClock;if(!m)return null;
+ if(m.needs.food<45&&now>=r.foodRetry){
+  const candidates=residentWildFoodSites(a).filter(p=>dist(p,seerGroveAPI.home)<420&&!farmProtected(p.x,p.y));
+  const chosen=residentAI.chooseSite(residentBook,'volva',candidates,{now,location:a,goal:'eat'});
+  if(chosen)return {key:'eat',at:chosen.site,hold:1000,label:'seeking wild food'};
+  r.foodRetry=now+9000;
+ }
+ if(volvaWantsRest())return {key:'rest',at:seerGroveAPI.hearthSeat,hold:7400,label:'resting by the hearth'};
+ return null;
+}
+function volvaMindOptional(a){
+ const m=residentBook.actors.volva,r=volvaMindRuntime,now=state.residentClock;if(!m||now<r.optionalRetry)return null;
+ if(m.needs.company<45){
+  const peer=volvaMindPeers(a).find(p=>dist(a,p.a)>105&&residentBook.actors[p.id]?.needs.food>=45&&residentBook.actors[p.id]?.needs.energy>=38);
+  if(peer){const d=dist(a,peer.a),at={x:peer.a.x+(a.x-peer.a.x)*64/d,y:peer.a.y+(a.y-peer.a.y)*64/d};
+   if(autoStand(at.x,at.y)&&!campDanger(at.x,at.y)&&dist(at,seerGroveAPI.home)<420)return {key:'socialize',at,peer:peer.id,hold:900,label:'seeking a visitor’s company'};
+  }
+ }
+ if(m.needs.knowledge<65&&r.noise?.expires>=now&&dist(a,r.noise)>35&&dist(r.noise,seerGroveAPI.home)<390){
+  const at=r.noise;r.noise=null;return {key:'investigate',at,hold:1100,label:'listening for a nearby sound'};
+ }
+ return null;
+}
+function volvaMindComplete(a,q,day){
+ const m=residentBook.actors.volva,r=volvaMindRuntime;if(!m)return;
+ if(q.key==='tend'){
+  m.needs.mana=Math.max(0,m.needs.mana-6);volvaMindRecord('tend','done','grove-tree','groveSeeded',q.at);
+ }else if(q.key==='eat'){
+  if(residentEatWildFood({...a,room:'woods'},q.at)){
+   volvaMindRecord('gather','done','berry-patch','goodGathering',q.at);
+   volvaMindRecord('eat','done','wild-berries',null,a,36);save();
+  }else volvaMindRecord('eat','blocked','berry-patch','mealScarce',a);
+  r.foodRetry=state.residentClock+3500;
+ }else if(q.key==='listen')volvaMindRecord('study','observed','grove-stones','groveListening',a);
+ else if(q.key==='socialize'){const peer=volvaMindPeers(a).find(p=>p.id===q.peer);if(peer)volvaMindShare(a,peer);r.optionalRetry=state.residentClock+5000;}
+ else if(['investigate','watch','patrol'].includes(q.key)){volvaMindRecord('scout','observed','grove-path','dryPath',a);r.optionalRetry=state.residentClock+3000;}
+}
+function volvaMindStatus(){
+ const m=residentBook.actors.volva,a=seerGrove.actor;if(!m)return '';
+ const n=m.needs,feel=residentAI.feeling(residentBook,'volva',{now:state.residentClock,location:a,safe:!campDanger(a.x,a.y)});
+ return '<p id="seerMindStatus">'+feel+' · Energy '+Math.round(n.energy)+'% · Food '+Math.round(n.food)+'% · Mana '+Math.round(n.mana)+'% · '+m.memory.length+' observations</p>';
+}
+function volvaMindTeach(owner,topic){
+ const a=seerGrove.actor,m=residentBook.actors.volva,prior=m.needs.knowledge;
+ // The tale is already part of her authored lore. Only an actual spoken
+ // conversation creates this share; a known story does not teach its speaker.
+ volvaMindRecord('study','done',topic,'seerLore',a);m.needs.knowledge=prior;
+ const peer=volvaMindPeers(a).find(p=>p.id===owner);if(peer)volvaMindShare(a,peer);
+}
+
 let seerTalkOwner=null,seerAtlas=null,seerVerticalAtlas=null,seerHearthArt=null,seerTendingArt=null,seerListeningArt=null;
 const seerGrove=seerGroveAPI.create({
  read:()=>state.seerGrove,
  save:memory=>{state.seerGrove=memory;save();},
  stand:(x,y)=>autoStand(x,y),danger:(x,y)=>campDanger(x,y),rain:()=>state.weather.rain,
  route:(p,r,a)=>awakeningRoute(p,r,a),face:(x,y)=>trollFacing(x,y),
+ mind:{tick:volvaMindTick,rest:volvaMindRest,wantsRest:volvaWantsRest,urgent:volvaMindUrgent,optional:volvaMindOptional,
+  canTend:()=>residentBook.actors.volva.needs.mana>=6,complete:volvaMindComplete,
+  interrupt:(a,q)=>q.key!=='eat'&&residentBook.actors.volva.needs.food<20&&state.residentClock>=volvaMindRuntime.foodRetry,
+  blocked:(a,q)=>volvaMindRecord('scout','blocked','grove-route','blockedRoute',q.at)},
  meeting:()=>seerTalkOwner===controlledSibling&&seerNearby()&&$('overlay').classList.contains('open')&&
   !!$('modalBody').querySelector('[data-seer-topic]')
 });
@@ -21041,9 +21142,9 @@ function speakToSeer(topic=''){
  const known=state.seerGrove.heard[owner]??[],tale=Object.hasOwn(seerTopics,topic)?seerTopics[topic]:null;
  const choices=topic==='tales'?Object.entries(seerTopics).map(([key,[name]])=>[key,name+(known.includes(key)?' · heard':'')]).concat([['','Back']]):
   topic?[['tales','Other god stories'],['','Back']]:[['identity','Who are you?'],['grove','Why this clearing?'],['craft','What can you do?'],['past','Tell me about your past'],['tales','Tell me about the gods']];
- if(tale&&!known.includes(topic)){known.push(topic);save();}
+ if(tale&&!known.includes(topic)){known.push(topic);volvaMindTeach(owner,topic);save();}
  const text=tale?tale[1]:sections[topic]??(topic==='tales'?'Which of them? They’d all tell their own story differently.':'Mind the little shoots. Sit a while, if you like.');
- open('<section><h2>The Völva</h2>'+(tale?'<h3>'+safeText(tale[0])+'</h3>':'')+'<p>'+safeText(text)+'</p>'+
+ open('<section><h2>The Völva</h2>'+volvaMindStatus()+(tale?'<h3>'+safeText(tale[0])+'</h3>':'')+'<p>'+safeText(text)+'</p>'+
   choices.map(([key,name])=>'<div class="item"><button type="button" class="btn" data-seer-topic="'+key+'">'+safeText(name)+'</button></div>').join('')+'</section>');
  $('modalBody').querySelectorAll('[data-seer-topic]').forEach(button=>button.onclick=()=>{
   if(!button.isConnected||owner!==controlledSibling||!$('overlay').classList.contains('open')||!seerNearby())return;
@@ -27978,7 +28079,7 @@ function elfInvestigate(p){
  }
  return null;
 }
-const residentRoster={haigen:'haigen',inca:'inca',amy:'amy',ironside:'ironside',ragnhild:'villager','elf-male':'elf-scout','elf-female':'elf-gatherer','elf-elder':'elf-keeper','elf-blonde':'elf-finder','troll-bram':'troll-bram','troll-pip':'troll-pip','troll-orla':'troll-orla','troll-tor':'troll-tor','dwarf-brokkr':'dwarf-brokkr','dwarf-sindri':'dwarf-sindri','dwarf-dave':'dwarf-dave','dwarf-watch':'dwarf-watch',kev:'grand-kev',nanny:'grand-nanny',brian:'brian',niko:'niko'};
+const residentRoster={haigen:'haigen',inca:'inca',amy:'amy',ironside:'ironside',ragnhild:'villager','elf-male':'elf-scout','elf-female':'elf-gatherer','elf-elder':'elf-keeper','elf-blonde':'elf-finder','troll-bram':'troll-bram','troll-pip':'troll-pip','troll-orla':'troll-orla','troll-tor':'troll-tor','dwarf-brokkr':'dwarf-brokkr','dwarf-sindri':'dwarf-sindri','dwarf-dave':'dwarf-dave','dwarf-watch':'dwarf-watch',kev:'grand-kev',nanny:'grand-nanny',brian:'brian',niko:'niko',volva:'volva'};
 const residentBook=state.familyResidents=residentAI.load(state.familyResidents,residentRoster);
 state.residentClock=clamp(Number(state.residentClock)||0,0,9e13);
 const amyLodging=state.amyLodging&&typeof state.amyLodging==='object'&&!Array.isArray(state.amyLodging)?state.amyLodging:{};

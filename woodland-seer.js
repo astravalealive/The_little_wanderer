@@ -39,7 +39,7 @@
   });
   return chosen;
  }
- function create({save,read,stand,danger,rain,route,face,meeting}){
+ function create({save,read,stand,danger,rain,route,face,meeting,mind={}}){
   const a={x:home.x,y:home.y,residentRouteKey:'woodland-seer',dir:'down',walking:false,seated:false,tending:false,listening:false,clock:0,task:null,carry:null,wait:0,work:0,stalled:0,acting:'watching the clearing',cycle:0};
   const line=(x,y)=>stand(x,y)&&!danger(x,y);
   function canWalk(a,b){
@@ -57,8 +57,12 @@
     const stop=line(hearthSeat.x,hearthSeat.y)?hearthSeat:home;
     return {key:'rest',at:stop,hold:7400,label:wet?'sheltering by the hearth':'keeping the hearth'};
    }
+   const urgent=mind.urgent?.(a,day,phase);
+   if(urgent?.at&&line(urgent.at.x,urgent.at.y))return urgent;
    const slot=workSlot(memories,day,p=>line(p.x,p.y));
-   if(slot>=0)return {key:'tend',slot,at:approaches[slot],hold:4300,label:memories.plants[slot]?'tending a young tree':'planting a tree'};
+   if(slot>=0&&mind.canTend?.()!==false)return {key:'tend',slot,at:approaches[slot],hold:4300,label:memories.plants[slot]?'tending a young tree':'planting a tree'};
+   const optional=mind.optional?.(a,day,phase);
+   if(optional?.at&&line(optional.at.x,optional.at.y))return optional;
    const opts=[{at:stoneVisit,key:'listen',hold:4300,label:'listening by the stones'},
     {at:home,key:'watch',hold:3600,label:'watching the clearing'},
     {at:point(-1123,4550),key:'patrol',hold:3800,label:'checking the approach'}];
@@ -69,11 +73,12 @@
    if(!Number.isFinite(dt)||dt<=0||!Number.isFinite(daytime))return;
    dt=Math.min(dt,65);
    const day=Math.floor(daytime/180),phase=(daytime%180+180)%180;
+   mind.tick?.(a,dt,day,phase);
    a.walking=false;a.tending=false;a.listening=false;
    const wet=rain()>.72;
-   if(a.task?.key==='rest'&&(!hearthWeather(phase,wet)||!line(a.task.at.x,a.task.at.y)))reset();
+   if(a.task?.key==='rest'&&((!hearthWeather(phase,wet)&&!mind.wantsRest?.())||!line(a.task.at.x,a.task.at.y)))reset();
    if(meeting()){a.acting='speaking with a visitor';return;}
-   if((a.task?.key==='tend'||a.task?.key==='listen')&&(hearthWeather(phase,wet)||!line(a.task.at.x,a.task.at.y)))reset(500);
+   if(a.task&&a.task.key!=='rest'&&((['tend','listen','eat','investigate','socialize'].includes(a.task.key)&&(hearthWeather(phase,wet)||!line(a.task.at.x,a.task.at.y)))||mind.interrupt?.(a,a.task,day,phase)))reset(500);
    a.wait=Math.max(0,a.wait-dt);
    if(a.wait)return;
    if(!a.task){a.task=choose(day,phase);if(!a.task){a.acting='waiting for a safe path';a.wait=2400;return;}}
@@ -84,7 +89,7 @@
      a.work=Math.min(320,a.work+dt);
      a.seated=a.work>=320;
      a.dir='left';
-     if(a.seated)a.acting=wet?'waiting out the rain by the hearth':'resting by the hearth';
+     if(a.seated){a.acting=wet?'waiting out the rain by the hearth':'resting by the hearth';mind.rest?.(a,dt,day,phase);}
      return;
     }
     a.work+=dt;
@@ -101,9 +106,11 @@
     if(q.key==='tend'&&boundedDay(day)){
      const memory=read(),old=memory.plants[q.slot],plant=beds[q.slot];
      if(memory.lastWork!==day&&line(plant.x,plant.y)&&(!old||old.stage<3&&day>old.day)){
-      memory.plants[q.slot]={day,stage:old?old.stage+1:1};memory.lastWork=day;save(memory);
+      memory.plants[q.slot]={day,stage:old?old.stage+1:1};memory.lastWork=day;
+      mind.complete?.(a,{...q,at:plant,stage:memory.plants[q.slot].stage},day);save(memory);
      }
     }
+    if(q.key!=='tend')mind.complete?.(a,q,day);
     reset(1300);return;
    }
    if(!a.path)a.path=canWalk(a,q.at)?[q.at]:route(q.at,6,a)||[];
@@ -115,7 +122,7 @@
      a.dir=face(x-a.x,y-a.y);a.x=x;a.y=y;a.walking=true;a.clock+=dt;a.stalled=0;return;
     }
    }
-   if((a.stalled+=dt)>1100){a.acting='waiting for a safe path';reset(2900);}
+   if((a.stalled+=dt)>1100){a.acting='waiting for a safe path';mind.blocked?.(a,q);reset(2900);}
   }
   return {actor:a,tick};
  }
