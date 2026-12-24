@@ -1220,3 +1220,5 @@ require("./building-foundations.cjs");
 require("./roof-preview.cjs");
 
 require("./southern-river.cjs");
+
+require("./woodland-paint-viewport.cjs");

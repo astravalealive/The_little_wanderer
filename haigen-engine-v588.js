@@ -4292,12 +4292,22 @@ approvedDylanAtlas.src='./assets/dylan-rabbit-approved-v125.png?v=1';
 const adultDylanAtlas=new Image();let adultDylanReady=false;
 adultDylanAtlas.onload=()=>{adultDylanReady=adultDylanAtlas.naturalWidth===1536&&adultDylanAtlas.naturalHeight===1024};
 adultDylanAtlas.src='./assets/dylan_adult_rabbit_8x8_transparent.png?v=395';
+// Dylan may remain at camp while the camera follows the siblings. Avoid
+// submitting a wholly off-screen approved sprite and shadow to Canvas.
+// The inverse transform also covers wading lifts and fractional cameras.
+function dylanPaintOutside(left,top,right,bottom){
+ if(!rebirthWoodlandMode||ctx.globalCompositeOperation!=='source-over'||ctx.shadowBlur||
+    ctx.shadowOffsetX||ctx.shadowOffsetY||ctx.filter&&ctx.filter!=='none')return false;
+ const v=rebirthRenderBounds(ctx,2);
+ return !!v&&(right<v.x0||left>v.x1||bottom<v.y0||top>v.y1);
+}
 function drawApprovedDylan(x,y,actor){
  if(!adultDylanReady){
   if(!approvedDylanReady)return false;
   // Keep the original approved rabbit visible if the new asset fails to load.
   const m=actor||playerMotion,anim=m.anim||0;
   const row=1,col=Math.floor(anim/125)%4;
+  if(dylanPaintOutside(Math.round(x-38),Math.round(y-73),Math.round(x-38)+77,Math.round(y-73)+82))return true;
   ctx.save();ctx.imageSmoothingEnabled=false;
   ctx.drawImage(approvedDylanAtlas,col*96,row*96,96,96,Math.round(x-38),Math.round(y-73),77,82);
   ctx.restore();return true;
@@ -4319,11 +4329,15 @@ function drawApprovedDylan(x,y,actor){
  const reflect=dir==='left';
  const bounce=moving?Math.abs(Math.sin(anim*.0125))*3:0;
  const width=78,height=66,drawX=Math.round(x-width/2),drawY=Math.round(y-height+5-bounce);
- ctx.save();ctx.imageSmoothingEnabled=false;
- smallWildlifeShadow(x,y+5,dir==='left'||dir==='right'?10:7,2.3,bounce);
- if(reflect){ctx.translate(drawX+width,0);ctx.scale(-1,1);ctx.drawImage(adultDylanAtlas,col*192,row*128,192,128,0,drawY,width,height)}
- else ctx.drawImage(adultDylanAtlas,col*192,row*128,192,128,drawX,drawY,width,height);
- ctx.restore();
+ // A 16-unit margin covers the contact shadow at every authored bounce;
+ // preserve frame selection and diagnostics even when its paint is skipped.
+ if(!dylanPaintOutside(Math.min(drawX,x-16),Math.min(drawY,y-11),Math.max(drawX+width,x+16),Math.max(drawY+height,y+16))){
+  ctx.save();ctx.imageSmoothingEnabled=false;
+  smallWildlifeShadow(x,y+5,dir==='left'||dir==='right'?10:7,2.3,bounce);
+  if(reflect){ctx.translate(drawX+width,0);ctx.scale(-1,1);ctx.drawImage(adultDylanAtlas,col*192,row*128,192,128,0,drawY,width,height)}
+  else ctx.drawImage(adultDylanAtlas,col*192,row*128,192,128,drawX,drawY,width,height);
+  ctx.restore();
+ }
  window.__v125DylanLastFrame={dir,moving,row,col,reflect,mode,width,height,adult:true};
  return true;
 }
@@ -9564,12 +9578,31 @@ function rebirthTrailImage(g,image,crop){
  const w=Math.min(2600,Math.ceil(crop.x1/3))-x,h=Math.min(2600,Math.ceil(crop.y1/3))-y;
  if(w>0&&h>0)g.drawImage(image,x,y,w,h,x*3,y*3,w*3,h*3);
 }
+// A padded inverse viewport entirely inside the trail painting and outside
+// its authored cut-outs cannot be changed by the even-odd clip. Keep the
+// clip for every edge, cut-out and nonstandard Canvas state.
+function rebirthTrailClipClear(view){
+ if(!view||view.x0<0||view.y0<0||view.x1>7800||view.y1>7800)return false;
+ const overlaps=([x,y,w,h])=>view.x0<=x+w&&view.x1>=x&&view.y0<=y+h&&view.y1>=y;
+ return !(groveTrailTile&&overlaps([1835,475,800,760]))&&!ashenTrailCuts.some(overlaps);
+}
 function path(){
  if(paintedTrailsReady){
-  ctx.save();ctx.imageSmoothingEnabled=false;ctx.beginPath();ctx.rect(0,0,7800,7800);
+  const view=rebirthWoodlandMode?rebirthRenderBounds(ctx,12):null;
+  const unclipped=rebirthTrailClipClear(view)&&ctx.globalCompositeOperation==='source-over'&&
+   !ctx.shadowBlur&&!ctx.shadowOffsetX&&!ctx.shadowOffsetY&&(!ctx.filter||ctx.filter==='none');
+  // Canvas current paths are not saved/restored. Preserve the same path
+  // on both branches so downstream draws cannot observe a different one.
+  ctx.beginPath();ctx.rect(0,0,7800,7800);
   if(groveTrailTile)ctx.rect(1835,475,800,760);
   for(const cut of ashenTrailCuts)ctx.rect(...cut);
-  ctx.clip('evenodd');rebirthTrailImage(ctx,paintedTrails,rebirthWoodlandMode?rebirthRenderBounds(ctx,12):null);ctx.restore();
+  if(unclipped){
+   const smooth=ctx.imageSmoothingEnabled;ctx.imageSmoothingEnabled=false;
+   try{rebirthTrailImage(ctx,paintedTrails,view);}finally{ctx.imageSmoothingEnabled=smooth;}
+  }else{
+   ctx.save();ctx.imageSmoothingEnabled=false;ctx.clip('evenodd');
+   rebirthTrailImage(ctx,paintedTrails,view);ctx.restore();
+  }
  }
  drawAshenBridgeTrail();
 }

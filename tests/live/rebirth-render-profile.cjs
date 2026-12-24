@@ -49,23 +49,27 @@ const w=844,h=390,viewport={width:w,height:h};
     requestAnimationFrame(observe);
    });
    let profileEngine=exactEngine;
-   if(process.env.BREAKDOWN)await p.route('**/haigen-engine-v588.js?*',async r=>{
+   await p.route('**/haigen-engine-v588.js?*',async r=>{
     const response=await r.fetch(),original=await response.body();
     assert.equal(hash(original),exactEngine,'input engine unchanged');
-    const inject=fs.readFileSync(path.join(__dirname,'rebirth-render-profile-hook.js'),'utf8');
+    let inject=' window.qaPaintCounters={trail:0,trailClear:0,dylan:0,dylanSkipped:0};if(typeof rebirthTrailClipClear===\'function\'){const f=rebirthTrailClipClear;rebirthTrailClipClear=function(v){window.qaPaintCounters.trail++;const yes=f(v);if(yes)window.qaPaintCounters.trailClear++;return yes;};}if(typeof dylanPaintOutside===\'function\'){const f=dylanPaintOutside;dylanPaintOutside=function(...v){window.qaPaintCounters.dylan++;const yes=f(...v);if(yes)window.qaPaintCounters.dylanSkipped++;return yes;};} window.qaManual=(at)=>{if(!autoStand(at.x,at.y))throw Error(\'unsafe\');Object.assign(state,at,{daytime:35,resting:false});setAutonomy(false,false,false);focusGameSiblingCamera(state);return {autonomy:state.autonomy,x:state.x,y:state.y};};';
+    if(process.env.BREAKDOWN)inject+=fs.readFileSync(path.join(__dirname,'rebirth-render-profile-hook.js'),'utf8');
     let src=original.toString('utf8');
     const impact=(key,val)=>{assert.equal(src.split(key).length,2,key);src=src.replace(key,val);};
     impact(' window.__v127Bridge={',inject+' window.__v127Bridge={');
-    impact('drawLakeFish();','{const q=performance.now();drawLakeFish();qaSectionEnd(1,q);}');
-    impact('drawLakeSurfaceLight();','{const q=performance.now();drawLakeSurfaceLight();qaSectionEnd(1,q);}');
-    impact(' drawables.sort((a,b)=>a.y-b.y).forEach(o=>o.draw());if(meadow)',' {const a=performance.now();drawables.sort((a,b)=>a.y-b.y);qaSectionEnd(2,a);const b=performance.now();drawables.forEach(o=>o.draw());qaSectionEnd(3,b);}if(meadow)');
-    impact('function draw(){if(frostholdRoom){drawFrostholdRoom();return}ensureWorldLocator();','function draw(){if(frostholdRoom){drawFrostholdRoom();return}const qaHudStart=performance.now();ensureWorldLocator();');
-    impact('}ctx.clearRect(0,0,W,H);const zoom=worldZoom();','}qaSectionEnd(6,qaHudStart);ctx.clearRect(0,0,W,H);const zoom=worldZoom();');
+    if(process.env.BREAKDOWN){
+     impact('drawLakeFish();','{const q=performance.now();drawLakeFish();qaSectionEnd(1,q);}');
+     impact('drawLakeSurfaceLight();','{const q=performance.now();drawLakeSurfaceLight();qaSectionEnd(1,q);}');
+     impact(' drawables.sort((a,b)=>a.y-b.y).forEach(o=>o.draw());if(meadow)',' {const a=performance.now();drawables.sort((a,b)=>a.y-b.y);qaSectionEnd(2,a);const b=performance.now();drawables.forEach(o=>o.draw());qaSectionEnd(3,b);}if(meadow)');
+     impact('function draw(){campCheckInHits.length=0;fireflyMoonLights.length=0;if(frostholdRoom){drawFrostholdRoom();return}ensureWorldLocator();','function draw(){campCheckInHits.length=0;fireflyMoonLights.length=0;if(frostholdRoom){drawFrostholdRoom();return}const qaHudStart=performance.now();ensureWorldLocator();');
+     impact('}ctx.clearRect(0,0,W,H);const zoom=worldZoom();','}qaSectionEnd(6,qaHudStart);ctx.clearRect(0,0,W,H);const zoom=worldZoom();');
+    }
     profileEngine=hash(Buffer.from(src));await r.fulfill({response,body:src});
    });
    p.on('response',r=>{if(new URL(r.url()).pathname==='/haigen-engine-v588.js') receivedEngine=r.body().then(hash);});
    await p.goto(base.href,{waitUntil:'domcontentloaded'});await ready(p);
    assert.equal(await receivedEngine,profileEngine,'observed engine matches selected profile');
+   const modeProof=await p.evaluate(at=>window.qaManual(at),plan.start);assert.equal(modeProof.autonomy,false);
    const read=()=>p.evaluate(()=>{const {x,y,scene,controlledSibling,phase}=window.__v127Bridge.snapshot();return {x,y,scene,controlledSibling,phase};});
    const cdp=await p.context().newCDPSession(p), joystick=await p.locator('#joy').boundingBox();
    const j={x:joystick.x+joystick.width/2,y:joystick.y+joystick.height/2,r:joystick.width*.42};
@@ -89,10 +93,10 @@ const w=844,h=390,viewport={width:w,height:h};
     cdp.on('Page.screencastFrame',e=>{void cdp.send('Page.screencastFrameAck',{sessionId:e.sessionId}).catch(()=>{});if(!Number.isFinite(e.metadata.timestamp))return;const f='frame-'+String(shots.length).padStart(6,'0')+'.jpg';shots.push({name:f,ts:e.metadata.timestamp});fs.writeFileSync(path.join(frames,f),Buffer.from(e.data,'base64'));});
     await cdp.send('Page.startScreencast',{format:'jpeg',quality:85,maxWidth:w,maxHeight:h,everyNthFrame:1});
    }
-   await pause(mode==='timing'?1500:500);
+   await pause(mode==='timing'?700:500);
    if(process.env.CPU_PROFILE){await cdp.send('Profiler.enable');await cdp.send('Profiler.setSamplingInterval',{interval:2000});await cdp.send('Profiler.start');}
-   const idleStart=await read();await mark('camp_idle');await pause(mode==='timing'?12000:4500);
-   assert.ok(dist(idleStart,await read())<1,'manual player moved during camp idle');
+   const idleStart=await read();await mark('camp_idle');await pause(mode==='timing'?8000:4500);
+   {const idleEnd=await read();assert.ok(dist(idleStart,idleEnd)<1,JSON.stringify({idleStart,idleEnd}));}
    let travel=0,prev=idleStart,maxStep=0;
    await mark('touch_route');
    for(const [leg,target] of plan.route.entries()){
@@ -110,11 +114,12 @@ const w=844,h=390,viewport={width:w,height:h};
     assert.ok(ok,JSON.stringify({leg,target,prev}));
    }
    await pause(330);const end=await read();assert.ok(dist(end,plan.end)<32&&travel>370,JSON.stringify({travel,end,expected:plan.end}));
-   await mark('wreck_idle');await pause(mode==='timing'?12000:4000);
+   await mark('wreck_idle');await pause(mode==='timing'?8000:4000);
    assert.ok(dist(end,await read())<1,'manual player moved during wreck idle');assert.deepEqual(errs,[]);
    if(process.env.CPU_PROFILE){const {profile}=await cdp.send('Profiler.stop');fs.writeFileSync(path.join(out,'cpu-profile.json'),JSON.stringify(profile));await cdp.send('Profiler.disable');}
    const result={mode,viewport,dpr:1,address:base.href,version:manifest,engineSHA256:exactEngine,browser:browser.version(),travel,maxStep,start,end,routeLegs:plan.route.length};
    if(mode==='timing'){
+    result.paintCounters=await p.evaluate(()=>window.qaPaintCounters);
     if(process.env.DIAG) result.engineDiagnostic=await p.evaluate(()=>window.baselineDiag.record());
     if(process.env.BREAKDOWN)result.sections=await p.evaluate(()=>window.breakdownQA.read());
     result.intervals=await p.evaluate(()=>window.frameBaseline.read());const target=1000/60;
