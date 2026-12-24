@@ -1,5 +1,5 @@
 /* Shared sibling encounters and conversations. */
-window.HaigenSharedEncounter=function(dt,a,m,{state,dist,nightStrength,playerMotion,think,paintingNow,homeInside,visitorRoom,mountainInside,frostholdRoom,trollStumpInside,incaRemember,mindWrite,save,sharedCampNeeds,campDanger,sceneBlocked,clearSiblingSpeech,pendingIncaWarning,learnIncaWarning,dialogueReadDuration},live){
+window.HaigenSharedEncounter=function(dt,a,m,{state,dist,nightStrength,playerMotion,think,paintingNow,homeInside,visitorRoom,mountainInside,frostholdRoom,trollStumpInside,incaRemember,mindWrite,save,sharedCampNeeds,campDanger,sceneBlocked,clearSiblingSpeech,pendingIncaWarning,learnIncaWarning,pendingSiblingFact,learnSiblingFact,dialogueReadDuration},live){
  const blocked=sceneBlocked||paintingNow||homeInside||visitorRoom||mountainInside||frostholdRoom||trollStumpInside||state.skiffAtSea||state.raftAfloat||state.playerInstruction||a.room;
  const unsafe=()=>campDanger?.(a.x,a.y)||campDanger?.(state.x,state.y);
  const urgent=a.napping||m.needs.energy<32||m.needs.hunger<35||m.needs.health<35||state.health<35||state.energy<25||state.hunger<35;
@@ -16,6 +16,7 @@ window.HaigenSharedEncounter=function(dt,a,m,{state,dist,nightStrength,playerMot
    if(dialogueReadDuration&&talk.active)clearSiblingSpeech?.(talk.active,m);
    const line=talk.lines.shift();if(!line){live.siblingTalk=null;return false;}
    if(line[5]!==undefined&&learnIncaWarning?.(line[5])===false){live.siblingTalk=null;return false;}
+   if(line[6]!==undefined&&learnSiblingFact?.(line[6])!==true){live.siblingTalk=null;return false;}
    (talk.spoken??={})[line[0]]=line;
    const duration=dialogueReadDuration?.(line[1])??4000;
    talk.active=line;
@@ -51,6 +52,15 @@ window.HaigenSharedEncounter=function(dt,a,m,{state,dist,nightStrength,playerMot
    ['haigen','How were the trails today?'],
    ['inca',warning.line,undefined,undefined,undefined,warning.id],
    ['haigen','Thanks, Inca. I’ll leave some room when I go that way.']]};
+  a.moving=false;return true;
+ }
+ // A short-lived personal observation has value only when its owner actually says it.
+ const fact=m.needs.hunger>=65&&state.hunger>=65?pendingSiblingFact?.():null;
+ if(fact){
+  live.siblingTalk={left:0,lines:[
+   [fact.to,'Did you notice anything nearby?'],
+   [fact.from,'I heard something and checked nearby, but I did not see what made the sound.',undefined,undefined,undefined,undefined,fact],
+   [fact.to,'Thanks. I’ll remember that you already checked there.']]};
   a.moving=false;return true;
  }
  if(cooling(bond.lastAt,12))return false;

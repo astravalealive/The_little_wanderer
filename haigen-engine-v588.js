@@ -28331,6 +28331,25 @@ function siblingSenseStatus(who){
  const feeling=residentAI.feeling(residentBook,who,{now:state.residentClock,location:a,safe:!siblingSenseOutside(who)||!campDanger(a.x,a.y)});
  return '<p class="small">'+(who==='haigen'?'Haigen':'Inca')+': '+safeText(feeling)+' · Curiosity '+(100-Math.round(m.needs.knowledge))+'% · Company '+Math.round(m.needs.company)+'%</p>';
 }
+function siblingFactReach(){
+ return siblingSenseOutside('haigen')&&siblingSenseOutside('inca')&&dist(state,incaActor)<=105&&grandMindClear(state,incaActor)&&!campDanger(state.x,state.y)&&!campDanger(incaActor.x,incaActor.y);
+}
+function pendingSiblingFact(){
+ if(!siblingFactReach())return null;
+ const now=state.residentClock,options={now,inReach:true,firsthand:true,tag:'heardNoise'};
+ for(const from of ['inca','haigen']){
+  const to=from==='inca'?'haigen':'inca',fact=residentAI.shareable(residentBook,from,to,options);
+  if(fact)return {from,to,tag:fact.tag,at:fact.at,location:fact.location};
+ }
+ return null;
+}
+function learnSiblingFact(proof){
+ if(!proof||!['haigen','inca'].includes(proof.from)||proof.to!==(proof.from==='inca'?'haigen':'inca')||proof.tag!=='heardNoise'||!siblingFactReach())return false;
+ const opts={now:state.residentClock,inReach:true,firsthand:true,tag:proof.tag,location:proof.location},
+  fact=residentAI.shareable(residentBook,proof.from,proof.to,opts);
+ if(!fact||fact.at!==proof.at||!residentAI.share(residentBook,proof.from,proof.to,opts))return false;
+ save();return true;
+}
 function siblingSenseLine(a,b){
  const steps=Math.max(1,Math.ceil(dist(a,b)/12));
  for(let i=1;i<=steps;i++){
@@ -28356,6 +28375,8 @@ function siblingSenseCuriosity(who,dt){
   r.after=Math.max(...sounds.map(e=>e.id));
   const p=elfInvestigate(sounds[0].investigate);
   if(!p||dist(a,p)<30||dist(a,p)>220||!siblingSenseLine(a,p))return false;
+  // A recent report of an already-inspected sound is a reason not to duplicate the trip.
+  if(m.memory.some(e=>e.tag==='heardNoise'&&e.via==='conversation'&&e.location&&now-e.at>=0&&now-e.at<20000&&dist(p,e.location)<55))return false;
   r.goal={...p,expires:now+7000,checkAt:now+500};r.lastStep=now;r.retry=now+22000;
  }
  const p=r.goal,d=dist(a,p);
@@ -32902,7 +32923,7 @@ function clearSiblingSpeech(line,m){
  if(line[0]==='inca'&&m.thought===line[1]){m.thought='';incaSpeechUntil=0;}
  if(line[0]==='haigen'&&autoBubble===line[1])autoBubbleTimer=0;
 }
-function sharedEncounter(dt,a,m){return window.HaigenSharedEncounter(dt,a,m,{state,dist,nightStrength,playerMotion,think,paintingNow,homeInside,visitorRoom,mountainInside,frostholdRoom,trollStumpInside,incaRemember,mindWrite,save,sharedCampNeeds,campDanger,pendingIncaWarning,learnIncaWarning,sceneBlocked:siblingTalkSceneBlocked(),clearSiblingSpeech,dialogueReadDuration},{get siblingTalk(){return siblingTalk},set siblingTalk(v){siblingTalk=v},get autoPause(){return autoPause},set autoPause(v){autoPause=v},get incaSpeechUntil(){return incaSpeechUntil},set incaSpeechUntil(v){incaSpeechUntil=v},get sharedEncounterCheck(){return sharedEncounterCheck},set sharedEncounterCheck(v){sharedEncounterCheck=v}});}
+function sharedEncounter(dt,a,m){return window.HaigenSharedEncounter(dt,a,m,{state,dist,nightStrength,playerMotion,think,paintingNow,homeInside,visitorRoom,mountainInside,frostholdRoom,trollStumpInside,incaRemember,mindWrite,save,sharedCampNeeds,campDanger,pendingIncaWarning,learnIncaWarning,pendingSiblingFact,learnSiblingFact,sceneBlocked:siblingTalkSceneBlocked(),clearSiblingSpeech,dialogueReadDuration},{get siblingTalk(){return siblingTalk},set siblingTalk(v){siblingTalk=v},get autoPause(){return autoPause},set autoPause(v){autoPause=v},get incaSpeechUntil(){return incaSpeechUntil},set incaSpeechUntil(v){incaSpeechUntil=v},get sharedEncounterCheck(){return sharedEncounterCheck},set sharedEncounterCheck(v){sharedEncounterCheck=v}});}
 let siblingExpedition=null,nextSiblingInvite=0;
 const chosenCampCompanion=window.HaigenCampCompanion();
 let companionSafetyAt=-Infinity;

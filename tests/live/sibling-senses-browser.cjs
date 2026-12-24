@@ -74,12 +74,52 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
    }
    return {missing:'no dry mining fixture'};
   },
+  sharing(){
+   const a=incaActor,m=incaMind(),book=residentBook.actors,now=state.residentClock;
+   const fact=book.inca.memory.slice().reverse().find(e=>e.tag==='heardNoise'&&e.via==='firsthand');
+   const at={x:a.x,y:a.y};controlledSibling='haigen';state.autonomy=true;siblingTalk=null;
+   for(let i=0;i<16;i++){
+    const q={x:a.x+65*Math.cos(i*Math.PI/8),y:a.y+65*Math.sin(i*Math.PI/8)};
+    if(autoStand(q.x,q.y)&&grandMindClear(a,q)&&!campDanger(q.x,q.y)){Object.assign(state,q);break;}
+   }
+   const count=()=>book.haigen.memory.filter(e=>e.via==='conversation'&&e.tag==='heardNoise').length;
+   const start=count(),trust=book.haigen.relationships.inca??50,company=book.haigen.needs.company;
+   sharedEncounterCheck=1000;const proposed=sharedEncounter(1,a,m)&&!!siblingTalk;
+   sharedEncounter(1,a,m);const opening=count()===start&&siblingTalk?.active?.[0]==='haigen';
+   state.autonomy=false;sharedEncounter(10000,a,m);const interrupted=count()===start&&!siblingTalk;
+   state.autonomy=true;sharedEncounterCheck=1000;sharedEncounter(1,a,m);sharedEncounter(1,a,m);
+   sharedEncounter(10000,a,m);const learned=count()===start+1;
+   const received=book.haigen.memory.slice().reverse().find(e=>e.via==='conversation'&&e.tag==='heardNoise');
+   const proof={proposed,opening,interrupted,learned,received,fact,trust,trustAfter:book.haigen.relationships.inca,company,companyAfter:book.haigen.needs.company};
+   siblingTalk=null;const repeat=learnSiblingFact({from:'inca',to:'haigen',tag:fact.tag,at:fact.at,location:fact.location});
+   proof.repeat=repeat;
+   // A real report changes the next optional investigation without masquerading as firsthand.
+   const r=siblingSenseRun.haigen;
+   for(let i=0;i<16;i++){
+    const angle=i*Math.PI/8,z={x:fact.location.x+100*Math.cos(angle),y:fact.location.y+100*Math.sin(angle)};
+    if(!autoStand(z.x,z.y)||campDanger(z.x,z.y)||!grandMindClear(z,fact.location))continue;
+    Object.assign(state,z);const theta=Math.round(Math.atan2(fact.location.y-z.y,fact.location.x-z.x)/(Math.PI/4))*Math.PI/4;
+    const target=elfInvestigate({x:Math.round((z.x+Math.cos(theta)*115)/32)*32,y:Math.round((z.y+Math.sin(theta)*115)/32)*32});
+    if(!target||dist(target,z)<30||dist(target,fact.location)>=55||!siblingSenseLine(z,target))continue;
+    Object.assign(r,{after:0,probe:0,retry:0,goal:null});book.haigen.needs.knowledge=20;
+    const event=residentSound('calling','amy',fact.location);
+    const skip=!siblingSenseCuriosity('haigen',50)&&!r.goal&&dist(z,state)===0;
+    const memory=book.haigen.memory;book.haigen.memory=memory.filter(e=>e!==received);
+    Object.assign(r,{after:0,probe:0,retry:0,goal:null});
+    const without=siblingSenseCuriosity('haigen',50)&&!!r.goal&&dist(z,state)>0;
+    book.haigen.memory=memory;r.goal=null;
+    proof.route={skip,without,event};break;
+   }
+   // An out-of-reach report cannot start or transfer.
+   Object.assign(state,{x:at.x+800,y:at.y});proof.remote=!pendingSiblingFact();
+   return proof;
+  },
   saveProof(){pageSuspended=true;if(!writeGameSave(true))throw Error('save');return structuredClone({haigen:residentBook.actors.haigen,inca:residentBook.actors.inca});},loaded:()=>siblingLoaded
  };
  `+k)});});
  const ready=()=>p.waitForFunction(()=>window.__haigenWorldReady&&window.__haigenTrailsReady&&window.__v127UIReady&&window.siblingSenseQA,null,{timeout:65000});
  await p.goto(url.href,{waitUntil:'domcontentloaded'});await ready();
- const r=await p.evaluate(()=>{const q=siblingSenseQA;return {haigen:q.exercise('haigen'),inca:q.exercise('inca'),mining:q.mining(),saved:q.saveProof()};});
+ const r=await p.evaluate(()=>{const q=siblingSenseQA;return {haigen:q.exercise('haigen'),inca:q.exercise('inca'),mining:q.mining(),sharing:q.sharing(),saved:q.saveProof()};});
  console.log('PROOF',width,height,JSON.stringify({...r,saved:undefined}));
  for(const who of ['haigen','inca']){
   const v=r[who];
@@ -89,6 +129,10 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
   assert.ok(v.near>20&&v.far<v.near);
  }
  assert.ok(r.mining.hit&&r.mining.hits===1&&r.mining.distance>25&&r.mining.dry&&r.mining.started&&r.mining.knowledge>20);
+ assert.ok(r.sharing.proposed&&r.sharing.opening&&r.sharing.interrupted&&r.sharing.learned&&r.sharing.remote&&!r.sharing.repeat);
+ assert.equal(r.sharing.received.author,'inca');assert.equal(r.sharing.received.source,'inca');assert.equal(r.sharing.received.at,r.sharing.fact.at);
+ assert.equal(r.sharing.trustAfter,r.sharing.trust+3);assert.ok(r.sharing.companyAfter>r.sharing.company);
+ assert.ok(r.sharing.route?.skip&&r.sharing.route.without&&r.sharing.route.event);
  await p.reload({waitUntil:'domcontentloaded'});await ready();
  const saved=await p.evaluate(()=>siblingSenseQA.loaded());
  for(const who of ['haigen','inca']){assert.deepEqual(saved[who].memory,r.saved[who].memory);assert.equal(saved[who].needs.knowledge,r.saved[who].needs.knowledge);assert.equal(saved[who].needs.company,r.saved[who].needs.company);}

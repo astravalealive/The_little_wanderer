@@ -1,0 +1,7 @@
+# P327 — spoken knowledge changes the next decision
+
+A recent firsthand sound investigation may prompt a safe, local sibling conversation. The speaker shares only that they heard an unidentified noise and checked the vicinity, not an inferred actor or a fabricated encounter. A wolf warning still takes priority. The actual speaking line revalidates the same observation (time, location, author and firsthand provenance) and physical reach. An interrupted opener, expired report, wrong realm, blocked line of sight or repeated report does not teach anything.
+
+The listener obtains a conversation-sourced memory, increased knowledge and trust. Both gain company satisfaction from the real exchange. A fresh shared report can prevent another optional investigation within 55 world units of the already-inspected area for at most 20 seconds after the original observation. It does not mark the source as identified, grant resources, block explicit tasks, or create permanent knowledge of an unvisited place.
+
+The extended P326 touch-browser fixture requires a genuine existing mining impact and physical Inca investigation, an actual interruption before the spoken line and a successful later conversation. It verifies source/timestamp, single transfer, trust +3, company +18, an A/B choice with the actual report versus the same event without that report, remote rejection and exact save reload. Two desktop Chromium touch layouts; not a claim of native Safari or owner-save playtesting. No paid model or new subscription.
