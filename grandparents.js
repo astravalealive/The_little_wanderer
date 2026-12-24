@@ -184,6 +184,7 @@ function create(book,host){const runtime=Object.fromEntries(ids.map(id=>[id,{id,
   continue;
  }if(!finite(a.x)||!finite(a.y)||!host.stand(a.x,a.y)){Object.assign(a,home);r.task=null;}
  a.food=clamp(a.food-dt*.000025,0,100);a.energy=clamp(a.energy-dt*.000024,0,100);
+ host.mindTick?.(id,a,dt,now);
  const garden=book.garden,day=host.gardenDay?.()??0;
  if(id==='kev'&&garden.stage>0&&garden.stage<3&&day>garden.day){garden.stage=Math.min(3,garden.stage+Math.floor(day-garden.day));garden.day=day;host.save();}
  if(id==='kev'&&r.task?.kind==='seed'){const goal=host.seedGoal?.(a);if(goal)r.task.goal=goal;else{r.task=null;r.pose='idle';}}
@@ -247,7 +248,7 @@ function create(book,host){const runtime=Object.fromEntries(ids.map(id=>[id,{id,
     r.pose='idle';t.elapsed+=dt;
     if(t.elapsed<(urgent?420:1400))continue;
     const result=host.doGrounds?.(a,job,now);
-    if(result){remember(a,result);host.save();}
+    if(result){remember(a,result);host.mindOutcome?.(id,a,'grounds',job);host.save();}
     if(host.repeatGroundWork?.(job)){t.elapsed=0;continue;}
     r.task=null;r.pose='idle';continue;
    }
@@ -313,7 +314,7 @@ function create(book,host){const runtime=Object.fromEntries(ids.map(id=>[id,{id,
    const p=host.roamGoal(id,a,r.roamLeg++),base=sites[id+'Seat']||home;
    if(p&&finite(p.x)&&finite(p.y)&&dist(a,p)>=48&&dist(a,p)<=420&&
       dist(base,p)<=500&&host.stand(p.x,p.y)&&host.safe(p)){
-    kind='roam';goal={x:p.x,y:p.y};
+    kind='roam';goal={x:p.x,y:p.y,...(p.mindPurpose?{mindPurpose:p.mindPurpose}:{})};
     r.roamAfter=now+(id==='nanny'?27000:35000);
    }else r.roamAfter=now+5000;
   }
@@ -344,7 +345,7 @@ function create(book,host){const runtime=Object.fromEntries(ids.map(id=>[id,{id,
  }
  if(['cook','potWatch'].includes(t.kind)&&meal){
   meal.cook(dt);
-  if(meal.m.phase==='ready'){remember(a,'I called everyone for '+meal.m.dish+'.');r.task=null;r.retry=now+500;host.save();continue;}
+  if(meal.m.phase==='ready'){remember(a,'I called everyone for '+meal.m.dish+'.');host.mindOutcome?.(id,a,'cook',t);r.task=null;r.retry=now+500;host.save();continue;}
   if(atPot&&t.kind==='cook'&&meal.m.phase==='cooking'&&meal.m.left<=5200&&meal.m.left>=3150&&
      r.watchedPot!==meal.m.slot&&sites.nannySeat&&host.stand(sites.nannySeat.x,sites.nannySeat.y)&&host.safe(sites.nannySeat)){
    r.watchedPot=meal.m.slot;r.task={kind:'potWatch',goal:sites.nannySeat,elapsed:0};
@@ -363,17 +364,18 @@ function create(book,host){const runtime=Object.fromEntries(ids.map(id=>[id,{id,
  if(t.kind==='mark'&&host.markHome?.(t.site))remember(a,'I marked out the cottage footprint.');
  if(t.kind==='gatherHome'&&host.gatherHome?.(a,t.resource))remember(a,'I gathered materials for our cottage.');
  if(t.kind==='house'&&host.buildHome?.(t.site)){remember(a,houseStages[book.house.stage-1].label);}
- if(t.kind==='cook'&&host.canCook()){const meal=host.cook();if(meal)remember(a,'I cooked '+meal+' for the family.');}
- if(t.kind==='ingredients'&&host.takePotIngredients?.(a,t,meal))
-  remember(a,t.site==='deliver'?'I took what I’d gathered to the ingredient box.':'I fetched ingredients for the pot.');
- if(t.kind==='dinner'&&meal?.serve(id))a.food=clamp(a.food+32,0,100);
- if(t.kind==='eat'&&host.eat())a.food=clamp(a.food+40,0,100);
- if(t.kind==='sleep'&&night&&sleepGoal)a.energy=clamp(a.energy+38,0,100);
+ if(t.kind==='cook'&&host.canCook()){const meal=host.cook();if(meal){remember(a,'I cooked '+meal+' for the family.');host.mindOutcome?.(id,a,'cook',t);}}
+ if(t.kind==='ingredients'&&host.takePotIngredients?.(a,t,meal)){
+  remember(a,t.site==='deliver'?'I took what I’d gathered to the ingredient box.':'I fetched ingredients for the pot.');host.mindOutcome?.(id,a,'ingredients',t);}
+ if(t.kind==='dinner'&&meal?.serve(id)){a.food=clamp(a.food+32,0,100);host.mindOutcome?.(id,a,'eat',t);}
+ if(t.kind==='eat'&&host.eat()){a.food=clamp(a.food+40,0,100);host.mindOutcome?.(id,a,'eat',t);}
+ if(t.kind==='sleep'&&night&&sleepGoal){a.energy=clamp(a.energy+38,0,100);host.mindOutcome?.(id,a,'rest',t);}
  if(t.kind==='fire'&&host.canFire?.()&&host.fire?.(a))remember(a,'I prepared a warm fire for the family.');
- if(t.kind==='sit'||t.kind==='carve')a.energy=clamp(a.energy+12,0,100);
+ if(t.kind==='sit'||t.kind==='carve'){a.energy=clamp(a.energy+12,0,100);host.mindOutcome?.(id,a,'rest',t);}
  if(t.kind==='social'){remember(a,'I stayed up to enjoy the company at the hearth.');a.energy=clamp(a.energy-4,0,100);}
  if(t.kind==='story'&&child&&dist(a,child.goal)<65){a.lastStory=now;remember(a,'I spent time telling the children stories at the hearth.');}
  if(t.kind==='visit'&&child&&dist(a,child.goal)<65){a.lastStory=now;remember(a,'I spent time with the children at camp.');}
+ if(t.kind==='roam')host.mindOutcome?.(id,a,'roam',t);
  r.task=null;r.retry=now+900;host.save();
  }}
  return {tick,book,runtime,meal,get sites(){return sites}};

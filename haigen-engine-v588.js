@@ -16716,6 +16716,7 @@ function tapCampCheckIn(x,y,aboveSeat=false){
   const pending=id&&campRequestPending(id) &&
    (id==='kev'?state.structures.some(p=>kevRequestTorchTarget(grandBook.actors.kev,p)):!incey.run);
   open(`<h2>${h.name}</h2><p id="campCheckInActivity">${h.activity}</p>`+
+   (id?grandMindSummary(id):'')+
    (pending?'<p>The request is on their list.</p>':'')+
    (label?`<button type="button" class="btn" id="campResidentRequest">${label}</button>`:''));
   const button=$('campResidentRequest');
@@ -16784,6 +16785,8 @@ function campGrandCheckInActivity(r){
   if(job==='grounds'&&Object.hasOwn(grandGroundWalkActivity,t.ground?.kind))return grandGroundWalkActivity[t.ground.kind];
   if(job==='sleep')return grandHomeIndoor(r.id)?'Heading to the cottage to sleep.':'Heading to the fireside to rest.';
   if(headSeatSession?.who===r.id&&!headSeatSession.seated)return 'Heading to a seat by the campfire.';
+  if(job==='roam'&&t.goal.mindPurpose==='company')return 'Heading over to catch up with family.';
+  if(job==='roam'&&t.goal.mindPurpose==='sound')return 'Investigating a sound heard nearby.';
   if(Object.hasOwn(grandWalkActivity,job))return grandWalkActivity[job];
   return 'Walking nearby.';
  }
@@ -27848,7 +27851,7 @@ function elfInvestigate(p){
  }
  return null;
 }
-const residentRoster={haigen:'haigen',inca:'inca',amy:'amy',ironside:'ironside',ragnhild:'villager','elf-male':'elf-scout','elf-female':'elf-gatherer','elf-elder':'elf-keeper','elf-blonde':'elf-finder','troll-bram':'troll-bram','troll-pip':'troll-pip','troll-orla':'troll-orla','troll-tor':'troll-tor','dwarf-brokkr':'dwarf-brokkr','dwarf-sindri':'dwarf-sindri','dwarf-dave':'dwarf-dave','dwarf-watch':'dwarf-watch'};
+const residentRoster={haigen:'haigen',inca:'inca',amy:'amy',ironside:'ironside',ragnhild:'villager','elf-male':'elf-scout','elf-female':'elf-gatherer','elf-elder':'elf-keeper','elf-blonde':'elf-finder','troll-bram':'troll-bram','troll-pip':'troll-pip','troll-orla':'troll-orla','troll-tor':'troll-tor','dwarf-brokkr':'dwarf-brokkr','dwarf-sindri':'dwarf-sindri','dwarf-dave':'dwarf-dave','dwarf-watch':'dwarf-watch',kev:'grand-kev',nanny:'grand-nanny'};
 const residentBook=state.familyResidents=residentAI.load(state.familyResidents,residentRoster);
 state.residentClock=clamp(Number(state.residentClock)||0,0,9e13);
 const amyLodging=state.amyLodging&&typeof state.amyLodging==='object'&&!Array.isArray(state.amyLodging)?state.amyLodging:{};
@@ -29302,6 +29305,94 @@ function nannyCookableRecipes(stash){
   [['eggs',2,'fried eggs'],['rawMeat',2,'campfire roast'],['fish',2,'roasted fish'],['berries',6,'berry meal']];
  return (pot?[stash]:[stash,state]).flatMap(source=>options.flatMap(([key,count,label])=>source[key]>=count?[{source,key,count,label}]:[]));
 }
+// The native family routine owns physical hunger, rest, food transfers and torch duties.
+// These minds learn from completed actions and local perceptions, not a second hunger clock.
+const grandMindRuntime={kev:{},nanny:{}};
+function grandMindSync(id,a){
+ const m=residentBook.actors[id];if(!m||!a)return null;
+ m.needs.food=a.food;m.needs.energy=a.energy;return m;
+}
+function grandMindRecord(id,a,action,outcome,target,tag,location=a){
+ if(!grandMindSync(id,a))return false;
+ return residentAI.record(residentBook,id,{now:state.residentClock,action,outcome,target,tag,location,gain:0});
+}
+function grandMindOutside(id,a){
+ return Number.isFinite(a?.x)&&Number.isFinite(a?.y)&&!grandIsIndoors(id)&&!sharedRaftActorRide(id)&&!(id==='nanny'&&incey.run?.phase)&&
+  grandStand(a.x,a.y)&&grandparents.runtime[id].pose!=='rest';
+}
+function grandMindClear(a,b){
+ return [.25,.5,.75].every(f=>!blockedBySolid(a.x+(b.x-a.x)*f,a.y+(b.y-a.y)*f));
+}
+function grandMindShare(id,a,peer,b){
+ if(!grandMindOutside(id,a)||!grandMindOutside(peer,b)||campDanger(a.x,a.y)||campDanger(b.x,b.y)||dist(a,b)>105||!grandMindClear(a,b))return false;
+ const options={now:state.residentClock,inReach:true,firsthand:true};
+ const one=residentAI.share(residentBook,id,peer,options),two=residentAI.share(residentBook,peer,id,options);
+ if(one||two)save();return one||two;
+}
+function grandMindTick(id,a,dt,now){
+ const m=grandMindSync(id,a),r=grandMindRuntime[id];if(!m)return;
+ residentAI.advanceSocial(residentBook,id,dt);
+ if(a.food===0)m.needs.health=Math.max(0,m.needs.health-dt*.000018);
+ if(now<(r.probe||0))return;r.probe=now+1200;
+ if(!grandMindOutside(id,a))return;
+ const threat=beasts.find(b=>animalAlive(b)&&hostileWildlife(b)&&dist(a,b)<115&&grandMindClear(a,b));
+ if(threat&&now>=(r.dangerAfter||0)){r.dangerAfter=now+12000;grandMindRecord(id,a,'scout','observed','camp-threat','danger',threat);}
+ if(campDanger(a.x,a.y))return;
+ const peer=id==='kev'?'nanny':'kev',b=grandBook.actors[peer];
+ if(now>=(r.shareAfter||0)&&grandMindShare(id,a,peer,b))r.shareAfter=now+9000;
+ const sounds=residentSenses.hear({listener:id,space:'midgard',x:a.x,y:a.y,now,after:r.heardAfter||0,obstructed:(p,q)=>!grandMindClear(p,q)});
+ if(sounds.length){
+  r.heardAfter=Math.max(...sounds.map(o=>o.id));const p=elfInvestigate(sounds[0].investigate);
+  if(p){r.noise={...p,expires:now+12000};grandMindRecord(id,a,'scout','observed','camp-noise','heardNoise',p);}
+ }
+}
+function grandMindRoam(id,a,leg){
+ const m=grandMindSync(id,a),r=grandMindRuntime[id],now=state.residentClock;
+ if(!m)return grandRoamGoal(id,a,leg);
+ const peer=id==='kev'?'nanny':'kev',b=grandBook.actors[peer];
+ const canTalk=grandMindOutside(id,a)&&grandMindOutside(peer,b)&&!campDanger(b.x,b.y)&&b.food>=48&&b.energy>=40&&
+  (!grandparents.runtime[peer].task||['sit','carve','roam','story','visit'].includes(grandparents.runtime[peer].task.kind))&&dist(a,b)>105&&dist(a,b)<340&&
+  grandMindClear(a,b);
+ const decision=residentAI.decide(residentBook,id,{now,enabled:true,available:['scout','patrol',...(canTalk?['socialize']:[])],location:a,safe:!campDanger(a.x,a.y)});
+ const safe=p=>grandStand(p.x,p.y)&&!farmProtected(p.x,p.y)&&!campDanger(p.x,p.y)&&grandMindClear(a,p);
+ if(decision==='socialize'&&canTalk){
+  const d=dist(a,b),p={x:b.x+(a.x-b.x)*64/d,y:b.y+(a.y-b.y)*64/d};
+  if(dist(a,p)>=48&&safe(p))return {...p,mindPurpose:'company'};
+ }
+ if(decision==='scout'&&r.noise?.expires>=now&&dist(a,r.noise)>=48&&dist(a,r.noise)<=380&&safe(r.noise)){
+  const p=r.noise;r.noise=null;return {x:p.x,y:p.y,mindPurpose:'sound'};
+ }
+ const candidates=Array.from({length:5},(_,i)=>grandRoamGoal(id,a,leg+i)).filter(Boolean);
+ const pick=residentAI.chooseSite(residentBook,id,candidates.map((p,i)=>({...p,rank:i})),{now,location:a,goal:'scout'});
+ return pick?{...pick.site,mindPurpose:'explore'}:grandRoamGoal(id,a,leg);
+}
+function grandMindOutcome(id,a,kind,job){
+ const m=grandMindSync(id,a);if(!m)return;
+ const record=(action,target,tag,at=a)=>grandMindRecord(id,a,action,'done',target,tag,at);
+ if(kind==='grounds'){
+  const k=job.kind,p=job.p;
+  if(k==='light'||k==='repair'&&p.lit)record('repair','torch-post','torchLit',p);
+  else if(['repair','place','placeRoute'].includes(k))record('repair','torch-post','repairDone',p);
+  else if(k==='clear')record('repair','camp-path','campPathCleared',p);
+  else if(k==='mushroomPick')record('gather','mushrooms','goodGathering',p);
+  else if(k==='mushroomDrop')record('gather','ingredient-box','campSuppliesDelivered',p);
+  else if(['markedRock','markedTree'].includes(k))record('gather','team-order',null,p);
+ }else if(kind==='cook')record('eat','camp-meal','mealPrepared');
+ else if(kind==='ingredients')record('gather','pot-ingredients',job.site==='deliver'?'campSuppliesDelivered':job.site==='berries'?'goodGathering':null);
+ else if(kind==='eat'||kind==='rest'){
+  record(kind,kind==='eat'?'camp-meal':'family-rest');if(a.food>=45&&a.energy>=40)m.needs.health=Math.min(100,m.needs.health+2);
+ }else if(kind==='roam'){
+  const peer=id==='kev'?'nanny':'kev',b=grandBook.actors[peer];
+  if(job.goal.mindPurpose==='company')grandMindShare(id,a,peer,b);
+  else if(grandStand(a.x,a.y)&&!campDanger(a.x,a.y))grandMindRecord(id,a,'scout','observed','camp-trail','dryPath',a);
+ }
+ grandMindSync(id,a);
+}
+function grandMindSummary(id){
+ const a=grandBook.actors[id],m=grandMindSync(id,a);if(!m)return '';
+ const mood=residentAI.feeling(residentBook,id,{now:state.residentClock,location:a,safe:!campDanger(a.x,a.y)});
+ return '<p id="grandMindSummary">'+mood+' · Food '+Math.round(m.needs.food)+'% · Energy '+Math.round(m.needs.energy)+'% · '+m.memory.length+' observations</p>';
+}
 const grandHost={
  potRoutine:()=>state.emberCookset==='installed',potTime:nannyPotTime,potIngredientJob:nannyPotIngredientJob,takePotIngredients:nannyTakePotIngredients,
  grounds:(a,n,id)=>(id==='kev'&&kevTeamGround(a))||kevGroundJob(a,n,id,amyTorchDuty?.job.p),
@@ -29320,7 +29411,7 @@ const grandHost={
   if(Math.min(dist(actor,helper),dist(actor,kev))<275)notify('Kev: Mam, could you take the torch round this evening?');
  },
 
- roamGoal:grandRoamGoal,
+ mindTick:grandMindTick,mindOutcome:grandMindOutcome,roamGoal:grandMindRoam,
  enabled:grandEnabled,sites:grandSites,stand:grandStand,night:()=>{const phase=(state.daytime%180+180)%180;return phase>=90&&phase<166;},warm:()=>!!campsiteFire()?.lit,canFire:()=>{const f=campsiteFire();return !f?state.wood>=5&&state.stone>=2&&state.twigs>=2:!f.lit&&(fireLoaded(f)||state.wood+(state.woodStorageTier?state.woodStored:0)>=3);},fire:a=>{let f=campsiteFire();if(!f){if(state.wood<5||state.stone<2||state.twigs<2||dist(a,firstFire)>112)return false;state.wood-=2;state.stone-=2;state.twigs-=2;f={...firstFire,kind:'campfire',loaded:false,lit:false,fuel:0};state.structures.push(f);}if(!fireLoaded(f)&&!loadCampfire(f,a))return false;return lightCampfire(f,a);},safe:a=>!campDanger(a.x,a.y),
  child:a=>{const candidates=[state,incaActor].filter(p=>Number.isFinite(p.x)&&!p.room&&grandStand(p.x,p.y)&&dist(a,p)<135);const p=candidates.sort((x,y)=>dist(a,x)-dist(a,y))[0];if(!p)return null;const approach=[{x:p.x-45,y:p.y+18},{x:p.x+45,y:p.y+18},{x:p.x,y:p.y+48}].find(q=>grandStand(q.x,q.y));return approach?{goal:{x:p.x,y:p.y},approach}:null;},
  eveningHearth:(id,a,sites)=>{

@@ -18,6 +18,7 @@ on:
       - 'woodland-troll-outdoor.js'
       - 'tests/troll-mind.cjs'
       - 'tests/live/troll-minds-browser.cjs'
+      - 'tests/live/grand-minds-browser.cjs'
       - 'tests/live/resident-wood-proposal.cjs'
       - 'tests/live/firefly-foreground.cjs'
       - 'tests/live/inca-night-watch.cjs'
@@ -288,6 +289,7 @@ jobs:
           curl -fsS --retry 5 --retry-connrefused "$REBIRTH_QA_URL" -o /dev/null
           node tests/live/nanny-defence.cjs
           node tests/live/grandparents-evening.cjs
+          GAME_PROFILE_URL="$REBIRTH_QA_URL" node tests/live/grand-minds-browser.cjs
           node tests/live/brian-evening.cjs
   overnight-world-polish:
     runs-on: ubuntu-latest

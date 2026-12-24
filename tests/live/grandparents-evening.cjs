@@ -5,7 +5,7 @@ const url=new URL(process.env.REBIRTH_QA_URL||'http://127.0.0.1:8918/haigen.html
 assert.equal(url.hostname,'127.0.0.1');
 const proof=`
 window.eveningQA={
- ready:()=>!!grandparents.sites&&!!campsiteFire(),
+ ready:()=>!!grandparents.sites&&!!campsiteFire()&&Object.values(grandArt).every(i=>i.complete&&i.naturalWidth>0),
  run(){
   pageSuspended=true;
   try{

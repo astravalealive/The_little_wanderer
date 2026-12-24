@@ -13,6 +13,7 @@ assert.equal(url.hostname,'127.0.0.1','Use disposable browser saves');
     const response=await r.fetch(),source=await response.text(),marker=' window.__v127Bridge={';
     assert.equal(source.split(marker).length,2);
     await r.fulfill({response,body:source.replace(marker,`
+     window.checkInArtsReady=()=>Object.values(grandArt).every(i=>i.complete&&i.naturalWidth>0);
      window.checkInQA=(id)=>{
       pageSuspended=true;
       state.campClearingDone=true;state.autonomy=false;state.resting=false;state.emberCookset='';
@@ -43,7 +44,7 @@ assert.equal(url.hostname,'127.0.0.1','Use disposable browser saves');
       const name=id==='kev'?'Grandad Kev':'Big Nanny';
       cam.x=a.x;cam.y=a.y-62;draw();
       const hit=campCheckInHits.find(h=>h.name===name);
-      if(!hit)throw Error('Actor not painted: '+name);
+      if(!hit)throw Error('Actor not painted: '+name+JSON.stringify({art:Object.values(grandArt).map(i=>[i.complete,i.naturalWidth]),pose:rt.pose,task:rt.task,cam,zoom:cameraZoom,grandIsIndoors:grandIsIndoors(id),raft:sharedRaftAfloat(id),sites:!!grandparents.sites,from,a,drawables:campCheckInHits.length}));
       const box=gameCanvas.getBoundingClientRect(),zoom=worldZoom();
       return {kind:rt.task?.kind,ground:rt.task?.ground?.kind,pose:rt.pose,moved:dist(a,from),
        x:box.left+(W/2+(hit.x-cam.x)*zoom)*box.width/W,
@@ -91,7 +92,7 @@ assert.equal(url.hostname,'127.0.0.1','Use disposable browser saves');
    await p.goto(url.href,{waitUntil:'domcontentloaded'});
    await p.waitForFunction(()=>window.__haigenWorldReady&&window.checkInQA,null,{timeout:90000,polling:200});
    // Wait for real actor atlases, then tap the actual sprite, not the text formatter.
-   await p.waitForFunction(()=>Array.from(document.images).every(i=>i.complete),null,{timeout:30000,polling:200});
+   await p.waitForFunction(()=>Array.from(document.images).every(i=>i.complete)&&window.checkInArtsReady(),null,{timeout:30000,polling:200});
    for(const [id,name,kind,why] of [
     ['kev','Grandad Kev','grounds','Going to light a torch post for the evening.'],
     ['nanny','Big Nanny','roam','Taking a stroll around camp.']
@@ -103,6 +104,7 @@ assert.equal(url.hostname,'127.0.0.1','Use disposable browser saves');
     await panel.waitFor({timeout:3500});
     assert.equal(await p.locator('#overlay.open h2').textContent(),name);
     assert.equal(await panel.textContent(),why);
+    assert.match(await p.locator('#overlay.open #grandMindSummary').textContent(),/Food \d+% · Energy \d+% · \d+ observations/);
     await p.locator('#overlay .close').tap();
     assert.equal(await p.locator('#overlay.open').count(),0);
    }

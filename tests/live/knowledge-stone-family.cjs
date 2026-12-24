@@ -83,6 +83,8 @@ assert.equal(url.hostname,'127.0.0.1');
  });
  const ready=()=>p.waitForFunction(()=>window.stoneQA&&window.__haigenWorldReady&&window.__v127UIReady,null,{timeout:110000});
  await p.goto(url.href,{waitUntil:'domcontentloaded'});await ready();
+ // Complete the real opening before the accelerated fixture freezes the game.
+ await p.waitForFunction(()=>{const opening=document.getElementById('woodlandOpening');return !opening||opening.hidden||getComputedStyle(opening).pointerEvents==='none';},undefined,{timeout:60000});
  console.log('prep',await p.evaluate(()=>stoneQA.prep()));
  for(const who of ['haigen','inca']){
   await p.evaluate(w=>stoneQA.userWay(w),who);
