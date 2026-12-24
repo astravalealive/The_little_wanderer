@@ -15,15 +15,15 @@
  const ordinaryMode=t=>t>=34&&t<118?'inspect':t>=118&&t<141?'yard':'rest';
  function restore(raw){
   const q=raw?.version===1?raw:{},m=mode(q.mode);
-  return {version:1,x:number(q.x,750,970,points.home[0]),y:number(q.y,2215,2410,points.home[1]),dir:int(q.dir,0,3)?q.dir:0,
+  return {version:1,x:number(q.x,500,1220,points.home[0]),y:number(q.y,1965,2660,points.home[1]),dir:int(q.dir,0,3)?q.dir:0,
    day:day(q.day),mode:m,stage:usage(q.stage),side:side(q.side),flipped:q.flipped===true,
    wait:number(q.wait,0,examine,0),blockedSide:side(q.blockedSide),blockedDay:day(q.blockedDay),
    lastSide:side(q.lastSide),lastDay:day(q.lastDay),inspections:int(q.inspections,0,MAX)?q.inspections:0};
  }
  function remembered(s,d){return !!(s.blockedSide&&s.blockedDay>=0&&d>=s.blockedDay&&d-s.blockedDay<=memoryDays);}
- function tick(s,t,ms,dry,departed=false){
+ function tick(s,t,ms,dry,departed=false,override=''){
   if(departed||!Number.isFinite(t)||t<0||!Number.isFinite(ms)||ms<=0)return false;
-  const dt=Math.min(50,ms),d=Math.floor(t/180),m=ordinaryMode(t%180);
+  const dt=Math.min(50,ms),d=Math.floor(t/180),m=mode(override)||ordinaryMode(t%180);
   if(s.day!==d||s.mode!==m||m==='inspect'&&!s.side){
    s.day=d;s.mode=m;s.stage=m==='inspect'?'via':'approach';s.flipped=false;s.wait=0;
    s.side=m==='inspect'?(remembered(s,d)?across(s.blockedSide):'west'):'';

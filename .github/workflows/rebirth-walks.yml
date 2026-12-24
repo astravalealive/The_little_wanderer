@@ -25,6 +25,7 @@ on:
       - 'tests/live/saltwick-mind-browser.cjs'
       - 'tests/live/hamlet-mind-browser.cjs'
       - 'tests/live/wanderer-mind-browser.cjs'
+      - 'tests/live/einar-mind-browser.cjs'
       - 'tests/saltwick-hamlet.cjs'
       - 'saltwick-life.js'
       - 'tests/live/brian-mind-browser.cjs'
@@ -152,7 +153,8 @@ jobs:
           node tests/live/ember-kitchen.cjs
   woodland-motion:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    # All existing visual assertions approach eight minutes on a standard runner.
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -329,6 +331,7 @@ jobs:
           node tests/saltwick-hamlet.cjs
           node tests/live/hamlet-mind-browser.cjs
           node tests/live/wanderer-mind-browser.cjs
+          node tests/live/einar-mind-browser.cjs
           for width in 390 1024; do
             for decision in approve decline; do
               PROPOSAL_WIDTH="$width" PROPOSAL_DECISION="$decision" node tests/live/resident-wood-proposal.cjs
