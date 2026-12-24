@@ -19,7 +19,8 @@ assert.equal(url.hostname,'127.0.0.1');
     gameCanvas.addEventListener('pointerup',()=>{pairBefore=doorPair();},true);
     gameCanvas.addEventListener('pointerup',()=>{pairAfter=doorPair();});
     window.sillQA={
-     ready:()=>workshopArt.naturalWidth&&workshopExterior.naturalWidth&&abandonedWorkshopArt.naturalWidth&&trollInteriorArt.naturalWidth&&treasureCaveArt.naturalWidth,
+     ready:()=>workshopExterior.naturalWidth&&abandonedWorkshopArt.naturalWidth&&trollInteriorArt.naturalWidth&&treasureCaveArt.naturalWidth,
+     workshopReady:()=>workshopArt.complete&&!!workshopArt.naturalWidth,
      scene:()=>[alfheimVisit?'alfheim':workshopInside?'workshop':visitorRoom||(trollStumpInside?(inTreasureCave?'vault':'stump'):'outside'),controlledSibling,!!(workshopInside&&!workshopSurvey||trollStumpInside||incaVisit)],
      pair:()=>[pairBefore,pairAfter],
      geometry(kind,part){
@@ -78,7 +79,13 @@ assert.equal(url.hostname,'127.0.0.1');
    const kind='workshop',steps=[.497,.93];
    const dry=await started(kind,who);assert.ok(dry.dry,JSON.stringify({kind,who,dry}));
    await tap(kind,'wall');assert.deepEqual(await scene(),['outside',who,false]);
-   await tap(kind,'door');assert.deepEqual(await scene(),[kind,who,true]);await unchanged();
+   await tap(kind,'door');
+   if((await scene())[0]==='outside'){
+    await unchanged();
+    await p.waitForFunction(()=>sillQA.workshopReady(),null,{timeout:20000});
+    await tap(kind,'door');
+   }
+   assert.deepEqual(await scene(),[kind,who,true]);await unchanged();
    await local(760,695);await tap('room',steps);assert.deepEqual(await scene(),[kind,who,true],'Far inside steps reject touch');
    await local(760,840);await tap('room',steps);assert.deepEqual(await scene(),['outside',who,false]);await unchanged();
    await started(kind,who,'remote');await tap(kind,'wall');assert.deepEqual(await scene(),['outside',who,false]);

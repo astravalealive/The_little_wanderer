@@ -23741,8 +23741,8 @@ function tapWorkshopOrStump(x,y){
  const p=kind==='workshop'?workshopPlan():abandonedTrollStump;
  const foot=kind==='stump'?{x:p.x,y:p.y-p.height*.30+24}:{x:p.x,y:p.y+12};
  if(incaVisit||collapseRemaining||state.raftAfloat||state.skiffAtSea||dunesFerryTrip)return true;
- if(kind==='workshop'&&!workshopArt.naturalWidth)return true;
  if(cameraDetached||chartSurvey){
+  if(kind==='workshop'&&!requestWorkshopArt(true)){interiorArtNotice(workshopArt,'Workshop');return true;}
   if(kind==='stump'){visitorRoom='stump';visitorBuilding=null;visitorDoor=null;visitorInnerDoor=null;}
   else{workshopSurvey=true;workshopInside=true;}
   return true;
@@ -23752,6 +23752,7 @@ function tapWorkshopOrStump(x,y){
  if(dist(a,foot)>92||!incaLand(a.x,a.y)||!incaLand(foot.x,foot.y)||!campDoorDryLine(a,foot)){
   notify('Walk closer to the '+(kind==='stump'?'stump':'workshop')+' doorway.');return true;
  }
+ if(kind==='workshop'&&!requestWorkshopArt(true)){interiorArtNotice(workshopArt,'Workshop');return true;}
  if(who==='inca'){
   if(!beginIncaVisit({kind}))return true;
   incaVisit.exactDoor=true;
@@ -23763,10 +23764,33 @@ function tapWorkshopOrStump(x,y){
  }
  releaseMovement();idleTime=0;return true;
 }
-function workshopEnter(){if(!(workshopTest||workshopPlan().built)||!workshopVisible()||workshopDoorCooldown||state.autonomy||cameraDetached||chartSurvey||homeInside||visitorRoom||mountainInside||trollStumpInside||frostholdRoom||!workshopArt.naturalWidth)return false;const p=workshopPlan();if(Math.abs(state.x-p.x)>24||Math.abs(state.y-p.y)>24)return false;workshopWorldEntry=true;workshopInside=true;Object.assign(workshopPlayer,{x:760,y:840,dir:'up',moving:false});return true;}
+function workshopEnter(){if(!(workshopTest||workshopPlan().built)||!workshopVisible()||workshopDoorCooldown||state.autonomy||cameraDetached||chartSurvey||homeInside||visitorRoom||mountainInside||trollStumpInside||frostholdRoom)return false;const p=workshopPlan();if(Math.abs(state.x-p.x)>24||Math.abs(state.y-p.y)>24)return false;if(!requestWorkshopArt()){interiorArtNotice(workshopArt,'Workshop');return false;}workshopWorldEntry=true;workshopInside=true;Object.assign(workshopPlayer,{x:760,y:840,dir:'up',moving:false});return true;}
 function workshopLeave(){const survey=workshopSurvey;workshopSurvey=false;if(!survey)workshopDoorCooldown=1000;if(incaVisit?.kind==='workshop'){workshopPreviewClosed=true;finishIncaVisit();return;}workshopInside=false;workshopPreviewClosed=true;if(workshopWorldEntry){const p=workshopPlan();state.x=p.x;state.y=p.y+32;workshopDoorCooldown=1000;workshopWorldEntry=false;}}
-const workshopArt=new Image();workshopArt.src='./assets/workshop_interior.png';
+// Interior artwork is not needed by the outdoor world or its collision.
+// Warm it near the corresponding entrance, or on an explicit preview/tap.
+const interiorArtRequests=new WeakMap();
+function requestInteriorArt(image,src,explicit=false){
+ if(image.complete&&image.naturalWidth)return true;
+ let r=interiorArtRequests.get(image);const now=performance.now();
+ if(!r){
+  r={started:false,failed:false,retry:0,notice:-Infinity,attempts:0};
+  interiorArtRequests.set(image,r);
+  image.addEventListener('error',()=>{r.failed=true;r.retry=performance.now()+3500;});
+ }
+ if(!r.started||r.failed&&now>=r.retry&&(r.attempts<2||explicit)){
+  if(r.failed)image.removeAttribute('src');
+  r.started=true;r.failed=false;r.attempts++;image.decoding='async';image.src=src;
+ }
+ return !!(image.complete&&image.naturalWidth);
+}
+function interiorArtNotice(image,name){
+ const r=interiorArtRequests.get(image),now=performance.now();
+ if(r&&now-r.notice>=2500){r.notice=now;notify(r.failed?name+' artwork could not load. Try again shortly.':name+' artwork loading.');}
+}
+const workshopArt=new Image();
+function requestWorkshopArt(explicit=false){return requestInteriorArt(workshopArt,'./assets/workshop_interior.png',explicit);}
 const workshopPreview=new URLSearchParams(location.search).get('workshopPreview')==='1';
+if(workshopPreview)requestWorkshopArt();
 let workshopInside=false,workshopPreviewClosed=false;
 const workshopPlayer={x:760,y:840,dir:'up',moving:false,steps:0};
 const workshopSolids=[[65,180,110,475],[205,330,295,125],[285,405,70,78],[510,350,110,105],[420,480,360,175],[1010,370,220,95],[1060,500,120,135],[1210,440,245,200],[1200,620,205,135],[970,720,440,150],[70,665,460,205]];
@@ -24691,7 +24715,17 @@ function updateCaveResidents(frameDt){
 }
 
 // Independent mountain cavern, coordinates in approved 1536x1024 artwork.
-const mountainArt=new Image();mountainArt.src='./assets/troll-cavern-base.png';
+const mountainArt=new Image();
+function requestMountainArt(explicit=false){return requestInteriorArt(mountainArt,'./assets/troll-cavern-base.png',explicit);}
+let nextInteriorArtProbe=0;
+function preloadNearbyInteriorArt(now){
+ if(now<nextInteriorArtProbe)return;nextInteriorArtProbe=now+500;
+ const near=(site,radius)=>dist(state,site)<radius||dist(cam,site)<radius||
+  incaActor.ready&&!incaActor.room&&dist(incaActor,site)<radius;
+ const workshop=workshopPlan();
+ if((workshop.built||workshopTest)&&near(workshop,920))requestWorkshopArt();
+ if(near(trollStumpHome,1100))requestMountainArt();
+}
 let mountainInside=false;
 const mountainPlayer={x:1390,y:825,dir:'left',moving:false,steps:0,anim:0};
 const mountainRoutes=[
@@ -25097,15 +25131,17 @@ function trollCaveDoorHit(x,y,cave=trollStumpHome){
 }
 function tapTrollCave(){
  const who=controlledSibling,a=who==='inca'?incaActor:state;
- if(!mountainArt.naturalWidth){notify('Cave artwork loading.');return true;}
  if(trollDoorCooldown||chartIndoors()||state.raftAfloat||state.skiffAtSea||collapseRemaining)return false;
+ const reachable=who==='inca'?Math.abs(a.x-trollStumpHome.x)<=48&&Math.abs(a.y-trollStumpHome.y+12)<=60:Math.hypot(a.x-trollStumpHome.x,a.y-trollStumpHome.y+12)<75;
+ if(!reachable){notify('Walk closer to the cave entrance.');return true;}
+ if(!requestMountainArt(true)){interiorArtNotice(mountainArt,'Cave');return true;}
  if(who==='inca'&&incaDoorAt(a)?.kind==='mountain'&&beginIncaVisit())return true;
  if(who==='haigen'&&Math.hypot(a.x-trollStumpHome.x,a.y-trollStumpHome.y+12)<75){
   enterMountain();return true;
  }
  notify('Walk closer to the cave entrance.');return true;
 }
-function enterMountain(){if(!mountainArt.complete||!mountainArt.naturalWidth){notify('Cave artwork loading.');return}visitorRoom=null;mountainInside=true;state.autonomy=false;cameraDetached=false;mountainStart();trollDoorCooldown=1300;}
+function enterMountain(){if(!requestMountainArt()){interiorArtNotice(mountainArt,'Cave');return}visitorRoom=null;mountainInside=true;state.autonomy=false;cameraDetached=false;mountainStart();trollDoorCooldown=1300;}
 function leaveMountain(){mountainChamber=null;mountainRest=0;if(incaVisit?.kind==='mountain'){finishIncaVisit();return;}mountainInside=false;state.x=trollStumpHome.x;state.y=trollStumpHome.y+125;cam.x=state.x;cam.y=state.y;trollDoorCooldown=1600;}
 function updateMountain(dt){
  mountainClock+=dt;mountainTransition=Math.max(0,mountainTransition-dt);
@@ -33744,8 +33780,8 @@ function incaDoorAt(a){
  const g=homeExteriorGeometry();
  if(g.doorHalf>0&&near(g.doorX,g.stepY,g.doorHalf,22))return {kind:'home'};
  const ship=landingSite();if(ship&&near(ship.x,shipEntrance(ship).y,45,35))return {kind:'ship'};
- const shop=workshopPlan();if((shop.built||workshopTest)&&workshopArt.naturalWidth&&near(shop.x,shop.y,24,30))return {kind:'workshop'};
- if(near(trollStumpHome.x,trollStumpHome.y-12,48,60)&&mountainArt.naturalWidth)return {kind:'mountain'};
+ const shop=workshopPlan();if((shop.built||workshopTest)&&near(shop.x,shop.y,24,30)&&requestWorkshopArt())return {kind:'workshop'};
+ if(near(trollStumpHome.x,trollStumpHome.y-12,48,60)&&requestMountainArt())return {kind:'mountain'};
  const fort=frostholdDoorNear(a.x,a.y);if(fort)return {kind:'frosthold',fort};
  const grandHome=grandHomeObject();
  if(grandHome&&near(grandHome.x,grandHome.y+8,23,11))return {kind:'saltwick',town:grandHome};
@@ -33756,6 +33792,8 @@ function incaDoorAt(a){
 function beginIncaVisit(requestedDoor=null){
  if(incaVisit||performance.now()<(incaActor.doorWait||0))return false;
  const door=requestedDoor||incaDoorAt(incaActor);if(!door)return false;
+ if(door.kind==='workshop'&&!requestWorkshopArt()){interiorArtNotice(workshopArt,'Workshop');return false;}
+ if(door.kind==='mountain'&&!requestMountainArt()){interiorArtNotice(mountainArt,'Cave');return false;}
  if(door.kind==='ship'&&(landingSite().restored||landingStudioPreview(landingSite()))){
   const hall=campDoorAdapters().find(d=>d.id==='hall');
   return !!hall&&beginCampDoor(hall,'inca',campDoorFoot(hall)||hall.feet);
@@ -35085,7 +35123,7 @@ function frame(now){
   if(menuWasOpen||menuOpen())checkActions(true);
   if(menuOpen())window.__gloamAddon?.cancelArchery?.();
   window.__gloamAddon?.invalidateArchery?.();
-  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;repairCivicSavedFooting();clearMainHearthOccupants();update(dt);tickNikoHideaway(dt);backgroundPortal(dt);if(!nikoVisit&&!duneBasinVisit){advanceSaltwickNetwork();tickNorthernWild(dt);}if(siblingTalk&&siblingTalkSceneBlocked())sharedEncounter(0,incaActor,incaMind());if(workshopInside&&chosenCampCompanion.phase==='following')chosenCampCompanion.dismiss(companionFrame(),companionMovement());if(!duneBasinVisit&&!nikoVisit&&!alfheimVisit&&!workshopInside){state.residentClock+=Math.min(100,dt);tickSharedRafts(dt);tickInca(dt);siblingSenseSync(dt);if(!frostholdRoom){tickAmy(dt);if(companionOutside()||familyFordWalk?.id==='brian'||brianVoyageState().phase!=='moored')tickBrian(dt);tickJager(dt);tickNannyDefence();tickKevCrossbow();grandparents.tick(dt,state.residentClock);if(!siblingAway('haigen'))maybeAutonomousDiary('haigen',state);if(!siblingAway('inca'))maybeAutonomousDiary('inca',incaActor);}tickIronside(dt);tickCampRodents(dt);tickWildRabbits(dt);tickBlue(dt);}if(!nikoVisit&&!duneBasinVisit){tickIronsideTrailClue();campSteps(dt);}if(measure)diag.updateMs+=performance.now()-t}else campActionAudio?.reset();
+  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;repairCivicSavedFooting();preloadNearbyInteriorArt(now);clearMainHearthOccupants();update(dt);tickNikoHideaway(dt);backgroundPortal(dt);if(!nikoVisit&&!duneBasinVisit){advanceSaltwickNetwork();tickNorthernWild(dt);}if(siblingTalk&&siblingTalkSceneBlocked())sharedEncounter(0,incaActor,incaMind());if(workshopInside&&chosenCampCompanion.phase==='following')chosenCampCompanion.dismiss(companionFrame(),companionMovement());if(!duneBasinVisit&&!nikoVisit&&!alfheimVisit&&!workshopInside){state.residentClock+=Math.min(100,dt);tickSharedRafts(dt);tickInca(dt);siblingSenseSync(dt);if(!frostholdRoom){tickAmy(dt);if(companionOutside()||familyFordWalk?.id==='brian'||brianVoyageState().phase!=='moored')tickBrian(dt);tickJager(dt);tickNannyDefence();tickKevCrossbow();grandparents.tick(dt,state.residentClock);if(!siblingAway('haigen'))maybeAutonomousDiary('haigen',state);if(!siblingAway('inca'))maybeAutonomousDiary('inca',incaActor);}tickIronside(dt);tickCampRodents(dt);tickWildRabbits(dt);tickBlue(dt);}if(!nikoVisit&&!duneBasinVisit){tickIronsideTrailClue();campSteps(dt);}if(measure)diag.updateMs+=performance.now()-t}else campActionAudio?.reset();
   if(!menuOpen())fieldRavenTick(dt);
   if(!Number.isFinite(cam.x)||!Number.isFinite(cam.y)){cam.x=Number(state.x)||1250;cam.y=Number(state.y)||1310;}
   let t=measure?performance.now():0;
