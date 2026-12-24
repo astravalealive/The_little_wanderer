@@ -25179,7 +25179,19 @@ function updateMountain(dt){
  mountainGuestNotice();
  checkActions();
 }
-function mountainView(){const w=ctx.canvas.width,h=ctx.canvas.height,sc=Math.min(w/1536,h/1024)*3.2;return {sc,x:Math.min(0,Math.max(w-1536*sc,w/2-mountainPlayer.x*sc)),y:Math.min(0,Math.max(h-1024*sc,h/2-mountainPlayer.y*sc))}}
+function mountainView(){
+ const w=ctx.canvas.width,h=ctx.canvas.height,sc=Math.min(w/1536,h/1024)*3.2;
+ // The physical cavern exit is at the bottom of the painting. When a
+ // sibling approaches it, reserve the touch HUD's lower corridor so its
+ // door stays on the canvas rather than behind the hotbar. Both painting
+ // and pointer conversion use this same projection; the map itself and
+ // walkable floor never move. Fade the reserve along the actual approach.
+ const approach=clamp((mountainPlayer.y-840)/120,0,1)*
+  clamp((220-Math.abs(mountainPlayer.x-790))/90,0,1);
+ const reserve=approach*Math.min(h*.48,220*h/Math.max(1,H));
+ return {sc,x:Math.min(0,Math.max(w-1536*sc,w/2-mountainPlayer.x*sc)),
+  y:Math.min(0,Math.max(h-reserve-1024*sc,(h-reserve)/2-mountainPlayer.y*sc))};
+}
 function drawMountain(){if(mountainChamber){drawMountainChamber();return}const v=mountainView();ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#100e12';ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);ctx.translate(v.x,v.y);ctx.scale(v.sc,v.sc);ctx.imageSmoothingEnabled=false;ctx.drawImage(mountainArt,0,0,1536,1024);drawMountainHearth();for(const f of caveFoodinis()){const y=f.y-(f.hopLeft>0?Math.sin(f.hopLeft/350*Math.PI)*9:0);ellipse(f.x,f.y,9,3,'#161b1680');ellipse(f.x,y-5,8,5,f.colour||'#63a64b');ellipse(f.x-4,y-9,3,3,f.colour||'#63a64b');ellipse(f.x+4,y-9,3,3,f.colour||'#63a64b');ellipse(f.x-4,y-10,1,1,'#171b12');ellipse(f.x+4,y-10,1,1,'#171b12');}const residents=caveTrolls.filter(t=>t.room==='mountain'&&!caveDutyInRoom(t)&&mountainWalkable(t.x,t.y)).sort((a,b)=>a.y-b.y);const paint=t=>drawTrollSprite(t.sprite,t.x,t.y,78,t.dir,t.walking,t.clock);for(const t of residents)if(t.y<=mountainPlayer.y)paint(t);drawMountainPlayer();for(const t of residents)if(t.y>mountainPlayer.y)paint(t);ctx.restore();drawMountainLabel('',mountainPrompt());}
 function tapStumpInterior(x,y){
  const visit=visitorRoom==='stump'||visitorRoom==='vault',vault=visit?visitorRoom==='vault':inTreasureCave;

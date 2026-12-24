@@ -1224,3 +1224,5 @@ require("./southern-river.cjs");
 require("./woodland-paint-viewport.cjs");
 
 require("./interior-art-loader.cjs");
+
+require("./cavern-camera-exit.cjs");
