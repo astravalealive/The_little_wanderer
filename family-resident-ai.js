@@ -88,6 +88,8 @@
   hamletSown:Object.freeze({action:'tend',line:'I sowed real barley seed in the field.',priority:3,ttl:86400000}),
   hamletHarvest:Object.freeze({action:'gather',line:'I cut a real harvest of ripe barley.',priority:4,ttl:86400000}),
   hamletBarleyDelivered:Object.freeze({action:'trade',line:'I delivered a genuine load of barley to the bakehouse.',priority:4,ttl:86400000}),
+  hamletFishGift:Object.freeze({action:'trade',line:'At the bakehouse, a parcel of surplus fish was exchanged for barley.',priority:4,ttl:86400000}),
+  hamletFishStored:Object.freeze({action:'trade',line:'I brought the coastal fish safely back to the barn.',priority:4,ttl:86400000}),
   hamletWool:Object.freeze({action:'herd',line:'I sheared a real mature fleece and gathered wool.',priority:3,ttl:86400000}),
   hamletWoolStored:Object.freeze({action:'herd',line:'I put genuine fleece into the shared wool store.',priority:3,ttl:86400000}),
   hamletSpun:Object.freeze({action:'craft',line:'I spun actual fibre into yarn.',priority:3,ttl:86400000}),

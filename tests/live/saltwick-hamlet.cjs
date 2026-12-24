@@ -24,7 +24,7 @@ assert.equal(url.hostname,'127.0.0.1');
       advanceSaltwickNetwork();},
      pauseRendering(paused){pageSuspended=paused;},
      geometry(id){return saltwickArt.homeSpec({id});},
-     read(){return {v:saltwickHamletView(),growerDraws,houseDraws,drawnSack,room:visitorBuilding?.id,x:state.x,y:state.y,haigen:stockhouseVisit,coast:saltwickResidents.stock.grain,bread:saltwickResidents.stock.bread,mealPot:{...hamletFarm.mealPot}};},
+     read(){return {v:saltwickHamletView(),growerDraws,houseDraws,drawnSack,room:visitorBuilding?.id,x:state.x,y:state.y,haigen:stockhouseVisit,coast:saltwickResidents.stock.grain,coastalFish:saltwickResidents.stock.fish,bread:saltwickResidents.stock.bread,mealPot:{...hamletFarm.mealPot}};},
      screen(dx,dy,id=24000){const o=saltwickArt.homeSpec({id}),b=gameCanvas.getBoundingClientRect(),z=worldZoom();
       return {x:b.left+(W/2+(o.x+dx-cam.x)*z)*b.width/W,y:b.top+(H/2+(o.y+dy-cam.y)*z)*b.height/H};},
      probe(){const bad=[];let n=0;
@@ -139,14 +139,19 @@ assert.equal(url.hostname,'127.0.0.1');
   const loaded=await p.evaluate(()=>hamletQA.store());assert.equal(loaded.supply.cargo,expectedCargo);assert.equal(loaded.supply.total,0);
   await p.reload({waitUntil:'domcontentloaded'});await ready();
   assert.equal((await read()).v.supply.cargo,expectedCargo);
+  await stage(1314.1,1770,7418);const fishBefore=(await read()).coastalFish;
   await stage(1315.1,1770,7418);const delivered=await read();
   assert.equal(delivered.v.supply.total,expectedCargo);assert.equal(delivered.coast,expectedCargo);assert.equal(delivered.v.supply.cargo,0);
-  assert.match(delivered.v.person.activity,/Handing barley over/);
+  // This exact scarcity fixture now earns a real reciprocal fish parcel.
+  assert.match(delivered.v.person.activity,/Giving barley and receiving a fish parcel/);
+  assert.equal(delivered.coastalFish,fishBefore-1);assert.equal(delivered.v.supply.fishCargo,1);assert.equal(delivered.v.fish,0);
   await p.locator('#interactBtn').tap();
   assert.match(await p.locator('#modalBody').textContent(),new RegExp('Village grain: '+expectedCargo+'.*Delivered to Runa: '+expectedCargo,'s'));
   await p.locator('#closeBtn').tap();await snap('barley-at-bakery');
   await stage(1316.2,1770,7418);assert.equal((await read()).coast,expectedCargo-1);assert.equal((await read()).bread,1);
-  await stage(1364.2,952,6441);assert.equal((await read()).v.supply.messageBarley,expectedCargo);
+  await stage(1340,1580,6750);const back=await read();assert.ok(back.v.person.moving&&back.v.person.barleySack);assert.equal(back.v.supply.fishCargo,1);assert.equal(back.v.fish,0);
+  await stage(1364.2,952,6441);const returned=await read();assert.equal(returned.v.supply.messageBarley,expectedCargo);
+  assert.equal(returned.v.supply.fishCargo,0);assert.equal(returned.v.supply.fishDelivered,1);assert.equal(returned.v.fish,1);
   await p.locator('#interactBtn').tap();assert.match(await p.locator('#modalBody').textContent(),new RegExp('Shared barn tally.*Last accepted: '+expectedCargo,'s'));await p.locator('#closeBtn').tap();
   await stage(1390,655,5570);assert.ok((await read()).v.person.inside,'Sigrid only returns to one home');
   assert.deepEqual(errors,[]);

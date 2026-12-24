@@ -146,3 +146,56 @@ console.log('Barley carriage: productive days, actual load and bake, regular har
  assert.equal(bad.mealPot.remaining,0,'unbacked saved food cannot be invented');
  console.log('Hamlet meals: actual grain debit, three finite portions, mid-pot reload, same-slot replay prevention and reserve passed.');
 }
+
+// Reciprocal provisions: only a real delivery and surplus fish at an actual
+// meeting can create one carried parcel; it becomes food only at the barn.
+{
+ const S=require("../saltwick-life.js");
+ const fixture=(fish=6,grain=8)=>({p:S.create({version:1,cursor:15,stock:{grain:0,fish,shoal:10}},15),q:h.create({version:1,cursor:15,seed:2,grain,sown:-1},15)});
+ const {p,q}=fixture();S.advanceNetwork(p,q,29);assert.equal(q.supply.cargo,2);
+ S.advanceNetwork(p,q,54);const available=p.stock.fish;
+ S.advanceNetwork(p,q,55,{exchange:()=>true});
+ assert.equal(q.supply.accepted,2);assert.equal(q.grain,6);assert.equal(p.stock.fish,available-1);
+ assert.equal(q.supply.fishCargo,1);assert.equal(q.fish,0);assert.equal(q.supply.fishDelivered,0);
+ const r=h.create(h.snapshot(q),55),s=S.create(S.snapshot(p),55);assert.deepEqual(r,h.snapshot(q));
+ S.advanceNetwork(s,r,101);assert.equal(r.fish,0);assert.equal(r.supply.fishCargo,1);
+ assert.ok(h.view(r,101).person.barleySack);
+ S.advanceNetwork(s,r,102);assert.equal(r.fish,1);assert.equal(r.supply.fishCargo,0);assert.equal(r.supply.fishDelivered,1);
+ S.advanceNetwork(s,r,150);assert.equal(h.meal(r,'sigrid',150).food,'fish');assert.equal(r.fish,0);assert.equal(r.fishEaten,1);
+ assert.equal(h.meal(r,'sigrid',150),null);assert.equal(r.mealPot.grainUsed,0);assert.equal(r.mealPot.missed,0);
+ // Restore the two settlement ledgers, not a gift flag, for a second real delivery
+ // under renewed controlled shortage. The first actual return persists.
+ const second=h.create({...h.snapshot(r),cursor:DAY+15,grain:8,seed:2,sown:-1},DAY+15);
+ const coast=S.create({version:1,cursor:DAY+15,stock:{grain:0,fish:6,shoal:10}},DAY+15);
+ S.advanceNetwork(coast,second,DAY+102);assert.equal(second.supply.fishDelivered,2);assert.equal(second.fish,1);
+ const trust=h.create({...h.snapshot(second),cursor:2*DAY+15,grain:8,seed:2,sown:-1},2*DAY+15);
+ const noTrust=h.create({version:1,cursor:2*DAY+15,grain:8,seed:2,sown:-1},2*DAY+15);
+ for(const [farm,expected] of [[trust,2*DAY+16],[noTrust,null]]){
+  const coast=S.create({version:1,cursor:2*DAY+15,stock:{grain:5}},2*DAY+15);
+  S.advanceNetwork(coast,farm,2*DAY+16);
+  assert.equal(farm.supply.day===2?2*DAY+16:null,expected);
+ }
+ // Coast protects real fish reserve: no fabricated gift, barley still accepted.
+ for(const reason of ['reserve','no-meeting','no-need','closed']){
+  const {p,q}=fixture(reason==='reserve'?0:6,reason==='no-need'?12:8);
+  S.advanceNetwork(p,q,54);const stock=p.stock.fish;
+  S.advanceNetwork(p,q,55,{exchange:()=>reason!=='no-meeting',road:reason!=='closed'});
+  assert.equal(q.supply.fishCargo,0,reason);assert.equal(p.stock.fish,stock,reason);
+  assert.equal(q.supply.accepted,reason==='closed'?0:2,reason);
+ }
+ // Unbacked saved fish/cargo cannot be minted; an interrupted return remains
+ // on the actual carrier until the existing network is available.
+ const invalid=h.create({version:1,cursor:55,grain:6,fish:3,supply:{day:0,loaded:2,accepted:2,giftAt:55,fishCargo:1}},55);
+ assert.equal(invalid.fish,0);assert.equal(invalid.supply.fishCargo,0);
+ const interrupted=fixture();S.advanceNetwork(interrupted.p,interrupted.q,55);
+ S.advanceNetwork(interrupted.p,interrupted.q,102,{road:false});
+ assert.equal(interrupted.q.fish,0);assert.equal(interrupted.q.supply.fishCargo,1);
+ const restored=h.create(h.snapshot(interrupted.q),102);
+ S.advanceNetwork(interrupted.p,restored,DAY+23);
+ const returnLeg=h.view(restored,DAY+23).person;
+ assert.ok(returnLeg.barleySack&&returnLeg.supplyTrip&&returnLeg.moving&&restored.fish===0);
+ S.advanceNetwork(interrupted.p,restored,DAY+29);
+ assert.equal(restored.fish,1);assert.equal(restored.supply.fishCargo,0);assert.equal(restored.supply.fishGiven,1);assert.equal(restored.supply.fishDelivered,1);
+ S.advanceNetwork(interrupted.p,restored,DAY+30);assert.equal(restored.fish,1);
+ console.log('Reciprocal provisions: real gift, physical cargo, reload, finite fish meal, reserve refusal, no-meeting and earned goodwill passed.');
+}

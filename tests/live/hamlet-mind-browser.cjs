@@ -69,6 +69,40 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
    }
    return {grain:q.grain,stored:q.stored,seed:q.seed,seedsReserved,delivered:q.supply.total,cargo:q.supply.cargo,pot:q.mealPot,minHealth,emptyDays,food:['sigrid','hallvard','tove'].map(id=>this.mind(id).needs.food),balanced:q.stored-seedsReserved-q.supply.total-q.supply.cargo-q.mealPot.grainUsed===q.grain};
   },
+  fishGift(){
+   this.day=700;const q=this.setup(15,{seed:2,grain:8,sown:-1},{grain:0,fish:6,shoal:10});
+   for(const id of ['sigrid','saltwick-runa','saltwick-asa','hallvard','tove'])Object.assign(this.mind(id).needs,{food:90,energy:90,health:96});
+   // A fresh synthetic relationship pair, separate from the preceding long replay.
+   for(const id of ['sigrid','saltwick-runa']){
+    const m=this.mind(id);m.memory=m.memory.filter(e=>!['hamletFishGift','hamletFishStored','hamletBarleyDelivered'].includes(e.tag));
+   }
+   const trustBefore=this.mind('sigrid').relationships['saltwick-runa']??50;
+   this.step(29);const carry=this.pose().person;this.step(54);const fishBefore=saltwickResidents.stock.fish;
+   this.step(55);const meet=this.pose().person,runa=saltwickLife.view(saltwickResidents,state.daytime,saltwickResolvedLayout()).people.find(a=>a.id==='runa');
+   const gift={before:fishBefore,after:saltwickResidents.stock.fish,cargo:q.supply.fishCargo,barley:q.supply.accepted,fish:q.fish,meet:dist(meet,runa),moving:runa.moving,
+    sigrid:this.mind('sigrid').memory.find(e=>e.tag==='hamletFishGift'&&e.via==='conversation'),firsthand:this.mind('sigrid').memory.find(e=>e.tag==='hamletFishGift'&&e.via==='firsthand'),trustBefore,trustAfter:this.mind('sigrid').relationships['saltwick-runa'],runa:this.mind('saltwick-runa').memory.find(e=>e.tag==='hamletFishGift'),
+    barleyReport:this.mind('saltwick-runa').memory.find(e=>e.tag==='hamletBarleyDelivered'&&e.via==='conversation'),walk:dist(carry,meet),ledger:saltwickBarleyLedger(q.supply,true)};
+   this.step(78);const back=this.pose().person;
+   return {gift,back:{carrying:back.barleySack,distance:dist(meet,back),fish:q.fish,cargo:q.supply.fishCargo},saved:this.saveProof()};
+  },
+  finishFish(){
+   const q=hamletFarm;this.day=Math.floor(q.cursor/180);const before=q.fish;
+   this.step(102);const stored={fish:q.fish,cargo:q.supply.fishCargo,delivered:q.supply.fishDelivered,remembered:this.mind('sigrid').memory.some(e=>e.tag==='hamletFishStored')};
+   this.step(149);this.mind('sigrid').needs.food=10;this.step(150);const eaten={fish:q.fish,used:q.fishEaten,food:q.meals.sigrid.food,needs:this.mind('sigrid').needs.food,grain:q.grain,pot:{...q.mealPot}};
+   advanceSaltwickNetwork();return {before,stored,eaten,replay:q.fishEaten,ledger:saltwickBarleyLedger(q.supply,true)};
+  },
+  interruptedFish(){
+   this.day=701;const q=this.setup(15,{seed:2,grain:8,sown:-1},{grain:0,fish:6,shoal:10});
+   for(const id of ['sigrid','saltwick-runa','saltwick-asa'])Object.assign(this.mind(id).needs,{food:90,energy:90,health:96});
+   this.step(55);const gift=q.supply.fishCargo;
+   worldEditorHidden.add(24006);
+   try{this.step(102);}finally{worldEditorHidden.delete(24006);}
+   const held={fish:q.fish,cargo:q.supply.fishCargo};
+   this.day++;this.step(16);const start=this.pose().person;this.step(23);const mid=this.pose().person;
+   const leg={moving:mid.moving,carrying:mid.barleySack,distance:dist(start,mid),fish:q.fish};
+   this.step(29);const at=this.pose().person;
+   return {gift,held,leg,fish:q.fish,cargo:q.supply.fishCargo,delivered:q.supply.fishDelivered,dry:drySceneryGround(at.x,at.y,5),atBarn:dist(at,inlandFarm.barn)};
+  },
   saveProof(){save();return {roster:structuredClone(residentBook.actors),ledger:inlandFarm.snapshot(hamletFarm)};},
   loaded:()=>({roster:loadHamletRoster,ledger:loadHamletLedger})
  };
@@ -84,5 +118,19 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
  assert.ok(r.rest.energy>25&&r.rest.inside&&r.rest.action==='sleep'&&r.rest.grain===6);
  await p.reload({waitUntil:'domcontentloaded'});await ready();const loaded=await p.evaluate(()=>hamletMindQA.loaded());const stable=book=>Object.fromEntries(Object.entries(book).map(([id,{decision,decisionAt,...a}])=>[id,a]));assert.deepEqual(stable(loaded.roster),stable(r.saved.roster));assert.deepEqual(loaded.ledger,r.saved.ledger);assert.deepEqual(errors,[]);
  if(width===390){const z=await p.evaluate(()=>hamletMindQA.balance());console.log('BALANCE',JSON.stringify(z));assert.ok(z.balanced&&z.pot.served<=z.pot.grainUsed*3&&z.minHealth>70&&z.emptyDays<=2&&z.food.every(n=>n>40));}
- console.log('PASS',width,height,'all rural minds and ledger saved');await p.close();
+ const f=await p.evaluate(()=>hamletMindQA.fishGift());console.log('FISH',width,height,JSON.stringify({...f,saved:undefined}));
+ assert.equal(f.gift.barley,2);assert.equal(f.gift.after,f.gift.before-1);assert.equal(f.gift.cargo,1);assert.equal(f.gift.fish,0);
+ assert.ok(f.gift.walk>1000&&f.gift.meet<=55&&!f.gift.moving,JSON.stringify(f.gift));
+ assert.equal(f.gift.runa?.via,'firsthand');assert.equal(f.gift.sigrid?.via,'conversation');assert.equal(f.gift.sigrid?.source,'saltwick-runa');assert.equal(f.gift.sigrid.at,f.gift.runa.at);assert.equal(f.gift.firsthand?.author,'sigrid');assert.ok(f.gift.trustAfter>f.gift.trustBefore&&f.gift.barleyReport);
+ assert.ok(f.back.carrying&&f.back.distance>400);assert.equal(f.back.fish,0);assert.equal(f.back.cargo,1);
+ await p.reload({waitUntil:'domcontentloaded'});await ready();const cargoLoad=await p.evaluate(()=>hamletMindQA.loaded());
+ assert.deepEqual(cargoLoad.ledger,f.saved.ledger);assert.deepEqual(stable(cargoLoad.roster),stable(f.saved.roster));
+ const done=await p.evaluate(()=>hamletMindQA.finishFish());console.log('FISH RETURN',width,height,JSON.stringify(done));
+ assert.equal(done.before,0);assert.deepEqual(done.stored,{fish:1,cargo:0,delivered:1,remembered:true});
+ assert.equal(done.eaten.fish,0);assert.equal(done.eaten.used,1);assert.equal(done.eaten.food,'fish');assert.ok(done.eaten.needs>40);assert.equal(done.eaten.pot.grainUsed,0);assert.equal(done.replay,1);assert.match(done.ledger,/Eaten: 1/);
+ const interrupted=await p.evaluate(()=>hamletMindQA.interruptedFish());console.log('INTERRUPTED',width,height,JSON.stringify(interrupted));
+ assert.equal(interrupted.gift,1);assert.deepEqual(interrupted.held,{fish:0,cargo:1});assert.ok(interrupted.leg.moving&&interrupted.leg.carrying&&interrupted.leg.distance>200&&interrupted.leg.fish===0);
+ assert.equal(interrupted.fish,1);assert.equal(interrupted.cargo,0);assert.equal(interrupted.delivered,1);assert.ok(interrupted.dry&&interrupted.atBarn<10);
+ assert.deepEqual(errors,[]);
+ console.log('PASS',width,height,'all rural minds, reciprocal exchange and ledger saved');await p.close();
  }}finally{await browser.close();}})().catch(e=>{console.error(e);process.exit(1);});

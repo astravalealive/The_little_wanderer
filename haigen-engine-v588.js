@@ -8735,6 +8735,12 @@ const saltwickResidents=saltwickLife?.create(state.saltwickLife,state.daytime);
   if(Math.floor(state.daytime)<=Math.min(hamletFarm.cursor,saltwickResidents.cursor))return;
   saltwickLife.advanceNetwork(saltwickResidents,hamletFarm,state.daytime,{
    road:![24000,24006,280001].some(id=>worldEditorHidden.has(id)),
+   exchange:(port,farm,t)=>{
+    if(worldEditorHidden.has(280013))return false;
+    const s=inlandFarm.view(farm,t,isolatedFarmhouseLayout||inlandFarm.layout).person,
+     r=saltwickLife.view(port,t,saltwickResolvedLayout()).people.find(a=>a.id==='runa');
+    return !!(r&&!s.inside&&!s.moving&&!r.inside&&!r.moving&&dist(s,r)<=55);
+   },
    fold:!worldEditorHidden.has(24003),loom:!worldEditorHidden.has(24005),mind:saltwickMindReady?saltwickMindHost():null,hamletMind:saltwickMindReady?{completed:hamletMindHour}:null
   });
   advanceRagnhildDiary();
@@ -8773,7 +8779,7 @@ const saltwickResidents=saltwickLife?.create(state.saltwickLife,state.daytime);
  }
  function drawSaltwickCarrier(list){
   drawEmberSupply(list);
-  if(!saltwickArt||!hamletFarm||hamletFarm.supply.day!==Math.floor(state.daytime/180)||
+  if(!saltwickArt||!hamletFarm||![hamletFarm.supply.day,hamletFarm.supply.fishReturnDay].includes(Math.floor(state.daytime/180))||
    Math.abs(cam.x-1355)>W/(2*worldZoom())+960||
    Math.abs(cam.y-6460)>H/(2*worldZoom())+1080||worldEditorHidden.has(24000))return;
   const a=saltwickHamletView().person,z=worldZoom();
@@ -8785,12 +8791,15 @@ const saltwickResidents=saltwickLife?.create(state.saltwickLife,state.daytime);
   const note=shared&&s.seenAt>=0?'<p><b>Shared barn tally</b> · Last accepted: '+s.messageBarley+
    ' · Wool on shelf: '+s.messageWool+' · Cloth in store: '+s.messageCloth+
    (s.heardAt>=s.seenAt?' · Tove has seen this receipt.':'')+'</p>':'';
-  return '<p>Barley in transit: '+s.cargo+' · Delivered to Runa: '+s.total+' · Returned to barn: '+s.returned+'</p>'+note;
+  const exchange=s.fishCargo||s.fishDelivered?'<p>Coastal fish in transit: '+s.fishCargo+' · Returned to the hamlet: '+s.fishDelivered+
+   (shared?' · Fish in the barn: '+hamletFarm.fish+' · Eaten: '+hamletFarm.fishEaten:'')+
+   (s.fishDelivered>=2?' · Two successful return gifts have earned earlier offers of help.':'')+'</p>':'';
+  return '<p>Barley in transit: '+s.cargo+' · Delivered to Runa: '+s.total+' · Returned to barn: '+s.returned+'</p>'+exchange+note;
  }
  function inspectSaltwickHamlet(actor){
   if(!actor||!hamletFarm)return false;
   if(Math.abs(actor.x-900)>495||Math.abs(actor.y-5990)>520){
-   if(hamletFarm.supply.day!==Math.floor(state.daytime/180)||worldEditorHidden.has(24000))return false;
+   if(![hamletFarm.supply.day,hamletFarm.supply.fishReturnDay].includes(Math.floor(state.daytime/180))||worldEditorHidden.has(24000))return false;
    const a=saltwickHamletView().person;
    if(!a.supplyTrip||a.inside||Math.hypot(actor.x-a.x,actor.y-a.y)>48)return false;
    open('<h2>Sigrid · Barley grower</h2><p>'+a.activity+'</p>'+saltwickBarleyLedger(hamletFarm.supply));
@@ -31732,7 +31741,20 @@ function hamletMindHour(q,t,before){
  const f=find('sigrid'),h=find('hallvard'),w=find('tove');
  if(q.sown===t&&q.seed<before.seed)record('sigrid','tend','done','barley-field','hamletSown',f);
  if(q.harvested>before.harvested)record('sigrid','gather','done','barley-field','hamletHarvest',f);
- if(q.supply.total>before.total)record('sigrid','trade','done','saltwick-bakehouse','hamletBarleyDelivered',f);
+ if(q.supply.total>before.total){
+  record('sigrid','trade','done','saltwick-bakehouse','hamletBarleyDelivered',f);
+  const r=saltwickLife.view(saltwickResidents,t,saltwickResolvedLayout()).people.find(a=>a.id==='runa');
+  const inReach=r&&!f.inside&&!f.moving&&!r.inside&&!r.moving&&dist(f,r)<=55;
+  if(inReach)residentAI.share(residentBook,'sigrid','saltwick-runa',{now:clock,tag:'hamletBarleyDelivered',inReach:true,firsthand:true});
+  if(q.supply.giftAt===t&&q.supply.giftAt!==before.giftAt){
+   record('sigrid','trade','done','hamlet-fish-exchange','hamletFishGift',f);
+   if(inReach){
+    residentAI.record(residentBook,'saltwick-runa',{now:clock,action:'trade',outcome:'done',target:'hamlet-fish-exchange',tag:'hamletFishGift',location:r});
+    residentAI.share(residentBook,'saltwick-runa','sigrid',{now:clock,tag:'hamletFishGift',inReach:true,firsthand:true});
+   }
+  }
+ }
+ if(q.supply.fishDelivered>before.fishDelivered)record('sigrid','trade','done','hamlet-barn','hamletFishStored',{x:inlandFarm.barn.x,y:inlandFarm.barn.y});
  if(q.grazed>before.grazed&&!h.inside)record('hallvard','herd','observed','sheepfold','livestockSafe',h);
  if(q.rawWool>before.rawWool)record('hallvard','herd','done','sheepfold','hamletWool',h);
  if(q.woolStored>before.woolStored)record('hallvard','herd','done','wool-shelf','hamletWoolStored',h);
