@@ -28,6 +28,7 @@
   'dwarf-sindri':profile({food:80,energy:88,health:96,knowledge:32,company:59},{forge:45,craft:49,trade:32,scout:46,patrol:22,socialize:32}),
   'dwarf-dave':profile({food:80,energy:88,health:96,knowledge:46,company:42},{forge:31,craft:24,trade:53,scout:39,patrol:25,socialize:43}),
   'dwarf-watch':profile({food:80,energy:88,health:96,knowledge:60,company:62},{forge:29,craft:33,trade:33,scout:31,patrol:52,socialize:29}),
+  brian:profile({food:84,energy:91,health:96,knowledge:55,company:65},{patrol:49,scout:43,repair:32,gather:29,socialize:29,rest:14,study:26}),
   'grand-kev':profile({food:82,energy:88,health:96,knowledge:55,company:68},{repair:53,craft:46,patrol:39,scout:33,gather:31,socialize:28}),
   'grand-nanny':profile({food:85,energy:84,health:96,knowledge:47,company:42},{gather:40,scout:30,socialize:48,tend:38,study:34}),
   villager:profile({food:83,energy:86,health:91},{trade:32,gather:35,herd:36,fish:36,bake:36,craft:29,tend:37,repair:22}),

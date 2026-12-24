@@ -19,6 +19,7 @@ on:
       - 'tests/troll-mind.cjs'
       - 'tests/live/troll-minds-browser.cjs'
       - 'tests/live/grand-minds-browser.cjs'
+      - 'tests/live/brian-mind-browser.cjs'
       - 'tests/live/resident-wood-proposal.cjs'
       - 'tests/live/firefly-foreground.cjs'
       - 'tests/live/inca-night-watch.cjs'
@@ -291,6 +292,7 @@ jobs:
           node tests/live/grandparents-evening.cjs
           GAME_PROFILE_URL="$REBIRTH_QA_URL" node tests/live/grand-minds-browser.cjs
           node tests/live/brian-evening.cjs
+          GAME_PROFILE_URL="$REBIRTH_QA_URL" node tests/live/brian-mind-browser.cjs
   overnight-world-polish:
     runs-on: ubuntu-latest
     timeout-minutes: 10

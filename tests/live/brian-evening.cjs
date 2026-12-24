@@ -19,6 +19,9 @@ window.brianEveningQA={
    if(!start)throw Error('Missing dry Brian approach');
    phase(101);
    state.autonomy=false;state.collapse=0;controlledSibling='haigen';
+   // The fixture positions both siblings on outdoor seats. On slow boot
+   // the camera may already have opened the nearby home: reset that view too.
+   homeInside=false;
    const late=choose();
    const clear=(p)=>{Object.assign(a,{...p,ready:true,inside:false,path:[],wait:100,steps:0});brianJourney=null;brianTrail=null;releaseBrianEveningGuest();brianEveningGuest.retry=0;};
    clear(start);

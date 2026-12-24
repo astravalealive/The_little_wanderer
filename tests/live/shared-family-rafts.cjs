@@ -90,7 +90,9 @@ assert.equal(url.hostname,'127.0.0.1');
     };
    `+mark)});
   });
-  const ready=()=>page.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.shareQA,null,{timeout:65000});
+  const ready=async()=>{await page.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.shareQA,null,{timeout:65000});
+   // Real pointer input needs the loading veil to have faded before the fixture pauses simulation.
+   await page.waitForFunction(()=>{const opening=document.getElementById('woodlandOpening');return !opening||opening.hidden||getComputedStyle(opening).pointerEvents==='none';},undefined,{timeout:60000});};
   await page.goto(url.href,{waitUntil:'domcontentloaded'});await ready();
   const f=await page.evaluate(()=>shareQA.fixture('main','inca','inca'));assert.equal(f.available,true,JSON.stringify(f));assert.equal(f.prompt,'Rafts');
   await page.locator('#interactBtn').tap();

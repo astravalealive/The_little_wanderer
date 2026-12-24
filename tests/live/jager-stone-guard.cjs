@@ -11,6 +11,7 @@ assert.equal(url.hostname,'127.0.0.1');
   await r.fulfill({response,body:raw.replace(mark,`
   const jagerSavedAtBoot=state.jager?{...state.jager}:null;
   window.jagerQA={
+   artReady:()=>jagerArt.complete&&jagerArt.naturalWidth===768,
    start(){
     pageSuspended=true;state.autonomy=false;state.daytime=53;state.campClearingDone=true;state.campTier=5;
     delete state.jager;Object.assign(brianActor,{x:1532,y:1932,ready:true,inside:false,path:[],wait:0});
@@ -51,7 +52,7 @@ assert.equal(url.hostname,'127.0.0.1');
  `+mark)});
  });
  await p.goto(url.href,{waitUntil:'domcontentloaded'});await p.waitForFunction(()=>window.jagerQA&&window.__haigenWorldReady,null,{timeout:65000});
- await p.waitForTimeout(300);const init=await p.evaluate(()=>jagerQA.start());assert.equal(init.ready,768);
+ await p.waitForFunction(()=>window.jagerQA.artReady(),null,{timeout:30000});const init=await p.evaluate(()=>jagerQA.start());assert.equal(init.ready,768);
  const m=await p.evaluate(()=>jagerQA.move());console.log('STONE WALK',JSON.stringify(m));
  assert.equal(m.dog.phase,'bonded');assert.ok(m.max<8&&m.total>900&&m.steps>80&&m.dry&&m.gap<150);
  if(process.env.JAGER_SCREEN){await p.evaluate(()=>jagerQA.frame());await p.screenshot({path:process.env.JAGER_SCREEN});}

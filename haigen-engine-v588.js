@@ -16716,7 +16716,7 @@ function tapCampCheckIn(x,y,aboveSeat=false){
   const pending=id&&campRequestPending(id) &&
    (id==='kev'?state.structures.some(p=>kevRequestTorchTarget(grandBook.actors.kev,p)):!incey.run);
   open(`<h2>${h.name}</h2><p id="campCheckInActivity">${h.activity}</p>`+
-   (id?grandMindSummary(id):'')+
+   (id?grandMindSummary(id):h.name==='Uncle Brian'?brianMindStatus():'')+
    (pending?'<p>The request is on their list.</p>':'')+
    (label?`<button type="button" class="btn" id="campResidentRequest">${label}</button>`:''));
   const button=$('campResidentRequest');
@@ -27851,7 +27851,7 @@ function elfInvestigate(p){
  }
  return null;
 }
-const residentRoster={haigen:'haigen',inca:'inca',amy:'amy',ironside:'ironside',ragnhild:'villager','elf-male':'elf-scout','elf-female':'elf-gatherer','elf-elder':'elf-keeper','elf-blonde':'elf-finder','troll-bram':'troll-bram','troll-pip':'troll-pip','troll-orla':'troll-orla','troll-tor':'troll-tor','dwarf-brokkr':'dwarf-brokkr','dwarf-sindri':'dwarf-sindri','dwarf-dave':'dwarf-dave','dwarf-watch':'dwarf-watch',kev:'grand-kev',nanny:'grand-nanny'};
+const residentRoster={haigen:'haigen',inca:'inca',amy:'amy',ironside:'ironside',ragnhild:'villager','elf-male':'elf-scout','elf-female':'elf-gatherer','elf-elder':'elf-keeper','elf-blonde':'elf-finder','troll-bram':'troll-bram','troll-pip':'troll-pip','troll-orla':'troll-orla','troll-tor':'troll-tor','dwarf-brokkr':'dwarf-brokkr','dwarf-sindri':'dwarf-sindri','dwarf-dave':'dwarf-dave','dwarf-watch':'dwarf-watch',kev:'grand-kev',nanny:'grand-nanny',brian:'brian'};
 const residentBook=state.familyResidents=residentAI.load(state.familyResidents,residentRoster);
 state.residentClock=clamp(Number(state.residentClock)||0,0,9e13);
 const amyLodging=state.amyLodging&&typeof state.amyLodging==='object'&&!Array.isArray(state.amyLodging)?state.amyLodging:{};
@@ -29490,6 +29490,7 @@ function applyDinner(id){
  if(id==='haigen'){state.hunger=Math.min(100,state.hunger+32);startHaigenAction('eat',820);}
  else if(id==='inca'){const n=incaMind().needs;n.hunger=Math.min(100,n.hunger+32);incaActor.foodPause=1000;}
  else if(id==='amy')amyRecord('eat','done',m.m.dish,null,amyActor,32);
+ else if(id==='brian')brianMindRecord('eat','done','camp-meal',null,brianActor,32);
  const reaction=m.m.feedback.at(-1);if(reaction?.id===id&&campDistance(state.x,state.y)<430)notify(familyDinerNames[id]+': '+reaction.text);
  save();return true;
 }
@@ -31492,6 +31493,7 @@ const brianSpots=[[-134,198],[181,223],[228,62],[80,126],[-253,115],[-204,283],[
 const brianActor={x:0,y:0,ready:false,dir:'down',moving:false,steps:0,index:0,wait:0,path:[],inside:false,residentRouteKey:'brian'};
 const brianHomeFoot={x:BRIAN_LODGE_SITE.x,y:BRIAN_LODGE_SITE.y+38};
 let brianJourney=null,brianTrail=null,brianCompanion=null;
+let brianMindTrip=null;const brianMindRuntime={restMs:0,probe:0,retry:0,heardAfter:0,noise:null,shareAfter:0,patrol:null};
 const brianDry=(x,y)=>incaLand(x,y)&&!incaDoorAt({x,y});
 function brianWalkTo(a,goal,dt,plan=null,speed=.104){
  const g=plan?familyHomeLeg(a,goal,plan):goal;
@@ -31511,6 +31513,102 @@ function brianWalkTo(a,goal,dt,plan=null,speed=.104){
  Object.assign(a,{x,y,moving:true,dir:trollFacing(dx,dy),steps:(a.steps+n)%40000});saveBrian();
  return dist(a,goal)<=13;
 }
+function brianMindRecord(action,outcome,target,tag,location=brianActor,gain){
+ const ok=residentAI.record(residentBook,'brian',{now:state.residentClock,action,outcome,target,tag,location,gain});
+ if(ok&&['eat','rest'].includes(action)&&outcome==='done'){
+  const n=residentBook.actors.brian.needs;if(n.food>=45&&n.energy>=40)n.health=Math.min(100,n.health+2);
+ }
+ return ok;
+}
+function brianMindOutside(a){
+ return a.ready&&!a.inside&&!sharedRaftActorRide('brian')&&brianVoyageState().phase==='moored'&&brianDry(a.x,a.y);
+}
+function brianMindPeers(a){
+ return ['kev','nanny'].map(id=>({id,a:grandBook.actors[id],r:grandparents.runtime[id]})).filter(q=>grandMindOutside(q.id,q.a)&&
+  !campDanger(q.a.x,q.a.y)&&q.r.pose!=='rest'&&dist(a,q.a)<340&&grandMindClear(a,q.a));
+}
+function brianMindShare(a,peer){
+ if(!brianMindOutside(a)||campDanger(a.x,a.y)||!grandMindOutside(peer.id,peer.a)||campDanger(peer.a.x,peer.a.y)||
+   dist(a,peer.a)>105||!grandMindClear(a,peer.a))return false;
+ const opts={now:state.residentClock,inReach:true,firsthand:true};
+ const one=residentAI.share(residentBook,'brian',peer.id,opts),two=residentAI.share(residentBook,peer.id,'brian',opts);
+ if(one||two)save();return one||two;
+}
+function brianMindTick(a,dt){
+ const r=brianMindRuntime,m=residentBook.actors.brian,now=state.residentClock;if(!m)return;
+ const resting=a.inside||isHeadSeated('brian')||!!brianEveningSeatView();
+ residentAI.advance(residentBook,'brian',dt,{activity:resting?'idle':a.moving?'moving':'idle'});
+ if(resting){
+  r.restMs+=dt;
+  if(r.restMs>=9000){r.restMs=0;if(m.needs.energy<96){brianMindRecord('rest','done',a.inside?'lodge':'hearth-seat',null,a,a.inside?34:18);save();}}
+ }else r.restMs=0;
+ if(now<r.probe||!brianMindOutside(a))return;r.probe=now+1200;
+ const threat=[...beasts,...regionalWildlife].find(b=>animalAlive(b)&&hostileWildlife(b)&&dist(a,b)<140&&grandMindClear(a,b));
+ if(threat&&now>=(r.dangerAfter||0)){r.dangerAfter=now+12000;brianMindRecord('scout','observed','woodland-threat','danger',threat);}
+ if(campDanger(a.x,a.y))return;
+ if(now>=r.shareAfter){const peer=brianMindPeers(a).find(p=>dist(a,p.a)<=105);if(peer&&brianMindShare(a,peer))r.shareAfter=now+9000;}
+ const sounds=residentSenses.hear({listener:'brian',space:'midgard',x:a.x,y:a.y,now,after:r.heardAfter,obstructed:(p,q)=>!grandMindClear(p,q)});
+ if(sounds.length){
+  r.heardAfter=Math.max(...sounds.map(x=>x.id));const p=elfInvestigate(sounds[0].investigate);
+  if(p){r.noise={...p,expires:now+12000};brianMindRecord('scout','observed','unidentified-noise','heardNoise',p);}
+ }
+}
+const brianFoodGround=(x,y)=>campDistance(x,y)<780&&brianDry(x,y)&&!campDanger(x,y);
+function brianMindLeisure(a,dt){
+ const m=residentBook.actors.brian,r=brianMindRuntime,now=state.residentClock;
+ if(!m||!brianMindOutside(a)||campDanger(a.x,a.y)||kevGroundPhase()>=90&&kevGroundPhase()<166){brianMindTrip=null;return false;}
+ const n=m.needs;
+ if(brianMindTrip){
+  const t=brianMindTrip;
+  if(now>=t.until||!(t.kind==='eat'?brianFoodGround(t.goal.x,t.goal.y):brianStand(t.goal.x,t.goal.y))||campDanger(t.goal.x,t.goal.y)||
+    t.kind==='socialize'&&n.food<40){
+   if(now>=t.until&&dist(a,t.goal)>10)brianMindRecord('scout','blocked','attempted-trail','blockedRoute',t.goal);
+   brianMindTrip=null;r.retry=now+7000;return false;
+  }
+  if(dist(a,t.goal)>10){brianWalkTo(a,t.goal,dt,null,.087);return true;}
+  a.moving=false;
+  if(t.kind==='eat'){
+   if(t.goal.pantry){
+    if(state.food>2&&dist(a,t.goal)<=10){state.food--;brianMindRecord('eat','done','camp-ration',null,a,40);save();}
+    else brianMindRecord('eat','blocked','camp-ration','mealScarce',a);
+   }else if(residentEatWildFood({...a,room:'woods'},t.goal)){
+    brianMindRecord('gather','done','berry-patch','goodGathering',t.goal);
+    brianMindRecord('eat','done','wild-berries',null,a,36);save();
+   }else brianMindRecord('eat','blocked','berry-patch','mealScarce',a);
+  }else if(t.kind==='socialize'){
+   const peer=brianMindPeers(a).find(p=>p.id===t.peer);if(peer)brianMindShare(a,peer);
+  }else if(t.kind==='scout')brianMindRecord('scout','observed','dry-trail','dryPath',a);
+  brianMindTrip=null;r.retry=now+3500;a.wait=900;return true;
+ }
+ if(a.path.length&&n.food<34)a.path=[];
+ if(now<r.retry||a.path.length)return false;
+ // Actual supper/companion/boat duties take precedence in tickBrian.
+ if(n.food<48){
+  const candidates=residentWildFoodSites(a,cottage).filter(p=>brianFoodGround(p.x,p.y)&&!farmProtected(p.x,p.y)&&!campsiteProtected(objects.find(o=>o.id===p.foodId)));
+  const ration=dinnerSpot('brian');if(state.food>2&&ration&&dist(a,ration)<330&&brianFoodGround(ration.x,ration.y))candidates.unshift({...ration,pantry:true,rank:0});
+  const pick=residentAI.chooseSite(residentBook,'brian',candidates,{now,location:a,goal:'eat'});
+  if(pick){endHeadSeat('brian');brianMindTrip={kind:'eat',goal:pick.site,until:now+18000};return true;}
+  r.retry=now+9000;
+ }
+ if(n.energy<42&&tickHeadSeat('brian',a,dt,true))return true;
+ if(a.wait>0||n.food<40||n.energy<40||now<r.retry)return false;
+ const peer=n.company<52?brianMindPeers(a).find(q=>dist(a,q.a)>105&&q.a.food>=52&&q.a.energy>=40&&(!q.r.task||['sit','carve','roam','story','visit'].includes(q.r.task.kind))):null;
+ const decision=residentAI.decide(residentBook,'brian',{now,enabled:true,available:['scout','patrol',...(peer?['socialize']:[])],safe:true,location:a});
+ if(peer&&decision==='socialize'){
+  const d=dist(a,peer.a),goal={x:peer.a.x+(a.x-peer.a.x)*65/d,y:peer.a.y+(a.y-peer.a.y)*65/d};
+  if(brianStand(goal.x,goal.y)&&!campDanger(goal.x,goal.y)&&dist(a,goal)>35){brianMindTrip={kind:'socialize',goal,peer:peer.id,until:now+16000};return true;}
+ }
+ if(decision==='scout'&&n.knowledge<62&&r.noise?.expires>=now&&dist(a,r.noise)>36&&brianStand(r.noise.x,r.noise.y)){
+  const goal=r.noise;r.noise=null;brianMindTrip={kind:'scout',goal,until:now+16000};return true;
+ }
+ return false;
+}
+function brianMindStatus(){
+ const m=residentBook.actors.brian,a=brianActor;
+ if(!m)return '';
+ const mood=residentAI.feeling(residentBook,'brian',{now:state.residentClock,location:a,safe:!campDanger(a.x,a.y)});
+ return '<p>'+mood+' · Food '+Math.round(m.needs.food)+'% · Energy '+Math.round(m.needs.energy)+'% · '+m.memory.length+' observations</p>';
+}
 function brianInviteAvailable(){
  return companionOutside()&&(!brianActor.inside)&&brianActor.ready&&dist(chartActor(),brianActor)<=100&&!campDanger(brianActor.x,brianActor.y)&&
   !brianJourney&&brianVoyageState().phase==='moored';
@@ -31518,7 +31616,7 @@ function brianInviteAvailable(){
 function openBrianInvitation(){
  if(!brianInviteAvailable()&&!brianCompanion)return false;
  const ongoing=!!brianCompanion;
- open('<h2>Uncle Brian</h2><p>'+(ongoing?'“I’m with you.”':'“Fancy a wander? I’ll follow you on dry ground.”')+'</p><button type="button" class="btn" id="brianInvite">'+(ongoing?'Part ways':'Come with me')+'</button>');
+ open('<h2>Uncle Brian</h2>'+brianMindStatus()+'<p>'+(ongoing?'“I’m with you.”':'“Fancy a wander? I’ll follow you on dry ground.”')+'</p><button type="button" class="btn" id="brianInvite">'+(ongoing?'Part ways':'Come with me')+'</button>');
  $('brianInvite').onclick=()=>{
   if(ongoing){brianCompanion=null;brianTrail=null;close();return;}
   if(!brianInviteAvailable())return;
@@ -31804,25 +31902,35 @@ function tickBrian(dt){
    index:saved&&Number.isInteger(p?.index)&&p.index>=0&&p.index<brianSpots.length?p.index:0,wait:1800});
   saveBrian();
  }
- dt=Math.max(0,Math.min(50,dt));
- if(tickBrianVoyage(dt)){endHeadSeat('brian');releaseBrianEveningGuest();return;}
- if(tickFamilyFord('brian',dt)){endHeadSeat('brian');releaseBrianEveningGuest();return;}
- if(tickBrianCompanion(a,dt)||!a.inside&&tickBrianSupper(dt)||brianStoneLeg(a,dt)){releaseBrianEveningGuest();return;}
- if(residentLoreTick('brian',a,dt,jagerBook().phase==='bonded'&&!a.inside&&!brianJourney&&(campDistance(a.x,a.y)<520||!!residentLoreRuns.brian||dist(a,ruins)<260),brianDry,(goal,elapsed)=>{a.path=[];return brianWalkTo(a,goal,elapsed);},()=>{a.moving=false;a.dir=trollFacing(ruins.x-a.x,ruins.y-a.y);})) {releaseBrianEveningGuest();return;}
- if(tickBrianEveningGuest(a,dt))return;
- if(tickBrianHome(a,dt))return;
+ dt=Math.max(0,Math.min(50,dt));brianMindTick(a,dt);
+ if(tickBrianVoyage(dt)){brianMindTrip=null;endHeadSeat('brian');releaseBrianEveningGuest();return;}
+ if(tickFamilyFord('brian',dt)){brianMindTrip=null;endHeadSeat('brian');releaseBrianEveningGuest();return;}
+ if(tickBrianCompanion(a,dt)||!a.inside&&tickBrianSupper(dt)||brianStoneLeg(a,dt)){brianMindTrip=null;releaseBrianEveningGuest();return;}
+ if(residentLoreTick('brian',a,dt,jagerBook().phase==='bonded'&&!a.inside&&!brianJourney&&(campDistance(a.x,a.y)<520||!!residentLoreRuns.brian||dist(a,ruins)<260),brianDry,(goal,elapsed)=>{a.path=[];return brianWalkTo(a,goal,elapsed);},()=>{a.moving=false;a.dir=trollFacing(ruins.x-a.x,ruins.y-a.y);})) {brianMindTrip=null;releaseBrianEveningGuest();return;}
+ if(tickBrianEveningGuest(a,dt)){brianMindTrip=null;return;}
+ if((brianMindTrip?.kind==='eat'||residentBook.actors.brian.needs.food<34&&campDistance(a.x,a.y)<700)&&brianMindLeisure(a,dt))return;
+ if(tickBrianHome(a,dt)){brianMindTrip=null;return;}
+ if(brianMindLeisure(a,dt))return;
  if(tickHeadSeat('brian',a,dt,a.wait<=650&&!a.path.length&&!!headBrianArt.naturalWidth))return;
  if(a.wait>0){a.wait-=dt;return;}
  if(!a.path.length){
-  const i=(a.index+1)%brianSpots.length,goal=brianSpot(i);a.index=i;
+  let i=(a.index+1)%brianSpots.length;
+  const m=residentBook.actors.brian,now=state.residentClock;
+  if(m?.needs.knowledge<55){
+   const candidates=Array.from({length:brianSpots.length},(_,j)=>{const index=(i+j)%brianSpots.length;return {...brianSpot(index),index,rank:j};}).filter(p=>brianStand(p.x,p.y)&&dist(a,p)>=38&&!campDanger(p.x,p.y));
+   const pick=residentAI.chooseSite(residentBook,'brian',candidates,{now,location:a,goal:'scout'});
+   if(pick){i=pick.site.index;brianMindRuntime.patrol={...pick.site};}
+  }
+  const goal=brianSpot(i);a.index=i;
   if(!brianStand(goal.x,goal.y)||dist(a,goal)<38||campDanger(goal.x,goal.y)){a.wait=1100;saveBrian();return;}
   const path=awakeningRoute(goal,22,a);
-  if(!path.length||dist(path.at(-1),goal)>23||path.some(p=>!brianStand(p.x,p.y))){a.wait=1350;saveBrian();return;}
+  if(!path.length||dist(path.at(-1),goal)>23||path.some(p=>!brianStand(p.x,p.y))){if(brianMindRuntime.patrol){brianMindRecord('scout','blocked','camp-patrol','blockedRoute',goal);brianMindRuntime.patrol=null;}a.wait=1350;saveBrian();return;}
   a.path=path;
  }
  const p=a.path[0],dx=p.x-a.x,dy=p.y-a.y,d=Math.hypot(dx,dy),n=Math.min(d,dt*.085);
  const x=d?a.x+dx*n/d:a.x,y=d?a.y+dy*n/d:a.y;
  if(!brianStand(x,y)){
+  if(brianMindRuntime.patrol){brianMindRecord('scout','blocked','camp-patrol','blockedRoute',brianMindRuntime.patrol);brianMindRuntime.patrol=null;}
   a.path=[];a.moving=false;a.wait=900;return;
  }
  if(n>.02){a.x=x;a.y=y;a.moving=true;a.steps=(a.steps+n)%40000;
@@ -31831,7 +31939,7 @@ function tickBrian(dt){
  }
  if(d-n<=.02){
   a.path.shift();
-  if(!a.path.length){a.moving=false;a.wait=1400+(a.index%3)*760;}
+  if(!a.path.length){a.moving=false;a.wait=1400+(a.index%3)*760;const known=brianMindRuntime.patrol;if(known&&dist(a,known)<24){brianMindRecord('scout','observed','camp-patrol','dryPath',a);brianMindRuntime.patrol=null;}}
  }
 }
 function queueBrianLodge(drawables,zoom){
@@ -31852,7 +31960,7 @@ function queueBrian(drawables,zoom){
   const row=a.moving?1+Math.floor(a.steps/16)%4:0,col=Math.max(0,brianDirs.indexOf(a.dir));
   ctx.save();ctx.imageSmoothingEnabled=false;
   const f={c:brianAtlas,x:col*176,y:row*208,w:176,h:208};
-  markCampCheckIn('Uncle Brian',a.x,a.y,39,182,a.moving?'Walking.':'Standing nearby.');
+  markCampCheckIn('Uncle Brian',a.x,a.y,39,182,brianMindTrip?.kind==='eat'?'Seeking real food.':brianMindTrip?.kind==='socialize'?'Seeking family company.':brianMindTrip?.kind==='scout'?'Investigating nearby.':a.moving?'Walking.':'Standing nearby.');
   const wet=drawFamilyFordAdult('brian',a,f,a.dir,(sink,kit)=>{
    if(!sink){ctx.fillStyle='rgba(26,22,19,.23)';ctx.beginPath();ctx.ellipse(a.x,a.y+1,24,6,0,0,Math.PI*2);ctx.fill();}
    const x=Math.round(a.x-88),y=Math.round(a.y-198)+sink;
