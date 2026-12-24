@@ -16803,6 +16803,7 @@ function campGrandCheckInActivity(r){
    if(site)return 'Going to put up a torch at '+site.label+'.';
   }
   if(job==='ingredients'&&t.site==='deliver')return 'Bringing the ingredients back to the pot.';
+  if(job==='grounds'&&t.ground?.planned&&t.ground.kind==='mushroomPick')return 'Collecting enough mushrooms for Mam’s meal.';
   if(job==='grounds'&&Object.hasOwn(grandGroundWalkActivity,t.ground?.kind))return grandGroundWalkActivity[t.ground.kind];
   if(job==='sleep')return grandHomeIndoor(r.id)?'Heading to the cottage to sleep.':'Heading to the fireside to rest.';
   if(headSeatSession?.who===r.id&&!headSeatSession.seated)return 'Heading to a seat by the campfire.';
@@ -29118,6 +29119,18 @@ function tickAmy(dt){
 }
 // Grandparents are residents of First Clearing, including older saves without Amy's introduction flag.
 const grandBook=state.grandparents=window.HaigenGrandparents.load(state.grandparents);
+// A saved private basket and bounded plan; older saves held at most two.
+state.kevForageCarry={mushrooms:clamp(Math.floor(Number(state.kevForageCarry?.mushrooms)||0),0,4)};
+function normalizeKevForagePlan(raw){
+ if(!raw||raw.version!==1||!Number.isFinite(raw.started)||raw.started<0||raw.started>state.residentClock||
+    !Number.isSafeInteger(raw.slot)||raw.slot<0||!Number.isSafeInteger(raw.demand)||raw.demand<1||raw.demand>3||!Array.isArray(raw.steps)||raw.steps.length<1||raw.steps.length>3)return null;
+ const steps=raw.steps.slice(0,-1),last=raw.steps.at(-1);
+ if(last?.kind!=='deliver'||!Number.isSafeInteger(last.amount)||last.amount<1||last.amount>4||
+    steps.some(s=>s?.kind!=='gather'||!Number.isSafeInteger(s.id)||s.id<1||s.id>340)||
+    new Set(steps.map(s=>s.id)).size!==steps.length)return null;
+ return {version:1,started:raw.started,slot:raw.slot,demand:raw.demand,steps:[...steps.map(s=>({kind:'gather',id:s.id})),{kind:'deliver',amount:last.amount}]};
+}
+state.kevForagePlan=normalizeKevForagePlan(state.kevForagePlan);
 const grandArt={walk:new Image(),rest:new Image()};
 const nannyChairArt=new Image();nannyChairArt.src='./assets/grandparents/nanny-carved-chair.png';
 const nannyCookArt=new Image();nannyCookArt.src='./assets/grandparents/nanny-cook-nordic.png?v=sha-082dc71e03db';
@@ -29874,24 +29887,88 @@ function kevClearCandidate(o){
 const kevGroundRetry=new Map();
 let kevGroundScanAt=0;
 function kevPostSupplies(repair){return state.wood>=9&&state.twigs>=1&&(repair||state.stone>=3);}
-function kevForageReady(o,a){
+function kevForageReady(o,a,planned=false){
  return o?.kind==='fungi'&&woodlandFungiReady(o)&&!medicinalMushroom(o)&&!campsiteProtected(o)&&
-  canPlaceScenery(o)&&walkingLakeLevel(o.x,o.y)>=1&&campDistance(o.x,o.y)<=710&&
-  dist(a,o)<=515&&!campDanger(o.x,o.y);
+  canPlaceScenery(o)&&walkingLakeLevel(o.x,o.y)>=1&&campDistance(o.x,o.y)<=(planned?950:710)&&
+  dist(a,o)<=(planned?1550:515)&&!campDanger(o.x,o.y);
 }
-function kevGroundForage(a,add){
- if(a!==grandBook.actors.kev||a.food<66||a.energy<56||state.emberCookset!=='installed')return null;
+function kevForageEligible(a){
+ return a===grandBook.actors.kev&&a.food>=66&&a.energy>=56&&state.emberCookset==='installed'&&
+  !campDanger(a.x,a.y)&&kevGroundPhase()<kevLampEarly&&!state.teamOrders.some(j=>j.actor==='kev');
+}
+function kevForageDemand(){
  const meal=grandparents.meal;
- if(!meal||!meal.offer('kev','mushrooms'))return null;
- if(Number(state.kevForageCarry?.mushrooms)>0){
-  const box=nannyBoxPoint();
-  if(!box||!grandStand(box.x,box.y)||campDanger(box.x,box.y))return null;
-  return {kind:'mushroomDrop',p:box,goal:box,key:'mushroomDrop:ingredients'};
+ return meal?.needsIngredients()&&meal.offer('kev','mushrooms')&&!nannyCookableRecipes(meal.m.stash).length?
+  Math.max(0,3-meal.m.stash.mushrooms):0;
+}
+function kevClearForagePlan(){
+ if(state.kevForagePlan){state.kevForagePlan=null;save();}
+}
+function kevBuildForagePlan(a,box,amount,now){
+ const sources=woodlandDetails.filter(o=>kevForageReady(o,a,true)&&Number.isSafeInteger(o.seed)&&o.seed>=0&&o.seed<340&&
+  (kevGroundRetry.get('mushroomPick:patch-'+o.seed)||0)<=now).sort((u,v)=>dist(a,u)-dist(a,v)).slice(0,8)
+  .map(o=>{const p=kevGroundApproach(a,o);return p&&{...p,id:o.seed+1,yield:2};}).filter(Boolean);
+ const held=state.kevForageCarry.mushrooms;
+ const choose=(amount,subset)=>residentAI.planSupply({origin:a,destination:box,carried:held,reserve:0,amount,capacity:4,sources:subset});
+ let result=null;
+ // Two distant patches on opposite sides of the valley are not one sensible
+ // outing. Search compact natural clusters first; each walking leg is still
+ // validated by the existing dry-ground mover. A partial haul is worthwhile
+ // if a competing harvest makes a full cluster impossible.
+ for(const source of sources){
+  const cluster=sources.filter(s=>dist(s,source)<=650),next=choose(amount,cluster);
+  if(next&&(!result||next.cost<result.cost))result=next;
  }
+ if(held>=amount)result=choose(amount,[]);
+ if(!result){
+  const partial=Math.min(amount,held||2);
+  result=choose(partial,held?[]:sources);
+ }
+ return result?{version:1,started:now,slot:grandparents.meal.m.slot,demand:amount,steps:result.steps}:null;
+}
+function kevGroundForage(a,add,now){
+ const meal=grandparents.meal;
+ if(a!==grandBook.actors.kev)return null;
+ if(!kevForageEligible(a)||!meal?.offer('kev','mushrooms')){kevClearForagePlan();return null;}
+ const box=nannyBoxPoint(),held=state.kevForageCarry.mushrooms,amount=kevForageDemand();
+ if(!box||!grandStand(box.x,box.y)||campDanger(box.x,box.y)){kevClearForagePlan();return null;}
+ let plan=state.kevForagePlan;
+ if(plan&&(plan.slot!==meal.m.slot||now-plan.started>90000||!amount||plan.demand!==amount)){
+  kevClearForagePlan();plan=null;
+ }
+ const drop=()=>({kind:'mushroomDrop',p:box,goal:box,key:'mushroomDrop:ingredients'});
+ // A real shortage permits a multi-leg route. Old one-patch hauls and
+ // leftovers still have a valid delivery, even if another resident helped.
+ if(amount>0&&!plan){
+  plan=kevBuildForagePlan(a,box,amount,now);
+  if(plan){state.kevForagePlan=plan;save();}
+ }
+ if(plan){
+  const step=plan.steps[0];
+  if(step.kind==='deliver'&&held>=step.amount)return {...drop(),planned:true};
+  if(step.kind==='gather'&&held<=2){
+   const p=woodlandDetails.find(o=>o.seed===step.id-1&&kevForageReady(o,a,true));
+   const job=p&&add('mushroomPick',p,'patch-'+p.seed);
+   if(job)return {...job,planned:true};
+  }
+  kevClearForagePlan();
+ }
+ if(held)return drop();
  if(meal.m.stash.mushrooms>=3||nannyCookableRecipes(meal.m.stash).length)return null;
  const patches=woodlandDetails.filter(o=>kevForageReady(o,a)).sort((u,v)=>dist(a,u)-dist(a,v));
  for(const o of patches.slice(0,8)){const j=add('mushroomPick',o,'patch-'+o.seed);if(j)return j;}
  return null;
+}
+function kevForageGroundValid(j){
+ if(!['mushroomPick','mushroomDrop'].includes(j.kind))return true;
+ const a=grandBook.actors.kev,meal=grandparents.meal,plan=state.kevForagePlan;
+ const eligible=kevForageEligible(a)&&meal?.offer('kev','mushrooms');
+ if(!eligible){kevClearForagePlan();return false;}
+ if(j.kind==='mushroomDrop')return state.kevForageCarry.mushrooms>0&&(!j.planned||!!plan&&plan.steps[0].kind==='deliver');
+ const need=!nannyCookableRecipes(meal.m.stash).length&&meal.m.stash.mushrooms<3;
+ const current=j.planned?!!plan&&plan.slot===meal.m.slot&&state.residentClock-plan.started<=90000&&plan.steps[0].kind==='gather'&&plan.steps[0].id===j.p.seed+1&&kevForageDemand()===plan.demand:!state.kevForageCarry.mushrooms;
+ if(!need||!current||!kevForageReady(j.p,a,!!j.planned)){kevClearForagePlan();kevGroundScanAt=0;return false;}
+ return true;
 }
 function kevRoutePostFits(site,p){
  const d=dist(site,p),road=roadDistance(p.x,p.y);
@@ -29942,7 +30019,7 @@ function kevGroundJob(a,now,id='kev',excluded=null){
     const job=add('place',p,i);if(job)return job;
    }
   }
-  const forage=kevGroundForage(a,add);if(forage)return forage;
+  const forage=kevGroundForage(a,add,now);if(forage)return forage;
   if(id==='kev'&&phase>=8&&phase<38&&kevPostSupplies(false)){
    const route=kevRouteBuild(a,add);if(route)return route;
   }
@@ -29959,17 +30036,16 @@ function kevDoGroundJob(a,j,now){
  if(j.kind==='markedRock')return teamMineStrike(j.j,p,'kev')&&state.removed.includes(p.id)?'I mined the marked boulder. The pieces are beside it.':'';
  if(j.kind==='markedTree')return teamFinish(j.j,p,'kev')?'I cut down the marked tree.':'';
  if(j.kind==='mushroomPick'){
-  if(a!==grandBook.actors.kev||phase>=kevLampEarly||state.emberCookset!=='installed'||Number(state.kevForageCarry?.mushrooms)>0||!kevForageReady(p,a))return '';
-  const meal=grandparents.meal;
-  if(!meal?.offer('kev','mushrooms')||meal.m.stash.mushrooms>=3||nannyCookableRecipes(meal.m.stash).length)return '';
-  state.harvestedAt['fungi:'+p.seed]=Date.now();state.kevForageCarry={mushrooms:2};
+  if(!kevForageGroundValid(j)||dist(a,p)>62||state.kevForageCarry.mushrooms>2)return '';
+  state.harvestedAt['fungi:'+p.seed]=Date.now();state.kevForageCarry.mushrooms+=2;
+  if(j.planned)state.kevForagePlan.steps.shift();
   return 'I gathered two edible mushrooms for Mam’s pot.';
  }
  if(j.kind==='mushroomDrop'){
-  const box=nannyBoxPoint(),held=Math.max(0,Math.min(2,Math.floor(Number(state.kevForageCarry?.mushrooms)||0)));
-  if(a!==grandBook.actors.kev||!box||dist(a,box)>16||!held)return '';
-  state.kevForageCarry={mushrooms:held};
-  const moved=grandparents.meal?.deliver('kev','mushrooms',state.kevForageCarry,2)||0;
+  const box=nannyBoxPoint(),held=state.kevForageCarry.mushrooms;
+  if(a!==grandBook.actors.kev||!box||dist(a,box)>16||!held||!kevForageGroundValid(j))return '';
+  const moved=grandparents.meal?.deliver('kev','mushrooms',state.kevForageCarry,4)||0;
+  if(moved)kevClearForagePlan();
   return moved?'I brought the mushrooms to Mam’s ingredient chest.':'';
  }
  if(j.kind==='clear'){
@@ -30093,6 +30169,13 @@ function grandMindShare(id,a,peer,b){
 }
 function grandMindTick(id,a,dt,now){
  const m=grandMindSync(id,a),r=grandMindRuntime[id];if(!m)return;
+ if(id==='kev'&&state.kevForagePlan){
+  const plan=state.kevForagePlan;
+  // Even between walking legs, an urgent round, fulfilled meal or waning
+  // strength ends an optional itinerary; genuine carried food stays put.
+  if(kevGroundPhase()>=kevLampEarly||a.food<66||a.energy<56||state.emberCookset!=='installed'||now-plan.started>90000||
+   plan.slot!==grandparents.meal?.m.slot||kevForageDemand()!==plan.demand||state.teamOrders.some(j=>j.actor==='kev'))kevClearForagePlan();
+ }
  residentAI.advanceSocial(residentBook,id,dt);
  if(a.food===0)m.needs.health=Math.max(0,m.needs.health-dt*.000018);
  if(now<(r.probe||0))return;r.probe=now+1200;
@@ -30161,11 +30244,12 @@ const grandHost={
  groundSelfCover:a=>kevGroundPhase()>=76&&kevLampRound(kevGroundPhase())&&campDistance(a.x,a.y)<680,
  groundStillValid:j=>state.structures.includes(j.p)&&kevCampLamp(j.p)&&!torchPostBurning(j.p)&&!campDanger(j.p.x,j.p.y),
  groundCoverNoticed:helper=>{if(dist(nikoActor(),helper)<275)notify('Mam: The torch posts are still dark. I’ll take the round.');},
- groundOrderValid:j=>j.kind!=='markedRock'||(j.j.actor==='kev'&&state.teamOrders.includes(j.j)&&teamCollectible(j.j.ref)===j.p&&teamOrderReady('kev',j.j,j.p)),
+ groundOrderValid:j=>kevForageGroundValid(j)&&(j.kind!=='markedRock'||(j.j.actor==='kev'&&state.teamOrders.includes(j.j)&&teamCollectible(j.j.ref)===j.p&&teamOrderReady('kev',j.j,j.p))),
  repeatGroundWork:j=>j.kind==='markedRock'&&j.j.actor==='kev'&&state.teamOrders.includes(j.j)&&
   !!state.boulderHits[j.p.id]&&!state.removed.includes(j.p.id),
  groundDusk:()=>kevLampRound(kevGroundPhase()),groundBeforeBed:()=>kevGroundPhase()>=72&&kevGroundPhase()<119,doGrounds:kevDoGroundJob,groundRetry:(j,now)=>{
   kevGroundRetry.set(j.key,now+16000);
+  if(j.planned)kevClearForagePlan();
   if(j.kind==='markedRock'&&j.j.actor==='kev'){j.j.actor=null;j.j.work=0;j.j.retryAt=time+5000;}
  },groundWear:kevTorchWear,
  groundCoverAsked:(helper,kev)=>{

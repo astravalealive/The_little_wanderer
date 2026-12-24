@@ -59,7 +59,10 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
    this.run(10,()=>!!state.amyLodging.supplyPlan);
    const plan=structuredClone(state.amyLodging.supplyPlan);if(!plan)return {before,setup,missing:'no plan'};
    const first=plan.steps[0].id;state.harvestedAt[first]=Date.now();
-   this.run(20,()=>state.amyLodging.supplyPlan?.replans>0);
+   // The initial route may already have one bounded replan while it is created.
+   // Wait for THIS competing depletion to remove the actual selected source,
+   // not merely any nonzero counter from an earlier route attempt.
+   this.run(60,()=>{const next=state.amyLodging.supplyPlan;return !!next&&next.replans>plan.replans&&!next.steps.some(s=>s.id===first);});
    const replan=structuredClone(state.amyLodging.supplyPlan),afterContention=this.stock();
    const firstWalk=this.run(1400,()=>state.amyLodging.supplyPlan?.picked>=3);
    const mid=structuredClone(state.amyLodging.supplyPlan),midStock=this.stock();
@@ -89,7 +92,7 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
  await p.goto(url.href,{waitUntil:'domcontentloaded'});await ready();
  const r=await p.evaluate(()=>amyPlanQA.start());console.log('START',width,height,JSON.stringify(r));
  assert.ok(r.plan?.steps.length===3&&r.plan.steps[0].kind==='gather'&&r.plan.steps[1].kind==='gather'&&r.plan.steps[0].id!==r.plan.steps[1].id&&r.plan.steps[2].kind==='deliver'&&r.plan.steps[2].amount===6);
- assert.ok(r.replan?.replans>0&&!r.replan.steps.some(s=>s.id===r.first));assert.deepEqual(r.before,r.afterContention);
+ assert.ok(r.replan?.replans>r.plan.replans&&!r.replan.steps.some(s=>s.id===r.first));assert.deepEqual(r.before,r.afterContention);
  assert.ok(r.firstWalk.distance>20&&r.firstWalk.dry&&r.mid?.picked===3&&r.midStock.bag===5&&r.midStock.stash===0);
  await p.reload({waitUntil:'domcontentloaded'});await ready();
  const loaded=await p.evaluate(()=>amyPlanQA.loaded());assert.deepEqual(loaded,{plan:r.mid,bag:r.midStock.bag});
