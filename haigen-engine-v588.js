@@ -23544,11 +23544,117 @@ const einarBrain=window.HaigenEinarRoutine;
 const einarState=state.einarRoutine=einarBrain.restore(state.einarRoutine);
 const einarOffset={x:EINAR_WORKSHOP_SITE.x-864,y:EINAR_WORKSHOP_SITE.y-2183};
 const einar={x:einarState.x+einarOffset.x,y:einarState.y+einarOffset.y,dir:einarState.dir,clock:0,moving:false};
+const einarMindRun={trip:null,probe:0,foodProbe:0,heardAfter:0,resting:false,shareAfter:0};
+const einarDry=(x,y)=>autoStand(x,y)&&walkingLakeLevel(x,y)>=1.025&&islandDepth(x,y)>65;
+function einarMindPoint(p){
+ const x=p.x-einarOffset.x,y=p.y-einarOffset.y;
+ return x>=500&&x<=1220&&y>=1965&&y<=2660&&einarDry(p.x,p.y)&&!campDanger(p.x,p.y);
+}
+function einarMindLine(p,q){
+ const n=Math.max(1,Math.ceil(dist(p,q)/10));
+ return n<=60&&Array.from({length:n},(_,i)=>(i+1)/n).every(f=>einarMindPoint({x:p.x+(q.x-p.x)*f,y:p.y+(q.y-p.y)*f}));
+}
+function einarMindRecord(action,outcome,target,tag,location=einar,gain){
+ return residentAI.record(residentBook,'einar',{now:state.residentClock,action,outcome,target,tag,location,gain});
+}
+function einarMindPeer(id,a){
+ if(workshopPlan().departed||!a||dist(einar,a)>100||campDanger(einar.x,einar.y)||campDanger(a.x,a.y)||!grandMindClear(einar,a)||!einarDry(a.x,a.y))return false;
+ const opts={now:state.residentClock,inReach:true,firsthand:true};
+ const one=residentAI.share(residentBook,'einar',id,opts),two=residentAI.share(residentBook,id,'einar',opts);
+ if(one||two)save();
+ return one||two;
+}
+function einarMindHandover(){
+ einarMindRecord('study','done','astrid-keepsake','einarKeepsake');
+ einarMindRun.trip=null;
+}
+function einarMindStatus(){
+ if(!residentBook.actors.einar)return '';
+ const m=residentBook.actors.einar,n=m.needs;
+ return '<p id="einarMindStatus">'+residentAI.feeling(residentBook,'einar',{now:state.residentClock,location:einar,safe:!campDanger(einar.x,einar.y)})+' · Food '+Math.round(n.food)+'% · Energy '+Math.round(n.energy)+'% · '+m.memory.length+' observations</p>';
+}
+function einarMindAdvance(dt){
+ const m=residentBook.actors.einar,r=einarMindRun,now=state.residentClock;
+ residentAI.advance(residentBook,'einar',dt,{activity:einar.moving?'moving':'idle'});
+ // Company matters even before speaking to another human. Bristleback is
+ // the existing live companion, not a spawned or imagined pet.
+ const boar=beasts.find(b=>isBristleback(b)&&animalAlive(b)&&dist(b,einar)<85&&grandMindClear(einar,b));
+ if(boar)m.needs.company=Math.min(100,m.needs.company+dt*.00015);
+ if(now<r.probe)return;r.probe=now+1700;
+ const danger=elfPerceivedThreat({...einar,room:'woods'});
+ if(danger&&now>=(r.dangerAfter||0)){r.dangerAfter=now+12000;einarMindRecord('scout','observed','woodland-threat','danger',danger);}
+ if(campDanger(einar.x,einar.y))return;
+ const sounds=residentSenses.hear({listener:'einar',space:'midgard',x:einar.x,y:einar.y,now,after:r.heardAfter,obstructed:(p,q)=>!grandMindClear(p,q)});
+ if(sounds.length){r.heardAfter=Math.max(...sounds.map(x=>x.id));const goal=elfInvestigate(sounds[0].investigate);
+  if(goal&&einarMindPoint(goal)){r.noise={...goal,expires:now+10000};einarMindRecord('scout','observed','unidentified-noise','heardNoise',goal);}
+ }
+ if(now>=r.shareAfter){
+  const peers=[{id:'haigen',a:state,ok:controlledSibling==='haigen'&&workshopPlan().metEinar&&!siblingAway('haigen')&&dinnerOutside(state)&&!state.raftAfloat&&!state.skiffAtSea},
+   {id:'inca',a:incaActor,ok:incaActor.ready&&!incaActor.room&&!siblingAway('inca')&&!incaVisit},
+   {id:'amy',a:amyActor,ok:amyActor.ready&&!amyActor.room&&!amyActor.resting&&!sharedRaftActorRide('amy')},
+   {id:'brian',a:brianActor,ok:brianMindOutside(brianActor)},
+   {id:'niko',a:nico,ok:nico.ready&&nikoOutside()&&!nikoAtHideaway()}];
+  const peer=peers.find(q=>q.ok&&dist(q.a,einar)<=100&&einarMindPeer(q.id,q.a));if(peer)r.shareAfter=now+9000;
+ }
+}
+function einarMindTravel(dt){
+ const r=einarMindRun,m=residentBook.actors.einar,now=state.residentClock,n=m.needs;
+ if(campDanger(einar.x,einar.y)||state.weather.rain>.76||r.resting&&n.food>=25){r.trip=null;return false;}
+ if(!r.trip&&n.food<38&&now>=r.foodProbe){
+  r.foodProbe=now+3000;
+  const food=residentWildFoodSites(einar).filter(p=>{const o=objects.find(o=>o.id===p.foodId);return o&&!landingClear(o)&&!campsiteProtected(o)&&grandMindClear(einar,o)&&einarMindPoint(p)&&einarMindLine(einar,p);});
+  const pick=residentAI.chooseSite(residentBook,'einar',food,{now,location:einar,goal:'eat'});
+  if(pick)r.trip={kind:'food',goal:pick.site,until:now+22000};
+  else{
+   // The workshop clearing has no guaranteed fruit. Check a visible,
+   // dry surrounding patch first rather than inventing a meal or berry.
+   const points=[];
+   for(const radius of [100,160])for(let i=0;i<8;i++){
+    const p={x:einar.x+radius*Math.cos(i*Math.PI/4),y:einar.y+radius*Math.sin(i*Math.PI/4)};
+    if(einarMindPoint(p)&&einarMindLine(einar,p)&&!m.memory.some(e=>e.tag==='dryPath'&&dist(e.location,p)<40&&now-e.at<180000))points.push(p);
+   }
+   const site=residentAI.chooseSite(residentBook,'einar',points,{now,location:einar,goal:'scout'});
+   if(site)r.trip={kind:'search',goal:site.site,until:now+18000};
+  }
+ }
+ if(!r.trip&&n.knowledge<65&&r.noise?.expires>=now&&dist(einar,r.noise)>25&&einarMindLine(einar,r.noise)){
+  r.trip={kind:'sound',goal:r.noise,until:now+16000};r.noise=null;
+ }
+ if(!r.trip)return false;const t=r.trip,d=dist(einar,t.goal);
+ if(now>t.until||!einarMindPoint(t.goal)){
+  einarMindRecord('scout','blocked','workshop-route','blockedRoute',t.goal);r.trip=null;einarState.mode='';return false;
+ }
+ if(d<=8){
+  if(t.kind==='food'){
+   if(residentEatWildFood({...einar,room:'woods'},t.goal)){einarMindRecord('gather','done','berry-patch','goodGathering',t.goal);einarMindRecord('eat','done','wild-berries',null,einar,36);save();}
+   else einarMindRecord('eat','blocked','berry-patch','mealScarce',t.goal);
+  }else {einarMindRecord('scout','observed',t.kind==='search'?'food-search':'workshop-noise','dryPath');if(t.kind==='search')r.foodProbe=now+1500;}
+  r.trip=null;einarState.mode='';einar.moving=false;return true;
+ }
+ const dx=t.goal.x-einar.x,dy=t.goal.y-einar.y,k=Math.min(1,dt*.055/d),x=einar.x+dx*k,y=einar.y+dy*k;
+ if(!einarMindPoint({x,y})){einarMindRecord('scout','blocked','workshop-route','blockedRoute',{x,y});r.trip=null;einarState.mode='';return false;}
+ einarState.x=x-einarOffset.x;einarState.y=y-einarOffset.y;einarState.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?1:3):(dy>0?0:2);
+ einarState.mode='';Object.assign(einar,{x,y,dir:einarState.dir,moving:true});return true;
+}
 function tickEinar(dt){
- if(workshopPlan().departed){einar.moving=false;return;}
- einar.moving=einarBrain.tick(einarState,state.daytime,dt,(x,y)=>autoStand(x+einarOffset.x,y+einarOffset.y));
- einar.x=einarState.x+einarOffset.x;einar.y=einarState.y+einarOffset.y;einar.dir=einarState.dir;
- if(einar.moving)einar.clock=(einar.clock+Math.min(dt,50))%900;
+ if(workshopPlan().departed){einar.moving=false;einarMindRun.trip=null;return;}
+ dt=Math.min(50,dt);if(!Number.isFinite(dt)||dt<=0)return;
+ einarMindAdvance(dt);
+ const m=residentBook.actors.einar,n=m.needs,r=einarMindRun;
+ if(n.energy<32)r.resting=true;
+ if(r.resting&&n.energy>=62){r.resting=false;einarMindRecord('rest','done','workshop-rest',null,einar,0);save();}
+ if(!einarMindTravel(dt)){
+  const before=einarState.inspections,blocked=einarState.blockedSide,day=einarState.blockedDay;
+  einar.moving=einarBrain.tick(einarState,state.daytime,dt,(x,y)=>einarDry(x+einarOffset.x,y+einarOffset.y),false,r.resting||state.weather.rain>.76?'rest':'');
+  einar.x=einarState.x+einarOffset.x;einar.y=einarState.y+einarOffset.y;einar.dir=einarState.dir;
+  if(einarState.inspections>before){einarMindRecord('scout','observed','workshop-yard','einarYardChecked');save();}
+  if(einarState.blockedSide!==blocked||einarState.blockedDay!==day){einarMindRecord('scout','blocked','workshop-route','blockedRoute');save();}
+  if(einarState.mode==='rest'&&einarState.stage==='at'&&einarMindPoint(einar)){
+   n.energy=Math.min(100,n.energy+dt*.00068);
+   if(n.food>=55&&n.energy>=50)n.health=Math.min(100,n.health+dt*.00002);
+  }
+ }
+ if(einar.moving)einar.clock=(einar.clock+dt)%900;
 }
 function drawEinar(){if(!einarArt.naturalWidth)return;const scaleX=einarArt.naturalWidth/1536,scaleY=einarArt.naturalHeight/1024;const row=einar.dir;const centers=[375,532,690,847,1005,1160];const idleCenters=[530,690,855,1025];const bounds=[[256,449],[449,628],[628,826],[826,1020]];const frame=einar.moving?Math.floor(einar.clock/150)%6:0;const cx=einar.moving?centers[frame]:idleCenters[row];const [top,bottom]=einar.moving?bounds[row]:[0,256];const sw=einar.moving?154:150,sh=bottom-top,dh=135,dw=sw/sh*dh;ctx.drawImage(einarArt,(cx-sw/2)*scaleX,top*scaleY,sw*scaleX,sh*scaleY,einar.x-dw/2,einar.y-dh,dw,dh);}
 const workshopExterior=new Image();workshopExterior.src='./assets/workshop_exterior.png';
@@ -26002,8 +26108,8 @@ function drawFrostholdRoom(){
 }
 
 function findEinarPouch(){const p=workshopPlan();if(!p.metEinar||p.pouch||p.departed||Math.hypot(state.x-EINAR_POUCH_SITE.x,state.y-EINAR_POUCH_SITE.y)>45)return false;p.pouch=true;recordDigPatch(state.x,state.y);memory('I found Astrid’s leather pouch, with her ring and a lock of hair.');notify('Found Astrid’s keepsake. Return it to Einar.');save();return true;}
-function einarRoutineNote(){const line=einarBrain.line(einarState,state.daytime);return line?'<p>'+line+'</p>':'';}
-function talkEinar(){const p=workshopPlan();if(p.pouch&&!p.departed){p.blueprint=true;p.hammer=true;p.departed=true;renderHotbar();memory('Einar entrusted me with his workshop, hammer and plans.');open('<h2>Einar</h2><p>You found her. Thank you, lad. Take my hammer and plans. The workshop is yours. Give it a new life.</p>');save();return;}p.metEinar=true;open('<h2>Einar, the carpenter</h2><p>My workshop has been cold since Astrid passed. I lost her little leather pouch in the soft ground southwest of the workshop. I cannot leave without it. Would you look for it?</p>'+einarRoutineNote());save();}
+function einarRoutineNote(){const line=einarBrain.line(einarState,state.daytime);return (line?'<p>'+line+'</p>':'')+(typeof einarMindStatus==='function'?einarMindStatus():'');}
+function talkEinar(){const p=workshopPlan();if(p.pouch&&!p.departed){if(typeof einarMindHandover==='function')einarMindHandover();p.blueprint=true;p.hammer=true;p.departed=true;renderHotbar();memory('Einar entrusted me with his workshop, hammer and plans.');open('<h2>Einar</h2><p>You found her. Thank you, lad. Take my hammer and plans. The workshop is yours. Give it a new life.</p>');save();return;}p.metEinar=true;open('<h2>Einar, the carpenter</h2><p>My workshop has been cold since Astrid passed. I lost her little leather pouch in the soft ground southwest of the workshop. I cannot leave without it. Would you look for it?</p>'+einarRoutineNote());save();}
 function repairWorkshop(){const p=workshopPlan();if(p.built||!p.hammer||!p.blueprint||workshopInside||homeInside||visitorRoom||mountainInside||trollStumpInside||frostholdRoom||Math.hypot(state.x-p.x,state.y-p.y)>100){notify('Approach the workshop to repair it.');return;}const stage=p.repairStage||0;const costs=[[0,0],[20,10],[10,5]],names=['Debris cleared','Framework and roof repaired','Workshop restored'];const [wood,stone]=costs[stage];if(availableCampWood()<wood||state.stone<stone){notify('Repairs require '+wood+' wood and '+stone+' stone.');return;}spendCampWood(wood);state.stone-=stone;p.repairStage=stage+1;startToolSwing('hammer');soundEffect('chop');if(p.repairStage===3){p.built=true;memory('I restored Einar’s workshop.');}notify(names[stage]);save();}
 function campfireAt(x,y,reach){
  let match=null;
@@ -28187,7 +28293,7 @@ function elfInvestigate(p){
  }
  return null;
 }
-const residentRoster={haigen:'haigen',inca:'inca',amy:'amy',ironside:'ironside',ragnhild:'saltwick-ragnhild','saltwick-asa':'saltwick-asa','saltwick-runa':'saltwick-runa','saltwick-torsten':'saltwick-torsten',sigrid:'hamlet-sigrid',hallvard:'hamlet-hallvard',tove:'hamlet-tove','elf-male':'elf-scout','elf-female':'elf-gatherer','elf-elder':'elf-keeper','elf-blonde':'elf-finder','troll-bram':'troll-bram','troll-pip':'troll-pip','troll-orla':'troll-orla','troll-tor':'troll-tor','dwarf-brokkr':'dwarf-brokkr','dwarf-sindri':'dwarf-sindri','dwarf-dave':'dwarf-dave','dwarf-watch':'dwarf-watch',kev:'grand-kev',nanny:'grand-nanny',brian:'brian',niko:'niko',volva:'volva',wanderer:'wanderer'};
+const residentRoster={haigen:'haigen',inca:'inca',amy:'amy',ironside:'ironside',ragnhild:'saltwick-ragnhild','saltwick-asa':'saltwick-asa','saltwick-runa':'saltwick-runa','saltwick-torsten':'saltwick-torsten',sigrid:'hamlet-sigrid',hallvard:'hamlet-hallvard',tove:'hamlet-tove','elf-male':'elf-scout','elf-female':'elf-gatherer','elf-elder':'elf-keeper','elf-blonde':'elf-finder','troll-bram':'troll-bram','troll-pip':'troll-pip','troll-orla':'troll-orla','troll-tor':'troll-tor','dwarf-brokkr':'dwarf-brokkr','dwarf-sindri':'dwarf-sindri','dwarf-dave':'dwarf-dave','dwarf-watch':'dwarf-watch',kev:'grand-kev',nanny:'grand-nanny',brian:'brian',niko:'niko',volva:'volva',wanderer:'wanderer',einar:'einar'};
 const residentBook=state.familyResidents=residentAI.load(state.familyResidents,residentRoster);
  saltwickMindReady=true;
 state.residentClock=clamp(Number(state.residentClock)||0,0,9e13);

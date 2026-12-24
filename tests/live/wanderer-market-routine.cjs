@@ -14,13 +14,15 @@ assert.equal(url.hostname,'127.0.0.1');
   await p.route('**/haigen-engine-v588.js?*',async r=>{
    const response=await r.fetch(),raw=await response.text(),mark=' window.__v127Bridge={';assert.ok(raw.includes(mark));
    await r.fulfill({response,body:raw.replace(mark,`
-    const loadedMarket={receipt:{...wandererReceipt},position:state.wandererPosition,news:state.wandererTrailNews,kit:structuredClone(wandererKit)};
+    const loadedMarket={receipt:{...wandererReceipt},position:state.wandererPosition,news:state.wandererTrailNews,kit:structuredClone(wandererKit),rack:structuredClone(state.wandererRackNote||null),day:state.daytime};
     window.wandererQA={
      artReady:()=>artProps.naturalWidth>0&&wandererArt.naturalWidth>0,
      loaded:()=>loadedMarket,
      rack(){return wandererRackNotice();},
      atRack(){
-      Object.assign(state,{x:artCart.x,y:artCart.y+43,autonomy:false});cameraDetached=false;controlledSibling='haigen';focusGameSiblingCamera(state);
+      Object.assign(state,{x:artCart.x,y:artCart.y+43,autonomy:false});cameraDetached=false;controlledSibling='haigen';
+      if(nico.ready&&!nikoAtHideaway()&&dist(state,nico)<110){const q=[{x:2378,y:1923},{x:1880,y:1780},{x:1900,y:1200}].find(p=>nicoGround(p.x,p.y));if(q){Object.assign(nico,q,{goal:null,route:[],wait:90000,followTime:0});state.nicoPosition=q;}}
+      focusGameSiblingCamera(state);
      },
      read(){return {point:[wanderer.x,wanderer.y],receipt:{...wandererReceipt},
       news:state.wandererTrailNews||null,key:wanderer.marketStop,greeting:wanderer.greeting,
@@ -30,7 +32,18 @@ assert.equal(url.hostname,'127.0.0.1');
       seed:gardenCrops.map(c=>state.gardenSeeds[c]||0),allDry:nicoGround(wanderer.x,wanderer.y)}},
      away(){state.autonomy=false;state.resting=false;autoDestination=null;joy={x:0,y:0};cam.x=state.x=3600;cam.y=state.y=2700;cameraDetached=true;},
      near(){state.autonomy=false;state.resting=false;autoDestination=null;joy={x:0,y:0};controlledSibling='haigen';
-      cam.x=state.x=wanderer.x;cam.y=state.y=wanderer.y+35;cameraDetached=false;},
+      // Choose an actual dry merchant approach clear of another resident's
+      // higher-priority companion prompt; do not bypass the game's Interact.
+      const spots=[[0,35],[0,70],[70,0],[-70,0],[50,50],[-50,50],[78,0],[-78,0]];
+      const safe=spots.map(([dx,dy])=>({x:wanderer.x+dx,y:wanderer.y+dy})).filter(q=>autoStand(q.x,q.y)&&dist(q,artCart)>=82);
+      let q=safe.find(q=>(!brianActor.ready||brianActor.inside||dist(q,brianActor)>112)&&(!nico.ready||nikoAtHideaway()||dist(q,nico)>122));
+      // The old stable P320 can genuinely offer Brian instead when he
+      // independently visits the stall. Isolate the targeted merchant
+      // interaction if no dry position can distinguish the two.
+      if(!q){q=safe[0];if(q&&brianActor.ready&&!brianActor.inside&&dist(q,brianActor)<=112){Object.assign(brianActor,brianHomeFoot,{target:null,wait:90000});}
+       if(q&&nico.ready&&!nikoAtHideaway()&&dist(q,nico)<=122){const q2=[{x:2378,y:1923},{x:1880,y:1780},{x:1900,y:1200}].find(p=>nicoGround(p.x,p.y));if(q2){Object.assign(nico,q2,{goal:null,route:[],wait:90000,followTime:0});state.nicoPosition=q2;}}}
+      if(!q)q={x:wanderer.x,y:wanderer.y+35};
+      cam.x=state.x=q.x;cam.y=state.y=q.y;cameraDetached=false;},
      seed(t,x,y){
       this.away();state.daytime=t;state.weather.rain=0;delete state.wandererTrailNews;delete state.wandererRackNote;wanderer.rackDepartureReady=false;Object.assign(wandererKit,wandererMarket.provision());
       Object.assign(wandererReceipt,wandererMarket.restore());
@@ -106,7 +119,7 @@ assert.equal(url.hostname,'127.0.0.1');
       }
       return {calls,x:site.x+34,y:site.y+24};
      },
-     freeze(){pageSuspended=true;save();return this.read();}
+     freeze(){pageSuspended=true;const ok=writeGameSave(true);if(!ok)throw Error(window.__haigenLastSaveError||'fixture save failed');return this.read();}
     };
    `+mark)});});
   const ready=async()=>{await p.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.wandererQA?.artReady(),null,{timeout:65000});await p.waitForFunction(()=>{const e=document.querySelector('#woodlandOpening');return !e||e.hidden||getComputedStyle(e).pointerEvents==='none'||getComputedStyle(e).display==='none';},null,{timeout:65000});};
@@ -279,6 +292,18 @@ assert.equal(url.hostname,'127.0.0.1');
   await close();
   await p.evaluate(()=>{wandererQA.away();wandererQA.freeze();});
   await p.reload({waitUntil:'domcontentloaded'});await ready();
+  // Read exactly what was restored before the first live frame. A slow
+  // opening may let the genuine traveler return to the stall meanwhile.
+  const restored=await p.evaluate(()=>wandererQA.loaded());
+  assert.deepEqual(restored.rack,expected,'note is present in the restored save');
+  assert.ok(Math.hypot(restored.position.x-1410,restored.position.y-930)>76);
+  if(!(await p.evaluate(()=>wandererQA.rack()))){
+   const arrived=await p.evaluate(()=>wandererQA.read());
+   assert.ok(Math.hypot(arrived.point[0]-1410,arrived.point[1]-930)<13,'a removed note requires actual return during startup');
+   // Create another note through a genuine dry departure, not a fabricated
+   // save record, so the explicit clock-vs-physical-return check still runs.
+   await p.evaluate(()=>{wandererQA.seed(9*180+15.9,1410,930);wandererQA.run(9*180+15.9,8);wandererQA.run(9*180+17,192);});
+  }
   assert.deepEqual(await p.evaluate(()=>wandererQA.rack()),expected);
   const turning=await p.evaluate(()=>{wandererQA.away();return wandererQA.run(9*180+42,2);});
   assert.ok(Math.hypot(turning.point[0]-1410,turning.point[1]-930)>25);
