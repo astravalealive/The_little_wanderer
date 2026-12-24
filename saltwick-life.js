@@ -506,7 +506,7 @@
  const hamletField=Object.freeze({x:862,y:5963,w:86,h:110});
  const hamletPlace=Object.freeze({x:938,y:6421});
  const HAMLET_MEALS=Object.freeze({sigrid:150,hallvard:154,tove:156});
- const hamletCap=Object.freeze({seed:6,grain:32,grass:18,wool:16,fleece:3,fibre:4,yarn:6,cloth:12});
+ const hamletCap=Object.freeze({seed:6,grain:32,fish:3,grass:18,wool:16,fleece:3,fibre:4,yarn:6,cloth:12});
  const hamletFold=Object.freeze({left:488,right:696,top:6042,bottom:6202,gateY:6129,gateHalf:18});
  const woolPlace=Object.freeze({x:869,y:6440});
  const shepherdHome=Object.freeze([homeSill(24003,8),homeSill(24003,42),[620,5991],[720,6016],[720,6129],[690,6129],[658,6129]]);
@@ -538,15 +538,19 @@
   return Math.abs(x-l)<=4||Math.abs(y-t)<=4||Math.abs(y-b)<=4||(Math.abs(x-r)<=4&&Math.abs(y-g)>=h);
  }
  function hamletShear(q){return !q.rawWool&&q.wool+2<=hamletCap.wool?q.fleece.findIndex(f=>f===hamletCap.fleece):-1;}
- const BARLEY=Object.freeze({leave:16,load:29,arrive:55,back:57,barn:102,leaveBarn:106,home:121,reserve:6,max:2});
+ const BARLEY=Object.freeze({leave:16,load:29,arrive:55,back:57,barn:102,leaveBarn:106,home:121,reserve:6,max:2,fishReserve:4});
  const barleyPath=Object.freeze([[938,6421],[1085,6423],[1212,6426],[1380,6440],[1480,6440],
   [1640,6670],[1785,6900],[1840,7160],[1897,7365],[1890,7429],[1785,7429],[1775,7394]].map(Object.freeze));
  function barleyState(raw,cursor){
   const day=int(raw?.day??-1,-1,Math.floor(cursor/DAY));
   const loaded=int(raw?.loaded??0,0,day>=0&&cursor>=day*DAY+BARLEY.load?BARLEY.max:0);
   const accepted=int(raw?.accepted??0,0,day>=0&&cursor>=day*DAY+BARLEY.arrive?loaded:0);
+  const giftAt=int(raw?.giftAt??-1,-1,cursor),giftValid=day>=0&&giftAt===day*DAY+BARLEY.arrive&&accepted>0;
+  const fishGiven=int(raw?.fishGiven??0,0,LIMIT),fishDelivered=int(raw?.fishDelivered??0,0,fishGiven),returnDay=int(raw?.fishReturnDay??-1,-1,Math.floor(cursor/DAY));
   return {day,cargo:int(raw?.cargo??0,0,loaded-accepted),loaded,
    accepted,total:int(raw?.total??0,0,LIMIT),
+   giftAt:giftValid?giftAt:-1,fishCargo:giftValid?int(raw?.fishCargo??0,0,Math.min(1,fishGiven-fishDelivered)):0,
+   fishGiven,fishDelivered,fishStoredAt:int(raw?.fishStoredAt??-1,-1,cursor),fishReturnDay:fishGiven&&day>=0&&returnDay>day&&cursor>=returnDay*DAY+BARLEY.leave?returnDay:-1,
    returned:int(raw?.returned??0,0,LIMIT),seenAt:int(raw?.seenAt??-1,-1,cursor),
    heardAt:int(raw?.heardAt??-1,-1,cursor),messageBarley:int(raw?.messageBarley??0,0,2),
    messageWool:int(raw?.messageWool??0,0,hamletCap.wool),messageCloth:int(raw?.messageCloth??0,0,hamletCap.cloth)};
@@ -556,10 +560,12 @@
   const cursor=int(q?.cursor??time,0,LIMIT);
   const sown=int(q?.sown??-1,-1,cursor);
   const grainUsed=int(q?.mealPot?.grainUsed??0,0,LIMIT),served=int(q?.mealPot?.served??0,0,Math.min(LIMIT,3*grainUsed));
+  const supply=barleyState(q?.supply,cursor),fishEaten=int(q?.fishEaten??0,0,supply.fishDelivered);
   return {version:1,cursor,seed:int(q?.seed??6,0,hamletCap.seed),grain:int(q?.grain??0,0,hamletCap.grain),
-   supply:barleyState(q?.supply,cursor),mealPot:{remaining:int(q?.mealPot?.remaining??0,0,Math.min(2,Math.max(0,3*grainUsed-served))),grainUsed,served,missed:int(q?.mealPot?.missed??0,0,LIMIT)},meals:Object.fromEntries(Object.keys(HAMLET_MEALS).map(id=>{
+   fish:int(q?.fish??0,0,Math.min(hamletCap.fish,supply.fishDelivered-fishEaten)),fishEaten,
+   supply,mealPot:{remaining:int(q?.mealPot?.remaining??0,0,Math.min(2,Math.max(0,3*grainUsed-served))),grainUsed,served,missed:int(q?.mealPot?.missed??0,0,LIMIT)},meals:Object.fromEntries(Object.keys(HAMLET_MEALS).map(id=>{
     const at=int(q?.meals?.[id]?.at??-1,-1,cursor);
-    return [id,{at:at>=0&&at%DAY===HAMLET_MEALS[id]?at:-1,food:at>=0&&at%DAY===HAMLET_MEALS[id]&&q?.meals?.[id]?.food==='barley'?'barley':null}];
+    return [id,{at:at>=0&&at%DAY===HAMLET_MEALS[id]?at:-1,food:at>=0&&at%DAY===HAMLET_MEALS[id]&&['barley','fish'].includes(q?.meals?.[id]?.food)?q.meals[id].food:null}];
    })),sown,cut:int(q?.cut??0,0,8),harvested:int(q?.harvested??0,0,LIMIT),stored:int(q?.stored??0,0,LIMIT),
    lastSheared:int(q?.lastSheared??-1,-1,cursor),shornIndex:int(q?.shornIndex??-1,-1,1),grass:int(q?.grass??10,0,hamletCap.grass),wool:int(q?.wool??0,0,hamletCap.wool),
    rawWool:int(q?.rawWool??0,0,2),woolStored:int(q?.woolStored??0,0,LIMIT),grazed:int(q?.grazed??0,0,LIMIT),
@@ -573,8 +579,9 @@
   if(!Object.hasOwn(HAMLET_MEALS,id)||q.cursor!==t||t%DAY!==HAMLET_MEALS[id]||q.meals[id].at===t)return null;
   const pot=q.mealPot;
   if(!pot.remaining&&q.grain>BARLEY.reserve){q.grain--;pot.grainUsed=Math.min(LIMIT,pot.grainUsed+1);pot.remaining=3;}
-  const food=pot.remaining>0?'barley':null;
-  if(food){pot.remaining--;pot.served=Math.min(LIMIT,pot.served+1);}
+  const food=pot.remaining>0?'barley':q.fish>0?'fish':null;
+  if(food==='barley'){pot.remaining--;pot.served=Math.min(LIMIT,pot.served+1);}
+  else if(food==='fish'){q.fish--;q.fishEaten=Math.min(LIMIT,q.fishEaten+1);}
   else pot.missed=Math.min(LIMIT,pot.missed+1);
   q.meals[id]={at:t,food};return {...q.meals[id]};
  }
@@ -628,27 +635,46 @@
    const n=Math.min(q.cargo,hamletCap.grain-farm.grain);
    farm.grain+=n;q.cargo-=n;q.returned=Math.min(LIMIT,q.returned+n);
   };
+  const returnFish=t=>{
+   if(!open||!q.fishCargo||farm.fish>=hamletCap.fish)return;
+   farm.fish++;q.fishCargo--;q.fishDelivered=Math.min(LIMIT,q.fishDelivered+1);q.fishStoredAt=t;
+  };
+  // Two actually returned reciprocal gifts earn a little goodwill. It permits
+  // an earlier neighbourly run, not taking below either settlement's reserve.
+  const grainNeed=()=>q.fishDelivered>=2?5:4;
   for(let t=start+1;t<=next;t++){
    const fresh=t>Math.max(port.cursor,farm.cursor),farmFresh=t>farm.cursor;
-   const before=farmFresh&&places.hamletMind?{seed:farm.seed,sown:farm.sown,cut:farm.cut,harvested:farm.harvested,stored:farm.stored,grazed:farm.grazed,rawWool:farm.rawWool,woolStored:farm.woolStored,parcel:farm.parcel,fibre:farm.fibre,yarn:farm.yarn,woven:farm.woven,total:farm.supply.total,seenAt:farm.supply.seenAt,heardAt:farm.supply.heardAt}:null;
+   const before=farmFresh&&places.hamletMind?{seed:farm.seed,sown:farm.sown,cut:farm.cut,harvested:farm.harvested,stored:farm.stored,grazed:farm.grazed,rawWool:farm.rawWool,woolStored:farm.woolStored,parcel:farm.parcel,fibre:farm.fibre,yarn:farm.yarn,woven:farm.woven,total:farm.supply.total,fishDelivered:farm.supply.fishDelivered,giftAt:farm.supply.giftAt,seenAt:farm.supply.seenAt,heardAt:farm.supply.heardAt}:null;
    advance(port,t,places.mind);hamletAdvance(farm,t);
    // Older saves may have different village clocks. Align them before trading.
    if(!fresh){if(before)places.hamletMind.completed(farm,t,before);continue;}
    const day=Math.floor(t/DAY),p=t%DAY;
    if(q.cargo&&q.day<day&&p>=BARLEY.barn)returnCargo();
-   if(p===BARLEY.leave&&q.cargo===0&&open&&port.stock.grain<=4&&farm.grain>BARLEY.reserve&&
+   // A carrier unable to store its parcel at a closed barn retains it at
+   // home. On reopening, make a real short barn trip before any new trade.
+   if(q.fishCargo&&q.day<day&&p===BARLEY.leave&&open)q.fishReturnDay=day;
+   if(q.fishCargo&&q.fishReturnDay===day&&p===BARLEY.load)returnFish(t);
+   if(p===BARLEY.leave&&q.cargo===0&&q.fishCargo===0&&open&&port.stock.grain<=grainNeed()&&farm.grain>BARLEY.reserve&&
      !farm.cut&&!hamletSow(farm)&&!hamletReap(farm,t)){
-    q.day=day;q.loaded=0;q.accepted=0;
+    q.day=day;q.loaded=0;q.accepted=0;q.giftAt=-1;q.fishReturnDay=-1;
    }
-   if(q.day===day&&p===BARLEY.load&&open&&port.stock.grain<=4){
+   if(q.day===day&&p===BARLEY.load&&open&&port.stock.grain<=grainNeed()){
     const n=Math.min(BARLEY.max,Math.max(0,farm.grain-BARLEY.reserve),CAP.grain-port.stock.grain);
     farm.grain-=n;q.cargo=n;q.loaded=n;
    }
    if(q.day===day&&p===BARLEY.arrive&&open){
     const n=Math.min(q.cargo,CAP.grain-port.stock.grain);
     port.stock.grain+=n;q.cargo-=n;q.accepted=n;q.total=Math.min(LIMIT,q.total+n);
+    // At the actual hand-off, Sigrid can ask for a parcel of surplus fish
+    // if her own barn is near its reserve. A refusal is not a betrayal.
+    if(n>0&&farm.grain<=BARLEY.reserve+1&&farm.fish<2&&!q.fishCargo&&port.stock.fish>BARLEY.fishReserve&&places.exchange?.(port,farm,t)!==false){
+     port.stock.fish--;q.fishCargo=1;q.giftAt=t;q.fishGiven=Math.min(LIMIT,q.fishGiven+1);
+    }
    }
-   if(q.day===day&&p===BARLEY.barn&&q.cargo)returnCargo();
+   if(q.day===day&&p===BARLEY.barn){
+    if(q.cargo)returnCargo();
+    if(q.fishCargo)returnFish(t);
+   }
    // At the wool shelf both owners are present. Pass around the actual
    // delivery receipt and store tally; nobody invents work they didn't see.
    if(q.day===day&&p===104&&q.loaded>0&&places.fold!==false){
@@ -661,6 +687,11 @@
  }
  function supplyPose(q,time,{home,journey}){
   const f=q.supply,p=phase(time),day=Math.floor(atTime(time)/DAY);
+  if(f.fishReturnDay===day&&f.day<day&&p>=BARLEY.leave&&p<45){
+   const returning=p>=BARLEY.load,progress=returning?(p-BARLEY.load)/(45-BARLEY.load):(p-BARLEY.leave)/(BARLEY.load-BARLEY.leave);
+   const pos=along(compile(journey),progress,returning);
+   return {...pos,inside:false,activity:returning?'Returning home after the barn visit':'Taking the retained fish parcel to the barn',supplyTrip:true,barleySack:f.fishCargo>0};
+  }
   if(f.day!==day||p<BARLEY.leave)return null;
   if(p>=BARLEY.home)return {...stationary(home[0]),inside:true,homeAction:p>=153?'sleep':'hearth',
    activity:'At home after the barley run',supplyTrip:true};
@@ -672,11 +703,11 @@
   }else if(!f.loaded)return {...stationary(home[0]),inside:true,homeAction:'hearth',activity:'At home after checking the barn',supplyTrip:true};
   else if(p<BARLEY.arrive){pos=along(compile(barleyPath),range(BARLEY.load,BARLEY.arrive));activity='Carrying barley to Runa';}
   else if(p<BARLEY.back){pos={...stationary(barleyPath.at(-1)),dir:'up'};
-   activity=f.accepted?'Handing barley over at the bakehouse':'Bakehouse cannot take the parcel';}
-  else if(p<BARLEY.barn){pos=along(compile(barleyPath),range(BARLEY.back,BARLEY.barn),true);activity=f.cargo?'Taking the remaining barley back':'Walking back from Saltwick';}
+   activity=f.giftAt===day*DAY+BARLEY.arrive?'Giving barley and receiving a fish parcel':f.accepted?'Handing barley over at the bakehouse':'Bakehouse cannot take the parcel';}
+  else if(p<BARLEY.barn){pos=along(compile(barleyPath),range(BARLEY.back,BARLEY.barn),true);activity=f.fishCargo?'Carrying Saltwick fish back to the barn':f.cargo?'Taking the remaining barley back':'Walking back from Saltwick';}
   else if(p<BARLEY.leaveBarn){pos=stationary(barleyPath[0]);activity='Sharing the delivery tally at the barn';}
   else{pos=along(compile(journey),range(BARLEY.leaveBarn,BARLEY.home),true);activity='Heading home from the barn';}
-  return {...pos,inside:false,activity,supplyTrip:true,barleySack:f.cargo>0};
+  return {...pos,inside:false,activity,supplyTrip:true,barleySack:f.cargo>0||f.fishCargo>0};
  }
  function hamletView(q,time,layout=defaultHamletLayout){
   const {home,journey}=layout;
@@ -697,7 +728,7 @@
   else if(p>=122&&p<142)pose={...along(compile(journey),(p-122)/20,true),activity:'Walking home'};
   pose=supplyPose(q,time,layout)||pose;
   if(pose.inside&&q.meals.sigrid.food&&Math.floor(time)===q.meals.sigrid.at)pose={...pose,homeAction:'supper',activity:'Eating barley porridge'};
-  return {field,stock:{seed:q.seed,grain:q.grain,cut:q.cut},supply:{...q.supply},flock:hamletFlockView(q,time),loom:hamletLoomView(q,time),person:{id:'sigrid',name:'Sigrid',job:'Barley grower',...pose}};
+  return {field,stock:{seed:q.seed,grain:q.grain,cut:q.cut},fish:q.fish,fishEaten:q.fishEaten,supply:{...q.supply},flock:hamletFlockView(q,time),loom:hamletLoomView(q,time),person:{id:'sigrid',name:'Sigrid',job:'Barley grower',...pose}};
  }
  function hamletFlockView(q,time){
   const p=phase(time),index=hamletShear(q);
