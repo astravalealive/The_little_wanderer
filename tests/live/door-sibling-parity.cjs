@@ -25,6 +25,7 @@ if(out)fs.mkdirSync(out,{recursive:true});
       state.autonomy=false;state.daytime=48;state.resting=false;cameraDetached=false;
       visitorRoom=null;
      },
+     caveArtReady:()=>mountainArt.complete&&!!mountainArt.naturalWidth,
      snapshot(){return {controlledSibling,room:emberRoom?{...emberRoom}:null,approach:typeof emberDoorWalk!=='undefined'?emberDoorWalk?.who||null:null,
       haigen:[state.x,state.y],inca:[incaActor.x,incaActor.y],visit:state.emberVisit||null,
       cave:!!mountainInside,caveOwner:incaVisit?.kind==='mountain'?'inca':mountainInside?'haigen':null,toast:$('toast').textContent};},
@@ -108,7 +109,12 @@ if(out)fs.mkdirSync(out,{recursive:true});
   await page.touchscreen.tap(...await page.evaluate(()=>doorsQA.cave(false)));
   const distant=await snap();
   assert.equal(distant.cave,false,JSON.stringify(distant));assert.match(distant.toast,/Walk closer/);
-  await page.touchscreen.tap(...await page.evaluate(()=>doorsQA.cave(true)));
+  const cavePt=await page.evaluate(()=>doorsQA.cave(true));
+  await page.touchscreen.tap(...cavePt);
+  if(!(await snap()).cave){
+   await page.waitForFunction(()=>doorsQA.caveArtReady(),null,{timeout:20000});
+   await page.touchscreen.tap(...cavePt);
+  }
   const cave=await snap();
   assert.equal(cave.caveOwner,'inca',JSON.stringify(cave));assert.deepEqual(cave.haigen,distant.haigen);
   assert.deepEqual(errors,[]);
