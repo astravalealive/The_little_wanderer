@@ -26024,9 +26024,15 @@ function updateFrostholdRoom(dt){frostholdClock+=dt;
  let dx=joy.x+pad.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0),dy=joy.y+pad.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);
  const n=Math.max(1,Math.hypot(dx,dy)),step=Math.min(dt,50)*.12;
  const clear=(x,y)=>frostholdRoomClear(frostholdRoom.id,x,y);
+ const beforeX=frostholdRoom.x,beforeY=frostholdRoom.y;
  const nx=clamp(frostholdRoom.x+dx/n*step,32,448),ny=clamp(frostholdRoom.y+dy/n*step,44,368);
  if(clear(nx,frostholdRoom.y))frostholdRoom.x=nx;
  if(clear(frostholdRoom.x,ny))frostholdRoom.y=ny;
+ // Foot contact is a simulation observation, independent of audio settings.
+ if(frostholdRoom.id==='cells'&&Math.hypot(beforeX-frostholdRoom.x,beforeY-frostholdRoom.y)>.3&&state.residentClock>=prisonFootstepAt){
+  prisonFootstepAt=state.residentClock+700;
+  residentSenses.emit({kind:'footsteps',actor:controlledSibling==='inca'?'inca':'haigen',space:'frosthold-cells',x:frostholdRoom.x,y:frostholdRoom.y,now:state.residentClock});
+ }
  const link=(frostholdInteriorLinks[frostholdRoom.id]||[]).find(d=>Math.hypot(d.x-frostholdRoom.x,d.y-frostholdRoom.y)<15&&dx*(d.x-frostholdRoom.x)+dy*(d.y-frostholdRoom.y)>0);if(link){frostholdInteract();return;}
  if(dy>.08&&frostholdRoom.y>=354&&Math.abs(frostholdRoom.x-240)<=30){frostholdInteract();return;}
  frostholdRoom.moving=Math.hypot(dx,dy)>.08;if(frostholdRoom.moving){frostholdRoom.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');frostholdRoom.steps=(frostholdRoom.steps||0)+dt;frostholdRoom.anim=frostholdRoom.steps;}
@@ -31289,34 +31295,74 @@ function queueGrandparents(drawables){
 }
 const prisonStops={rest:{x:178,y:290},recover:{x:188,y:270},scout:{x:191,y:152},repair:{x:193,y:244},eat:{x:192,y:285},idle:{x:182,y:299}};
 const oldPrison=state.ironsideCell&&typeof state.ironsideCell==='object'?state.ironsideCell:{};
+const prisonPoint=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)?{x:clamp(p.x,170,197),y:clamp(p.y,146,312)}:null;
+const prisonStamp=n=>Number.isFinite(n)&&n>=0&&n<=state.residentClock?Math.floor(n):null;
+const oldHeard=oldPrison.heard,heardAt=prisonStamp(oldHeard?.at),heardPoint=prisonPoint(oldHeard?.point);
 const ironsideCell=state.ironsideCell={
  x:clamp(Number(oldPrison.x)||180,170,197),y:clamp(Number(oldPrison.y)||276,146,312),
  rationDay:Number.isSafeInteger(oldPrison.rationDay)?oldPrison.rationDay:-1,
- inspected:oldPrison.inspected===true,patched:oldPrison.patched===true
+ inspected:oldPrison.inspected===true,patched:oldPrison.patched===true,
+ // Private cell observations are not public-world coordinates or portable gossip.
+ heard:heardPoint&&heardAt!==null?{point:heardPoint,at:heardAt,muffled:oldHeard.muffled===true}:null,
+ investigatedAt:prisonStamp(oldPrison.investigatedAt),
+ heardBands:Array.isArray(oldPrison.heardBands)?[...new Set(oldPrison.heardBands.filter(n=>Number.isInteger(n)&&n>=4&&n<=10))].slice(0,7):[]
 };
-let prisonTask=null,prisonStride=0;
+let prisonTask=null,prisonStride=0,prisonBudget=0,prisonFootstepAt=0,prisonListenAt=0,prisonHeardAfter=0;
+function prisonLearn(gain){
+ const n=residentBook.actors.ironside.needs;
+ n.knowledge=Math.min(100,n.knowledge+gain);
+}
+function prisonListen(now){
+ if(frostholdRoom?.id!=='cells'||now<prisonListenAt)return;
+ prisonListenAt=now+500;
+ // The bars separate the aisle from the private cell. No cross-room listeners.
+ const list=residentSenses.hear({listener:'ironside',space:'frosthold-cells',x:ironsideCell.x,y:ironsideCell.y,now,after:prisonHeardAfter,obstructed:(_p,q)=>q.x>197||q.x<170});
+ if(!list.length)return;
+ prisonHeardAfter=Math.max(prisonHeardAfter,...list.map(e=>e.id));
+ const event=list.find(e=>e.kind==='footsteps');
+ if(!event)return;
+ const prev=ironsideCell.heard;
+ if(prev&&now-prev.at<12000)return;
+ const point=prisonPoint(event.investigate);
+ if(!point)return;
+ ironsideCell.heard={point,at:event.at,muffled:event.muffled};
+ if(prisonTask?.type==='idle')prisonTask=null;
+}
 function tickIronside(dt){
- // The missing father is not a second copy roaming Midgard. His cell is sim-only until an explicit authored reveal.
+ // Always a single private resident. Active play advances the cell even when
+ // the camera is elsewhere; menus and closed games never simulate elapsed time.
  ironsideActor.ready=false;
- if(!frostholdRoom||frostholdRoom.id!=='cells')return;
+ if(!Number.isFinite(dt)||dt<=0)return;
+ prisonBudget+=Math.min(100,dt);
+ if(frostholdRoom?.id!=='cells'&&prisonBudget<250)return;
+ dt=prisonBudget;prisonBudget=0;
  const now=state.residentClock,day=Math.floor(state.daytime/180),needs=residentBook.actors.ironside.needs;
- residentAI.advance(residentBook,'ironside',dt,{activity:'idle'});
+ residentAI.advance(residentBook,'ironside',dt,{activity:prisonTask&&dist(ironsideCell,prisonTask.stop||prisonStops[prisonTask.type])>1?'moving':prisonTask?.type==='repair'?'working':'idle'});
+ prisonListen(now);
+ // Do not keep a low-priority investigation running through an emergency.
+ if(prisonTask&&['idle','scout','repair'].includes(prisonTask.type)&&(needs.energy<24||needs.food<22&&ironsideCell.rationDay!==day||needs.health<30))prisonTask=null;
  if(!prisonTask){
   const available=['idle'];if(needs.energy<88)available.push('rest');if(!ironsideCell.inspected)available.push('scout');if(!ironsideCell.patched)available.push('repair');
+  const heard=ironsideCell.heard,investigate=heard&&now-heard.at<18000&&(ironsideCell.investigatedAt===null||ironsideCell.investigatedAt<heard.at);
+  if(investigate&&!available.includes('scout'))available.push('scout');
   if(ironsideCell.rationDay!==day&&needs.food<68)available.push('eat');
   if(needs.health<68)available.push('recover');
-  const type=residentAI.decide(residentBook,'ironside',{now,enabled:true,safe:true,night:nightStrength()>.55,available});
-  if(type)prisonTask={type,t:0};
+  const type=needs.health<30?'recover':needs.food<22&&ironsideCell.rationDay!==day?'eat':needs.energy<24?'rest':residentAI.decide(residentBook,'ironside',{now,enabled:true,safe:true,night:nightStrength()>.55,available});
+  if(type)prisonTask={type,t:0,...(type==='scout'&&investigate?{stop:heard.point,heardAt:heard.at}:{})};
  }
  if(!prisonTask)return;
- const r=prisonTask,at=prisonStops[r.type],d=dist(ironsideCell,at);
- if(d>1){const step=Math.min(d,dt*.05);ironsideCell.x+=(at.x-ironsideCell.x)*step/d;ironsideCell.y+=(at.y-ironsideCell.y)*step/d;prisonStride+=dt;return;}
+ const r=prisonTask,at=r.stop||prisonStops[r.type],d=dist(ironsideCell,at);
+ if(d>1){const step=Math.min(d,dt*.05);ironsideCell.x+=(at.x-ironsideCell.x)*step/d;ironsideCell.y+=(at.y-ironsideCell.y)*step/d;prisonStride=(prisonStride+dt)%3600000;return;}
  r.t+=dt;
  if(r.t<(r.type==='rest'?10000:r.type==='recover'?8000:2400))return;
- if(r.type==='eat')ironsideCell.rationDay=day;
- if(r.type==='repair'){ironsideCell.patched=true;residentAI.record(residentBook,'ironside',{action:'repair',outcome:'done',now,target:'cloak'});}
- else if(r.type==='scout'){ironsideCell.inspected=true;residentAI.record(residentBook,'ironside',{action:'scout',outcome:'done',now,target:'cell-bars'});}
- else residentAI.record(residentBook,'ironside',{action:r.type,outcome:'done',now,target:'frozen-cell'});
+ if(r.type==='eat'){
+  // A daily ration is the existing finite authored cell supply, not a spawned meal.
+  if(ironsideCell.rationDay!==day){ironsideCell.rationDay=day;residentAI.record(residentBook,'ironside',{action:'eat',outcome:'done',now,target:'frozen-cell'});}
+ }else if(r.type==='repair'){ironsideCell.patched=true;prisonLearn(12);residentAI.record(residentBook,'ironside',{action:'repair',outcome:'done',now,target:'cloak'});}
+ else if(r.type==='scout'){
+  if(r.heardAt!=null){ironsideCell.investigatedAt=r.heardAt;const band=Math.round(at.y/32);if(!ironsideCell.heardBands.includes(band)){ironsideCell.heardBands.push(band);prisonLearn(6);}residentAI.record(residentBook,'ironside',{action:'scout',outcome:'done',now,target:'cell-noise'});}
+  else{ironsideCell.inspected=true;prisonLearn(16);residentAI.record(residentBook,'ironside',{action:'scout',outcome:'done',now,target:'cell-bars'});}
+ }else residentAI.record(residentBook,'ironside',{action:r.type,outcome:'done',now,target:'frozen-cell'});
  prisonTask=null;
 }
 function drawPrivateCellResident(){
@@ -31326,7 +31372,7 @@ function drawPrivateCellResident(){
  ctx.save();ctx.translate(ironsideCell.x,ironsideCell.y);
  ellipse(0,0,12,4,'#283844af');
  ctx.save();ctx.scale(.38,.38);
- const target=prisonStops[prisonTask?.type]||ironsideCell,moving=dist(target,ironsideCell)>1;
+ const target=prisonTask?.stop||prisonStops[prisonTask?.type]||ironsideCell,moving=dist(target,ironsideCell)>1;
  drawIronside({x:0,y:0,dir:moving?trollFacing(target.x-ironsideCell.x,target.y-ironsideCell.y):'down',moving,anim:prisonStride});
  ctx.restore();
  for(let i=-9;i<=9;i+=6){ctx.fillStyle='#445564';ctx.fillRect(i,-39,2,38);}

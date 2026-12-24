@@ -140,3 +140,7 @@ assert.ok(api.record(told,'amy',{now:30+ttl,action:'scout',outcome:'observed',ta
 assert.ok(api.share(told,'amy','haigen',speech(31+ttl)));
 assert.deepEqual(told.actors.haigen.memory.map(e=>e.at),[30+ttl]);
 console.log('PASS Amy speaking preserves firsthand source, age, and only replaces expired sightings.');
+
+const cellMigration=api.load({version:1,actors:{ironside:{needs:{food:31,energy:48,health:74}}}},roster).actors.ironside;
+assert.deepEqual(cellMigration.needs,{food:31,energy:48,health:74,knowledge:60,company:38});
+console.log('PASS private resident legacy health, food and energy preserved; curiosity and company defaults added.');

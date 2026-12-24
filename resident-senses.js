@@ -13,6 +13,7 @@
   splash:Object.freeze({radius:180,ttl:1300,interest:13}),
   animalAlarm:Object.freeze({radius:270,ttl:2400,interest:45}),
   calling:Object.freeze({radius:200,ttl:3500,interest:35}),
+  footsteps:Object.freeze({radius:135,ttl:1500,interest:24}),
   portal:Object.freeze({radius:240,ttl:3000,interest:30})
  });
  const own=(x,k)=>!!x&&Object.hasOwn(x,k);

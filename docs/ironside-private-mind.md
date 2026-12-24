@@ -1,0 +1,9 @@
+# Private cell resident
+
+Ironside has a persistent individual curiosity and company need in addition to food, energy and health. The existing cell-only actor now advances in ordinary active gameplay, including while the player is elsewhere in Midgard. Off-camera processing is batched at approximately 250 ms; no elapsed offline time is applied and no public-world duplicate is introduced.
+
+- Reaching the existing inspection point and finishing a cloak repair impart private knowledge. Each is completed once. A finite daily authored ration may be consumed only at the existing ration spot, once per day; exhaustion and ill health can preempt discretionary actions. Company naturally falls in isolation: no fabricated conversation or automatic relationship gain.
+- Physical sibling movement in Frozen Cells emits a short-lived simulation event, even if audio is muted. The nearby private resident can hear a muffled approximation through the cell boundary, walk to a clamped location and investigate. It does not identify the source, leave the cell or reveal its location to other residents. A bounded list of seven remembered cell-position bands prevents repetitive identical sound from granting endless knowledge.
+- Only the original per-sibling torn strap and salvage ledger gates permit the private cell's visual reveal. Hearing is confined to the Frozen Cells namespace; no new UI, journal clue, portal, story step or public knowledge report. Existing visible world and save-owner protections remain intact.
+
+The targeted disposable browser regression exercises off-camera physical work, finite same-day/next-day rations, exhaustion-led rest, input-driven silent foot contact, no blocked-input event, repeat-band conservation, cross-room isolation, private story gating and saved state at phone/tablet touch viewports. Native iPhone/iPad Safari and the owner's real save are not tested.
