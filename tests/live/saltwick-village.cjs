@@ -88,7 +88,11 @@ assert.equal(url.hostname,'127.0.0.1');
     };
    `+mark)});
   });
-  const ready=()=>p.waitForFunction(()=>window.__v127UIReady&&window.__haigenWorldReady&&window.villageQA,null,{timeout:75000});
+  const ready=async()=>{
+   await p.waitForFunction(()=>window.__v127UIReady&&window.__haigenWorldReady&&window.villageQA,null,{timeout:75000});
+   // A world frame can be ready while the opening artwork still intercepts taps.
+   await p.waitForFunction(()=>{const o=document.getElementById('woodlandOpening');return !o||o.hidden||getComputedStyle(o).pointerEvents==='none';});
+  };
   await p.goto(url.href,{waitUntil:'domcontentloaded'});await ready();
   const estate=await p.evaluate(()=>villageQA.estate());
   assert.ok(estate.every(a=>a.aspect>=1.75&&a.clearance>=105&&a.dry&&a.door>=124),JSON.stringify(estate));

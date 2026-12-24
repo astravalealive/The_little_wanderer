@@ -33,6 +33,10 @@
   brian:profile({food:84,energy:91,health:96,knowledge:55,company:65},{patrol:49,scout:43,repair:32,gather:29,socialize:29,rest:14,study:26}),
   'grand-kev':profile({food:82,energy:88,health:96,knowledge:55,company:68},{repair:53,craft:46,patrol:39,scout:33,gather:31,socialize:28}),
   'grand-nanny':profile({food:85,energy:84,health:96,knowledge:47,company:42},{gather:40,scout:30,socialize:48,tend:38,study:34}),
+  'saltwick-asa':profile({food:83,energy:86,health:94,knowledge:49,company:62},{fish:54,gather:31,scout:39,socialize:26,rest:18}),
+  'saltwick-runa':profile({food:82,energy:84,health:95,knowledge:52,company:44},{bake:55,trade:42,gather:32,study:32,socialize:45,rest:19}),
+  'saltwick-torsten':profile({food:85,energy:92,health:97,knowledge:62,company:73},{craft:54,repair:50,trade:27,study:33,socialize:22,rest:16}),
+  'saltwick-ragnhild':profile({food:88,energy:87,health:96,knowledge:58,company:54},{herd:55,repair:42,gather:34,trade:31,socialize:35,rest:18}),
   villager:profile({food:83,energy:86,health:91},{trade:32,gather:35,herd:36,fish:36,bake:36,craft:29,tend:37,repair:22}),
   haigen:profile({food:80,energy:83,health:93},{scout:37,fish:38,repair:34,study:26,socialize:22}),
   inca:profile({food:82,energy:86,health:93},{study:40,tend:35,craft:37,gather:27,socialize:26})
@@ -66,6 +70,12 @@
   barFinished:Object.freeze({action:'forge',line:'I helped finish a real iron bar at the forge.',priority:4,ttl:86400000}),
   deliveredFood:Object.freeze({action:'trade',line:'I carried real supplies back to the forge pantry.',priority:4,ttl:86400000}),
   marketStock:Object.freeze({action:'trade',line:'There were supplies available at market.',priority:3,ttl:3600000}),
+  saltwickCatch:Object.freeze({action:'fish',line:'I landed a real catch from the coastal shoal.',priority:3,ttl:5400000}),
+  saltwickBread:Object.freeze({action:'bake',line:'The bakehouse produced a real batch of bread.',priority:3,ttl:5400000}),
+  saltwickFitting:Object.freeze({action:'craft',line:'I shaped real timber into a boat fitting.',priority:3,ttl:5400000}),
+  saltwickHay:Object.freeze({action:'herd',line:'I gathered hay from the pasture.',priority:3,ttl:5400000}),
+  saltwickMilk:Object.freeze({action:'herd',line:'The herd produced milk after grazing.',priority:4,ttl:5400000}),
+  saltwickGrainLow:Object.freeze({action:'gather',line:'The bakehouse grain supply was nearly empty.',priority:4,ttl:5400000}),
   livestockSafe:Object.freeze({action:'herd',line:'I checked the animals and they were safe here.',priority:2,ttl:3600000}),
   fishingWater:Object.freeze({action:'fish',line:'I found water worth fishing here.',priority:4,ttl:5400000}),
   stoneLesson:Object.freeze({action:'study',line:'I learned an actual lesson at the Knowledge Stone.',priority:4,ttl:86400000}),
@@ -79,7 +89,7 @@
   {x:Math.round(p.x),y:Math.round(p.y)}:null;
  const locKey=p=>p?Math.round(p.x/32)+':'+Math.round(p.y/32):'none';
  const relationMap=()=>Object.create(null);
- const INSIGHT_ACTIONS=new Set(['scout','repair','tend','gather','eat','forge','trade','herd','fish','study']);
+ const INSIGHT_ACTIONS=new Set(['scout','repair','tend','gather','eat','forge','trade','herd','fish','study','bake','craft']);
  const event=(o,roster)=>{
   if(!o||!own(tags,o.tag)||stamp(o.at)===null||!own(roster,o.author)||!own(roster,o.source)||!['firsthand','conversation','diary'].includes(o.via))return null;
   if(o.via==='firsthand'&&o.author!==o.source)return null;

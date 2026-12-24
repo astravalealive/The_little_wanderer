@@ -221,14 +221,14 @@
    return h.missed<2&&!unrelieved;
   });
  }
- function dailyBreak(q,id,t,p){
+ function dailyBreak(q,id,t,p,mind){
   const rule=BREAKS[id],h=q.habits[id];
   if(p!==rule.start||h.missed>=2||(id==='runa'&&q.aid.day===q.day&&q.aid.going))return;
-  if(h.work<rule.effort&&!h.missed)return;
+  if(h.work<rule.effort&&!h.missed&&!mind?.tired?.(id))return;
   h.started=t;
   h.until=t-p+(id==='torsten'&&foldNeedsVisit(q)?108:rule.end);
  }
- function run(state,kind,n,m){
+ function run(state,kind,n,m,mind){
   const s=state.stock,t=state.totals;
   const done=(id,total,n)=>{t[total]+=n;if(n>0){state.workDone[id]=state.day*DAY+m;state.habits[id].work=Math.min(4,state.habits[id].work+1);}};
   switch(kind){
@@ -253,7 +253,7 @@
    }
    case 'supper':{
     const id=PEOPLE[n].id,early=m===EARLY[id],h=state.habits[id];
-    if(isMealToday(state,id)||(early&&(h.missed<2||!(s.fish||s.bread))))break;
+    if(isMealToday(state,id)||(early&&((h.missed<2&&!mind?.hungry?.(id))||!(s.fish||s.bread))))break;
     let food=null;
     const remembersFish=id==='runa'&&state.talk?.topic==='fishSupper'&&s.grain===0&&
      state.day-Math.floor(state.talk.at/DAY)<=2;
@@ -278,7 +278,7 @@
    }
   }
  }
- function advance(state,time){
+ function advance(state,time,mind){
   const next=Math.floor(atTime(time));
   if(next<=state.cursor)return state;
   const from=Math.max(state.cursor,next-MAX_STEPS);
@@ -288,7 +288,7 @@
     state.day=d;state.grazedToday=0;
     for(const {id} of PEOPLE)Object.assign(state.habits[id],{work:0,started:-1,until:-1});
    }
-   for(const [when,kind,n,m] of EVENTS)if(when===p)run(state,kind,n,kind==='renew'?m:p);
+   for(const [when,kind,n,m] of EVENTS)if(when===p)run(state,kind,n,kind==='renew'?m:p,mind);
    foldTick(state,t,p);
    const a=state.aid;
    if(p===CHAT.leave){
@@ -302,8 +302,8 @@
     else rememberAid(state,'liv',t,'reserve');
    }
    for(const {id,variant} of PEOPLE){
-    dailyBreak(state,id,t,p);
-    if(p===EARLY[id])run(state,'supper',variant,p);
+    dailyBreak(state,id,t,p,mind);
+    if(p===EARLY[id])run(state,'supper',variant,p,mind);
    }
    if(p===CHAT.meet&&state.outing===d*DAY+CHAT.leave){
     const topic=meetingTopic(state.stock);
@@ -312,6 +312,7 @@
      if(topic==='fishSupper'&&a.day===d&&a.who==='asa')a.agreed=true;
     }
    }
+   state.cursor=t;mind?.completed?.(state,t);
   }
   state.cursor=next;
   return state;
@@ -614,7 +615,7 @@
   };
   for(let t=start+1;t<=next;t++){
    const fresh=t>Math.max(port.cursor,farm.cursor);
-   advance(port,t);hamletAdvance(farm,t);
+   advance(port,t,places.mind);hamletAdvance(farm,t);
    // Older saves may have different village clocks. Align them before trading.
    if(!fresh)continue;
    const day=Math.floor(t/DAY),p=t%DAY;

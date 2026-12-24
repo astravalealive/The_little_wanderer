@@ -22,6 +22,8 @@ on:
       - 'woodland-seer.js'
       - 'tests/woodland-seer.cjs'
       - 'tests/live/volva-mind-browser.cjs'
+      - 'tests/live/saltwick-mind-browser.cjs'
+      - 'saltwick-life.js'
       - 'tests/live/brian-mind-browser.cjs'
       - 'tests/live/resident-wood-proposal.cjs'
       - 'tests/live/firefly-foreground.cjs'
@@ -320,6 +322,7 @@ jobs:
           node tests/live/troll-minds-browser.cjs
           node tests/woodland-seer.cjs
           node tests/live/volva-mind-browser.cjs
+          node tests/live/saltwick-mind-browser.cjs
           for width in 390 1024; do
             for decision in approve decline; do
               PROPOSAL_WIDTH="$width" PROPOSAL_DECISION="$decision" node tests/live/resident-wood-proposal.cjs

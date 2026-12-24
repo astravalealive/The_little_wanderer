@@ -8726,6 +8726,7 @@ const ashenTrailSegments=new Map(),ashenTrailTiles=new Map();
 const saltwickTrail=Object.freeze([[680,4130],[646,4360],[718,4630],[850,4900],[1020,5180],[1140,5450],[1390,5670],[1440,5940],[1390,6200],[1480,6440],[1640,6670],[1785,6900],[1840,7160],[1897,7365],[1912,7480],[1904,7524],[2090,7533],[2320,7504],[2510,7540],[2609,7688],[2626,7832],[2770,7884],[2880,7930],[3060,8085],[3215,8240],[3340,8305],[3430,8390]].map(([x,y])=>Object.freeze({x,y})));
 const saltwickLife=window.HaigenSaltwickLife,saltwickArt=window.HaigenSaltwickArt;
 const saltwickResidents=saltwickLife?.create(state.saltwickLife,state.daytime);
+ let saltwickMindReady=false;
  const inlandFarm=saltwickLife?.hamlet,hamletFarm=inlandFarm?.create(state.saltwickHamlet,state.daytime);
  let hamletViewTime=-1,hamletViewCache=null,hamletViewLayout=null,isolatedFarmhouseLayout=null;
  function advanceSaltwickNetwork(){
@@ -8733,7 +8734,7 @@ const saltwickResidents=saltwickLife?.create(state.saltwickLife,state.daytime);
   if(Math.floor(state.daytime)<=Math.min(hamletFarm.cursor,saltwickResidents.cursor))return;
   saltwickLife.advanceNetwork(saltwickResidents,hamletFarm,state.daytime,{
    road:![24000,24006,280001].some(id=>worldEditorHidden.has(id)),
-   fold:!worldEditorHidden.has(24003),loom:!worldEditorHidden.has(24005)
+   fold:!worldEditorHidden.has(24003),loom:!worldEditorHidden.has(24005),mind:saltwickMindReady?saltwickMindHost():null
   });
   advanceRagnhildDiary();
  }
@@ -28079,8 +28080,9 @@ function elfInvestigate(p){
  }
  return null;
 }
-const residentRoster={haigen:'haigen',inca:'inca',amy:'amy',ironside:'ironside',ragnhild:'villager','elf-male':'elf-scout','elf-female':'elf-gatherer','elf-elder':'elf-keeper','elf-blonde':'elf-finder','troll-bram':'troll-bram','troll-pip':'troll-pip','troll-orla':'troll-orla','troll-tor':'troll-tor','dwarf-brokkr':'dwarf-brokkr','dwarf-sindri':'dwarf-sindri','dwarf-dave':'dwarf-dave','dwarf-watch':'dwarf-watch',kev:'grand-kev',nanny:'grand-nanny',brian:'brian',niko:'niko',volva:'volva'};
+const residentRoster={haigen:'haigen',inca:'inca',amy:'amy',ironside:'ironside',ragnhild:'saltwick-ragnhild','saltwick-asa':'saltwick-asa','saltwick-runa':'saltwick-runa','saltwick-torsten':'saltwick-torsten','elf-male':'elf-scout','elf-female':'elf-gatherer','elf-elder':'elf-keeper','elf-blonde':'elf-finder','troll-bram':'troll-bram','troll-pip':'troll-pip','troll-orla':'troll-orla','troll-tor':'troll-tor','dwarf-brokkr':'dwarf-brokkr','dwarf-sindri':'dwarf-sindri','dwarf-dave':'dwarf-dave','dwarf-watch':'dwarf-watch',kev:'grand-kev',nanny:'grand-nanny',brian:'brian',niko:'niko',volva:'volva'};
 const residentBook=state.familyResidents=residentAI.load(state.familyResidents,residentRoster);
+ saltwickMindReady=true;
 state.residentClock=clamp(Number(state.residentClock)||0,0,9e13);
 const amyLodging=state.amyLodging&&typeof state.amyLodging==='object'&&!Array.isArray(state.amyLodging)?state.amyLodging:{};
 state.amyLodging={berries:clamp(Math.floor(Number(amyLodging.berries)||0),0,8),position:Number.isFinite(amyLodging.position?.x)&&Number.isFinite(amyLodging.position?.y)?{x:amyLodging.position.x,y:amyLodging.position.y}:null,tended:Array.isArray(amyLodging.tended)?amyLodging.tended.filter(Number.isSafeInteger).slice(-32):[]};
@@ -31085,6 +31087,65 @@ function readAmyDiary(){
   (amyFollowUpAvailable()?'<button class="btn" id="amyDiaryTalk">Talk to Amy</button>':''));
  const talk=$('amyDiaryTalk');if(talk)talk.onclick=()=>talkAmyAgain();
  return true;
+}
+// Village needs follow the native hourly ledger, not an extra food economy.
+function saltwickMindId(id){return id==='liv'?'ragnhild':'saltwick-'+id;}
+function saltwickMindHost(){
+ const actor=id=>residentBook.actors[saltwickMindId(id)];
+ return {hungry:id=>actor(id)?.needs.food<25,tired:id=>actor(id)?.needs.energy<35,
+  completed:(q,t)=>saltwickMindHour(q,t)};
+}
+function saltwickMindHour(q,t){
+ const clock=state.residentClock,layout=saltwickResolvedLayout();
+ const people=saltwickLife.view(q,t,layout).people,p=t%180;
+ const facts={asa:['fish','saltwickCatch'],runa:['bake','saltwickBread'],torsten:['craft','saltwickFitting'],liv:['herd',p===101?'saltwickMilk':'saltwickHay']};
+ const record=(id,action,outcome,target,tag,location,gain)=>residentAI.record(residentBook,saltwickMindId(id),{now:clock,action,outcome,target,tag,location,gain});
+ for(const pose of people){
+  const id=pose.id,a=residentBook.actors[saltwickMindId(id)],n=a?.needs;if(!n)continue;
+  const working=!!pose.action&&!['tide','stretch','rest','watch'].includes(pose.action),sleep=pose.inside&&pose.homeAction==='sleep';
+  n.food=Math.max(0,n.food-(sleep?.22:working?.52:pose.moving?.38:.30));
+  n.energy=Math.max(0,Math.min(100,n.energy+(sleep?1.65:working?-.63:pose.moving?-.42:-.19)));
+  if(!pose.moving&&!pose.inside&&['tide','stretch','rest','watch'].includes(pose.action))n.energy=Math.min(100,n.energy+1.1);
+  residentAI.advanceSocial(residentBook,saltwickMindId(id),4200);
+  if(!n.food)n.health=Math.max(0,n.health-.06);
+  const meal=q.meals[id],location={x:pose.x,y:pose.y};
+  if(meal.at===t){
+   if(meal.food){const gain=meal.food==='milk'?29:meal.food==='fish'?44:39;
+    // A catch-up may contain several identical outcomes at one resident-clock stamp.
+    // Apply real nutrition even if the bounded memory recorder coalesces it.
+    if(!record(id,'eat','done','village-supper','mealShared',location,gain))n.food=Math.min(100,n.food+gain);
+   }else if(p>=149)record(id,'eat','blocked','village-supper','mealScarce',location);
+  }
+  if(q.workDone[id]===t){const [action,tag]=facts[id];record(id,action,'done','village-work',tag,location);}
+  if(id==='liv'&&p===62&&q.grazedToday>=3)record(id,'herd','observed','village-pasture','livestockSafe',location);
+  if(id==='runa'&&!pose.inside&&!pose.moving&&q.stock.grain<=2&&[56,77,96].includes(p))
+   record(id,'gather','observed','village-grain','saltwickGrainLow',location);
+ }
+ const find=id=>people.find(a=>a.id===id),near=(a,b)=>a&&b&&!a.inside&&!b.inside&&!a.moving&&!b.moving&&dist(a,b)<=48;
+ // Share only facts at the actual native conversation, not from global stock.
+ const share=(from,to,tag)=>residentAI.share(residentBook,saltwickMindId(from),saltwickMindId(to),{now:clock,tag,inReach:true,firsthand:true});
+ const talk=q.talk;
+ if(talk?.at===t&&near(find('asa'),find('runa'))){
+  if(talk.topic==='fishSupper')share('asa','runa','saltwickCatch');
+  if(['fishSupper','leanSupper','lowGrain'].includes(talk.topic))share('runa','asa','saltwickGrainLow');
+  if(talk.topic==='breadSupper')share('runa','asa','saltwickBread');
+ }
+ if(p===113&&q.aid.day===q.day&&q.aid.who==='liv'&&q.aid.going&&q.aid.agreed){
+  const a=find('liv'),b=find('runa');
+  if(a&&b&&!a.inside&&!b.inside&&!a.moving&&!b.moving&&dist(a,b)<=56)share('liv','runa','saltwickMilk');
+ }
+ if(p===116&&q.fold.request===q.day*180+113&&near(find('liv'),find('torsten'))){
+  const loc={x:saltwickFold.x+saltwickFold.w*.5,y:saltwickFold.y+saltwickFold.h*.5};
+  record('liv','repair','observed','villager-fold','repairNeeded',loc);
+  share('liv','torsten','repairNeeded');
+ }
+ if(q.fold.spentAt===t&&q.fold.outcome==='done'){
+  const a=find('torsten'),b=find('liv');
+  if(a&&b&&!a.inside&&!b.inside&&!a.moving&&!b.moving&&dist(a,b)<=70){
+   record('torsten','repair','done','villager-fold','repairDone',a);
+   share('torsten','liv','repairDone');
+  }
+ }
 }
 function advanceRagnhildDiary(){
  const q=saltwickResidents,home=saltwickStockhouse();if(!q||!home||!residentBook.actors.ragnhild)return;
