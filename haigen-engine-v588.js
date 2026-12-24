@@ -23365,10 +23365,11 @@ function drawWanderer(){
  ctx.restore();
 }
 function drawWandererGreeting(){
- if(!wanderer.ready||wanderer.greeting<=0||dist(wanderer,state)>=85||campTalkBlocked())return;
+ const report=wandererMindRun.talkUntil>state.residentClock?wandererMindRun.talkLine:null;
+ if(!wanderer.ready||wanderer.action==='sleep'||!report&&wanderer.greeting<=0||dist(wanderer,state)>=85||campTalkBlocked())return;
  const z=worldZoom(),x=W/2+(wanderer.x-cam.x)*z,y=H/2+(wanderer.y-145-cam.y)*z;
  const journey=wandererMarket.journeys[wanderer.marketStop];
- drawResidentBubble(journey?'Heading '+journey.side+' to see how the trail looks.':'Fancy a trade before I move on?',x,y);
+ drawResidentBubble(report||(journey?'Heading '+journey.side+' to see how the trail looks.':'Fancy a trade before I move on?'),x,y);
 }
 const wanderer={x:0,y:0,ready:false,dir:'down',action:'idle',wait:0,target:null,waypoints:[],residentRouteKey:'wanderer',tradeWait:0,greetAgain:0,greeting:0,scoutCheck:0};
 const wandererMarket=window.HaigenWandererRoutine;
@@ -23417,27 +23418,121 @@ function queueWanderer(drawables,z){
 function wandererGoodsFits(field,qty){
  return field==='food'?wandererKit.meals+qty<=4:field==='wood'?wandererKit.wood+qty<=4:true;
 }
+function wandererMindSync(){
+ const m=residentBook.actors.wanderer;if(!m)return;
+ m.needs.food=wandererKit.food;m.needs.energy=wandererKit.sleep;
+}
+const wandererMindRun={probe:0,shareAfter:0,heardAfter:0,retry:0,foodProbe:0,socialProbe:0,restProbe:0,trip:null};
+function wandererMindRecord(action,outcome,target,tag,location=wanderer){
+ const m=residentBook.actors.wanderer;if(!m)return false;
+ const done=residentAI.record(residentBook,'wanderer',{now:state.residentClock,action,outcome,target,tag,location,gain:0});
+ wandererMindSync();return done;
+}
+function wandererMindPeers(){
+ const peers=[{id:'amy',a:amyActor,eligible:amyActor.ready&&!amyActor.room&&!amyActor.resting&&!sharedRaftActorRide("amy")},
+  ...['kev','nanny'].map(id=>({id,a:grandBook.actors[id],eligible:grandMindOutside(id,grandBook.actors[id])})),
+  {id:'brian',a:brianActor,eligible:brianMindOutside(brianActor)},
+  {id:'niko',a:nico,eligible:nico.ready&&nikoOutside()&&!nikoAtHideaway()},
+  {id:'haigen',a:state,eligible:controlledSibling==='haigen'&&!siblingAway('haigen')&&dinnerOutside(state)&&!state.raftAfloat&&!state.skiffAtSea},
+  {id:'inca',a:incaActor,eligible:incaActor.ready&&!incaActor.room&&!siblingAway('inca')&&!incaVisit}];
+ return peers.filter(q=>q.eligible&&Number.isFinite(q.a.x)&&Number.isFinite(q.a.y)&&dist(wanderer,q.a)<=165&&
+  !campDanger(q.a.x,q.a.y)&&grandMindClear(wanderer,q.a));
+}
+function wandererMindShare(peer){
+ if(!peer||!wanderer.ready||wanderer.action==='sleep'||dist(wanderer,peer.a)>105||campDanger(wanderer.x,wanderer.y)||!wandererMindPeers().some(p=>p.id===peer.id))return false;
+ const opts={now:state.residentClock,inReach:true,firsthand:true};
+ const report=residentAI.shareable(residentBook,'wanderer',peer.id,opts);
+ const one=residentAI.share(residentBook,'wanderer',peer.id,opts),two=residentAI.share(residentBook,peer.id,'wanderer',opts);
+ if(one||two){wandererMindRun.talkLine=one&&report?residentAI.tags[report.tag].line:'Thank you. That is worth remembering.';wandererMindRun.talkUntil=state.residentClock+6000;save();}
+ return one||two;
+}
+function wandererMindAdvance(dt){
+ const m=residentBook.actors.wanderer,r=wandererMindRun,now=state.residentClock;
+ wandererMindSync();residentAI.advanceSocial(residentBook,'wanderer',dt);
+ if(wandererKit.food<=0)m.needs.health=Math.max(0,m.needs.health-dt*.000018);
+ else if(wandererKit.food>=55&&wandererKit.sleep>=55)m.needs.health=Math.min(100,m.needs.health+dt*.000012);
+ if(now<r.probe||wanderer.action==='sleep')return;r.probe=now+1600;
+ const threat=elfPerceivedThreat({...wanderer,room:'woods'});
+ if(threat&&now>=(r.dangerAfter||0)){r.dangerAfter=now+12000;wandererMindRecord('scout','observed','woodland-threat','danger',threat);}
+ if(campDanger(wanderer.x,wanderer.y))return;
+ if(now>=r.shareAfter){const peer=wandererMindPeers().find(p=>dist(wanderer,p.a)<=105&&
+  (residentAI.shareable(residentBook,'wanderer',p.id,{now,inReach:true,firsthand:true})||residentAI.shareable(residentBook,p.id,'wanderer',{now,inReach:true,firsthand:true})));
+  if(peer&&wandererMindShare(peer))r.shareAfter=now+9000;}
+ const sounds=residentSenses.hear({listener:'wanderer',space:'midgard',x:wanderer.x,y:wanderer.y,now,after:r.heardAfter,obstructed:(p,q)=>!grandMindClear(p,q)});
+ if(sounds.length){r.heardAfter=Math.max(...sounds.map(x=>x.id));const p=elfInvestigate(sounds[0].investigate);
+  if(p&&wandererDry(p.x,p.y)){r.noise={...p,expires:now+10000};wandererMindRecord('scout','observed','unidentified-noise','heardNoise',p);}
+ }
+}
+function wandererMindPlan(night,trading){
+ const m=residentBook.actors.wanderer,r=wandererMindRun,now=state.residentClock;
+ if(night||trading||campDanger(wanderer.x,wanderer.y)){r.trip=null;return null;}
+ if(r.trip){
+  const t=r.trip;
+  if(t.kind==='rest'&&wandererKit.sleep>=58){wandererMindRecord('rest','done','trail-rest',null);r.trip=null;r.retry=now+4000;return null;}
+  if(now<t.until&&wandererDry(t.goal.x,t.goal.y)&&!campDanger(t.goal.x,t.goal.y))return t;
+  if(dist(wanderer,t.goal)>10)wandererMindRecord('scout','blocked','trail-route','blockedRoute',t.goal);
+  r.trip=null;r.retry=now+4000;return null;
+ }
+ if(now<r.retry||wanderer.greeting>0)return null;
+ if(now>=r.foodProbe&&wandererKit.food<32&&wandererKit.berries<3&&(wandererKit.meals===0||wandererKit.mealDay===Math.floor(state.daytime/180))){
+  r.foodProbe=now+2500;
+  const sites=residentWildFoodSites(wanderer).filter(p=>{const o=objects.find(o=>o.id===p.foodId);return dist(wanderer,p)<=165&&o&&!landingClear(o)&&!campsiteProtected(o)&&grandMindClear(wanderer,o)&&wandererDry(p.x,p.y);});
+  const choice=residentAI.chooseSite(residentBook,'wanderer',sites,{now,location:wanderer,goal:'eat'});
+  if(choice)return r.trip={kind:'gather',goal:choice.site,until:now+18000};
+ }
+ if(now>=r.restProbe&&wandererKit.sleep<25){r.restProbe=now+2500;
+  if(wandererDry(wandererMarket.stops.rest.x,wandererMarket.stops.rest.y)&&!campDanger(wandererMarket.stops.rest.x,wandererMarket.stops.rest.y)&&dist(wanderer,wandererMarket.stops.rest)<620)
+   return r.trip={kind:'rest',goal:wandererMarket.stops.rest,until:now+90000};
+ }
+ if(m.needs.knowledge<65&&r.noise?.expires>=now&&dist(wanderer,r.noise)>22){
+  const goal=r.noise;r.noise=null;
+  if(wandererDry(goal.x,goal.y)&&!campDanger(goal.x,goal.y))return r.trip={kind:'scout',goal,until:now+14000};
+ }
+ if(now>=r.socialProbe&&m.needs.company<52){r.socialProbe=now+2500;
+  const peer=wandererMindPeers().find(p=>dist(wanderer,p.a)>105&&
+   (residentAI.shareable(residentBook,'wanderer',p.id,{now,inReach:true,firsthand:true})||residentAI.shareable(residentBook,p.id,'wanderer',{now,inReach:true,firsthand:true})));
+  if(peer){const d=dist(wanderer,peer.a),goal={x:peer.a.x+(wanderer.x-peer.a.x)*60/d,y:peer.a.y+(wanderer.y-peer.a.y)*60/d};
+   if(wandererDry(goal.x,goal.y)&&!campDanger(goal.x,goal.y))return r.trip={kind:'socialize',goal,peer:peer.id,until:now+12000};}
+ }
+ return null;
+}
+function wandererMindArrive(t){
+ const r=wandererMindRun;
+ if(t.kind==='gather'){
+  if(wandererKit.berries<=3&&residentEatWildFood({...wanderer,room:'woods'},t.goal)){
+   wandererKit.berries+=3;wandererMindRecord('gather','done','berry-patch','goodGathering',t.goal);
+   if(wandererMarket.snack(wandererKit))wandererMindRecord('eat','done','wild-berries',null);save();
+  }else wandererMindRecord('eat','blocked','berry-patch','mealScarce');
+ }else if(t.kind==='socialize')wandererMindShare(wandererMindPeers().find(p=>p.id===t.peer));
+ else if(t.kind==='scout')wandererMindRecord('scout','observed','trail-noise','dryPath');
+ r.trip=null;r.retry=state.residentClock+4000;
+}
+function wandererMindStatus(){
+ const m=residentBook.actors.wanderer;wandererMindSync();
+ return '<p id="wandererMindStatus">'+residentAI.feeling(residentBook,'wanderer',{now:state.residentClock,location:wanderer,safe:!campDanger(wanderer.x,wanderer.y)})+' · Food '+Math.round(m.needs.food)+'% · Energy '+Math.round(m.needs.energy)+'% · '+m.memory.length+' observations</p>';
+}
 function wandererForage(){
  if(wandererKit.berries<=3){
   const o=sceneryInView(wanderer.x,wanderer.y,55,55).find(o=>o.type==='bush'&&dist(o,wanderer)<47&&berryReady(o)&&!landingClear(o)&&!worldEditorHidden.has(o.id)&&canPlaceScenery(o)&&!campsiteProtected(o));
-  if(o){state.harvestedAt[o.id]=Date.now();state.removed=state.removed.filter(id=>id!==o.id);wandererKit.berries+=3;save();}
+  if(o){state.harvestedAt[o.id]=Date.now();state.removed=state.removed.filter(id=>id!==o.id);wandererKit.berries+=3;wandererMindRecord('gather','done','berry-patch','goodGathering',o);save();}
  }
  if(wandererKit.wood<=2){
   const o=woodlandDetails.find(o=>o.kind==='log'&&dist(o,wanderer)<59&&looseWoodReady(o)&&canPlaceScenery(o)&&!landingClear(o)&&!campsiteProtected(o));
   if(o){state.looseWoodTaken[o.seed]=Date.now();wandererKit.wood+=2;save();}
  }
- if(wandererMarket.snack(wandererKit))save();
+ if(wandererMarket.snack(wandererKit)){wandererMindRecord('eat','done','wild-berries',null);save();}
 }
 const wandererDry=(x,y)=>nicoGround(x,y)&&autoStand(x,y);
 const wandererGoods=[['vegetables',3,2,6],['eggs',2,2,4],['berries',5,1,10],['mushrooms',3,2,6],['fish',1,2,2]];
 function wandererTrade(field,qty,price,buy){
+ if(!wanderer.ready||homeInside||dist(wanderer,state)>=100||!Number.isSafeInteger(qty)||qty<=0||!Number.isSafeInteger(price)||price<=0)return false;
  const wallet=Number(atelier.purse)||0, count=Number(state[field])||0;
- if(buy?wallet<price:count<qty||!wandererGoodsFits(field,qty)||!wandererMarket.pay(wandererKit,price))return false;
- if(buy)wandererMarket.earn(wandererKit,price);
+ if(buy?(wallet<price||field==='food'&&wandererKit.meals<qty):count<qty||!wandererGoodsFits(field,qty)||!wandererMarket.pay(wandererKit,price))return false;
+ if(buy){wandererMarket.earn(wandererKit,price);if(field==='food')wandererKit.meals-=qty;}
  else if(field==='food')wandererKit.meals+=qty;
  else if(field==='wood')wandererKit.wood+=qty;
  state[field]=count+(buy?qty:-qty);atelier.purse=wallet+(buy?-price:price);livingSocial('The Wanderer','trade',(buy?'Bought ':'Sold ')+qty+' '+field+' for '+price+' gold.');
- wandererMarket.record(wandererReceipt,state.daytime,wanderer,state);save();return true;
+ wandererMarket.record(wandererReceipt,state.daytime,wanderer,state);wandererMindRecord('trade','done','market-exchange','wandererTrade');save();return true;
 }
 
 function wandererBuySeed(crop){if(!gardenCrops.includes(crop)||!wanderer.ready||homeInside||dist(wanderer,state)>=100||!(atelier.purse>=2))return false;atelier.purse-=2;wandererMarket.earn(wandererKit,2);state.gardenSeeds[crop]++;livingSocial('The Wanderer','seed','Bought '+crop+' seed for 2 gold.');save();return true;}
@@ -23562,8 +23657,8 @@ function wandererShop(message=''){
  const trailNews=wandererMarket.trailNews(state.daytime,state.wandererTrailNews);
  const farmOffer=rotatingFarmPlan();
  const goods=[['food',1,3],['wood',5,4],['stone',3,4],['berries',5,3]], purchases=[...wandererGoods,['food',1,3],['wood',1,1]];
- const buttons=(rows,buy)=>rows.map(([f,q,p],i)=>'<button class="btn" data-wanderer="'+(buy?'b':'s')+i+'" '+((buy?(Number(atelier.purse)||0)<p:(Number(state[f])||0)<q||wandererKit.gold<p||!wandererGoodsFits(f,q))?'disabled':'')+'>'+ (buy?'Buy ':'Sell ')+q+' '+f+' · '+p+' gold</button>').join(' ');
- open('<h2>The Wanderer</h2><p>'+wandererMarket.line(wandererReceipt,state.daytime)+'</p>'+(trailNews?'<p>'+trailNews+'</p>':'')+'<p>Your purse: '+atelier.purse+' gold · Wanderer: '+wandererKit.gold+' gold</p><h3>Buy supplies</h3>'+buttons(goods,true)+'<h3>Seeds · 2 gold each</h3>'+gardenCrops.map(c=>'<button class="btn" data-wseed="'+c+'" '+(atelier.purse<2?'disabled':'')+'>Buy '+c+' seed</button>').join(' ')+'<h3>Rotating blueprints</h3>'+(farmOffer?'<button class="btn" id="buyFarmPlan">Farm level '+farmOffer+' blueprint · '+farmPlanPrice(farmOffer)+' gold</button>':'<p>No new farm plans in this shipment.</p>')+'<h3>Sell produce</h3>'+buttons(purchases,false)+'<p>'+message+'</p>');
+ const buttons=(rows,buy)=>rows.map(([f,q,p],i)=>'<button class="btn" data-wanderer="'+(buy?'b':'s')+i+'" '+((buy?((Number(atelier.purse)||0)<p||f==='food'&&wandererKit.meals<q):(Number(state[f])||0)<q||wandererKit.gold<p||!wandererGoodsFits(f,q))?'disabled':'')+'>'+ (buy?'Buy ':'Sell ')+q+' '+f+' · '+p+' gold</button>').join(' ');
+ open('<h2>The Wanderer</h2><p>'+wandererMarket.line(wandererReceipt,state.daytime)+'</p>'+(trailNews?'<p>'+trailNews+'</p>':'')+wandererMindStatus()+'<p>Your purse: '+atelier.purse+' gold · Wanderer: '+wandererKit.gold+' gold</p><h3>Buy supplies</h3>'+buttons(goods,true)+'<h3>Seeds · 2 gold each</h3>'+gardenCrops.map(c=>'<button class="btn" data-wseed="'+c+'" '+(atelier.purse<2?'disabled':'')+'>Buy '+c+' seed</button>').join(' ')+'<h3>Rotating blueprints</h3>'+(farmOffer?'<button class="btn" id="buyFarmPlan">Farm level '+farmOffer+' blueprint · '+farmPlanPrice(farmOffer)+' gold</button>':'<p>No new farm plans in this shipment.</p>')+'<h3>Sell produce</h3>'+buttons(purchases,false)+'<p>'+message+'</p>');
  const farmButton=$('buyFarmPlan');if(farmButton)farmButton.onclick=()=>{if(buyFarmPlan(farmOffer))wandererShop('Farm blueprint purchased.');};
  const planButton=$('modalBody').querySelector('[data-workshop-plan]');if(planButton)planButton.onclick=()=>{if(buyWorkshopPlan())wandererShop('Every great builder starts somewhere, lad. Take this hammer too!');};
  $('modalBody').querySelectorAll('[data-wseed]').forEach(b=>b.onclick=()=>{if(wandererBuySeed(b.dataset.wseed))wandererShop('Seed purchased.')});
@@ -23656,12 +23751,16 @@ function updateWanderer(dt){
  dt=wildlifeBudget(wanderer,dt,false);
  if(!dt)return;
  wanderer.tradeWait=Math.max(0,wanderer.tradeWait-dt);
+ wanderer.dayMealHold=Math.max(0,(wanderer.dayMealHold||0)-dt);
  wanderer.greetAgain=Math.max(0,wanderer.greetAgain-dt);
  const nearby=!homeInside&&!siblingAway(controlledSibling)&&dist(wanderer,state)<85;
  const trading=nearby&&$('overlay').classList.contains('open')&&!!$('modalBody').querySelector('[data-wanderer]');
  let key=wandererMarket.stop(wandererReceipt,state.daytime);
  updateWandererRackNotice(key);
  const day=Math.floor(state.daytime/180),night=key==='rest';
+ wandererMindAdvance(dt);
+ const trip=wandererMindPlan(night,trading);
+ if(trip)key='mind-'+trip.kind;
  if(night){
   wanderer.campCheck=Math.max(0,(wanderer.campCheck||0)-dt);
   if(!wanderer.campCheck||wanderer.campDay!==day){
@@ -23678,15 +23777,21 @@ function updateWanderer(dt){
   key=wanderer.campSite||'lane';
  }
  const bed=night&&wanderer.campSite&&wandererMarket.stops[wanderer.campSite];
- const resting=!!bed&&dist(wanderer,bed)<3;
+ const resting=!!bed&&dist(wanderer,bed)<3||trip?.kind==='rest'&&dist(wanderer,trip.goal)<3;
  const hadCamp=!!wandererKit.camp;
  const action=wandererMarket.tend(wandererKit,state.daytime,dt,resting,key,state.weather.rain>.69);
- if(action==='meal')wanderer.mealPoseUntil=time+1500;
+ if(action==='meal'){wanderer.mealPoseUntil=time+1500;wandererMindRecord('eat','done','trail-meal',null);}
+ if(action==='fire')wandererMindRecord('tend','done','trail-camp','wandererCamp');
+ wandererMindSync();
  if(action==='fire'||action==='meal'||hadCamp!==!!wandererKit.camp)save();
  if(resting&&!trading){
   wanderer.action=action==='warming'||time<wanderer.mealPoseUntil?'eat':'sleep';
   wanderer.target=null;wanderer.waypoints=[];wanderer.wait=0;return;
  }
+ if(!night&&!trading&&!trip&&wandererKit.food<32&&wandererKit.meals>0&&wandererKit.mealDay!==day&&wandererDry(wanderer.x,wanderer.y)&&!campDanger(wanderer.x,wanderer.y)){
+  wandererKit.meals--;wandererKit.mealDay=day;wandererKit.food=Math.min(100,wandererKit.food+42);wanderer.dayMealHold=1500;wandererMindRecord('eat','done','trail-meal',null);save();
+ }
+ if(!night&&!trading&&wanderer.dayMealHold>0){wanderer.action='eat';return;}
  const pause=wandererMarket.greet(wanderer,nearby,trading,dt);
  if(nearby&&state.autonomy&&!menuOpen()&&!wanderer.tradeWait){
   wanderer.tradeWait=30000;
@@ -23710,15 +23815,16 @@ function updateWanderer(dt){
   }
   if(wanderer.scoutUnsafe)key=journey.side==='west'?'stall':'lane';
  }
- const stop=wandererMarket.stops[key];
+ const stop=trip?.goal||wandererMarket.stops[key];
  if(wanderer.marketStop!==key){wanderer.marketStop=key;wanderer.wait=0;wanderer.target=null;wanderer.waypoints=[];}
  if(wanderer.wait>0){wanderer.wait-=dt;wanderer.action='idle';return}
  if(!wanderer.target){
   const gap=dist(wanderer,stop);
   if(gap<2){
+   if(trip){wandererMindArrive(trip);wanderer.wait=450;wanderer.action='idle';return;}
    if(key==='westTrail'||key==='eastTrail'){
     const side=wandererMarket.journeys[key].side;
-    if(state.wandererTrailNews?.day!==day||state.wandererTrailNews.side!==side)state.wandererTrailNews={day,side};
+    if(state.wandererTrailNews?.day!==day||state.wandererTrailNews.side!==side){state.wandererTrailNews={day,side};wandererMindRecord('scout','observed','trail-arrival','dryPath');save();}
    }
    wanderer.wait=1400;wanderer.action='idle';return;
   }
@@ -23741,6 +23847,7 @@ function updateWanderer(dt){
  const step=Math.min(d,dt*.045),x=wanderer.x+dx/d*step,y=wanderer.y+dy/d*step;
  if(!(wanderer.marketPath?wandererDry(x,y):nicoGround(x,y))){
   for(const key of awakeningRoutes.keys())if(key.startsWith('wanderer:'))awakeningRoutes.delete(key);
+  wandererMindRecord('scout','blocked','trail-route','blockedRoute',{x,y});
   wanderer.target=null;wanderer.waypoints=[];wanderer.wait=1000;wanderer.action='idle';return;
  }
  const previous=dist(wanderer,wandererMarket.stops.stall)<=76?{x:wanderer.x,y:wanderer.y}:null;
@@ -28080,7 +28187,7 @@ function elfInvestigate(p){
  }
  return null;
 }
-const residentRoster={haigen:'haigen',inca:'inca',amy:'amy',ironside:'ironside',ragnhild:'saltwick-ragnhild','saltwick-asa':'saltwick-asa','saltwick-runa':'saltwick-runa','saltwick-torsten':'saltwick-torsten',sigrid:'hamlet-sigrid',hallvard:'hamlet-hallvard',tove:'hamlet-tove','elf-male':'elf-scout','elf-female':'elf-gatherer','elf-elder':'elf-keeper','elf-blonde':'elf-finder','troll-bram':'troll-bram','troll-pip':'troll-pip','troll-orla':'troll-orla','troll-tor':'troll-tor','dwarf-brokkr':'dwarf-brokkr','dwarf-sindri':'dwarf-sindri','dwarf-dave':'dwarf-dave','dwarf-watch':'dwarf-watch',kev:'grand-kev',nanny:'grand-nanny',brian:'brian',niko:'niko',volva:'volva'};
+const residentRoster={haigen:'haigen',inca:'inca',amy:'amy',ironside:'ironside',ragnhild:'saltwick-ragnhild','saltwick-asa':'saltwick-asa','saltwick-runa':'saltwick-runa','saltwick-torsten':'saltwick-torsten',sigrid:'hamlet-sigrid',hallvard:'hamlet-hallvard',tove:'hamlet-tove','elf-male':'elf-scout','elf-female':'elf-gatherer','elf-elder':'elf-keeper','elf-blonde':'elf-finder','troll-bram':'troll-bram','troll-pip':'troll-pip','troll-orla':'troll-orla','troll-tor':'troll-tor','dwarf-brokkr':'dwarf-brokkr','dwarf-sindri':'dwarf-sindri','dwarf-dave':'dwarf-dave','dwarf-watch':'dwarf-watch',kev:'grand-kev',nanny:'grand-nanny',brian:'brian',niko:'niko',volva:'volva',wanderer:'wanderer'};
 const residentBook=state.familyResidents=residentAI.load(state.familyResidents,residentRoster);
  saltwickMindReady=true;
 state.residentClock=clamp(Number(state.residentClock)||0,0,9e13);

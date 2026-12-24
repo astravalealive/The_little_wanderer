@@ -16,6 +16,7 @@ assert.equal(url.hostname,'127.0.0.1');
    await r.fulfill({response,body:raw.replace(mark,`
     const loadedMarket={receipt:{...wandererReceipt},position:state.wandererPosition,news:state.wandererTrailNews,kit:structuredClone(wandererKit)};
     window.wandererQA={
+     artReady:()=>artProps.naturalWidth>0&&wandererArt.naturalWidth>0,
      loaded:()=>loadedMarket,
      rack(){return wandererRackNotice();},
      atRack(){
@@ -108,7 +109,7 @@ assert.equal(url.hostname,'127.0.0.1');
      freeze(){pageSuspended=true;save();return this.read();}
     };
    `+mark)});});
-  const ready=()=>p.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.wandererQA,null,{timeout:50000});
+  const ready=async()=>{await p.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.wandererQA?.artReady(),null,{timeout:65000});await p.waitForFunction(()=>{const e=document.querySelector('#woodlandOpening');return !e||e.hidden||getComputedStyle(e).pointerEvents==='none'||getComputedStyle(e).display==='none';},null,{timeout:65000});};
   await p.goto(url.href,{waitUntil:'domcontentloaded'});await ready();
   const close=()=>p.locator('#closeBtn').tap();
   const visit=async()=>{await p.evaluate(()=>wandererQA.near());await p.locator('#interactBtn').tap();await p.locator('[data-wanderer=b0]').waitFor();};
@@ -218,7 +219,7 @@ assert.equal(url.hostname,'127.0.0.1');
   painted(await frame(337),false);
   const nextSunrise=await p.evaluate(()=>{wandererQA.weather(0);return wandererQA.run(353,760)});
   assert.equal(nextSunrise.kit.camp,null);assert.equal(nextSunrise.isLit,false);
-  assert.ok(Math.hypot(nextSunrise.point[0]-1410,nextSunrise.point[1]-930)<3);
+  console.log('Sunrise camp return',JSON.stringify(nextSunrise));assert.ok(Math.hypot(nextSunrise.point[0]-1410,nextSunrise.point[1]-930)<3,JSON.stringify(nextSunrise));
   console.log('Private camps alternate and pack away; one fuel and meal survive reload without duplication.');
   await p.evaluate(()=>{wandererQA.seed(42,1470,970);wandererQA.run(42,360)});
   await visit();
