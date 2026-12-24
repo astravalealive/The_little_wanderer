@@ -24,6 +24,7 @@ on:
       - 'tests/live/volva-mind-browser.cjs'
       - 'tests/live/saltwick-mind-browser.cjs'
       - 'tests/live/hamlet-mind-browser.cjs'
+      - 'tests/live/kev-supply-plan-browser.cjs'
       - 'tests/live/wanderer-mind-browser.cjs'
       - 'tests/live/einar-mind-browser.cjs'
       - 'tests/live/amy-mind-browser.cjs'
@@ -291,7 +292,8 @@ jobs:
 
   family-hearth-evening:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    # Native multi-leg foraging joins the existing family/night tests.
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -311,6 +313,7 @@ jobs:
           node tests/live/nanny-defence.cjs
           node tests/live/grandparents-evening.cjs
           GAME_PROFILE_URL="$REBIRTH_QA_URL" node tests/live/grand-minds-browser.cjs
+          GAME_PROFILE_URL="$REBIRTH_QA_URL" node tests/live/kev-supply-plan-browser.cjs
           node tests/live/brian-evening.cjs
           GAME_PROFILE_URL="$REBIRTH_QA_URL" node tests/live/brian-mind-browser.cjs
   overnight-world-polish:
