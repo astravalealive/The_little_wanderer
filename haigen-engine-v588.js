@@ -32319,6 +32319,87 @@ function tickBrianHome(a,dt){
 const jagerArt=new Image(),jager={x:0,y:0,ready:false,moving:false,dir:'left',steps:0,guardUntil:0,scan:0,appearance:-Infinity,water:false,indoors:false,activity:'heel',curiosity:0,investigateAt:0,scent:null,sniffUntil:0,petUntil:0};
 jagerArt.src='./assets/jager-doberman.webp?v=sha-a20ba7728cb6';
 let jagerRetry=0,jagerStoneGoal=null,jagerStoneWatch=null,jagerEscortRetry=0,jagerEscortRoute=[];
+// The bonded dog has a small saved animal mind, not a second human resident.
+let jagerMindOwner=null,jagerMindRun={probe:0,heardAfter:0,noise:null,foodGoal:null,foodRetry:0,resting:false,petAfter:0};
+const jagerMemoryKinds=['visited','heard','food','danger'];
+function jagerMind(book=state.jager){
+ if(!book||book.version!==1||book.phase!=='bonded')return null;
+ if(jagerMindOwner!==book){
+  const old=book.mind?.version===1?book.mind:{},needs=old.needs||{};
+  const bounded=(key,base)=>Number.isFinite(needs[key])?clamp(needs[key],0,100):base;
+  const memory=Array.isArray(old.memory)?old.memory.slice(-24).filter(e=>jagerMemoryKinds.includes(e?.kind)&&Number.isFinite(e.x)&&Number.isFinite(e.y)&&Math.abs(e.x)<=30000&&Math.abs(e.y)<=30000&&Number.isFinite(e.at)&&e.at>=0&&e.at<=state.residentClock).map(e=>({kind:e.kind,x:Math.round(e.x),y:Math.round(e.y),at:Math.floor(e.at)})).slice(-12):[];
+  book.mind={version:1,needs:{food:bounded('food',78),energy:bounded('energy',86),company:bounded('company',64),knowledge:bounded('knowledge',48)},memory};
+  jagerMindOwner=book;jagerMindRun={probe:0,heardAfter:0,noise:null,foodGoal:null,foodRetry:0,resting:false,petAfter:0};
+ }
+ return book.mind;
+}
+function jagerRemember(kind,p,gain=0){
+ const m=jagerMind();if(!m||!p||!jagerMemoryKinds.includes(kind)||!Number.isFinite(p.x)||!Number.isFinite(p.y))return false;
+ const x=Math.round(p.x),y=Math.round(p.y),i=m.memory.findIndex(e=>e.kind===kind&&Math.hypot(e.x-x,e.y-y)<48);
+ if(i>=0)m.memory.splice(i,1);
+ m.memory.push({kind,x,y,at:Math.floor(state.residentClock)});if(m.memory.length>12)m.memory.shift();
+ if(i<0)m.needs.knowledge=Math.min(100,m.needs.knowledge+gain);
+ return i<0;
+}
+function jagerMindAdvance(dt,a,{indoors=false,afloat=false}={}){
+ const m=jagerMind();if(!m)return;
+ const t=clamp(dt,0,100)/1000,n=m.needs,near=indoors||afloat||jager.ready&&!a.inside&&dist(a,jager)<78;
+ n.food=Math.max(0,n.food-t*(jager.moving?.07:.035));
+ n.energy=clamp(n.energy+t*(indoors?2.5:afloat?.32:jager.moving?-.16:-.035),0,100);
+ n.knowledge=Math.max(0,n.knowledge-t*.045);
+ n.company=clamp(n.company+t*(near?.45:-.055),0,100);
+}
+function jagerPerceive(anchor){
+ const r=jagerMindRun,m=jagerMind(),now=state.residentClock;if(!m||now<r.probe)return;
+ r.probe=now+1100;
+ const heard=residentSenses.hear({listener:'jager',space:'midgard',x:jager.x,y:jager.y,now,after:r.heardAfter,obstructed:(a,p)=>!jagerLine(a,p)});
+ if(!heard.length)return;r.heardAfter=Math.max(r.heardAfter,...heard.map(e=>e.id));
+ if(m.needs.knowledge>=75||r.noise)return;
+ const event=heard.find(e=>e.kind!=='animalAlarm'&&e.interest>=3);
+ if(!event)return;
+ const p=elfInvestigate(event.investigate);
+ if(p&&dist(p,anchor)<=145&&dist(p,jager)>18&&jagerLand(p.x,p.y)&&!campDanger(p.x,p.y)&&jagerLine(jager,p))r.noise={...p,expires:now+12000};
+}
+function jagerProteinOffer(anchor){
+ // Nanny shares a single donated surplus protein only while actually nearby.
+ // No backpack, cooking batch, family portions, seed or trader stock is used.
+ const meal=grandparents.meal?.m,nanny=grandBook.actors.nanny,box=nannyBoxPoint();
+ if(!meal||!nanny||!box||grandIsIndoors('nanny')||grandparents.runtime.nanny.pose==='rest'||nanny.food<55||meal.phase==='cooking'||campDanger(box.x,box.y))return null;
+ const key=['rawMeat','fish'].find(k=>meal.stash[k]>=5);if(!key)return null;
+ const p=[[0,24],[-28,12],[28,12],[0,-26]].map(([x,y])=>({x:box.x+x,y:box.y+y})).find(q=>dist(q,anchor)<=145&&dist(q,nanny)<=70&&jagerLand(q.x,q.y)&&jagerLine(jager,q));
+ return p?{...p,key}:null;
+}
+function jagerCare(anchor,dt){
+ const m=jagerMind(),r=jagerMindRun,now=state.residentClock;if(!m)return false;
+ if((r.resting||m.needs.energy<42)&&dist(jager,anchor)<=85&&!campDanger(jager.x,jager.y)){
+  r.resting=true;r.foodGoal=null;jager.scent=null;jager.sniffUntil=0;jager.activity='rest';
+  m.needs.energy=Math.min(100,m.needs.energy+clamp(dt,0,100)*.003);
+  if(m.needs.energy>=80)r.resting=false;
+  return true;
+ }
+ r.resting=false;
+ if(m.needs.food<38&&now>=r.foodRetry){
+  r.foodGoal=jagerProteinOffer(anchor);r.foodRetry=now+2500;
+ }
+ if(r.foodGoal){
+  const p=r.foodGoal;
+  if(dist(jager,p)<=9){
+   const offer=jagerProteinOffer(anchor);r.foodGoal=null;r.foodRetry=now+12000;
+   if(offer&&offer.key===p.key&&dist(jager,offer)<=9){
+    grandparents.meal.m.stash[offer.key]--;m.needs.food=Math.min(100,m.needs.food+43);jagerRemember('food',jager);jager.activity='eat';jager.sniffUntil=time+900;save();return true;
+   }
+  }else if(dist(p,anchor)<=145&&!campDanger(p.x,p.y)&&jagerLine(jager,p)){
+   jager.activity='food';jager.moving=jagerMove(p,dt,.09,false);if(jager.moving)return true;
+  }
+  r.foodGoal=null;
+ }
+ if(m.needs.company<32&&dist(jager,anchor)>78){
+  const p=jagerSide({...anchor,dir:'right'});
+  if(p&&jagerLine(jager,p)){jager.activity='company';jager.moving=jagerMove(p,dt,.1,false);if(jager.moving)return true;}
+ }
+ return false;
+}
+
 function jagerBook(){
  const v=state.jager;
  if(v&&v.version===1&&['seeking','bonded'].includes(v.phase))return v;
@@ -32380,24 +32461,31 @@ function jagerAfloat(){
  return brianVoyageState().phase==='afloat'||typeof sharedRaftAfloat==='function'&&sharedRaftAfloat('brian');
 }
 function jagerClearCuriosity(){
- jager.scent=null;jager.sniffUntil=0;jager.petUntil=0;jager.investigateAt=time+640;
+ jager.scent=null;jager.scentKind=null;jager.sniffUntil=0;jager.petUntil=0;jager.investigateAt=time+640;
+ jagerMindRun.foodGoal=null;jagerMindRun.noise=null;jagerMindRun.resting=false;
 }
 function jagerLeisure(a,dt,yard){
  if(jager.petUntil>time){jager.activity='greeting';return true;}
- if(jager.sniffUntil>time){jager.activity='sniff';return true;}
+ if(jager.sniffUntil>time){if(jager.activity!=='eat')jager.activity='sniff';return true;}
+ if(jagerCare(a,dt))return true;
+ jagerPerceive(a);
+ if(!jager.scent&&jagerMindRun.noise){
+  const p=jagerMindRun.noise;jagerMindRun.noise=null;
+  if(p.expires>=state.residentClock&&dist(p,a)<=145&&jagerLine(jager,p)){jager.scent=p;jager.scentKind='heard';}
+ }
  if(!jager.scent&&time>=jager.investigateAt){
   const spots=yard?[[-104,62],[101,77],[-128,27],[48,102],[-56,96],[128,32]]:
    [[-106,54],[96,72],[-117,-46],[79,-88],[17,119],[111,-32],[-66,96],[29,-108]];
   for(let i=0;i<spots.length;i++){
    const [dx,dy]=spots[(jager.curiosity+i)%spots.length],p={x:a.x+dx,y:a.y+dy};
    if(dist(jager,p)<42||!jagerLand(p.x,p.y)||campDanger(p.x,p.y)||!jagerLine(jager,p))continue;
-   jager.scent=p;jager.curiosity=(jager.curiosity+i+1)%spots.length;break;
+   jager.scent=p;jager.scentKind='visited';jager.curiosity=(jager.curiosity+i+1)%spots.length;break;
   }
   jager.investigateAt=time+980;
  }
  if(jager.scent){
   if(dist(jager,jager.scent)<=8){
-   jager.scent=null;jager.sniffUntil=time+1900;jager.investigateAt=time+4100;
+   jagerRemember(jager.scentKind==='heard'?'heard':'visited',jager,9);jager.scent=null;jager.scentKind=null;jager.sniffUntil=time+1900;jager.investigateAt=time+4100;save();
    jager.activity='sniff';return true;
   }
   jager.activity=yard?'yard':'scout';
@@ -32420,6 +32508,7 @@ function petJager(){
  const a=chartActor();
  jager.scent=null;jager.sniffUntil=0;jager.petUntil=time+1150;jager.investigateAt=time+3100;
  jager.activity='greeting';jager.moving=false;jager.dir=a.x>=jager.x?'right':'left';
+ const m=jagerMind();if(m&&state.residentClock>=jagerMindRun.petAfter){m.needs.company=Math.min(100,m.needs.company+18);jagerMindRun.petAfter=state.residentClock+12000;save();}
  notify('Jager leans into the fuss and wags his tail.');
  return true;
 }
@@ -32429,8 +32518,11 @@ function tapJager(x,y){
 function tickJager(dt){
  const book=state.jager,a=brianActor;
  if(book?.phase!=='bonded'||!a.ready)return;
+ jagerMind(book);const aboard=jagerAfloat();
+ const localPhase=(state.daytime%180+180)%180;
+ jagerMindAdvance(dt,a,{afloat:aboard,indoors:!aboard&&a.inside&&!(localPhase>=26&&localPhase<140)});
  jager.moving=false;
- if(jagerAfloat()){jager.water=true;jager.indoors=false;jager.guardUntil=0;jager.activity='raft';jagerClearCuriosity();return;}
+ if(aboard){jager.water=true;jager.indoors=false;jager.guardUntil=0;jager.activity='raft';jagerClearCuriosity();return;}
  const phase=(state.daytime%180+180)%180,dayYard=a.inside&&phase>=26&&phase<140;
  if(a.inside&&!dayYard){jager.indoors=true;jager.guardUntil=0;jager.activity='indoors';jagerClearCuriosity();return;}
  const anchor=dayYard?brianHomeFoot:a,side=jagerSide(dayYard?{...brianHomeFoot,dir:'right'}:a);
@@ -32455,7 +32547,7 @@ function tickJager(dt){
      .find(p=>jagerLand(p.x,p.y)&&wildlifeLandStep(enemy,p.x,p.y));
    enemy.residentRepelledUntil=time+8500;enemy.guardRetreat=retreat||{x:enemy.x,y:enemy.y};
    enemy.attackCooldown=Math.max(enemy.attackCooldown||0,8500);enemy.windupMs=0;enemy.lungeMs=0;enemy.pause=0;
-   jager.enemy=null;
+   jagerRemember('danger',enemy,4);jager.enemy=null;save();
    if(dist(chartActor(),jager)<310)notify(dayYard?'Jager drives danger away from the lodge.':'Jager stands between Brian and danger.');
   }else jager.moving=jagerMove(enemy,dt,.20,false);
  }

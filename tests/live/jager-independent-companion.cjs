@@ -78,7 +78,7 @@ assert.equal(url.hostname,'127.0.0.1');
       const e=gameCanvas.getBoundingClientRect(),z=worldZoom();
       return [e.left+(W/2+(jager.x-cam.x)*z)*e.width/W,e.top+(H/2+(jager.y-34-cam.y)*z)*e.height/H];
      },
-     save(){return writeGameSave(true);}
+     save(){pageSuspended=true;const verified=writeGameSave(true);return {verified,snapshot:structuredClone(state.jager)};}
     };
    `+m)});
   });
@@ -105,10 +105,12 @@ assert.equal(url.hostname,'127.0.0.1');
   await p.waitForFunction(()=>jagerOwnQA.read().activity==='greeting',null,{timeout:5500});
   const after=await p.evaluate(()=>jagerOwnQA.read());
   assert.deepEqual(after.brian,before.brian);assert.equal(after.book.phase,'bonded');
-  assert.equal(await p.evaluate(()=>jagerOwnQA.save()),true);
+  // The dog has live needs now. Freeze and capture the exact verified write,
+  // rather than comparing an earlier mutable animation frame to the saved state.
+  const saved=await p.evaluate(()=>jagerOwnQA.save());assert.equal(saved.verified,true);
   await p.reload({waitUntil:'domcontentloaded'});await ready();
   const loaded=await p.evaluate(()=>jagerOwnQA.read());
-  assert.deepEqual(loaded.incoming,after.book);
+  assert.deepEqual(loaded.incoming,saved.snapshot);
   assert.deepEqual(errors,[]);
   console.log('PASS independent dry sniff routes, lodge watch/night rest, catch-up, pet action and save',width,height);
   await p.close();

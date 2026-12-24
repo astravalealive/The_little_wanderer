@@ -68,6 +68,7 @@ on:
       - 'tests/live/preview-wreck.cjs'
       - 'tests/live/building-placement-survey.cjs'
       - 'tests/live/jager-independent-companion.cjs'
+      - 'tests/live/jager-mind-browser.cjs'
       - 'tests/live/rebirth-main-campfire.cjs'
       - 'tests/live/rebirth-torch-seating.cjs'
       - 'tests/live/kev-torch-removal.cjs'
@@ -144,6 +145,7 @@ jobs:
           node tests/live/shared-family-rafts.cjs
           node tests/live/jager-stone-guard.cjs
           node tests/live/jager-independent-companion.cjs
+          node tests/live/jager-mind-browser.cjs
           REBIRTH_QA_URL="$GAME_PROFILE_URL" node tests/live/rebirth-main-campfire.cjs
           REBIRTH_QA_URL="$GAME_PROFILE_URL" JSZIP_FILE="$PWD/node_modules/jszip/dist/jszip.min.js" node tests/live/kev-crossbow.cjs
           REBIRTH_QA_URL="$GAME_PROFILE_URL" node tests/live/rebirth-torch-seating.cjs
