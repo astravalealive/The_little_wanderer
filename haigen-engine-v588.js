@@ -1608,15 +1608,22 @@ for(let n=0;n<lakeShoreGuide.length;n++){
   smoothLakeShore.push([point(0),point(1)]);
  }
 }
+// Shore survey is immutable. Cache the exact per-edge arithmetic once;
+// keep every ray test, operation order, threshold and point unchanged.
+const lakeShoreEdges=new Float64Array(smoothLakeShore.length*5);
+for(let n=0;n<smoothLakeShore.length;n++){
+ const p=smoothLakeShore[n],q=smoothLakeShore[(n+1)%smoothLakeShore.length];
+ const ex=q[0]-p[0],ey=q[1]-p[1];
+ lakeShoreEdges.set([p[0],p[1],ex,ey,p[0]*ey-p[1]*ex],n*5);
+}
 function lakeRadius(a){
  const base=1+.12*Math.sin(a*3+.6)+.10*Math.cos(a*5-1)+.055*Math.sin(a*9+2);
  const dx=Math.cos(a),dy=Math.sin(a);
  let outer=0;
- for(let n=0;n<smoothLakeShore.length;n++){
-  const p=smoothLakeShore[n],q=smoothLakeShore[(n+1)%smoothLakeShore.length];
-  const ex=q[0]-p[0],ey=q[1]-p[1],cross=dx*ey-dy*ex;
+ for(let n=0;n<lakeShoreEdges.length;n+=5){
+  const cross=dx*lakeShoreEdges[n+3]-dy*lakeShoreEdges[n+2];
   if(Math.abs(cross)<1e-9)continue;
-  const t=(p[0]*ey-p[1]*ex)/cross,u=(p[0]*dy-p[1]*dx)/cross;
+  const t=lakeShoreEdges[n+4]/cross,u=(lakeShoreEdges[n]*dy-lakeShoreEdges[n+1]*dx)/cross;
   if(t>0&&u>=0&&u<=1&&t>outer)outer=t;
  }
  // V278: break up the formerly ruler-straight eastern shore with broad natural coves.
@@ -17306,7 +17313,7 @@ function drawLakeFish(){
  if(!f.nextSwim||time>f.nextSwim){f.nextSwim=time+2500+Math.random()*9500;f.goalAngle=f.heading+(Math.random()-.5)*2.5;f.cruise=(spec.speed||44)*(.35+Math.random()*.65);if(Math.random()<.18)f.cruise*=.12;}
  let vx=Math.cos(f.goalAngle),vy=Math.sin(f.goalAngle),flee=false;
  for(const t of threats){const dx=f.x-t.x,dy=f.y-t.y,d=Math.hypot(dx,dy)||1;if(d<t.r){vx+=dx/d*4;vy+=dy/d*4;flee=true;}}
- for(const o of fish){if(o===f)continue;const dx=o.x-f.x,dy=o.y-f.y,d=Math.hypot(dx,dy)||.01;if(d<18){vx-=dx/d*(18-d)/9;vy-=dy/d*(18-d)/9;}else if(f.species!=='pikelet'&&o.species===f.species&&d<85){vx+=dx/d*.025+Math.cos(o.heading)*.025;vy+=dy/d*.025+Math.sin(o.heading)*.025;}}
+ for(const o of fish){if(o===f)continue;const dx=o.x-f.x,dy=o.y-f.y;if(Math.abs(dx)>85||Math.abs(dy)>85)continue;const d=Math.hypot(dx,dy)||.01;if(d<18){vx-=dx/d*(18-d)/9;vy-=dy/d*(18-d)/9;}else if(f.species!=='pikelet'&&o.species===f.species&&d<85){vx+=dx/d*.025+Math.cos(o.heading)*.025;vy+=dy/d*.025+Math.sin(o.heading)*.025;}}
  const desired=Math.atan2(vy,vx),look=45;
  let target=desired;
  if(!safe(f.x+Math.cos(target)*look,f.y+Math.sin(target)*look)){for(const a of [1,-1,1.8,-1.8,Math.PI]){if(safe(f.x+Math.cos(target+a)*look,f.y+Math.sin(target+a)*look)){target+=a;break;}}f.goalAngle=target;}
