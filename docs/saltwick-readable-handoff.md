@@ -1,0 +1,7 @@
+# P333 — Readable reciprocal exchanges
+
+The genuine barley/fish hand-off in P331 originally positioned Sigrid almost directly in front of Runa, only 25 world units apart. Their tall sprites obscured each other. The existing carriage route now ends 87 horizontal units to the west at the same dry bakehouse yard, preserving the fixed bakehouse service point and actual work routes. Both stand within the normal local conversation range (about 91 units) at the delivery.
+
+The successful ledger action produces one short line from Sigrid and then one from Runa, each visible for a native clock unit (about 6.7 real seconds), using the existing HUD-aware resident bubble. Runa offers the fish only if a real reciprocal parcel was transferred; otherwise she thanks Sigrid for the barley. No bubble for an unaccepted delivery, hidden/missing or remote participants, open menus, or after the actual meeting interval. Runa may finish putting away her actual bread batch while speaking; no new scripted movement or duplicated trade.
+
+Browser tests cover both touch sizes, local painted bubble placement, time/order, honest no-gift wording, absence remotely and after departure, actual transfer/cargo/dry return/saved knowledge and prior meal/route conservation. Local preview shows distinct characters and the readable second line; surrounding local proxy fallback artwork is not a public visual-quality claim. No new artwork, paid resources or native Safari/owner-save claim.

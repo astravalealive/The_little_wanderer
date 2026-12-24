@@ -540,7 +540,7 @@
  function hamletShear(q){return !q.rawWool&&q.wool+2<=hamletCap.wool?q.fleece.findIndex(f=>f===hamletCap.fleece):-1;}
  const BARLEY=Object.freeze({leave:16,load:29,arrive:55,back:57,barn:102,leaveBarn:106,home:121,reserve:6,max:2,fishReserve:4});
  const barleyPath=Object.freeze([[938,6421],[1085,6423],[1212,6426],[1380,6440],[1480,6440],
-  [1640,6670],[1785,6900],[1840,7160],[1897,7365],[1890,7429],[1785,7429],[1775,7394]].map(Object.freeze));
+  [1640,6670],[1785,6900],[1840,7160],[1897,7365],[1890,7429],[1785,7429],[1688,7394]].map(Object.freeze));
  function barleyState(raw,cursor){
   const day=int(raw?.day??-1,-1,Math.floor(cursor/DAY));
   const loaded=int(raw?.loaded??0,0,day>=0&&cursor>=day*DAY+BARLEY.load?BARLEY.max:0);
@@ -702,7 +702,7 @@
    pos=along(compile(journey),range(BARLEY.load,45),true);activity='Heading home without a parcel';
   }else if(!f.loaded)return {...stationary(home[0]),inside:true,homeAction:'hearth',activity:'At home after checking the barn',supplyTrip:true};
   else if(p<BARLEY.arrive){pos=along(compile(barleyPath),range(BARLEY.load,BARLEY.arrive));activity='Carrying barley to Runa';}
-  else if(p<BARLEY.back){pos={...stationary(barleyPath.at(-1)),dir:'up'};
+  else if(p<BARLEY.back){pos={...stationary(barleyPath.at(-1)),dir:'right'};
    activity=f.giftAt===day*DAY+BARLEY.arrive?'Giving barley and receiving a fish parcel':f.accepted?'Handing barley over at the bakehouse':'Bakehouse cannot take the parcel';}
   else if(p<BARLEY.barn){pos=along(compile(barleyPath),range(BARLEY.back,BARLEY.barn),true);activity=f.fishCargo?'Carrying Saltwick fish back to the barn':f.cargo?'Taking the remaining barley back':'Walking back from Saltwick';}
   else if(p<BARLEY.leaveBarn){pos=stationary(barleyPath[0]);activity='Sharing the delivery tally at the barn';}

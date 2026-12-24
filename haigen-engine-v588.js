@@ -8739,7 +8739,7 @@ const saltwickResidents=saltwickLife?.create(state.saltwickLife,state.daytime);
     if(worldEditorHidden.has(280013))return false;
     const s=inlandFarm.view(farm,t,isolatedFarmhouseLayout||inlandFarm.layout).person,
      r=saltwickLife.view(port,t,saltwickResolvedLayout()).people.find(a=>a.id==='runa');
-    return !!(r&&!s.inside&&!s.moving&&!r.inside&&!r.moving&&dist(s,r)<=55);
+    return !!(r&&!s.inside&&!s.moving&&!r.inside&&!r.moving&&dist(s,r)<=96);
    },
    fold:!worldEditorHidden.has(24003),loom:!worldEditorHidden.has(24005),mind:saltwickMindReady?saltwickMindHost():null,hamletMind:saltwickMindReady?{completed:hamletMindHour}:null
   });
@@ -8934,13 +8934,26 @@ function saltwickView(layout=saltwickResolvedLayout()){
 }
 function drawSaltwickConversation(){
  const t=state.daytime%180;
+ const atExchange=t>=55&&t<57&&hamletFarm?.supply.day===Math.floor(state.daytime/180)&&hamletFarm.supply.accepted>0&&
+  Math.abs(cam.x-1732)<=520&&Math.abs(cam.y-7382)<=500;
  const atBakehouse=t>=104&&t<106&&Math.abs(cam.x-1677)<=520&&Math.abs(cam.y-7448)<=500;
  const atFold=t>=116&&t<121&&Math.abs(cam.x-1440)<=520&&Math.abs(cam.y-7773)<=500;
  const atByre=t>=113&&t<115&&Math.abs(cam.x-1750)<=510&&Math.abs(cam.y-7730)<=490;
- if(!saltwickResidents||(!atBakehouse&&!atFold&&!atByre)||
+ if(!saltwickResidents||(!atExchange&&!atBakehouse&&!atFold&&!atByre)||
     emberRoom||frostholdRoom||homeInside||workshopInside||trollStumpInside||mountainInside||
     visitorRoom||incaVisit||worldEditorActive||menuOpen())return;
- const a=saltwickView()?.people.find(a=>a.speech);if(!a)return;
+ let a;
+ if(atExchange){
+  if(worldEditorHidden.has(24000)||worldEditorHidden.has(280001)||worldEditorHidden.has(280013))return;
+  const grower=saltwickHamletView()?.person,baker=saltwickView()?.people.find(p=>p.id==='runa');
+  if(!grower||!baker||grower.inside||baker.inside||grower.moving||baker.moving&&baker.action!=='stow'||dist(grower,baker)>108)return;
+  // The actual meeting lasts two native game-clock units (about 13 seconds).
+  // One short line at a time, informed solely by the completed stock transfer.
+  const gifted=hamletFarm.supply.giftAt===Math.floor(state.daytime/180)*180+55;
+  a=t<56?{...grower,speech:'Here’s the barley for your bakehouse.'}:
+   {...baker,speech:gifted?'Take this fish back with you.':'Thanks. I’ll put the barley to use.'};
+ }else a=saltwickView()?.people.find(a=>a.speech);
+ if(!a)return;
  const z=worldZoom(),anchor=W/2+(a.x-cam.x)*z,head=H/2+(a.y-136-cam.y)*z;
  if(anchor<15||anchor>W-15||head<38||head>H-85)return;
  drawResidentBubble(a.name+': '+a.speech,anchor,head,false);
@@ -31828,7 +31841,7 @@ function hamletMindHour(q,t,before){
  if(q.supply.total>before.total){
   record('sigrid','trade','done','saltwick-bakehouse','hamletBarleyDelivered',f);
   const r=saltwickLife.view(saltwickResidents,t,saltwickResolvedLayout()).people.find(a=>a.id==='runa');
-  const inReach=r&&!f.inside&&!f.moving&&!r.inside&&!r.moving&&dist(f,r)<=55;
+  const inReach=r&&!f.inside&&!f.moving&&!r.inside&&!r.moving&&dist(f,r)<=96;
   if(inReach)residentAI.share(residentBook,'sigrid','saltwick-runa',{now:clock,tag:'hamletBarleyDelivered',inReach:true,firsthand:true});
   if(q.supply.giftAt===t&&q.supply.giftAt!==before.giftAt){
    record('sigrid','trade','done','hamlet-fish-exchange','hamletFishGift',f);
