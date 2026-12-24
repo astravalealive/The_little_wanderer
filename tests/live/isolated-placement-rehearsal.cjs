@@ -209,6 +209,13 @@ const key='wandererV127PreviewSave';
   const badFarm=new URL(farm.url());badFarm.searchParams.set('dx','0');badFarm.searchParams.set('dy','128');
   await farm.goto(badFarm.href);await ready(farm);
   assert.equal(await farm.locator('#placementRehearsalStatus').getAttribute('data-result'),'rejected');
+  // The enlarged civic foundations now reject the older southward move as crowded.
+  assert.match(await farm.locator('#placementRehearsalStatus').innerText(),/wet or crowded spot/i);
+  assert.deepEqual((await farm.evaluate(()=>rehearsalQA.farmhouse())).at,[655,5510]);
+  // A separate surveyed dry, uncrowded fixture still exercises the blocked approach guard.
+  badFarm.searchParams.set('dx','-64');badFarm.searchParams.set('dy','-32');
+  await farm.goto(badFarm.href);await ready(farm);
+  assert.equal(await farm.locator('#placementRehearsalStatus').getAttribute('data-result'),'rejected');
   assert.match(await farm.locator('#placementRehearsalStatus').innerText(),/approach is blocked/i);
   assert.deepEqual((await farm.evaluate(()=>rehearsalQA.farmhouse())).at,[655,5510]);
   await farm.close();await regular.bringToFront();

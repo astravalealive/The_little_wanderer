@@ -58,6 +58,34 @@
  const office=Object.freeze({id:280007,x:2466,y:7774,w:318,h:218,ax:180,ay:213,doorHalf:32,doorHeight:108,wallLeft:165,wallRight:122,depth:79});
  const grandhouse=Object.freeze({id:280019,w:680,h:345,ax:340,ay:340,doorHalf:43,doorHeight:124,wallLeft:307,wallRight:307,depth:84});
  const brianhouse=Object.freeze({id:280020,w:588,h:292,ax:291,ay:285,doorHalf:45,doorHeight:123,wallLeft:252,wallRight:265,depth:72});
+ // All remaining built-in hamlet/coastal civic facades share a real
+ // door-sill profile. The widths reference an adult's 128–142u sprite,
+ // not the padded atlas square; retain historical manually moved sites.
+ const civicLayout=Object.freeze(Object.fromEntries([
+  [24001,760,5305,500,250,60,34,94],
+  [24002,336,5714,490,164,72,33,109],
+  [24004,998,6152,290,145,56,36,130],
+  [24007,1300,6240,170,109,42,29,100],
+  [280001,1401,7258,420,169,70,34,110],
+  [280002,2780,7180,500,250,65,34,94],
+  [280003,2420,7340,390,195,68,30,116],
+  [280005,1940,7660,290,145,56,36,130],
+  [280006,2160,7460,390,195,66,30,116],
+  [280008,2010,7870,170,109,42,29,100],
+  [280009,1814,8034,430,240,76,54,128],
+  [280010,915,7650,480,257,78,49,107]
+ ].map(([id,x,y,w,ax,depth,doorHalf,doorHeight])=>[id,Object.freeze({id,x,y,w,h:w,ax,ay:Math.round(w*220/224),wallLeft:ax-5,wallRight:w-ax-5,depth,doorHalf,doorHeight})])));
+ const civicTop=Object.freeze({24001:104,24002:74,24004:24,24007:48,280001:41,280002:104,280003:41,280005:24,280006:41,280008:48,280009:64,280010:112});
+ const townSpec=o=>{
+  const p=civicLayout[o?.id];return p&&o.x===p.x&&o.y===p.y?p:null;
+ };
+ const townVisibleHeight=o=>{const g=townSpec(o);return g?Math.ceil(g.w*(220-(civicTop[o.id]||0))/224):0;};
+ const townHit=(o,x,y)=>{
+  const g=townSpec(o);return !!g&&x>=o.x-g.ax&&x<=o.x+g.w-g.ax&&y>=o.y-townVisibleHeight(o)&&y<=o.y+14;
+ };
+ const townWall=(o,x,y)=>{
+  const g=townSpec(o);return !!g&&x>o.x-g.wallLeft&&x<o.x+g.wallRight&&y>o.y-g.depth&&y<o.y+2;
+ };
  const homeSpec=o=>o?.id===brianhouse.id?brianhouse:o?.id===grandhouse.id?grandhouse:o?.id===office.id?office:o?.id===loomhouse.id?loomhouse:o?.id===sharedBarn.id?sharedBarn:o?.id===shepherdhouse.id?shepherdhouse:o?.id===farmerhouse.id?farmerhouse:o?.id===stockhouse.id?stockhouse:o?.id===fisherhouse.id?fisherhouse:o?.id===wrighthouse.id?wrighthouse:o?.id===bakerhouse.id?bakerhouse:null;
  const isStockhouse=o=>o?.id===stockhouse.id;
  const homeDoorHit=(o,x,y)=>{
@@ -472,12 +500,27 @@
   g.restore();
  }
  function building(g,o,now,cover){
-  if(homeSpec(o)&&paintStockhouse(g,o,cover))return true;
+  if(homeSpec(o)){paintStockhouse(g,o,cover);return true;}
   if(o.id===280000){fishRack(g,o.x,o.y);return true;}
   const k=o.type.slice(7),i=kits[k],s=o.size||1;
   if((o.id<280000||o.id>280013)&&!(o.id>=24000&&o.id<=24007))return false;
   const c=civic[k],custom=c!==undefined&&ready(services,448,448);
-  if(!custom&&(i===undefined||!ready(architecture,672,448)))return false;
+  const spec=townSpec(o);
+  if(c!==undefined&&!custom)return true; // no tiny procedural/atlas placeholder while civic art loads
+  if(!custom&&(i===undefined||!ready(architecture,672,448)))return true;
+  if(spec){
+   const {w,ax,ay}=spec,left=Math.round(o.x-ax),top=Math.round(o.y-ay),image=custom?services.image:architecture.image,index=custom?c:i,cols=custom?2:3;
+   const flip=custom&&k==='chandlery';
+   const crop=k==='well'?64:0,sx=index%cols*224+crop,sw=224-crop,sy=Math.floor(index/cols)*224,offset=crop*w/224;
+   if(k==='well'||k==='market')oval(g,o.x,o.y+5,w*.32,8,'#2c302842');
+   else {homeApron(g,o);groundContact(g,o.x+w*.5-ax,o.y,w,.84);}
+   g.save();g.imageSmoothingEnabled=false;
+   if(flip){g.translate(left+w,top);g.scale(-1,1);g.drawImage(image,sx,sy,sw,224,offset,0,w-offset,w);}
+   else g.drawImage(image,sx,sy,sw,224,left+offset,top,w-offset,w);
+   g.restore();
+   if(k!=='well'&&k!=='market'&&cover)cover(image,left,top,w,w,g.globalAlpha,index%cols*224,sy,224,224,flip);
+   return true;
+  }
   const coast=o.id>=280000,feature=k==='well'||k==='market';
   // Keep the atlas pixels square. The old height table stretched the shortest
   // source cells most, giving the inn and byre narrow, tower-like proportions.
@@ -912,5 +955,5 @@
    q(u,v,.041,.013,i%2?'#79928b':'#bca27a');q(u,v+.007,.041,.004,'#655845');
   }
  }
- root.HaigenSaltwickArt={warmLodge,building,person,animal,yard,foldBrace,ground,hamletGround,civicRoomShell,barleyField,barleyBarn,eastFold,woolShelf,barnRoom,spinningApron,loomRoomDetails,office,officeRoom,loomhouse,sharedBarn,shepherdhouse,stockhouse,fisherhouse,wrighthouse,bakerhouse,farmerhouse,homeSpec,fishRack,bakehouseYard,boatyard,isStockhouse,homeDoorHit,homeWall,homeRoom,homeRoomClear};
+ root.HaigenSaltwickArt={warmLodge,building,civicLayout,townSpec,townVisibleHeight,townHit,townWall,person,animal,yard,foldBrace,ground,hamletGround,civicRoomShell,barleyField,barleyBarn,eastFold,woolShelf,barnRoom,spinningApron,loomRoomDetails,office,officeRoom,loomhouse,sharedBarn,shepherdhouse,stockhouse,fisherhouse,wrighthouse,bakerhouse,farmerhouse,homeSpec,fishRack,bakehouseYard,boatyard,isStockhouse,homeDoorHit,homeWall,homeRoom,homeRoomClear};
 })(window);
