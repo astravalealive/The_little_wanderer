@@ -69,6 +69,7 @@ on:
       - 'tests/live/building-placement-survey.cjs'
       - 'tests/live/jager-independent-companion.cjs'
       - 'tests/live/jager-mind-browser.cjs'
+      - 'tests/live/sibling-senses-browser.cjs'
       - 'tests/live/rebirth-main-campfire.cjs'
       - 'tests/live/rebirth-torch-seating.cjs'
       - 'tests/live/kev-torch-removal.cjs'
@@ -270,6 +271,7 @@ jobs:
           curl -fsS --retry 5 --retry-connrefused "$GAME_PROFILE_URL" -o /dev/null
           node tests/live/inca-art-stall.cjs
           node tests/live/inca-studio-autonomous.cjs
+          node tests/live/sibling-senses-browser.cjs
           node tests/live/amy-spoken-wolf.cjs
           node tests/live/incey-wincey.cjs
           node tests/live/incey-woodland.cjs

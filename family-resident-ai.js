@@ -43,8 +43,8 @@
   'hamlet-hallvard':profile({food:91,energy:89,health:96,knowledge:59,company:70},{herd:55,gather:36,patrol:40,craft:36,study:25,socialize:26}),
   'hamlet-tove':profile({food:90,energy:86,health:96,knowledge:41,company:49},{craft:56,trade:36,study:45,gather:28,socialize:45}),
   villager:profile({food:83,energy:86,health:91},{trade:32,gather:35,herd:36,fish:36,bake:36,craft:29,tend:37,repair:22}),
-  haigen:profile({food:80,energy:83,health:93},{scout:37,fish:38,repair:34,study:26,socialize:22}),
-  inca:profile({food:82,energy:86,health:93},{study:40,tend:35,craft:37,gather:27,socialize:26})
+  haigen:profile({food:80,energy:83,health:93,knowledge:55,company:62},{scout:37,fish:38,repair:34,study:26,socialize:22}),
+  inca:profile({food:82,energy:86,health:93,knowledge:44,company:67},{study:40,tend:35,craft:37,gather:27,socialize:26})
  });
  // This is a whitelist of claims that adapters can confirm, never arbitrary authored text.
  const tags=Object.freeze({
