@@ -28,6 +28,7 @@ assert.equal(url.hostname,'127.0.0.1');
      if(typeof line==='string'&&(['Runa:','Åsa:','Ragnhild:','Torsten:'].some(name=>line.startsWith(name))))speechDraws.push(line);
      return write.call(this,line,...args);
     };
+    const loadedAtBoot=saltwickLife.snapshot(saltwickResidents);
     window.villageQA={
      stage(t,x,y){
       speechDraws=[];state.daytime=t;state.autonomy=false;state.resting=false;state.hunger=state.energy=state.health=100;controlledSibling='haigen';
@@ -84,7 +85,8 @@ assert.equal(url.hostname,'127.0.0.1');
        skiff:!blockedBySolid(3430,8390)};
      },
      store(){pageSuspended=true;save();const q=JSON.parse(localStorage.getItem('wandererV127PreviewSave'));return q.saltwickLife;},
-     loaded(){return saltwickLife.snapshot(saltwickResidents);}
+     loaded(){return saltwickLife.snapshot(saltwickResidents);},
+     loadedAtBoot(){return loadedAtBoot;}
     };
    `+mark)});
   });
@@ -150,7 +152,7 @@ assert.equal(url.hostname,'127.0.0.1');
   const midwayFold=await p.evaluate(()=>villageQA.store());
   assert.equal(midwayFold.fold.outcome,'help');
   await p.reload({waitUntil:'domcontentloaded'});await ready();
-  assert.equal((await p.evaluate(()=>villageQA.loaded())).fold.outcome,'help');
+  assert.equal((await p.evaluate(()=>villageQA.loadedAtBoot())).fold.outcome,'help');
   await p.evaluate(()=>villageQA.stage(120.3,1362,7801));
   await p.waitForFunction(()=>villageQA.read().poses.torsten?.action==='brace');
   const repaired=await read();
@@ -171,7 +173,7 @@ assert.equal(url.hostname,'127.0.0.1');
   await p.locator('#closeBtn').tap();const saved=await p.evaluate(()=>villageQA.store());
   assert.ok(saved.totals.breadEaten+saved.totals.fishEaten===4);
   await p.reload({waitUntil:'domcontentloaded'});await ready();
-  const loaded=await p.evaluate(()=>villageQA.loaded());assert.deepEqual(loaded.stock,saved.stock);assert.deepEqual(loaded.totals,saved.totals);assert.deepEqual(loaded.talk,saved.talk);assert.deepEqual(loaded.fold,saved.fold);assert.deepEqual(loaded.habits,saved.habits);
+  const loaded=await p.evaluate(()=>villageQA.loadedAtBoot());assert.deepEqual(loaded.stock,saved.stock);assert.deepEqual(loaded.totals,saved.totals);assert.deepEqual(loaded.talk,saved.talk);assert.deepEqual(loaded.fold,saved.fold);assert.deepEqual(loaded.habits,saved.habits);
   const house=await p.evaluate(()=>villageQA.homeState());
   assert.ok(house.wall&&house.approach&&house.breakroom&&house.hearth);
   assert.ok(house.geometry.doorHeight>=124&&house.geometry.w>house.geometry.h*1.75);

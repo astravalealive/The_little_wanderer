@@ -8734,7 +8734,7 @@ const saltwickResidents=saltwickLife?.create(state.saltwickLife,state.daytime);
   if(Math.floor(state.daytime)<=Math.min(hamletFarm.cursor,saltwickResidents.cursor))return;
   saltwickLife.advanceNetwork(saltwickResidents,hamletFarm,state.daytime,{
    road:![24000,24006,280001].some(id=>worldEditorHidden.has(id)),
-   fold:!worldEditorHidden.has(24003),loom:!worldEditorHidden.has(24005),mind:saltwickMindReady?saltwickMindHost():null
+   fold:!worldEditorHidden.has(24003),loom:!worldEditorHidden.has(24005),mind:saltwickMindReady?saltwickMindHost():null,hamletMind:saltwickMindReady?{completed:hamletMindHour}:null
   });
   advanceRagnhildDiary();
  }
@@ -8814,7 +8814,7 @@ const saltwickResidents=saltwickLife?.create(state.saltwickLife,state.daytime);
   open('<h2>'+(nearBarn?'Saltwick Hamlet · Shared barn':nearShepherd?'Hallvard · Shepherd':'Sigrid · Barley grower')+'</h2><p>'+
    (nearShepherd?s.activity:a.activity)+'</p><p>Field: '+field+' · Seed barley: '+q.stock.seed+' · Cut sheaves: '+q.stock.cut+
    ' · Barn barley: '+q.stock.grain+'</p><p>Sheep: '+f.sheep.length+' · Grass: '+f.grass+' · Wool in transit: '+f.rawWool+
-   ' · Barn wool: '+f.wool+'</p><p>These are the inland hamlet’s own stores.</p>'+saltwickBarleyLedger(q.supply,true));
+   ' · Barn wool: '+f.wool+'</p><p>These are the inland hamlet’s own stores.</p><p>Barley used for porridge: '+hamletFarm.mealPot.grainUsed+' · Portions served: '+hamletFarm.mealPot.served+' · Remaining: '+hamletFarm.mealPot.remaining+'</p>'+saltwickBarleyLedger(q.supply,true));
   return true;
  }
 var saveSaltwickVillage=()=>{
@@ -28080,7 +28080,7 @@ function elfInvestigate(p){
  }
  return null;
 }
-const residentRoster={haigen:'haigen',inca:'inca',amy:'amy',ironside:'ironside',ragnhild:'saltwick-ragnhild','saltwick-asa':'saltwick-asa','saltwick-runa':'saltwick-runa','saltwick-torsten':'saltwick-torsten','elf-male':'elf-scout','elf-female':'elf-gatherer','elf-elder':'elf-keeper','elf-blonde':'elf-finder','troll-bram':'troll-bram','troll-pip':'troll-pip','troll-orla':'troll-orla','troll-tor':'troll-tor','dwarf-brokkr':'dwarf-brokkr','dwarf-sindri':'dwarf-sindri','dwarf-dave':'dwarf-dave','dwarf-watch':'dwarf-watch',kev:'grand-kev',nanny:'grand-nanny',brian:'brian',niko:'niko',volva:'volva'};
+const residentRoster={haigen:'haigen',inca:'inca',amy:'amy',ironside:'ironside',ragnhild:'saltwick-ragnhild','saltwick-asa':'saltwick-asa','saltwick-runa':'saltwick-runa','saltwick-torsten':'saltwick-torsten',sigrid:'hamlet-sigrid',hallvard:'hamlet-hallvard',tove:'hamlet-tove','elf-male':'elf-scout','elf-female':'elf-gatherer','elf-elder':'elf-keeper','elf-blonde':'elf-finder','troll-bram':'troll-bram','troll-pip':'troll-pip','troll-orla':'troll-orla','troll-tor':'troll-tor','dwarf-brokkr':'dwarf-brokkr','dwarf-sindri':'dwarf-sindri','dwarf-dave':'dwarf-dave','dwarf-watch':'dwarf-watch',kev:'grand-kev',nanny:'grand-nanny',brian:'brian',niko:'niko',volva:'volva'};
 const residentBook=state.familyResidents=residentAI.load(state.familyResidents,residentRoster);
  saltwickMindReady=true;
 state.residentClock=clamp(Number(state.residentClock)||0,0,9e13);
@@ -31146,6 +31146,42 @@ function saltwickMindHour(q,t){
    share('torsten','liv','repairDone');
   }
  }
+}
+// Rural minds follow the real native field/fleece/wool/loom and carriage ledgers.
+function hamletMindHour(q,t,before){
+ const view=inlandFarm.view(q,t,isolatedFarmhouseLayout||inlandFarm.layout),clock=state.residentClock,p=t%180;
+ const people=[view.person,view.flock.shepherd,view.loom.weaver],find=id=>people.find(a=>a.id===id);
+ const record=(id,action,outcome,target,tag,loc,gain)=>residentAI.record(residentBook,id,{now:clock,action,outcome,target,tag,location:loc,gain});
+ const mealSlots={sigrid:150,hallvard:154,tove:156};
+ for(const a of people){
+  const m=residentBook.actors[a.id],n=m?.needs;if(!n)continue;
+  const sleep=a.inside&&a.homeAction==='sleep',hearth=a.inside&&a.homeAction==='hearth',work=!!a.action;
+  n.food=Math.max(0,n.food-(sleep?.11:work?.26:a.moving?.20:.16));
+  n.energy=Math.max(0,Math.min(100,n.energy+(sleep?1.6:hearth&&n.energy<60?.65:work?-.62:a.moving?-.42:-.18)));
+  residentAI.advanceSocial(residentBook,a.id,4200);
+  if(n.food===0)n.health=Math.max(0,n.health-.04);
+  if(a.inside&&p===mealSlots[a.id]&&n.food<55){
+   const meal=inlandFarm.meal(q,a.id,t);
+   if(meal?.food){if(!record(a.id,'eat','done','hamlet-supper','mealShared',a,34))n.food=Math.min(100,n.food+34);}
+   else if(meal)record(a.id,'eat','blocked','hamlet-supper','mealScarce',a);
+  }
+ }
+ const f=find('sigrid'),h=find('hallvard'),w=find('tove');
+ if(q.sown===t&&q.seed<before.seed)record('sigrid','tend','done','barley-field','hamletSown',f);
+ if(q.harvested>before.harvested)record('sigrid','gather','done','barley-field','hamletHarvest',f);
+ if(q.supply.total>before.total)record('sigrid','trade','done','saltwick-bakehouse','hamletBarleyDelivered',f);
+ if(q.grazed>before.grazed&&!h.inside)record('hallvard','herd','observed','sheepfold','livestockSafe',h);
+ if(q.rawWool>before.rawWool)record('hallvard','herd','done','sheepfold','hamletWool',h);
+ if(q.woolStored>before.woolStored)record('hallvard','herd','done','wool-shelf','hamletWoolStored',h);
+ if(q.yarn>before.yarn&&q.fibre<before.fibre)record('tove','craft','done','work-yard','hamletSpun',w);
+ if(q.woven>before.woven)record('tove','craft','done','loom','hamletCloth',w);
+ if(q.supply.seenAt===t&&q.supply.seenAt>before.seenAt&&!f.inside&&!h.inside&&!f.moving&&!h.moving&&dist(f,h)<=75){
+  residentAI.share(residentBook,'sigrid','hallvard',{now:clock,tag:'hamletBarleyDelivered',inReach:true,firsthand:true});
+  residentAI.share(residentBook,'hallvard','sigrid',{now:clock,tag:'hamletWoolStored',inReach:true,firsthand:true});
+ }
+ // The written receipt is actually read at the barn, not telepathy from a distant person.
+ if(q.supply.heardAt===t&&q.supply.heardAt>before.heardAt&&!w.inside&&dist(w,inlandFarm.wool)<=10)
+  record('tove','study','observed','wool-shelf','hamletReceipt',w);
 }
 function advanceRagnhildDiary(){
  const q=saltwickResidents,home=saltwickStockhouse();if(!q||!home||!residentBook.actors.ragnhild)return;

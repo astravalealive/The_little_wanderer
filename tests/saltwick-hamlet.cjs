@@ -129,3 +129,20 @@ assert.match(jump(shared,227.2).loom.weaver.activity,/Checking the barley receip
 assert.equal(shared.farm.supply.heardAt,227);
 console.log('Barley carriage: productive days, actual load and bake, regular harvest protection, partial and rejected return, ownership, save, shared receipt and offscreen simulation passed.');
 }
+
+// One surplus grain creates three finite portions. A reload between servings
+// keeps the exact remaining food, and no grain below the reserve is consumed.
+{
+ const q=h.create({version:1,cursor:149,grain:7},149);
+ assert.equal(h.meal(q,'sigrid',150),null,'cannot serve before actual ledger time');
+ h.advance(q,150);assert.equal(h.meal(q,'sigrid',150).food,'barley');assert.equal(q.grain,6);
+ assert.equal(h.meal(q,'sigrid',150),null,'no repeated daily debit');
+ const r=h.create(h.snapshot(q),150);assert.deepEqual(r.mealPot,{remaining:2,grainUsed:1,served:1,missed:0});
+ h.advance(r,154);assert.equal(h.meal(r,'hallvard',154).food,'barley');
+ h.advance(r,156);assert.equal(h.meal(r,'tove',156).food,'barley');
+ assert.deepEqual(r.mealPot,{remaining:0,grainUsed:1,served:3,missed:0});
+ h.advance(r,DAY+150);assert.equal(h.meal(r,'sigrid',DAY+150).food,null);assert.equal(r.grain,6);
+ const bad=h.create({version:1,cursor:149,grain:6,mealPot:{remaining:3,grainUsed:0,served:0}},149);
+ assert.equal(bad.mealPot.remaining,0,'unbacked saved food cannot be invented');
+ console.log('Hamlet meals: actual grain debit, three finite portions, mid-pot reload, same-slot replay prevention and reserve passed.');
+}

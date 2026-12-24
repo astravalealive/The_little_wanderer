@@ -24,7 +24,7 @@ assert.equal(url.hostname,'127.0.0.1');
       advanceSaltwickNetwork();},
      pauseRendering(paused){pageSuspended=paused;},
      geometry(id){return saltwickArt.homeSpec({id});},
-     read(){return {v:saltwickHamletView(),growerDraws,houseDraws,drawnSack,room:visitorBuilding?.id,x:state.x,y:state.y,haigen:stockhouseVisit,coast:saltwickResidents.stock.grain,bread:saltwickResidents.stock.bread};},
+     read(){return {v:saltwickHamletView(),growerDraws,houseDraws,drawnSack,room:visitorBuilding?.id,x:state.x,y:state.y,haigen:stockhouseVisit,coast:saltwickResidents.stock.grain,bread:saltwickResidents.stock.bread,mealPot:{...hamletFarm.mealPot}};},
      screen(dx,dy,id=24000){const o=saltwickArt.homeSpec({id}),b=gameCanvas.getBoundingClientRect(),z=worldZoom();
       return {x:b.left+(W/2+(o.x+dx-cam.x)*z)*b.width/W,y:b.top+(H/2+(o.y+dy-cam.y)*z)*b.height/H};},
      probe(){const bad=[];let n=0;
@@ -39,7 +39,8 @@ assert.equal(url.hostname,'127.0.0.1');
     };
    } `+mark)});
   });
-  const ready=()=>p.waitForFunction(()=>window.__v127UIReady&&window.__haigenWorldReady&&window.hamletQA,null,{timeout:75000});
+  const ready=async()=>{await p.waitForFunction(()=>window.__v127UIReady&&window.__haigenWorldReady&&window.hamletQA,null,{timeout:75000});
+   await p.waitForFunction(()=>{const o=document.getElementById('woodlandOpening');return !o||o.hidden||getComputedStyle(o).pointerEvents==='none';});};
   const stage=(...v)=>p.evaluate(v=>hamletQA.stage(...v),v);
   const read=()=>p.evaluate(()=>hamletQA.read());
   const snap=async label=>{if(process.env.HAMLET_QA_OUT){fs.mkdirSync(process.env.HAMLET_QA_OUT,{recursive:true});await p.screenshot({path:process.env.HAMLET_QA_OUT+'/'+name+'-'+label+'.png'});}};
@@ -117,31 +118,36 @@ assert.equal(url.hostname,'127.0.0.1');
    await stage(1277,900,6400);
    assert.equal((await read()).v.stock.seed,3,'Reserve three seeds from the second harvest');
   }finally{await p.evaluate(()=>hamletQA.pauseRendering(false));}
-  assert.equal((await read()).v.stock.grain,10);
-  assert.equal((await read()).v.supply.cargo,0);
+  // The two actual harvests still yield the old total minus real porridge grain.
+  const available=await read(),grain=available.v.stock.grain,used=available.mealPot.grainUsed;
+  assert.equal(grain+used,10,'both harvests conserved, including household meals');
+  assert.ok(used>0&&available.mealPot.served<=3*used);
+  const expectedCargo=Math.min(2,Math.max(0,grain-6));assert.ok(expectedCargo>0,'real surplus remains for trade');
+  assert.equal(available.v.supply.cargo,0);
+  await p.locator('#interactBtn').tap();assert.match(await p.locator('#modalBody').textContent(),new RegExp('Barley used for porridge: '+used));await p.locator('#closeBtn').tap();
   await stage(1300,1490,6540);
   const cargo=await read(),carrier=cargo.v.person;
-  assert.equal(cargo.v.stock.grain,8);assert.equal(cargo.v.supply.cargo,2);assert.equal(cargo.coast,0);
+  assert.equal(cargo.v.stock.grain,grain-expectedCargo);assert.equal(cargo.v.supply.cargo,expectedCargo);assert.equal(cargo.coast,0);
   assert.ok(carrier.moving&&carrier.barleySack&&carrier.supplyTrip&&!carrier.inside);
   await stage(1300,carrier.x+95,carrier.y+80);
   await p.waitForFunction(()=>hamletQA.read().drawnSack);
   await snap('carrying-barley');
   await stage(1300,carrier.x+29,carrier.y+16);
   await p.locator('#interactBtn').tap();
-  assert.match(await p.locator('#modalBody').textContent(),/Sigrid.*Barley in transit: 2/s);
+  assert.match(await p.locator('#modalBody').textContent(),new RegExp('Sigrid.*Barley in transit: '+expectedCargo,'s'));
   await p.locator('#closeBtn').tap();
-  const loaded=await p.evaluate(()=>hamletQA.store());assert.equal(loaded.supply.cargo,2);assert.equal(loaded.supply.total,0);
+  const loaded=await p.evaluate(()=>hamletQA.store());assert.equal(loaded.supply.cargo,expectedCargo);assert.equal(loaded.supply.total,0);
   await p.reload({waitUntil:'domcontentloaded'});await ready();
-  assert.equal((await read()).v.supply.cargo,2);
+  assert.equal((await read()).v.supply.cargo,expectedCargo);
   await stage(1315.1,1770,7418);const delivered=await read();
-  assert.equal(delivered.v.supply.total,2);assert.equal(delivered.coast,2);assert.equal(delivered.v.supply.cargo,0);
+  assert.equal(delivered.v.supply.total,expectedCargo);assert.equal(delivered.coast,expectedCargo);assert.equal(delivered.v.supply.cargo,0);
   assert.match(delivered.v.person.activity,/Handing barley over/);
   await p.locator('#interactBtn').tap();
-  assert.match(await p.locator('#modalBody').textContent(),/Village grain: 2.*Delivered to Runa: 2/s);
+  assert.match(await p.locator('#modalBody').textContent(),new RegExp('Village grain: '+expectedCargo+'.*Delivered to Runa: '+expectedCargo,'s'));
   await p.locator('#closeBtn').tap();await snap('barley-at-bakery');
-  await stage(1316.2,1770,7418);assert.equal((await read()).coast,1);assert.equal((await read()).bread,1);
-  await stage(1364.2,952,6441);assert.equal((await read()).v.supply.messageBarley,2);
-  await p.locator('#interactBtn').tap();assert.match(await p.locator('#modalBody').textContent(),/Shared barn tally.*Last accepted: 2/s);await p.locator('#closeBtn').tap();
+  await stage(1316.2,1770,7418);assert.equal((await read()).coast,expectedCargo-1);assert.equal((await read()).bread,1);
+  await stage(1364.2,952,6441);assert.equal((await read()).v.supply.messageBarley,expectedCargo);
+  await p.locator('#interactBtn').tap();assert.match(await p.locator('#modalBody').textContent(),new RegExp('Shared barn tally.*Last accepted: '+expectedCargo,'s'));await p.locator('#closeBtn').tap();
   await stage(1390,655,5570);assert.ok((await read()).v.person.inside,'Sigrid only returns to one home');
   assert.deepEqual(errors,[]);
   console.log(name+': '+q.n+' route probes, authentic touch and walk entry, working barley, wool and cloth, real delivery, baked bread, in-transit reload and tallies passed.');
