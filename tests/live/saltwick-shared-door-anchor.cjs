@@ -85,7 +85,9 @@ assert.equal(url.hostname,'127.0.0.1');
    `+marker)});
   });
   await page.goto(url.href,{waitUntil:'domcontentloaded'});
-  await page.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.sharedDoorQA,null,{timeout:60000});
+  await page.waitForFunction(()=>window.__haigenWorldReady&&window.__haigenTrailsReady&&window.__v127UIReady&&window.sharedDoorQA,null,{timeout:60000});
+  // The opening veil can still intercept real touchscreen gestures after world initialization.
+  await page.waitForFunction(()=>{const e=document.querySelector('#woodlandOpening');return !e||e.hidden||getComputedStyle(e).pointerEvents==='none'||getComputedStyle(e).display==='none';},null,{timeout:65000});
   await page.evaluate(()=>sharedDoorQA.prepare());
   const parity=await page.evaluate(()=>sharedDoorQA.equivalence());
   assert.equal(parity.touched,28215);assert.deepEqual(parity.mismatches,[]);
