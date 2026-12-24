@@ -9064,7 +9064,7 @@ function campTalkChoose(roster){
  return null;
 }
 function drawCampResidentConversation(now){
- if(drawAmyWolfWarning()||drawSaplingEncounter(now))return;
+ if(drawAmyWolfWarning()||drawSaplingEncounter(now)||drawAmyMindVoice())return;
  if(campTalkBlocked()||dist(cam,firstFire)>990){if(campTalkScene)campTalkAgain=now+28000;campTalkScene=null;return;}
  // One short exchange in the clearing at once. Doesn't touch movement, needs,
  // inventories, quest memories, or the save. Don't queue missed exchanges.
@@ -28419,6 +28419,77 @@ function incaSaplingVisit(dt,a,m,n){
  save();return true;
 }
 const amyTrip={clock:0,retry:0,action:null,goal:null,path:null,holdUntil:0,greetAfter:0,observeAt:0,scoutAfter:0,scoutIndex:0,failedWork:new Map()};
+const amyMindRun={probe:0,heardAfter:0,shareAfter:0,companyProbe:0,noise:null,voice:null};
+function amyMindPeers(a){
+ const peers=[{id:'kev',a:grandBook.actors.kev,ok:grandMindOutside('kev',grandBook.actors.kev)},
+  {id:'nanny',a:grandBook.actors.nanny,ok:grandMindOutside('nanny',grandBook.actors.nanny)},
+  {id:'brian',a:brianActor,ok:brianMindOutside(brianActor)},
+  {id:'niko',a:nico,ok:nico.ready&&nikoOutside()&&!nikoAtHideaway()},
+  {id:'wanderer',a:wanderer,ok:wanderer.ready&&wanderer.action!=='sleep'},
+  {id:'einar',a:einar,ok:!workshopPlan().departed}];
+ return peers.filter(p=>p.ok&&Number.isFinite(p.a.x)&&Number.isFinite(p.a.y)&&dist(a,p.a)<=200&&
+  amyCanStand(p.a.x,p.a.y)&&!campDanger(p.a.x,p.a.y)&&grandMindClear(a,p.a));
+}
+function amyMindExchange(a,peer){
+ if(!peer||dist(a,peer.a)>95||campDanger(a.x,a.y)||!amyMindPeers(a).some(q=>q.id===peer.id))return false;
+ const opts={now:state.residentClock,inReach:true,firsthand:true};
+ const heard=residentAI.shareable(residentBook,peer.id,'amy',opts),said=residentAI.shareable(residentBook,'amy',peer.id,opts);
+ const one=said&&residentAI.share(residentBook,'amy',peer.id,opts),two=heard&&residentAI.share(residentBook,peer.id,'amy',opts);
+ if(one||two){
+  // This is an actual exchange, not a generic sibling warning. Preserve
+  // Amy's existing spoken-wolf and reader/diary provenance for both children.
+  const line=one?residentAI.tags[said.tag].line:'Thank you. I’ll remember that.';
+  amyMindRun.voice={line,until:state.residentClock+dialogueReadDuration(line),peer:peer.id};amyMindRun.voicePeer=peer.a;
+  a.dir=trollFacing(peer.a.x-a.x,peer.a.y-a.y);save();return true;
+ }
+ return false;
+}
+function amyMindPerceive(a,dt,now){
+ const r=amyMindRun,m=residentBook.actors.amy;
+ if(a.room)return;
+ // Skölli is a real existing animal whose physical company can help.
+ const fox=companions[1];
+ if(fox&&dist(fox,a)<72&&grandMindClear(a,fox)&&!campDanger(a.x,a.y))m.needs.company=Math.min(100,m.needs.company+Math.min(dt,100)*.00016);
+ if(now<r.probe)return;r.probe=now+1100;
+ if(!amyCanStand(a.x,a.y)||campDanger(a.x,a.y))return;
+ const sounds=residentSenses.hear({listener:'amy',space:'midgard',x:a.x,y:a.y,now,after:r.heardAfter,obstructed:(p,q)=>!grandMindClear(p,q)});
+ if(sounds.length){
+  r.heardAfter=Math.max(...sounds.map(s=>s.id));
+  const p=elfInvestigate(sounds[0].investigate);
+  if(p&&amyCanStand(p.x,p.y)&&!campDanger(p.x,p.y)){
+   r.noise={...p,expires:now+9000};
+   amyRecord('scout','observed','unidentified-noise','heardNoise',p);
+  }
+ }
+ if(now<r.shareAfter||amyTrip.action||amyTrip.holdUntil>now||menuOpen()||m.needs.energy<40||m.needs.food<41)return;
+ r.shareAfter=now+6500;
+ const opts={now,inReach:true,firsthand:true};
+ const peer=amyMindPeers(a).find(p=>dist(p.a,a)<=95&&(residentAI.shareable(residentBook,'amy',p.id,opts)||residentAI.shareable(residentBook,p.id,'amy',opts)));
+ if(peer)amyMindExchange(a,peer);
+ else if(m.needs.company<51){const near=amyMindPeers(a).find(p=>dist(a,p.a)<=90);if(near){m.needs.company=Math.min(100,m.needs.company+6);amyRecord('socialize','done','camp-company',null,a);save();}}
+}
+function amyMindGoal(a,home,now){
+ const m=residentBook.actors.amy,n=m.needs,r=amyMindRun;
+ if(n.food<49||n.energy<54||n.health<65)return null;
+ if(n.knowledge<70&&r.noise?.expires>=now&&dist(a,r.noise)>26){
+  const p=r.noise;r.noise=null;
+  if(amyCanStand(p.x,p.y)&&amyDryLine(a,p)&&!campDanger(p.x,p.y))return {action:'scout',goal:{x:p.x,y:p.y,noise:true}};
+ }
+ if(n.company>=51||now<r.companyProbe)return null;r.companyProbe=now+8000;
+ const peer=amyMindPeers(a).sort((p,q)=>dist(a,p.a)-dist(a,q.a)).find(p=>dist(a,p.a)>105);
+ if(!peer)return null;
+ const d=dist(a,peer.a),goal={x:peer.a.x+(a.x-peer.a.x)*54/d,y:peer.a.y+(a.y-peer.a.y)*54/d,peer:peer.id};
+ if(amyCanStand(goal.x,goal.y)&&!campDanger(goal.x,goal.y)&&amyDryLine(a,goal))return {action:'socialize',goal};
+ return null;
+}
+function drawAmyMindVoice(){
+ const v=amyMindRun.voice,a=amyActor;
+ if(!v||v.until<=state.residentClock||chartIndoors()||menuOpen()||dist(a,chartActor())>180)return false;
+ const peer=amyMindRun.voicePeer;
+ if(!peer||peer.room||peer.inside||peer.ready===false||dist(a,peer)>105||v.peer==='niko'&&nikoAtHideaway())return false;
+ const z=worldZoom();
+ return drawResidentBubble('Amy: '+v.line,W/2+(a.x-cam.x)*z,H/2+(a.y-174-cam.y)*z-8,false,true);
+}
 let amyLease=null;
 const amyRefuge={goal:null,retry:0,settled:false};
 function amyHome(){
@@ -28704,6 +28775,7 @@ function tickAmy(dt){
  if(a.wait>0){a.wait-=dt;return;}
  if(amyTrip.holdUntil>timeNow)return;
  if(amyTrip.observeAt<=timeNow){amyTrip.observeAt=timeNow+3100;amyInspectWood(a);}
+ amyMindPerceive(a,dt,timeNow);
  if(amyShelterFromDanger(a,home,dt,timeNow)){amyTorchDuty=null;return;}
  // Give approaching siblings a short chance to say hello. It is a
  // cooldown, not a camp assignment: Amy resumes the same job if ignored.
@@ -28734,7 +28806,7 @@ function tickAmy(dt){
  if(!amyTrip.action&&headSeatSession?.who==='amy'&&tickHeadSeat('amy',a,dt,false))return;
  if(amyTrip.action)endHeadSeat('amy');
  if(dist(a,home)<27&&residentAI.writeDiary(residentBook,'amy',{now:timeNow,atHome:true,home:'amy-lodging',location:home}))save();
- if(['gather','tend','deliver','scout'].includes(amyTrip.action)&&(night||!safe||needs.energy<25||needs.health<35||campDanger(amyTrip.goal.x,amyTrip.goal.y))){
+ if(['gather','tend','deliver','scout','socialize'].includes(amyTrip.action)&&(night||!safe||needs.energy<25||needs.health<35||campDanger(amyTrip.goal.x,amyTrip.goal.y))){
   Object.assign(amyTrip,{action:'shelter',goal:home,path:null,completes:0,scoutAfter:timeNow+30000});
  }
  if(!safe&&amyTrip.action!=='shelter'){amyTrip.action='shelter';amyTrip.goal=home;amyTrip.path=null;amyTrip.completes=0;}
@@ -28742,6 +28814,7 @@ function tickAmy(dt){
   const atHome=dist(a,home)<30;
   const tend=activeDay&&!deliver&&amyWorkTarget(a,'tend'),gather=activeDay&&!deliver&&berries<6&&amyWorkTarget(a,'gather');
   const scout=activeDay&&!deliver&&!tend&&!gather&&timeNow>=amyTrip.scoutAfter&&amyScoutTarget(a,home);
+  const personal=activeDay&&!deliver&&!state.teamOrders.some(j=>j.actor==='amy')?amyMindGoal(a,home,timeNow):null;
   const available=['idle','shelter','rest'];
   if(scout)available.push('scout');
   if(needs.food<73&&(berries>0||state.food>2))available.push('eat');
@@ -28751,6 +28824,7 @@ function tickAmy(dt){
   const action=activeDay&&!berries&&state.food<=2&&gather&&needs.food<47?'gather':
    safe&&!night&&needs.food<46&&(berries>0||state.food>2)?'eat':
    deliver?'deliver':
+   personal?personal.action:
    hasNew&&!atHome&&safe&&needs.food>=32&&needs.energy>=40?'shelter':
    activeDay&&needs.food>=32&&tend?'tend':
    activeDay&&gather?'gather':
@@ -28760,8 +28834,8 @@ function tickAmy(dt){
      (action==='idle'||action==='shelter'||action==='rest'&&needs.energy>=60)&&!hasNew){
    if(needs.energy>=48&&needs.food>=47&&tickHeadSeat('amy',a,dt,!!headAmyArt.naturalWidth))return;
   }
-  Object.assign(amyTrip,{action,goal:action==='deliver'?deliver:action==='tend'?tend:action==='gather'?gather:action==='scout'?scout:home,path:null,completes:0});
-  if(action==='scout'){amyTrip.scoutIndex=scout.index+1;amyTrip.scoutAfter=timeNow+30000;}
+  Object.assign(amyTrip,{action,goal:personal&&action===personal.action?personal.goal:action==='deliver'?deliver:action==='tend'?tend:action==='gather'?gather:action==='scout'?scout:home,path:null,completes:0});
+  if(action==='scout'){if(Number.isInteger(amyTrip.goal?.index))amyTrip.scoutIndex=amyTrip.goal.index+1;amyTrip.scoutAfter=timeNow+30000;}
  }
  const {action,goal}=amyTrip;if(!action||!goal)return;
  const arrived=amyWalk(goal,dt);
@@ -28773,7 +28847,7 @@ function tickAmy(dt){
   amyRecord(action,'blocked',null,action==='scout'?'blockedRoute':null,goal);Object.assign(amyTrip,{action:null,goal:null,path:null,completes:0,retry:timeNow+1200});return;
  }
  if(!arrived)return;
- if(!amyTrip.completes){if(goal.resource)a.dir=trollFacing(goal.resource.x-a.x,goal.resource.y-a.y);amyTrip.completes=timeNow+({gather:1500,tend:2800,deliver:850,rest:11000,recover:9000,eat:1800}[action]||1600);return;}
+ if(!amyTrip.completes){if(goal.resource)a.dir=trollFacing(goal.resource.x-a.x,goal.resource.y-a.y);amyTrip.completes=timeNow+({gather:1500,tend:2800,deliver:850,socialize:2500,rest:11000,recover:9000,eat:1800}[action]||1600);return;}
  if(timeNow<amyTrip.completes)return;
  const bag=state.amyLodging,resource=goal.resource;
  if(action==='gather'&&bag.berries<8&&resource?.type==='bush'&&berryReady(resource)){
@@ -28790,7 +28864,8 @@ function tickAmy(dt){
    const count=grandparents.meal?.deliver('amy','berries',bag,Math.max(0,Math.min(3,bag.berries-2)))||0;
    if(count)amyRecord('gather','done','supper-berries',null,box);
   }
- }else if(action==='scout'){amyRecord('scout','done','woodland','dryPath',goal);amyInspectWood(a);}
+ }else if(action==='scout'){amyRecord('scout','done',goal.noise?'unidentified-noise':'woodland','dryPath',goal.noise?a:goal);amyInspectWood(a);}
+ else if(action==='socialize'){const peer=amyMindPeers(a).find(q=>q.id===goal.peer);if(peer&&dist(a,peer.a)<=95){if(!amyMindExchange(a,peer)){needs.company=Math.min(100,needs.company+8);amyRecord('socialize','done','camp-company',null,a);amyMindRun.voice={line:'It’s good to stop and see a friendly face.',until:timeNow+5000,peer:peer.id};amyMindRun.voicePeer=peer.a;}}}
  else if(action==='eat'&&(bag.berries>0||state.food>2)){if(bag.berries>0){bag.berries--;amyRecord('eat','done','berries',null,home,36);}else{state.food--;amyRecord('eat','done','camp meal',null,home,50);}}
  else if(['rest','recover'].includes(action))amyRecord(action,'done','hearth',null,home,action==='rest'?43:24);
  else if(['idle','shelter'].includes(action))amyRecord(action,'done','home',null,home);
@@ -31507,10 +31582,11 @@ function talkAmyAgain(){
  if(talkLandingTracks())return true;
  const action=amyTrip.action??(state.teamOrders.some(j=>j.actor==='amy')?'markedBerries':null),warn=amyRefuge.goal||campDanger(amyActor.x,amyActor.y),line=warn?
   'Careful. I’m staying clear of the wildlife until it moves on.':
-  {tend:'I’m checking the woodland where trees were cut. The young growth needs looking after.',gather:'I’m looking for ripe berries for the camp.',markedBerries:'I’m heading to the bush you marked. These berries are for everyone.',deliver:'I’m taking these berries to Nanny’s ingredient box.',scout:'I’m taking a look around the woods.',eat:'I’m heading back for something to eat.',recover:'I need a little time to recover.',rest:'I’m taking a rest before I head out again.',shelter:'I’m heading back to the lodgings.'}[action]||
+  {tend:'I’m checking the woodland where trees were cut. The young growth needs looking after.',gather:'I’m looking for ripe berries for the camp.',markedBerries:'I’m heading to the bush you marked. These berries are for everyone.',deliver:'I’m taking these berries to Nanny’s ingredient box.',scout:amyTrip.goal?.noise?'I heard something in the woods. I’m going to look, but I don’t know what made the sound.':'I’m taking a look around the woods.',socialize:'I’m going to catch up with someone nearby.',eat:'I’m heading back for something to eat.',recover:'I need a little time to recover.',rest:'I’m taking a rest before I head out again.',shelter:'I’m heading back to the lodgings.'}[action]||
   'Let’s keep an eye on the young trees around camp. The woods need time to grow back.';
  amyTrip.holdUntil=state.residentClock+1200;
- open('<h2>Amy</h2><p>“'+safeText(line)+'”</p>');
+ const n=residentBook.actors.amy.needs;
+ open('<h2>Amy</h2><p>“'+safeText(line)+'”</p><p class="small">'+safeText(residentAI.feeling(residentBook,'amy',{now:state.residentClock,location:amyActor,safe:!warn}))+' · Food '+Math.round(n.food)+'% · Energy '+Math.round(n.energy)+'% · '+residentBook.actors.amy.memory.length+' observations</p>');
  return true;
 }
 function talkFamilyAmy(){

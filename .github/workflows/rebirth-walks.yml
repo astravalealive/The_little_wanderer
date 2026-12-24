@@ -26,6 +26,7 @@ on:
       - 'tests/live/hamlet-mind-browser.cjs'
       - 'tests/live/wanderer-mind-browser.cjs'
       - 'tests/live/einar-mind-browser.cjs'
+      - 'tests/live/amy-mind-browser.cjs'
       - 'tests/saltwick-hamlet.cjs'
       - 'saltwick-life.js'
       - 'tests/live/brian-mind-browser.cjs'
@@ -332,6 +333,7 @@ jobs:
           node tests/live/hamlet-mind-browser.cjs
           node tests/live/wanderer-mind-browser.cjs
           node tests/live/einar-mind-browser.cjs
+          node tests/live/amy-mind-browser.cjs
           for width in 390 1024; do
             for decision in approve decline; do
               PROPOSAL_WIDTH="$width" PROPOSAL_DECISION="$decision" node tests/live/resident-wood-proposal.cjs

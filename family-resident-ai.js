@@ -11,7 +11,7 @@
  const common={idle:2,shelter:8,eat:10,rest:9,recover:6,socialize:14};
  function profile(needs,weights){return Object.freeze({needs:Object.freeze(needs),weights:Object.freeze({...common,...weights})});}
  const profiles=Object.freeze({
-  amy:profile({food:82,energy:89,health:94},{tend:40,gather:25,study:33,scout:23,repair:16,socialize:32}),
+  amy:profile({food:82,energy:89,health:94,knowledge:48,company:58},{tend:40,gather:25,study:33,scout:23,repair:16,socialize:32}),
   ironside:profile({food:68,energy:78,health:88},{repair:44,scout:35,craft:37,shelter:22,patrol:28,study:18}),
   elf:profile({food:86,energy:84,health:98},{tend:42,study:40,gather:34,trade:22,socialize:23}),
   'elf-scout':profile({food:86,energy:89,health:98,knowledge:38,company:74},{scout:48,gather:35,rest:13,shelter:15,socialize:23}),
