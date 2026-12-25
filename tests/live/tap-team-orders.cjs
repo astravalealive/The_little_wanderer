@@ -72,6 +72,27 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.ht
       draw();const r=gameCanvas.getBoundingClientRect(),z=worldZoom();
       return {id:picked.id,at:{x:r.left+(W/2+(picked.x-cam.x)*z)*r.width/W,y:r.top+(H/2+(picked.y-7-cam.y)*z)*r.height/H}};
      },
+     initIncaForage(kind,clean=false){
+      pageSuspended=true;state.daytime=31;state.autonomy=false;state.resting=false;state.campClearingDone=true;state.teamOrders=[];teamSelection=null;
+      controlledSibling='haigen';Object.assign(state,{x:1540,y:1406});state.berries=4;
+      const a=incaActor,m=incaMind();if(clean){state.fieldKnowledge={haigen:[],inca:[]};m.memories=[];}
+      Object.assign(m.needs,{energy:94,hunger:92,health:100});residentBook.actors.amy.needs.energy=20;
+      const opts=o=>Array.from({length:12},(_,i)=>({x:o.x+130*Math.cos(i*Math.PI/6),y:o.y+130*Math.sin(i*Math.PI/6)}));
+      const start=o=>opts(o).find(q=>incaLand(q.x,q.y)&&autoStand(q.x,q.y)&&!campDanger(q.x,q.y)&&incaWatchLine(q,o));
+      // Choose a real dry resource which the actual tap selector identifies,
+      // not an injected fake plant or a new item handed to the actor.
+      const options=objects.filter(o=>o.type===kind&&teamCollectible({kind,id:o.id})&&dist(o,state)>450&&dist(o,state)<900&&dist(o,cottage)>300&&!campDanger(o.x,o.y)&&start(o)).sort((q,r)=>dist(q,state)-dist(r,state));
+      picked=options.find(o=>{teamTapSelect(o.x,o.y-7);return teamSelection?.kind===kind&&teamSelection.id===o.id;});teamSelection=null;
+      if(!picked)return null;
+      Object.assign(a,start(picked),{ready:true,room:null,napping:false,nightRest:false,activity:null,target:null,route:null,foodPause:0});
+      Object.assign(cam,{x:picked.x,y:picked.y-38});cameraDetached=true;cameraZoom=.86;cameraLastPanAt=performance.now();draw();
+      const flower=kind==='flower'?flowerKind(picked).name:null;
+      if(flower)state.discoveries=state.discoveries.filter(n=>n!==flower); // disposable first-discovery fixture
+      return {id:picked.id,point:{x:picked.x,y:picked.y},at:this.mapTap(picked,7),flower,medicinal:kind==='mushroom'&&medicinalMushroom(picked),before:this.provenance()};
+     },
+     provenance(){
+      return {actions:haigenMind.actions,books:structuredClone(state.fieldKnowledge||{}),memories:incaMind().memories.filter(m=>m.kind==='marked-work'),berries:state.berries,mushrooms:state.mushrooms,medicinal:state.medicinalMushrooms,herbs:{...state.herbs},journal:[...state.memories],player:[state.x,state.y]};
+     },
      initRock(id=null){
       pageSuspended=true;state.daytime=15;state.autonomy=false;state.resting=false;state.campClearingDone=true;
       controlledSibling='haigen';Object.assign(state,{x:1540,y:1406});
@@ -214,7 +235,12 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.ht
   await p.touchscreen.tap(l.at.x,l.at.y);await p.touchscreen.tap(l.empty.x,l.empty.y);
   assert.equal((await p.evaluate(()=>ordersQA.read())).selected,null);
   assert.deepEqual((await p.evaluate(()=>ordersQA.read())).orders,queued.orders);
+  const logMemoryBefore=await p.evaluate(()=>ordersQA.provenance());
   const collect=await p.evaluate(()=>ordersQA.step('log',1400));
+  const logMemoryAfter=await p.evaluate(()=>ordersQA.provenance());
+  assert.equal(logMemoryAfter.memories.length,logMemoryBefore.memories.length+1);
+  assert.match(logMemoryAfter.memories.at(-1).thought,/marked fallen log/);
+
   assert.equal(collect.orders.length,0,JSON.stringify(collect));assert.equal(collect.wood,2);assert.ok(collect.walked>50&&collect.max<12,JSON.stringify(collect));
   assert.deepEqual(collect.player,[1540,1406]);
   const t=await p.evaluate(()=>ordersQA.init('tree'));assert.ok(t);
@@ -280,6 +306,25 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.ht
   assert.deepEqual(await p.evaluate(()=>ordersQA.saved()),[]);
   assert.equal((await p.evaluate(()=>ordersQA.berryState())).berries,7);
   console.log('Amy picks the exact marked bush, respects existing work and fatigue, stocks persist',width,height,JSON.stringify(pickedBerries));
+  let experienced;
+  for(const [i,kind,lesson] of [[0,'bush','berries'],[1,'mushroom','mushrooms'],[2,'flower','flowers']]){
+   const target=await p.evaluate(([kind,clean])=>ordersQA.initIncaForage(kind,clean),[kind,i===0]);assert.ok(target,kind+' dry fixture');
+   await p.touchscreen.tap(target.at.x,target.at.y);assert.equal((await p.evaluate(()=>ordersQA.read())).selected,kind+':'+target.id);
+   await p.locator('#interactBtn').tap();assert.deepEqual((await p.evaluate(()=>ordersQA.read())).orders,[[kind,target.id,'inca']]);
+   const work=await p.evaluate(()=>ordersQA.step('log',600));assert.ok(work.walked>40&&work.max<8&&work.orders.length===0,JSON.stringify(work));
+   experienced=await p.evaluate(()=>ordersQA.provenance());assert.equal(experienced.actions,target.before.actions,'Haigen does not get personal activity credit for remote Inca');
+   assert.deepEqual(experienced.books.haigen,target.before.books.haigen,'no distant firsthand Haigen field lesson');
+   const actual=experienced.books.inca.filter(e=>e.kind===lesson&&e.x===target.point.x&&e.y===target.point.y&&e.source==='experience');
+   assert.equal(actual.length,1,JSON.stringify({target,experienced}));assert.equal(experienced.memories.length,target.before.memories.length+1);
+   assert.deepEqual(experienced.player,target.before.player);
+   if(kind==='bush')assert.equal(experienced.berries,target.before.berries+3);
+   if(kind==='mushroom')assert.equal(experienced[target.medicinal?'medicinal':'mushrooms'],target.before[target.medicinal?'medicinal':'mushrooms']+(target.medicinal?1:2));
+   if(kind==='flower'){assert.equal(experienced.herbs[target.flower],(target.before.herbs[target.flower]||0)+1);assert.ok(experienced.journal.some(x=>x.startsWith('Inca discovered '+target.flower)));}
+   console.log('Personal marked experience',width,kind,JSON.stringify({point:target.point,lesson:actual[0],memory:experienced.memories.at(-1),haigenActions:experienced.actions}));
+  }
+  await p.reload({waitUntil:'domcontentloaded'});await ready();
+  const restored=await p.evaluate(()=>ordersQA.provenance());
+  assert.deepEqual(restored.books.inca,experienced.books.inca);assert.deepEqual(restored.memories,experienced.memories);
   const rock=await p.evaluate(()=>ordersQA.initRock());assert.ok(rock);
   await p.touchscreen.tap(rock.at.x,rock.at.y);
   assert.equal((await p.evaluate(()=>ordersQA.read())).selected,'rock:'+rock.id);
@@ -319,7 +364,12 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.ht
   await p.locator('#interactBtn').tap();
   assert.deepEqual((await p.evaluate(()=>ordersQA.read())).orders,[['stone',loose.id,'inca']]);
   await p.touchscreen.tap(loose.at.x,loose.at.y);assert.deepEqual((await chip('Assigned: Inca')).orders,[['stone',loose.id,'inca']]);
+  const stoneBefore=await p.evaluate(()=>ordersQA.provenance());
   await p.evaluate(()=>ordersQA.step('log',450));
+  const stoneAfter=await p.evaluate(()=>ordersQA.provenance());
+  assert.equal(stoneAfter.memories.length,stoneBefore.memories.length+1);assert.match(stoneAfter.memories.at(-1).thought,/marked stone piece/);
+  assert.deepEqual(stoneAfter.books.inca,stoneBefore.books.inca,'loose transient stones must not turn into a renewable field lesson');
+
   const collected=await p.evaluate(id=>ordersQA.rockState(id),rock.id);
   assert.equal(collected.stone,10);assert.deepEqual(collected.pieces,mined.pieces.filter(id=>id!==loose.id));
   console.log('Same touch controls distinguish Mine from Collect; physical Kev, no-tool queue, saved cracks and real rock pieces',width,height,JSON.stringify({struck,mined}));

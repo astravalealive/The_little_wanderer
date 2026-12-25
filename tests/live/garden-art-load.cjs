@@ -39,6 +39,7 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
      return {crop:point(spot.x,spot.y-7),empty:point(gardenPlot.x,gardenPlot.y+151),id:teamCropId('turnips',10),
       pantry:foodStore?.ready};
     },
+    cropMemories(){return incaMind().memories.filter(m=>m.kind==='marked-work');},
     orderState(){
      return {selected:teamSelection?.id??null,verb:teamOrderVerb(),orders:state.teamOrders.map(j=>[j.ref.id,j.actor]),
       marked:gardenCropVisualStage('turnips',10),other:gardenCropVisualStage('cabbage',1),
@@ -151,7 +152,11 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
  await p.evaluate(()=>gardenArtQA.pantryStatus(false));assert.equal((await p.evaluate(()=>gardenArtQA.orderState())).verb,'Assigned: Inca');
  const savedMark=await p.evaluate(()=>JSON.parse(localStorage.getItem('wandererV127PreviewSave')).teamOrders[0].ref);
  assert.deepEqual(savedMark,{kind:'crop',id:garden.id});
+ const beforeMemory=await p.evaluate(()=>gardenArtQA.cropMemories());
  const ripe=await p.evaluate(()=>gardenArtQA.orderWork(480));
+ const afterMemory=await p.evaluate(()=>gardenArtQA.cropMemories());
+ assert.equal(afterMemory.length,beforeMemory.length+1);assert.match(afterMemory.at(-1).thought,/harvested the marked turnips.*basket/);
+
  assert.ok(ripe.dry&&ripe.covered>60&&ripe.maxStep<9&&ripe.orders.length===0,JSON.stringify(ripe));
  assert.equal(ripe.other,'ripe');assert.notEqual(ripe.marked,'ripe');
  assert.equal(ripe.basket,1);assert.equal(ripe.seed,1);assert.equal(ripe.pantry,2);
@@ -159,6 +164,7 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
  const next=await p.evaluate(()=>gardenArtQA.orderStart());assert.ok(next);
  await p.touchscreen.tap(next.crop.x,next.crop.y);await p.locator('#interactBtn').tap();
  const stale=await p.evaluate(()=>gardenArtQA.replaceCrop());
+ assert.deepEqual(await p.evaluate(()=>gardenArtQA.cropMemories()),afterMemory,'stale replacement is not a completed job');
  assert.equal(stale.marked,'ripe');assert.equal(stale.basket,0);assert.deepEqual(stale.orders,[]);
  assert.deepEqual(errors,[]);
  console.log('PASS current-tier-only requests, fixed geometry, actual crop paint, manual and exact marked harvest, stale target, gate route and basket',width,height);

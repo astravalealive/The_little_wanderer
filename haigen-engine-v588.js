@@ -3027,7 +3027,7 @@ function farmWork(actor,dt,inca=false,harvestOnly=false,marked=null){
  if(!(pick?harvestGarden(crop,k,inca):autoGardenCanSow(crop)&&gardenPlant(crop,k)))return false;
  gatheringPose(inca,1200);
  state.farmDutyTurn=inca?'haigen':'inca';farmDutyWaiting=null;
- if(inca){actor.foodPause=1400;actor.moving=false;incaRemember(state.incaMind,label,'farming');}
+ if(inca){actor.foodPause=1400;actor.moving=false;if(marked&&pick)rememberIncaMarkedWork('crop',goal);else incaRemember(state.incaMind,label,'farming');}
  else{playerMotion.moving=false;state.autoSteps++;autoPause=1200;}
  save();return true;
 }
@@ -4905,7 +4905,7 @@ function gameSaveSnapshot(){
 }
 setInterval(save,5000);addEventListener('pagehide',save);
 // Haigen's autonomous routines are local, bounded and require no server.
-const regrowMs={bush:45000,flower:70000,mushroom:55000,tree:48*60*60000,rock:35*60000};const flowerKinds=[{name:'Sunpetal',icon:'🌼',color:'#f4d45a',use:'Healing salves'},{name:'Moonbell',icon:'🪻',color:'#a6a1f7',use:'Night-time remedies'},{name:'Emberbloom',icon:'🌺',color:'#ef7358',use:'Warmth and dyes'},{name:'Frostleaf',icon:'❄️',color:'#a9e6ef',use:'Cooling medicine'},{name:'Honeyheart',icon:'🌸',color:'#f6a9c6',use:'Sweet teas'},{name:'Starwort',icon:'✨',color:'#f8f1b0',use:'Rare restorative potions'}];function flowerKind(o){return flowerKinds[Math.floor(seeded(o.id*9+17)*flowerKinds.length)]}function gatherFlower(o){const f=flowerKind(o);state.herbs[f.name]=(state.herbs[f.name]||0)+1;state.flowerFinds++;mindEvent('gather',f.name);notify(f.icon+' '+f.name+' collected! '+f.use);if(!state.discoveries.includes(f.name)){state.discoveries.push(f.name);gameFeelDiscovery(o.x,o.y,f.color);memory('Haigen discovered '+f.name+', a flower used for '+f.use.toLowerCase()+'.')}}// A berry harvest takes only fruit: the living bush stays visible between harvests.
+const regrowMs={bush:45000,flower:70000,mushroom:55000,tree:48*60*60000,rock:35*60000};const flowerKinds=[{name:'Sunpetal',icon:'🌼',color:'#f4d45a',use:'Healing salves'},{name:'Moonbell',icon:'🪻',color:'#a6a1f7',use:'Night-time remedies'},{name:'Emberbloom',icon:'🌺',color:'#ef7358',use:'Warmth and dyes'},{name:'Frostleaf',icon:'❄️',color:'#a9e6ef',use:'Cooling medicine'},{name:'Honeyheart',icon:'🌸',color:'#f6a9c6',use:'Sweet teas'},{name:'Starwort',icon:'✨',color:'#f8f1b0',use:'Rare restorative potions'}];function flowerKind(o){return flowerKinds[Math.floor(seeded(o.id*9+17)*flowerKinds.length)]}function gatherFlower(o,inca=false){const f=flowerKind(o);state.herbs[f.name]=(state.herbs[f.name]||0)+1;state.flowerFinds++;if(!inca)mindEvent('gather',f.name);notify(f.icon+' '+f.name+' collected! '+f.use);if(!state.discoveries.includes(f.name)){state.discoveries.push(f.name);gameFeelDiscovery(o.x,o.y,f.color);memory((inca?'Inca':'Haigen')+' discovered '+f.name+', a flower used for '+f.use.toLowerCase()+'.')}}// A berry harvest takes only fruit: the living bush stays visible between harvests.
 // Existing saves that removed the whole bush are migrated by regenerate().
 function berryReady(o){const at=Number(state.harvestedAt[o.id])||0;return !at||Date.now()-at>=regrowMs.bush}
 function takeRipeBerries(o){
@@ -4916,14 +4916,14 @@ function takeRipeBerries(o){
 }
 function pickBerries(o,inca=false){
  if(!takeRipeBerries(o)){notify('🫐 This bush needs time to grow more berries.');return false}
- gatheringPose(inca);state.berries+=3;mindEvent('gather','berries');soundEffect('gather',o);notify('🫐 Picked 3 berries! The bush stays growing.');
+ gatheringPose(inca);state.berries+=3;if(!inca)mindEvent('gather','berries');soundEffect('gather',o);notify('🫐 Picked 3 berries! The bush stays growing.');
  return true;
 }
 // Forest-floor mushroom clusters are no longer just decorative.
 // Woodland mushrooms have two discoverable varieties, with distinctive caps.
 function medicinalMushroom(o){const key=o.id!==undefined?o.id:o.seed+87000;return seeded(key*41+27)<.28}
 function gatherMushroom(o,inca=false){
- gatheringPose(inca);mindEvent('gather','mushroom');
+ gatheringPose(inca);if(!inca)mindEvent('gather','mushroom');
  if(medicinalMushroom(o)){
   state.medicinalMushrooms+=1;notify('🩵 Found a medicinal mushroom! Save it for antidotes.');
  }else{
@@ -21361,6 +21361,19 @@ function teamScanOrders(){
   if(!j.actor&&time>=(j.retryAt||0))j.actor=teamPickWorker(j,o);
  }
 }
+// A completed player-marked job is still the worker's own experience.
+// Only renewable resource locations are field lessons; loose loot and other
+// one-off finds become bounded episodic memories, never a permanent source.
+function rememberIncaMarkedWork(kind,o){
+ const m=incaMind(),renewable={log:'timber',bush:'berries',fungi:'mushrooms',mushroom:'mushrooms',flower:'flowers',crop:'crops',eggs:'eggs'}[kind];
+ const line=kind==='crop'?'I harvested the marked '+o.crop+' and put it in my basket.':
+  kind==='flower'?'I collected '+flowerKind(o).name+' from the marked spot.':
+  kind==='fungi'||kind==='mushroom'?'I collected '+(medicinalMushroom(o)?'medicinal':'edible')+' mushrooms from the marked spot.':
+  kind==='fallen'?'I collected the marked '+(o.kind==='log'?'log':o.kind==='twig'?'twigs':'leaves')+'.':
+  'I collected the marked '+teamOrderLabels[kind]+'.';
+ if(renewable)recordFieldLesson('inca',renewable,o,line);
+ incaRemember(m,line,'marked-work');
+}
 function teamFinish(j,o,who){
  if(!state.teamOrders.includes(j)||j.actor!==who||teamCollectible(j.ref)!==o||!teamOrderReady(who,j,o))return false;
  const p=who==='inca'?incaActor:who==='kev'?grandBook.actors.kev:who==='amy'?amyActor:state;
@@ -21376,7 +21389,7 @@ function teamFinish(j,o,who){
  }
  else if(key==='fungi'){if(!pickWoodlandFungi(o,who==='inca'))return false;}
  else if(key==='mushroom'){if(!harvest(o))return false;gatherMushroom(o,who==='inca');}
- else if(key==='flower'){if(!harvest(o))return false;gatherFlower(o);}
+ else if(key==='flower'){if(!harvest(o))return false;gatherFlower(o,who==='inca');}
  else if(key==='stone'){if(!collectStonePiece(o,who==='inca'))return false;}
  else if(key==='debris')collectCampDebris(o);
  else if(key==='meat'){state.rawMeat+=o.amount;state.meatDrops=state.meatDrops.filter(x=>x!==o);}
@@ -21384,7 +21397,7 @@ function teamFinish(j,o,who){
  else if(key==='eggs'){const n=Math.min(state.nestEggs,Math.floor(10-state.eggs));if(n<1)return false;state.nestEggs-=n;state.eggs+=n;}
  else return false;
  state.teamOrders=state.teamOrders.filter(k=>k!==j);
- if(who==='inca')gatheringPose(true,850);
+ if(who==='inca'){gatheringPose(true,850);rememberIncaMarkedWork(j.ref.kind,o);}
  if(who==='haigen')gatheringPose(false,550);
  save();notify(teamWorkerNames[who]+(key==='tree'?' cut down the marked tree.':who==='amy'?' picked 3 berries for the group.':' collected '+teamOrderLabels[key]+'.'));
  return true;
