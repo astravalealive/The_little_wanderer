@@ -1,0 +1,7 @@
+# P356 — inspect every existing marked team job
+
+Previously the live assignment/status chip appeared only for marked trees and boulders. Re-tapping a queued log, bush, stone, crop or other collectible still looked like a new Collect/Harvest command even though the scheduler already knew the job. Use the same existing live job status for every recognized collectible ref, with exact kind/id/day validation and the same worker eligibility. A re-tap does not reissue or modify the order: Assigned: Inca/Amy/Kev/Haigen, waiting, danger, tool and capacity reasons reflect the actual scheduler. The existing duplicate-order action only reports status and clears the selection; tapping elsewhere deselects, never cancels the job.
+
+Retain actual finite resource transactions and saved ref identities. Extend the existing capacity reasons to fallen/log timber and ripe crops (actual pantry or both baskets full), not invented availability. No new UI panel, worker, route, resources, permissions or saved fields.
+
+The existing tap-team-orders and garden-art-load touch regressions are extended to inspect the same actual queued log, berry bush, stone and crop after issuing the job, including busy/fatigued Amy, assigned Inca, real crop pantry capacity, status button fit, and exact unchanged job identity through inspection/duplicate status action. Existing physical gathering, marked tree, mining/no tool, partial cracks, dry steps, crop identity/staleness, single basket delivery and save/reload remain required. Browser-sized tests only, not the owner's native save.

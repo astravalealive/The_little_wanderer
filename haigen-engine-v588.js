@@ -21267,7 +21267,7 @@ function teamTapSelect(wx,wy){
 // Existing work orders are inspected, not reissued. Resolve the status from
 // the live scheduler so a tired or displaced worker is never shown as assigned.
 function inspectedTeamJob(ref){
- if(ref?.kind!=='tree'&&ref?.kind!=='rock')return null;
+ if(!ref||!teamOrderSet.has(ref.kind))return null;
  return state.teamOrders.find(j=>j.ref.kind===ref.kind&&j.ref.id===ref.id&&state.daytime-j.issued<=180)||null;
 }
 function teamJobStatus(j,o){
@@ -21275,7 +21275,11 @@ function teamJobStatus(j,o){
  if(j.ref.kind==='rock'&&!state.tools.pickaxe)return 'Needs pickaxe';
  if(campDanger(o.x,o.y))return 'Waiting: danger';
  if(walkingLakeLevel(o.x,o.y)<1)return 'Waiting: wet ground';
- if(j.ref.kind==='tree'&&state.wood>=woodCarryLimit-1)return 'Timber load full';
+ if((['tree','log'].includes(j.ref.kind)||j.ref.kind==='fallen'&&o.kind==='log')&&state.wood>=woodCarryLimit-1)return 'Timber load full';
+ if(j.ref.kind==='crop'){
+  if(state.vegetables>=30)return 'Pantry full';
+  if(vegetableBasket(true)>=vegetableBasketLimit&&vegetableBasket(false)>=vegetableBasketLimit)return 'Baskets full';
+ }
  if(time<(j.retryAt||0))return 'Retry pending';
  return 'Waiting for worker';
 }

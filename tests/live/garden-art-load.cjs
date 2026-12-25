@@ -45,6 +45,17 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
       basket:vegetableBasket(true),villager:[incaActor.x,incaActor.y],player:[state.x,state.y],
       seed:state.gardenSeeds.turnips,pantry:state.vegetables};
     },
+    pantryStatus(full){
+     state.vegetables=full?30:2;return this.orderState();
+    },
+    statusFrame(){
+     const drawn=[],saved=ctx.fillText;ctx.fillText=function(text,x,y,maxWidth){
+      if(/^(Assigned:|Pantry full$)/.test(text))drawn.push(text);
+      return saved.apply(this,arguments);
+     };
+     try{draw();drawWorldActionPrompt(performance.now());}finally{ctx.fillText=saved;}
+     return {...this.orderState(),drawn};
+    },
     orderWork(n){
      let covered=0,maxStep=0,dry=true;
      for(let i=0;i<n&&state.teamOrders.length;i++){
@@ -131,6 +142,13 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
  await p.locator('#interactBtn').tap();
  const queued=await p.evaluate(()=>gardenArtQA.orderState());
  assert.deepEqual(queued.orders,[[garden.id,'inca']]);assert.equal(queued.basket,0);
+ await p.touchscreen.tap(garden.crop.x,garden.crop.y);
+ const inspect=await p.evaluate(()=>gardenArtQA.statusFrame());assert.equal(inspect.verb,'Assigned: Inca');assert.ok(inspect.drawn.includes('Assigned: Inca'));assert.deepEqual(inspect.orders,queued.orders);
+ await p.getByRole('button',{name:'Assigned: Inca',exact:true}).waitFor({timeout:5000});
+ await p.evaluate(()=>gardenArtQA.pantryStatus(true));
+ const blocked=await p.evaluate(()=>gardenArtQA.statusFrame());assert.equal(blocked.verb,'Pantry full');assert.ok(blocked.drawn.includes('Pantry full'));assert.deepEqual(blocked.orders,queued.orders);assert.equal(blocked.basket,0);
+ await p.getByRole('button',{name:'Pantry full',exact:true}).waitFor({timeout:5000});
+ await p.evaluate(()=>gardenArtQA.pantryStatus(false));assert.equal((await p.evaluate(()=>gardenArtQA.orderState())).verb,'Assigned: Inca');
  const savedMark=await p.evaluate(()=>JSON.parse(localStorage.getItem('wandererV127PreviewSave')).teamOrders[0].ref);
  assert.deepEqual(savedMark,{kind:'crop',id:garden.id});
  const ripe=await p.evaluate(()=>gardenArtQA.orderWork(480));
