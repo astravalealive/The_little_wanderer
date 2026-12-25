@@ -43,9 +43,38 @@ const gearClear=page=>page.evaluate(()=>{
     const body=source.replace(gate,"if(!window.hudQAHold&&!$('overlay').classList.contains('open')){const t=measure?");
     assert.ok(body.includes(mark));
     await r.fulfill({response,body:body.replace(mark,`
+     window.hudRenderDedupQA=()=>{
+      window.hudQAHold=true;
+      // Hold the existing simulation exactly as contrast does; exercise
+      // normal draw() and the real throttled Inca HUD presenter.
+      Object.assign(state,{health:71,energy:83,hunger:72,resting:false,poisonMs:0});
+      state.weather.mode='clear';Object.assign(incaMind().needs,{health:75,energy:80,hunger:70,mana:65});
+      const drawHud=()=>{draw();incaHudLast=performance.now()-251;updateIncaHud();};
+      const ids=['energyMeter','campQuestHud','homesteadHud','restBtn','day','hungerMeter','lifeMeter','lifeFill','resources','regionName','haigenGoldHud','incaGoldHud','incaMeter_health','incaMeter_energy','incaMeter_hunger','incaMeter_mana'];
+      const read=()=>Object.fromEntries(ids.map(id=>{const el=$(id);return [id,{text:el.textContent,title:el.title,aria:el.getAttribute('aria-valuenow'),style:el.getAttribute('style'),fill:el.firstChild?.style?.width??null}]}));
+      drawHud();const before=read(),observers=new Map(),counts={};
+      for(const id of ids){const e=$(id),o=new MutationObserver(()=>{});o.observe(e,{childList:true,attributes:true,characterData:true,subtree:true});observers.set(id,o);counts[id]=0;}
+      // Count actual setter calls as well as mutations: Chromium versions
+      // differ on whether they optimize an identical element textContent set.
+      const watched=new Set(ids.map(id=>$(id))),descriptor=Object.getOwnPropertyDescriptor(Node.prototype,'textContent');
+      let textWrites=0;
+      Object.defineProperty(Node.prototype,'textContent',{...descriptor,set(v){if(watched.has(this)||watched.has(this.parentNode))textWrites++;return descriptor.set.call(this,v);}});
+      try{for(let i=0;i<24;i++){
+       drawHud();for(const [id,o] of observers)counts[id]+=o.takeRecords().length;
+      }}finally{Object.defineProperty(Node.prototype,'textContent',descriptor);}
+      const after=read();for(const o of observers.values())o.disconnect();
+      Object.assign(state,{health:18,energy:13,hunger:15,resting:true,poisonMs:1000,wood:19});
+      state.weather.mode='rain';Object.assign(incaMind().needs,{health:16,energy:17,hunger:18,mana:19});drawHud();
+      const critical=read();
+      return {before,after,counts,textWrites,groundSlots:draw.groundPatchLayout?.length||0,critical};
+     };
      window.hudQASettle=()=>{
       window.hudQAHold=true;
       silenceWorldToast(); // Measure the thought; notices have their own overlap regression.
+      // The test measures the ordinary follow-camera HUD, not a stale camera
+      // midway through an autonomous approach. Centre the view on the real
+      // current actor without moving them, then render the real background.
+      if(controlledSibling==='haigen'){cam.x=state.x;cam.y=state.y;cameraDetached=false;draw();}
       think('I can see the clearing from here.',9000,true);
       updateHaigenSpeech();
      };
@@ -60,6 +89,10 @@ const gearClear=page=>page.evaluate(()=>{
    });
    await page.goto(url.href,{waitUntil:'domcontentloaded',timeout:45000});
    await page.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.hudQA,null,{timeout:45000});
+   // Engine readiness precedes the visible opening fade on slower browsers.
+   // Test the actual playable HUD only after that overlay has gone away.
+   const skip=page.locator('#woodlandOpeningSkip');if(await skip.isVisible())await skip.tap().catch(()=>{});
+   await page.waitForFunction(()=>document.getElementById('woodlandOpening')?.hidden,undefined,{timeout:45000});
    await page.waitForFunction(()=>!document.getElementById('toast')?.classList.contains('show'),null,{timeout:14000});
    assert.ok(await gearClear(page),'adventure gear does not cover either action button');
    const selectors=['#v127Day','#v127Root .v127-sibling-badge > .v127-portrait-name','.v127-sibling-gold','.v127-life span','.slot:enabled:not([disabled]) small','.slot:enabled:not([disabled]) .rpg-index','#haigenSpeech'];
@@ -129,6 +162,24 @@ const gearClear=page=>page.evaluate(()=>{
     console.log('Contrast',size.width,phase,JSON.stringify(byGroup));
     failures.push(...readings.filter(x=>x.ratio<minimum).map(x=>({layout:size.width,phase,...x,ratio:+x.ratio.toFixed(2)})));
    }
+   const dedup=await page.evaluate(()=>hudRenderDedupQA());
+   assert.deepEqual(dedup.before,dedup.after,'unchanged HUD must retain exact text, styling and accessible values');
+   assert.equal(dedup.groundSlots,0,'retired never-painted ground patches must not allocate');
+   console.log('HUD unchanged redraws',size.width,JSON.stringify({counts:dedup.counts,textWrites:dedup.textWrites,groundSlots:dedup.groundSlots,critical:dedup.critical.lifeMeter.aria,inca:dedup.critical.incaMeter_health.aria}));
+   assert.equal(dedup.textWrites,0,'no identical textContent setter calls even on browsers that suppress mutations');
+   for(const [id,count] of Object.entries(dedup.counts))assert.equal(count,0,id+' must not mutate for unchanged values');
+   assert.equal(dedup.critical.lifeMeter.aria,'18');
+   assert.match(dedup.critical.lifeMeter.text,/18\/100.*POISONED/);
+   assert.match(dedup.critical.lifeFill.style,/width: 18%/);
+   assert.match(dedup.critical.hungerMeter.text,/15\/100/);
+   assert.match(dedup.critical.energyMeter.text,/13\/100.*Resting/);
+   assert.match(dedup.critical.restBtn.text,/Wake up/);
+   assert.match(dedup.critical.day.title,/Rain falling/);
+   assert.match(dedup.critical.homesteadHud.text,/19\//);
+   for(const [k,v] of [['health',16],['energy',17],['hunger',18],['mana',19]]){
+    const m=dedup.critical['incaMeter_'+k];assert.equal(m.aria,String(v));assert.equal(m.fill,v+'%');
+   }
+
    if(size.width===1024){
     await page.setViewportSize({width:844,height:390});
     await page.waitForFunction(()=>innerWidth===844);
