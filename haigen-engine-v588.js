@@ -22791,12 +22791,38 @@ function nikoClearing(a){
  }
  return null;
 }
+// A dry centre is insufficient: the entire temporary arch must remain in
+// clear projected space. Use existing painted dimensions/anchors for the
+// permanent facades, not collision strips or newly loaded image pixels.
+function nikoPortalFacadeBlocked(p){
+ const l=p.x-54,r=p.x+54,t=p.y-96,b=p.y+18;
+ const box=(x,y,w,h)=>Number.isFinite(x)&&Number.isFinite(y)&&l<x+w&&r>x&&t<y+h&&b>y;
+ const centered=(x,base,w,h)=>box(x-w/2,base-h,w,h);
+ if(state.campTier){const g=homeExteriorGeometry(state.campTier);if(centered(g.x,g.baseY,g.w,g.h))return true;}
+ if(foodStore?.ready&&centered(foodStore.x,foodStore.y,foodStoreSize.w,foodStoreSize.h))return true;
+ if(state.coopTier){const g=coopSize(state.coopTier);if(centered(coopPlot.x,coopPlot.y+15,g.w,g.h))return true;}
+ if(state.woodStorageTier){const w=[0,236,300,360][state.woodStorageTier];if(centered(woodPlot.x,woodPlot.y+11,w,w*2/3))return true;}
+ if(state.gardenTier){const {w,h}=farmDimensions();if(box(gardenPlot.x-w/2,gardenPlot.y-h/2,w,h))return true;}
+ if(woodlandGuardPost&&centered(woodlandGuardPost.x,woodlandGuardPost.y+65,guardPostArtW,guardPostArtH))return true;
+ if(woodlandSentry){const w=144*SENTRY_SCALE;if(centered(woodlandSentry.x,woodlandSentry.y+51,w,w*510/512))return true;}
+ if(state.haigenLookout&&centered(state.haigenLookout.x,state.haigenLookout.y+65,240,360))return true;
+ // Both approved workshop exteriors share a 1536x1024 source footprint.
+ if(centered(EINAR_WORKSHOP_SITE.x,EINAR_WORKSHOP_SITE.y+12,572,572*1024/1536))return true;
+ const ship=landingSite();if(ship&&centered(ship.x,ship.y+195,700,700*(ship.restored?1022/1536:912/1522)))return true;
+ const facade=o=>{
+  if(!o||Math.abs(o.x-p.x)>750||Math.abs(o.y-p.y)>750||!o.type?.startsWith('hamlet-')||worldEditorHidden.has(o.id))return false;
+  const g=saltwickArt?.homeSpec?.(o);if(g)return box(o.x-g.ax,o.y-g.ay,g.w,g.h);
+  const town=saltwickArt?.townSpec?.(o);if(town)return box(o.x-town.ax,o.y-saltwickArt.townVisibleHeight(o),town.w,saltwickArt.townVisibleHeight(o)+14);
+  return centered(o.x,o.y+14,185,187);
+ };
+ return facade(grandHomeObject())||facade(brianHomeObject())||worldEditorBuiltinBuildings.some(facade)||worldEditorData.placed.some(facade);
+}
 function nikoClearPad(p){
  const {x,y}=p,road=roadWidthAt(x,y);
  return dist(p,ELF_BRANCH_GATE)>120&&nikoLand(p)&&road.distance>road.width+80&&campRoadDistance(x,y)>91&&
   Math.abs(x-cottage.x)+Math.abs(y-cottage.y)>340&&
   dist(p,abandonedTrollStump)>280&&dist(p,trollStumpHome)>255&&dist(p,artCart)>160&&
-  !incaDoorAt(p)&&
+  !incaDoorAt(p)&&!nikoPortalFacadeBlocked(p)&&
   [[84,0],[-84,0],[0,84],[0,-84],[59,59],[-59,59],[59,-59],[-59,-59]].every(([dx,dy])=>
    nikoLand({x:x+dx,y:y+dy})&&nicoGround(x+dx*.5,y+dy*.5))&&
   !objects.some(o=>['tree','fir','bareTree','rock','bush','palm'].includes(o.type)&&dist(p,o)<72&&!worldEditorHidden.has(o.id)&&!state.removed.includes(o.id));
