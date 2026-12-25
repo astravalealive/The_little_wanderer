@@ -28,7 +28,7 @@ const baseline=process.env.BASELINE_ONLY==='1';
      const x=root.left+(W/2+(a.x-cam.x)*z)*root.width/W,y=root.top+(H/2+(a.y-cam.y)*z)*root.height/H;
      const spriteW=20*z*root.width/W,overlap=x+spriteW>=stick.left&&x-spriteW<=stick.right&&y>=stick.top&&y-70*z*root.height/H<=stick.bottom;
      const lift=rebirthLandscapeLift(a,z,Math.min(48,H*.07)/z);
-     return {who:controlledSibling,pos:[a.x,a.y],cam:[cam.x,cam.y],worldWeight:rebirthWoodlandWeight(a.x,a.y),dry:autoStand(a.x,a.y)&&incaLand(a.x,a.y),feet:[x,y],gap:stick.top-y,overlap,stick:[stick.x,stick.y,stick.width,stick.height],lift,detached:cameraDetached,centre:document.body.classList.contains('v127-steer-centre'),right:document.body.classList.contains('v127-steer-right'),mode:rebirthWoodlandMode};
+     return {simTime:time,who:controlledSibling,pos:[a.x,a.y],cam:[cam.x,cam.y],worldWeight:rebirthWoodlandWeight(a.x,a.y),dry:autoStand(a.x,a.y)&&incaLand(a.x,a.y),feet:[x,y],gap:stick.top-y,overlap,stick:[stick.x,stick.y,stick.width,stick.height],lift,detached:cameraDetached,centre:document.body.classList.contains('v127-steer-centre'),right:document.body.classList.contains('v127-steer-right'),mode:rebirthWoodlandMode};
     },
     detach(){cam.x+=240;cam.y-=130;cameraDetached=true;chartSurvey=true;cameraReleaseAt=Infinity;return [cam.x,cam.y]},
     clear(){cameraReleaseAt=-Infinity;chartSurvey=false;cameraDetached=false;},
@@ -43,11 +43,22 @@ const baseline=process.env.BASELINE_ONLY==='1';
   const skip=p.locator('#woodlandOpeningSkip');if(await skip.isVisible())await skip.tap().catch(()=>{});
   await p.waitForFunction(()=>document.getElementById('woodlandOpening')?.hidden,undefined,{timeout:120000});
   const landscape=width>height&&width<=960&&height<=480;
+  // Follow interpolates using capped simulation delta, not wall-clock
+  // delay. Under parallel CI load 900–1000ms wall time can mean fewer
+  // rendered updates. Wait for the same 2s of actual simulation in
+  // each mode; keep the existing physical clearance and parity limits.
+  const settled=async start=>{
+   await p.waitForFunction(t=>regionalFrameQA.read().simTime>=t+2000,start.simTime,{timeout:20000});
+   const pose=await p.evaluate(()=>regionalFrameQA.read());
+   assert.deepEqual(pose.pos,start.pos,'actor moved during stationary camera sample');
+   assert.equal(pose.mode,start.mode);
+   return pose;
+  };
   for(const who of ['haigen','inca'])for(const id of [280007,24006]){
    const classic=await p.evaluate(([who,id])=>regionalFrameQA.setup(who,id,false),[who,id]);
-   await p.waitForTimeout(900);const old=await p.evaluate(()=>regionalFrameQA.read());
+   const old=await settled(classic);
    const seeded=await p.evaluate(([who,id])=>regionalFrameQA.setup(who,id,true),[who,id]);
-   await p.waitForTimeout(1000);const next=await p.evaluate(()=>regionalFrameQA.read());
+   const next=await settled(seeded);
    assert.ok(old.dry&&next.dry&&old.worldWeight<.1&&next.worldWeight<.1,JSON.stringify([old,next]));
    assert.deepEqual(next.stick,old.stick);assert.deepEqual(next.pos,seeded.pos);
    if(!baseline&&landscape){assert.ok(next.gap>=8&&!next.overlap&&next.lift>0,JSON.stringify([old,next]));assert.ok(next.feet[1]<old.feet[1]-10,JSON.stringify([old,next]));}
