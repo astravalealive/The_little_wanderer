@@ -60,8 +60,22 @@ assert.equal(url.hostname,'127.0.0.1');
       return actionButtonState().verb;
      },
      target(id=2){
-      const d=emberCrew.people[id],r=gameCanvas.getBoundingClientRect(),z=worldZoom();
-      return {x:r.left+(W/2+(d.x-cam.x)*z)*r.width/W,y:r.top+(H/2+(d.y-cam.y-55)*z)*r.height/H};
+      const d=emberCrew.people[id],r=gameCanvas.getBoundingClientRect(),z=worldZoom(),f=dwarfCachedFrame(dwarfFrameSource(d));
+      // A different resident can walk in front of the visitor during real
+      // startup (Nanny's foreground hit correctly opens her check-in).
+      // Tap an actual opaque, unobstructed pixel of the guest instead.
+      if(!f)throw Error('Visitor art not ready');
+      const height=105,width=height*f.w/f.h,top=d.y-height+5,left=d.x-width/2;
+      const chairs=[headSeatPoint(),...campGuestSeats()].filter(Boolean);
+      for(const dy of [-55,-35,-75,-17,-90])for(const dx of [0,8,-8,16,-16,23,-23]){
+       const x=d.x+dx,y=d.y+dy,px=Math.floor(f.l+(x-left)/width*f.w),py=Math.floor(f.t+(y-top)/height*f.h);
+       if(px<f.l||px>=f.l+f.w||py<f.t||py>=f.t+f.h||f.c.getContext('2d').getImageData(px,py,1,1).data[3]<128)continue;
+       if(campCheckInHits.some(h=>Math.abs(x-h.x)<=h.halfW&&y>=h.y-h.height&&y<=h.y+4)||
+        chairs.some(p=>Math.abs(x-p.x)<(p.kind==='log'?61:53)&&y>=p.y-(p.kind==='log'?44:p.kind==='chair'?111:158)&&y<=p.y+9))continue;
+       const at={x:r.left+(W/2+(x-cam.x)*z)*r.width/W,y:r.top+(H/2+(y-cam.y)*z)*r.height/H};
+       if(document.elementFromPoint(at.x,at.y)===gameCanvas)return {...at,dx,dy};
+      }
+      throw Error('No exposed visitor sprite pixel at the trade fixture');
      }
     };`+m)});
   });
@@ -123,3 +137,4 @@ assert.equal(url.hostname,'127.0.0.1');
   await p.close();
  }}finally{await b.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
+
