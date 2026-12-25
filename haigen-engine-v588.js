@@ -17593,6 +17593,7 @@ drawFrosthold();drawEmberMountain();drawEmberCrossing(drawables);
  queueRebirthInlet(zoom,drawables);
  if(woodlandSentry&&inView(woodlandSentry.x,woodlandSentry.y,145))drawables.push({y:woodlandSentry.y+31,draw:drawWoodlandSentry});
  queueGameFeelImpacts(drawables,inView);
+ queueNikoFrost(drawables,inView);
  drawables.sort((a,b)=>a.y-b.y).forEach(o=>o.draw());if(meadow)drawRebirthMeadow(true);if(wetSteps)drawRebirthFootContacts(zoom,true);if(leafScatter)drawRebirthLooseLeaves(true);if(sunbreak)drawRebirthSunbreaks(true);drawFrostholdForeground();worldEditorOutline();if(!state.skiffAtSea)drawPaddleSplash();if(window.__gloamAddon)window.__gloamAddon.drawEffects();drawStoryMarker();drawWardenOmen();drawRain();drawToolSwing();updateHaigenSpeech();updateIncaSpeech();const darkness=nightStrength();if(darkness>.005){
  // Night is now painted into the landscape itself: no purple fog/filter.
  // A very light midnight tint preserves individual object colours and bright flowers.
@@ -24474,12 +24475,12 @@ function nicoThink(dt){
  const kids=[];if(!emberRoom&&!homeInside&&!trollStumpInside&&!workshopInside&&!mountainInside&&!frostholdRoom&&!visitorRoom&&!state.raftAfloat&&!state.skiffAtSea)kids.push({actor:state,name:'Haigen',needs:state});
  if(incaActor.ready&&!incaActor.room&&!incaVisit)kids.push({actor:incaActor,name:'Inca',needs:incaMind().needs});
  const nearby=kids.filter(k=>dist(nico,k.actor)<155);
- const cast=(target,cost,color,thought)=>{m.mana-=cost;nikoMindSyncMana();nico.spellWait=18000;nico.dir=trollFacing(target.x-nico.x,target.y-nico.y);nicoAction('cast');nico.magic={x:target.x,y:target.y,color};m.thought=thought;save();return true};
+ const cast=(target,cost,color,thought,element)=>{m.mana-=cost;nikoMindSyncMana();nico.spellWait=18000;nico.dir=trollFacing(target.x-nico.x,target.y-nico.y);nicoAction('cast');nico.magic={x:target.x,y:target.y,color,element};if(element==='frost')startNikoFrost(target);m.thought=thought;save();return true};
  if(!nico.spellWait&&m.mana>=20){
  const hurt=nearby.find(k=>k.needs.health>0&&k.needs.health<75);
  if(hurt){hurt.needs.health=Math.min(100,hurt.needs.health+18);return cast(hurt.actor,20,'#8ee9ad','Healing '+hurt.name)}
  const threat=[...beasts,...regionalWildlife].find(a=>animalAlive(a)&&hostileWildlife(a)&&dist(nico,a)<180&&(dist(nico,a)<90||nearby.some(k=>dist(k.actor,a)<110)));
- if(threat&&m.mana>=28){const id=animalId(threat),hp=Math.max(0,animalHp(threat)-3);if(hp){state.wildlifeHp[id]=hp;threat.hitFlash=time+240;}else{state.defeatedWildlife[id]=Date.now();delete state.wildlifeHp[id];if(threat.kind){threat.mode='retreating';threat.cooldown=0}dropMeat(threat)}return cast(threat,28,'#b7a1ff','Protecting the woodland')}
+ if(threat&&m.mana>=28){const id=animalId(threat),hp=Math.max(0,animalHp(threat)-3);if(hp){state.wildlifeHp[id]=hp;threat.hitFlash=time+240;}else{state.defeatedWildlife[id]=Date.now();delete state.wildlifeHp[id];if(threat.kind){threat.mode='retreating';threat.cooldown=0}dropMeat(threat)}return cast(threat,28,'#b7a1ff','Protecting the woodland','frost')}
  if(state.gardenTier&&dist(nico,gardenPlot)<Math.max(200,farmDimensions().w*.65)&&m.mana>=25&&Date.now()>(m.growthAt||0)){
  const now=Date.now();let changed=false;for(const crop of gardenCrops)for(const slot of state.gardenSlots[crop]||[]){if(slot?.ready>now+60000){slot.ready-=Math.min(300000,(slot.ready-now)*.15);changed=true}}
  if(changed){m.growthAt=now+300000;return cast(gardenPlot,25,'#b5e878','Encouraging the crops')}
@@ -24575,6 +24576,88 @@ function drawNikoCarryJar(at,dir,k){
  ctx.fillStyle='#f5f0b6';ctx.fillRect(-1,Math.sin(time*.004)*2,2,1.5);
  ctx.restore();
 }
+// Elemental presentation only: one caster, one bounded five-point sequence.
+// The successful protection cast still applies its original damage/cost immediately.
+// No terrain, collision, extra damage, slows, RNG or save state are written here.
+const nikoFrost={born:-Infinity,count:0,points:Array.from({length:5},(_,i)=>({i,x:0,y:0,draw:null}))};
+let nikoFrostDrawNow=0;
+function nikoFrostGround(x,y){
+ const guard=guardDoorFeet();
+ return drySceneryGround(x,y,9)&&!blockedBySolid(x,y)&&
+  !(guard&&Math.hypot(x-guard.x,y-guard.y)<28)&&!incaDoorAt({x,y});
+}
+function startNikoFrost(target){
+ nikoFrost.count=0;nikoFrost.born=-Infinity;
+ if(haigenReducedMotion?.matches||!nico.ready||!Number.isFinite(target.x)||!Number.isFinite(target.y)||worldZoom()<.18)return;
+ const dx=target.x-nico.x,dy=target.y-nico.y,d=Math.hypot(dx,dy);
+ if(d<12||d>180)return;
+ // Survey the entire route at small intervals, including the crystal footprint.
+ // Stop at the first blocked/wet/door segment; never emerge on its far side.
+ let clear=0;
+ for(let step=8;step<=d;step+=8){
+  const x=nico.x+dx/d*step,y=nico.y+dy/d*step;
+  if(!nikoFrostGround(x,y)||!nikoFrostGround(x-dy/d*8,y+dx/d*8)||!nikoFrostGround(x+dy/d*8,y-dx/d*8))break;
+  clear=step;
+ }
+ if(clear<16)return;
+ const count=Math.min(5,Math.max(1,Math.floor(clear/21)));
+ nikoFrost.born=performance.now();nikoFrost.count=count;
+ for(let i=0;i<count;i++){
+  const p=nikoFrost.points[i],r=Math.max(8,Math.floor(clear*(i+1)/count/8)*8);
+  p.x=nico.x+dx/d*r;p.y=nico.y+dy/d*r;p.ux=dx/d;p.uy=dy/d;
+  if(!p.draw)p.draw=()=>drawNikoFrostPoint(p);
+ }
+}
+function drawNikoFrostCharge(actor){
+ if(haigenReducedMotion?.matches)return;
+ const t=actor.elapsed;if(t>330)return;
+ const f=Math.min(1,t/220),alpha=(t<220?f:1-(t-220)/110);
+ const x=actor.x+(actor.dir==='left'?-23:actor.dir==='right'?23:0),y=actor.y-61;
+ ctx.save();ctx.globalAlpha*=alpha*.8;
+ const g=ctx.createRadialGradient(x,y,1,x,y,14+f*10);
+ g.addColorStop(0,'rgba(222,250,250,.9)');g.addColorStop(.4,'rgba(133,210,225,.35)');g.addColorStop(1,'rgba(133,210,225,0)');
+ ctx.fillStyle=g;ctx.fillRect(x-24,y-24,48,48);
+ ctx.strokeStyle='#b4e1e6';ctx.lineWidth=1.3;ctx.beginPath();ctx.arc(x,y,5+f*9,0,Math.PI*2);ctx.stroke();ctx.restore();
+}
+function drawNikoFrostPoint(p){
+ const t=nikoFrostDrawNow-nikoFrost.born-210-p.i*102;
+ if(t<0||t>=1350)return;
+ const growth=Math.min(1,t/190),shatter=Math.max(0,Math.min(1,(t-430)/230)),fade=Math.max(0,1-Math.max(0,t-660)/690);
+ const h=(24+p.i*6)*growth*(1-shatter);
+ ctx.save();const base=ctx.globalAlpha;ctx.translate(p.x,p.y);
+ // Frost gathers along the ground and remains after the crystals break.
+ ctx.globalAlpha=base*fade*.55;
+ const frost=ctx.createRadialGradient(0,0,1,0,0,17);
+ frost.addColorStop(0,'rgba(175,224,228,.75)');frost.addColorStop(.65,'rgba(107,165,180,.42)');frost.addColorStop(1,'rgba(107,165,180,0)');
+ ctx.save();ctx.scale(1,.55);ctx.fillStyle=frost;ctx.fillRect(-18,-18,36,36);ctx.restore();
+ ctx.globalAlpha=base*fade*.72;ctx.strokeStyle='#749ca8';ctx.lineWidth=1.25;
+ for(let i=0;i<3;i++){const a=i*2.4+p.i*.6,rx=Math.cos(a)*13*growth,ry=Math.sin(a)*7*growth;
+ ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(rx*.48,ry*.6);ctx.lineTo(rx,ry);ctx.stroke();}
+ if(h>0.5){
+  // Irregular, cool shaded facets with a pale edge; three overlapping crystalline spires.
+  const shard=(x,y,w,h,lean)=>{
+   ctx.beginPath();ctx.moveTo(x-w,y);ctx.lineTo(x+lean,y-h);ctx.lineTo(x+w,y-3);ctx.lineTo(x+1,y+2);ctx.closePath();ctx.fillStyle='#4f8d9f';ctx.fill();
+   ctx.beginPath();ctx.moveTo(x-w,y);ctx.lineTo(x+lean,y-h);ctx.lineTo(x+1,y+2);ctx.closePath();ctx.fillStyle='#9ac7cd';ctx.fill();
+   ctx.beginPath();ctx.moveTo(x+lean,y-h);ctx.lineTo(x+3,y-7);ctx.lineTo(x+1,y+2);ctx.strokeStyle='#d7eef0';ctx.lineWidth=1;ctx.stroke();
+  };
+  ctx.globalAlpha=base*(.9-shatter*.45);shard(-9,1,4,h*.58,-7);shard(8,-1,5,h*.68,7);shard(0,3,7,h,-4+p.i*2);
+ }
+ if(shatter>0&&shatter<1){
+  ctx.globalAlpha=base*(1-shatter)*.9;
+  for(let i=0;i<5;i++){const a=i*2.399+p.i,dx=Math.cos(a)*shatter*21,dy=Math.sin(a)*shatter*10;
+   const y=-13-Math.sin(shatter*Math.PI)*15+dy;
+   ctx.fillStyle=i%2?'#d2e8e9':'#82b4c3';ctx.beginPath();ctx.moveTo(dx,y-4);ctx.lineTo(dx+3,y+2);ctx.lineTo(dx-2,y+2);ctx.closePath();ctx.fill();}
+ }
+ ctx.restore();
+}
+function queueNikoFrost(drawables,inView){
+ nikoFrostDrawNow=performance.now();
+ if(haigenReducedMotion?.matches||nikoAtHideaway()||sharedRaftAfloat('niko')||nikoFrostDrawNow-nikoFrost.born>2000){nikoFrost.count=0;return;}
+ for(let i=0;i<nikoFrost.count;i++){
+  const p=nikoFrost.points[i],age=nikoFrostDrawNow-nikoFrost.born-210-i*102;
+  if(age>=0&&age<1350&&inView(p.x,p.y,58))drawables.push({y:p.y+.5,draw:p.draw});
+ }
+}
 function drawNico(actor=nico){
  if(!actor.ready||!nicoArt.naturalWidth||homeInside)return;
  const animation=nicoAnimations[actor.action+'_'+actor.dir];
@@ -24592,7 +24675,8 @@ function drawNico(actor=nico){
   ctx.drawImage(nicoRevealArt,col*160,row*160,160,160,actor.x-size/2,actor.y-size*300/320,size,size);
  }else ctx.drawImage(nicoArt,x/2,y/2,w/2,h/2,actor.x-size/2,actor.y-size*300/320,size,size);
  if(actor===nico&&nikoSandbox?.hideaway?.cargo)drawNikoCarryJar(actor,actor.dir,1);
- if(actor.magic){const p=actor.magic,t=Math.min(1,actor.elapsed/650);ctx.globalAlpha=1-t*.65;ctx.strokeStyle=p.color;ctx.lineWidth=3;ctx.beginPath();const fromY=actor.y-45*nikoVisualScale;ctx.moveTo(actor.x,fromY);ctx.lineTo(actor.x+(p.x-actor.x)*t,fromY+(p.y-15-fromY)*t);ctx.stroke();ctx.beginPath();ctx.arc(p.x,p.y-15,12+25*t,0,Math.PI*2);ctx.stroke();}
+ if(actor.magic?.element==='frost')drawNikoFrostCharge(actor);
+ else if(actor.magic){const p=actor.magic,t=Math.min(1,actor.elapsed/650);ctx.globalAlpha=1-t*.65;ctx.strokeStyle=p.color;ctx.lineWidth=3;ctx.beginPath();const fromY=actor.y-45*nikoVisualScale;ctx.moveTo(actor.x,fromY);ctx.lineTo(actor.x+(p.x-actor.x)*t,fromY+(p.y-15-fromY)*t);ctx.stroke();ctx.beginPath();ctx.arc(p.x,p.y-15,12+25*t,0,Math.PI*2);ctx.stroke();}
  ctx.restore();
 }
 
