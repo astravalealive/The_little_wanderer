@@ -4,6 +4,9 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8944/haigen.ht
 (async()=>{const b=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});
 try{for(const [width,height] of [[390,844],[1024,768]]){
  const p=await b.newPage({viewport:{width,height},hasTouch:true,isMobile:true}),errors=[];
+ // Stable distinct woodland layouts for the two viewport fixtures. This
+ // seeds only the disposable browser, not the production world.
+ await p.addInitScript(seed=>{let n=seed>>>0;Math.random=()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296}},width===390?1:2);
  p.on('pageerror',e=>errors.push(e.message));await p.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
  await p.route('**/haigen-engine-v588.js?*',async r=>{const a=await r.fetch(),s=await a.text(),k=' window.__v127Bridge={';assert.equal(s.split(k).length,2);await r.fulfill({response:a,body:s.replace(k,`
  const loadedPlan=structuredClone(state.kevForagePlan),loadedBag=state.kevForageCarry.mushrooms;
@@ -12,7 +15,14 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
  const result=()=>({stock:stock(),contributions:structuredClone(grandparents.meal.m.contributions.filter(c=>c.id==='kev'&&c.key==='mushrooms')),canCook:grandparents.meal.canCook()||grandparents.meal.m.phase==='cooking',plan:state.kevForagePlan,memories:residentBook.actors.kev.memory.filter(e=>e.tag==='goodGathering'||e.tag==='campSuppliesDelivered')});
  // Isolate the real grounds routine from unrelated shore outings and Nanny's
  // own ingredient gathering. Native movement, meals, priority and ledger are intact.
- if(loadedPlan){grandHost.shoreOuting=()=>false;grandHost.potIngredientJob=()=>null;tickAmy=()=>{};}
+ // Repelling the beasts alone does not remove their real danger radius.
+ // Keep unrelated moving wildlife distant for the supply-only fixtures,
+ // then exercise a genuine danger interruption below with an existing beast.
+ function isolateSupplyThreats(){let i=0;for(const beast of [...beasts,...regionalWildlife])if(hostileWildlife(beast)){
+  const x=6800+(i%10)*90,y=4100+Math.floor(i/10)*90;i++;
+  Object.assign(beast,{x,y,homeX:x,homeY:y,residentRepelledUntil:time+600000});
+ }}
+ if(loadedPlan){isolateSupplyThreats();grandHost.shoreOuting=()=>false;grandHost.potIngredientJob=()=>null;tickAmy=()=>{};}
  const originalTick=grandparents.tick;
  grandparents.tick=function(dt,now){const a=grandBook.actors.kev,b={x:a.x,y:a.y};originalTick(dt,now);
   if(loadedPlan&&!bootDone&&Number.isFinite(b.x)&&Number.isFinite(b.y)){const d=dist(a,b);bootTravel+=d;if(d>.05)bootDry&&=grandStand(a.x,a.y);
@@ -28,7 +38,7 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
    if(!emberTrade.buyCookset(state.emberTrade,state,atelier)||!emberTrade.installCookset(state,true,state.emberTrade))throw Error('cookset fixture');
 
    let f=campsiteFire();if(!f){f={kind:'campfire',...firstFire};state.structures.push(f);}Object.assign(f,{lit:true,loaded:true,fuel:900});
-   for(const beast of [...beasts,...regionalWildlife])if(hostileWildlife(beast))beast.residentRepelledUntil=time+600000;
+   isolateSupplyThreats();
    grandHost.shoreOuting=()=>false;grandHost.potIngredientJob=()=>null;
    grandparents.tick(0,state.residentClock);
    const m=grandparents.meal.m,a=grandBook.actors.kev,n=grandBook.actors.nanny,box=nannyBoxPoint(),base=grandparents.sites.kev;
@@ -41,6 +51,9 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
    for(const q of starts){
     if(!grandStand(q.x,q.y)||campDanger(q.x,q.y)||dist(q,box)>550)continue;
     Object.assign(a,q,{food:95,energy:95});Object.assign(grandparents.runtime.kev,{task:null,pose:'idle',retry:0});
+    // This fixture repositions Kev between scenarios. A previous route is
+    // not applicable to the synthetic new start; actual game walking is unchanged.
+    grandNavigation.delete(a);familyRouteCursor.delete(a);
     const plan=kevBuildForagePlan(a,box,3,state.residentClock);
     if(plan?.steps.length!==3)continue;
     const id=plan.steps[0].id,patch=woodlandDetails.find(o=>o.seed===id-1);
@@ -81,6 +94,16 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
    walked.distance+=bootTravel;walked.dry&&=bootDry;
    return {before,walked,...result()};
   },
+  hazard(){
+   this.setup();this.run(12,()=>!!state.kevForagePlan);this.run(700,()=>state.kevForageCarry.mushrooms===2);
+   const a=grandBook.actors.kev,beast=[...beasts,...regionalWildlife].find(b=>hostileWildlife(b)&&animalAlive(b));
+   if(!beast)throw Error('No actual hostile animal fixture');
+   const before=stock(),old={x:beast.x,y:beast.y};Object.assign(beast,{x:a.x+35,y:a.y});
+   const danger=campDanger(a.x,a.y);this.run(30,()=>false);const during=stock(),handoffs=grandparents.meal.m.contributions.filter(c=>c.id==='kev'&&c.key==='mushrooms').length;
+   Object.assign(beast,old);
+   const walked=this.run(2000,()=>grandparents.meal.m.contributions.some(c=>c.id==='kev'&&c.key==='mushrooms'));
+   return {danger,before,during,handoffs,walked,done:result()};
+  },
   priority(){
    this.setup();this.run(12,()=>!!state.kevForagePlan);
    this.run(700,()=>state.kevForageCarry.mushrooms===2);
@@ -109,8 +132,13 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
  assert.ok(contention.changed?.steps.length===2&&!contention.changed.steps.some(x=>x.id===contention.oldId));assert.equal(contention.changed.steps.at(-1).amount,2);
  assert.deepEqual(contention.before,contention.unchanged);assert.ok(contention.walked.distance>30&&contention.walked.dry);
  assert.deepEqual(contention.done.contributions,[{id:'kev',key:'mushrooms',count:2}]);assert.equal(contention.done.stock.bag,0);assert.equal(contention.done.stock.stash,2);
+ const hazard=await p.evaluate(()=>kevPlanQA.hazard());console.log('HAZARD',width,height,JSON.stringify(hazard));
+ assert.equal(hazard.danger,true);assert.equal(hazard.before.bag,2);assert.deepEqual(hazard.during,hazard.before);assert.equal(hazard.handoffs,0);
+ assert.ok(hazard.walked.distance>30&&hazard.walked.dry&&hazard.done.stock.bag===0&&hazard.done.stock.stash>=2);
+ assert.equal(hazard.done.contributions.reduce((sum,c)=>sum+c.count,0),hazard.done.stock.stash);
  const pri=await p.evaluate(()=>kevPlanQA.priority());console.log('PRIORITY',width,height,JSON.stringify(pri));
  assert.ok(pri.dusk.planned&&pri.dusk.cleared&&pri.dusk.before.bag===2);assert.deepEqual(pri.dusk.before,pri.dusk.after);assert.notEqual(pri.dusk.current,'mushroomPick');
  assert.ok(pri.full.cleared);assert.deepEqual(pri.full.before,pri.full.after);assert.deepEqual(errors,[]);
  console.log('PASS',width,height,'actual Kev plan, depletion, save, physical delivery and priority');await p.close();
  }}finally{await b.close();}})().catch(e=>{console.error(e);process.exit(1);});
+
