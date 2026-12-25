@@ -5041,6 +5041,45 @@ function drawGameFeelHealing(p,f){
  }
  ctx.restore();
 }
+// Growth is a wave over the actual changed crop cells, not an invented
+// harvest. One shared FX slot holds a bounded sample of affected bed cells.
+function gameFeelGrowth(cells){
+ if(haigenReducedMotion?.matches||!cells.length||!state.gardenTier||campFacadePreview('garden'))return;
+ const z=worldZoom(),{x,y}=gardenPlot,{w,h}=farmDimensions();
+ if(z<.18||Math.abs(x-cam.x)>W/(2*z)+w/2||Math.abs(y-cam.y)>H/(2*z)+h/2)return;
+ const seen=new Set(),points=[];
+ for(const c of cells){if(c.k>=gardenCapacity()||seen.has(c.k)||gardenSlot(c.crop,c.k)?.ready!==c.ready)continue;
+  seen.add(c.k);const pt=farmCropPoint(c.crop,c.k);points.push({...c,...pt});}
+ if(!points.length)return;
+ points.sort((a,b)=>Math.hypot(a.x-nico.x,a.y-nico.y)-Math.hypot(b.x-nico.x,b.y-nico.y));
+ const count=Math.min(8,points.length),sample=Array.from({length:count},(_,i)=>points[count===1?0:Math.round(i*(points.length-1)/(count-1))]);
+ const now=performance.now(),slot=gameFeelPool.find(p=>p.end<=now)||gameFeelPool[gameFeelCursor++%gameFeelPool.length];
+ Object.assign(slot,{material:'growth',born:now+190,end:now+1690,x,y,tier:state.gardenTier,points:sample,seed:++gameFeelSerial});
+}
+function drawGameFeelGrowth(p,f){
+ // Ground sigils brighten from the nearest altered cell, then lift a few
+ // warm seed-like flecks and fade. No replacement crop art or extra produce.
+ for(let i=0;i<p.points.length;i++){
+  const c=p.points[i];if(gardenSlot(c.crop,c.k)?.ready!==c.ready)continue;
+  const age=(f-i*.055)/.62;if(age<=0||age>=1)continue;
+  const a=Math.sin(age*Math.PI),radius=8+10*age;
+  ctx.save();ctx.translate(c.x,c.y);const base=ctx.globalAlpha;
+  ctx.globalAlpha=base*a*.68;ctx.strokeStyle='#d6df91';ctx.lineWidth=1.3;
+  ctx.beginPath();ctx.ellipse(0,0,radius,radius*.36,0,0,Math.PI*2);ctx.stroke();
+  ctx.strokeStyle='#acbf69';ctx.beginPath();ctx.moveTo(-radius*.7,0);ctx.lineTo(0,-radius*.4);ctx.lineTo(radius*.7,0);ctx.lineTo(0,radius*.4);ctx.closePath();ctx.stroke();
+  for(let j=0;j<3;j++){
+   const q=j*2.399+i,dx=Math.cos(q+age*2.8)*(5+8*age),dy=-4-28*age+Math.sin(q)*4;
+   ctx.globalAlpha=base*a*.85;ctx.fillStyle=j===0?'#f3e5a8':'#accb78';
+   ctx.beginPath();ctx.ellipse(dx,dy,1.8,3.2,q*.4,0,Math.PI*2);ctx.fill();
+  }
+  ctx.restore();
+ }
+}
+function drawGardenGrowth(){
+ if(haigenReducedMotion?.matches||campFacadePreview('garden'))return;
+ const now=performance.now();
+ for(const p of gameFeelPool)if(p.material==='growth'&&p.tier===state.gardenTier&&now>p.born&&now<p.end)drawGameFeelGrowth(p,(now-p.born)/(p.end-p.born));
+}
 // A first actual journal entry earns a brief discovery glint at the find.
 // Existing collection, excavation, RNG and inventory own the event and
 // remain unchanged. Repeated finds do not replay the first-discovery reward.
@@ -5164,6 +5203,7 @@ function queueGameFeelImpacts(drawables,inView){
  gameFeelDrawNow=performance.now();
  for(const p of gameFeelPool){
   if(p.end<=gameFeelDrawNow)continue;
+  if(p.material==='growth'){if(p.tier!==state.gardenTier||campFacadePreview('garden'))p.end=-Infinity;continue;}
   if(p.material==='heal'){
    const actor=healingVisualActor(p.who);
    if(!actor||Math.hypot(actor.x-p.originX,actor.y-p.originY)>180){p.end=-Infinity;continue;}
@@ -11960,6 +12000,7 @@ function drawVikingFarm(){
  if(stage==='ripe'){const cx=Math.round(x),cy=Math.round(y-dh-6);ctx.fillStyle='#332b1f';ctx.fillRect(cx-3,cy-2,6,4);ctx.fillStyle='#dbbd73';ctx.fillRect(cx-2,cy-1,4,2);ctx.fillRect(cx-1,cy+1,2,1);}
  }
  });
+ if(!preview&&state.gardenTier)drawGardenGrowth();
  ctx.restore();
 }
 const farmFrameCache=new Map();function cleanFarmFrame(row,col,sx,sy,sw,sh){const key=row+':'+col;if(farmFrameCache.has(key))return farmFrameCache.get(key);const cv=document.createElement('canvas');cv.width=Math.ceil(sw);cv.height=Math.ceil(sh);const g=cv.getContext('2d',{willReadFrequently:true});g.drawImage(vikingCropAtlas,sx,sy,sw,sh,0,0,cv.width,cv.height);const im=g.getImageData(0,0,cv.width,cv.height),p=im.data;for(let i=0;i<p.length;i+=4)if(Math.max(p[i],p[i+1],p[i+2])<22)p[i+3]=0;g.putImageData(im,0,0);farmFrameCache.set(key,cv);return cv;}
@@ -24665,15 +24706,15 @@ function nicoThink(dt){
  const kids=[];if(!emberRoom&&!homeInside&&!trollStumpInside&&!workshopInside&&!mountainInside&&!frostholdRoom&&!visitorRoom&&!state.raftAfloat&&!state.skiffAtSea)kids.push({actor:state,name:'Haigen',needs:state});
  if(incaActor.ready&&!incaActor.room&&!incaVisit)kids.push({actor:incaActor,name:'Inca',needs:incaMind().needs});
  const nearby=kids.filter(k=>dist(nico,k.actor)<155);
- const cast=(target,cost,color,thought,element)=>{m.mana-=cost;nikoMindSyncMana();nico.spellWait=18000;nico.dir=trollFacing(target.x-nico.x,target.y-nico.y);nicoAction('cast');nico.magic={x:target.x,y:target.y,color,element};if(element==='frost')startNikoFrost(target);else if(element==='heal')gameFeelHealing(target);m.thought=thought;save();return true};
+ const cast=(target,cost,color,thought,element,visualCells)=>{m.mana-=cost;nikoMindSyncMana();nico.spellWait=18000;nico.dir=trollFacing(target.x-nico.x,target.y-nico.y);nicoAction('cast');nico.magic={x:target.x,y:target.y,color,element};if(element==='frost')startNikoFrost(target);else if(element==='heal')gameFeelHealing(target);else if(element==='growth')gameFeelGrowth(visualCells);m.thought=thought;save();return true};
  if(!nico.spellWait&&m.mana>=20){
  const hurt=nearby.find(k=>k.needs.health>0&&k.needs.health<75);
  if(hurt){hurt.needs.health=Math.min(100,hurt.needs.health+18);return cast(hurt.actor,20,'#8ee9ad','Healing '+hurt.name,'heal')}
  const threat=[...beasts,...regionalWildlife].find(a=>animalAlive(a)&&hostileWildlife(a)&&dist(nico,a)<180&&(dist(nico,a)<90||nearby.some(k=>dist(k.actor,a)<110)));
  if(threat&&m.mana>=28){const id=animalId(threat),hp=Math.max(0,animalHp(threat)-3);if(hp){state.wildlifeHp[id]=hp;threat.hitFlash=time+240;}else{state.defeatedWildlife[id]=Date.now();delete state.wildlifeHp[id];if(threat.kind){threat.mode='retreating';threat.cooldown=0}dropMeat(threat)}return cast(threat,28,'#b7a1ff','Protecting the woodland','frost')}
  if(state.gardenTier&&dist(nico,gardenPlot)<Math.max(200,farmDimensions().w*.65)&&m.mana>=25&&Date.now()>(m.growthAt||0)){
- const now=Date.now();let changed=false;for(const crop of gardenCrops)for(const slot of state.gardenSlots[crop]||[]){if(slot?.ready>now+60000){slot.ready-=Math.min(300000,(slot.ready-now)*.15);changed=true}}
- if(changed){m.growthAt=now+300000;return cast(gardenPlot,25,'#b5e878','Encouraging the crops')}
+ const now=Date.now();let changed=false;const cells=[];for(const crop of gardenCrops)for(const [k,slot] of (state.gardenSlots[crop]||[]).entries()){if(slot?.ready>now+60000){slot.ready-=Math.min(300000,(slot.ready-now)*.15);changed=true;if(k<gardenCapacity())cells.push({crop,k,ready:slot.ready})}}
+ if(changed){m.growthAt=now+300000;return cast(gardenPlot,25,'#b5e878','Encouraging the crops','growth',cells)}
  }
  }
  if(nikoMindLeisure(dt,nearby))return true;
@@ -24805,10 +24846,10 @@ function drawNikoElementCharge(actor){
  const x=actor.x+(actor.dir==='left'?-23:actor.dir==='right'?23:0),y=actor.y-61;
  ctx.save();ctx.globalAlpha*=alpha*.8;
  const g=ctx.createRadialGradient(x,y,1,x,y,14+f*10);
- const heal=actor.magic?.element==='heal';
- g.addColorStop(0,heal?'rgba(229,252,211,.9)':'rgba(222,250,250,.9)');g.addColorStop(.4,heal?'rgba(141,220,156,.35)':'rgba(133,210,225,.35)');g.addColorStop(1,heal?'rgba(141,220,156,0)':'rgba(133,210,225,0)');
+ const heal=actor.magic?.element==='heal',growth=actor.magic?.element==='growth';
+ g.addColorStop(0,growth?'rgba(245,239,179,.9)':heal?'rgba(229,252,211,.9)':'rgba(222,250,250,.9)');g.addColorStop(.4,growth?'rgba(183,204,108,.4)':heal?'rgba(141,220,156,.35)':'rgba(133,210,225,.35)');g.addColorStop(1,growth?'rgba(183,204,108,0)':heal?'rgba(141,220,156,0)':'rgba(133,210,225,0)');
  ctx.fillStyle=g;ctx.fillRect(x-24,y-24,48,48);
- ctx.strokeStyle=heal?'#c4eab5':'#b4e1e6';ctx.lineWidth=1.3;ctx.beginPath();ctx.arc(x,y,5+f*9,0,Math.PI*2);ctx.stroke();ctx.restore();
+ ctx.strokeStyle=growth?'#e2df9b':heal?'#c4eab5':'#b4e1e6';ctx.lineWidth=1.3;ctx.beginPath();ctx.arc(x,y,5+f*9,0,Math.PI*2);ctx.stroke();ctx.restore();
 }
 function drawNikoFrostPoint(p){
  const t=nikoFrostDrawNow-nikoFrost.born-210-p.i*102;
@@ -24866,7 +24907,7 @@ function drawNico(actor=nico){
   ctx.drawImage(nicoRevealArt,col*160,row*160,160,160,actor.x-size/2,actor.y-size*300/320,size,size);
  }else ctx.drawImage(nicoArt,x/2,y/2,w/2,h/2,actor.x-size/2,actor.y-size*300/320,size,size);
  if(actor===nico&&nikoSandbox?.hideaway?.cargo)drawNikoCarryJar(actor,actor.dir,1);
- if(actor.magic?.element==='frost'||actor.magic?.element==='heal')drawNikoElementCharge(actor);
+ if(['frost','heal','growth'].includes(actor.magic?.element))drawNikoElementCharge(actor);
  else if(actor.magic){const p=actor.magic,t=Math.min(1,actor.elapsed/650);ctx.globalAlpha=1-t*.65;ctx.strokeStyle=p.color;ctx.lineWidth=3;ctx.beginPath();const fromY=actor.y-45*nikoVisualScale;ctx.moveTo(actor.x,fromY);ctx.lineTo(actor.x+(p.x-actor.x)*t,fromY+(p.y-15-fromY)*t);ctx.stroke();ctx.beginPath();ctx.arc(p.x,p.y-15,12+25*t,0,Math.PI*2);ctx.stroke();}
  ctx.restore();
 }
