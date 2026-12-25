@@ -4950,10 +4950,42 @@ function gameFeelImpact(material,actor,target,heavy=false,delay=0){
  Object.assign(slot,{material,heavy,born:now+delay,end:now+delay+(heavy?380:300),x:target.x+dx/d*side,y:target.y+dy/d*side*.5,depth:target.y+2,ux:dx/d,uy:dy/d,seed:n});
  if(!slot.draw)slot.draw=()=>drawGameFeelImpact(slot);
 }
+// Earned construction feedback reuses the same eight visual slots. Preview
+// navigation and already-completed/restored structures never call this.
+function gameFeelBuildReward(x,y,width,depth){
+ if(!Number.isFinite(x)||!Number.isFinite(y)||haigenReducedMotion?.matches)return;
+ const z=worldZoom();if(z<.18||Math.abs(x-cam.x)>W/(2*z)+100||Math.abs(y-cam.y)>H/(2*z)+100)return;
+ const now=performance.now(),slot=gameFeelPool.find(p=>p.end<=now)||gameFeelPool[gameFeelCursor++%gameFeelPool.length];
+ Object.assign(slot,{material:'reward',born:now,end:now+1300,x,y,depth,spread:Math.max(25,Math.min(144,width*.25)),seed:++gameFeelSerial});
+ if(!slot.draw)slot.draw=()=>drawGameFeelImpact(slot);
+}
+function drawGameFeelBuildReward(p,f){
+ const spread=p.spread,alpha=ctx.globalAlpha;
+ ctx.save();ctx.translate(p.x,p.y);
+ // A low, warm gleam hugging the real entrance, then a few rising dust motes.
+ // No building displacement, new collision, UI delay or additional sound.
+ const a=Math.min(1,f/.14)*Math.max(0,1-f);
+ ctx.globalAlpha=alpha*a*.65;
+ ctx.save();ctx.scale(1,.25);const wake=ctx.createRadialGradient(0,0,3,0,0,spread);
+ wake.addColorStop(0,'rgba(255,221,152,.32)');wake.addColorStop(.45,'rgba(235,184,104,.22)');wake.addColorStop(1,'rgba(235,184,104,0)');
+ ctx.fillStyle=wake;ctx.fillRect(-spread,-spread,spread*2,spread*2);ctx.restore();
+ ctx.strokeStyle='#d5b577';ctx.lineWidth=2.2;
+ ctx.beginPath();ctx.ellipse(0,-2,spread*(.42+.58*f),7+7*f,0,0,Math.PI*2);ctx.stroke();
+ for(let i=0;i<9;i++){
+  const k=((p.seed*17+i*31)%67)/66,age=Math.max(0,Math.min(1,(f-i*.018)/.86));
+  if(age<=0||age>=1)continue;
+  const x=(i-4)*spread*.22+(k-.5)*(7+12*age),y=-2-(28+k*Math.min(80,spread*.65))*age-Math.sin(age*Math.PI)*12;
+  ctx.globalAlpha=alpha*Math.sin(age*Math.PI)*(.72+.24*k);
+  ctx.fillStyle=i%3===0?'#fff1cb':'#e5ba7b';ctx.beginPath();ctx.arc(x,y,1.7+k*1.5,0,Math.PI*2);ctx.fill();
+  if(i%3===0){ctx.strokeStyle='#fff0bf';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(x-4,y);ctx.lineTo(x+4,y);ctx.moveTo(x,y-4);ctx.lineTo(x,y+4);ctx.stroke();}
+ }
+ ctx.restore();
+}
 function drawGameFeelImpact(p){
  const age=gameFeelDrawNow-p.born,life=p.end-p.born;
  if(age<0||age>=life)return;
- const f=age/life,colours=gameFeelColours[p.material],count=p.heavy?9:6;
+ const f=age/life;if(p.material==='reward'){drawGameFeelBuildReward(p,f);return}
+ const colours=gameFeelColours[p.material],count=p.heavy?9:6;
  ctx.save();
  const alpha=ctx.globalAlpha;
  // A small local contact accent, not full-screen flashing.
@@ -7794,6 +7826,7 @@ function lifeChoose(){
 }
 function lifeFinish(){
  const p=state.lifeProject,b=lifeBlueprint();if(!p||!b)return;
+ const beforeTier=state[b.tier];
  if(p.kind==='coop'&&!state.coopTier){state.coopTier=1;state.henCount=Math.max(2,state.henCount||0);state.lastEggAt=Date.now();syncChickens()}
  if(p.kind==='woodstore'&&!state.woodStorageTier){
   state.woodStorageTier=1;
@@ -7802,6 +7835,7 @@ function lifeFinish(){
  if(!state.lifeProjectsDone.includes(p.kind))state.lifeProjectsDone.push(p.kind);
  mindEvent('build',b.name);mindWrite('I completed my '+b.name.toLowerCase()+'. I gathered the supplies and made a place of my own.','growth');
  memory('🏡 Haigen independently built '+b.name+'!');think('I built that '+b.name.toLowerCase()+' myself!',5000,true);
+ if(!beforeTier&&state[b.tier])gameFeelBuildReward(b.plot.x,b.plot.y+22,180,b.plot.y+24);
  state.lifeProject=null;lifeBuilderBusy=false;autoDestination=null;autoWaypoint=null;autoResetNav();autoPause=1600;save();
 }
 function lifeGather(need,dt){
@@ -27540,7 +27574,7 @@ if(category==='building'){campBuild();return}
 const choices=availableRecipes().filter(({r})=>selected.kinds.includes(r.kind));
 open(`<h2>${selected.title}</h2><p>${selected.subtitle}</p><button class="btn" id="craftBack" type="button">← All categories</button>${choices.map(v=>recipeCard(v,'recipe')).join('')||'<p>Nothing available yet.</p>'}<p class="small">🪵 ${state.wood} carried · 📦 ${state.woodStored} stored · 🪨 ${state.stone} stone · 🌿 ${state.twigs} twigs · 🍃 ${state.leaves} leaves</p>${category==='tools'?'<p class="small">Your crafted tools appear in the hotbar.</p>':''}${category==='remedies'?'<p class="small">🍓 '+state.berries+' berries · 🍄 '+state.mushrooms+' edible mushrooms · 🩵 '+state.medicinalMushrooms+' medicinal · 🥩 '+state.rawMeat+' raw meat · 🧪 '+state.antidotes+' antidotes</p>':''}<p class="small">Press B to return to the woodland.</p>`);
 document.getElementById('craftBack').onclick=()=>craft();document.querySelectorAll('[data-recipe]').forEach(b=>b.onclick=()=>build(+b.dataset.recipe))}
-function build(i){let r=recipes[i];if(!r)return;if(r.kind==='fishMeal'){const f=campsiteFire();if(interactFishRoast(f))close();return}if(window.__gloamAddon?.craftLocked(r))return;if(['salve','tea','mushroomMeal','meal','eggMeal','fishMeal','meatMeal','antidote','vegetableMeal'].includes(r.kind)&&dist(state,cottage)>270&&!state.structures.some(f=>f.kind==='campfire'&&dist(state,f)<160)){notify('🔥 Return to camp or a campfire to prepare this.');return}if(campStages.some(t=>t.kind===r.kind)&&campStages[state.campTier]?.kind!==r.kind){notify('🔒 Finish the current home upgrade first.');return}const herbTotal=Object.values(state.herbs).reduce((a,b)=>a+b,0);if(availableCampWood()<r.wood||state.stone<r.stone||state.berries<(r.berries||0)||state.mushrooms<(r.mushrooms||0)||state.eggs<(r.eggs||0)||state.fish<(r.fish||0)||state.rawMeat<(r.rawMeat||0)||state.vegetables<(r.vegetables||0)||state.medicinalMushrooms<(r.medicinalMushrooms||0)||herbTotal<(r.herbs||0)||state.twigs<(r.twigs||0)||state.leaves<(r.leaves||0)){notify('Not enough materials yet!');return}let firstBuild;const portable=['salve','tea','mushroomMeal','eggMeal','fishMeal','meatMeal','antidote','vegetableMeal','axe','torch','shovel','pickaxe','net','meal'].includes(r.kind)||campStages.some(t=>t.kind===r.kind);if(!portable){firstBuild=r.kind==='shelter'&&!state.structures.some(q=>q.kind==='shelter')?{x:cottage.x+35,y:cottage.y-10}:r.kind==='campfire'&&!state.structures.some(q=>q.kind==='campfire')?firstFire:{x:clamp(state.x+rand(70,125),WORLD_MIN+100,WORLD-100),y:clamp(state.y+rand(55,105),WORLD_MIN+100,WORLD-100)};if(r.kind==='campfire'&&spareFireCrowdsLonghouse(firstBuild.x,firstBuild.y)){notify('Leave the longhouse steps clear.');return;}if(!placementAllowed(firstBuild.x,firstBuild.y)){notify('Choose clear ground away from farms and paths.');return;}}spendCampWood(r.wood);state.stone-=r.stone;soundEffect('craft');state.berries-=r.berries||0;state.mushrooms-=r.mushrooms||0;state.eggs-=r.eggs||0;state.fish-=r.fish||0;state.rawMeat-=r.rawMeat||0;state.vegetables-=r.vegetables||0;state.medicinalMushrooms-=r.medicinalMushrooms||0;state.twigs-=r.twigs||0;state.leaves-=r.leaves||0;let need=r.herbs||0;for(const k of Object.keys(state.herbs)){const used=Math.min(need,state.herbs[k]);state.herbs[k]-=used;need-=used;if(!need)break}if(window.__gloamAddon?.crafted(r)){close();save();return}if(['salve','tea','mushroomMeal','eggMeal','fishMeal','meatMeal','antidote','vegetableMeal'].includes(r.kind)){startHaigenAction('cook',1100);if(r.kind==='salve')state.potions++;else if(r.kind==='antidote')state.antidotes++;else state.food++;close();notify(r.name+' prepared!');save();return}if(['axe','torch','shovel','pickaxe','net'].includes(r.kind)){state.tools[r.kind]++;equipTool(r.kind);close();notify(r.name+' crafted!');save();return}if(r.kind==='meal'){state.food++;startHaigenAction('cook',1100);close();notify('🍲 Meal prepared!');save();return}if(campStages.some(t=>t.kind===r.kind)){state.campTier++;if(state.campTier===5)civicFootingReviewed=false;prepareHomeInteriors();housePreviewTier=0;mindEvent('build',r.name);state.structures=state.structures.filter(q=>!campStages.some(t=>t.kind===q.kind));memory('🏡 Haigen upgraded the campsite: '+r.name+'!');close();notify('✨ New home built! Another plan has been unlocked.');save();return}state.structures.push({kind:r.kind,x:firstBuild.x,y:firstBuild.y,...(r.kind==='campfire'?{lit:false,loaded:false,fuel:0}:{})});if(r.kind==='shelter')memory('🏕️ Haigen built his first woodland shelter in the clearing!');if(r.kind==='campfire')memory('🔥 Haigen laid a stone-ring fire pit for his first camp!');mindEvent('build',r.name);if(!state.quests.home){state.quests.home=true;memory('Haigen built his first woodland structure!')}close();notify(`${r.name} built!`);save()}function help(){open(`<h2>🌲 Welcome to Haigen's World</h2>
+function build(i){let r=recipes[i];if(!r)return;if(r.kind==='fishMeal'){const f=campsiteFire();if(interactFishRoast(f))close();return}if(window.__gloamAddon?.craftLocked(r))return;if(['salve','tea','mushroomMeal','meal','eggMeal','fishMeal','meatMeal','antidote','vegetableMeal'].includes(r.kind)&&dist(state,cottage)>270&&!state.structures.some(f=>f.kind==='campfire'&&dist(state,f)<160)){notify('🔥 Return to camp or a campfire to prepare this.');return}if(campStages.some(t=>t.kind===r.kind)&&campStages[state.campTier]?.kind!==r.kind){notify('🔒 Finish the current home upgrade first.');return}const herbTotal=Object.values(state.herbs).reduce((a,b)=>a+b,0);if(availableCampWood()<r.wood||state.stone<r.stone||state.berries<(r.berries||0)||state.mushrooms<(r.mushrooms||0)||state.eggs<(r.eggs||0)||state.fish<(r.fish||0)||state.rawMeat<(r.rawMeat||0)||state.vegetables<(r.vegetables||0)||state.medicinalMushrooms<(r.medicinalMushrooms||0)||herbTotal<(r.herbs||0)||state.twigs<(r.twigs||0)||state.leaves<(r.leaves||0)){notify('Not enough materials yet!');return}let firstBuild;const portable=['salve','tea','mushroomMeal','eggMeal','fishMeal','meatMeal','antidote','vegetableMeal','axe','torch','shovel','pickaxe','net','meal'].includes(r.kind)||campStages.some(t=>t.kind===r.kind);if(!portable){firstBuild=r.kind==='shelter'&&!state.structures.some(q=>q.kind==='shelter')?{x:cottage.x+35,y:cottage.y-10}:r.kind==='campfire'&&!state.structures.some(q=>q.kind==='campfire')?firstFire:{x:clamp(state.x+rand(70,125),WORLD_MIN+100,WORLD-100),y:clamp(state.y+rand(55,105),WORLD_MIN+100,WORLD-100)};if(r.kind==='campfire'&&spareFireCrowdsLonghouse(firstBuild.x,firstBuild.y)){notify('Leave the longhouse steps clear.');return;}if(!placementAllowed(firstBuild.x,firstBuild.y)){notify('Choose clear ground away from farms and paths.');return;}}spendCampWood(r.wood);state.stone-=r.stone;soundEffect('craft');state.berries-=r.berries||0;state.mushrooms-=r.mushrooms||0;state.eggs-=r.eggs||0;state.fish-=r.fish||0;state.rawMeat-=r.rawMeat||0;state.vegetables-=r.vegetables||0;state.medicinalMushrooms-=r.medicinalMushrooms||0;state.twigs-=r.twigs||0;state.leaves-=r.leaves||0;let need=r.herbs||0;for(const k of Object.keys(state.herbs)){const used=Math.min(need,state.herbs[k]);state.herbs[k]-=used;need-=used;if(!need)break}if(window.__gloamAddon?.crafted(r)){close();save();return}if(['salve','tea','mushroomMeal','eggMeal','fishMeal','meatMeal','antidote','vegetableMeal'].includes(r.kind)){startHaigenAction('cook',1100);if(r.kind==='salve')state.potions++;else if(r.kind==='antidote')state.antidotes++;else state.food++;close();notify(r.name+' prepared!');save();return}if(['axe','torch','shovel','pickaxe','net'].includes(r.kind)){state.tools[r.kind]++;equipTool(r.kind);close();notify(r.name+' crafted!');save();return}if(r.kind==='meal'){state.food++;startHaigenAction('cook',1100);close();notify('🍲 Meal prepared!');save();return}if(campStages.some(t=>t.kind===r.kind)){state.campTier++;if(state.campTier===5)civicFootingReviewed=false;prepareHomeInteriors();housePreviewTier=0;mindEvent('build',r.name);state.structures=state.structures.filter(q=>!campStages.some(t=>t.kind===q.kind));memory('🏡 Haigen upgraded the campsite: '+r.name+'!');close();const g=homeExteriorGeometry(state.campTier);gameFeelBuildReward(g.doorX,g.stepY+9,g.w,g.sortY+1);notify('✨ New home built! Another plan has been unlocked.');save();return}state.structures.push({kind:r.kind,x:firstBuild.x,y:firstBuild.y,...(r.kind==='campfire'?{lit:false,loaded:false,fuel:0}:{})});if(r.kind==='shelter')memory('🏕️ Haigen built his first woodland shelter in the clearing!');if(r.kind==='campfire')memory('🔥 Haigen laid a stone-ring fire pit for his first camp!');mindEvent('build',r.name);if(!state.quests.home){state.quests.home=true;memory('Haigen built his first woodland structure!')}close();notify(`${r.name} built!`);save()}function help(){open(`<h2>🌲 Welcome to Haigen's World</h2>
 <p><b>Move:</b> Use the touch joystick, left stick, or WASD / arrow keys.</p>
 <p><b>Collect:</b> Stand beside what you want to pick up or interact with. Tap Collect, press Xbox X, or press Space.</p>
 <p><b>Use a tool:</b> Pick a tool in the hotbar, then tap Use tool or press Xbox RT. Pick up fallen timber with Collect; use an axe on trees and a pickaxe on rock.</p>
