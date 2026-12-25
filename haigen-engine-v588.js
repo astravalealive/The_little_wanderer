@@ -29179,10 +29179,16 @@ function learnSiblingFact(proof){
  save();return true;
 }
 function siblingSenseLine(a,b){
- const steps=Math.max(1,Math.ceil(dist(a,b)/12));
+ const length=dist(a,b),steps=Math.max(1,Math.ceil(length/3));
+ // The walker resolves axes in substeps; a coarse centreline can miss
+ // a narrow solid corner and strand an otherwise accepted investigation.
+ // Sample the swept corridor, including a small perpendicular clearance.
+ const nx=length?(b.y-a.y)*2.25/length:0,ny=length?(a.x-b.x)*2.25/length:0;
  for(let i=1;i<=steps;i++){
   const x=a.x+(b.x-a.x)*i/steps,y=a.y+(b.y-a.y)*i/steps;
-  if(!autoStand(x,y)||walkingLakeLevel(x,y)<1.045||campDanger(x,y))return false;
+  if(!autoStand(x,y)||!autoStand(x+nx,y+ny)||!autoStand(x-nx,y-ny))return false;
+  // Keep the original ~12-unit danger sampling budget.
+  if((i%4===0||i===steps)&&campDanger(x,y))return false;
  }
  return true;
 }

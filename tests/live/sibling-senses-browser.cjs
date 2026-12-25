@@ -52,6 +52,22 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
    const near=m.needs.company;other.x+=700;for(let i=0;i<40;i++)siblingSenseSync(50);
    return {remote,self,event,traveled,dry,walks,memory,knowledge,at,needs,native:[native.hunger,native.energy,native.health],manual,near,far:m.needs.company,muted:soundMode===0};
   },
+  corner(){
+   // Find a genuine tangent to an existing solid boulder. The old 12u
+   // samples miss its narrow corner; the denser swept corridor must not.
+   for(const o of objects){
+    if(o.type!=='rock'||state.removed.includes(o.id)||dist(o,{x:1610,y:1970})>1000)continue;
+    const rad=solidRadius(o)+10;
+    for(const sign of [-1,1]){
+     const y=o.y+sign*(rad-.06)/.92,at={x:o.x-65,y},goal={x:o.x+55,y};
+     if(!autoStand(at.x,y)||!autoStand(goal.x,y)||autoStand(o.x,y))continue;
+     const steps=Math.ceil(dist(at,goal)/12);let old=true;
+     for(let i=1;i<=steps;i++){const x=at.x+(goal.x-at.x)*i/steps;old&&=autoStand(x,y)&&!campDanger(x,y);}
+     if(old)return {id:o.id,old,centerBlocked:true,accepted:siblingSenseLine(at,goal)};
+    }
+   }
+   return {missing:'no real dry tangent fixture'};
+  },
   mining(){
    this.setup('inca',false);
    const r=siblingSenseRun.inca,a=incaActor,m=residentBook.actors.inca;
@@ -119,7 +135,7 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
  `+k)});});
  const ready=()=>p.waitForFunction(()=>window.__haigenWorldReady&&window.__haigenTrailsReady&&window.__v127UIReady&&window.siblingSenseQA,null,{timeout:65000});
  await p.goto(url.href,{waitUntil:'domcontentloaded'});await ready();
- const r=await p.evaluate(()=>{const q=siblingSenseQA;return {haigen:q.exercise('haigen'),inca:q.exercise('inca'),mining:q.mining(),sharing:q.sharing(),saved:q.saveProof()};});
+ const r=await p.evaluate(()=>{const q=siblingSenseQA;return {haigen:q.exercise('haigen'),inca:q.exercise('inca'),corner:q.corner(),mining:q.mining(),sharing:q.sharing(),saved:q.saveProof()};});
  console.log('PROOF',width,height,JSON.stringify({...r,saved:undefined}));
  for(const who of ['haigen','inca']){
   const v=r[who];
@@ -128,6 +144,7 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
   assert.deepEqual([v.needs.food,v.needs.energy,v.needs.health],v.native);
   assert.ok(v.near>20&&v.far<v.near);
  }
+ assert.ok(r.corner.old&&r.corner.centerBlocked&&!r.corner.accepted,'real corner route must not be accepted');
  assert.ok(r.mining.hit&&r.mining.hits===1&&r.mining.distance>25&&r.mining.dry&&r.mining.started&&r.mining.knowledge>20);
  assert.ok(r.sharing.proposed&&r.sharing.opening&&r.sharing.interrupted&&r.sharing.learned&&r.sharing.remote&&!r.sharing.repeat);
  assert.equal(r.sharing.received.author,'inca');assert.equal(r.sharing.received.source,'inca');assert.equal(r.sharing.received.at,r.sharing.fact.at);
@@ -138,3 +155,4 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
  for(const who of ['haigen','inca']){assert.deepEqual(saved[who].memory,r.saved[who].memory);assert.equal(saved[who].needs.knowledge,r.saved[who].needs.knowledge);assert.equal(saved[who].needs.company,r.saved[who].needs.company);}
  assert.deepEqual(errors,[]);console.log('PASS',width,height,'sibling local simulated perception, dry physical investigation; manual input precedence, company and native needs, verified save reload');await p.close();
  }}finally{await b.close();}})().catch(e=>{console.error(e);process.exit(1);});
+
