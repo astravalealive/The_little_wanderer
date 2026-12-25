@@ -4942,6 +4942,43 @@ function pickWoodlandFungi(o,inca=false){
 // resource/health ledgers, the simulation clock, audio or saved data.
 const gameFeelPool=Array.from({length:8},()=>({end:-Infinity,y:0,draw:null}));
 let gameFeelCursor=0,gameFeelSerial=0,gameFeelDrawNow=0,gameFeelHeldAction=null,gameFeelHoldMs=0;
+// Camera impact is a CSS-pixel pulse in the outdoor render only. The
+// simulation camera and player position never receive this displacement.
+const impactCameraKey='haigen-impact-camera-v1';
+let impactCameraMode=1,impactCameraPulse=null,impactCameraViewX=0,impactCameraViewY=0;
+try{const v=localStorage.getItem(impactCameraKey);if(v!==null&&['0','1','2'].includes(v))impactCameraMode=Number(v)}catch(_){}
+function cycleImpactCamera(){
+ impactCameraMode=(impactCameraMode+1)%3;impactCameraPulse=null;
+ try{localStorage.setItem(impactCameraKey,String(impactCameraMode))}catch(_){}
+ return impactCameraMode;
+}
+function cameraImpactAllowed(){
+ return impactCameraMode>0&&!haigenReducedMotion?.matches&&controlledSibling==='haigen'&&!cameraDetached&&!chartSurvey&&
+  !uiPanelOpen()&&!worldEditorActive&&!buildingSurvey&&!collisionAudit.enabled&&!cameraTouches.size&&
+  !homeInside&&!visitorRoom&&!campDoorRoom&&!incaVisit&&!nikoVisit&&!duneBasinVisit&&!alfheimVisit&&!emberRoom&&!mountainInside&&!workshopInside&&!frostholdRoom&&!trollStumpInside&&!state.skiffAtSea&&!state.raftAfloat&&!sharedRaftActorRide('haigen')&&!collapseRemaining;
+}
+function startImpactCamera(ux,uy,heavy,delay){
+ if(!cameraImpactAllowed())return;
+ // Replace, never stack, pulses. Align to the same accepted contact and delay.
+ // Low/default and standard amplitudes are bounded in screen pixels at any zoom.
+ const strength=(heavy?1:.60)*(impactCameraMode===2?4:2.25);
+ impactCameraPulse={at:performance.now()+delay,ux,uy,strength};
+}
+function impactCameraFrame(now){
+ impactCameraViewX=impactCameraViewY=0;
+ if(!impactCameraPulse)return cam;
+ if(!cameraImpactAllowed()){impactCameraPulse=null;return cam;}
+ const p=impactCameraPulse,f=(now-p.at)/220;
+ if(f<0)return cam;if(f>=1){impactCameraPulse=null;return cam;}
+ const z=worldZoom();if(z<.34){impactCameraPulse=null;return cam;}
+ const q=p.strength*Math.sin(f*Math.PI*3)*(1-f)*(1-f)/z;
+ impactCameraViewX=p.ux*q;impactCameraViewY=p.uy*q;
+ return {x:cam.x+impactCameraViewX,y:cam.y+impactCameraViewY};
+}
+// The last actually displayed offset is inverted by outdoor pointer paths.
+// Interior and map projections remain independent and unshifted.
+function impactPointerX(){return cam.x+impactCameraViewX;}
+function impactPointerY(){return cam.y+impactCameraViewY;}
 const gameFeelColours={wood:['#96653d','#c5a16a','#64472d'],stone:['#7b8079','#b4b8ad','#525b55']};
 function gameFeelImpact(material,actor,target,heavy=false,delay=0){
  if(!gameFeelColours[material]||!actor||!target||!Number.isFinite(actor.x)||!Number.isFinite(actor.y)||!Number.isFinite(target.x)||!Number.isFinite(target.y))return;
@@ -4952,6 +4989,7 @@ function gameFeelImpact(material,actor,target,heavy=false,delay=0){
  const now=performance.now(),dx=actor.x-target.x,dy=actor.y-target.y,d=Math.hypot(dx,dy)||1;
  const slot=gameFeelPool.find(p=>p.end<=now)||gameFeelPool[gameFeelCursor++%gameFeelPool.length];
  const n=++gameFeelSerial,side=material==='stone'?Math.min(35,d*.4):Math.min(19,d*.3);
+ if(actor===state)startImpactCamera(dx/d,dy/d,heavy,delay);
  // Hold the visual contact pose only, preserving actual action duration.
  if(actor===state&&haigenVisualAction?.kind===(material==='wood'?'axe':'pickaxe')){gameFeelHeldAction=haigenVisualAction;gameFeelHoldMs=heavy?48:32;}
  Object.assign(slot,{material,heavy,born:now+delay,end:now+delay+(heavy?380:300),x:target.x+dx/d*side,y:target.y+dy/d*side*.5,depth:target.y+2,ux:dx/d,uy:dy/d,seed:n});
@@ -5044,6 +5082,7 @@ function gameFeelCombat(source,target,incoming=false,heavy=false,delay=0){
  if(z<.18||Math.abs(x-cam.x)>W/(2*z)+80||Math.abs(y-cam.y)>H/(2*z)+110)return;
  const dx=Number.isFinite(source?.x)?x-source.x:0,dy=Number.isFinite(source?.y)?y-source.y:-1,d=Math.hypot(dx,dy)||1;
  const now=performance.now(),slot=gameFeelPool.find(p=>p.end<=now)||gameFeelPool[gameFeelCursor++%gameFeelPool.length];
+ if(incoming?target===state:source===state)startImpactCamera(dx/d,dy/d,heavy||incoming,delay);
  Object.assign(slot,{material:'combat',born:now+delay,end:now+delay+(heavy?400:320),x,y,depth:y+16,ux:dx/d,uy:dy/d,incoming,heavy,seed:++gameFeelSerial});
  if(!slot.draw)slot.draw=()=>drawGameFeelImpact(slot);
 }
@@ -28439,7 +28478,7 @@ gameCanvas.addEventListener('pointerdown',e=>{
   return;
  }
  const r=gameCanvas.getBoundingClientRect(),z=worldZoom();
- const x=cam.x+((e.clientX-r.left)*W/r.width-W/2)/z,y=cam.y+((e.clientY-r.top)*H/r.height-H/2)/z;
+ const x=impactPointerX()+((e.clientX-r.left)*W/r.width-W/2)/z,y=impactPointerY()+((e.clientY-r.top)*H/r.height-H/2)/z;
  const gate=nikoExteriorGate();
  if(dunePassNear()&&Math.abs(x-duneBasinAPI.PASS.x)<38&&y>=duneBasinAPI.PASS.y-45&&y<=duneBasinAPI.PASS.y+12){
   stumpTapCapture.set(e.pointerId,{x:e.clientX,y:e.clientY,kind:'basin-enter'});return;
@@ -28554,8 +28593,8 @@ gameCanvas.addEventListener('pointerup',e=>{
  }
  if(collapseRemaining>0)return;
  // Haigen's private indoor state must not block the explorer's building taps.
- const wx=cam.x+((e.clientX-bounds.left)*W/bounds.width-W/2)/z;
- const wy=cam.y+((e.clientY-bounds.top)*H/bounds.height-H/2)/z;
+ const wx=impactPointerX()+((e.clientX-bounds.left)*W/bounds.width-W/2)/z;
+ const wy=impactPointerY()+((e.clientY-bounds.top)*H/bounds.height-H/2)/z;
  teamSelection=null;
  // An actual doorway takes precedence over a painted chair or a character
  // standing in front of it; the other exterior hit areas stay unchanged.
@@ -35745,6 +35784,8 @@ function frame(now){
   let t=measure?performance.now():0;
   worldActionPrompt=null;worldNameBox=null;
   updateDoorExposure(now);
+  const physicalCam=cam;cam=impactCameraFrame(now);
+  try{
   if(duneBasinVisit){drawDuneBasin();updateIncaHud();}else if(nikoVisit){drawNikoVale();updateIncaHud();}else if(alfheimVisit){drawAlfheim();updateIncaHud();}else if(emberRoom){drawEmberInterior();updateIncaHud();}else{draw();drawMoonlight();drawMossfenNight();updateIncaHud();
   if(visitorRoom==='ship')drawShipRoom();
   else if(visitorRoom==='hall')drawIncaStudioRoom();
@@ -35758,6 +35799,7 @@ function frame(now){
   if(!duneBasinVisit&&!nikoVisit&&!alfheimVisit){drawWorldLandmarkName(dt,now);drawSaltwickConversation();drawWandererGreeting();drawCampResidentConversation(now);drawWorldActionPrompt(now);}
   renderLandingClueCard(now);
   renderKevTorchChoice();
+  }finally{cam=physicalCam;}
   if(measure)diag.renderMs+=performance.now()-t;
   if(!window.__haigenWorldReady)saltwickArt?.warmLodge?.();
   window.__haigenWorldReady=true;
@@ -36369,6 +36411,7 @@ if(!state.duneBasinVisit&&!state.nikoVisit&&!alfheimAPI?.restore(state.alfheimVi
  gameCanvas.addEventListener('pointercancel',e=>emberTapStarts.delete(e.pointerId),true);
  restoreEmberVisit();
  window.__v127Bridge={
+  impactCameraMode:()=>impactCameraMode,cycleImpactCamera,
   focusHaigen:()=>{cam.x=state.x;cam.y=state.y;cameraDetached=true;return true},
   snapshot:()=>{
    const t=Math.max(0,Number(state.daytime)||0);
