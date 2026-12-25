@@ -26,9 +26,9 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.ht
    return {guard:p,sentry:q,guardArt:guardPostArt.naturalWidth,sentryArt:sentryArt.naturalWidth,roomArt:guardInteriorArt.naturalWidth,
    door:spotScreen(p.x-26,p.y+38),sentryTap:spotScreen(q.x,q.y-30),guardFeet:guardDoorFeet(),sentryFeet:sentryStand(),actor:{x:a.x,y:a.y},who:controlledSibling,
    room:campDoorRoom?.kind,inside:campDoorRoom&&[campDoorRoom.x,campDoorRoom.y],entry:campDoorRoom?.entry,stored:state.campDoorVisit?.kind,walk:campDoorWalk?.door,
-   action:actionButtonState().verb,dry:incaLand(a.x,a.y),sentryOpen:incaLand(q.x,q.y+44),sentryWall:sentryPostBlocked(q.x,q.y+13),sentryPost:sentryPostBlocked(q.x+48,q.y+42)};
+   action:actionButtonState().verb,dry:incaLand(a.x,a.y),sentryOpen:incaLand(q.x,q.y+sentryY(44)),sentryWall:sentryPostBlocked(q.x,q.y+sentryY(13)),sentryPost:sentryPostBlocked(q.x+48*SENTRY_SCALE,q.y+sentryY(42))};
   },
-  survey(){const p=woodlandSentry;let n=0,wet=0,min=Infinity;for(let x=p.x-61;x<=p.x+61;x+=5)for(let y=p.y+6;y<=p.y+51;y+=5){n++;if(!drySceneryGround(x,y,10)||walkingLakeLevel(x,y)<=1.045)wet++;min=Math.min(min,roadDistance(x,y));}return {n,wet,min,repair:!!civicDryFoot({x:p.x,y:p.y+13},autoStand)};},
+  survey(){const p=woodlandSentry;let n=0,wet=0,min=Infinity;for(let x=p.x-61*SENTRY_SCALE;x<=p.x+61*SENTRY_SCALE;x+=5)for(let y=p.y+sentryY(6);y<=p.y+sentryY(51);y+=5){n++;if(!drySceneryGround(x,y,10)||walkingLakeLevel(x,y)<=1.045)wet++;min=Math.min(min,roadDistance(x,y));}return {n,wet,min,repair:!!civicDryFoot({x:p.x,y:p.y+sentryY(13)},autoStand)};},
   save(){save();return this.read();}
  };`+k)});});
  await p.goto(url.href,{waitUntil:'domcontentloaded',timeout:120000});await p.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.guardAccessQA,undefined,{timeout:120000});
