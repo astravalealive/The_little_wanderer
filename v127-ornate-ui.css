@@ -607,6 +607,10 @@ body.v127-rpg .bottom .action.action-rune[aria-disabled="true"]{color:#d1c6ad;bo
 }
 @media (max-width:960px) and (max-height:350px) and (orientation:landscape){
  body.v127-rpg.v127-steer-centre #v127Root .v127-gear{bottom:calc(env(safe-area-inset-bottom,0px) + 114px)}
+}
+/* The right-hand dock lifts the gear into the raven portraits on compact
+   landscape phones. Keep the existing short-screen horizontal clearance. */
+@media (max-width:960px) and (max-height:380px) and (orientation:landscape){
  body.v127-rpg.v127-steer-right #v127Root .v127-gear{
   right:calc(env(safe-area-inset-right,0px) + 144px);
  }

@@ -34339,9 +34339,10 @@ function rebirthLandscapeStrength(actor){
  return coastSmooth(.28,.57,rebirthWoodlandWeight(actor.x,actor.y));
 }
 function rebirthLandscapeLift(actor,zoom,zoneY){
- if(rightStickFollowing)return 0;
- const strength=rebirthLandscapeStrength(actor);
- if(!strength)return 0;
+ // Touch dock obstruction is screen-relative, not a woodland biome effect.
+ // Keep the original Rebirth-only centred phone framing and manual pan rules.
+ if(rightStickFollowing||!rebirthWoodlandMode||W<=H||W>960||H>480||
+    !document.body.classList.contains('v127-steer-centre'))return 0;
  const now=performance.now(),sample=rebirthDockSample;
  if(sample.w!==W||sample.h!==H||now-sample.at>420){
   const dock=$('joy')?.getBoundingClientRect(),root=gameCanvas.getBoundingClientRect();
@@ -34350,7 +34351,7 @@ function rebirthLandscapeLift(actor,zoom,zoneY){
  }
  const clearance=H/2-rebirthDockSample.top+13;
  if(clearance<=0)return 0;
- return Math.min(clearance+zoneY*zoom,84,H*.24)*strength/zoom;
+ return Math.min(clearance+zoneY*zoom,84,H*.24)/zoom;
 }
 
 const rebirthSpeechSizes=new WeakMap();
