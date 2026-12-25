@@ -34175,6 +34175,32 @@ function incaHelpsNanny(dt,a,m,n){
 }
 // A short watch is a preference, never a reason to ignore sleep or a player order.
 let incaNightWatch=null,incaNightWatchDay=-1;
+// A watch is one bounded voluntary intention per night, not a fresh chore
+// after every reload. Store it alongside Inca's existing mind and position.
+function incaWatchPoint(p){return p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Math.min(dist(p,cottage),dist(p,firstFire))<=385?{x:p.x,y:p.y}:null;}
+function saveIncaWatch(m,a,q,day){
+ m.lastNightWatchDay=day;
+ m.nightWatchDuty={day,until:q.untilClock,legs:q.legs,goal:incaWatchPoint(q.goal),last:incaWatchPoint(q.last)};
+ if(a.ready&&!a.room)m.position={x:a.x,y:a.y,room:null};
+ save();
+}
+function clearIncaWatch(m=state.incaMind){
+ incaNightWatch=null;
+ if(m&&m.nightWatchDuty){delete m.nightWatchDuty;save();}
+ return false;
+}
+function restoreIncaWatch(m,a,day){
+ const p=m.nightWatchDuty;if(!p)return null;
+ const remaining=p.until-state.residentClock;
+ if(p.day!==day||m.lastNightWatchDay!==day||!Number.isFinite(p.until)||remaining<=0||remaining>54000||!Number.isInteger(p.legs)||p.legs<0||p.legs>4){clearIncaWatch(m);return null;}
+ const goal=incaWatchPoint(p.goal),last=incaWatchPoint(p.last);
+ // Re-survey the route against current world geometry/danger, not a stale path.
+ return {until:time+remaining,untilClock:p.until,legs:p.legs,goal:goal&&incaWatchLine(a,goal)?goal:null,last,hold:0};
+}
+function finishIncaWatch(m,q){
+ if(q?.legs>0)incaRemember(m,'I checked '+q.legs+' '+(q.legs===1?'point':'points')+' near camp while keeping watch.','night-watch');
+ return clearIncaWatch(m);
+}
 function incaWatchSleepers(a){
  const out=[];
  if(state.resting&&!siblingAway('haigen'))out.push(state);
@@ -34208,24 +34234,26 @@ function incaWatchRetreat(a,from,dt){
 }
 function incaNightWatchTick(dt,a,m,n){
  const phase=(state.daytime%180+180)%180,day=Math.floor(state.daytime/180);
- const stop=()=>{incaNightWatch=null;return false;};
+ const stop=()=>clearIncaWatch(m);
  if(phase<83||phase>=154||controlledSibling==='inca'||!a.ready||a.room||a.napping||a.nightRest||
     !companionOutside()||siblingAway('inca')||sharedRaftActorRide('inca')||incaNightCommitment(a)||incaOutingBusy()||
     a.foodPause>0||n.energy<=43||n.hunger<=42||n.health<66||!incaLand(a.x,a.y)||
     Math.min(dist(a,cottage),dist(a,firstFire))>385)return stop();
  let q=incaNightWatch;
+ if(!q&&m.nightWatchDuty)q=incaNightWatch=restoreIncaWatch(m,a,day);
  if(q?.from){
   if(time>=q.retreatUntil||!incaWatchRetreat(a,q.from,dt))return stop();
   return true;
  }
  const sleepers=incaWatchSleepers(a);
- if(!sleepers.length||q&&time>=q.until)return stop();
+ if(!sleepers.length)return stop();
+ if(q&&(q.legs>=4||time>=q.until||state.residentClock>=q.untilClock))return finishIncaWatch(m,q);
  const danger=campDanger(a.x,a.y);
  if(!q){
-  if(incaNightWatchDay===day||n.energy<58||danger)return false;
+  if(incaNightWatchDay===day||m.lastNightWatchDay===day||n.energy<58||danger)return false;
   incaNightWatchDay=day;
-  q=incaNightWatch={until:time+54000,legs:0,goal:null,last:null,hold:0};
-  a.target=null;a.activity=null;
+  q=incaNightWatch={until:time+54000,untilClock:state.residentClock+54000,legs:0,goal:null,last:null,hold:0};
+  a.target=null;a.activity=null;saveIncaWatch(m,a,q,day);
  }
  if(danger){
   // Hidden danger may stop a round but doesn't count as seeing an enemy.
@@ -34238,7 +34266,7 @@ function incaNightWatchTick(dt,a,m,n){
     incaRemember(m,'I saw a '+kind+' near camp on my night watch.','trail-warning');
     if(sleepers.includes(state)&&dist(a,state)<=200&&dist(state,seen)<=215)interruptHaigenRest();
     if(dist(a,state)<360)notify('Inca: '+(kind==='wolf'?'Wolf':'Boar')+' near camp! Stay back.');
-    q.from={x:seen.x,y:seen.y};q.retreatUntil=time+2300;save();return true;
+    q.from={x:seen.x,y:seen.y};q.retreatUntil=time+2300;delete m.nightWatchDuty;save();return true;
    }
    q.hold=q.hold||time+3800;q.lookAt=time+550;
    a.dir={up:'right',right:'down',down:'left',left:'up'}[a.dir]||'down';
@@ -34249,7 +34277,7 @@ function incaNightWatchTick(dt,a,m,n){
  q.hold=0;
  m.thought='I’ll make a quiet round while everyone sleeps.';
  if(!q.goal){
-  if(q.legs>=4)return stop();
+  if(q.legs>=4)return finishIncaWatch(m,q);
   const p=sleepers[0];
   for(const radius of [125,172,208]){
    for(let i=0;i<8;i++){
@@ -34261,11 +34289,13 @@ function incaNightWatchTick(dt,a,m,n){
    if(q.goal)break;
   }
   if(!q.goal)return stop();
+  saveIncaWatch(m,a,q,day);
  }
  const d=dist(a,q.goal);
- if(d<5){q.last=q.goal;q.goal=null;q.legs++;a.moving=false;return true;}
+ if(d<5){q.last=q.goal;q.goal=null;q.legs++;a.moving=false;saveIncaWatch(m,a,q,day);return true;}
  const step=Math.min(d,Math.min(50,dt)*.071);
  if(!moveIncaOutside((q.goal.x-a.x)/d*step,(q.goal.y-a.y)/d*step,dt))return stop();
+ m.position={x:a.x,y:a.y,room:null};
  return true;
 }
 function incaThink(dt,a){
@@ -34288,8 +34318,9 @@ function incaThink(dt,a){
  if(a.room&&nightStrength()>=.60&&incaNightCommitment(a)&&sleepCycle.canContinue(n.energy,n.health,n.hunger)){
   a.room=null;a.wait=0;a.target=null;
  }
- if(a.nightRest)return false;
+ if(a.nightRest){clearIncaWatch(m);return false;}
  if(a.napping){
+  clearIncaWatch(m);
   if(campDanger(a.x,a.y)){a.napping=false;a.napGoal=null;a.napTravel=0;}
   else{a.moving=false;return true;}
  }
@@ -34323,7 +34354,7 @@ function incaThink(dt,a){
  else{releaseCampChore('store','inca');const count=Math.min(Math.floor(state.wood)-3,Math.floor(woodStoreLimit()-state.woodStored));if(count>0){state.wood-=count;state.woodStored+=count;finishCampChore('store','inca',count);a.storeTravel=0;a.choreRestUntil=time+20000;a.foodPause=1200;a.moving=false;gatheringPose(true,1000);incaRemember(m,'Stored '+count+' timber for camp.','camp');save();return true;}a.storeTravel=0;a.storeRetry=time+30000;}
  }else a.storeTravel=0;
  if(a.ready&&!a.activity&&!a.target&&!a.foodPause&&!a.room&&n.energy>40&&n.hunger>35&&nightStrength()<=.60&&!campDanger(a.x,a.y)&&vegetableBasket(true)&&(vegetableBasket(true)>=vegetableBasketLimit||!gardenRipe())&&walkGardenBasket(a,dt,true))return true;
- if(fieldRavenIncaPickup(dt,a,n)||teamWalkOrder('inca',dt)||incaSaplingVisit(dt,a,m,n)){incaNightWatch=null;return true;}
+ if(fieldRavenIncaPickup(dt,a,n)||teamWalkOrder('inca',dt)||incaSaplingVisit(dt,a,m,n)){clearIncaWatch(m);return true;}
  if(incaNightWatchTick(dt,a,m,n))return true;
  if(siblingSenseCuriosity('inca',dt))return true;
  return window.HaigenIncaSurvival(dt,a,m,n,{siblingTalk,sharedEncounter,campDanger,campsiteFire,dist,incaLand,incaWalkTo,incaRemember,save,berryReady,state,objects,gatheringPose,gardenPlot,farmWork,siblingLeisureTick,incaChooseActivity,nightStrength,campMealRecipe,cookCampMeal,incaArtTick,nightForage:time<incaNightForageUntil,finishNightForage:()=>{incaNightForageUntil=0},sleepCycle});
@@ -34593,14 +34624,14 @@ function drawIncaVisit(left,top,w,h){
 
 function tickInca(dt){
  incaArtPose=false;
- if(controlledSibling==='inca'||siblingAway('inca')||incaStudioVisit||!companionOutside())incaNightWatch=null;
+ if(controlledSibling==='inca'||siblingAway('inca')||incaStudioVisit||!companionOutside())clearIncaWatch();
  if(siblingAway('inca'))return;
  if(controlledSibling==='inca'){
   incaStudioApproach=null;
   if(incaStudioVisit)incaStudioVisitEnd(incaActor,incaMind());
  }
- if(sharedRaftActorRide('inca'))return;
- if(emberDoorWalk?.who==='inca'||emberRoom?.who==='inca'||campDoorWalk?.who==='inca'||campDoorRoom?.who==='inca'||frostApproach?.who==='inca')return;
+ if(sharedRaftActorRide('inca')){clearIncaWatch();return;}
+ if(emberDoorWalk?.who==='inca'||emberRoom?.who==='inca'||campDoorWalk?.who==='inca'||campDoorRoom?.who==='inca'||frostApproach?.who==='inca'){clearIncaWatch();return;}
  const a=incaActor;
  if(!incaStudioVisit)incaNoticeTrailHazard(a);
  const dark=nightStrength();
@@ -34625,11 +34656,11 @@ function tickInca(dt){
  if(a.room&&(nightStrength()<.25||a.room!==(shared?'home':'ship'))){
   a.room=null;a.wait=600;a.target=null;
  }
- if(a.room)return;
+ if(a.room){clearIncaWatch();return;}
  if(!a.ready&&door&&incaLand(door.x,door.y)){Object.assign(a,{...door,ready:true})}
  if(!a.ready){for(let radius=100;radius<=500&&!a.ready;radius+=50)for(let i=0;i<16&&!a.ready;i++){const x=cottage.x+Math.cos(i*Math.PI/8)*radius,y=cottage.y+Math.sin(i*Math.PI/8)*radius;if(incaLand(x,y)){Object.assign(a,{x,y,homeX:x,homeY:y,ready:true});}}if(!a.ready)return;}
  if(sleepCycle.windDown(dark,{directed:incaNightCommitment(a)&&sleepCycle.canContinue(incaMind().needs.energy,incaMind().needs.health,incaMind().needs.hunger),safe:!campDanger(a.x,a.y)})){
-  a.target=null;
+  clearIncaWatch();a.target=null;
   a.bedTravel=(a.bedTravel||0)+dt;
   if(door&&a.bedTravel<24000&&!a.nightRest){
    a.napping=false;
