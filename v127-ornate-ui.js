@@ -82,6 +82,7 @@ el.innerHTML=[
  '<button data-action="artBtn">World appearance</button>',
  '<button data-action="devKitBtn">🧰 Developer testing</button>',
  '<button type="button" id="v127ToggleCoords">📍 Show coordinates</button>',
+ '<button type="button" id="v127ImpactCamera">Camera impact: subtle</button>',
  '</details>',
  '<button id="v127CloseSettings">Close menu</button></aside>'
 ].join('');
@@ -153,6 +154,14 @@ function refreshSoundSetting(){
  soundSetting.setAttribute('aria-pressed',String(mode!=='off'));
 }
 soundSetting.addEventListener('click',()=>{$('soundBtn')?.click();refreshSoundSetting()});
+const impactSetting=$('v127ImpactCamera');
+function renderImpactSetting(){
+ const mode=engine.impactCameraMode?.()??0;
+ impactSetting.textContent='Camera impact: '+['off','subtle','standard'][mode];
+ impactSetting.setAttribute('aria-label',impactSetting.textContent+'. Tap to change.');
+}
+impactSetting.addEventListener('click',()=>{engine.cycleImpactCamera?.();renderImpactSetting()});
+renderImpactSetting();
 function setMenuOpen(open){
  $('v127Settings').classList.toggle('open',open);
  $('v127Gear').setAttribute('aria-expanded',String(open));
