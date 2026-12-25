@@ -15265,6 +15265,10 @@ else if(o.kind==='fungi'){for(let j=0;j<3;j++){const xx=x+j*13-13;ctx.fillStyle=
 else if(o.kind==='stump'){ellipse(x,y+6,23,10,'#365e3d');ctx.fillStyle='#79563b';ctx.fillRect(x-14,y-17,28,22);ellipse(x,y-17,15,7,'#b9946a');ellipse(x,y-17,9,4,'#8b6849')}
 else{for(let j=-2;j<=2;j++){ctx.strokeStyle='#4f8c4b';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(x+j*7,y-14,x+j*12,y-25+Math.sin(time*.001+o.seed)*3);ctx.stroke()}}}
 const smoothLight=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
+// A single clock interpretation for the legacy HUD, ornate HUD and room lighting.
+function daylightPhase(t=state.daytime){const p=(t%180+180)%180;
+ return p<45?'Morning':p<72?'Afternoon':p<90?'Sunset':p<162?'Night':'Sunrise';
+}
 function nightStrength(){const p=(state.daytime%180+180)%180;
  return p<72?0:p<90?smoothLight((p-72)/18):p<162?1:1-smoothLight((p-162)/18);
 }
@@ -17861,7 +17865,7 @@ drawFrosthold();drawEmberMountain();drawEmberCrossing(drawables);
  // Night is now painted into the landscape itself: no purple fog/filter.
  // A very light midnight tint preserves individual object colours and bright flowers.
  const viewX=cam.x-W/zoom,viewY=cam.y-H/zoom,viewW=W/zoom*2,viewH=H/zoom*2;
- ctx.save();ctx.globalAlpha=darkness*.17;ctx.fillStyle='#0a1740';
+ ctx.save();ctx.globalAlpha=doorExteriorNight(darkness,doorExposureClock)*.17;ctx.fillStyle='#0a1740';
  ctx.fillRect(viewX,viewY,viewW,viewH);ctx.restore();
  // Light sources are drawn AFTER the blue night wash so their warm colours survive.
  const glow=(x,y,r,strength,phase=0)=>{
@@ -17915,7 +17919,7 @@ drawFrosthold();drawEmberMountain();drawEmberCrossing(drawables);
  moon.addColorStop(0,'rgba(143,185,240,'+(darkness*.15)+')');
  moon.addColorStop(1,'rgba(143,185,240,0)');
  ctx.fillStyle=moon;ctx.fillRect(state.x-155,state.y-155,310,310);ctx.restore();
-} ctx.restore();ctx.restore();const regionLabel=$('regionName');if(regionLabel){const place=expandedRegion(state.x,state.y)?.name||'Haigen’s Woodlands';writeHudText(regionLabel,place+(state.autonomy&&autoJobLabel?' · 🤖 '+autoJobLabel:''));}const day=1+Math.floor(state.daytime/180),phase=(()=>{const p=(state.daytime%180+180)%180;return p<45?'Morning':p<72?'Afternoon':p<90?'Sunset':p<162?'Night':'Sunrise'})();writeHudText($('day'),`Day ${day} • ${phase} • ${state.weather.mode==='rain'?'🌧️ Showers':'🌤️ Clear'}`);writeHudText($('resources'),`🪵 ${state.wood}   🪨 ${state.stone}   🍓 ${state.berries}   🪓 ${state.tools.axe}   🔦 ${state.tools.torch}   🍲 ${state.food}   🌿 ${state.twigs}   🍃 ${state.leaves}   🥚 ${state.eggs}   🍄 ${state.mushrooms}   🌼 ${Object.values(state.herbs).reduce((a,b)=>a+b,0)}   🧪 ${state.potions}`);}function controllerMove(){const pad=getGameplayPad();if(!pad)return {x:0,y:0};const axis=i=>Math.abs(pad.axes[i]||0)>.18?pad.axes[i]:0;const down=i=>pad.buttons[i]&&pad.buttons[i].pressed?1:0;let x=axis(0),y=axis(1);if(pad.mapping==='standard'){x+=down(15)-down(14);y+=down(13)-down(12)}return {x,y}}const playerMotion={dir:'down',moving:false,anim:0};function haigenManualFacing(previous,dx,dy){
+} ctx.restore();ctx.restore();const regionLabel=$('regionName');if(regionLabel){const place=expandedRegion(state.x,state.y)?.name||'Haigen’s Woodlands';writeHudText(regionLabel,place+(state.autonomy&&autoJobLabel?' · 🤖 '+autoJobLabel:''));}const day=1+Math.floor(state.daytime/180),phase=daylightPhase();writeHudText($('day'),`Day ${day} • ${phase} • ${state.weather.mode==='rain'?'🌧️ Showers':'🌤️ Clear'}`);writeHudText($('resources'),`🪵 ${state.wood}   🪨 ${state.stone}   🍓 ${state.berries}   🪓 ${state.tools.axe}   🔦 ${state.tools.torch}   🍲 ${state.food}   🌿 ${state.twigs}   🍃 ${state.leaves}   🥚 ${state.eggs}   🍄 ${state.mushrooms}   🌼 ${Object.values(state.herbs).reduce((a,b)=>a+b,0)}   🧪 ${state.potions}`);}function controllerMove(){const pad=getGameplayPad();if(!pad)return {x:0,y:0};const axis=i=>Math.abs(pad.axes[i]||0)>.18?pad.axes[i]:0;const down=i=>pad.buttons[i]&&pad.buttons[i].pressed?1:0;let x=axis(0),y=axis(1);if(pad.mapping==='standard'){x+=down(15)-down(14);y+=down(13)-down(12)}return {x,y}}const playerMotion={dir:'down',moving:false,anim:0};function haigenManualFacing(previous,dx,dy){
  const ax=Math.abs(dx),ay=Math.abs(dy),side=previous==='left'||previous==='right';
  // Near a diagonal, retain the current atlas row until the other axis
  // clearly wins. Keep actual movement analog and deliberate turns immediate.
@@ -28947,10 +28951,12 @@ function longhouseBlocked(u,v){
 }
 // Paint warm interiors according to the same authoritative daylight clock.
 // Never advance time, change resources, hitboxes or indoor spawn locations.
-function indoorAmbientLight(left,top,w,h){
+function indoorAmbientLight(left,top,w,h,home=false){
  const n=nightStrength();
  if(n<=.015)return;
- ctx.save();ctx.globalAlpha=.23*n;ctx.fillStyle='#17253d';ctx.fillRect(left,top,w,h);ctx.restore();
+ // The home has a warm interior, but must still visibly read as night.
+ // Other room palettes are unchanged. Do not tint the HUD or door prompt.
+ ctx.save();ctx.globalAlpha=(home?.40:.23)*n;ctx.fillStyle='#17253d';ctx.fillRect(left,top,w,h);ctx.restore();
 }
 function drawHomeInteriorScene(visiting=false){
  if(displayedHouseTier()===1)return;
@@ -28987,12 +28993,13 @@ function drawHomeInteriorScene(visiting=false){
   }
  }
  }
- indoorAmbientLight(left,top,size,roomHeight);
+ if(visiting)drawCampDoorPlayer(left,top,size,roomHeight);
+ indoorAmbientLight(left,top,size,roomHeight,true);
  ctx.font='bold '+Math.max(15,Math.round(cw/36))+'px Georgia';
  ctx.fillStyle='#f3d9a1';ctx.textAlign='center';
  ctx.fillText((state.forgottenLanding?.restored?'HAIGEN & INCA’S HOME':'HAIGEN’S HOME')+' · LEVEL '+tier+(floor?' · UPSTAIRS':''),cw/2,Math.max(22,top-18));
  ctx.font=Math.max(12,Math.round(cw/52))+'px Georgia';
- if(visiting){drawCampDoorPlayer(left,top,size,roomHeight);setVisitorDoorBounds(left+size*.5,top+roomHeight*.94,size*.21,roomHeight*.16);ctx.restore();return}
+ if(visiting){setVisitorDoorBounds(left+size*.5,top+roomHeight*.94,size*.21,roomHeight*.16);ctx.restore();return}
  ctx.fillText('Walk to the bottom doorway to leave',cw/2,top+roomHeight+28);
  ctx.restore();
 }
@@ -35404,11 +35411,14 @@ function updateDoorExposure(now){
  if(doorWasPhysical&&!inside&&!visitorRoom&&!nikoVisit&&!alfheimVisit&&!emberRoom&&!duneBasinVisit)doorExposureAt=now;
  doorWasPhysical=inside;
 }
-function doorMoonOpacity(n,now){
- if(!Number.isFinite(doorExposureAt))return n*.60;
- const settle=haigenReducedMotion?.matches?1:clamp((now-doorExposureAt)/280,0,1);
- return n*.60*(.8+.2*settle);
+function doorExteriorNight(n,now){
+ if(!Number.isFinite(doorExposureAt)||haigenReducedMotion?.matches)return n;
+ // Brief visual adaptation only. Both exterior night washes settle together,
+ // instead of applying most of the night mask on the first outside frame.
+ const settle=smoothLight((now-doorExposureAt)/1350);
+ return n*(.5+.5*settle);
 }
+function doorMoonOpacity(n,now){return .60*doorExteriorNight(n,now);}
 function campfireNightLight(f,now){
  const main=isMainCampfire(f);
  return [f.x,f.y-(main?24:18),(main?328:245)+8*Math.sin(now*.007),'255,168,65'];
@@ -36603,7 +36613,7 @@ if(!state.duneBasinVisit&&!state.nikoVisit&&!alfheimAPI?.restore(state.alfheimVi
     x:state.x,y:state.y,
     health:state.health,energy:state.energy,hunger:state.hunger,mana:Number(state.mana)||0,
     day:1+Math.floor(t/180),
-    phase:['Morning','Afternoon','Evening','Night'][Math.floor((t%180)/45)]||'Morning',
+    phase:daylightPhase(t),
     stage:Number(state.story?.stage)||0,
     oldStreamQuestRetired:!!state.story?.oldStreamQuestRetired,
     equipped:state.equipped,wood:state.wood,stone:state.stone,
