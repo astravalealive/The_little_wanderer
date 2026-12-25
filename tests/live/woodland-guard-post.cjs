@@ -1,0 +1,37 @@
+'use strict';
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core'),assert=require('node:assert/strict'),path=require('node:path');
+const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.html');assert.equal(url.hostname,'127.0.0.1');
+(async()=>{const b=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});try{
+ for(const [width,height,dpr] of [[390,844,3],[1024,768,2]]){const p=await b.newPage({viewport:{width,height},deviceScaleFactor:dpr,isMobile:true,hasTouch:true}),errors=[];p.on('pageerror',e=>errors.push(e.message));
+ await p.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
+ await p.route('**/haigen-engine-v588.js?*',async r=>{const res=await r.fetch(),s=await res.text(),k=' window.__v127Bridge={';assert.equal(s.split(k).length,2);await r.fulfill({response:res,body:s.replace(k,`
+ const guardScreen=(x,y)=>{const root=gameCanvas.getBoundingClientRect(),z=worldZoom();return[root.left+(W/2+(x-cam.x)*z)*root.width/W,root.top+(H/2+(y-cam.y)*z)*root.height/H]};
+ window.guardQA={
+  reviewed(){return woodlandGuardReviewed;},
+  setup(){state.autonomy=false;state.resting=false;state.daytime=55;idleTime=0;close();cameraDetached=true;chartSurvey=true;cameraReleaseAt=Infinity;cam.x=2584;cam.y=1071;setCameraZoom(.72);return this.read()},
+  read(){const p=woodlandGuardPost;if(!p)return null;const point=guardScreen(p.x,p.y-135);return {p:{...p},index:state.woodlandGuardSite,art:lookoutTowerArt.naturalWidth,point,hit:document.elementFromPoint(...point)===gameCanvas,actor:[state.x,state.y],lookout:state.haigenLookout,mark:worldNameCandidates().some(m=>m[0]==='woodland-guard')}},
+  survey(){const p=woodlandGuardPost;let min=Infinity,wet=0,solid=0,n=0;for(let x=p.x-84;x<=p.x+84;x+=4)for(let y=p.y+19;y<p.y+65;y+=4){n++;if(!drySceneryGround(x,y,12)||walkingLakeLevel(x,y)<=1.045)wet++;min=Math.min(min,roadDistance(x,y));if(blockedBySolid(x,y))solid++;}
+   const approach={x:p.x,y:p.y+85},wall={x:p.x,y:p.y+40},result=resolveSolidMovement(approach.x,approach.y,wall.x,wall.y);
+   const points=[];for(let i=0;i<=20;i++){const x=2450+(2650-2450)*i/20,y=1150+(1060-1150)*i/20;points.push({x,y,dry:incaLand(x,y),tower:guardPostBlocked(x,y)});}
+   return {n,wet,min,solid,approach:incaLand(approach.x,approach.y),wall:blockedBySolid(wall.x,wall.y),result,points,repair:civicDryFoot(wall,autoStand)};
+  },
+  walk(who){releaseMovement();const a=who==='inca'?incaActor:state;controlledSibling=who;state.autonomy=false;state.resting=false;idleTime=0;let start={x:2470,y:1141};if(who==='inca'){Object.assign(a,{ready:true,room:null,target:null,route:null,moving:false,doorWait:0});incaMind().position={...start,room:null};}Object.assign(a,start);focusGameSiblingCamera(a);setCameraZoom(.85);return this.walkRead()},
+  walkRead(){const a=controlledSibling==='inca'?incaActor:state;return {x:a.x,y:a.y,dry:incaLand(a.x,a.y),road:roadDistance(a.x,a.y),who:controlledSibling,joy:[joy.x,joy.y],room:incaActor.room,visit:incaVisit?.kind,studio:!!incaStudioVisit,away:siblingAway('inca'),moving:incaActor.moving}},
+  persist(){save();return state.woodlandGuardSite},
+  conflict(){const saved=woodlandGuardPost,idx=state.woodlandGuardSite;const obj={x:saved.x,y:saved.y+32,kind:'campfire',fuel:7,lit:false,id:'disposable-guard-fixture'};state.structures.push(obj);woodlandGuardPost=null;woodlandGuardReviewed=false;prepareWoodlandGuardPost();const next=woodlandGuardPost;const same=state.structures.includes(obj)&&obj.fuel===7&&obj.x===saved.x;state.structures=state.structures.filter(x=>x!==obj);return {same,next,original:saved,idx};}
+ };`+k)});});
+ await p.goto(url.href,{waitUntil:'domcontentloaded',timeout:120000});await p.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.guardQA,undefined,{timeout:120000});
+ const skip=p.locator('#woodlandOpeningSkip');if(await skip.isVisible())await skip.tap().catch(()=>{});await p.waitForFunction(()=>document.getElementById('woodlandOpening')?.hidden,undefined,{timeout:120000});
+ await p.waitForFunction(()=>guardQA.reviewed(),undefined,{timeout:120000});assert.ok(await p.evaluate(()=>guardQA.read()),'No safe guard slot after site review');
+ await p.evaluate(()=>guardQA.setup());await p.waitForFunction(()=>guardQA.read().art>0,undefined,{timeout:120000});await p.waitForTimeout(1000);const first=await p.evaluate(()=>guardQA.read()),s=await p.evaluate(()=>guardQA.survey());console.log('GUARD',width,JSON.stringify({first,s}));
+ assert.ok(Math.hypot(first.p.x-2584,first.p.y-1071)<200,JSON.stringify(first.p));assert.ok(first.hit&&first.mark);assert.equal(s.wet,0);assert.equal(s.n,s.solid);assert.ok(s.min>=48&&s.approach&&s.wall&&s.repair);assert.ok(s.points.every(q=>q.dry&&!q.tower));assert.ok(s.result.y>=first.p.y+65,JSON.stringify(s.result));
+ if(process.env.PROOF_DIR)await p.screenshot({path:path.join(process.env.PROOF_DIR,'guard-'+width+'.png')});
+ await p.touchscreen.tap(...first.point);await p.getByRole('heading',{name:'Woodland guard post',exact:true}).waitFor({state:'visible',timeout:5000});assert.deepEqual((await p.evaluate(()=>guardQA.read())).actor,first.actor);await p.locator('#closeBtn').tap();
+ const cdp=await p.context().newCDPSession(p),send=(type,points)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:points});
+ for(const who of [width===390?'haigen':'inca']){const badge=p.getByRole('button',{name:who==='haigen'?'Control Haigen':'Control Inca',exact:true});if(await badge.getAttribute('aria-pressed')!=='true')await badge.tap();await p.waitForTimeout(280);const start=await p.evaluate(w=>guardQA.walk(w),who);assert.ok(start.dry);const box=await p.locator('#joy').boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;await p.waitForTimeout(450);
+ const id=who==='inca'?2:1;await send('touchStart',[{x,y,id}]);await send('touchMove',[{x:x+box.width*.35,y:y-box.height*.16,id}]);try{await p.waitForFunction(start=>Math.hypot(guardQA.walkRead().x-start.x,guardQA.walkRead().y-start.y)>180,start,{timeout:22000});}catch(e){console.log('WALK TIMEOUT',who,await p.evaluate(()=>guardQA.walkRead()),await p.evaluate(()=>({joy:document.getElementById('joy').getBoundingClientRect().toJSON(),active:document.elementFromPoint(document.getElementById('joy').getBoundingClientRect().x+45,document.getElementById('joy').getBoundingClientRect().y+45)?.id})));throw e;}finally{await send('touchEnd',[]);}const after=await p.evaluate(()=>guardQA.walkRead());assert.ok(after.dry&&after.road<40,JSON.stringify(after));console.log('WALK',width,who,start,after);}
+ await cdp.detach();
+ const slot=await p.evaluate(()=>guardQA.persist());await p.reload({waitUntil:'domcontentloaded'});await p.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.guardQA&&guardQA.reviewed(),undefined,{timeout:120000});const restored=await p.evaluate(()=>guardQA.read());assert.equal(restored.index,slot);assert.deepEqual(restored.p,first.p);console.log('RELOAD',width,restored.p);
+ const c=await p.evaluate(()=>guardQA.conflict());assert.ok(c.same&&(!c.next||c.next.x!==c.original.x||c.next.y!==c.original.y));console.log('EXISTING PROP',width,JSON.stringify(c));assert.deepEqual(errors,[]);console.log('PASS',width);await p.close();
+ }
+ }finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)});

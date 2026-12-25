@@ -1512,7 +1512,13 @@ function landSceneryFootprint(o){
  const dry=drySceneryGround(o.x,o.y,margin);
  sceneryWaterCache.set(o,{x:o.x,y:o.y,margin,dry,river:southernRiverTerrainReady});return dry;
 }
-function canPlaceScenery(o){return !stumpEntranceClear(o)&&!farmSceneryClear(o)&&!workshopClearing(o)&&!sacredGroveClear(o)&&!frostholdSceneryClear(o)&&!habitatClearance(o)&&islandDepth(o.x,o.y)>shoreSceneryClearance(o)&&landSceneryFootprint(o)&&!saltwickVergeHidden.has(o.id)&&!emberApproachClutter(o)}
+function canPlaceScenery(o){return !guardPostBlocked(o.x,o.y)&&!stumpEntranceClear(o)&&!farmSceneryClear(o)&&!workshopClearing(o)&&!sacredGroveClear(o)&&!frostholdSceneryClear(o)&&!habitatClearance(o)&&islandDepth(o.x,o.y)>shoreSceneryClearance(o)&&landSceneryFootprint(o)&&!saltwickVergeHidden.has(o.id)&&!emberApproachClutter(o)}
+let woodlandGuardPost=null,woodlandGuardReviewed=false;
+const woodlandGuardSites=Object.freeze([[2664,1171],[2544,951],[2684,1171],[2644,1191],[2564,931],[2544,931],[2524,931],[2484,951],[2464,971],[2504,951],[2664,1191],[2644,1211]]);
+function guardPostFoundation(p,x,y,pad=0){
+ return !!p&&Math.abs(x-p.x)<85+pad&&y>p.y+18-pad&&y<p.y+65+pad;
+}
+function guardPostBlocked(x,y){return guardPostFoundation(woodlandGuardPost,x,y);}
 const objects=[];for(let i=0;i<1050;i++){let x=80+seeded(i*3)*2840,y=80+seeded(i*3+1)*2840;if(Math.hypot(x-1500,y-1500)<235)continue;const r=seeded(i*3+2);objects.push({id:i,x,y,type:r<.48?'tree':r<.69?'rock':r<.88?'bush':'flower',size:rand(0.85,1.25)})}for(let i=1050;i<1230;i++){let x=80+seeded(i*3)*2840,y=80+seeded(i*3+1)*2840;objects.push({id:i,x,y,type:'mushroom',size:.65+seeded(i*3+2)*.5})}for(let i=1230;i<2030;i++){const x=80+seeded(i*3)*2840,y=80+seeded(i*3+1)*2840;const v=seeded(i*3+2);objects.push({id:i,x,y,type:v<.42?'flower':v<.73?'bush':v<.92?'mushroom':'tree',size:.7+v*.5})}// New outer woodland ring preserves every original object and existing save coordinate.
 for(let i=2030;i<4400;i++){const x=100+seeded(i*3)*4000,y=100+seeded(i*3+1)*4000;if(x<2990&&y<2990)continue;const v=seeded(i*3+2);objects.push({id:i,x,y,type:v<.44?'tree':v<.62?'rock':v<.8?'bush':v<.93?'flower':'mushroom',size:.75+v*.55})}
 // Extra scenery uses fresh IDs; existing 0-4399 object IDs remain stable.
@@ -5680,7 +5686,7 @@ function haigenPerception(actor=state){
  for(const o of state.structures)add(o,o.kind==='campfire'?(o.lit?'lit campfire':'unlit campfire'):o.kind);
  for(const o of companions)if(!o.room)add(o,o.name);
  if(state.campTier)add(cottage,'home');
- add(gardenPlot,state.gardenTier?'vegetable garden':'garden plot');add(ruins,'rune stone');add(state.haigenLookout,'my lookout');
+ add(gardenPlot,state.gardenTier?'vegetable garden':'garden plot');add(ruins,'rune stone');add(state.haigenLookout,'my lookout');add(woodlandGuardPost,'woodland guard post');
  const p=landingSite();add(p,p?.restored?'Hall of Visions':'wrecked longboat');
  return {radius:Math.round(sight.radius),nearby:seen.sort((a,b)=>a.distance-b.distance).slice(0,28),darkness,note:'Outdoor sight from the character’s location and facing. Some close things are noticed to the side; darkness and solid obstacles limit the view.'};
 }
@@ -6594,18 +6600,49 @@ function openLongshipRepair(){
 const lookoutTowerArt=new Image();lookoutTowerArt.decoding='async';
 const lookoutTowerSource='assets/lookout-weathered.webp?v=1';
 let lookoutTowerRequested=false;
-function drawHaigenLookout(){
- const p=state.haigenLookout;if(!p||Math.abs(p.x-cam.x)>950||Math.abs(p.y-cam.y)>750)return;
+function drawHaigenLookout(){drawWoodlandTower(state.haigenLookout,360);}
+function drawWoodlandGuardPost(){drawWoodlandTower(woodlandGuardPost,320);}
+function drawWoodlandTower(p,h){
+ if(!p||Math.abs(p.x-cam.x)>950||Math.abs(p.y-cam.y)>750)return;
  if(!lookoutTowerRequested){
   lookoutTowerRequested=true;
   lookoutTowerArt.onerror=()=>{lookoutTowerArt.onerror=null;lookoutTowerArt.src=lookoutTowerSource+'&retry=1';};
   lookoutTowerArt.src=lookoutTowerSource;
  }
  if(lookoutTowerArt.complete&&lookoutTowerArt.naturalWidth){
- const h=360,w=h*2/3; // Exact approved foot plane and 1024:1536 aspect.
+ const w=h*2/3; // Approved weathered tower, exact aspect and original foot plane.
  ctx.drawImage(lookoutTowerArt,p.x-w/2,p.y+65-h,w,h);
  coverFireflyLights(lookoutTowerArt,p.x-w/2,p.y+65-h,w,h);
  }
+}
+function prepareWoodlandGuardPost(){
+ if(woodlandGuardReviewed||!window.__haigenWorldReady||!window.__haigenTrailsReady)return;
+ woodlandGuardReviewed=true;
+ const old=Number.isInteger(state.woodlandGuardSite)?state.woodlandGuardSite:-1;
+ const order=woodlandGuardSites.map((_,i)=>i).sort((a,b)=>(b===old)-(a===old));
+ for(const i of order){
+  const [x,y]=woodlandGuardSites[i],p={x,y};
+  // Existing player structures and placed objects take precedence. All
+  // candidate ground, frontage and route checks use the actual world.
+  const placed=[...state.structures,...worldEditorData.placed,state.haigenLookout,landingSite()].filter(Boolean);
+  if(placed.some(o=>Number.isFinite(o.x)&&Number.isFinite(o.y)&&Math.abs(o.x-x)<175&&Math.abs(o.y-y-32)<125))continue;
+  if(objects.some(o=>!state.removed.includes(o.id)&&!worldEditorHidden.has(o.id)&&guardPostFoundation(p,o.x,o.y,6)&&canPlaceScenery(o)))continue;
+  let clear=true;
+  for(let xx=x-85;xx<=x+85&&clear;xx+=8)for(let yy=y+18;yy<=y+65;yy+=8){
+   if(!drySceneryGround(xx,yy,12)||!autoStand(xx,yy)||roadDistance(xx,yy)<48){clear=false;break;}
+  }
+  if(!clear||![[-120,76],[0,86],[120,76]].every(([dx,dy])=>incaLand(x+dx,y+dy)))continue;
+  woodlandGuardPost=p;state.woodlandGuardSite=i;
+  // Update the normal nearest dry-foot recovery if an older saved player
+  // happened to be standing in this newly constructed footing.
+  civicFootingReviewed=false;break;
+ }
+}
+function tapWoodlandGuardPost(x,y){
+ const p=woodlandGuardPost;
+ if(!p||!lookoutTowerArt.naturalWidth||Math.abs(x-p.x)>86||y<p.y-248||y>p.y+65)return false;
+ open('<h2>Woodland guard post</h2><p>A lookout beside the eastern woodland trail, with a clear approach and a view along the road.</p><p>Coordinates: '+p.x+', '+p.y+'.</p><p>No guard assigned yet.</p>');
+ return true;
 }
 function haigenLookoutPanel(){
  const p=state.haigenLookout;
@@ -16078,6 +16115,7 @@ function worldNameCandidates(){
   ...crossings.map((b,i)=>['crossing-'+i,b.name,easternRiverX(b.y),b.y,185,b.y-52,true]),
   ...(southernRiverTerrainReady?southernRiver.bridges:[]).map((b,i)=>['southern-crossing-'+i,b.name,b.x,b.y,185,b.y-50,true]),
  ];
+ if(woodlandGuardPost)marks.push(['woodland-guard','Woodland Guard Post',woodlandGuardPost.x,woodlandGuardPost.y+85,170,woodlandGuardPost.y-255,true]);
  if(jagerOutdoors())marks.push(['jager','Jager',jager.x,jager.y,97,jager.y-84,true]);
  if(ship)marks.push(['landing',ship.restored?'Hall of Visions':'The Forgotten Landing',ship.x,ship.y+225,190,ship.y+45,true]);
  if(frostGate)marks.push(['frosthold','Frosthold Gatehouse',frostGate.x,frostGate.y+18,210,frostGate.y-100,true]);
@@ -17369,7 +17407,7 @@ for(let i=0;i<11;i++){
 }
 for(let i=0;i<13;i++){const a=i*2.399,bx=pond.x+Math.cos(a)*pond.rx*lakeRadius(a)*.96,by=pond.y+Math.sin(a)*pond.ry*lakeRadius(a)*.96;ctx.strokeStyle='#4e9566';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(bx,by+9);ctx.lineTo(bx+Math.sin(time*.001+i)*5,by-22);ctx.stroke()}if(!state.raftAfloat)drawRaft();function trollDoorwayTree(o){return (o.type==='tree'||o.type==='fir'||o.type==='bareTree'||o.kind==='tree'||o.kind==='fir')&&Math.abs(o.x-trollStumpHome.x)<310&&o.y>trollStumpHome.y-120&&o.y<trollStumpHome.y+310;}
 const faunaAtlasView=rebirthRenderBounds(ctx,2);
-const visible=sceneryInView(cam.x,cam.y,W/zoom/2+150,H/zoom/2+150).filter(o=>Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150&&!trollDoorwayTree(o)&&!worldEditorHidden.has(o.id)&&!o.type.startsWith('hamlet-')&&!state.removed.includes(o.id)&&canPlaceScenery(o)&&flowerHasHabitat(o)&&!campsiteProtected(o));rebirthCanopyShade(visible);drawVikingFarm();homesteadPlots.forEach(p=>{drawHomesteadPlotGround(p);drawLifeConstruction(p,false)});drawLandingPath();const drawables=[...sceneryInView(cam.x,cam.y,W/zoom/2+150,H/zoom/2+150).filter(o=>o.type==='tree'&&state.removed.includes(o.id)&&!worldEditorHidden.has(o.id)&&!campsiteProtected(o)&&canPlaceScenery(o)&&!expandedRegion(o.x,o.y)&&o.x<easternRiverX(o.y)-easternRiverWidth(o.y)).map(o=>({y:o.y,draw:()=>drawRegrowingSapling(o)})),...(state.haigenLookout?[{y:state.haigenLookout.y+65,draw:drawHaigenLookout}]:[]),...(state.fishRoast?[{y:state.fishRoast.y+5,draw:drawFishRoast}]:[]),... (landingSite()?[{y:landingSite().y+100,draw:drawLanding}]:[]),...homesteadPlots.filter(p=>p.kind!=='jetty'&&(homesteadTier(p)>0||campFacadePreview(p.kind))).map(p=>({y:homesteadSortY(p),draw:()=>drawHomesteadPlotForeground(p)})),...homesteadPlots.filter(p=>state.lifeProject?.kind===p.kind&&homesteadTier(p)===0).map(p=>({y:homesteadSortY(p),draw:()=>drawLifeConstruction(p,true)})),...remainingCampDebris().map(d=>({y:d.y,draw:()=>drawCampDebris(d)})),...state.meatDrops.filter(o=>Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150).map(o=>({y:o.y,draw:()=>drawMeatDrop(o)})),...state.stoneDrops.filter(o=>Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150).map(o=>({y:o.y,draw:()=>drawStonePiece(o)})),...state.fallen.filter(o=>!landingClear(o)&&!campsiteProtected(o)&&islandDepth(o.x,o.y)>70&&Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150).map(o=>({y:o.y,draw:()=>drawFallenHarvest(o)})),...visible.filter(o=>!landingClear(o)&&(o.type!=='specter'||spectorsActive())).map(o=>({y:o.type==='specter'?o.y+145:o.y,draw:()=>drawSceneryNearHaigen(o)})),...worldEditorData.placed.filter(o=>!worldEditorGroundKinds.has(o.type)&&Math.abs(o.x-cam.x)<W/zoom/2+250&&Math.abs(o.y-cam.y)<H/zoom/2+250).map(o=>({y:o.y,draw:()=>worldEditorSprite(o)})),{y:6600,draw:drawRiverwatchLighthouse},...objects.filter(o=>o.type.startsWith('hamlet-')&&!worldEditorHidden.has(o.id)&&Math.abs(o.x-cam.x)<W/zoom/2+(saltwickArt?.townSpec?.(o)?.w||saltwickArt?.homeSpec?.(o)?.w||190)&&Math.abs(o.y-cam.y)<H/zoom/2+(saltwickArt?.townSpec?.(o)?.h||saltwickArt?.homeSpec?.(o)?.h||190)).map(o=>({y:o.y,draw:()=>drawHamletScenery(o)})),...woodlandDetails.filter(o=>!landingClear(o)&&!trollDoorwayTree(o)&&(o.kind!=='fungi'||woodlandFungiReady(o))&&canPlaceScenery(o)&&!campsiteProtected(o)&&!homesteadPlots.some(p=>Math.hypot(o.x-p.x,o.y-p.y)<120)&&Math.abs(o.x-cam.x)<1150&&Math.abs(o.y-cam.y)<900).map(o=>({y:o.y,draw:()=>drawWoodlandDetail(o)})),...woodlandCritters.filter(o=>o===mamButterflyVisit?.c||islandDepth(o.x,o.y)>80&&Math.abs(o.x-cam.x)<1150&&Math.abs(o.y-cam.y)<900).map(o=>({y:o===mamButterflyVisit?.c?butterflyFlightPose(o,time).y+65:o.y,draw:()=>{drawWoodlandCritter(o,faunaAtlasView);if(o.kind==='squirrel')rebirthMobileTrack(o,!(o.hiddenUntil>time),rebirthSmallPaw);}})),...frogs.filter(f=>Math.abs(f.x-cam.x)<1150&&Math.abs(f.y-cam.y)<900).map(f=>({y:f.y,draw:()=>drawFrog(f)})),{y:ruins.y,draw:drawVisibleRunestone},...state.structures.filter(s=>s.kind!=='shelter'&&s.kind!=='hut'&&s.kind!=='lodge'&&s.kind!=='castle').map(s=>({y:s.y,draw:()=>structure(s)})),...((state.campTier>0||housePreviewTier>0)?[{y:homeInside?-999999:homeExteriorGeometry().sortY,draw:drawCampHome}]:[]),{y:ravenPerch.y,draw:()=>drawRavenPerch(faunaAtlasView)},...(fieldRaven?[{y:fieldRaven.y,draw:drawFieldRaven}]:[]),...(window.__gloamAddon?[{y:window.__gloamAddon.y,draw:()=>window.__gloamAddon.drawBoss()}]:[]),...(window.__thrummaw?[{y:window.__thrummaw.y,draw:()=>window.__thrummaw.creature()}]:[]),...(travelCamp&&state.resting?[{y:travelCamp.y+1,draw:drawTravelCamp}]:[]),{y:state.y+1,draw:()=>{if(siblingAway('haigen')||homeInside||trollStumpInside)return;ctx.save();
+const visible=sceneryInView(cam.x,cam.y,W/zoom/2+150,H/zoom/2+150).filter(o=>Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150&&!trollDoorwayTree(o)&&!worldEditorHidden.has(o.id)&&!o.type.startsWith('hamlet-')&&!state.removed.includes(o.id)&&canPlaceScenery(o)&&flowerHasHabitat(o)&&!campsiteProtected(o));rebirthCanopyShade(visible);drawVikingFarm();homesteadPlots.forEach(p=>{drawHomesteadPlotGround(p);drawLifeConstruction(p,false)});drawLandingPath();const drawables=[...sceneryInView(cam.x,cam.y,W/zoom/2+150,H/zoom/2+150).filter(o=>o.type==='tree'&&state.removed.includes(o.id)&&!worldEditorHidden.has(o.id)&&!campsiteProtected(o)&&canPlaceScenery(o)&&!expandedRegion(o.x,o.y)&&o.x<easternRiverX(o.y)-easternRiverWidth(o.y)).map(o=>({y:o.y,draw:()=>drawRegrowingSapling(o)})),...(state.haigenLookout?[{y:state.haigenLookout.y+65,draw:drawHaigenLookout}]:[]),...(woodlandGuardPost?[{y:woodlandGuardPost.y+65,draw:drawWoodlandGuardPost}]:[]),...(state.fishRoast?[{y:state.fishRoast.y+5,draw:drawFishRoast}]:[]),... (landingSite()?[{y:landingSite().y+100,draw:drawLanding}]:[]),...homesteadPlots.filter(p=>p.kind!=='jetty'&&(homesteadTier(p)>0||campFacadePreview(p.kind))).map(p=>({y:homesteadSortY(p),draw:()=>drawHomesteadPlotForeground(p)})),...homesteadPlots.filter(p=>state.lifeProject?.kind===p.kind&&homesteadTier(p)===0).map(p=>({y:homesteadSortY(p),draw:()=>drawLifeConstruction(p,true)})),...remainingCampDebris().map(d=>({y:d.y,draw:()=>drawCampDebris(d)})),...state.meatDrops.filter(o=>Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150).map(o=>({y:o.y,draw:()=>drawMeatDrop(o)})),...state.stoneDrops.filter(o=>Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150).map(o=>({y:o.y,draw:()=>drawStonePiece(o)})),...state.fallen.filter(o=>!landingClear(o)&&!campsiteProtected(o)&&islandDepth(o.x,o.y)>70&&Math.abs(o.x-cam.x)<W/zoom/2+150&&Math.abs(o.y-cam.y)<H/zoom/2+150).map(o=>({y:o.y,draw:()=>drawFallenHarvest(o)})),...visible.filter(o=>!landingClear(o)&&(o.type!=='specter'||spectorsActive())).map(o=>({y:o.type==='specter'?o.y+145:o.y,draw:()=>drawSceneryNearHaigen(o)})),...worldEditorData.placed.filter(o=>!worldEditorGroundKinds.has(o.type)&&Math.abs(o.x-cam.x)<W/zoom/2+250&&Math.abs(o.y-cam.y)<H/zoom/2+250).map(o=>({y:o.y,draw:()=>worldEditorSprite(o)})),{y:6600,draw:drawRiverwatchLighthouse},...objects.filter(o=>o.type.startsWith('hamlet-')&&!worldEditorHidden.has(o.id)&&Math.abs(o.x-cam.x)<W/zoom/2+(saltwickArt?.townSpec?.(o)?.w||saltwickArt?.homeSpec?.(o)?.w||190)&&Math.abs(o.y-cam.y)<H/zoom/2+(saltwickArt?.townSpec?.(o)?.h||saltwickArt?.homeSpec?.(o)?.h||190)).map(o=>({y:o.y,draw:()=>drawHamletScenery(o)})),...woodlandDetails.filter(o=>!landingClear(o)&&!trollDoorwayTree(o)&&(o.kind!=='fungi'||woodlandFungiReady(o))&&canPlaceScenery(o)&&!campsiteProtected(o)&&!homesteadPlots.some(p=>Math.hypot(o.x-p.x,o.y-p.y)<120)&&Math.abs(o.x-cam.x)<1150&&Math.abs(o.y-cam.y)<900).map(o=>({y:o.y,draw:()=>drawWoodlandDetail(o)})),...woodlandCritters.filter(o=>o===mamButterflyVisit?.c||islandDepth(o.x,o.y)>80&&Math.abs(o.x-cam.x)<1150&&Math.abs(o.y-cam.y)<900).map(o=>({y:o===mamButterflyVisit?.c?butterflyFlightPose(o,time).y+65:o.y,draw:()=>{drawWoodlandCritter(o,faunaAtlasView);if(o.kind==='squirrel')rebirthMobileTrack(o,!(o.hiddenUntil>time),rebirthSmallPaw);}})),...frogs.filter(f=>Math.abs(f.x-cam.x)<1150&&Math.abs(f.y-cam.y)<900).map(f=>({y:f.y,draw:()=>drawFrog(f)})),{y:ruins.y,draw:drawVisibleRunestone},...state.structures.filter(s=>s.kind!=='shelter'&&s.kind!=='hut'&&s.kind!=='lodge'&&s.kind!=='castle').map(s=>({y:s.y,draw:()=>structure(s)})),...((state.campTier>0||housePreviewTier>0)?[{y:homeInside?-999999:homeExteriorGeometry().sortY,draw:drawCampHome}]:[]),{y:ravenPerch.y,draw:()=>drawRavenPerch(faunaAtlasView)},...(fieldRaven?[{y:fieldRaven.y,draw:drawFieldRaven}]:[]),...(window.__gloamAddon?[{y:window.__gloamAddon.y,draw:()=>window.__gloamAddon.drawBoss()}]:[]),...(window.__thrummaw?[{y:window.__thrummaw.y,draw:()=>window.__thrummaw.creature()}]:[]),...(travelCamp&&state.resting?[{y:travelCamp.y+1,draw:drawTravelCamp}]:[]),{y:state.y+1,draw:()=>{if(siblingAway('haigen')||homeInside||trollStumpInside)return;ctx.save();
  if(collapseRemaining<=0&&time<damageFlashUntil)ctx.globalAlpha*=Math.floor(time/95)%2===0?.34:1;
  const depth=familyWadeDepth(state.x,state.y);if(sharedRaftAfloat('haigen')){}else if(state.raftAfloat){drawRaft()}else if(state.skiffAtSea){drawSkiff();character(state.x,state.y,'boy')}else if(dunesFerryTrip){drawDunesFerry(true)}else if(depth>0){drawHaigenWading(state.x,state.y,depth);}else if(state.resting||collapseRemaining>0){drawSleepingHaigen(state.x,state.y);drawRebirthRainCrown(state,40,0);}else if(paintingNow){paintHaigen();drawRebirthRainCrown(state,105+haigenHeightLift,0);}else {character(state.x,state.y,'boy');const sitting=!playerMotion.moving&&haigenLeisure?.seat&&dist(state,haigenLeisure.seat)<=8;drawRebirthRainCrown(sitting?haigenLeisure.seat:state,sitting?73:105+haigenHeightLift,0);}ctx.restore()}},...chickens.map(h=>({y:h.y,draw:()=>{drawHen(h);rebirthMobileTrack(h,true,rebirthGroundBird);}})),...companions.filter(c=>c!==rescuePassenger()||!state.raftAfloat).map(c=>({y:c.y,draw:()=>{if(c===rescuePassenger()){drawIllustratedCompanion(c.x+32,c.y+8,c.kind,c);return}const depth=onLakeIsland(c.x,c.y)?1.1:lakeLevel(c.x,c.y);if(depth<1){ctx.save();ctx.beginPath();ctx.rect(c.x-48,c.y-85,96,87);ctx.clip();ctx.translate(0,depth<.65?21:10);character(c.x,c.y,c.kind,c);ctx.restore();ellipse(c.x,c.y+3,23,6,'#b3e4dc99');ctx.strokeStyle='#e4f7e8a9';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(c.x,c.y+3,28,9,0,0,Math.PI*2);ctx.stroke()}else {character(c.x,c.y,c.kind,c);rebirthMobileTrack(c,c.mode!=='pouncing',rebirthWildTrackSpec(c.kind));}}}))];drawables.push(...state.pondFamilies.filter(f=>f.stage!=='gather'||f.twigs>=2).map(f=>({y:f.nestY,draw:()=>drawDuckNest(f)})));
 drawables.push(...state.pondFamilies.flatMap(f=>f.chicks).filter(ch=>Math.abs(ch.x-cam.x)<1100&&Math.abs(ch.y-cam.y)<900).map(ch=>({y:ch.y,draw:()=>drawDuckling(ch,faunaAtlasView)})));drawables.push(...ducks.filter(d=>Math.abs(d.x-cam.x)<1100&&Math.abs(d.y-cam.y)<900).map(d=>({y:d.y,draw:()=>{drawDuck(d,faunaAtlasView);rebirthMobileTrack(d,!d.flight&&!d.air&&lakeLevel(d.x,d.y)>=1,rebirthWebbed);}})));drawables.push(...birds.filter(b=>islandDepth(b.x,b.y)>50&&Math.abs(b.x-cam.x)<1100&&Math.abs(b.y-cam.y)<900).map(b=>({y:b.y,draw:()=>drawBird(b,faunaAtlasView)})));if(state.coopTier){drawables.push({y:chickenNest.y,draw:drawChickenNest});if(state.rooster)drawables.push({y:coopPlot.y+52,draw:drawRooster})}// Queue deer and regional wildlife by ground position alongside rocks and the troll stump.
@@ -20063,7 +20101,7 @@ function clearMainHearthOccupants(){
   }
  }
 }
-function blockedBySolid(x,y,haigenWading=false){if(southernRiverTerrainReady&&southernRiver.blocked(x,y))return true;if(mainHearthBlocks(x,y)||wandererFireBlocks(x,y))return true;if(Math.hypot((x-2288)/32,(y-1216)/18)<1)return true;if(foodStoreBlocked(x,y))return true;if(emberMountainBlocked(x,y)||(emberLavaAt(x,y)&&!emberCrossingDeck(x,y)))return true;if(workshopExteriorBlocked(x,y))return true;if(sacredGroveBlocked(x,y))return true;if(landingBlocked(x,y))return true;if(frostholdBlocked(x,y))return true;if(window.__gloamAddon?.arena(x,y))return false;
+function blockedBySolid(x,y,haigenWading=false){if(southernRiverTerrainReady&&southernRiver.blocked(x,y))return true;if(guardPostBlocked(x,y))return true;if(mainHearthBlocks(x,y)||wandererFireBlocks(x,y))return true;if(Math.hypot((x-2288)/32,(y-1216)/18)<1)return true;if(foodStoreBlocked(x,y))return true;if(emberMountainBlocked(x,y)||(emberLavaAt(x,y)&&!emberCrossingDeck(x,y)))return true;if(workshopExteriorBlocked(x,y))return true;if(sacredGroveBlocked(x,y))return true;if(landingBlocked(x,y))return true;if(frostholdBlocked(x,y))return true;if(window.__gloamAddon?.arena(x,y))return false;
  if(saltwickFenceBlocked(x,y)||easternRiverWalkBlocked(x,y))return true;
  if(worldEditorBuildingBlocks(x,y)||inlandFarm?.fenceBlocked?.(x,y))return true;
  if(islandDepth(x,y)<(haigenWading===true?haigenSeaWadeFloor:-105))return true; // Deep water is still boat-only.
@@ -28117,7 +28155,7 @@ gameCanvas.addEventListener('pointerup',e=>{
  const hall=landingSite();
  if(hall?.restored&&Math.abs(wx-hall.x)<320&&wy>=hall.y-180&&wy<=hall.y+208){artGallery(null,true);return;}
  if(tapFrostholdExterior(wx,wy))return;
- if(tapWorkshopOrStump(wx,wy))return;
+ if(tapWorkshopOrStump(wx,wy)||tapWoodlandGuardPost(wx,wy))return;
  if(tapAuthoredTownDoor(authoredTownDoorTap(wx,wy)))return;
  teamSelection=null;
  if(tapNannyRecipeBook(wx,wy)||tapJager(wx,wy)||tapFoodStore(wx,wy)||tapKevTorch(wx,wy)||tapNearbyMainHearthFocus(wx,wy)||tapCampCheckIn(wx,wy))return;
@@ -35144,7 +35182,7 @@ function openingArtworkReady(){
 function civicDryFoot(p,stand){
  if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y))return null;
  const newlyCovered=displayedHouseTier()===5&&homeExteriorBlocked(p.x,p.y)&&!homeGroundBlocked(p.x,p.y,homeExteriorGeometry(5,true),5);
- if(!newlyCovered&&!worldEditorBuiltinBuildings.some(o=>!worldEditorHidden.has(o.id)&&saltwickArt?.townWall?.(o,p.x,p.y)))return null;
+ if(!newlyCovered&&!guardPostBlocked(p.x,p.y)&&!worldEditorBuiltinBuildings.some(o=>!worldEditorHidden.has(o.id)&&saltwickArt?.townWall?.(o,p.x,p.y)))return null;
  for(let radius=8;radius<=144;radius+=8)for(let i=0;i<24;i++){
   const x=p.x+radius*Math.cos(i*Math.PI/12),y=p.y+radius*Math.sin(i*Math.PI/12);
   if(drySceneryGround(x,y,12)&&stand(x,y))return {x,y};
@@ -35182,7 +35220,7 @@ function frame(now){
   if(menuWasOpen||menuOpen())checkActions(true);
   if(menuOpen())window.__gloamAddon?.cancelArchery?.();
   window.__gloamAddon?.invalidateArchery?.();
-  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;repairCivicSavedFooting();preloadNearbyInteriorArt(now);clearMainHearthOccupants();update(dt);tickNikoHideaway(dt);backgroundPortal(dt);if(!nikoVisit&&!duneBasinVisit){advanceSaltwickNetwork();tickNorthernWild(dt);}if(siblingTalk&&siblingTalkSceneBlocked())sharedEncounter(0,incaActor,incaMind());if(workshopInside&&chosenCampCompanion.phase==='following')chosenCampCompanion.dismiss(companionFrame(),companionMovement());if(!duneBasinVisit&&!nikoVisit&&!alfheimVisit&&!workshopInside){state.residentClock+=Math.min(100,dt);tickSharedRafts(dt);tickInca(dt);siblingSenseSync(dt);if(!frostholdRoom){tickAmy(dt);if(companionOutside()||familyFordWalk?.id==='brian'||brianVoyageState().phase!=='moored')tickBrian(dt);tickJager(dt);tickNannyDefence();tickKevCrossbow();grandparents.tick(dt,state.residentClock);if(!siblingAway('haigen'))maybeAutonomousDiary('haigen',state);if(!siblingAway('inca'))maybeAutonomousDiary('inca',incaActor);}tickIronside(dt);tickCampRodents(dt);tickWildRabbits(dt);tickBlue(dt);}if(!nikoVisit&&!duneBasinVisit){tickIronsideTrailClue();campSteps(dt);}if(measure)diag.updateMs+=performance.now()-t}else campActionAudio?.reset();
+  if(!$('overlay').classList.contains('open')){const t=measure?performance.now():0;prepareWoodlandGuardPost();repairCivicSavedFooting();preloadNearbyInteriorArt(now);clearMainHearthOccupants();update(dt);tickNikoHideaway(dt);backgroundPortal(dt);if(!nikoVisit&&!duneBasinVisit){advanceSaltwickNetwork();tickNorthernWild(dt);}if(siblingTalk&&siblingTalkSceneBlocked())sharedEncounter(0,incaActor,incaMind());if(workshopInside&&chosenCampCompanion.phase==='following')chosenCampCompanion.dismiss(companionFrame(),companionMovement());if(!duneBasinVisit&&!nikoVisit&&!alfheimVisit&&!workshopInside){state.residentClock+=Math.min(100,dt);tickSharedRafts(dt);tickInca(dt);siblingSenseSync(dt);if(!frostholdRoom){tickAmy(dt);if(companionOutside()||familyFordWalk?.id==='brian'||brianVoyageState().phase!=='moored')tickBrian(dt);tickJager(dt);tickNannyDefence();tickKevCrossbow();grandparents.tick(dt,state.residentClock);if(!siblingAway('haigen'))maybeAutonomousDiary('haigen',state);if(!siblingAway('inca'))maybeAutonomousDiary('inca',incaActor);}tickIronside(dt);tickCampRodents(dt);tickWildRabbits(dt);tickBlue(dt);}if(!nikoVisit&&!duneBasinVisit){tickIronsideTrailClue();campSteps(dt);}if(measure)diag.updateMs+=performance.now()-t}else campActionAudio?.reset();
   if(!menuOpen())fieldRavenTick(dt);
   if(!Number.isFinite(cam.x)||!Number.isFinite(cam.y)){cam.x=Number(state.x)||1250;cam.y=Number(state.y)||1310;}
   let t=measure?performance.now():0;
