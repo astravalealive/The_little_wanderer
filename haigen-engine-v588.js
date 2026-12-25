@@ -5883,7 +5883,7 @@ const landingWreck=new Image(),landingHall=new Image();landingWreck.src='./asset
 let landingFacadePreview=null;
 const campFacadePreviews={coop:0,woodstore:0,garden:0};
 const campPreviewStages={
- home:['First Clearing home', ['Lean-to','Timber hut','Woodland homestead','Manor','Stronghold']],
+ home:['First Clearing home', ['Lean-to','Timber hut','Woodland homestead','Manor','Great Hall']],
  coop:['Chicken coop',['Level 1','Level 2','Level 3']],
  woodstore:['Wood storage',['Level 1','Level 2','Level 3']],
  garden:['Kitchen garden',['Level 1','Level 2','Level 3','Level 4','Level 5']]
@@ -6079,11 +6079,31 @@ function drawBuildingSurvey(){
  ctx.setLineDash([]);ellipse(p.x,p.y+3,7,4,'#fff5c1');ctx.restore();
 }
 
+const landingHallSource='./assets/hall-of-visions-base.png',landingWreckSource='./assets/hall-of-visions-wreck.png';
+let landingArtRetry=0;const landingArtRetryNeeded=new WeakSet();
 function prepareLandingHall(p){
- if(!landingHall.src&&(p.restored||longshipStage(p)>0||state.devKitEnabled&&landingFacadePreview==='hall'))landingHall.src='./assets/hall-of-visions-base.png';
+ if(p&&!landingHall.src&&(p.restored||longshipStage(p)>0||state.devKitEnabled&&landingFacadePreview==='hall'))landingHall.src=landingHallSource;
+}
+function landingPreviewImage(choice,p){
+ const useHall=choice==='hall'||choice==='earned'&&p?.restored;
+ return useHall?[landingHall,landingHallSource]:[landingWreck,landingWreckSource];
+}
+function loadLandingPreview(choice,p){
+ const [image,source]=landingPreviewImage(choice,p);
+ if(image.complete&&image.naturalWidth)return Promise.resolve(true);
+ return new Promise(resolve=>{
+  let timer,finished=false;
+  const finish=ok=>{if(finished)return;finished=true;clearTimeout(timer);image.removeEventListener('load',loaded);image.removeEventListener('error',failed);if(ok)landingArtRetryNeeded.delete(image);else landingArtRetryNeeded.add(image);resolve(ok&&image.naturalWidth>0);};
+  const loaded=()=>finish(true),failed=()=>finish(false);
+  image.addEventListener('load',loaded);image.addEventListener('error',failed);
+  timer=setTimeout(failed,18000);
+  if(!image.src)image.src=source;
+  else if(landingArtRetryNeeded.has(image)||image.complete&&!image.naturalWidth)image.src=source+'?retry='+(++landingArtRetry);
+  if(image.complete&&image.naturalWidth)finish(true);
+ });
 }
 function landingStudioPreview(p){
- return !!p&&!p.restored&&state.devKitEnabled&&landingFacadePreview==='hall';
+ return !!p&&!p.restored&&state.devKitEnabled&&landingFacadePreview==='hall'&&landingHall.complete&&landingHall.naturalWidth>0;
 }
 function landingFacade(p){
  const preview=state.devKitEnabled&&landingFacadePreview;
@@ -6096,7 +6116,7 @@ function landingPreviewMenu(all=false){
  const p=landingSite();if(!all&&!p)return;
  const selected=landingFacadePreview||'earned';
  const choices=[['hall','Repaired Hall'],['wreck','Wreck exterior'],['earned','Your actual repair stage']];
- open('<h2>'+(all?'Building previews':'Building preview · Inca’s wreck')+'</h2><p>Appearance only for this session. Repairs, materials and entrances stay as they are.</p>'+(p?'<h3>Inca’s wreck</h3><div class="item">'+
+ open('<h2>'+(all?'Building previews':'Building preview · Inca’s wreck')+'</h2><p>Appearance only for this session. Repairs, materials and entrances stay as they are.</p>'+(p?'<h3>Inca’s place</h3><p>Earned: '+(p.restored?'Restored Hall of Visions':'Repair '+longshipStage(p)+' of '+longshipStages.length)+'</p><p id="landingPreviewStatus" role="status" aria-live="polite">Choose an appearance to preview. Real restoration is earned by repairing the ship.</p><div class="item">'+
   choices.map(([value,label])=>'<button class="btn" data-landing-facade="'+value+'" aria-pressed="'+(value===selected)+'">'+label+'</button>').join('')+
   '</div><p><button class="btn" id="landingPreviewOff">Exit preview mode</button></p>':'')+
   (all?'<h3>First Clearing</h3>'+Object.entries(campPreviewStages).map(([kind,[name,levels]])=>'<p><button class="btn" data-camp-facade="'+kind+'">'+name+
@@ -6106,10 +6126,20 @@ function landingPreviewMenu(all=false){
  if($('openBuildingSurvey'))$('openBuildingSurvey').onclick=buildingSurveyMenu;
  if($('clearBuildingPreviews'))$('clearBuildingPreviews').onclick=()=>{clearBuildingPreviews();stopBuildingSurvey(true);landingPreviewMenu(true);};
  if($('backToPreviews'))$('backToPreviews').onclick=()=>landingPreviewMenu(true);
- $('modalBody').querySelectorAll('[data-landing-facade]').forEach(btn=>btn.onclick=()=>{
-  landingFacadePreview=btn.dataset.landingFacade;prepareLandingHall(p);close();
+ const previewButtons=[...$('modalBody').querySelectorAll('[data-landing-facade]')];
+ previewButtons.forEach(btn=>btn.onclick=async()=>{
+  if(!p||!state.devKitEnabled)return;
+  const choice=btn.dataset.landingFacade,status=$('landingPreviewStatus');
+  if(!status||btn.disabled)return;
+  const label=choices.find(c=>c[0]===choice)?.[1]||'Building';
+  status.textContent='Loading '+label+'…';previewButtons.forEach(b=>b.disabled=true);
+  const ready=await loadLandingPreview(choice,p);
+  if(!status.isConnected||!$('overlay').classList.contains('open')||!state.devKitEnabled)return;
+  previewButtons.forEach(b=>b.disabled=false);
+  if(!ready){status.textContent='Could not load '+label+'. Tap it again to retry. Your repairs are unchanged.';return;}
+  landingFacadePreview=choice==='earned'?null:choice;close();
   notify(landingStudioPreview(p)?'Repaired Hall preview · Use the steps to look inside. Tap the roof to change the preview.':
-   (choices.find(c=>c[0]===landingFacadePreview)?.[1]||'Building')+' preview · Tap the wreck roof to change it.');
+   label+' · Tap the roof to change it.');
  });
  if($('landingPreviewOff'))$('landingPreviewOff').onclick=()=>{landingFacadePreview=null;close();notify('Building preview off. Your adventure is unchanged.');};
 }
@@ -8543,7 +8573,7 @@ function autonomousTick(dt){
   const hx=cottage.x+35,hy=cottage.y-10;
   const doorX=hx+([0,.41,.39,.51,.43,.43][t]-.5)*w;
   homeInside=false;autonomousHomeVisit=false;homeFloor=0;homeStairCooldown=850;
-  state.x=doorX;state.y=hy+68;
+  state.x=t===5?homeExteriorGeometry(5).doorX:doorX;state.y=t===5?homeExteriorGeometry(5).stepY+68:hy+68;
   autoDestination=null;autoWaypoint=null;autoResetNav();
   autoPause=650;autoPlan('head outside after a good sleep','leave-home');
   return;
@@ -8564,7 +8594,7 @@ function autonomousTick(dt){
   if(state.campTier>0&&(dist(state,cottage)<460||homeInside)){
    travelCamp=null;
    const tier=displayedHouseTier();
-   const widths=[0,430,475,560,630,910],heights=[0,403,436,462,501,683];
+   const widths=[0,430,475,560,630,1080],heights=[0,403,436,462,501,683*greatHallScale];
    const hx=cottage.x+35,hy=cottage.y-10,front=hy+13,back=hy-(heights[tier]||310)*.78;
    const doorX=hx+([0,.5,.5,.5,.5,.5][tier]-.5)*(widths[tier]||330);
    if(tier===1){
@@ -8579,7 +8609,7 @@ function autonomousTick(dt){
     if(Math.abs(state.x-hx)<(widths[tier]||330)*.40&&state.y>=back&&state.y<front+4){
      stepIntoHome(hx,front);autoResetNav();return;
     }
-    const entrance={x:doorX,y:front+48};
+    const entrance=tier===5?{x:homeExteriorGeometry(tier).doorX,y:homeExteriorGeometry(tier).stepY+48}:{x:doorX,y:front+48};
     autoPlan('go home to my own bed','go-home');
     // Reach the visible porch, then use the room-entry function directly.
     // The old forced one-frame y change frequently missed the crossing trigger.
@@ -11276,7 +11306,7 @@ function structure(s){if(s.kind==='trailLantern'&&drawNordicTorch(s))return;if(s
  {kind:'hut',name:'🛖 Timber hut',wood:24,stone:12,twigs:8,leaves:10,desc:'Replace your lean-to with a cosy wooden hut'},
  {kind:'lodge',name:'🏠 Woodland homestead',wood:65,stone:45,twigs:15,leaves:15,desc:'A stone-and-timber homestead with a tiled roof'},
  {kind:'manor',name:'🏡 Woodland manor',wood:115,stone:110,twigs:25,leaves:20,desc:'An expanded two-wing manor'},
- {kind:'castle',name:'🏰 Haigen’s stronghold',wood:180,stone:240,twigs:35,leaves:25,desc:'A monumental fortified home earned through adventures'}
+ {kind:'castle',name:'🏰 Haigen’s Great Hall',wood:180,stone:240,twigs:35,leaves:25,desc:'A monumental fortified home earned through adventures'}
 ];
 // A single cached, world-anchored ground layer connects the house's real sill to
 // the hearth and western painted lane. Nothing here is an object, wall or new route rule.
@@ -12401,10 +12431,13 @@ function homeSilhouette(tier){
    [[.02,.98],[.02,.55],[.12,.49],[.23,.41],[.34,.31],[.44,.21],[.51,.19],[.59,.25],[.70,.35],[.81,.45],[.97,.53],[.97,.98]]:
    [[.01,.98],[.01,.49],[.09,.44],[.12,.26],[.16,.17],[.24,.16],[.29,.30],[.37,.34],[.46,.21],[.52,.14],[.59,.23],[.67,.34],[.74,.27],[.78,.14],[.85,.13],[.89,.27],[.93,.45],[.99,.49],[.99,.98]]
 }
-function homeExteriorGeometry(tier=displayedHouseTier()){
- const sprite=cleanHouseArt[tier],w=[0,430,475,560,630,910][tier];
- const h=sprite?.naturalWidth?w*sprite.naturalHeight/sprite.naturalWidth:[0,403,436,462,501,683][tier];
- const x=cottage.x+35,baseY=cottage.y+5,top=baseY-h;
+const greatHallScale=1080/910;
+function homeExteriorGeometry(tier=displayedHouseTier(),legacy=false){
+ const sprite=cleanHouseArt[tier],w=[0,430,475,560,630,tier===5&&!legacy?1080:910][tier];
+ // Final hall preserves its original painting's 2:1 aspect and sill height.
+ const h=sprite?.naturalWidth?w*sprite.naturalHeight/sprite.naturalWidth:tier===5?w/2:[0,403,436,462,501][tier];
+ const expanded=tier===5&&!legacy;
+ const x=cottage.x+35+(expanded?65:0),baseY=cottage.y+5+(expanded?(h-455)*.14:0),top=baseY-h;
  const door=[null,null,[.49,.48,.74,.054],[.52,.49,.86,.046],[.50,.46,.84,.055],[.52,.47,.86,.047]][tier];
  const stepY=door?top+h*door[2]:baseY-h*.06;
  return {sprite,w,h,x,top,baseY,stepY,sortY:stepY+18,
@@ -15229,7 +15262,7 @@ function updateFrogs(){return window.HaigenUpdateFrogs({updateFrogLifecycle,frog
 const birdFlockPlans=new Map();
 function birdBuildingOverhang(x,y){
  const covers=(cx,cy,w,h,front=0)=>Math.abs(x-cx)<w/2+17&&y>cy-h-17&&y<cy+front+17;
- if(state.campTier>0&&Math.abs(x-cottage.x)<540&&Math.abs(y-cottage.y)<730){
+ if(state.campTier>0&&Math.abs(x-cottage.x)<(state.campTier===5?650:540)&&Math.abs(y-cottage.y)<730){
   const g=homeExteriorGeometry();
   if(covers(g.x,g.baseY,g.w,g.h,8))return true;
  }
@@ -18171,6 +18204,9 @@ function solidRadius(o){
 function homeExteriorBlocked(xx,yy,includeDoor=false){
   if(!state.campTier)return false;
   const tier=displayedHouseTier(),g=homeExteriorGeometry(tier);
+  return homeGroundBlocked(xx,yy,g,tier,includeDoor);
+}
+function homeGroundBlocked(xx,yy,g,tier,includeDoor=false){
   const footprints=[null,[.30,.70,.04,.18],[.43,.78,.05,.22],[.44,.78,.05,.23],[.44,.77,.05,.25],[.46,.76,.04,.26]];
   const [half,base,inset,depth]=footprints[tier];
   const bottom=g.stepY+8,top=g.baseY-g.h*(1-base+depth);
@@ -20243,7 +20279,7 @@ state.x=clamp(state.x+dx*dt*pace,WORLD_MIN+50,WORLD-50);state.y=clamp(state.y+dy
 if(state.campTier>0){
  const hx=cottage.x+35,hy=cottage.y-10,tier=displayedHouseTier();
  // V238: one shared geometry for doorways, room coordinates and floor transitions.
- const widths=[0,430,475,560,630,910],heights=[0,403,436,462,501,683];
+ const widths=[0,430,475,560,630,1080],heights=[0,403,436,462,501,683*greatHallScale];
  const width=widths[tier]||330,height=heights[tier]||310;
  const halfWidth=width*.43,front=hy+13,back=hy-height*.78;
  // The exterior uses the art's doorway. Interior coordinates remain independent.
@@ -27224,7 +27260,7 @@ if(category==='building'){campBuild();return}
 const choices=availableRecipes().filter(({r})=>selected.kinds.includes(r.kind));
 open(`<h2>${selected.title}</h2><p>${selected.subtitle}</p><button class="btn" id="craftBack" type="button">← All categories</button>${choices.map(v=>recipeCard(v,'recipe')).join('')||'<p>Nothing available yet.</p>'}<p class="small">🪵 ${state.wood} carried · 📦 ${state.woodStored} stored · 🪨 ${state.stone} stone · 🌿 ${state.twigs} twigs · 🍃 ${state.leaves} leaves</p>${category==='tools'?'<p class="small">Your crafted tools appear in the hotbar.</p>':''}${category==='remedies'?'<p class="small">🍓 '+state.berries+' berries · 🍄 '+state.mushrooms+' edible mushrooms · 🩵 '+state.medicinalMushrooms+' medicinal · 🥩 '+state.rawMeat+' raw meat · 🧪 '+state.antidotes+' antidotes</p>':''}<p class="small">Press B to return to the woodland.</p>`);
 document.getElementById('craftBack').onclick=()=>craft();document.querySelectorAll('[data-recipe]').forEach(b=>b.onclick=()=>build(+b.dataset.recipe))}
-function build(i){let r=recipes[i];if(!r)return;if(r.kind==='fishMeal'){const f=campsiteFire();if(interactFishRoast(f))close();return}if(window.__gloamAddon?.craftLocked(r))return;if(['salve','tea','mushroomMeal','meal','eggMeal','fishMeal','meatMeal','antidote','vegetableMeal'].includes(r.kind)&&dist(state,cottage)>270&&!state.structures.some(f=>f.kind==='campfire'&&dist(state,f)<160)){notify('🔥 Return to camp or a campfire to prepare this.');return}if(campStages.some(t=>t.kind===r.kind)&&campStages[state.campTier]?.kind!==r.kind){notify('🔒 Finish the current home upgrade first.');return}const herbTotal=Object.values(state.herbs).reduce((a,b)=>a+b,0);if(availableCampWood()<r.wood||state.stone<r.stone||state.berries<(r.berries||0)||state.mushrooms<(r.mushrooms||0)||state.eggs<(r.eggs||0)||state.fish<(r.fish||0)||state.rawMeat<(r.rawMeat||0)||state.vegetables<(r.vegetables||0)||state.medicinalMushrooms<(r.medicinalMushrooms||0)||herbTotal<(r.herbs||0)||state.twigs<(r.twigs||0)||state.leaves<(r.leaves||0)){notify('Not enough materials yet!');return}let firstBuild;const portable=['salve','tea','mushroomMeal','eggMeal','fishMeal','meatMeal','antidote','vegetableMeal','axe','torch','shovel','pickaxe','net','meal'].includes(r.kind)||campStages.some(t=>t.kind===r.kind);if(!portable){firstBuild=r.kind==='shelter'&&!state.structures.some(q=>q.kind==='shelter')?{x:cottage.x+35,y:cottage.y-10}:r.kind==='campfire'&&!state.structures.some(q=>q.kind==='campfire')?firstFire:{x:clamp(state.x+rand(70,125),WORLD_MIN+100,WORLD-100),y:clamp(state.y+rand(55,105),WORLD_MIN+100,WORLD-100)};if(r.kind==='campfire'&&spareFireCrowdsLonghouse(firstBuild.x,firstBuild.y)){notify('Leave the longhouse steps clear.');return;}if(!placementAllowed(firstBuild.x,firstBuild.y)){notify('Choose clear ground away from farms and paths.');return;}}spendCampWood(r.wood);state.stone-=r.stone;soundEffect('craft');state.berries-=r.berries||0;state.mushrooms-=r.mushrooms||0;state.eggs-=r.eggs||0;state.fish-=r.fish||0;state.rawMeat-=r.rawMeat||0;state.vegetables-=r.vegetables||0;state.medicinalMushrooms-=r.medicinalMushrooms||0;state.twigs-=r.twigs||0;state.leaves-=r.leaves||0;let need=r.herbs||0;for(const k of Object.keys(state.herbs)){const used=Math.min(need,state.herbs[k]);state.herbs[k]-=used;need-=used;if(!need)break}if(window.__gloamAddon?.crafted(r)){close();save();return}if(['salve','tea','mushroomMeal','eggMeal','fishMeal','meatMeal','antidote','vegetableMeal'].includes(r.kind)){startHaigenAction('cook',1100);if(r.kind==='salve')state.potions++;else if(r.kind==='antidote')state.antidotes++;else state.food++;close();notify(r.name+' prepared!');save();return}if(['axe','torch','shovel','pickaxe','net'].includes(r.kind)){state.tools[r.kind]++;equipTool(r.kind);close();notify(r.name+' crafted!');save();return}if(r.kind==='meal'){state.food++;startHaigenAction('cook',1100);close();notify('🍲 Meal prepared!');save();return}if(campStages.some(t=>t.kind===r.kind)){state.campTier++;prepareHomeInteriors();housePreviewTier=0;mindEvent('build',r.name);state.structures=state.structures.filter(q=>!campStages.some(t=>t.kind===q.kind));memory('🏡 Haigen upgraded the campsite: '+r.name+'!');close();notify('✨ New home built! Another plan has been unlocked.');save();return}state.structures.push({kind:r.kind,x:firstBuild.x,y:firstBuild.y,...(r.kind==='campfire'?{lit:false,loaded:false,fuel:0}:{})});if(r.kind==='shelter')memory('🏕️ Haigen built his first woodland shelter in the clearing!');if(r.kind==='campfire')memory('🔥 Haigen laid a stone-ring fire pit for his first camp!');mindEvent('build',r.name);if(!state.quests.home){state.quests.home=true;memory('Haigen built his first woodland structure!')}close();notify(`${r.name} built!`);save()}function help(){open(`<h2>🌲 Welcome to Haigen's World</h2>
+function build(i){let r=recipes[i];if(!r)return;if(r.kind==='fishMeal'){const f=campsiteFire();if(interactFishRoast(f))close();return}if(window.__gloamAddon?.craftLocked(r))return;if(['salve','tea','mushroomMeal','meal','eggMeal','fishMeal','meatMeal','antidote','vegetableMeal'].includes(r.kind)&&dist(state,cottage)>270&&!state.structures.some(f=>f.kind==='campfire'&&dist(state,f)<160)){notify('🔥 Return to camp or a campfire to prepare this.');return}if(campStages.some(t=>t.kind===r.kind)&&campStages[state.campTier]?.kind!==r.kind){notify('🔒 Finish the current home upgrade first.');return}const herbTotal=Object.values(state.herbs).reduce((a,b)=>a+b,0);if(availableCampWood()<r.wood||state.stone<r.stone||state.berries<(r.berries||0)||state.mushrooms<(r.mushrooms||0)||state.eggs<(r.eggs||0)||state.fish<(r.fish||0)||state.rawMeat<(r.rawMeat||0)||state.vegetables<(r.vegetables||0)||state.medicinalMushrooms<(r.medicinalMushrooms||0)||herbTotal<(r.herbs||0)||state.twigs<(r.twigs||0)||state.leaves<(r.leaves||0)){notify('Not enough materials yet!');return}let firstBuild;const portable=['salve','tea','mushroomMeal','eggMeal','fishMeal','meatMeal','antidote','vegetableMeal','axe','torch','shovel','pickaxe','net','meal'].includes(r.kind)||campStages.some(t=>t.kind===r.kind);if(!portable){firstBuild=r.kind==='shelter'&&!state.structures.some(q=>q.kind==='shelter')?{x:cottage.x+35,y:cottage.y-10}:r.kind==='campfire'&&!state.structures.some(q=>q.kind==='campfire')?firstFire:{x:clamp(state.x+rand(70,125),WORLD_MIN+100,WORLD-100),y:clamp(state.y+rand(55,105),WORLD_MIN+100,WORLD-100)};if(r.kind==='campfire'&&spareFireCrowdsLonghouse(firstBuild.x,firstBuild.y)){notify('Leave the longhouse steps clear.');return;}if(!placementAllowed(firstBuild.x,firstBuild.y)){notify('Choose clear ground away from farms and paths.');return;}}spendCampWood(r.wood);state.stone-=r.stone;soundEffect('craft');state.berries-=r.berries||0;state.mushrooms-=r.mushrooms||0;state.eggs-=r.eggs||0;state.fish-=r.fish||0;state.rawMeat-=r.rawMeat||0;state.vegetables-=r.vegetables||0;state.medicinalMushrooms-=r.medicinalMushrooms||0;state.twigs-=r.twigs||0;state.leaves-=r.leaves||0;let need=r.herbs||0;for(const k of Object.keys(state.herbs)){const used=Math.min(need,state.herbs[k]);state.herbs[k]-=used;need-=used;if(!need)break}if(window.__gloamAddon?.crafted(r)){close();save();return}if(['salve','tea','mushroomMeal','eggMeal','fishMeal','meatMeal','antidote','vegetableMeal'].includes(r.kind)){startHaigenAction('cook',1100);if(r.kind==='salve')state.potions++;else if(r.kind==='antidote')state.antidotes++;else state.food++;close();notify(r.name+' prepared!');save();return}if(['axe','torch','shovel','pickaxe','net'].includes(r.kind)){state.tools[r.kind]++;equipTool(r.kind);close();notify(r.name+' crafted!');save();return}if(r.kind==='meal'){state.food++;startHaigenAction('cook',1100);close();notify('🍲 Meal prepared!');save();return}if(campStages.some(t=>t.kind===r.kind)){state.campTier++;if(state.campTier===5)civicFootingReviewed=false;prepareHomeInteriors();housePreviewTier=0;mindEvent('build',r.name);state.structures=state.structures.filter(q=>!campStages.some(t=>t.kind===q.kind));memory('🏡 Haigen upgraded the campsite: '+r.name+'!');close();notify('✨ New home built! Another plan has been unlocked.');save();return}state.structures.push({kind:r.kind,x:firstBuild.x,y:firstBuild.y,...(r.kind==='campfire'?{lit:false,loaded:false,fuel:0}:{})});if(r.kind==='shelter')memory('🏕️ Haigen built his first woodland shelter in the clearing!');if(r.kind==='campfire')memory('🔥 Haigen laid a stone-ring fire pit for his first camp!');mindEvent('build',r.name);if(!state.quests.home){state.quests.home=true;memory('Haigen built his first woodland structure!')}close();notify(`${r.name} built!`);save()}function help(){open(`<h2>🌲 Welcome to Haigen's World</h2>
 <p><b>Move:</b> Use the touch joystick, left stick, or WASD / arrow keys.</p>
 <p><b>Collect:</b> Stand beside what you want to pick up or interact with. Tap Collect, press Xbox X, or press Space.</p>
 <p><b>Use a tool:</b> Pick a tool in the hotbar, then tap Use tool or press Xbox RT. Pick up fallen timber with Collect; use an axe on trees and a pickaxe on rock.</p>
@@ -27564,7 +27600,7 @@ function campLevelEditor(kind){
  const defs={home:['Longhouse','campTier',5],coop:['Chicken coop','coopTier',3],woodstore:['Wood storage','woodStorageTier',3],garden:['Kitchen garden','gardenTier',5]};
  const [name,key,max]=defs[kind],level=Number(state[key])||0;
  open('<h2>'+name+' · Developer editor</h2><p>Level '+level+' of '+max+'</p><p class="small">Instant changes, no material costs. Changes save automatically.</p><p><button class="btn" id="campDevUp" '+(level>=max?'disabled':'')+'>Upgrade to level '+Math.min(max,level+1)+'</button></p><p><button class="btn" id="campDevDown" '+(level<=1?'disabled':'')+'>Downgrade to level '+Math.max(1,level-1)+'</button></p><p><button class="btn" id="campDevNormal">Normal building menu</button></p>');
- const change=delta=>{const next=Math.max(1,Math.min(max,level+delta));if(next===level)return;state[key]=next;if(kind==='home')housePreviewTier=0;if(kind==='coop'&&!level){state.henCount=Math.max(2,state.henCount||0);state.lastEggAt=Date.now();syncChickens();}if(kind==='garden'&&!level){state.gardenReadyAt=Date.now()+gardenGrowthMs();for(const crop of gardenCrops)state.gardenCropReady[crop]=Date.now()+gardenCropGrowth(crop);}save();campLevelEditor(kind);};
+ const change=delta=>{const next=Math.max(1,Math.min(max,level+delta));if(next===level)return;state[key]=next;if(kind==='home'){housePreviewTier=0;prepareHomeInteriors();if(next===5)civicFootingReviewed=false;}if(kind==='coop'&&!level){state.henCount=Math.max(2,state.henCount||0);state.lastEggAt=Date.now();syncChickens();}if(kind==='garden'&&!level){state.gardenReadyAt=Date.now()+gardenGrowthMs();for(const crop of gardenCrops)state.gardenCropReady[crop]=Date.now()+gardenCropGrowth(crop);}save();campLevelEditor(kind);};
  $('campDevUp').onclick=()=>change(1);$('campDevDown').onclick=()=>change(-1);$('campDevNormal').onclick=()=>kind==='home'?campBuild():kind==='garden'?homesteadMenu('garden'):homesteadMenu(kind);
 }
 function tapCampLevelEditor(x,y){
@@ -27579,7 +27615,8 @@ function tappedBuildable(wx,wy){
  const hx=cottage.x+35,hy=cottage.y-10,t=state.campTier;
  const w=t>=5?375:t===4?322:t===3?260:225;
  const h=t>=5?246:t===4?215:t===3?185:158;
- if((t>0&&Math.abs(wx-hx)<=w*.52&&wy>=hy-h+10&&wy<=hy+34)||
+ const hall=t===5?homeExteriorGeometry(5):null;
+ if((hall&&caveContains(homeSilhouette(5),(wx-hall.x)/hall.w+.5,(wy-hall.top)/hall.h)&&!homeDoorHit(wx,wy,hall))||(t>0&&t<5&&Math.abs(wx-hx)<=w*.52&&wy>=hy-h+10&&wy<=hy+34)||
     (t===0&&Math.hypot(wx-cottage.x,wy-cottage.y)<145)){
   if(state.autonomy)setAutonomy(false);
   campBuild();return true;
@@ -27660,7 +27697,7 @@ function restoreCampDoor(){
  const outside=v?.who==='inca'?state.incaMind?.position:state;
  if(!door||door.preview||chartIndoors()||state.raftAfloat||state.skiffAtSea||dunesFerryTrip||
   !['haigen','inca'].includes(v.who)||!Number.isFinite(v.x)||!Number.isFinite(v.y)||!incaRoomClear(v.kind,v.x,v.y)||
-  !Number.isFinite(v.entry?.x)||!Number.isFinite(v.entry?.y)||dist(v.entry,door.feet)>85||
+  !Number.isFinite(v.entry?.x)||!Number.isFinite(v.entry?.y)||(dist(v.entry,door.feet)>85&&!(door.id==='home'&&displayedHouseTier()===5&&dist(v.entry,{x:homeExteriorGeometry(5,true).doorX,y:homeExteriorGeometry(5,true).stepY+25})<=85))||
   !Number.isFinite(outside?.x)||!Number.isFinite(outside?.y)||dist(v.entry,outside)>3){
   delete state.campDoorVisit;return false;
  }
@@ -28293,7 +28330,7 @@ function drawHomeInteriorScene(visiting=false){
  }else{ctx.fillStyle='#6d5239';ctx.fillRect(left,top,size,size)}
  if(state.forgottenLanding?.restored&&art?.naturalWidth)drawSecondBed(art,tier,left,top,size,roomHeight);
  const hx=cottage.x+35,hy=cottage.y-10;
- const widths=[0,430,475,560,630,910],heights=[0,403,436,462,501,683];
+ const widths=[0,430,475,560,630,1080],heights=[0,403,436,462,501,683*greatHallScale];
  const halfWidth=(widths[tier]||330)*.43,back=hy-(heights[tier]||310)*.78,front=hy+13;
  const roomX=(state.x-(hx-halfWidth))/(halfWidth*2),roomY=(state.y-back)/(front-back);
  const px=left+size*(.06+roomX*.88),py=top+roomHeight*(.07+roomY*.88);
@@ -33904,7 +33941,7 @@ function tickInca(dt){
  const m=incaMind();m.position={x:a.x,y:a.y,room:a.room||null};m.needs.hunger=Math.max(0,m.needs.hunger-dt*.00004025);m.needs.energy=sleepCycle.applyEnergy(m.needs.energy,dt,nightStrength(),{inca:true,active:mag>.08});return;}
  if(incaThink(dt,a))return;
  const ship=landingSite(),shared=!!ship?.restored;
- const door=shared?{x:cottage.x+35,y:cottage.y+70}:ship&&shipEntrance(ship);
+ const door=shared?(displayedHouseTier()===5?{x:homeExteriorGeometry(5).doorX,y:homeExteriorGeometry(5).stepY+70}:{x:cottage.x+35,y:cottage.y+70}):ship&&shipEntrance(ship);
  if(shared&&state.campTier<2){finishSharedHome();save()}
  if(a.room&&(nightStrength()<.25||a.room!==(shared?'home':'ship'))){
   a.room=null;a.wait=600;a.target=null;
@@ -35105,7 +35142,9 @@ function openingArtworkReady(){
 // enlarged civic wall is repaired. Find the nearest existing dry standing
 // point; do not touch other positions, resources, or interior visits.
 function civicDryFoot(p,stand){
- if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||!worldEditorBuiltinBuildings.some(o=>!worldEditorHidden.has(o.id)&&saltwickArt?.townWall?.(o,p.x,p.y)))return null;
+ if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y))return null;
+ const newlyCovered=displayedHouseTier()===5&&homeExteriorBlocked(p.x,p.y)&&!homeGroundBlocked(p.x,p.y,homeExteriorGeometry(5,true),5);
+ if(!newlyCovered&&!worldEditorBuiltinBuildings.some(o=>!worldEditorHidden.has(o.id)&&saltwickArt?.townWall?.(o,p.x,p.y)))return null;
  for(let radius=8;radius<=144;radius+=8)for(let i=0;i<24;i++){
   const x=p.x+radius*Math.cos(i*Math.PI/12),y=p.y+radius*Math.sin(i*Math.PI/12);
   if(drySceneryGround(x,y,12)&&stand(x,y))return {x,y};
