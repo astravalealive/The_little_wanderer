@@ -4921,6 +4921,62 @@ function pickWoodlandFungi(o,inca=false){
 }
 // Physical mining: only pickaxe impacts create collectable small stone. Legacy
 // stone in saved inventories remains untouched. Loot survives save/reload.
+// Shared Game Feel: local, bounded visual feedback. Never changes collision,
+// resource/health ledgers, the simulation clock, audio or saved data.
+const gameFeelPool=Array.from({length:8},()=>({end:-Infinity,y:0,draw:null}));
+let gameFeelCursor=0,gameFeelSerial=0,gameFeelDrawNow=0,gameFeelHeldAction=null,gameFeelHoldMs=0;
+const gameFeelColours={wood:['#96653d','#c5a16a','#64472d'],stone:['#7b8079','#b4b8ad','#525b55']};
+function gameFeelImpact(material,actor,target,heavy=false,delay=0){
+ if(!gameFeelColours[material]||!actor||!target||!Number.isFinite(actor.x)||!Number.isFinite(actor.y)||!Number.isFinite(target.x)||!Number.isFinite(target.y))return;
+ if(haigenReducedMotion?.matches)return;
+ // Off-camera remote jobs must not consume the effects budget.
+ const z=worldZoom();
+ if(z<.18||Math.abs(target.x-cam.x)>W/(2*z)+70||Math.abs(target.y-cam.y)>H/(2*z)+90)return;
+ const now=performance.now(),dx=actor.x-target.x,dy=actor.y-target.y,d=Math.hypot(dx,dy)||1;
+ const slot=gameFeelPool.find(p=>p.end<=now)||gameFeelPool[gameFeelCursor++%gameFeelPool.length];
+ const n=++gameFeelSerial,side=material==='stone'?Math.min(35,d*.4):Math.min(19,d*.3);
+ // Hold the visual contact pose only, preserving actual action duration.
+ if(actor===state&&haigenVisualAction?.kind===(material==='wood'?'axe':'pickaxe')){gameFeelHeldAction=haigenVisualAction;gameFeelHoldMs=heavy?48:32;}
+ Object.assign(slot,{material,heavy,born:now+delay,end:now+delay+(heavy?380:300),x:target.x+dx/d*side,y:target.y+dy/d*side*.5,depth:target.y+2,ux:dx/d,uy:dy/d,seed:n});
+ if(!slot.draw)slot.draw=()=>drawGameFeelImpact(slot);
+}
+function drawGameFeelImpact(p){
+ const age=gameFeelDrawNow-p.born,life=p.end-p.born;
+ if(age<0||age>=life)return;
+ const f=age/life,colours=gameFeelColours[p.material],count=p.heavy?9:6;
+ ctx.save();
+ const alpha=ctx.globalAlpha;
+ // A small local contact accent, not full-screen flashing.
+ if(f<.22){
+  ctx.globalAlpha=alpha*(1-f/.22)*.65;ctx.strokeStyle=colours[1];ctx.lineWidth=2;
+  ctx.beginPath();ctx.moveTo(p.x-p.uy*4,p.y-18+p.ux*4);ctx.lineTo(p.x+p.uy*4,p.y-18-p.ux*4);ctx.stroke();
+ }
+ ctx.globalAlpha=alpha*(1-f)*.92;
+ for(let i=0;i<count;i++){
+  // Deterministic artwork variation; consumes no simulation random numbers.
+  const k=((p.seed*17+i*29)%61)/60,spread=(k-.5)*1.5,dx=p.ux-p.uy*spread,dy=p.uy+p.ux*spread;
+  const reach=(p.heavy?37:27)*(0.65+k*.7)*f,x=p.x+dx*reach,y=p.y-18+dy*reach*.58-Math.sin(f*Math.PI)*(9+k*12);
+  const size=2.5+k*2.2;ctx.fillStyle=colours[i%3];
+  ctx.beginPath();ctx.moveTo(x-size,y);ctx.lineTo(x+dx*(p.material==='wood'?size*2:size),y+dy*size*.6);
+  ctx.lineTo(x+size*.45,y+size*.83);ctx.lineTo(x-size*.8,y+size*.48);ctx.closePath();ctx.fill();
+ }
+ ctx.restore();
+}
+function gameFeelActionProgress(action,progress){
+ if(action!==gameFeelHeldAction||haigenReducedMotion?.matches||progress<.5)return progress;
+ const hold=Math.min(.18,gameFeelHoldMs/action.duration);
+ if(progress<=.5+hold)return .5;
+ return .5+(progress-.5-hold)*.5/(.5-hold);
+}
+function queueGameFeelImpacts(drawables,inView){
+ if(haigenReducedMotion?.matches){for(const p of gameFeelPool)p.end=-Infinity;return}
+ gameFeelDrawNow=performance.now();
+ for(const p of gameFeelPool){
+  if(p.born>gameFeelDrawNow||p.end<=gameFeelDrawNow||!inView(p.x,p.y,55))continue;
+  drawables.push({y:p.depth,draw:p.draw});
+ }
+}
+
 function breakBoulder(o,worker='haigen'){
  if(!o||o.type!=='rock'||state.removed.includes(o.id))return false;
  if(!state.tools.pickaxe)return false;
@@ -4928,6 +4984,7 @@ function breakBoulder(o,worker='haigen'){
  state.boulderHits[o.id]=hits;
  if(worker==='haigen')startToolSwing('pickaxe');residentSound('mining',worker,o);soundEffect('metal',o);
  const required=3+(Math.abs(o.id)%3);
+ gameFeelImpact('stone',worker==='kev'?grandBook.actors.kev:state,o,hits>=required,worker==='haigen'?125:0);
  if(hits<required){if(worker==='haigen'&&!state.autonomy)notify('⛏️ Boulder cracked: '+hits+'/'+required+' strikes.');save();return true}
  delete state.boulderHits[o.id];
  state.removed.push(o.id);state.harvestedAt[o.id]=Date.now();
@@ -7735,7 +7792,7 @@ function autoGatherWood(dt){
   const tree=autoTarget('tree');
   if(tree){autoPlan('chop timber with my axe','axe-tree:'+tree.id);
    if(dist(state,tree)>115)autoTravel(tree,dt,115,.12);
-   else{const n=(Number(state.treeHits[tree.id])||0)+1;state.treeHits[tree.id]=n;startToolSwing('axe');autoPause=470;
+   else{const n=(Number(state.treeHits[tree.id])||0)+1;state.treeHits[tree.id]=n;startToolSwing('axe');gameFeelImpact('wood',state,tree,n>=3,100);autoPause=470;
     if(n>=3){delete state.treeHits[tree.id];harvest(tree);gainWood(4);state.twigs+=2;state.autoSteps++;save()}}
    return true;
   }
@@ -12836,8 +12893,8 @@ function startHaigenAction(kind,duration=650){
 function haigenActiveAction(){
  if(!haigenVisualAction)return null;
  const t=(performance.now()-haigenVisualAction.start)/haigenVisualAction.duration;
- if(t>=1){haigenVisualAction=null;return null}
- return {...haigenVisualAction,progress:Math.max(0,t)};
+ if(t>=1){if(gameFeelHeldAction===haigenVisualAction)gameFeelHeldAction=null;haigenVisualAction=null;return null}
+ return {...haigenVisualAction,progress:gameFeelActionProgress(haigenVisualAction,Math.max(0,t))};
 }
 // Approved region-specific Haigen character outfits (same dimensions and animation rows).
 const travelKits=['snow','beach','desert','swim','downs','fen','wasteland'];
@@ -17440,6 +17497,7 @@ drawFrosthold();drawEmberMountain();drawEmberCrossing(drawables);
  queueGroveRaven(drawables,inView);
  drawables.push({y:WORLD,draw:drawTeamSelection});
  queueRebirthInlet(zoom,drawables);
+ queueGameFeelImpacts(drawables,inView);
  drawables.sort((a,b)=>a.y-b.y).forEach(o=>o.draw());if(meadow)drawRebirthMeadow(true);if(wetSteps)drawRebirthFootContacts(zoom,true);if(leafScatter)drawRebirthLooseLeaves(true);if(sunbreak)drawRebirthSunbreaks(true);drawFrostholdForeground();worldEditorOutline();if(!state.skiffAtSea)drawPaddleSplash();if(window.__gloamAddon)window.__gloamAddon.drawEffects();drawStoryMarker();drawWardenOmen();drawRain();drawToolSwing();updateHaigenSpeech();updateIncaSpeech();const darkness=nightStrength();if(darkness>.005){
  // Night is now painted into the landscape itself: no purple fog/filter.
  // A very light midnight tint preserves individual object colours and bright flowers.
@@ -20945,7 +21003,7 @@ function teamFinish(j,o,who){
  const p=who==='inca'?incaActor:who==='kev'?grandBook.actors.kev:who==='amy'?amyActor:state;
  if(dist(p,o)>81)return false;
  const key=j.ref.kind;
- if(key==='tree'){if(!harvest(o))return false;gainWood(4);state.twigs+=2;residentSound('chopping',who,o);soundEffect('chop',o);}
+ if(key==='tree'){if(!harvest(o))return false;gainWood(4);state.twigs+=2;gameFeelImpact('wood',who==='kev'?grandBook.actors.kev:who==='inca'?incaActor:state,o,true);residentSound('chopping',who,o);soundEffect('chop',o);}
  else if(key==='log'){if(!claimFallenTimber(o))return false;state.twigs++;}
  else if(key==='bush'){
   if(who==='amy'){
@@ -26818,7 +26876,7 @@ function haigenUseRod(){
  startHaigenAction('land',1400);soundEffect('splash',line);
  notify('🐟 Haigen landed '+qty+' fish!');save();return true;
 }
-function useTool(){if(sharedRaftActorRide(controlledSibling))return;if(campDoorRoom||nikoVisit||duneBasinVisit)return;if(dunesFerryTrip)return;if(mountainInside)return;if(stockhouseVisit)return;if(alfheimVisit)return;if(emberRoom){notify('Tools stay sheathed inside the forge.');return;}if(controlledSibling==='inca')return;if(state.equipped==='hammer'&&workshopPlan().hammer){repairWorkshop();return;}if(state.skiffAtSea||collapseRemaining>0)return;if(state.autonomy)setAutonomy(false);if((state.equipped==='bow'||state.equipped==='crossbow')&&window.__gloamAddon?.useTool())return;if(window.__krakkle&&window.__krakkle.strike())return;if(window.__swampBosses&&window.__swampBosses.strike())return;if(window.__thrummaw&&window.__thrummaw.useTool&&window.__thrummaw.useTool())return;if(window.__gloamAddon&&window.__gloamAddon.useTool())return;if(state.equipped==='net'){haigenUseNet();return}if(state.equipped==='rod'){haigenUseRod();return}if(hitWildlife()){if(state.equipped!=='hands')startToolSwing(state.equipped);return}if(state.equipped!=='hands'&&state.tools[state.equipped])startToolSwing(state.equipped);if(state.equipped==='pickaxe'&&state.tools.pickaxe){const rock=objects.filter(o=>o.type==='rock'&&!state.removed.includes(o.id)&&!campsiteProtected(o)&&dist(o,state)<130).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(rock){breakBoulder(rock);return}digGround('pickaxe');return}if(state.equipped==='shovel'&&state.tools.shovel){digGround('shovel');return}if(state.equipped==='axe'&&state.tools.axe){const tree=objects.filter(o=>o.type==='tree'&&!campsiteProtected(o)&&!state.removed.includes(o.id)&&near(o,145)).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(tree){residentSound('chopping',controlledSibling,tree);soundEffect('chop',tree);const hits=(state.treeHits[tree.id]||0)+1;state.treeHits[tree.id]=hits;if(hits>=3){harvest(tree);mindEvent('gather','tree');delete state.treeHits[tree.id];if(tree.id===runeGuardianId)memory('ᚠ Haigen cleared the guardian tree and uncovered the ancient rune stone!');const base=Date.now()+'-'+tree.id;for(const [i,kind] of ['log','log','twig','leaves'].entries())state.fallen.push({id:base+'-'+i,x:clamp(tree.x+(i-1.5)*23,WORLD_MIN+50,WORLD-50),y:clamp(tree.y+20+(i%2)*25,WORLD_MIN+50,WORLD-50),kind});notify('🌲 TIMBER! Collect logs, twigs and leaves with X.')}else notify('🪓 Chop! '+hits+'/3 hits.');save()}else{soundEffect('swing');notify('🪓 Swing! Move closer to a tree.')}}else if(state.equipped==='torch'&&state.tools.torch){soundEffect('swing');notify('🔦 Haigen raises his torch.')}else notify('✋ Equip a tool using LB/RB or the hotbar.')}let gamepadXHeld=false,gamepadRTHeld=false;let gamepadStartHeld=false,gamepadBHeld=false;
+function useTool(){if(sharedRaftActorRide(controlledSibling))return;if(campDoorRoom||nikoVisit||duneBasinVisit)return;if(dunesFerryTrip)return;if(mountainInside)return;if(stockhouseVisit)return;if(alfheimVisit)return;if(emberRoom){notify('Tools stay sheathed inside the forge.');return;}if(controlledSibling==='inca')return;if(state.equipped==='hammer'&&workshopPlan().hammer){repairWorkshop();return;}if(state.skiffAtSea||collapseRemaining>0)return;if(state.autonomy)setAutonomy(false);if((state.equipped==='bow'||state.equipped==='crossbow')&&window.__gloamAddon?.useTool())return;if(window.__krakkle&&window.__krakkle.strike())return;if(window.__swampBosses&&window.__swampBosses.strike())return;if(window.__thrummaw&&window.__thrummaw.useTool&&window.__thrummaw.useTool())return;if(window.__gloamAddon&&window.__gloamAddon.useTool())return;if(state.equipped==='net'){haigenUseNet();return}if(state.equipped==='rod'){haigenUseRod();return}if(hitWildlife()){if(state.equipped!=='hands')startToolSwing(state.equipped);return}if(state.equipped!=='hands'&&state.tools[state.equipped])startToolSwing(state.equipped);if(state.equipped==='pickaxe'&&state.tools.pickaxe){const rock=objects.filter(o=>o.type==='rock'&&!state.removed.includes(o.id)&&!campsiteProtected(o)&&dist(o,state)<130).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(rock){breakBoulder(rock);return}digGround('pickaxe');return}if(state.equipped==='shovel'&&state.tools.shovel){digGround('shovel');return}if(state.equipped==='axe'&&state.tools.axe){const tree=objects.filter(o=>o.type==='tree'&&!campsiteProtected(o)&&!state.removed.includes(o.id)&&near(o,145)).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(tree){residentSound('chopping',controlledSibling,tree);soundEffect('chop',tree);const hits=(state.treeHits[tree.id]||0)+1;state.treeHits[tree.id]=hits;gameFeelImpact('wood',state,tree,hits>=3,100);if(hits>=3){harvest(tree);mindEvent('gather','tree');delete state.treeHits[tree.id];if(tree.id===runeGuardianId)memory('ᚠ Haigen cleared the guardian tree and uncovered the ancient rune stone!');const base=Date.now()+'-'+tree.id;for(const [i,kind] of ['log','log','twig','leaves'].entries())state.fallen.push({id:base+'-'+i,x:clamp(tree.x+(i-1.5)*23,WORLD_MIN+50,WORLD-50),y:clamp(tree.y+20+(i%2)*25,WORLD_MIN+50,WORLD-50),kind});notify('🌲 TIMBER! Collect logs, twigs and leaves with X.')}else notify('🪓 Chop! '+hits+'/3 hits.');save()}else{soundEffect('swing');notify('🪓 Swing! Move closer to a tree.')}}else if(state.equipped==='torch'&&state.tools.torch){soundEffect('swing');notify('🔦 Haigen raises his torch.')}else notify('✋ Equip a tool using LB/RB or the hotbar.')}let gamepadXHeld=false,gamepadRTHeld=false;let gamepadStartHeld=false,gamepadBHeld=false;
 let menuAHeld=false, journalYHeld=false, menuDirection=0, menuRepeatAt=0, menuChoice=null;
 let viewSince=null, viewOpened=false;
 const menuOpen=()=>$('overlay').classList.contains('open');
@@ -30228,7 +30286,7 @@ function kevDoGroundJob(a,j,now){
   if(!kevClearCandidate(p)||(state.kevCleared?.length||0)>=12)return '';
   state.removed.push(p.id);(state.kevCleared??=[]).push(p.id);
   state.kevGroundDay=Math.floor(state.daytime/180);
-  if(p.type==='tree')gainWood(4);else state.twigs++;
+  if(p.type==='tree'){gainWood(4);gameFeelImpact('wood',a,p,true);}else state.twigs++;
   return 'I cleared a '+p.type+' that was blocking a camp path.';
  }
  if(j.kind==='place'){

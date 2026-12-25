@@ -18,6 +18,7 @@ on:
       - tests/live/regional-follow-door.cjs
       - tests/live/great-hall-preview.cjs
       - tests/live/woodland-guard-post.cjs
+      - tests/live/gathering-game-feel.cjs
       - tests/live/ashen-bridge-route.cjs
       - tests/live/dry-lands-route.cjs
       - tests/live/saltwick-village.cjs
@@ -109,6 +110,7 @@ on:
       - tests/live/regional-follow-door.cjs
       - tests/live/great-hall-preview.cjs
       - tests/live/woodland-guard-post.cjs
+      - tests/live/gathering-game-feel.cjs
       - tests/live/ashen-bridge-route.cjs
       - tests/live/dry-lands-route.cjs
       - tests/live/saltwick-village.cjs
@@ -312,6 +314,7 @@ jobs:
           GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/regional-follow-door.cjs
           GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/great-hall-preview.cjs
           GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/woodland-guard-post.cjs
+          GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/gathering-game-feel.cjs
           node tests/live/ashen-bridge-route.cjs
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/dry-lands-route.cjs
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/saltwick-village.cjs
