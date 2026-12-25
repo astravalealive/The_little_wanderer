@@ -24,6 +24,7 @@ on:
       - tests/live/brian-sentry-duty.cjs
       - tests/live/niko-healing.cjs
       - tests/live/niko-growth.cjs
+      - tests/live/niko-portal-visual.cjs
       - tests/live/discovery-reward.cjs
       - tests/live/combat-game-feel.cjs
       - tests/live/niko-frost.cjs
@@ -124,6 +125,7 @@ on:
       - tests/live/brian-sentry-duty.cjs
       - tests/live/niko-healing.cjs
       - tests/live/niko-growth.cjs
+      - tests/live/niko-portal-visual.cjs
       - tests/live/discovery-reward.cjs
       - tests/live/combat-game-feel.cjs
       - tests/live/niko-frost.cjs
@@ -381,6 +383,7 @@ jobs:
           GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/elf-hearing-browser.cjs
           GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/niko-healing.cjs
           GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/niko-growth.cjs
+          GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/niko-portal-visual.cjs
           GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/niko-frost.cjs
           GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/discovery-reward.cjs
           GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/combat-game-feel.cjs

@@ -17799,7 +17799,8 @@ drawables.push(...woodlandDeer.filter(a=>a.placed&&Math.abs(a.x-cam.x)<=1050&&Ma
 drawables.push(...regionalWildlife.filter(a=>animalAlive(a)&&Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>{drawWildAnimal(a);rebirthMobileTrack(a,a.walking,rebirthWildTrackSpec(a.type));}})));
 drawables.push(...beasts.filter(animalAlive).map(b=>({y:b.y,draw:()=>{drawBeast(b);if(!isWolfFang(b)||dist(b,ruins)>260)rebirthMobileTrack(b,true,rebirthWildTrackSpec(b.kind));}})));for(const t of caveTrolls){if(t.room==='woods'&&Math.abs(t.x-cam.x)<1050&&Math.abs(t.y-cam.y)<800)drawables.push({y:t.y,draw:()=>{drawTrollSprite(t.sprite,t.x,t.y,trollSpriteSize,t.dir,t.walking,t.clock);rebirthRainPerson(t,123,19+(t.sprite||0),t.walking,32);}});}const tradingElf=nearbySeedElf();for(const e of elfResidents)if(e.room==='woods'&&Math.abs(e.x-cam.x)<W/(2*zoom)+180&&Math.abs(e.y-cam.y)<H/(2*zoom)+180)drawables.push({y:e.y,draw:()=>{drawOutdoorElf(e,e===tradingElf);rebirthRainPerson(e,112,13+(e.i||0),e.walking||e.moving,24);}});drawSaltwickVillage(drawables);drawSaltwickHamlet(drawables);drawSaltwickCarrier(drawables);drawDunePassScenery(drawables,zoom);drawNorthernWild(drawables,zoom);artDrawables(drawables);workshopDrawables(drawables);if(nico.ready&&!nikoAtHideaway()&&!sharedRaftAfloat('niko'))drawables.push({y:nico.y,draw:()=>{drawNico();rebirthRainPerson(nico,91*nikoVisualScale,4,nico.action==='walk',24*nikoVisualScale);}});{const diary=amyHome();if(diary&&Math.abs(diary.x-cam.x)<W/(2*zoom)+40&&Math.abs(diary.y-cam.y)<H/(2*zoom)+40)drawables.push({y:diary.y,draw:drawAmyDiary});}{const gate=nikoExteriorGate(),a=ELF_BRANCH_GATE;
  if(Math.abs(a.x-cam.x)<W/(2*zoom)+130&&Math.abs(a.y-cam.y)<H/(2*zoom)+160)drawables.push({y:a.y+15,draw:()=>{drawElfRootClearing(a.x,a.y);drawElfBranchArch(a.x,a.y,1,gate===a);}});
- if(gate&&gate!==a&&Math.abs(gate.x-cam.x)<W/(2*zoom)+96&&Math.abs(gate.y-cam.y)<H/(2*zoom)+96)drawables.push({y:gate.y,draw:()=>drawNikoGate(gate.x,gate.y,1)});}if(wanderer.ready)queueWanderer(drawables,zoom);drawables.push({y:trollStumpHome.y+24,draw:drawTrollStump});if(state.skiffBerth&&!state.skiffAtSea)drawSkiff();if(incaActor.ready&&!siblingAway('inca')&&!incaActor.room&&!incaStudioVisit&&Math.abs(incaActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(incaActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:incaActor.y,draw:()=>{drawInca();const sitting=!incaActor.moving&&incaLeisure?.seat&&dist(incaActor,incaLeisure.seat)<=8;drawRebirthRainCrown(sitting?incaLeisure.seat:incaActor,incaActor.napping?37:sitting?82:119,1);}});if(amyActor.ready&&Math.abs(amyActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(amyActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:amyActor.y,draw:()=>{drawAmy();drawRebirthRainCrown(amyActor,174,2);}});queueGrandparents(drawables);queueHeadSeat(drawables,zoom);queueCampGuestSeats(drawables,zoom);queueBrianLodge(drawables,zoom);queueBrian(drawables,zoom);queueSharedRafts(drawables,zoom);if(ironsideActor.ready&&Math.abs(ironsideActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(ironsideActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:ironsideActor.y,draw:()=>{drawIronside();rebirthRainPerson(ironsideActor,150,30,ironsideActor.moving);}});sacredGroveQueue(drawables);queueEmberDwarves(drawables);queueEmberArch(drawables);
+ if(gate&&gate!==a&&Math.abs(gate.x-cam.x)<W/(2*zoom)+96&&Math.abs(gate.y-cam.y)<H/(2*zoom)+96)drawables.push({y:gate.y,draw:()=>drawNikoGate(gate.x,gate.y,1)});
+ const cast=nico.magic;if(!gate&&nico.ready&&!nikoAtHideaway()&&cast?.element==='portal'&&!haigenReducedMotion?.matches&&Math.abs(cast.x-cam.x)<W/(2*zoom)+96&&Math.abs(cast.y-cam.y)<H/(2*zoom)+160)drawables.push({y:cast.y+(cast.realm==='alfheim'?16:.4),draw:()=>drawNikoPortalCharge(nico,true)});}if(wanderer.ready)queueWanderer(drawables,zoom);drawables.push({y:trollStumpHome.y+24,draw:drawTrollStump});if(state.skiffBerth&&!state.skiffAtSea)drawSkiff();if(incaActor.ready&&!siblingAway('inca')&&!incaActor.room&&!incaStudioVisit&&Math.abs(incaActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(incaActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:incaActor.y,draw:()=>{drawInca();const sitting=!incaActor.moving&&incaLeisure?.seat&&dist(incaActor,incaLeisure.seat)<=8;drawRebirthRainCrown(sitting?incaLeisure.seat:incaActor,incaActor.napping?37:sitting?82:119,1);}});if(amyActor.ready&&Math.abs(amyActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(amyActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:amyActor.y,draw:()=>{drawAmy();drawRebirthRainCrown(amyActor,174,2);}});queueGrandparents(drawables);queueHeadSeat(drawables,zoom);queueCampGuestSeats(drawables,zoom);queueBrianLodge(drawables,zoom);queueBrian(drawables,zoom);queueSharedRafts(drawables,zoom);if(ironsideActor.ready&&Math.abs(ironsideActor.x-cam.x)<W/(2*zoom)+220&&Math.abs(ironsideActor.y-cam.y)<H/(2*zoom)+220)drawables.push({y:ironsideActor.y,draw:()=>{drawIronside();rebirthRainPerson(ironsideActor,150,30,ironsideActor.moving);}});sacredGroveQueue(drawables);queueEmberDwarves(drawables);queueEmberArch(drawables);
 drawFrosthold();drawEmberMountain();drawEmberCrossing(drawables);
  const inView=(x,y,pad)=>Math.abs(x-cam.x)<=W/(2*zoom)+pad&&Math.abs(y-cam.y)<=H/(2*zoom)+pad;
  if(foodStore.ready){
@@ -22393,7 +22394,7 @@ function nikoHideOutside(dt){
  }
  if(t.phase==='walk'){
   t.phase='cast';t.ms=0;nico.dir=trollFacing(gate.x-nico.x,gate.y-nico.y);
-  nicoAction('cast');nico.magic={...gate,color:'#b8ecc3'};return true;
+  nicoAction('cast');nico.magic={...gate,color:'#b8ecc3',element:'portal',realm:'vale'};return true;
  }
  if(nikoSandboxAPI.enterHideaway(nikoSandbox,gate,nikoHideDay()+.24+seeded(Math.floor(state.daytime)+96)*.34)){
   nikoHideVisual=null;nikoHideReleaseFx=null;nicoAction('idle');nikoMindRecord('scout','observed','vale-crossing','valeCrossing',gate);save();
@@ -22945,7 +22946,7 @@ function nikoGuideVector(who,dx,dy){
 function beginNikoCast(q){
  Object.assign(q,{phase:'cast',age:0});
  nico.dir=trollFacing(q.gate.x-nico.x,q.gate.y-nico.y);
- nicoAction('cast');nico.magic={x:q.gate.x,y:q.gate.y,color:q.realm==='alfheim'?'#67ffd1':'#a6ebcc'};
+ nicoAction('cast');nico.magic={x:q.gate.x,y:q.gate.y,color:q.realm==='alfheim'?'#67ffd1':'#a6ebcc',element:'portal',realm:q.realm};
 }
 function tickNikoOrder(dt){
  const q=nikoOrder;if(!q)return false;
@@ -23427,7 +23428,7 @@ function drawElfBranchArch(x,y,z,open){
 function drawNikoGate(x,y,z){
  // Pure visual effect: no collision, entry radius or save state changes.
  ctx.save();ctx.translate(x,y);ctx.scale(z,z);
- const tick=time*.001, cy=-39, rx=30, ry=38;
+ const tick=haigenReducedMotion?.matches?0:time*.001, cy=-39, rx=30, ry=38;
  const spill=ctx.createRadialGradient(0,0,1,0,0,46);
  spill.addColorStop(0,'#dfb5ff65');spill.addColorStop(.45,'#8555c73c');spill.addColorStop(1,'#7058b000');
  ctx.save();ctx.scale(1,.31);ctx.fillStyle=spill;ctx.fillRect(-46,-46,92,92);ctx.restore();
@@ -24851,6 +24852,35 @@ function drawNikoElementCharge(actor){
  ctx.fillStyle=g;ctx.fillRect(x-24,y-24,48,48);
  ctx.strokeStyle=growth?'#e2df9b':heal?'#c4eab5':'#b4e1e6';ctx.lineWidth=1.3;ctx.beginPath();ctx.arc(x,y,5+f*9,0,Math.PI*2);ctx.stroke();ctx.restore();
 }
+// These are only the wind-up to an existing, still-closed portal. The
+// actual gate, timer, entry and custody remain exclusively in Niko's routines.
+function drawNikoPortalCharge(actor,target=false){
+ if(haigenReducedMotion?.matches)return;
+ const p=actor.magic;if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y))return;
+ const f=clamp(actor.elapsed/800,0,1),elf=p.realm==='alfheim',colour=elf?'#a3e7c4':'#c6acef',pale=elf?'#e1f4ce':'#f1dbfa',gold='#e8c994';
+ const sx=actor.x+(actor.dir==='left'?-23:actor.dir==='right'?23:0),sy=actor.y-61;
+ const charge=Math.sin(Math.min(1,f/.55)*Math.PI*.5),reach=clamp((f-.12)/.48,0,1),rise=clamp((f-.32)/.68,0,1);
+ ctx.save();const base=ctx.globalAlpha;
+ if(!target){ctx.globalAlpha=base*charge*(1-f*.65);const g=ctx.createRadialGradient(sx,sy,1,sx,sy,12+charge*9);
+ g.addColorStop(0,pale);g.addColorStop(.32,colour+'99');g.addColorStop(1,colour+'00');ctx.fillStyle=g;ctx.fillRect(sx-22,sy-22,44,44);ctx.restore();return;}
+ if(reach>0){
+  // Short luminous thread arrives at the exact existing gate anchor.
+  ctx.globalAlpha=base*(.68-.35*f);ctx.strokeStyle=colour;ctx.lineWidth=1.8;ctx.beginPath();ctx.moveTo(sx,sy);ctx.quadraticCurveTo(sx+(p.x-sx)*reach*.5,sy-20,p.x*reach+sx*(1-reach),p.y*reach+sy*(1-reach));ctx.stroke();
+  ctx.translate(p.x,p.y);const r=(elf?57:35)*reach;
+  ctx.globalAlpha=base*reach*.70;ctx.strokeStyle=colour;ctx.lineWidth=1.6;ctx.beginPath();ctx.ellipse(0,0,r,r*.31,0,0,Math.PI*2);ctx.stroke();
+  for(let j=0;j<6;j++){
+   const q=clamp((f-.18-j*.055)/.22,0,1);if(!q)continue;const a=j*Math.PI/3,dx=Math.cos(a)*r,dy=Math.sin(a)*r*.31;
+   ctx.globalAlpha=base*q*.88;ctx.strokeStyle=gold;ctx.lineWidth=1.35;ctx.beginPath();ctx.moveTo(dx,dy-3*q);ctx.lineTo(dx,dy+3*q);ctx.moveTo(dx-3*q,dy);ctx.lineTo(dx,dy-3*q);ctx.lineTo(dx+3*q,dy);ctx.stroke();
+  }
+  // Two growing edges curl up, but never fill in or become a usable aperture.
+  if(rise>0){const width=elf?48:29,height=elf?125:78;
+   ctx.globalAlpha=base*rise*.85;ctx.strokeStyle=pale;ctx.lineWidth=1.7;
+   for(const side of [-1,1]){const x=side*width*(1-rise*.45),y=-height*rise;ctx.beginPath();ctx.moveTo(side*width,0);ctx.quadraticCurveTo(side*width*1.2,-height*rise*.45,x,y);ctx.stroke();
+    for(let j=0;j<3;j++){const t=(j/3+rise)%1;ctx.globalAlpha=base*rise*(1-t)*.75;ctx.fillStyle=j===0?gold:colour;ctx.beginPath();ctx.ellipse(side*width*(1-t*.25),-height*rise*t,1.8,2.6,0,0,Math.PI*2);ctx.fill();}}
+  }
+ }
+ ctx.restore();
+}
 function drawNikoFrostPoint(p){
  const t=nikoFrostDrawNow-nikoFrost.born-210-p.i*102;
  if(t<0||t>=1350)return;
@@ -24908,6 +24938,7 @@ function drawNico(actor=nico){
  }else ctx.drawImage(nicoArt,x/2,y/2,w/2,h/2,actor.x-size/2,actor.y-size*300/320,size,size);
  if(actor===nico&&nikoSandbox?.hideaway?.cargo)drawNikoCarryJar(actor,actor.dir,1);
  if(['frost','heal','growth'].includes(actor.magic?.element))drawNikoElementCharge(actor);
+ else if(actor.magic?.element==='portal')drawNikoPortalCharge(actor);
  else if(actor.magic){const p=actor.magic,t=Math.min(1,actor.elapsed/650);ctx.globalAlpha=1-t*.65;ctx.strokeStyle=p.color;ctx.lineWidth=3;ctx.beginPath();const fromY=actor.y-45*nikoVisualScale;ctx.moveTo(actor.x,fromY);ctx.lineTo(actor.x+(p.x-actor.x)*t,fromY+(p.y-15-fromY)*t);ctx.stroke();ctx.beginPath();ctx.arc(p.x,p.y-15,12+25*t,0,Math.PI*2);ctx.stroke();}
  ctx.restore();
 }
