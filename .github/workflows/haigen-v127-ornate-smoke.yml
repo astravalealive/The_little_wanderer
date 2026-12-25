@@ -22,6 +22,8 @@ on:
       - tests/live/doorway-lighting.cjs
       - tests/live/guard-access.cjs
       - tests/live/brian-sentry-duty.cjs
+      - tests/live/niko-healing.cjs
+      - tests/live/niko-frost.cjs
       - tests/live/ashen-bridge-route.cjs
       - tests/live/dry-lands-route.cjs
       - tests/live/saltwick-village.cjs
@@ -117,6 +119,8 @@ on:
       - tests/live/doorway-lighting.cjs
       - tests/live/guard-access.cjs
       - tests/live/brian-sentry-duty.cjs
+      - tests/live/niko-healing.cjs
+      - tests/live/niko-frost.cjs
       - tests/live/ashen-bridge-route.cjs
       - tests/live/dry-lands-route.cjs
       - tests/live/saltwick-village.cjs
@@ -369,6 +373,8 @@ jobs:
           GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/elf-mind-browser.cjs
           node tests/resident-senses.cjs
           GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/elf-hearing-browser.cjs
+          GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/niko-healing.cjs
+          GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/niko-frost.cjs
   ferry-browser:
     runs-on: ubuntu-latest
     timeout-minutes: 13

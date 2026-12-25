@@ -46,6 +46,6 @@ for(const [width,height,dpr] of [[390,844,3],[1024,768,2]]){
  const savedId=kill.init.id;await p.reload({waitUntil:'domcontentloaded'});await p.waitForFunction(()=>window.__haigenWorldReady&&window.frostQA,undefined,{timeout:120000});
  const saved=await p.evaluate(()=>frostQA.read());assert.equal(saved.count,0);assert.ok(saved.deaths[savedId]);assert.equal(saved.drops,kill.cast.drops);
  await p.emulateMedia({reducedMotion:'reduce'});const reduced=await p.evaluate(()=>{frostQA.setup();return frostQA.cast()});assert.equal(reduced.points.length,0);assert.equal(reduced.hp,4);assert.equal(reduced.mana,72);
- const heal=await p.evaluate(()=>frostQA.heal());assert.deepEqual(heal,{result:true,hp:68,mana:80,element:undefined,colour:'#8ee9ad'});assert.deepEqual(errors,[]);console.log('REDUCED / HEAL / RELOAD',width,JSON.stringify({reduced,heal,savedCount:saved.count}));await p.close();
+ const heal=await p.evaluate(()=>frostQA.heal());assert.deepEqual(heal,{result:true,hp:68,mana:80,element:'heal',colour:'#8ee9ad'});assert.deepEqual(errors,[]);console.log('REDUCED / HEAL / RELOAD',width,JSON.stringify({reduced,heal,savedCount:saved.count}));await p.close();
 }
 }finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)});

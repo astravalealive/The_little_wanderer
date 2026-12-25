@@ -4960,6 +4960,43 @@ function gameFeelBuildReward(x,y,width,depth){
  Object.assign(slot,{material:'reward',born:now,end:now+1300,x,y,depth,spread:Math.max(25,Math.min(144,width*.25)),seed:++gameFeelSerial});
  if(!slot.draw)slot.draw=()=>drawGameFeelImpact(slot);
 }
+// Healing is a different presentation of the very same bounded FX pool.
+// It follows the living recipient only in the outdoor world, never into a
+// room, realm or boat, and never grants health or modifies the saved mind.
+function healingVisualActor(who){
+ if(who==='inca')return incaActor.ready&&!incaActor.room&&!incaVisit&&!siblingAway('inca')&&!sharedRaftActorRide('inca')?incaActor:null;
+ if(who==='haigen')return !homeInside&&!trollStumpInside&&!workshopInside&&!mountainInside&&!emberRoom&&!frostholdRoom&&!visitorRoom&&!siblingAway('haigen')&&!state.raftAfloat&&!state.skiffAtSea&&!sharedRaftActorRide('haigen')?state:null;
+ return null;
+}
+function gameFeelHealing(actor){
+ const who=actor===state?'haigen':actor===incaActor?'inca':null;
+ if(!who||healingVisualActor(who)!==actor||haigenReducedMotion?.matches)return;
+ const z=worldZoom(),{x,y}=actor;
+ if(z<.18||!Number.isFinite(x)||!Number.isFinite(y)||Math.abs(x-cam.x)>W/(2*z)+95||Math.abs(y-cam.y)>H/(2*z)+130)return;
+ const now=performance.now(),slot=gameFeelPool.find(p=>p.end<=now)||gameFeelPool[gameFeelCursor++%gameFeelPool.length];
+ Object.assign(slot,{material:'heal',who,born:now+170,end:now+1470,x,y,originX:x,originY:y,depth:y+.8,seed:++gameFeelSerial});
+ if(!slot.draw)slot.draw=()=>drawGameFeelImpact(slot);
+}
+function drawGameFeelHealing(p,f){
+ const base=ctx.globalAlpha,a=Math.min(1,f/.18)*Math.max(0,1-f);
+ ctx.save();ctx.translate(p.x,p.y);
+ // A quiet jade pool blooms at the feet, then a rising spiral of
+ // luminous leaf-like motes. The character remains clearly visible.
+ const r=24+24*f;
+ ctx.globalAlpha=base*a*.58;
+ ctx.save();ctx.scale(1,.32);const glow=ctx.createRadialGradient(0,0,1,0,0,r);
+ glow.addColorStop(0,'rgba(185,245,176,.50)');glow.addColorStop(.52,'rgba(112,190,127,.35)');glow.addColorStop(1,'rgba(86,163,124,0)');
+ ctx.fillStyle=glow;ctx.fillRect(-r,-r,r*2,r*2);ctx.restore();
+ ctx.strokeStyle='#bce6b0';ctx.lineWidth=1.8;ctx.beginPath();ctx.ellipse(0,0,r*.86,7+4*f,0,0,Math.PI*2);ctx.stroke();
+ for(let i=0;i<7;i++){
+  const age=(f-i*.045)/.72;if(age<=0||age>=1)continue;
+  const t=i*2.399+age*4.2,spread=21+13*Math.sin(age*Math.PI),x=Math.cos(t)*spread,y=-5-age*88+Math.sin(t)*9;
+  ctx.globalAlpha=base*Math.sin(age*Math.PI)*.88;ctx.fillStyle=i%3===0?'#e4f7d7':'#9ed6a4';
+  ctx.beginPath();ctx.ellipse(x,y,2.2,4.4,t*.45,0,Math.PI*2);ctx.fill();
+  if(i%3===0){ctx.strokeStyle='#e8f6d6';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x-4,y);ctx.lineTo(x+4,y);ctx.moveTo(x,y-4);ctx.lineTo(x,y+4);ctx.stroke();}
+ }
+ ctx.restore();
+}
 function drawGameFeelBuildReward(p,f){
  const spread=p.spread,alpha=ctx.globalAlpha;
  ctx.save();ctx.translate(p.x,p.y);
@@ -4985,7 +5022,7 @@ function drawGameFeelBuildReward(p,f){
 function drawGameFeelImpact(p){
  const age=gameFeelDrawNow-p.born,life=p.end-p.born;
  if(age<0||age>=life)return;
- const f=age/life;if(p.material==='reward'){drawGameFeelBuildReward(p,f);return}
+ const f=age/life;if(p.material==='reward'){drawGameFeelBuildReward(p,f);return}if(p.material==='heal'){drawGameFeelHealing(p,f);return}
  const colours=gameFeelColours[p.material],count=p.heavy?9:6;
  ctx.save();
  const alpha=ctx.globalAlpha;
@@ -5015,7 +5052,13 @@ function queueGameFeelImpacts(drawables,inView){
  if(haigenReducedMotion?.matches){for(const p of gameFeelPool)p.end=-Infinity;return}
  gameFeelDrawNow=performance.now();
  for(const p of gameFeelPool){
-  if(p.born>gameFeelDrawNow||p.end<=gameFeelDrawNow||!inView(p.x,p.y,55))continue;
+  if(p.end<=gameFeelDrawNow)continue;
+  if(p.material==='heal'){
+   const actor=healingVisualActor(p.who);
+   if(!actor||Math.hypot(actor.x-p.originX,actor.y-p.originY)>180){p.end=-Infinity;continue;}
+   p.x=actor.x;p.y=actor.y;p.depth=p.y+.8;
+  }
+  if(p.born>gameFeelDrawNow||!inView(p.x,p.y,p.material==='heal'?105:55))continue;
   drawables.push({y:p.depth,draw:p.draw});
  }
 }
@@ -24510,10 +24553,10 @@ function nicoThink(dt){
  const kids=[];if(!emberRoom&&!homeInside&&!trollStumpInside&&!workshopInside&&!mountainInside&&!frostholdRoom&&!visitorRoom&&!state.raftAfloat&&!state.skiffAtSea)kids.push({actor:state,name:'Haigen',needs:state});
  if(incaActor.ready&&!incaActor.room&&!incaVisit)kids.push({actor:incaActor,name:'Inca',needs:incaMind().needs});
  const nearby=kids.filter(k=>dist(nico,k.actor)<155);
- const cast=(target,cost,color,thought,element)=>{m.mana-=cost;nikoMindSyncMana();nico.spellWait=18000;nico.dir=trollFacing(target.x-nico.x,target.y-nico.y);nicoAction('cast');nico.magic={x:target.x,y:target.y,color,element};if(element==='frost')startNikoFrost(target);m.thought=thought;save();return true};
+ const cast=(target,cost,color,thought,element)=>{m.mana-=cost;nikoMindSyncMana();nico.spellWait=18000;nico.dir=trollFacing(target.x-nico.x,target.y-nico.y);nicoAction('cast');nico.magic={x:target.x,y:target.y,color,element};if(element==='frost')startNikoFrost(target);else if(element==='heal')gameFeelHealing(target);m.thought=thought;save();return true};
  if(!nico.spellWait&&m.mana>=20){
  const hurt=nearby.find(k=>k.needs.health>0&&k.needs.health<75);
- if(hurt){hurt.needs.health=Math.min(100,hurt.needs.health+18);return cast(hurt.actor,20,'#8ee9ad','Healing '+hurt.name)}
+ if(hurt){hurt.needs.health=Math.min(100,hurt.needs.health+18);return cast(hurt.actor,20,'#8ee9ad','Healing '+hurt.name,'heal')}
  const threat=[...beasts,...regionalWildlife].find(a=>animalAlive(a)&&hostileWildlife(a)&&dist(nico,a)<180&&(dist(nico,a)<90||nearby.some(k=>dist(k.actor,a)<110)));
  if(threat&&m.mana>=28){const id=animalId(threat),hp=Math.max(0,animalHp(threat)-3);if(hp){state.wildlifeHp[id]=hp;threat.hitFlash=time+240;}else{state.defeatedWildlife[id]=Date.now();delete state.wildlifeHp[id];if(threat.kind){threat.mode='retreating';threat.cooldown=0}dropMeat(threat)}return cast(threat,28,'#b7a1ff','Protecting the woodland','frost')}
  if(state.gardenTier&&dist(nico,gardenPlot)<Math.max(200,farmDimensions().w*.65)&&m.mana>=25&&Date.now()>(m.growthAt||0)){
@@ -24643,16 +24686,17 @@ function startNikoFrost(target){
   if(!p.draw)p.draw=()=>drawNikoFrostPoint(p);
  }
 }
-function drawNikoFrostCharge(actor){
+function drawNikoElementCharge(actor){
  if(haigenReducedMotion?.matches)return;
  const t=actor.elapsed;if(t>330)return;
  const f=Math.min(1,t/220),alpha=(t<220?f:1-(t-220)/110);
  const x=actor.x+(actor.dir==='left'?-23:actor.dir==='right'?23:0),y=actor.y-61;
  ctx.save();ctx.globalAlpha*=alpha*.8;
  const g=ctx.createRadialGradient(x,y,1,x,y,14+f*10);
- g.addColorStop(0,'rgba(222,250,250,.9)');g.addColorStop(.4,'rgba(133,210,225,.35)');g.addColorStop(1,'rgba(133,210,225,0)');
+ const heal=actor.magic?.element==='heal';
+ g.addColorStop(0,heal?'rgba(229,252,211,.9)':'rgba(222,250,250,.9)');g.addColorStop(.4,heal?'rgba(141,220,156,.35)':'rgba(133,210,225,.35)');g.addColorStop(1,heal?'rgba(141,220,156,0)':'rgba(133,210,225,0)');
  ctx.fillStyle=g;ctx.fillRect(x-24,y-24,48,48);
- ctx.strokeStyle='#b4e1e6';ctx.lineWidth=1.3;ctx.beginPath();ctx.arc(x,y,5+f*9,0,Math.PI*2);ctx.stroke();ctx.restore();
+ ctx.strokeStyle=heal?'#c4eab5':'#b4e1e6';ctx.lineWidth=1.3;ctx.beginPath();ctx.arc(x,y,5+f*9,0,Math.PI*2);ctx.stroke();ctx.restore();
 }
 function drawNikoFrostPoint(p){
  const t=nikoFrostDrawNow-nikoFrost.born-210-p.i*102;
@@ -24710,7 +24754,7 @@ function drawNico(actor=nico){
   ctx.drawImage(nicoRevealArt,col*160,row*160,160,160,actor.x-size/2,actor.y-size*300/320,size,size);
  }else ctx.drawImage(nicoArt,x/2,y/2,w/2,h/2,actor.x-size/2,actor.y-size*300/320,size,size);
  if(actor===nico&&nikoSandbox?.hideaway?.cargo)drawNikoCarryJar(actor,actor.dir,1);
- if(actor.magic?.element==='frost')drawNikoFrostCharge(actor);
+ if(actor.magic?.element==='frost'||actor.magic?.element==='heal')drawNikoElementCharge(actor);
  else if(actor.magic){const p=actor.magic,t=Math.min(1,actor.elapsed/650);ctx.globalAlpha=1-t*.65;ctx.strokeStyle=p.color;ctx.lineWidth=3;ctx.beginPath();const fromY=actor.y-45*nikoVisualScale;ctx.moveTo(actor.x,fromY);ctx.lineTo(actor.x+(p.x-actor.x)*t,fromY+(p.y-15-fromY)*t);ctx.stroke();ctx.beginPath();ctx.arc(p.x,p.y-15,12+25*t,0,Math.PI*2);ctx.stroke();}
  ctx.restore();
 }
