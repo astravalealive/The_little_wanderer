@@ -6,7 +6,7 @@ assert.equal(url.hostname,'127.0.0.1');
 const hook=`
 window.kevCrossbowQA={
  ready:()=>!!grandparents.sites&&grandArt.rest.naturalWidth===768&&!!grandArt.walk.naturalWidth,
- scenario(){
+ scenario(offscreen=false){
   const a=grandBook.actors.kev,r=grandparents.runtime.kev,nanny=grandBook.actors.nanny;
   pageSuspended=true;
   const old=[state.x,state.y,state.arrows,state.rawMeat];
@@ -25,7 +25,9 @@ window.kevCrossbowQA={
    try{drawGrand('kev');}finally{ctx.stroke=s;ctx.drawImage=d;}
    return {strokes,sprites};
   };
-  Object.assign(a,p);Object.assign(state,{x:p.x-75,y:p.y+125,autonomy:false});
+  Object.assign(a,p);cam.x=target.x+(offscreen?3000:0);cam.y=target.y;cameraDetached=true;setCameraZoom(.9);
+  for(const q of gameFeelPool)q.end=-Infinity;impactCameraPulse=null;const serial=gameFeelSerial;
+  Object.assign(state,{x:p.x-75,y:p.y+125,autonomy:false});
   Object.assign(r,{pose:'walk',dir:'right',anim:330,task:null});paint.walk=probe();
   r.pose='sit';paint.sit=probe();r.pose='rest';paint.rest=probe();r.pose='walk';
   const wild={...target,kind:'wolf',name:'Test woodland wolf',windupMs:270,lungeMs:0,homeX:target.x+200,homeY:target.y};
@@ -36,11 +38,18 @@ window.kevCrossbowQA={
    wild.windupMs=0;const ignoresQuiet=!guard();wild.windupMs=270;
    const oldNanny={x:nanny.x,y:nanny.y};
    Object.assign(nanny,{x:p.x+61,y:p.y});const waitsForClearWay=!guard();Object.assign(nanny,oldNanny);
-   const guarded=guard(),shot=kevGuard.shot&&{...kevGuard.shot};paint.aim=probe();
+   const rejectFX=gameFeelSerial-serial;const guarded=guard(),shot=kevGuard.shot&&{...kevGuard.shot};paint.aim=probe();
    const repelled=wild.residentRepelledUntil>time&&!wild.windupMs&&!wild.lungeMs;
+   const slot=gameFeelPool.find(q=>q.material==='repel'&&q.end>performance.now());
+   const effects=gameFeelSerial-serial,queued=[],pulse=!!impactCameraPulse;
+   queueGameFeelImpacts(queued,(x,y)=>Math.abs(x-cam.x)<W/(2*worldZoom())&&Math.abs(y-cam.y)<H/(2*worldZoom()));
+   let particles=0;const ellipse=ctx.ellipse;ctx.ellipse=function(...v){particles++;return ellipse.apply(this,v);};
+   try{if(slot){gameFeelDrawNow=slot.born+110;slot.draw();}}finally{ctx.ellipse=ellipse;}
+   const fx={effects,rejectFX,queued:queued.length,particles,pulse,point:slot?{x:slot.x,y:slot.y}:null,target:{x:wild.x,y:wild.y}};
+   
    wild.windupMs=270;delete wild.residentRepelledUntil;
    kevGuard.shot=null;kevGuard.nextScan=0;tickKevCrossbow();const coolsDown=!kevGuard.shot;
-   return {weapon:kevEquipment.weapon,ignoresAlly,ignoresQuiet,waitsForClearWay,guarded,repelled,coolsDown,shot,paint,
+   return {weapon:kevEquipment.weapon,ignoresAlly,ignoresQuiet,waitsForClearWay,guarded,repelled,coolsDown,shot,paint,fx,
     ammo:state.arrows===old[2],loot:state.rawMeat===old[3]};
   }finally{beasts.shift();Object.assign(state,{x:old[0],y:old[1]});pageSuspended=false;}
  },
@@ -66,9 +75,12 @@ window.kevCrossbowQA={
   const x=await p.evaluate(()=>kevCrossbowQA.scenario());console.log(width,height,JSON.stringify(x));
   assert.equal(x.weapon,'crossbow');
   for(const k of ['ignoresAlly','ignoresQuiet','waitsForClearWay','guarded','repelled','coolsDown','ammo','loot'])assert.ok(x[k],k);
+  assert.equal(x.fx.rejectFX,0);assert.equal(x.fx.effects,1);assert.equal(x.fx.queued,1);assert.equal(x.fx.particles,6);assert.equal(x.fx.pulse,false);assert.deepEqual(x.fx.point,x.fx.target);
   assert.ok(x.paint.walk.strokes>=7&&x.paint.sit.strokes>=7&&x.paint.aim.strokes>=7&&x.paint.rest.strokes===0);
   assert.ok(Object.values(x.paint).every(x=>x.sprites>=1));
-  assert.deepEqual(errors,[]);
+  const remote=await p.evaluate(()=>kevCrossbowQA.scenario(true));assert.ok(remote.guarded&&remote.repelled);assert.equal(remote.fx.effects,0);assert.equal(remote.fx.queued,0);
+  await p.emulateMedia({reducedMotion:'reduce'});const reduced=await p.evaluate(()=>kevCrossbowQA.scenario());assert.ok(reduced.guarded&&reduced.repelled);assert.equal(reduced.fx.effects,0);assert.equal(reduced.fx.particles,0);
+  await p.emulateMedia({reducedMotion:'no-preference'});assert.deepEqual(errors,[]);
   if(process.env.KEV_CROSSBOW_CAPTURE){await p.evaluate(()=>kevCrossbowQA.shotView());await p.screenshot({path:process.env.KEV_CROSSBOW_CAPTURE+'-'+width+'.png'});}
   await p.close();
  }}finally{await b.close();}

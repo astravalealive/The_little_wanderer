@@ -3560,6 +3560,7 @@ function bristlebackRepel(threat,post){
   const p=regionalLandPoint(threat,threat.x+dx/d*175,threat.y+dy/d*175);
   threat.targetX=p.x;threat.targetY=p.y;threat.pause=0;threat.scaredUntil=time+2400;
  }
+ gameFeelRepel(post,threat);
 }
 function tickBristleback(b,dt){
  const w=workshopPlan();
@@ -5125,6 +5126,31 @@ function gameFeelCombat(source,target,incoming=false,heavy=false,delay=0){
  Object.assign(slot,{material:'combat',born:now+delay,end:now+delay+(heavy?400:320),x,y,depth:y+16,ux:dx/d,uy:dy/d,incoming,heavy,seed:++gameFeelSerial});
  if(!slot.draw)slot.draw=()=>drawGameFeelImpact(slot);
 }
+// An ally actually drove a hostile away. Ground dust communicates a
+// retreat, not a wound, and never moves actors, shakes the camera or pays loot.
+function gameFeelRepel(source,target){
+ if(!source||!target||!Number.isFinite(source.x)||!Number.isFinite(source.y)||
+    !Number.isFinite(target.x)||!Number.isFinite(target.y)||haigenReducedMotion?.matches||
+    !companionOutside()||chartIndoors()||campDoorRoom||stockhouseVisit)return;
+ const z=worldZoom(),{x,y}=target;
+ if(z<.18||Math.abs(x-cam.x)>W/(2*z)+70||Math.abs(y-cam.y)>H/(2*z)+90)return;
+ const dx=x-source.x,dy=y-source.y,d=Math.hypot(dx,dy)||1;
+ const now=performance.now(),slot=gameFeelPool.find(p=>p.end<=now)||gameFeelPool[gameFeelCursor++%gameFeelPool.length];
+ Object.assign(slot,{material:'repel',born:now,end:now+460,x,y,depth:y+3,ux:dx/d,uy:dy/d,seed:++gameFeelSerial});
+ if(!slot.draw)slot.draw=()=>drawGameFeelImpact(slot);
+}
+function drawGameFeelRepel(p,f){
+ const base=ctx.globalAlpha,a=Math.sin(Math.PI*f);
+ ctx.save();ctx.translate(p.x,p.y);
+ // Low warm-grey dust at the animal's actual footing, never a damage flash.
+ for(let i=0;i<6;i++){
+  const k=((p.seed*19+i*31)%67)/66,side=(k-.5)*1.9,reach=(12+19*k)*f;
+  const dx=p.ux-p.uy*side,dy=p.uy+p.ux*side;
+  ctx.globalAlpha=base*a*(.35+.2*k);ctx.fillStyle=i%2?'#b5a68b':'#8d8067';
+  ctx.beginPath();ctx.ellipse(dx*reach,dy*reach*.55-2-Math.sin(f*Math.PI)*(5+4*k),3+f*4+k,1.5+f*2,0,0,Math.PI*2);ctx.fill();
+ }
+ ctx.restore();
+}
 function gameFeelCombatHold(){
  if(!haigenReducedMotion?.matches&&haigenVisualAction&&['axe','pickaxe'].includes(haigenVisualAction.kind)){
   gameFeelHeldAction=haigenVisualAction;gameFeelHoldMs=42;
@@ -5172,7 +5198,7 @@ function drawGameFeelBuildReward(p,f){
 function drawGameFeelImpact(p){
  const age=gameFeelDrawNow-p.born,life=p.end-p.born;
  if(age<0||age>=life)return;
- const f=age/life;if(p.material==='reward'){drawGameFeelBuildReward(p,f);return}if(p.material==='heal'){drawGameFeelHealing(p,f);return}if(p.material==='discovery'){drawGameFeelDiscovery(p,f);return}if(p.material==='combat'){drawGameFeelCombat(p,f);return}
+ const f=age/life;if(p.material==='reward'){drawGameFeelBuildReward(p,f);return}if(p.material==='heal'){drawGameFeelHealing(p,f);return}if(p.material==='discovery'){drawGameFeelDiscovery(p,f);return}if(p.material==='combat'){drawGameFeelCombat(p,f);return}if(p.material==='repel'){drawGameFeelRepel(p,f);return}
  const colours=gameFeelColours[p.material],count=p.heavy?9:6;
  ctx.save();
  const alpha=ctx.globalAlpha;
@@ -33696,6 +33722,7 @@ function tickJager(dt){
      .find(p=>jagerLand(p.x,p.y)&&wildlifeLandStep(enemy,p.x,p.y));
    enemy.residentRepelledUntil=time+8500;enemy.guardRetreat=retreat||{x:enemy.x,y:enemy.y};
    enemy.attackCooldown=Math.max(enemy.attackCooldown||0,8500);enemy.windupMs=0;enemy.lungeMs=0;enemy.pause=0;
+   gameFeelRepel(jager,enemy);
    jagerRemember('danger',enemy,4);jager.enemy=null;save();
    if(dist(chartActor(),jager)<310)notify(dayYard?'Jager drives danger away from the lodge.':'Jager stands between Brian and danger.');
   }else jager.moving=jagerMove(enemy,dt,.20,false);

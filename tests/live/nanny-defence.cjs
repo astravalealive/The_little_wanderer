@@ -25,7 +25,9 @@ window.nannyDefenceQA={
    try{drawGrand('nanny');}finally{ctx.stroke=s;ctx.ellipse=q;ctx.drawImage=d;}
    return {strokes,ellipses,sprites};
   };
-  Object.assign(a,p);Object.assign(state,{x:p.x-90,y:p.y+130,autonomy:false});state.daytime=156*180+100;
+  Object.assign(a,p);cam.x=target.x;cam.y=target.y;cameraDetached=true;setCameraZoom(.9);
+  for(const q of gameFeelPool)q.end=-Infinity;impactCameraPulse=null;const serial=gameFeelSerial;
+  Object.assign(state,{x:p.x-90,y:p.y+130,autonomy:false});state.daytime=156*180+100;
   Object.assign(r,{pose:'walk',dir:'right',anim:330,task:null});paint.walk=probe();
   const wild={...target,kind:'wolf',name:'Test woodland wolf',windupMs:280,lungeMs:0,homeX:target.x+400,homeY:target.y};
   const extra={...second,kind:'boar',name:'Test woodland boar',windupMs:280,lungeMs:0,homeX:second.x+400,homeY:second.y};
@@ -37,15 +39,18 @@ window.nannyDefenceQA={
    wild.windupMs=0;const ignoresQuiet=!guard();reset(wild);
    const oldKev={x:kev.x,y:kev.y};
    Object.assign(kev,{x:p.x+32,y:p.y});const waitsForClearWay=!guard();Object.assign(kev,oldKev);
-   const pan=guard();paint.pan=probe();
+   const rejectFX=gameFeelSerial-serial;const pan=guard();paint.pan=probe();const panFX=gameFeelSerial-serial;
    const panRepelled=wild.residentRepelledUntil>time&&!wild.windupMs;
    reset(wild);r.pose='stir';const leavesCookAlone=!guard();r.pose='sit';
    beasts.splice(1,0,extra);
    state.daytime=157*180+100;nannyGuard.gustDay=null;
-   const gust=guard();if(nannyGuard.move)nannyGuard.move.at-=380;paint.gust=probe();
+   const beforeGust=gameFeelSerial;const gust=guard();if(nannyGuard.move)nannyGuard.move.at-=380;paint.gust=probe();
    const gustRepelled=wild.residentRepelledUntil>time&&extra.residentRepelledUntil>time&&!wild.windupMs&&!extra.windupMs;
+   const gustFX=gameFeelSerial-beforeGust,slots=gameFeelPool.filter(p=>p.material==='repel'&&p.seed>beforeGust&&p.end>performance.now());
+   const fx={rejectFX,panFX,gustFX,points:slots.map(p=>({x:p.x,y:p.y})),targets:[target,second],pulse:!!impactCameraPulse};
+   
    reset(wild);reset(extra);const notTwice=guard()!=='gust';
-   return {weapon:nannyEquipment,ignoresAlly,ignoresQuiet,waitsForClearWay,pan,panRepelled,leavesCookAlone,gust,gustRepelled,notTwice,paint,
+   return {weapon:nannyEquipment,ignoresAlly,ignoresQuiet,waitsForClearWay,pan,panRepelled,leavesCookAlone,gust,gustRepelled,notTwice,paint,fx,
     ammo:state.arrows===old[2],loot:state.rawMeat===old[3]};
   }finally{for(const q of [wild,extra]){const at=beasts.indexOf(q);if(at>=0)beasts.splice(at,1);}Object.assign(state,{x:old[0],y:old[1],daytime:old[6]});Object.assign(a,{x:old[4],y:old[5]});pageSuspended=false;}
  }
@@ -66,6 +71,7 @@ window.nannyDefenceQA={
   const x=await p.evaluate(()=>nannyDefenceQA.scenario());console.log(width,height,JSON.stringify(x));
   assert.equal(x.weapon.weapon,'pan');assert.equal(x.pan,'pan');assert.equal(x.gust,'gust');
   for(const k of ['ignoresAlly','ignoresQuiet','waitsForClearWay','panRepelled','leavesCookAlone','gustRepelled','notTwice','ammo','loot'])assert.ok(x[k],k);
+  assert.equal(x.fx.rejectFX,0);assert.equal(x.fx.panFX,1);assert.equal(x.fx.gustFX,2);assert.equal(x.fx.pulse,false);assert.deepEqual(x.fx.points,x.fx.targets);
   assert.ok(x.paint.pan.strokes>x.paint.walk.strokes&&x.paint.gust.ellipses>x.paint.walk.ellipses);
   assert.ok(Object.values(x.paint).every(x=>x.sprites>=1));assert.deepEqual(errors,[]);await p.close();
  }}finally{await b.close();}

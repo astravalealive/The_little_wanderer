@@ -31,11 +31,13 @@ assert.equal(url.hostname,'127.0.0.1');
     const ally=beasts.find(x=>campAnimalAlly(x)&&animalAlive(x));if(!ally)throw Error('No valid ally');
     Object.assign(hostile,{x:jager.x,y:jager.y+17,windupMs:210,lungeMs:550,residentRepelledUntil:0});
     Object.assign(ally,{x:jager.x,y:jager.y-10,windupMs:47,lungeMs:71,residentRepelledUntil:0});
+    cam.x=jager.x;cam.y=jager.y;cameraDetached=true;setCameraZoom(.9);for(const q of gameFeelPool)q.end=-Infinity;impactCameraPulse=null;const serial=gameFeelSerial,ledger=[state.health,state.rawMeat,state.meatDrops.length];
     tickJager(50);const guarded=jager.guardUntil>time,repelled=hostile.residentRepelledUntil>time;
     const physical=hostile.windupMs===0&&hostile.lungeMs===0,untouched=ally.windupMs===47&&ally.lungeMs===71;
+    const slot=gameFeelPool.find(q=>q.material==='repel'&&q.end>performance.now()),fx={delta:gameFeelSerial-serial,at:slot?{x:slot.x,y:slot.y}:null,target:{x:hostile.x,y:hostile.y},pulse:!!impactCameraPulse,unchanged:ledger.every((v,i)=>v===[state.health,state.rawMeat,state.meatDrops.length][i])};
     const battleRow=jager.guardUntil>time?1:0;time+=10300;hostile.x+=1700;tickJager(50);
     const normal=jager.guardUntil<=time;save();
-    return {guarded,repelled,physical,untouched,normal,battleRow,old,now:{x:jager.x,y:jager.y},saved:{...state.jager}};
+    return {guarded,repelled,physical,untouched,normal,battleRow,fx,old,now:{x:jager.x,y:jager.y},saved:{...state.jager}};
    },
    follow(){
     const origin={x:jager.x,y:jager.y},a=brianActor;let far=0,max=0,progress=0,dry=true;
@@ -56,7 +58,7 @@ assert.equal(url.hostname,'127.0.0.1');
  const m=await p.evaluate(()=>jagerQA.move());console.log('STONE WALK',JSON.stringify(m));
  assert.equal(m.dog.phase,'bonded');assert.ok(m.max<8&&m.total>900&&m.steps>80&&m.dry&&m.gap<150);
  if(process.env.JAGER_SCREEN){await p.evaluate(()=>jagerQA.frame());await p.screenshot({path:process.env.JAGER_SCREEN});}
- const f=await p.evaluate(()=>jagerQA.fight());console.log('GUARD',JSON.stringify(f));assert.ok(f.guarded&&f.repelled&&f.physical&&f.untouched&&f.normal&&f.battleRow===1);
+ const f=await p.evaluate(()=>jagerQA.fight());console.log('GUARD',JSON.stringify(f));assert.ok(f.guarded&&f.repelled&&f.physical&&f.untouched&&f.normal&&f.battleRow===1);assert.equal(f.fx.delta,1);assert.deepEqual(f.fx.at,f.fx.target);assert.equal(f.fx.pulse,false);assert.equal(f.fx.unchanged,true);
  const escort=await p.evaluate(()=>jagerQA.follow());console.log('ESCORT',JSON.stringify(escort));assert.ok(escort.progress>200&&escort.net>100&&escort.max<12&&escort.dry);
  await p.reload({waitUntil:'domcontentloaded'});await p.waitForFunction(()=>window.jagerQA&&window.__haigenWorldReady);
  const v=await p.evaluate(()=>jagerQA.restore());assert.deepEqual(v.incoming,escort.saved);assert.equal(v.current.phase,'bonded');assert.deepEqual(errors,[]);
