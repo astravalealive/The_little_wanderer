@@ -4898,7 +4898,7 @@ function gameSaveSnapshot(){
 }
 setInterval(save,5000);addEventListener('pagehide',save);
 // Haigen's autonomous routines are local, bounded and require no server.
-const regrowMs={bush:45000,flower:70000,mushroom:55000,tree:48*60*60000,rock:35*60000};const flowerKinds=[{name:'Sunpetal',icon:'🌼',color:'#f4d45a',use:'Healing salves'},{name:'Moonbell',icon:'🪻',color:'#a6a1f7',use:'Night-time remedies'},{name:'Emberbloom',icon:'🌺',color:'#ef7358',use:'Warmth and dyes'},{name:'Frostleaf',icon:'❄️',color:'#a9e6ef',use:'Cooling medicine'},{name:'Honeyheart',icon:'🌸',color:'#f6a9c6',use:'Sweet teas'},{name:'Starwort',icon:'✨',color:'#f8f1b0',use:'Rare restorative potions'}];function flowerKind(o){return flowerKinds[Math.floor(seeded(o.id*9+17)*flowerKinds.length)]}function gatherFlower(o){const f=flowerKind(o);state.herbs[f.name]=(state.herbs[f.name]||0)+1;state.flowerFinds++;mindEvent('gather',f.name);notify(f.icon+' '+f.name+' collected! '+f.use);if(!state.discoveries.includes(f.name)){state.discoveries.push(f.name);memory('Haigen discovered '+f.name+', a flower used for '+f.use.toLowerCase()+'.')}}// A berry harvest takes only fruit: the living bush stays visible between harvests.
+const regrowMs={bush:45000,flower:70000,mushroom:55000,tree:48*60*60000,rock:35*60000};const flowerKinds=[{name:'Sunpetal',icon:'🌼',color:'#f4d45a',use:'Healing salves'},{name:'Moonbell',icon:'🪻',color:'#a6a1f7',use:'Night-time remedies'},{name:'Emberbloom',icon:'🌺',color:'#ef7358',use:'Warmth and dyes'},{name:'Frostleaf',icon:'❄️',color:'#a9e6ef',use:'Cooling medicine'},{name:'Honeyheart',icon:'🌸',color:'#f6a9c6',use:'Sweet teas'},{name:'Starwort',icon:'✨',color:'#f8f1b0',use:'Rare restorative potions'}];function flowerKind(o){return flowerKinds[Math.floor(seeded(o.id*9+17)*flowerKinds.length)]}function gatherFlower(o){const f=flowerKind(o);state.herbs[f.name]=(state.herbs[f.name]||0)+1;state.flowerFinds++;mindEvent('gather',f.name);notify(f.icon+' '+f.name+' collected! '+f.use);if(!state.discoveries.includes(f.name)){state.discoveries.push(f.name);gameFeelDiscovery(o.x,o.y,f.color);memory('Haigen discovered '+f.name+', a flower used for '+f.use.toLowerCase()+'.')}}// A berry harvest takes only fruit: the living bush stays visible between harvests.
 // Existing saves that removed the whole bush are migrated by regenerate().
 function berryReady(o){const at=Number(state.harvestedAt[o.id])||0;return !at||Date.now()-at>=regrowMs.bush}
 function takeRipeBerries(o){
@@ -4997,6 +4997,38 @@ function drawGameFeelHealing(p,f){
  }
  ctx.restore();
 }
+// A first actual journal entry earns a brief discovery glint at the find.
+// Existing collection, excavation, RNG and inventory own the event and
+// remain unchanged. Repeated finds do not replay the first-discovery reward.
+function gameFeelDiscovery(x,y,colour){
+ if(!Number.isFinite(x)||!Number.isFinite(y)||haigenReducedMotion?.matches)return;
+ const z=worldZoom();if(z<.18||Math.abs(x-cam.x)>W/(2*z)+90||Math.abs(y-cam.y)>H/(2*z)+110)return;
+ const now=performance.now(),slot=gameFeelPool.find(p=>p.end<=now)||gameFeelPool[gameFeelCursor++%gameFeelPool.length];
+ // Layer the rising find just in front of the collecting character's feet,
+ // but retain normal occlusion by nearer scenery.
+ Object.assign(slot,{material:'discovery',born:now,end:now+1250,x,y,depth:y+36,seed:++gameFeelSerial,colour});
+ if(!slot.draw)slot.draw=()=>drawGameFeelImpact(slot);
+}
+function drawGameFeelDiscovery(p,f){
+ const a=Math.sin(Math.PI*f),base=ctx.globalAlpha;
+ ctx.save();ctx.translate(p.x,p.y);
+ // A local warm light opens over the find and seven fine motes arc
+ // outward. A single crystalline gleam rises and dissolves above it.
+ const r=12+20*Math.min(1,f*2.5),y=-15-43*f;
+ ctx.globalAlpha=base*a*.80;
+ const light=ctx.createRadialGradient(0,y,1,0,y,r);
+ light.addColorStop(0,'rgba(255,241,202,.72)');light.addColorStop(.3,'rgba(221,188,123,.40)');light.addColorStop(1,'rgba(221,188,123,0)');
+ ctx.fillStyle=light;ctx.fillRect(-r,y-r,r*2,r*2);
+ ctx.fillStyle=p.colour;ctx.beginPath();ctx.moveTo(0,y-9*a);ctx.lineTo(5*a,y);ctx.lineTo(0,y+9*a);ctx.lineTo(-5*a,y);ctx.closePath();ctx.fill();
+ ctx.strokeStyle='#ffefd0';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(-8*a,y);ctx.lineTo(8*a,y);ctx.moveTo(0,y-12*a);ctx.lineTo(0,y+12*a);ctx.stroke();
+ for(let i=0;i<7;i++){
+  const k=((p.seed*19+i*31)%67)/66,age=(f-i*.025)/.88;if(age<=0||age>=1)continue;
+  const t=i*2.399+k*.8,reach=(18+18*k)*age,x=Math.cos(t)*reach,yy=-8-Math.sin(age*Math.PI*.8)*(24+25*k)+Math.sin(t)*reach*.3;
+  ctx.globalAlpha=base*Math.sin(age*Math.PI)*.88;ctx.fillStyle=i%2?p.colour:'#ffe8b5';
+  ctx.beginPath();ctx.ellipse(x,yy,1.7+k*1.3,2.6+k,0,0,Math.PI*2);ctx.fill();
+ }
+ ctx.restore();
+}
 function drawGameFeelBuildReward(p,f){
  const spread=p.spread,alpha=ctx.globalAlpha;
  ctx.save();ctx.translate(p.x,p.y);
@@ -5022,7 +5054,7 @@ function drawGameFeelBuildReward(p,f){
 function drawGameFeelImpact(p){
  const age=gameFeelDrawNow-p.born,life=p.end-p.born;
  if(age<0||age>=life)return;
- const f=age/life;if(p.material==='reward'){drawGameFeelBuildReward(p,f);return}if(p.material==='heal'){drawGameFeelHealing(p,f);return}
+ const f=age/life;if(p.material==='reward'){drawGameFeelBuildReward(p,f);return}if(p.material==='heal'){drawGameFeelHealing(p,f);return}if(p.material==='discovery'){drawGameFeelDiscovery(p,f);return}
  const colours=gameFeelColours[p.material],count=p.heavy?9:6;
  ctx.save();
  const alpha=ctx.globalAlpha;
@@ -5058,7 +5090,7 @@ function queueGameFeelImpacts(drawables,inView){
    if(!actor||Math.hypot(actor.x-p.originX,actor.y-p.originY)>180){p.end=-Infinity;continue;}
    p.x=actor.x;p.y=actor.y;p.depth=p.y+.8;
   }
-  if(p.born>gameFeelDrawNow||!inView(p.x,p.y,p.material==='heal'?105:55))continue;
+  if(p.born>gameFeelDrawNow||!inView(p.x,p.y,p.material==='heal'||p.material==='discovery'?105:55))continue;
   drawables.push({y:p.depth,draw:p.draw});
  }
 }
@@ -26924,7 +26956,7 @@ function diggingArtifactFind(x,y){
  const name=names[Math.floor(Math.random()*names.length)];
  state.buriedArtifacts.push({name,x:Math.round(x),y:Math.round(y),at:Date.now()});
  state.buriedArtifacts=state.buriedArtifacts.slice(-40);
- if(!state.discoveries.includes(name))state.discoveries.push(name);
+ if(!state.discoveries.includes(name)){state.discoveries.push(name);gameFeelDiscovery(x,y,'#dcb47c');}
  mindWrite('I unearthed '+name.toLowerCase()+' while carefully digging in the soil.','discovery');
  memory('🏺 Haigen discovered a '+name.toLowerCase()+' buried beneath the woodland.');
  return name;
@@ -26978,7 +27010,7 @@ else if(rocky){found=roll<.36?'stone':roll<.58?'iron':roll<.78?'copper':roll<.94
 else{found=roll<.50?'stone':roll<.73?'flint':roll<.88?'copper':roll<.98?'quartz':'crystal';qty=found==='stone'?2:1}
 if(found==='stone')state.stone=(state.stone||0)+qty;
 else state.minerals[found]=(state.minerals[found]||0)+qty;
-const label={stone:'🪨 Stone',clay:'🧱 Clay',flint:'🔹 Flint',iron:'⚙️ Iron ore',copper:'🟠 Copper ore',quartz:'💎 Quartz',crystal:'✨ Strange crystal'}[found];notify((tool==='shovel'?'🥄 Dug up ':'⛏️ Mined ')+qty+' '+label+'!');if(found==='crystal'&&!state.discoveries.includes('Strange crystal')){state.discoveries.push('Strange crystal');memory('✨ Haigen unearthed a mysterious crystal in the '+ground+'.')}
+const label={stone:'🪨 Stone',clay:'🧱 Clay',flint:'🔹 Flint',iron:'⚙️ Iron ore',copper:'🟠 Copper ore',quartz:'💎 Quartz',crystal:'✨ Strange crystal'}[found];notify((tool==='shovel'?'🥄 Dug up ':'⛏️ Mined ')+qty+' '+label+'!');if(found==='crystal'&&!state.discoveries.includes('Strange crystal')){state.discoveries.push('Strange crystal');gameFeelDiscovery(state.x,state.y,'#9ed9df');memory('✨ Haigen unearthed a mysterious crystal in the '+ground+'.')}
 if(tool==='shovel'){
  const relic=diggingArtifactFind(state.x,state.y);
  if(relic){notify('🏺 Rare find: '+relic+'!');think('I found something old! I wonder who left it here.',4500,true)}
