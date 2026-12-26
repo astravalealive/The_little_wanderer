@@ -34231,8 +34231,18 @@ function haigenPartyTick(dt){
  const p=siblingExpedition;if(!p)return false;
  const m=incaMind();
  if(!partyEligible(incaActor,m)||siblingExpeditionMarkedOrder()||time>p.until){endSiblingParty(m,false);return false;}
- if(dist(state,incaActor)>170&&dist(state,p.goal)<dist(incaActor,p.incaGoal)){playerMotion.moving=false;return true;}
- if(dist(state,p.goal)>32)autoTravel(p.goal,dt,30,.12);else playerMotion.moving=false;
+ if(dist(state,incaActor)>170&&dist(state,p.goal)<dist(incaActor,p.incaGoal)){
+  // Waiting for a companion is intentional, not stalled navigation.
+  if(autoNav.key)autoResetNav();
+  playerMotion.moving=false;return true;
+ }
+ if(dist(state,p.goal)>32)autoTravel(p.goal,dt,32,.12);
+ if(dist(state,p.goal)<=32){
+  // Complete the existing route (including earned learning) before the
+  // arrival hold; leaving its key active triggers false stuck recovery.
+  if(autoNav.key||learnedJourney&&dist(learnedJourney.target,p.goal)<30)autoTravel(p.goal,0,32,.12);
+  playerMotion.moving=false;
+ }
  return true;
 }
 function incaHelpsNanny(dt,a,m,n){
