@@ -4933,7 +4933,7 @@ function gameSaveSnapshot(){
 }
 setInterval(save,5000);addEventListener('pagehide',save);
 // Haigen's autonomous routines are local, bounded and require no server.
-const regrowMs={bush:45000,flower:70000,mushroom:55000,tree:48*60*60000,rock:35*60000};const flowerKinds=[{name:'Sunpetal',icon:'🌼',color:'#f4d45a',use:'Healing salves'},{name:'Moonbell',icon:'🪻',color:'#a6a1f7',use:'Night-time remedies'},{name:'Emberbloom',icon:'🌺',color:'#ef7358',use:'Warmth and dyes'},{name:'Frostleaf',icon:'❄️',color:'#a9e6ef',use:'Cooling medicine'},{name:'Honeyheart',icon:'🌸',color:'#f6a9c6',use:'Sweet teas'},{name:'Starwort',icon:'✨',color:'#f8f1b0',use:'Rare restorative potions'}];function flowerKind(o){return flowerKinds[Math.floor(seeded(o.id*9+17)*flowerKinds.length)]}function gatherFlower(o,inca=false){const f=flowerKind(o);state.herbs[f.name]=(state.herbs[f.name]||0)+1;state.flowerFinds++;if(!inca)mindEvent('gather',f.name);notify(f.icon+' '+f.name+' collected! '+f.use);if(!state.discoveries.includes(f.name)){state.discoveries.push(f.name);gameFeelDiscovery(o.x,o.y,f.color);memory((inca?'Inca':'Haigen')+' discovered '+f.name+', a flower used for '+f.use.toLowerCase()+'.')}}// A berry harvest takes only fruit: the living bush stays visible between harvests.
+const regrowMs={bush:45000,flower:70000,mushroom:55000,tree:48*60*60000,rock:35*60000};const flowerKinds=[{name:'Sunpetal',icon:'🌼',color:'#f4d45a',use:'Healing salves'},{name:'Moonbell',icon:'🪻',color:'#a6a1f7',use:'Night-time remedies'},{name:'Emberbloom',icon:'🌺',color:'#ef7358',use:'Warmth and dyes'},{name:'Frostleaf',icon:'❄️',color:'#a9e6ef',use:'Cooling medicine'},{name:'Honeyheart',icon:'🌸',color:'#f6a9c6',use:'Sweet teas'},{name:'Starwort',icon:'✨',color:'#f8f1b0',use:'Rare restorative potions'}];function flowerKind(o){return flowerKinds[Math.floor(seeded(o.id*9+17)*flowerKinds.length)]}function gatherFlower(o,inca=false){const f=flowerKind(o);state.herbs[f.name]=(state.herbs[f.name]||0)+1;state.flowerFinds++;if(!inca){mindEvent('gather',f.name);learnHaigenForage(o);}notify(f.icon+' '+f.name+' collected! '+f.use);if(!state.discoveries.includes(f.name)){state.discoveries.push(f.name);gameFeelDiscovery(o.x,o.y,f.color);memory((inca?'Inca':'Haigen')+' discovered '+f.name+', a flower used for '+f.use.toLowerCase()+'.')}}// A berry harvest takes only fruit: the living bush stays visible between harvests.
 // Existing saves that removed the whole bush are migrated by regenerate().
 function berryReady(o){const at=Number(state.harvestedAt[o.id])||0;return !at||Date.now()-at>=regrowMs.bush}
 function takeRipeBerries(o){
@@ -4944,7 +4944,7 @@ function takeRipeBerries(o){
 }
 function pickBerries(o,inca=false){
  if(!takeRipeBerries(o)){notify('🫐 This bush needs time to grow more berries.');return false}
- gatheringPose(inca);state.berries+=3;if(!inca)mindEvent('gather','berries');soundEffect('gather',o);notify('🫐 Picked 3 berries! The bush stays growing.');
+ gatheringPose(inca);state.berries+=3;if(!inca){mindEvent('gather','berries');learnHaigenForage(o);}soundEffect('gather',o);notify('🫐 Picked 3 berries! The bush stays growing.');
  return true;
 }
 // Forest-floor mushroom clusters are no longer just decorative.
@@ -4957,6 +4957,7 @@ function gatherMushroom(o,inca=false){
  }else{
   state.mushrooms+=2;notify('🍄 Picked 2 edible mushrooms for cooking.');
  }
+ if(!inca)learnHaigenForage(o);
 }
 function woodlandFungiReady(o){const at=Number(state.harvestedAt['fungi:'+o.seed])||0;return !at||Date.now()-at>=regrowMs.mushroom}
 function pickWoodlandFungi(o,inca=false){
@@ -5366,7 +5367,9 @@ function haigenForageTarget(kind,edibleOnly=false){
  return best;
 }
 function learnHaigenForage(o){
- const kind=haigenForageKinds[o?.type];if(!kind)return;
+ // Called from the actual successful collection methods for both player
+ // and autonomous Haigen. Inca and Amy retain their own attribution.
+ const kind=haigenForageKinds[o?.type]||(o?.kind==='fungi'?'mushrooms':null);if(!kind)return;
  const line=kind==='berries'?'I picked ripe berries here.':kind==='mushrooms'?'I picked '+(medicinalMushroom(o)?'medicinal':'edible')+' mushrooms here.':'I collected '+flowerKind(o).name+' here.';
  const key=kind+':'+Math.round(o.x/120)+':'+Math.round(o.y/120),prior=fieldBook('haigen').find(e=>e?.key===key);
  if(!prior)recordFieldLesson('haigen',kind,o,line);
@@ -7583,16 +7586,22 @@ function instructionTick(dt){
  const wanted=goal.resource==='berries'?'bush':goal.resource;
  if(wanted==='rock'){autoMineStone(dt);return true}
  if(wanted==='tree'&&!state.tools.axe){autoGatherWood(dt);return true}
- if(autoDestination&&(autoDestination.type!==wanted||state.removed.includes(autoDestination.id)))autoDestination=null;
+ const plant=!!haigenForageKinds[wanted],edibleOnly=wanted==='mushroom';
+ if(autoDestination&&(autoDestination.type!==wanted||state.removed.includes(autoDestination.id)||plant&&!haigenForageValid(autoDestination,edibleOnly))){
+  autoDestination=null;if(plant)autoResetNav();
+ }
  if(!autoDestination){
-  const candidates=objects.filter(o=>o.type===wanted&&!state.removed.includes(o.id)&&!(autoIgnore.get(o.id)>Date.now())&&flowerHasHabitat(o)&&(wanted!=='bush'||berryReady(o))&&!inPond(o.x,o.y,40));
-  candidates.sort((a,b)=>dist(state,a)-dist(state,b));
-  autoDestination=candidates[0]||null;
+  if(plant)autoDestination=haigenForageTarget(wanted,edibleOnly);
+  else{
+   const candidates=objects.filter(o=>o.type===wanted&&!state.removed.includes(o.id)&&!(autoIgnore.get(o.id)>Date.now())&&flowerHasHabitat(o)&&(wanted!=='bush'||berryReady(o))&&!inPond(o.x,o.y,40));
+   candidates.sort((a,b)=>dist(state,a)-dist(state,b));
+   autoDestination=candidates[0]||null;
+  }
   if(!autoDestination){if(autoBubbleTimer<=0)think('I cannot find any nearby. I will keep looking.',4600,true);return true}
  }
  const d=dist(state,autoDestination);
  if(d>76){autoTravel(autoDestination,dt,76,.12);return true}
- const item=autoDestination;autoDestination=null;if(!harvest(item)){autoIgnore.set(item.id,Date.now()+30000);return true;}
+ const item=autoDestination;autoDestination=null;if((plant&&!haigenForageValid(item,edibleOnly))||!harvest(item)){autoIgnore.set(item.id,Date.now()+30000);return true;}
  if(item.type==='tree'){gainWood(state.tools.axe?4:2);mindEvent('gather','tree')}
  if(item.type==='rock'){autoMineStone(dt);return true}
  if(item.type==='mushroom')gatherMushroom(item);
@@ -8985,7 +8994,7 @@ function hungerDrive(dt){
   autoPlan('forage for food','hunger-forage:'+hungerTarget.id);
   if(dist(state,hungerTarget)>74){autoTravel(hungerTarget,dt,74);return true}
   const target=hungerTarget;hungerTarget=null;hungerRouteAge=0;autoResetNav();
-  if(haigenForageValid(target,true)&&harvest(target)){if(target.type==='mushroom')gatherMushroom(target);learnHaigenForage(target);state.autoSteps++;save()}else autoIgnore.set(target.id,Date.now()+30000);
+  if(haigenForageValid(target,true)&&harvest(target)){if(target.type==='mushroom')gatherMushroom(target);state.autoSteps++;save()}else autoIgnore.set(target.id,Date.now()+30000);
   autoPause=800;return true;
  }
  if(snack){eatFood();autoPause=950;return true}
@@ -9010,7 +9019,7 @@ function livingForage(kind,dt){
  livingTarget=null;livingTargetAge=0;autoResetNav();
  if(haigenForageValid(target)&&harvest(target)){
   if(kind==='flower')gatherFlower(target);else if(kind==='mushroom')gatherMushroom(target);
-  learnHaigenForage(target);state.autoSteps++;autoPause=800;save();
+  state.autoSteps++;autoPause=800;save();
  }else autoIgnore.set(target.id,Date.now()+30000);
  return true;
 }
@@ -9253,7 +9262,7 @@ function autonomousTick(dt){
   else if(found.type==='rock'){autoDestination=null;return}
   else if(found.type==='flower')gatherFlower(found);
   else if(found.type==='mushroom')gatherMushroom(found);
-  learnHaigenForage(found);state.autoSteps++;autoPause=700+rand(0,700);
+  state.autoSteps++;autoPause=700+rand(0,700);
   autoPlan('finished gathering '+found.type,'done:'+state.autoSteps);
   save();return;
  }

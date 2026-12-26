@@ -75,6 +75,7 @@ on:
       - 'tests/live/jager-mind-browser.cjs'
       - 'tests/live/sibling-senses-browser.cjs'
       - 'tests/live/haigen-forage-memory.cjs'
+      - 'tests/live/harvest-provenance.cjs'
       - 'tests/live/amy-supply-plan-browser.cjs'
       - 'tests/live/rebirth-main-campfire.cjs'
       - 'tests/live/rebirth-torch-seating.cjs'
@@ -284,6 +285,7 @@ jobs:
           node tests/live/inca-studio-autonomous.cjs
           node tests/live/sibling-senses-browser.cjs
           node tests/live/haigen-forage-memory.cjs
+          node tests/live/harvest-provenance.cjs
           node tests/live/amy-spoken-wolf.cjs
           node tests/live/incey-wincey.cjs
           node tests/live/incey-woodland.cjs
