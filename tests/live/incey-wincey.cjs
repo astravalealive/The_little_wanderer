@@ -16,7 +16,7 @@ assert.equal(url.hostname,'127.0.0.1');
    await r.fulfill({response,body:src.replace(anchor,`
    window.inceyQA={
     art:()=>inceyArt.complete&&inceyArt.naturalWidth===481&&grandArt.rest.naturalWidth>0,
-    stage(established,playerRequest=false){
+    stage(established,playerRequest=false,requireTap=false){
      pageSuspended=true;state.daytime=established?395*180+35:35;
      if(established){state.campTier=5;prepareHomeInteriors();}state.weather.mode='clear';state.weather.rain=0;state.campClearingDone=true;state.autonomy=false;
      state.food=10;state.berries=0;state.vegetables=0;state.fish=0;state.rawMeat=0;state.eggs=0;state.emberCookset='';
@@ -34,14 +34,21 @@ assert.equal(url.hostname,'127.0.0.1');
 
      controlledSibling='haigen';Object.assign(state,p);cameraDetached=false;cam.x=c.x;cam.y=c.y-42;
      if(playerRequest){const n=[[0,50],[50,0],[-50,0],[0,-50]].map(([x,y])=>({x:nico.x+x,y:nico.y+y})).find(nikoLand);if(!n)throw Error('No dry approach to Niko');Object.assign(state,n);cam.x=n.x;cam.y=n.y;}
+     // The actual tap trial deliberately stages a clear view of Mam. Amy's
+     // unrelated daytime walk must not make her the target of this tap.
+     if(requireTap){
+      const h=amyHome();
+      if(!h||!amyCanStand(h.x,h.y)||dist(h,a)<115)throw Error('No dry separate lodging for tap fixture');
+      Object.assign(amyActor,h,{ready:true,room:null,moving:false});
+     }
      draw();
      const hit=campCheckInHits.find(h=>h.name==='Big Nanny');
      const g=gameCanvas.getBoundingClientRect(),z=worldZoom();
      // Use exposed painted Nanny, not a different resident walking in
      // front of her. Check-in deliberately gives foreground people priority.
      const front=(x,y)=>[...campCheckInHits].reverse().find(h=>Math.abs(x-h.x)<=h.halfW&&y>=h.y-h.height&&y<=h.y+4);
-     const target=[70,96,100,55,40].map(d=>({x:hit.x,y:hit.y-d})).find(q=>front(q.x,q.y)===hit);
-     if(!target&&!playerRequest)throw Error('No exposed Nanny check-in point');
+     const target=[70,96,100,55,40].flatMap(d=>[0,-12,12,-22,22].map(dx=>({x:hit.x+dx,y:hit.y-d}))).find(q=>front(q.x,q.y)===hit);
+     if(!target&&requireTap)throw Error('No exposed Nanny check-in point');
      const q=target||{x:hit.x,y:hit.y-70};
      const tap={x:g.left+(W/2+(q.x-cam.x)*z)*g.width/W,y:g.top+(H/2+(q.y-cam.y)*z)*g.height/H};
      return {tap,small:campCheckInHits.some(h=>h.name==='Incey Wincey'),path:inceyFindLoop(a),ready:inceyCanRequest(playerRequest?'player':'mam'),niko:{x:nico.x,y:nico.y}};
@@ -229,7 +236,7 @@ assert.equal(url.hostname,'127.0.0.1');
   const mounted=await p.evaluate(()=>inceyQA.play(true));assert.equal(mounted.after.phase,'ride',JSON.stringify(mounted));
   assert.ok(mounted.mamAsked&&mounted.firstGrowth?.cast&&mounted.nikoDry&&mounted.walked>100,JSON.stringify(mounted));
   const safe=await p.evaluate(()=>inceyQA.danger());assert.equal(safe.phase,null);assert.ok(safe.dry);assert.deepEqual(errors,[]);
-  const tap=await p.evaluate(value=>inceyQA.stage(value),established);
+  const tap=await p.evaluate(value=>inceyQA.stage(value,false,true),established);
   await p.evaluate(()=>inceyQA.busy());
   await p.touchscreen.tap(tap.tap.x,tap.tap.y);
   const askRide=p.getByRole('button',{name:'Ask Nanny to ride',exact:true});
