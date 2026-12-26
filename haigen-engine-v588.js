@@ -5817,8 +5817,33 @@ function shareFieldLessons(){
   if(e){book.push({...e,source:from});if(book.length>100)book.shift();const line=from+' told me about '+(e.kind==='danger'?'danger to avoid':'a place to gather supplies')+'.';if(to==='inca')incaRemember(incaMind(),line,'knowledge');else mindWrite(line,'knowledge');save();}
  }
 }
+// Firsthand resource knowledge can travel through an actual nearby exchange,
+// rather than requiring both siblings to happen to choose a seat.
+const spokenFieldKinds=Object.freeze({berries:'berries',mushrooms:'mushrooms',flowers:'wildflowers',timber:'fallen timber',crops:'crops',eggs:'eggs'});
+function pendingSiblingFieldLesson(){
+ if(!siblingFactReach())return null;
+ for(const from of ['inca','haigen']){
+  const to=from==='inca'?'haigen':'inca',book=fieldBook(to);
+  const e=fieldBook(from).slice().reverse().find(v=>v?.source==='experience'&&Object.hasOwn(spokenFieldKinds,v.kind)&&
+   Number.isFinite(v.x)&&Number.isFinite(v.y)&&Number.isFinite(v.at)&&v.at>0&&
+   v.key===v.kind+':'+Math.round(v.x/120)+':'+Math.round(v.y/120)&&!book.some(q=>q?.key===v.key));
+  if(e)return {from,to,key:e.key,kind:e.kind,x:e.x,y:e.y,at:e.at,line:'I found '+spokenFieldKinds[e.kind]+' earlier. I remember the spot.'};
+ }
+ return null;
+}
+function learnSiblingFieldLesson(proof){
+ if(!proof||!siblingFactReach()||!['haigen','inca'].includes(proof.from)||proof.to!==(proof.from==='inca'?'haigen':'inca')||
+    !Object.hasOwn(spokenFieldKinds,proof.kind))return false;
+ const e=fieldBook(proof.from).find(v=>v&&v.source==='experience'&&v.key===proof.key&&v.kind===proof.kind&&v.x===proof.x&&v.y===proof.y&&v.at===proof.at);
+ const book=fieldBook(proof.to);
+ if(!e||!Number.isFinite(e.x)||!Number.isFinite(e.y)||!Number.isFinite(e.at)||e.key!==e.kind+':'+Math.round(e.x/120)+':'+Math.round(e.y/120)||book.some(v=>v?.key===e.key))return false;
+ const line=(proof.from==='inca'?'Inca told me where she found ':'Haigen told me where he found ')+spokenFieldKinds[e.kind]+'.';
+ book.push({...e,source:proof.from,detail:line});if(book.length>100)book.shift();
+ if(proof.to==='inca')incaRemember(incaMind(),line,'knowledge');else mindWrite(line,'knowledge');
+ save();return true;
+}
 function shareAncestralKnowledge(){
- if(time<knowledgeTalkNext||!haigenLeisure?.seated||!incaLeisure?.seated||dist(state,incaActor)>160)return;
+ if(siblingTalk||time<knowledgeTalkNext||!haigenLeisure?.seated||!incaLeisure?.seated||dist(state,incaActor)>160)return;
  knowledgeTalkNext=time+45000;shareFieldLessons();
  for(const [from,to] of [['haigen','inca'],['inca','haigen']]){
   const e=ancestralLore.find(e=>loreKnown(loreBook(from),e[0])&&!loreKnown(loreBook(to),e[0]));
@@ -34045,7 +34070,7 @@ function clearSiblingSpeech(line,m){
  if(line[0]==='inca'&&m.thought===line[1]){m.thought='';incaSpeechUntil=0;}
  if(line[0]==='haigen'&&autoBubble===line[1])autoBubbleTimer=0;
 }
-function sharedEncounter(dt,a,m){return window.HaigenSharedEncounter(dt,a,m,{state,dist,nightStrength,playerMotion,think,paintingNow,homeInside,visitorRoom,mountainInside,frostholdRoom,trollStumpInside,incaRemember,mindWrite,save,sharedCampNeeds,campDanger,pendingIncaWarning,learnIncaWarning,pendingSiblingFact,learnSiblingFact,sceneBlocked:siblingTalkSceneBlocked(),clearSiblingSpeech,dialogueReadDuration},{get siblingTalk(){return siblingTalk},set siblingTalk(v){siblingTalk=v},get autoPause(){return autoPause},set autoPause(v){autoPause=v},get incaSpeechUntil(){return incaSpeechUntil},set incaSpeechUntil(v){incaSpeechUntil=v},get sharedEncounterCheck(){return sharedEncounterCheck},set sharedEncounterCheck(v){sharedEncounterCheck=v}});}
+function sharedEncounter(dt,a,m){return window.HaigenSharedEncounter(dt,a,m,{state,dist,nightStrength,playerMotion,think,paintingNow,homeInside,visitorRoom,mountainInside,frostholdRoom,trollStumpInside,incaRemember,mindWrite,save,sharedCampNeeds,campDanger,pendingIncaWarning,learnIncaWarning,pendingSiblingFact,learnSiblingFact,pendingSiblingFieldLesson,learnSiblingFieldLesson,sceneBlocked:siblingTalkSceneBlocked(),clearSiblingSpeech,dialogueReadDuration},{get siblingTalk(){return siblingTalk},set siblingTalk(v){siblingTalk=v},get autoPause(){return autoPause},set autoPause(v){autoPause=v},get incaSpeechUntil(){return incaSpeechUntil},set incaSpeechUntil(v){incaSpeechUntil=v},get sharedEncounterCheck(){return sharedEncounterCheck},set sharedEncounterCheck(v){sharedEncounterCheck=v}});}
 let siblingExpedition=null,nextSiblingInvite=0;
 const chosenCampCompanion=window.HaigenCampCompanion();
 let companionSafetyAt=-Infinity;

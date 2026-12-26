@@ -90,6 +90,31 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.ht
       if(flower)state.discoveries=state.discoveries.filter(n=>n!==flower); // disposable first-discovery fixture
       return {id:picked.id,point:{x:picked.x,y:picked.y},at:this.mapTap(picked,7),flower,medicinal:kind==='mushroom'&&medicinalMushroom(picked),before:this.provenance()};
      },
+     fieldTalkProbe(){
+      // The selected berry lesson was earned by the real marked job just
+      // executed. Position a disposable nearby meeting; never invent a lesson.
+      pageSuspended=true;const a=incaActor,m=incaMind(),learned=fieldBook('inca').find(e=>e.kind==='berries'&&e.x===picked.x&&e.y===picked.y&&e.source==='experience');
+      if(!learned)throw Error('Missing firsthand marked berry lesson');
+      const start={x:a.x,y:a.y},point=Array.from({length:16},(_,i)=>({x:a.x+63*Math.cos(i*Math.PI/8),y:a.y+63*Math.sin(i*Math.PI/8)})).find(q=>autoStand(q.x,q.y)&&grandMindClear(a,q)&&!campDanger(q.x,q.y));
+      if(!point)throw Error('No safe local meeting');
+      state.daytime=31;state.autonomy=true;state.resting=false;state.playerInstruction=null;controlledSibling='haigen';
+      Object.assign(state,point,{hunger:92,energy:92,health:100});Object.assign(a,{room:null,napping:false,nightRest:false,activity:null,target:null,foodPause:0});
+      Object.assign(m.needs,{energy:92,hunger:92,health:100});residentBook.actors.haigen.memory=[];residentBook.actors.inca.memory=[];siblingTalk=null;haigenLeisure=null;incaLeisure=null;
+      const count=()=>fieldBook('haigen').filter(e=>e.key===learned.key).length,initial=count();
+      const sourceBefore=structuredClone(learned);
+      Object.assign(state,{x:start.x+800,y:start.y});const remote=!pendingSiblingFieldLesson();Object.assign(state,point);
+      const pending=pendingSiblingFieldLesson();if(!pending)throw Error('No real local field conversation');
+      sharedEncounterCheck=1000;const proposed=sharedEncounter(1,a,m)&&!!siblingTalk;
+      sharedEncounter(1,a,m);
+      const opener=siblingTalk?.active?.[0]==='haigen'&&count()===initial;
+      state.autonomy=false;sharedEncounter(10000,a,m);const interrupted=count()===initial&&!siblingTalk;
+      state.autonomy=true;sharedEncounterCheck=1000;sharedEncounter(1,a,m);sharedEncounter(1,a,m);
+      sharedEncounter(10000,a,m);const spoken=siblingTalk?.active?.[0]==='inca',received=fieldBook('haigen').find(e=>e.key===learned.key);
+      const transferred=count()===initial+1,sourceAfter=structuredClone(fieldBook('inca').find(e=>e.key===learned.key));
+      const duplicate=learnSiblingFieldLesson(pending);const noRepeat=!pendingSiblingFieldLesson();
+      siblingTalk=null;state.autonomy=false;save();
+      return {remote,proposed,opener,interrupted,spoken,transferred,received,sourceBefore,sourceAfter,duplicate,noRepeat,pending};
+     },
      provenance(){
       return {actions:haigenMind.actions,books:structuredClone(state.fieldKnowledge||{}),memories:incaMind().memories.filter(m=>m.kind==='marked-work'),berries:state.berries,mushrooms:state.mushrooms,medicinal:state.medicinalMushrooms,herbs:{...state.herbs},journal:[...state.memories],player:[state.x,state.y]};
      },
@@ -321,6 +346,15 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.ht
    if(kind==='mushroom')assert.equal(experienced[target.medicinal?'medicinal':'mushrooms'],target.before[target.medicinal?'medicinal':'mushrooms']+(target.medicinal?1:2));
    if(kind==='flower'){assert.equal(experienced.herbs[target.flower],(target.before.herbs[target.flower]||0)+1);assert.ok(experienced.journal.some(x=>x.startsWith('Inca discovered '+target.flower)));}
    console.log('Personal marked experience',width,kind,JSON.stringify({point:target.point,lesson:actual[0],memory:experienced.memories.at(-1),haigenActions:experienced.actions}));
+   if(kind==='bush'){
+    const talk=await p.evaluate(()=>ordersQA.fieldTalkProbe());
+    assert.ok(talk.remote&&talk.proposed&&talk.opener&&talk.interrupted&&talk.spoken&&talk.transferred&&talk.noRepeat&&!talk.duplicate,JSON.stringify(talk));
+    assert.deepEqual(talk.sourceBefore,talk.sourceAfter);
+    assert.deepEqual(talk.received,{...talk.sourceBefore,source:'inca',detail:'Inca told me where she found berries.'});
+    assert.equal(talk.received.x,target.point.x);assert.equal(talk.received.y,target.point.y);
+    console.log('Actual marked berry knowledge spoken after opener',width,JSON.stringify(talk));
+    experienced=await p.evaluate(()=>ordersQA.provenance());
+   }
   }
   await p.reload({waitUntil:'domcontentloaded'});await ready();
   const restored=await p.evaluate(()=>ordersQA.provenance());
