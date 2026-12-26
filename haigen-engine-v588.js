@@ -16411,6 +16411,28 @@ function drawFenDetail(night){
 
 // World overhaul #275: deterministic, render-only biome texture clusters.
 // World-space hash means visual positions never enter save state or change collisions.
+// Cache only immutable terrain samples for these decorative grid cells. The
+// southern river becomes available after startup; clear on that transition or
+// a change in grid size. No world objects, draws, time, or save data are cached.
+const biomeFloorSamples=new Map(),biomeFloorSampleLimit=1024;
+let biomeFloorSampleCell=0,biomeFloorSampleRiver=false;
+function biomeFloorSample(gx,gy,cell,hash){
+ if(biomeFloorSampleCell!==cell||biomeFloorSampleRiver!==southernRiverTerrainReady){
+  biomeFloorSamples.clear();biomeFloorSampleCell=cell;biomeFloorSampleRiver=southernRiverTerrainReady;
+ }
+ const key=gx+','+gy;
+ if(biomeFloorSamples.has(key)){
+  const sample=biomeFloorSamples.get(key);
+  biomeFloorSamples.delete(key);biomeFloorSamples.set(key,sample);return sample;
+ }
+ const x=gx*cell+hash(gx,gy,1)*cell,y=gy*cell+hash(gx,gy,2)*cell;
+ const r=woodlandSurfaceRegion(x,y);
+ const sample=!r||r.id==='rainforest'||!drySceneryGround(x,y,48)?null:
+  {x,y,id:r.id,opacity:coastSmooth(0,150,biomeMargin(r,biomePosition(x,y)))};
+ biomeFloorSamples.set(key,sample);
+ if(biomeFloorSamples.size>biomeFloorSampleLimit)biomeFloorSamples.delete(biomeFloorSamples.keys().next().value);
+ return sample;
+}
 function overhaulBiomeFloor(nightMix){
  // Fewer decorative cells on touch devices, without changing gameplay or saved scenery.
  const mobileScenery=window.matchMedia&&window.matchMedia('(pointer: coarse)').matches;
@@ -16426,10 +16448,9 @@ function overhaulBiomeFloor(nightMix){
  const minY=Math.floor((cam.y-extentY)/cell),maxY=Math.ceil((cam.y+extentY)/cell);
  ctx.save();ctx.globalAlpha*=1-nightMix*.34;ctx.lineCap='round';
  for(let gy=minY;gy<=maxY;gy++)for(let gx=minX;gx<=maxX;gx++){
-  const x=gx*cell+hash(gx,gy,1)*cell,y=gy*cell+hash(gx,gy,2)*cell;
-  const r=woodlandSurfaceRegion(x,y);if(!r||r.id==='rainforest'||!drySceneryGround(x,y,48))continue;
-  const id=r.id,p=palettes[id]||['#577c4f','#385b40','#8b9b5e'];
-  ctx.globalAlpha=(1-nightMix*.34)*coastSmooth(0,150,biomeMargin(r,biomePosition(x,y)));
+  const sample=biomeFloorSample(gx,gy,cell,hash);if(!sample)continue;
+  const {x,y,id,opacity}=sample,p=palettes[id]||['#577c4f','#385b40','#8b9b5e'];
+  ctx.globalAlpha=(1-nightMix*.34)*opacity;
   // Cluster instead of uniform noise: one broad footprint, then local grouped details.
   const radius=18+hash(gx,gy,3)*48,ry=9+hash(gx,gy,4)*24;
 

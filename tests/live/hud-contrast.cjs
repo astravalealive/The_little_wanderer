@@ -54,10 +54,64 @@ const gearClear=page=>page.evaluate(()=>{
     assert.ok(remove.test(foam));
     const countCells=v=>v.replace('  const k=((y-iy*512)/32)', '  window.foamCells++;const k=((y-iy*512)/32)');
     const foamReference=countCells(foam.replace(remove,'').replace('function drawCoastalFoam(', 'function drawCoastalFoamReference('));
+    const floorStart=body.indexOf('function overhaulBiomeFloor(nightMix){'),floorEnd=body.indexOf('// Static scenery chunk index:',floorStart);
+    assert.ok(floorStart>=0&&floorEnd>floorStart);
+    const floor=body.slice(floorStart,floorEnd),cachedSample="  const sample=biomeFloorSample(gx,gy,cell,hash);if(!sample)continue;\n  const {x,y,id,opacity}=sample,p=palettes[id]||['#577c4f','#385b40','#8b9b5e'];\n  ctx.globalAlpha=(1-nightMix*.34)*opacity;";
+    assert.ok(floor.includes(cachedSample));
+    // Recreate the exact prior sampler, keeping the entire painter and draw order.
+    const floorReference=floor.replace(cachedSample,`  const x=gx*cell+hash(gx,gy,1)*cell,y=gy*cell+hash(gx,gy,2)*cell;
+  const r=woodlandSurfaceRegion(x,y);if(!r||r.id==='rainforest'||!drySceneryGround(x,y,48))continue;
+  const id=r.id,p=palettes[id]||['#577c4f','#385b40','#8b9b5e'];
+  ctx.globalAlpha=(1-nightMix*.34)*coastSmooth(0,150,biomeMargin(r,biomePosition(x,y)));`).replace('function overhaulBiomeFloor(','function overhaulBiomeFloorReference(');
     const instrumented=body.replace(foam,countCells(foam)); 
     await r.fulfill({response,body:instrumented.replace(mark,`
      ${reference}
      ${foamReference}
+     ${floorReference}
+     window.biomeFloorQA=()=>{
+      const oldCam={...cam},oldZoom=cameraZoom,oldRiver=southernRiverTerrainReady,oldMedia=window.matchMedia,oldRegion=woodlandSurfaceRegion,oldDry=drySceneryGround;
+      const saved=JSON.stringify(state);let queries=0,dryQueries=0;
+      window.hudQAHold=true;
+      woodlandSurfaceRegion=(...args)=>{queries++;return oldRegion(...args)};
+      drySceneryGround=(...args)=>{dryQueries++;return oldDry(...args)};
+      const paint=(fn,x,y,z,n)=>{
+       Object.assign(cam,{x,y});cameraZoom=z;const zoom=worldZoom();
+       ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,cv.width,cv.height);
+       ctx.setTransform(cv.width/W,0,0,cv.height/H,0,0);ctx.translate(W/2,H/2);ctx.scale(zoom,zoom);ctx.translate(-x,-y);
+       queries=dryQueries=0;fn(n);ctx.restore();
+       return {queries,dryQueries,px:new Uint32Array(ctx.getImageData(0,0,cv.width,cv.height).data.buffer)};
+      };
+      const compare=(a,b)=>{let changed=0,painted=0;for(let i=0;i<a.px.length;i++){if(a.px[i]!==b.px[i])changed++;if(a.px[i]>>>24)painted++;}return {changed,painted}};
+      const points=[['camp',1540,1406],['downs',-1123,4494],['fen',-2750,450],['snow',1200,-4300],['coast',2300,7360],['ash',5700,2900],['east-dunes',9000,7200],['south-river',-750,2080]];
+      const results=[];let maxSize=0;
+      try{
+       for(const coarse of [true,false]){
+        window.matchMedia=q=>q==='(pointer: coarse)'?{matches:coarse}:oldMedia.call(window,q);
+        for(const z of [.70,1.2])for(const [name,x,y] of points){
+         biomeFloorSamples.clear();
+         const n=z===.70?0:1,old=paint(overhaulBiomeFloorReference,x,y,z,n),cold=paint(overhaulBiomeFloor,x,y,z,n),warm=paint(overhaulBiomeFloor,x,y,z,n);
+         const shiftedOld=paint(overhaulBiomeFloorReference,x+9,y+7,z,1-n),shifted=paint(overhaulBiomeFloor,x+9,y+7,z,1-n);
+         results.push({name,coarse,z,cold:compare(old,cold),warm:compare(old,warm),shifted:compare(shiftedOld,shifted),
+          queries:old.queries,dry:old.dryQueries,coldQueries:cold.queries,warmQueries:warm.queries,warmDry:warm.dryQueries,shiftedQueries:shifted.queries});
+         maxSize=Math.max(maxSize,biomeFloorSamples.size);
+        }
+       }
+       // Exercise both cache invalidators and the actual bounded eviction.
+       const hash=(a,b,k)=>seeded(a*71.19+b*193.73+k*31.7);
+       southernRiverTerrainReady=false;biomeFloorSample(0,0,240,hash);
+       const beforeRiver=biomeFloorSampleRiver===false&&biomeFloorSamples.size===1;
+       southernRiverTerrainReady=true;queries=0;biomeFloorSample(0,0,240,hash);
+       const afterRiver=biomeFloorSampleRiver===true&&queries===1&&biomeFloorSamples.size===1;
+       queries=0;biomeFloorSample(0,0,148,hash);
+       const afterCell=biomeFloorSampleCell===148&&queries===1&&biomeFloorSamples.size===1;
+       for(let gx=0;gx<=biomeFloorSampleLimit;gx++)biomeFloorSample(gx,0,148,hash);
+       const bounded=biomeFloorSamples.size===biomeFloorSampleLimit&&!biomeFloorSamples.has('0,0');
+       return {results,maxSize,beforeRiver,afterRiver,afterCell,bounded,saveUnchanged:JSON.stringify(state)===saved};
+      }finally{
+       window.matchMedia=oldMedia;woodlandSurfaceRegion=oldRegion;drySceneryGround=oldDry;southernRiverTerrainReady=oldRiver;
+       biomeFloorSamples.clear();Object.assign(cam,oldCam);cameraZoom=oldZoom;draw();
+      }
+     };
      window.coastalFoamQA=()=>{
       const oldCam={...cam},oldZoom=cameraZoom,oldTime=time;
       window.hudQAHold=true;
@@ -257,6 +311,12 @@ const gearClear=page=>page.evaluate(()=>{
    assert.ok(foam.filter(x=>x.name==='camp').every(x=>x.oldCells>0&&x.newCells===0&&x.painted===0),JSON.stringify(foam));
    assert.ok(foam.filter(x=>['north','west-island','east-island','south-mainland'].includes(x.name)).every(x=>x.painted>0),JSON.stringify(foam));
    console.log('Coast foam exact backing-store pixels',size.width,JSON.stringify(foam));
+   const floor=await page.evaluate(()=>biomeFloorQA());
+   assert.equal(floor.results.length,32);
+   assert.ok(floor.results.every(x=>x.cold.changed===0&&x.warm.changed===0&&x.shifted.changed===0&&x.coldQueries===x.queries&&x.warmQueries===0&&x.warmDry===0&&x.shiftedQueries<=x.queries),JSON.stringify(floor));
+   assert.ok(floor.results.some(x=>x.cold.painted>0&&x.dry>0),JSON.stringify(floor));
+   assert.ok(floor.beforeRiver&&floor.afterRiver&&floor.afterCell&&floor.bounded&&floor.saveUnchanged&&floor.maxSize<=1024,JSON.stringify(floor));
+   console.log('Biome floor exact pixels and terrain-query counts',size.width,JSON.stringify(floor));
    const fen=await page.evaluate(()=>fenCullingQA());
    assert.equal(fen.length,33);
    assert.ok(fen.every(x=>x.changed===0),'exact marsh layer pixels must be unchanged');
