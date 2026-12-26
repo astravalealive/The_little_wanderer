@@ -8,7 +8,7 @@ async function runSiblingExpedition(){const b=await chromium.launch({headless:tr
  let mark=null;
  // Capture the actual rehydrated save before normal autonomous frames add
  // new fieldwork. A reload is not a promise that the world remains frozen.
- const openedExpedition={stock:state.berries,incaBerries:incaMind().inventory.berries,field:structuredClone(state.fieldKnowledge),bond:structuredClone(state.sharedSiblingBond),harvestedAt:structuredClone(state.harvestedAt),at:Date.now()};
+ const openedExpedition={stock:state.berries,incaBerries:incaMind().inventory.berries,field:structuredClone(state.fieldKnowledge),bond:structuredClone(state.sharedSiblingBond),harvestedAt:structuredClone(state.harvestedAt),at:Date.now(),delay:state.siblingInviteDelayMs,remaining:nextSiblingInvite-time};
  window.provenanceQA={
   setup(){
    close();releaseMovement();pageSuspended=true;state.daytime=31;state.autonomy=false;state.resting=false;state.campClearingDone=true;state.berries=4;state.food=15;state.teamOrders=[];idleTime=0;incaStudyNext=time+180000;state.divineGoals={};teamSelection=null;
@@ -40,7 +40,7 @@ async function runSiblingExpedition(){const b=await chromium.launch({headless:tr
    const pending=pendingSiblingFieldLesson();if(!pending)throw Error('No pending lesson at real near meeting');window.fieldTrace=[];window.orderTrace=null;pageSuspended=false;return {pending,near};
   },
   heard(){pageSuspended=true;return {trace:window.fieldTrace,read:this.read(),source:fieldBook('inca').find(e=>e.kind==='berries'&&e.x===mark.x),received:fieldBook('haigen').find(e=>e.kind==='berries'&&e.x===mark.x)}},
-  planChoice(){
+  planChoice(checkCooldown=false){
    pageSuspended=true;const m=incaMind(),a=incaActor,book=structuredClone(fieldBook('haigen'));
    if(!book.some(e=>e.kind==='berries'&&e.x===mark.x&&e.y===mark.y&&e.source==='inca'))throw Error('Missing spoken berry lesson');
    // Scenario fixture: the actual bush has regrown after its normal cooldown.
@@ -56,6 +56,15 @@ async function runSiblingExpedition(){const b=await chromium.launch({headless:tr
    const anchor=options.find(p=>incaLand(p.x,p.y)&&autoStand(p.x+40,p.y)&&!campDanger(p.x,p.y)&&!campDanger(p.x+40,p.y)&&valid(mark)&&dist({x:p.x+40,y:p.y},mark)>180&&dist({x:p.x+40,y:p.y},mark)<650&&available({x:p.x+40,y:p.y})[0]&&available({x:p.x+40,y:p.y})[0]!==mark);
    if(!anchor)throw Error('No equivalent dry comparison footprint');
    Object.assign(a,anchor);Object.assign(state,{x:anchor.x+40,y:anchor.y});
+   let cooldown=null;
+   if(checkCooldown){
+    // Actual restored browser is eligible for a new outing. Do not reset
+    // the timer prior to the check: the same planner must decline the invite.
+    siblingExpedition=null;
+    const eligible=partyEligible(a,m)&&dist(a,state)<130&&!incaOutingBusy()&&!siblingExpeditionMarkedOrder();
+    const remaining=nextSiblingInvite-time,allowed=siblingExpeditionTick(0,a,m,m.needs);
+    cooldown={eligible,remaining,allowed,started:!!siblingExpedition};
+   }
    const rng=Math.random;const choose=lessons=>{
     state.fieldKnowledge.haigen=structuredClone(lessons);siblingExpedition=null;nextSiblingInvite=0;
     let calls=0;Math.random=()=>[.1,.6,.1,.1,.1][calls++]??.1;
@@ -68,19 +77,20 @@ async function runSiblingExpedition(){const b=await chromium.launch({headless:tr
    autoPause=0; autoRouteRetryAt=0; autoRecoveryUntil=0; autoDestination=null; autoWaypoint=null; autoResetNav();
    state.campTier=0; state.food=15; state.berries=7; m.inventory.berries=5;
    window.expeditionTrace=[];window.expeditionDry=true;window.expeditionCompetition=null;window.expeditionWatchProbe=null; window.expeditionStart={haigen:{x:state.x,y:state.y},inca:{x:a.x,y:a.y},haigenBerries:state.berries,incaBerries:m.inventory.berries,clock:state.residentClock};
+   save();const activeDelay=JSON.parse(localStorage.getItem('wandererV127PreviewSave')).siblingInviteDelayMs;
    pageSuspended=false;
-   return {anchor,known:mark.id,without,withMemory,book};
+   return {anchor,known:mark.id,without,withMemory,book,cooldown,activeDelay};
   },
   freeze(){pageSuspended=true;},
   restored(id){pageSuspended=true;mark=objects.find(o=>o.id===id&&o.type==='bush');const e=openedExpedition;
-   return {stock:e.stock,incaBerries:e.incaBerries,harvested:e.at-(Number(e.harvestedAt[id])||0)<regrowMs.bush,field:e.field,bond:e.bond}},
+   return {stock:e.stock,incaBerries:e.incaBerries,harvested:e.at-(Number(e.harvestedAt[id])||0)<regrowMs.bush,field:e.field,bond:e.bond,delay:e.delay,remaining:e.remaining,invalid:[null,undefined,-1,NaN,Infinity,{},'90000',999999].map(siblingInviteDelay)}},
 
   interrupt(){
    // Separate disposable interruption fixture starts from the saved outing,
    // not extra activities performed while the reloaded browser was booting.
    state.fieldKnowledge=structuredClone(openedExpedition.field);state.sharedSiblingBond=structuredClone(openedExpedition.bond);state.harvestedAt=structuredClone(openedExpedition.harvestedAt);
    state.teamOrders=[];state.daytime=31;
-   const plan=this.planChoice();pageSuspended=true;residentBook.actors.amy.needs.energy=20;
+   const plan=this.planChoice(true);pageSuspended=true;residentBook.actors.amy.needs.energy=20;
    teamSelection={kind:'bush',id:mark.id};if(!issueTeamOrder())throw Error('Could not issue the real marked berry collection');
    const orders=state.teamOrders.map(j=>[j.ref.kind,j.ref.id,j.actor]);pageSuspended=false;return {plan,orders};
   },
@@ -100,7 +110,7 @@ async function runSiblingExpedition(){const b=await chromium.launch({headless:tr
  const p0=await p.evaluate(()=>provenanceQA.heard());console.log('NORMAL FIELD CONVERSATION',width,JSON.stringify({meeting,trace:p0.trace,received:p0.received,source:p0.source}));
  assert.deepEqual(p0.received,{...p0.source,source:'inca',detail:'Inca told me where she found berries.'});assert.ok(p0.trace.some(r=>r.speaker==='haigen'&&!r.learned)&&p0.trace.some(r=>r.speaker==='inca'&&r.learned&&r.safe));assert.equal(p0.read.berries,7);
  const plan=await p.evaluate(()=>provenanceQA.planChoice());console.log('REPORT PLANNER',width,JSON.stringify(plan));
- assert.ok(plan.without.ok&&plan.withMemory.ok&&plan.without.leader==='haigen'&&plan.withMemory.leader==='haigen');assert.notEqual(plan.without.id,plan.known);assert.equal(plan.withMemory.id,plan.known);
+ assert.ok(plan.without.ok&&plan.withMemory.ok&&plan.without.leader==='haigen'&&plan.withMemory.leader==='haigen');assert.notEqual(plan.without.id,plan.known);assert.equal(plan.withMemory.id,plan.known);assert.ok(plan.activeDelay>=45000&&plan.activeDelay<=105000);
  try{await p.waitForFunction(()=>!provenanceQA.expedition().active,undefined,{timeout:65000,polling:200});}catch(e){console.log('EXPEDITION WAIT',e.message);}
  const exp=await p.evaluate(()=>{provenanceQA.freeze();return provenanceQA.expedition()});console.log('EXPEDITION TRAVEL',width,JSON.stringify(exp));
  assert.ok(exp.trace.some(e=>e.stage===2),'No actual arrival');assert.ok(exp.harvested);assert.equal(exp.stock,9);assert.equal(exp.incaBerries,7); assert.ok(exp.bond?.memories.some(m=>m.kind==='expedition'));
@@ -115,8 +125,8 @@ async function runSiblingExpedition(){const b=await chromium.launch({headless:tr
  await p.reload({waitUntil:'domcontentloaded'});
  await p.waitForFunction(()=>window.__haigenWorldReady&&window.__haigenTrailsReady&&window.__v127UIReady&&window.provenanceQA,null,{timeout:65000});
  const restored=await p.evaluate(id=>provenanceQA.restored(id),a.id);
- assert.deepEqual(restored.field,exp.field);assert.deepEqual(restored.bond,exp.bond);assert.equal(restored.stock,9);assert.equal(restored.incaBerries,7);assert.ok(restored.harvested);
- const interrupt=await p.evaluate(()=>provenanceQA.interrupt());assert.ok(interrupt.orders.some(o=>o[0]==='bush'&&o[1]===a.id&&['haigen','inca'].includes(o[2])));
+ assert.deepEqual(restored.field,exp.field);assert.deepEqual(restored.bond,exp.bond);assert.equal(restored.stock,9);assert.equal(restored.incaBerries,7);assert.ok(restored.harvested);assert.ok(restored.delay>=80000&&restored.delay<=150000);assert.equal(restored.remaining,restored.delay);assert.deepEqual(restored.invalid,[0,0,0,0,0,0,0,150000]);
+ const interrupt=await p.evaluate(()=>provenanceQA.interrupt());assert.ok(interrupt.plan.cooldown.eligible,JSON.stringify(interrupt.plan.cooldown));assert.ok(interrupt.plan.cooldown.remaining>0&&!interrupt.plan.cooldown.allowed&&!interrupt.plan.cooldown.started,JSON.stringify(interrupt.plan.cooldown));assert.ok(interrupt.plan.withMemory.ok);assert.ok(interrupt.orders.some(o=>o[0]==='bush'&&o[1]===a.id&&['haigen','inca'].includes(o[2])));
  await p.waitForFunction(()=>!provenanceQA.expedition().active,undefined,{timeout:5000,polling:100});
  const aborted=await p.evaluate(()=>provenanceQA.expedition());assert.ok(!aborted.harvested&&!aborted.trace.some(v=>v.stage===2));assert.equal(aborted.stock,7);assert.equal(aborted.incaBerries,5);assert.equal(aborted.bond.memories.filter(m=>m.kind==='expedition').length,1);
  console.log('EXPEDITION SAVE AND REAL MARKED-ORDER INTERRUPTION',width,JSON.stringify({restored,interrupt,aborted:{stock:aborted.stock,incaBerries:aborted.incaBerries,harvested:aborted.harvested,bond:aborted.bond}}));

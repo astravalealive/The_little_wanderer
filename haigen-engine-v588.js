@@ -4919,7 +4919,10 @@ function gameSaveSnapshot(){
   snapshot={...snapshot,...skiffDeparture};
   delete snapshot.skiffAtSea;
  }
- return snapshot;
+ // Save a remaining simulation delay rather than a process-local timer.
+ // Mid-outing plans are deliberately transient: never re-award the outing
+ // or immediately restart it after reload, but keep the existing stock.
+ return {...snapshot,siblingInviteDelayMs:Math.max(siblingExpedition?45000:0,siblingInviteDelay(nextSiblingInvite-time))};
 }
 setInterval(save,5000);addEventListener('pagehide',save);
 // Haigen's autonomous routines are local, bounded and require no server.
@@ -34095,7 +34098,9 @@ function clearSiblingSpeech(line,m){
  if(line[0]==='haigen'&&autoBubble===line[1])autoBubbleTimer=0;
 }
 function sharedEncounter(dt,a,m){return window.HaigenSharedEncounter(dt,a,m,{state,dist,nightStrength,playerMotion,think,paintingNow,homeInside,visitorRoom,mountainInside,frostholdRoom,trollStumpInside,incaRemember,mindWrite,save,sharedCampNeeds,campDanger,pendingIncaWarning,learnIncaWarning,pendingSiblingFact,learnSiblingFact,pendingSiblingFieldLesson,learnSiblingFieldLesson,sceneBlocked:siblingTalkSceneBlocked(),clearSiblingSpeech,dialogueReadDuration},{get siblingTalk(){return siblingTalk},set siblingTalk(v){siblingTalk=v},get autoPause(){return autoPause},set autoPause(v){autoPause=v},get incaSpeechUntil(){return incaSpeechUntil},set incaSpeechUntil(v){incaSpeechUntil=v},get sharedEncounterCheck(){return sharedEncounterCheck},set sharedEncounterCheck(v){sharedEncounterCheck=v}});}
-let siblingExpedition=null,nextSiblingInvite=0;
+// Invitation pacing belongs to the living world, not an open browser tab.
+function siblingInviteDelay(value){return typeof value==='number'&&Number.isFinite(value)?clamp(value,0,150000):0;}
+let siblingExpedition=null,nextSiblingInvite=time+siblingInviteDelay(state.siblingInviteDelayMs);
 const chosenCampCompanion=window.HaigenCampCompanion();
 let companionSafetyAt=-Infinity;
 const companionSafety=new Map();
