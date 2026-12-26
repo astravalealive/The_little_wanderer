@@ -2781,6 +2781,13 @@ function sacredGroveReady(){return !!sacredGroveImages&&sacredGroveImages.every(
 let groveTrailTile=null;
 function sacredGrovePath(){
  if(!paintedTrailsReady)return;
+ // The 800×850 painted grove tile is expensive to build (the original
+ // 2600² trail readback and all cross-section work). Do not bake or draw
+ // it while the actual viewport cannot touch either it or path()'s cut.
+ // Nonstandard Canvas states retain the original painter.
+ const view=rebirthRenderBounds(ctx,16);
+ if(view&&ctx.globalCompositeOperation==='source-over'&&!ctx.shadowBlur&&!ctx.shadowOffsetX&&!ctx.shadowOffsetY&&
+    (!ctx.filter||ctx.filter==='none')&&(view.x1<1835||view.x0>2635||view.y1<475||view.y0>1325))return;
  if(!groveTrailTile){
  const c=document.createElement('canvas');c.width=267;c.height=284;const g=c.getContext('2d');
  const source=document.createElement('canvas');source.width=source.height=2600;const sg=source.getContext('2d',{willReadFrequently:true});sg.drawImage(paintedTrails,0,0);
