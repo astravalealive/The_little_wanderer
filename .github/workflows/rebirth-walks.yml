@@ -220,7 +220,8 @@ jobs:
           fi
   river-and-notices:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Full 18-test suite can exceed ten minutes on a slow standard runner.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
