@@ -32412,6 +32412,50 @@ function drawInceyWincey(p,size,dir='right',gait=0,spread=1,rider=false,rise=0){
  ctx.restore();
 
 }
+// Rune light is only a presentation of the actual ride phases. It never
+// starts a spell, changes its duration, increases reach or awards a mount.
+function inceyRuneFrame(v,a,q=null,reduced=!!haigenReducedMotion?.matches){
+ if(reduced||!v||!Number.isFinite(v.age))return null;
+ if(v.phase==='spell'&&v.channeling&&nico.magic?.incey){
+  const progress=inceyEase(v.age/650);
+  return {phase:'spell',x:a.x+22,y:a.y+15,radius:19+18*progress,alpha:.8*progress,progress,release:false};
+ }
+ if(!q||!v.magicDone)return null;
+ if(v.phase==='grow'){
+  const fade=1-inceyEase((v.age-560)/(inceyMountTiming.grow-560));
+  return {phase:'grow',x:q.spider.x,y:q.spider.y,radius:37+82*q.fraction,alpha:.8*fade,progress:1,release:false};
+ }
+ if(v.phase==='shrink'){
+  const rise=inceyEase(v.age/150),fade=1-inceyEase((v.age-590)/(inceyMountTiming.shrink-590));
+  return {phase:'shrink',x:q.spider.x,y:q.spider.y,radius:22+97*q.fraction,alpha:.7*rise*fade,progress:1,release:true};
+ }
+ return null;
+}
+function drawInceyRunes(p){
+ if(!p||p.alpha<=.001)return;
+ const z=worldZoom();
+ if(Math.abs(p.x-cam.x)>W/(2*z)+135||Math.abs(p.y-cam.y)>H/(2*z)+70)return;
+ const r=p.radius,green=p.release?'#d9bb87':'#a4dbb0',pale=p.release?'#f2dbb1':'#e1edb3';
+ ctx.save();ctx.translate(p.x,p.y);ctx.scale(1,.34);
+ const base=ctx.globalAlpha;
+ // Soft low-profile light on the grass, with a dark open centre under the legs.
+ const glow=ctx.createRadialGradient(0,0,r*.30,0,0,r+12);
+ glow.addColorStop(0,green+'00');glow.addColorStop(.66,green+'22');glow.addColorStop(.89,green+'50');glow.addColorStop(1,green+'00');
+ ctx.globalAlpha=base*p.alpha;ctx.fillStyle=glow;ctx.fillRect(-r-12,-r-12,2*r+24,2*r+24);
+ ctx.strokeStyle=green;ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(0,0,r*.90,r*.90,0,0,Math.PI*2*p.progress);ctx.stroke();
+ ctx.globalAlpha=base*p.alpha*.52;ctx.strokeStyle=pale;ctx.lineWidth=1.4;
+ for(let j=0;j<4;j++){const a=j*Math.PI*.5+.11,reach=clamp((p.progress-j*.12)/.36,0,1);if(!reach)continue;ctx.beginPath();ctx.ellipse(0,0,r*1.05,r*1.05,0,a,a+.92*reach);ctx.stroke();}
+ // Eight small engraved-looking staves kindle around the real footprint.
+ const glyph=Math.min(9,4+r*.043);
+ for(let i=0;i<8;i++){
+  const on=clamp((p.progress-i*.065)/.33,0,1);if(!on)continue;
+  const a=i*Math.PI/4;ctx.save();ctx.translate(Math.cos(a)*r,Math.sin(a)*r);ctx.rotate(a+Math.PI/2);
+  ctx.globalAlpha=base*p.alpha*on*.93;ctx.strokeStyle=i%2?pale:green;ctx.lineWidth=1.7;ctx.lineCap='round';
+  ctx.beginPath();ctx.moveTo(0,-glyph);ctx.lineTo(0,glyph);ctx.moveTo(0,-glyph*.6);ctx.lineTo(glyph*.48,-glyph*.05);
+  ctx.moveTo(0,glyph*.2);ctx.lineTo(-glyph*.45,-glyph*.35);ctx.stroke();ctx.restore();
+ }
+ ctx.restore();
+}
 function queueInceyWincey(drawables){
  const v=incey.run,home=inceyPetHome(),smallVisible=!v||['seek','ask','approach'].includes(v.phase);
  for(const web of inceyEcology?.webs()||[])drawables.push({y:web.y-.2,draw:()=>window.HaigenInceyWoodland.drawWeb(ctx,web)});
@@ -32437,7 +32481,7 @@ function queueInceyWincey(drawables){
  if(!v||['seek','ask','approach'].includes(v.phase))return;
  const a=grandBook.actors.nanny,r=grandparents.runtime.nanny;
  drawables.push({y:a.y-1,draw:()=>{
-  if(v.phase==='spell'){drawInceyWincey({x:a.x+22,y:a.y+15},32,'right');return;}
+  if(v.phase==='spell'){drawInceyRunes(inceyRuneFrame(v,a));drawInceyWincey({x:a.x+22,y:a.y+15},32,'right');return;}
   if(v.phase==='call'){
    const beat=v.age>=660?v.age-660:v.age-210;
    if(beat>=0&&beat<290&&!haigenReducedMotion?.matches){ctx.save();ctx.strokeStyle='rgba(208,173,119,'+(.55-beat/550).toFixed(3)+')';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(a.x+21,a.y,6+beat*.074,3+beat*.027,0,0,Math.PI*2);ctx.stroke();ctx.restore();}
@@ -32445,6 +32489,7 @@ function queueInceyWincey(drawables){
   }
   const riding=v.phase==='ride',reduced=!!haigenReducedMotion?.matches;
   const q=inceyMountLayout(v,a,reduced,r.anim),e=q.fraction;
+  drawInceyRunes(inceyRuneFrame(v,a,q,reduced));
   drawInceyWincey(q.spider,q.size,q.facing,riding?r.anim*.009:0,q.spread);
   drawInceySaddle(q);drawInceyMountedMam(q,v,r);
   if(!riding&&e>.06&&e<.97&&!reduced){

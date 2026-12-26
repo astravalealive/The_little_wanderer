@@ -45,6 +45,32 @@ assert.equal(url.hostname,'127.0.0.1');
     play(leaveMounted=false){
      const a=grandBook.actors.nanny,r=grandparents.runtime.nanny,before=this.info();
      let taps=0,walked=0,rideDistance=0,onlyDry=true,nikoDry=true,nikoWalked=0,cast=false,mamAsked=false,firstGrowth=null,largest=0,steps=0,seen=new Set();
+     const runeProof=[];
+     const sampleRunes=v=>{
+      if(!v||typeof inceyRuneFrame!=='function')return;
+      const phase=v.phase,age=v.age;
+      const tag=phase==='spell'&&v.channeling?(age>=570?'spell-late':age>=200?'spell-early':null):
+       phase==='grow'?(age>=1000?'grow-fade':age>=540?'grow-wide':age>=180?'grow-small':null):
+       phase==='shrink'?(age>=720?'shrink-end':age>=200?'shrink-wide':null):phase==='ride'?'ride':null;
+      if(!tag||runeProof.some(p=>p.tag===tag))return;
+      const oldCam={...cam},original=drawInceyRunes,layout=inceyMountedPhases.has(phase)?inceyMountLayout(v,a,false,r.anim):null;
+      let result=null;
+      try{
+       cam.x=a.x;cam.y=a.y-65;
+       drawInceyRunes=frame=>{
+        const transform=ctx.getTransform().toString(),alpha=ctx.globalAlpha,color=ctx.strokeStyle,width=ctx.lineWidth;
+        const before=new Uint32Array(ctx.getImageData(0,0,cv.width,cv.height).data.buffer);
+        original(frame);
+        const after=new Uint32Array(ctx.getImageData(0,0,cv.width,cv.height).data.buffer);
+        let changed=0;for(let i=0;i<before.length;i++)if(before[i]!==after[i])changed++;
+        result={tag,frame,changed,quiet:inceyRuneFrame(v,a,layout,true),stateRestored:transform===ctx.getTransform().toString()&&alpha===ctx.globalAlpha&&color===ctx.strokeStyle&&width===ctx.lineWidth,
+         anchor:layout?layout.spider:{x:a.x+22,y:a.y+15},q:layout?{size:layout.size,fraction:layout.fraction}:null};
+       };
+       draw();
+      }finally{drawInceyRunes=original;Object.assign(cam,oldCam);}
+      if(result)runeProof.push(result);
+     };
+
      for(;incey.run&&steps<2350;steps++){
       const old={x:a.x,y:a.y},oldNiko={x:nico.x,y:nico.y},mounted=incey.run.phase==='ride';
       state.residentClock+=40;time+=40;
@@ -58,12 +84,13 @@ assert.equal(url.hostname,'127.0.0.1');
       const d=dist(old,a);largest=Math.max(largest,d);walked+=d;
       if(mounted&&d>0){rideDistance+=d;onlyDry&&=inceyGround(a);}
       if(incey.run){seen.add(incey.run.phase);taps=Math.max(taps,incey.run.taps);}
+      sampleRunes(v);
       if(leaveMounted&&incey.run?.phase==='ride'&&rideDistance>45){
        cam.x=a.x;cam.y=a.y-100;draw();break;
       }
      }
      const after=this.info();
-     return {before,after,steps,taps,walked,rideDistance,onlyDry,largest,firstGrowth,nikoWalked,nikoDry,mamAsked,magicGone:!nico.magic?.incey,seen:[...seen]};
+     return {before,after,steps,taps,walked,rideDistance,onlyDry,largest,firstGrowth,nikoWalked,nikoDry,mamAsked,magicGone:!nico.magic?.incey,seen:[...seen],runeProof};
     },
     poseArt(){return typeof inceyMountPortrait!=='function'||inceyMountPortrait()?.row===0;},
     poseFrame(phase,age,side){
@@ -78,7 +105,7 @@ assert.equal(url.hostname,'127.0.0.1');
       const quiet=typeof inceyMountLayout==='function'?inceyMountLayout(v,a,true,r.anim):null;
       const rect=gameCanvas.getBoundingClientRect();
       const screen={x:rect.left+rect.width/2,y:rect.top+rect.height/2,z:worldZoom()*rect.width/W};
-      return {anchor:{x:a.x,y:a.y},hits,q,quiet,screen};
+      return {anchor:{x:a.x,y:a.y},hits,q,quiet,screen,glyph:typeof inceyRuneFrame==='function'?inceyRuneFrame(v,a,q):null,reduced:!!haigenReducedMotion?.matches};
      }finally{Object.assign(v,prev);r.dir=prevDir;}
     },
     busy(){grandBook.actors.nanny.food=54;},
@@ -161,10 +188,31 @@ assert.equal(url.hostname,'127.0.0.1');
    assert.ok(right.hits[0].activity.includes('riding')&&down.hits[0].activity.includes('Climbing down'));
    console.log('Incey mount art '+width+'×'+height,JSON.stringify(proofs.map((v,i)=>({frame:labels[i],facing:v.q.facing,seat:[v.q.seat.x,v.q.seat.y].map(Math.round),rider:[v.q.reach.x,v.q.reach.y].map(Math.round),size:Math.round(v.q.size)}))));
   }
+  if(!process.env.INCEY_BASE_ENGINE){
+   await p.emulateMedia({reducedMotion:'reduce'});
+   await p.waitForFunction(()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+   const quiet=await p.evaluate(()=>inceyQA.poseFrame('grow',540,'right'));
+   assert.ok(quiet.reduced&&quiet.glyph===null&&quiet.q.size===210&&quiet.hits.length===1,'Actual reduced-motion preference hides only extra runes');
+   await p.emulateMedia({reducedMotion:'no-preference'});
+   await p.waitForFunction(()=>!window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
   await p.evaluate(()=>inceyQA.poseFrame('ride',10,'right'));
   if(process.env.INCEY_QA_CAPTURE)await p.screenshot({path:process.env.INCEY_QA_CAPTURE+'/'+width+'-incey-ride.png'});
   const end=await p.evaluate(()=>inceyQA.play());
   assert.equal(end.after.phase,null);assert.ok(end.onlyDry&&end.rideDistance+first.rideDistance>190);
+  if(!process.env.INCEY_BASE_ENGINE){
+   const proof=[...first.runeProof,...end.runeProof],by=tag=>proof.find(r=>r.tag===tag);
+   for(const tag of ['spell-early','spell-late','grow-small','grow-wide','grow-fade','ride','shrink-wide','shrink-end'])assert.ok(by(tag),JSON.stringify(proof));
+   assert.ok(proof.every(r=>r.quiet===null&&r.stateRestored));
+   for(const r of proof.filter(r=>r.tag!=='ride')){assert.ok(r.changed>0&&r.frame.alpha>0,JSON.stringify(r));assert.deepEqual({x:r.frame.x,y:r.frame.y},r.anchor);}
+   assert.ok(proof.filter(r=>r.tag==='ride').every(r=>r.frame===null&&r.changed===0));
+   assert.ok(by('spell-late').frame.radius>by('spell-early').frame.radius&&by('spell-late').frame.alpha>by('spell-early').frame.alpha);
+   assert.ok(by('grow-wide').frame.radius>by('grow-small').frame.radius&&by('grow-wide').q.fraction===1);
+   assert.ok(by('grow-fade').frame.alpha<by('grow-wide').frame.alpha);
+   assert.ok(by('shrink-end').frame.radius<by('shrink-wide').frame.radius&&by('shrink-end').frame.alpha<by('shrink-wide').frame.alpha);
+   console.log('Actual spell, growth, fading and shrink rune pixels',width,JSON.stringify(proof));
+  }
+
   assert.equal(end.after.memories.filter(x=>x.includes('Took Incey Wincey')).length,1);
   assert.deepEqual(first.before.position,end.after.position);
   await p.reload({waitUntil:'domcontentloaded'});await ready();
