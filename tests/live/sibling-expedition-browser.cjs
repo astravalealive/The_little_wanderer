@@ -9,6 +9,61 @@ async function runSiblingExpedition(){const b=await chromium.launch({headless:tr
  // Capture the actual rehydrated save before normal autonomous frames add
  // new fieldwork. A reload is not a promise that the world remains frozen.
  const openedExpedition={stock:state.berries,incaBerries:incaMind().inventory.berries,field:structuredClone(state.fieldKnowledge),bond:structuredClone(state.sharedSiblingBond),harvestedAt:structuredClone(state.harvestedAt),at:Date.now(),delay:state.siblingInviteDelayMs,remaining:nextSiblingInvite-time};
+ let berryFixture=null;
+ window.berryMemoryQA={
+  setup(){
+   pageSuspended=true;close();releaseMovement();controlledSibling='haigen';
+   state.autonomy=false;state.daytime=31;state.resting=false;state.playerInstruction=null;state.campClearingDone=true;state.campTier=2;state.gardenTier=0;state.coopTier=0;state.woodStorageTier=0;state.food=15;state.berries=7;state.divineGoals={};state.teamOrders=[];
+   siblingTalk=null;siblingExpedition=null;incaStudy=null;incaLeisure=null;haigenLeisure=null;incaStudyNext=time+180000;nextSiblingInvite=time+180000;incaArtRetry=performance.now()+180000;
+   const a=incaActor,m=incaMind();
+   m.harvested={};
+   const safe=o=>o.type==='bush'&&teamSceneryOK(o)&&!landingClear(o)&&berryReady(o)&&!campDanger(o.x,o.y);
+   const near=objects.filter(o=>safe(o)&&dist(o,cottage)>450&&dist(o,cottage)<1000);
+   let pick=null;
+   for(const o of near){for(let k=0;k<16;k++){
+    const q={x:o.x+95*Math.cos(k*Math.PI/8),y:o.y+95*Math.sin(k*Math.PI/8)};
+    if(!incaLand(q.x,q.y)||campDanger(q.x,q.y)||!siblingSenseLine(q,o))continue;
+    const nearest=objects.filter(x=>x.type==='bush'&&berryReady(x)&&!state.removed.includes(x.id)&&dist(q,x)<700).sort((u,v)=>dist(q,u)-dist(q,v));
+    if(nearest[0]!==o)continue;
+    const real=nearest.slice(1).find(v=>safe(v)&&dist(q,v)>100&&dist(q,v)<165&&siblingSenseLine(q,v));
+    if(!real||nearest.find(v=>v!==o&&safe(v))!==real)continue;
+    pick={q,hidden:o,real};break;
+   }if(pick)break;}
+   if(!pick)throw Error('No real dry nearby berry pair');
+   berryFixture=pick;worldEditorHidden.add(pick.hidden.id);
+   // A legacy approximate note in the same bounded field cell is not
+   // corrected until an actual walk reaches and collects the real bush.
+   const o=pick.real,cellX=Math.round(o.x/120),cellY=Math.round(o.y/120),key='berries:'+cellX+':'+cellY;
+   const legacy={key,kind:'berries',x:o.x+(o.x>cellX*120?-2:2),y:o.y,detail:'An old approximate note',source:'experience',at:Date.now()-10000};
+   state.fieldKnowledge={haigen:[],inca:[legacy]};m.inventory.berries=0;m.memories=[];
+   Object.assign(m.needs,{hunger:95,energy:97,health:100});Object.assign(a,pick.q,{ready:true,room:null,napping:false,nightRest:false,activity:null,target:null,route:null,routeKey:null,foodPause:0,petSearchAge:0,berryGoal:null,berryTime:0,nextBerrySearch:0,helpNanny:null,moving:false});
+   Object.assign(state,{x:1540,y:1406,hunger:95,health:100,energy:95});
+   siblingSenseRun.inca.goal=null;siblingSenseRun.inca.retry=state.residentClock+180000;
+   for(const [key,claim] of campChoreClaims)if(claim.owner==='inca')campChoreClaims.delete(key);
+   window.orderTrace=null;window.fieldTrace=null;window.expeditionTrace=null;
+   const initial={hidden:state.harvestedAt[pick.hidden.id]||0,real:state.harvestedAt[pick.real.id]||0};
+   pageSuspended=false;return {hidden:{id:pick.hidden.id,x:pick.hidden.x,y:pick.hidden.y},real:{id:o.id,x:o.x,y:o.y},start:pick.q,initial,legacy};
+  },
+  read(){const f=berryFixture,a=incaActor,m=incaMind();return {bag:m.inventory.berries,shared:state.berries,goal:a.berryGoal?.id,actor:{x:a.x,y:a.y},field:structuredClone(fieldBook('inca')),haigen:structuredClone(fieldBook('haigen')),hidden:state.harvestedAt[f.hidden.id]||0,real:state.harvestedAt[f.real.id]||0,dry:incaLand(a.x,a.y)};},
+  finish(){
+   pageSuspended=true;const f=berryFixture,m=incaMind(),a=incaActor,actual=this.read(),book=structuredClone(fieldBook('inca'));
+   const double=takeIncaBerryHarvest(f.real,a,m,'Duplicate harvest');
+   const afterDuplicate=this.read();
+   // Present the same real bushes at the start after regrowth; with no
+   // memory the nearest wins, with genuine knowledge the small detour wins.
+   const at=state.harvestedAt[f.real.id],person=m.harvested;state.harvestedAt[f.real.id]=Date.now()-regrowMs.bush-1;m.harvested={};
+   worldEditorHidden.delete(f.hidden.id);
+   const without=(state.fieldKnowledge.inca=[],chooseIncaBerryGoal(f.q,m)?.id);
+   const withMemory=(state.fieldKnowledge.inca=book,chooseIncaBerryGoal(f.q,m)?.id);
+   const staleAt=state.harvestedAt[f.hidden.id]||0;
+   worldEditorHidden.add(f.real.id);
+   const hiddenRejected=!takeIncaBerryHarvest(f.real,a,m,'Hidden harvest');
+   const hiddenChoice=chooseIncaBerryGoal(f.q,m)?.id;
+   worldEditorHidden.delete(f.real.id);worldEditorHidden.add(f.hidden.id);
+   state.harvestedAt[f.real.id]=at;m.harvested=person;
+   save();return {actual,double,afterDuplicate,without,withMemory,hiddenRejected,hiddenChoice,staleAt,restored:this.read()};
+  }
+ };
  window.provenanceQA={
   setup(){
    close();releaseMovement();pageSuspended=true;state.daytime=31;state.autonomy=false;state.resting=false;state.campClearingDone=true;state.berries=4;state.food=15;state.teamOrders=[];idleTime=0;incaStudyNext=time+180000;state.divineGoals={};teamSelection=null;
@@ -130,6 +185,21 @@ async function runSiblingExpedition(){const b=await chromium.launch({headless:tr
  await p.waitForFunction(()=>!provenanceQA.expedition().active,undefined,{timeout:5000,polling:100});
  const aborted=await p.evaluate(()=>provenanceQA.expedition());assert.ok(!aborted.harvested&&!aborted.trace.some(v=>v.stage===2));assert.equal(aborted.stock,7);assert.equal(aborted.incaBerries,5);assert.equal(aborted.bond.memories.filter(m=>m.kind==='expedition').length,1);
  console.log('EXPEDITION SAVE AND REAL MARKED-ORDER INTERRUPTION',width,JSON.stringify({restored,interrupt,aborted:{stock:aborted.stock,incaBerries:aborted.incaBerries,harvested:aborted.harvested,bond:aborted.bond}}));
+ const berry=await p.evaluate(()=>berryMemoryQA.setup());
+ await p.waitForFunction(()=>berryMemoryQA.read().bag>=2,undefined,{timeout:17000,polling:100});
+ const f=await p.evaluate(()=>berryMemoryQA.finish());console.log('REAL AUTONOMOUS BERRY SOURCE AND MEMORY',width,JSON.stringify({berry,result:f}));
+ assert.equal(f.actual.bag,2);assert.equal(f.actual.shared,7);assert.ok(f.actual.dry);
+ assert.equal(f.actual.hidden,berry.initial.hidden);assert.ok(f.actual.real>berry.initial.real);
+ assert.ok(Math.hypot(f.actual.actor.x-berry.start.x,f.actual.actor.y-berry.start.y)>30);
+ assert.ok(Math.hypot(f.actual.actor.x-berry.real.x,f.actual.actor.y-berry.real.y)<=65);
+ assert.equal(f.actual.field.length,1);assert.equal(f.actual.field[0].x,berry.real.x);assert.equal(f.actual.field[0].y,berry.real.y);
+ assert.equal(f.actual.field[0].source,'experience');assert.ok(f.actual.field[0].at>berry.legacy.at);assert.deepEqual(f.actual.haigen,[]);
+ assert.equal(f.double,false);assert.deepEqual(f.afterDuplicate,f.actual);assert.equal(f.without,berry.hidden.id);assert.equal(f.withMemory,berry.real.id);assert.ok(f.hiddenRejected);assert.equal(f.hiddenChoice,berry.hidden.id);
+ assert.deepEqual(f.restored,f.actual);
+ await p.reload({waitUntil:'domcontentloaded'});await p.waitForFunction(()=>window.__haigenWorldReady&&window.__haigenTrailsReady&&window.__v127UIReady&&window.provenanceQA,null,{timeout:65000});
+ const berryRestored=await p.evaluate(id=>provenanceQA.restored(id),berry.real.id);
+ assert.deepEqual(berryRestored.field,{inca:f.actual.field,haigen:[]});assert.equal(berryRestored.incaBerries,2);assert.equal(berryRestored.stock,7);assert.ok(berryRestored.harvested);
+ console.log('AUTONOMOUS BERRY MEMORY RELOAD',width,JSON.stringify(berryRestored));
  assert.deepEqual(errors,[]);await p.close();
 }}finally{await b.close();}}
 module.exports=runSiblingExpedition;

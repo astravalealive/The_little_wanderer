@@ -34120,7 +34120,7 @@ function incaMind(){
  return state.incaMind??={version:1,needs:{health:100,hunger:100,energy:100,mana:100},inventory:{berries:0},coins:0,traits:{art:.95,music:.9,animals:.95,berries:.95,exploration:.8,courage:.85,craft:.85,opportunism:.65},skills:{art:0,music:0,bow:0,spear:0,dagger:0},memories:[],relationships:{},thought:'I wonder what I will discover today.',visits:{},harvested:{},position:null};
 }
 function incaRemember(m,thought,kind){
- m.thought=thought;if(kind==='foraging')recordFieldLesson('inca','berries',incaActor,thought);m.memories.push({day:state.daytime,kind,thought});if(m.memories.length>120)m.memories.shift();
+ m.thought=thought;m.memories.push({day:state.daytime,kind,thought});if(m.memories.length>120)m.memories.shift();
 }
 let incaMindSaveClock=0,incaMindRestored=false;
 
@@ -34334,6 +34334,39 @@ function haigenPartyTick(dt){
  }
  return true;
 }
+// Both personal foraging and a request for Nanny use the exact visible,
+// renewable bush, not Inca's standing position or a hidden scenery object.
+function incaBerryUsable(o,m){
+ return o?.type==='bush'&&teamSceneryOK(o)&&!landingClear(o)&&berryReady(o)&&
+  !campDanger(o.x,o.y)&&(m.harvested[o.id]||0)<=state.daytime;
+}
+function chooseIncaBerryGoal(a,m){
+ // Only genuine, exact remembered locations get a small preference; recent
+ // depletion, hidden scenery, distance and danger still override familiarity.
+ const known=new Set(fieldBook('inca').filter(e=>e?.kind==='berries'&&Number.isFinite(e.x)&&Number.isFinite(e.y)).map(e=>e.x+','+e.y));
+ let best=null,rank=Infinity;
+ for(const o of sceneryInView(a.x,a.y,700,700)){
+  if(o.type!=='bush')continue;
+  const d=dist(a,o);if(d>=700||!incaBerryUsable(o,m))continue;
+  const score=d-(known.has(o.x+','+o.y)?80:0);
+  if(score<rank){rank=score;best=o;}
+ }
+ return best;
+}
+function takeIncaBerryHarvest(o,a,m,line){
+ if(!incaBerryUsable(o,m)||dist(a,o)>65||!takeRipeBerries(o))return false;
+ m.inventory.berries=(m.inventory.berries||0)+2;m.harvested[o.id]=state.daytime+30;
+ // Existing legacy notes may identify the worker's previous standing point
+ // within the same bounded cell. A new actual harvest refines that cell;
+ // nothing is rewritten merely by loading an old save.
+ const key='berries:'+Math.round(o.x/120)+':'+Math.round(o.y/120),book=fieldBook('inca');
+ const prior=book.find(e=>e?.key===key);
+ if(!prior)recordFieldLesson('inca','berries',o,line);
+ else if(prior.x!==o.x||prior.y!==o.y||prior.source!=='experience'){
+  Object.assign(prior,{kind:'berries',x:o.x,y:o.y,detail:line,source:'experience',at:Date.now()});
+ }
+ incaRemember(m,line,'foraging');return true;
+}
 function incaHelpsNanny(dt,a,m,n){
  const fit=state.autonomy&&controlledSibling!=='inca'&&a.ready&&!a.room&&!a.napping&&!a.activity&&!a.target&&!a.foodPause&&
   !siblingAway('inca')&&!sharedRaftActorRide('inca')&&!incaNightCommitment(a)&&!incaOutingBusy()&&dinnerOutside(a)&&
@@ -34363,8 +34396,7 @@ function incaHelpsNanny(dt,a,m,n){
   a.moving=false;a.foodPause=1200;gatheringPose(true,900);
   incaRemember(m,'Brought '+moved+' berries to Big Nanny for the meal.','help');save();return true;
  }
- const usable=o=>o?.type==='bush'&&berryReady(o)&&!worldEditorHidden.has(o.id)&&!state.removed.includes(o.id)&&canPlaceScenery(o)&&
-  !campDanger(o.x,o.y)&&(m.harvested[o.id]||0)<=state.daytime;
+ const usable=o=>incaBerryUsable(o,m);
  if(!q.berry||!usable(q.berry))q.berry=sceneryInView(a.x,a.y,360,360)
   .filter(o=>usable(o)&&dist(o,box)<565).sort((u,v)=>dist(a,u)-dist(a,v))[0]||null;
  if(!q.berry)return stop();
@@ -34372,8 +34404,8 @@ function incaHelpsNanny(dt,a,m,n){
  const reached=incaWalkTo(q.berry,dt,64);
  if(reached===null)return stop();
  if(!reached||dist(a,q.berry)>64||!usable(q.berry))return true;
- state.harvestedAt[q.berry.id]=Date.now();m.harvested[q.berry.id]=state.daytime+30;
- m.inventory.berries=(m.inventory.berries||0)+2;q.berry=null;gatheringPose(true,900);save();return true;
+ if(!takeIncaBerryHarvest(q.berry,a,m,'I picked berries for Big Nanny’s pot.')){q.berry=null;return true;}
+ q.berry=null;gatheringPose(true,900);save();return true;
 }
 // A short watch is a preference, never a reason to ignore sleep or a player order.
 let incaNightWatch=null,incaNightWatchDay=-1;
@@ -34559,7 +34591,7 @@ function incaThink(dt,a){
  if(fieldRavenIncaPickup(dt,a,n)||teamWalkOrder('inca',dt)||incaSaplingVisit(dt,a,m,n)){clearIncaWatch(m);return true;}
  if(incaNightWatchTick(dt,a,m,n))return true;
  if(siblingSenseCuriosity('inca',dt))return true;
- return window.HaigenIncaSurvival(dt,a,m,n,{siblingTalk,sharedEncounter,campDanger,campsiteFire,dist,incaLand,incaWalkTo,incaRemember,save,berryReady,state,objects,gatheringPose,gardenPlot,farmWork,siblingLeisureTick,incaChooseActivity,nightStrength,campMealRecipe,cookCampMeal,incaArtTick,nightForage:time<incaNightForageUntil,finishNightForage:()=>{incaNightForageUntil=0},sleepCycle});
+ return window.HaigenIncaSurvival(dt,a,m,n,{siblingTalk,sharedEncounter,campDanger,campsiteFire,dist,incaLand,incaWalkTo,incaRemember,save,incaBerryUsable,chooseIncaBerryGoal,takeIncaBerryHarvest,state,gatheringPose,gardenPlot,farmWork,siblingLeisureTick,incaChooseActivity,nightStrength,campMealRecipe,cookCampMeal,incaArtTick,nightForage:time<incaNightForageUntil,finishNightForage:()=>{incaNightForageUntil=0},sleepCycle});
 }
 
 /* Álfheim uses the Niko-cast woodland arch. Preserve legacy stump-return saves. */
