@@ -48,8 +48,44 @@ const gearClear=page=>page.evaluate(()=>{
     const cut=/ if\(fenDetailRegion&&[\s\S]*?\)return;/;
     const original=body.slice(start,end);assert.ok(cut.test(original));
     const reference=original.replace(cut,'').replace('function drawFenDetail(','function drawFenDetailReference(');
-    await r.fulfill({response,body:body.replace(mark,`
+    const fs0=body.indexOf('function drawCoastalFoam('),fs1=body.indexOf('function drawExpandedTerrain(',fs0);
+    assert.ok(fs0>=0&&fs1>fs0);
+    const foam=body.slice(fs0,fs1),remove=/  if\(coastGrid\.minDepth>phase\|\|coastGrid\.maxDepth<phase\)\{[\s\S]*?\n  \}\n/;
+    assert.ok(remove.test(foam));
+    const countCells=v=>v.replace('  const k=((y-iy*512)/32)', '  window.foamCells++;const k=((y-iy*512)/32)');
+    const foamReference=countCells(foam.replace(remove,'').replace('function drawCoastalFoam(', 'function drawCoastalFoamReference('));
+    const instrumented=body.replace(foam,countCells(foam)); 
+    await r.fulfill({response,body:instrumented.replace(mark,`
      ${reference}
+     ${foamReference}
+     window.coastalFoamQA=()=>{
+      const oldCam={...cam},oldZoom=cameraZoom,oldTime=time;
+      window.hudQAHold=true;
+      const points=[['camp',1540,1406],['open-sea',-9500,5000],['east-mouth',4450,7370],['south-mouth',-950,7700],['lighthouse',6300,6600]];
+      // Locate genuine shore crossings from each existing land mass rather
+      // than invent a synthetic coastline. Include negative chunk indices.
+      for(const [name,x,y,dx,dy] of [['north',1200,900,0,-1],['west-island',-6000,1050,-1,0],['east-island',9000,7200,1,0],['south-mainland',-1600,4700,0,1]]){
+       let d=0;while(d<20000&&islandDepth(x+dx*d,y+dy*d)>0)d+=32;
+       points.push([name,x+dx*d,y+dy*d]);
+      }
+      const paint=(fn,x,y,z,n,t)=>{
+       Object.assign(cam,{x,y});cameraZoom=z;time=t;
+       const zoom=worldZoom(),hw=W/(2*zoom)+60,hh=H/(2*zoom)+60;
+       ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,cv.width,cv.height);
+       ctx.setTransform(cv.width/W,0,0,cv.height/H,0,0);ctx.translate(W/2,H/2);ctx.scale(zoom,zoom);ctx.translate(-x,-y);
+       window.foamCells=0;fn(x-hw,x+hw,y-hh,y+hh,n);const count=window.foamCells;ctx.restore();
+       return {count,pixels:new Uint32Array(ctx.getImageData(0,0,cv.width,cv.height).data.buffer)};
+      };
+      const results=[];
+      try{
+       for(const z of [.24,.70,1.2])for(const [name,x,y] of points)for(const [n,t] of [[0,Math.PI/(2*.0018)],[1,Math.PI*1.5/.0018]]){
+        const a=paint(drawCoastalFoamReference,x,y,z,n,t),b=paint(drawCoastalFoam,x,y,z,n,t);
+        let changed=0,painted=0;for(let i=0;i<a.pixels.length;i++){if(a.pixels[i]!==b.pixels[i])changed++;if(a.pixels[i]>>>24)painted++;}
+        results.push({name,z,n,changed,painted,oldCells:a.count,newCells:b.count});
+       }
+      }finally{Object.assign(cam,oldCam);cameraZoom=oldZoom;time=oldTime;draw();}
+      return results;
+     };
      window.fenCullingQA=()=>{
       const oldCam={...cam},oldZoom=cameraZoom,region=expandedRegion,stamp=performance.now(),savedNow=Object.getOwnPropertyDescriptor(performance,'now');
       window.hudQAHold=true;
@@ -216,6 +252,11 @@ const gearClear=page=>page.evaluate(()=>{
     const m=dedup.critical['incaMeter_'+k];assert.equal(m.aria,String(v));assert.equal(m.fill,v+'%');
    }
 
+   const foam=await page.evaluate(()=>coastalFoamQA());
+   assert.equal(foam.length,54);assert.ok(foam.every(x=>x.changed===0&&x.newCells<=x.oldCells),JSON.stringify(foam));
+   assert.ok(foam.filter(x=>x.name==='camp').every(x=>x.oldCells>0&&x.newCells===0&&x.painted===0),JSON.stringify(foam));
+   assert.ok(foam.filter(x=>['north','west-island','east-island','south-mainland'].includes(x.name)).every(x=>x.painted>0),JSON.stringify(foam));
+   console.log('Coast foam exact backing-store pixels',size.width,JSON.stringify(foam));
    const fen=await page.evaluate(()=>fenCullingQA());
    assert.equal(fen.length,33);
    assert.ok(fen.every(x=>x.changed===0),'exact marsh layer pixels must be unchanged');

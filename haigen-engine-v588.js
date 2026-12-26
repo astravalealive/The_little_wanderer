@@ -764,7 +764,14 @@ function coastDepthChunk(ix,iy){
  const key=ix+','+iy;
  if(coastDepthChunks.has(key)){const grid=coastDepthChunks.get(key);coastDepthChunks.delete(key);coastDepthChunks.set(key,grid);return grid}
  const grid=new Float64Array(17*17);
- for(let y=0;y<17;y++)for(let x=0;x<17;x++)grid[y*17+x]=islandDepth(ix*512+x*32,iy*512+y*32);
+ let min=Infinity,max=-Infinity;
+ for(let y=0;y<17;y++)for(let x=0;x<17;x++){
+  const depth=grid[y*17+x]=islandDepth(ix*512+x*32,iy*512+y*32);
+  min=Math.min(min,depth);max=Math.max(max,depth);
+ }
+ // The animated contour phase stays in [-12,12]. A whole chunk's
+ // sample range can exclude it without visiting its individual cells.
+ grid.minDepth=min;grid.maxDepth=max;
  coastDepthChunks.set(key,grid);
  if(coastDepthChunks.size>coastDepthLimit)coastDepthChunks.delete(coastDepthChunks.keys().next().value);
  return grid;
@@ -1357,6 +1364,33 @@ function drawRiverwatchLighthouse(x=6100,y=6600){
  ctx.beginPath();ctx.moveTo(0,-245);ctx.lineTo(300,-313+pulse*40);ctx.lineTo(300,-205+pulse*40);ctx.closePath();ctx.fill();ctx.restore();
  ctx.restore();
 }
+function drawCoastalFoam(left,right,top,bottom,night){
+ // V156: animated foam contours follow actual land depth instead of rectangular map edges.
+ ctx.save();ctx.strokeStyle=night>.5?'rgba(184,223,225,.52)':'rgba(247,253,233,.72)';ctx.lineWidth=3;ctx.lineCap='round';
+ const step=32,phase=Math.sin(time*.0018)*12;
+ let coastIX=NaN,coastIY=NaN,coastGrid=null;
+ for(let y=Math.floor(top/step)*step;y<bottom;y+=step)for(let x=Math.floor(left/step)*step;x<right;x+=step){
+  const ix=Math.floor(x/512),iy=Math.floor(y/512);
+  if(ix!==coastIX||iy!==coastIY){coastGrid=coastDepthChunk(ix,iy);coastIX=ix;coastIY=iy}
+  if(coastGrid.minDepth>phase||coastGrid.maxDepth<phase){
+   // Preserve the original row order and cache visits, skipping only
+   // cells whose four samples cannot possibly cross this phase.
+   x=(ix+1)*512-step;continue;
+  }
+  const k=((y-iy*512)/32)*17+(x-ix*512)/32;
+  const a=coastGrid[k],b=coastGrid[k+1],c=coastGrid[k+18],d=coastGrid[k+17];
+  if(Math.min(a,b,c,d)>phase||Math.max(a,b,c,d)<phase)continue;
+  const edge=(u,v,p,q)=>{const t=(phase-u)/(v-u);return t>=0&&t<=1?[p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t]:null};
+  const pts=[edge(a,b,[x,y],[x+step,y]),edge(b,c,[x+step,y],[x+step,y+step]),edge(c,d,[x+step,y+step],[x,y+step]),edge(d,a,[x,y+step],[x,y])].filter(Boolean);
+  if(pts.length>=2){
+   const mouth=easternMouthWeight((pts[0][0]+pts[1][0])/2,(pts[0][1]+pts[1][1])/2,phase);
+   const southernMouth=southernRiverTerrainReady?southernRiver.depth((pts[0][0]+pts[1][0])/2,(pts[0][1]+pts[1][1])/2):9999;
+   if(mouth>.98||southernMouth<0)continue;
+   ctx.globalAlpha=(1-mouth)*clamp(southernMouth/30,0,1);ctx.beginPath();ctx.moveTo(...pts[0]);ctx.lineTo(...pts[1]);ctx.stroke();
+  }
+ }
+ ctx.restore();
+}
 function drawExpandedTerrain(night){
  const z=worldZoom();
  const left=cam.x-W/(2*z)-60,right=cam.x+W/(2*z)+60;
@@ -1383,26 +1417,7 @@ function drawExpandedTerrain(night){
  drawRiverwatchTownGround(left,right,top,bottom);
  worldEditorGround(left,right,top,bottom);
  drawEasternBridges(left,right,top,bottom);
- // V156: animated foam contours follow actual land depth instead of rectangular map edges.
- ctx.save();ctx.strokeStyle=night>.5?'rgba(184,223,225,.52)':'rgba(247,253,233,.72)';ctx.lineWidth=3;ctx.lineCap='round';
- const step=32,phase=Math.sin(time*.0018)*12;
- let coastIX=NaN,coastIY=NaN,coastGrid=null;
- for(let y=Math.floor(top/step)*step;y<bottom;y+=step)for(let x=Math.floor(left/step)*step;x<right;x+=step){
-  const ix=Math.floor(x/512),iy=Math.floor(y/512);
-  if(ix!==coastIX||iy!==coastIY){coastGrid=coastDepthChunk(ix,iy);coastIX=ix;coastIY=iy}
-  const k=((y-iy*512)/32)*17+(x-ix*512)/32;
-  const a=coastGrid[k],b=coastGrid[k+1],c=coastGrid[k+18],d=coastGrid[k+17];
-  if(Math.min(a,b,c,d)>phase||Math.max(a,b,c,d)<phase)continue;
-  const edge=(u,v,p,q)=>{const t=(phase-u)/(v-u);return t>=0&&t<=1?[p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t]:null};
-  const pts=[edge(a,b,[x,y],[x+step,y]),edge(b,c,[x+step,y],[x+step,y+step]),edge(c,d,[x+step,y+step],[x,y+step]),edge(d,a,[x,y+step],[x,y])].filter(Boolean);
-  if(pts.length>=2){
-   const mouth=easternMouthWeight((pts[0][0]+pts[1][0])/2,(pts[0][1]+pts[1][1])/2,phase);
-   const southernMouth=southernRiverTerrainReady?southernRiver.depth((pts[0][0]+pts[1][0])/2,(pts[0][1]+pts[1][1])/2):9999;
-   if(mouth>.98||southernMouth<0)continue;
-   ctx.globalAlpha=(1-mouth)*clamp(southernMouth/30,0,1);ctx.beginPath();ctx.moveTo(...pts[0]);ctx.lineTo(...pts[1]);ctx.stroke();
-  }
- }
- ctx.restore();
+ drawCoastalFoam(left,right,top,bottom,night);
  ctx.strokeStyle=night>.5?'#b1dddc99':'#e0f5e0bb';ctx.lineWidth=2.2;
  for(let y=Math.floor(top/190)*190;y<bottom;y+=190)for(let x=Math.floor(left/215)*215;x<right;x+=215){
   if(islandDepth(x,y)>-27)continue;const dy=Math.sin(time*.0013+y*.023+x*.013)*6;

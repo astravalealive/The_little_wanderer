@@ -1,1 +1,1 @@
-{"build":588,"notes":"Clear finished sibling expedition routes so shared arrival holds do not trigger false recovery","revision":364,"fingerprint":"4e9c13d7c0392d5c5fb092cd55206abb8befe23bedd2d7b9e6bcd37de7510ddd"}
+{"build":588,"notes":"Skip coastal foam cells in depth chunks that cannot contain the current animated shoreline","revision":365,"fingerprint":"f158502014bb543df8239fb1d1539a4ec58bd733be0b16da9a051b9e22777597"}
