@@ -1040,11 +1040,11 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
 // Recover an interrupted lake crossing at its correct departure dock, not at camp.
 {
  const boat={a:{x:110,y:0},b:{x:-10,y:0},ready:true};
- const player={raftBuilt:true,raftBerth:'shore',raftDock:{x:104,y:9,dx:-1,dy:0,berth:'shore'},raftAfloat:false,autonomy:false,x:104,y:9};
+ const player={raftBuilt:true,raftBerth:'shore',raftDock:{x:104,y:9,dx:-1,dy:0,berth:'shore'},raftAfloat:false,autonomy:false,x:104,y:9,siblingInviteDelayMs:72000};
  const lakeLevel=(x,y)=>x>=100?1+(x-100)*.01:.9;
  const onLakeIsland=(x,y)=>x<=0;
  let saved,blocked=false,boats=0;
- const CT=vm.createContext({state:player,lakeLevel,onLakeIsland,interruptedRaft:null,raft:boat,raftEnds:()=>boat,
+ const CT=vm.createContext({state:player,lakeLevel,onLakeIsland,interruptedRaft:null,raft:boat,raftEnds:()=>boat,time:1000,clamp:(v,l,h)=>Math.max(l,Math.min(h,v)),
   homeInside:false,visitorRoom:false,worldEditorActive:false,blockedBySolid:()=>blocked,notify(){},raftRipple(){boats++;},save(){},
   normalizeFoodInventory(){},saveAlfheimVisit(){},stumpPositionReady:false,skiffDeparture:null,window:{__haigenWorldReady:true},haigenSaveBaseline:null,haigenSaveConflict:false,localStorage:{getItem(){return saved?JSON.stringify(saved):null;},setItem(k,v){saved=JSON.parse(v);}}});
  const boot=source.slice(source.indexOf('function resumeAtRaftShore(){'),source.indexOf('const dunesFerryRoute='));
@@ -1054,7 +1054,9 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
  const saver=source.slice(source.indexOf('function save(){'),source.indexOf('setInterval(save,5000)')).replace('function save(){','function snapshotSave(){');
  const lending=source.slice(source.indexOf('const sharedRaftCrew='),source.indexOf('function sharedRaftAfloat('));
  assert.match(lending,/function sharedRaftActorRide/);
- vm.runInContext(lending+rowing+boot+controls+saver+'\nthis.boatTest={raftMooring,raftWalkBoard,raftMove,resumeAtRaftShore,snapshotSave};',CT);
+ const invitationClock=source.slice(source.indexOf('function siblingInviteDelay(value)'),source.indexOf('const chosenCampCompanion='));
+ assert.match(invitationClock,/nextSiblingInvite=time\+siblingInviteDelay/);
+ vm.runInContext(lending+rowing+boot+controls+invitationClock+saver+'\nthis.boatTest={raftMooring,raftWalkBoard,raftMove,resumeAtRaftShore,snapshotSave};',CT);
  const api=CT.boatTest;
  assert.equal(api.resumeAtRaftShore(),true);
  player.familyRaftRides={main:{who:'inca',x:110,y:0,from:'shore',phase:'approach',progress:0,deck:0}};
@@ -1063,13 +1065,13 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
  assert.equal(api.raftWalkBoard(1,0),false,'a step inland should not board');
  assert.equal(api.raftWalkBoard(-1,0),true);
  api.raftMove(50,-1,0);assert.equal(player.x,92);assert.equal(boat.stroke,12);assert.equal(boat.facing,-1);
- api.snapshotSave();assert.deepEqual(saved.raftResume,{x:104,y:9,berth:'shore'});assert.equal(saved.raftAfloat,false);
+ api.snapshotSave();assert.deepEqual(saved.raftResume,{x:104,y:9,berth:'shore'});assert.equal(saved.raftAfloat,false);assert.equal(saved.siblingInviteDelayMs,72000);
  for(let i=0;i<12&&player.raftAfloat;i++)api.raftMove(50,-1,0);
  assert.equal(player.raftBerth,'island');assert.equal(player.raftAfloat,false);
  assert.equal(player.raftDock.x,player.x);assert.equal(player.raftDock.y,9);
  assert.equal(api.resumeAtRaftShore(),true);assert.equal(api.raftWalkBoard(1,0),true);
- api.raftMove(50,1,0);api.snapshotSave();
- assert.deepEqual(saved.raftResume,{x:player.raftDock.x,y:9,berth:'island'});
+ api.raftMove(50,1,0);CT.time+=2000;api.snapshotSave();
+ assert.deepEqual(saved.raftResume,{x:player.raftDock.x,y:9,berth:'island'});assert.equal(saved.siblingInviteDelayMs,70000);
  assert.equal(api.resumeAtRaftShore(),false,'open water is not a safe resume position');
  blocked=true;assert.equal(api.raftMooring(boat),boat.b,'ensure blocked stored docks fall back to the authored dock');
  // Load the actual saved island-departure snapshot and finish the return leg.
