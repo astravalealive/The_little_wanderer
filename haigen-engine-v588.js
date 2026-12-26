@@ -12164,11 +12164,30 @@ function drawHomesteadPlotGround(p){
  }
  offerWorldAction(p,61,state.lifeProject?.kind===p.kind?'Work site: '+p.name:p.name+' · Build',170);
 }
-// Layered, muted timber-and-stone building site, not a cartoon instant-build effect.
+// Painted wood-shed work stages use a single lazily loaded atlas, with the
+// same bottom plane and dimensions as the approved tier-one facade.
+const woodConstructionArtSource='assets/woodstore-build-stages.webp?v=sha-8f340af1511c';
+let woodConstructionArt=null;
+function drawWoodConstructionArt(p,phase){
+ const w=236,h=w*2/3,z=worldZoom(),left=p.x-w/2,top=p.y+11-h;
+ if(Math.abs(p.x-cam.x)>W/(2*z)+w/2||Math.abs(p.y-h/2-cam.y)>H/(2*z)+h)return;
+ if(!woodConstructionArt){
+  woodConstructionArt=new Image();woodConstructionArt.decoding='async';woodConstructionArt.src=woodConstructionArtSource;
+ }
+ // A missing/pending asset leaves the survey stakes, real reserved supplies and
+ // stage label. Never flash the obsolete cartoon frame/oval underneath.
+ if(!woodConstructionArt.complete||woodConstructionArt.naturalWidth!==2304||woodConstructionArt.naturalHeight!==512)return;
+ ctx.save();ctx.imageSmoothingEnabled=false;
+ ctx.drawImage(woodConstructionArt,phase*768,0,768,512,left,top,w,h);
+ ctx.restore();
+ coverFireflyLights(woodConstructionArt,left,top,w,h,1,phase*768,0,768,512);
+}
+// Layered, muted timber-and-stone building site.
 function drawLifeConstruction(p,foreground=false){
  const pr=state.lifeProject;
  if(!pr||pr.kind!==p.kind||homesteadTier(p)>0||Math.abs(p.x-cam.x)>950||Math.abs(p.y-cam.y)>750)return;
- const x=p.x,y=p.y,phase=Math.min(2,pr.stage);
+ const x=p.x,y=p.y,phase=Math.min(2,pr.stage),paintedWood=p.kind==='woodstore';
+ if(paintedWood&&!foreground)return;
  ctx.save();
  if(!foreground){
   ellipse(x,y+10,83,35,'#273d3277');
@@ -12176,13 +12195,14 @@ function drawLifeConstruction(p,foreground=false){
   ctx.strokeStyle='#6a5240';ctx.lineWidth=3;ctx.strokeRect(x-50,y-34,100,65);
   for(let i=0;i<12;i++){const a=i*2.399,r=24+i%3*12;ellipse(x+Math.cos(a)*r,y+Math.sin(a)*r*.5,5+i%3,3,'#b0a389')}
  }else{
-  if(phase>=1){
+  if(paintedWood)drawWoodConstructionArt(p,phase);
+  if(!paintedWood&&phase>=1){
    ctx.strokeStyle='#73563e';ctx.lineWidth=8;ctx.lineCap='round';
    for(const dx of [-44,44]){ctx.beginPath();ctx.moveTo(x+dx,y+13);ctx.lineTo(x+dx,y-52);ctx.stroke()}
    ctx.beginPath();ctx.moveTo(x-44,y-52);ctx.lineTo(x+44,y-52);ctx.stroke();
    ctx.strokeStyle='#c2a078';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(x-41,y-43);ctx.lineTo(x+41,y+10);ctx.stroke();
   }
-  if(phase>=2){
+  if(!paintedWood&&phase>=2){
    for(let i=0;i<5;i++){const px=x-42+i*17;ctx.fillStyle=i%2?'#725a44':'#8a7054';ctx.fillRect(px,y-36,15,46);ctx.strokeStyle='#483c31';ctx.lineWidth=1;ctx.strokeRect(px,y-36,15,46)}
    poly([[x-56,y-54],[x,y-84],[x+56,y-54]],'#586761');
   }
@@ -12193,7 +12213,7 @@ function drawLifeConstruction(p,foreground=false){
    for(let i=0;i<4;i++){const t=(time*.0011+i*.25)%1;ellipse(x-15+i*11,y-9-t*23,2.6*(1-t),1.8*(1-t),'#d8c7a36d')}
   }
   ctx.textAlign='center';ctx.font='600 12px system-ui';ctx.fillStyle='#e5d6b9';
-  ctx.fillText(['Footings','Timber frame','Finishing work'][phase],x,y-104);
+  ctx.fillText(['Footings','Timber frame','Finishing work'][phase],x,y-(paintedWood?[38,151,157][phase]:104));
  }
  ctx.restore();
 }
@@ -27219,6 +27239,7 @@ function actionButtonState(){
  const basin=duneBasinAction();if(basin)return {verb:basin,cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  if(amyDiaryNear()&&!(amyActor.ready&&dist(nikoActor(),amyActor)<46&&!state.familyAmyMeet?.[controlledSibling]))return {verb:'Read Amy’s diary',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  if(residentWoodInReach())return {verb:'Preview wood shed',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
+ if(residentWoodProgress()&&residentWoodPileInReach())return {verb:'Wood shed progress',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  if(foodStoreReach(nikoActor())&&companionOutside())return {verb:'Food store',cue:'pack',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  if(controlledSibling==='inca'&&gardenMenuNear())return {verb:'Viking farm',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  if(amyFollowUpAvailable())return {verb:'Talk to Amy',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
@@ -27250,7 +27271,7 @@ function actionButtonState(){
  else if(office)verb=office.verb;else if(artStallNear())verb='View paintings';else if(verb==='Interact')verb=dunesFerryAction()||saltwickActionVerb()||(jagerPetNear()?'Pet Jager':brianInviteAvailable()?'Ask Brian':incaNearbyInvite()?'Ask Inca':verb);
  return {verb,cue,tool,secondary,toolDisabled,toolReady};
 }
-function interact(){if(issueTeamOrder())return;if(openResidentWoodProposal())return;if(openSharedRaft())return;if(workshopSurvey){workshopLeave();return;}if(campDoorRoom){if(campDoorCanExit())finishCampDoor();else if(campDoorRoom.kind==='hall')incaStudioUse(incaStudioNearest());else if(!(longshipRepairNear()&&openLongshipRepair())&&!campDoorUseHearth())notify('Walk back to the doorway.');return;}const guardAction=guardSentryDoorAction();if(guardAction){
+function interact(){if(issueTeamOrder())return;if(openResidentWoodProposal()||openResidentWoodProgress())return;if(openSharedRaft())return;if(workshopSurvey){workshopLeave();return;}if(campDoorRoom){if(campDoorCanExit())finishCampDoor();else if(campDoorRoom.kind==='hall')incaStudioUse(incaStudioNearest());else if(!(longshipRepairNear()&&openLongshipRepair())&&!campDoorUseHearth())notify('Walk back to the doorway.');return;}const guardAction=guardSentryDoorAction();if(guardAction){
  const door=campDoorAdapters().find(d=>d.id===guardAction);
  if(guardAction==='guardhouse'&&!requestGuardInterior().naturalWidth){notify('The guardhouse interior is loading. Try again shortly.');return;}
  if(!door||!startCampDoorWalk(door))notify('Walk closer to the watch station.');return;

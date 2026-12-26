@@ -21,6 +21,32 @@ window.woodProposalQA={
   };
   try{this.drawPile();return got;}finally{drawResidentWoodPile=original;}
  },
+ artState(){return {requested:!!woodConstructionArt,ready:woodConstructionArt?.complete&&woodConstructionArt.naturalWidth===2304&&woodConstructionArt.naturalHeight===512,failed:!!woodConstructionArt?.complete&&!woodConstructionArt.naturalWidth};},
+ stageOcclusion(){
+  const w=236,h=w*2/3,left=woodPlot.x-w/2,top=woodPlot.y+11-h;
+  const point=(u,v)=>[left+u*w/768,top+v*h/512,1],solid=point(384,300),hole=point(220,270);
+  const previous=fireflyMoonLights.slice();
+  fireflyMoonLights.splice(0,fireflyMoonLights.length,solid,hole);
+  try{drawWoodConstructionArt(woodPlot,1);return {solid:fireflyMoonLights.includes(solid),hole:fireflyMoonLights.includes(hole)};}
+  finally{fireflyMoonLights.splice(0,fireflyMoonLights.length,...previous);}
+ },
+ stagePaint(){
+  const original=drawLifeConstruction,image=ctx.drawImage,oval=ellipse,rect=ctx.strokeRect,label=ctx.fillText;
+  const got={frames:[],legacyOvals:0,legacyRects:0,labels:[],restored:true};
+  drawLifeConstruction=function(plot,fg){
+   if(plot.kind!=='woodstore')return original(plot,fg);
+   const t=String(ctx.getTransform()),smoothing=ctx.imageSmoothingEnabled;
+   ctx.drawImage=function(im,...args){if(im===woodConstructionArt)got.frames.push(args);return image.call(this,im,...args);};
+   ellipse=function(...args){if(args[2]===83||args[2]===68)got.legacyOvals++;return oval(...args);};
+   ctx.strokeRect=function(...args){got.legacyRects++;return rect.call(this,...args);};
+   ctx.fillText=function(...args){got.labels.push(args);return label.call(this,...args);};
+   try{return original(plot,fg);}finally{
+    got.restored=got.restored&&String(ctx.getTransform())===t&&ctx.imageSmoothingEnabled===smoothing;
+    ctx.drawImage=image;ellipse=oval;ctx.strokeRect=rect;ctx.fillText=label;
+   }
+  };
+  try{this.drawPile();return got;}finally{drawLifeConstruction=original;}
+ },
  site(){
   const p=residentWoodPile(),r=[];
   for(const dx of [-86,0,86])for(const dy of [-60,-20,6])r.push([dx,dy,incaLand(woodPlot.x+dx,woodPlot.y+dy)]);
@@ -71,7 +97,8 @@ function daynightFixture(){controlledSibling='haigen';state.autonomy=true;state.
  try{for(const [width,height] of [[390,844],[1024,768]].filter(([w])=>!process.env.PROPOSAL_WIDTH||w===+process.env.PROPOSAL_WIDTH)){
   for(const mode of ['approve','decline'].filter(m=>!process.env.PROPOSAL_DECISION||m===process.env.PROPOSAL_DECISION)){
    const p=await browser.newPage({viewport:{width,height},isMobile:true,hasTouch:true});
-   const errors=[];p.on('pageerror',e=>errors.push(e.message));
+   const errors=[];p.on('pageerror',e=>errors.push(e.message));let artRequests=0;
+   p.on('request',r=>{if(r.url().includes('woodstore-build-stages.webp'))artRequests++;});
    await p.addInitScript(({key,fixture,origin})=>{
     if(location.origin===origin&&!sessionStorage.getItem('woodProposalFixture')){
      localStorage.setItem(key,JSON.stringify(fixture));sessionStorage.setItem('woodProposalFixture','1');
@@ -91,9 +118,19 @@ function daynightFixture(){controlledSibling='haigen';state.autonomy=true;state.
    const values=()=>p.evaluate(()=>woodProposalQA.outcome());
    const chosen=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)),saveKey);
    const tap=async phase=>{const a=await p.evaluate(phase=>woodProposalQA.drawPile(phase),phase);await p.touchscreen.tap(a.x,a.y);};
+   const assertStage=async stage=>{
+    await p.waitForFunction(()=>woodProposalQA.artState().ready,null,{timeout:10000});
+    const result=await p.evaluate(()=>woodProposalQA.stagePaint());
+    const plot=(await p.evaluate(()=>woodProposalQA.site())).plot,w=236,h=w*2/3;
+    assert.deepEqual(result.frames,[[stage*768,0,768,512,plot.x-w/2,plot.y+11-h,w,h]]);
+    assert.deepEqual([result.legacyOvals,result.legacyRects,result.restored],[0,0,true]);
+    assert.deepEqual(result.labels,[[['Footings','Timber frame','Finishing work'][stage],plot.x,plot.y-[38,151,157][stage]]]);
+    console.log(width+' stage '+stage+' painted with exact approved facade anchor; legacy primitives absent.');
+   };
    const note=p.getByRole('heading',{name:'Haigen’s wood shed proposal',exact:true});
    await p.goto(url.href,{waitUntil:'domcontentloaded'});await ready();
    const site=await p.evaluate(()=>woodProposalQA.site());assert.equal(site.site,true,JSON.stringify(site));
+   assert.equal((await p.evaluate(()=>woodProposalQA.artState())).requested,false);assert.equal(artRequests,0);
    await p.evaluate(()=>woodProposalQA.stock(13));
    assert.equal((await p.evaluate(()=>woodProposalQA.batch('offer',true))).record,null,'No phantom plan without a working camp surplus');
    await p.evaluate(()=>woodProposalQA.stock(21));
@@ -103,6 +140,7 @@ function daynightFixture(){controlledSibling='haigen';state.autonomy=true;state.
    await reload();
    assert.equal((await values()).record,'offered');
    assert.deepEqual(await p.evaluate(()=>woodProposalQA.painted()),{wood:7,stone:3,visible:true});
+   assert.equal((await p.evaluate(()=>woodProposalQA.artState())).requested,false);assert.equal(artRequests,0);
    if(capture){await p.evaluate(()=>woodProposalQA.drawPile());await p.screenshot({path:capture+'/'+width+'-supplies.png'});}
    await tap();await note.waitFor({timeout:6000});
    await p.waitForFunction(()=>document.querySelector('#modalBody img')?.naturalWidth>0);
@@ -116,6 +154,7 @@ function daynightFixture(){controlledSibling='haigen';state.autonomy=true;state.
     await p.getByRole('button',{name:'Decline',exact:true}).tap();await reload();
     const a=await values();assert.deepEqual([a.record,a.tier,a.wood,a.stone,a.project],['declined',0,21,40,null]);
     assert.deepEqual(await p.evaluate(()=>woodProposalQA.painted()),{wood:0,stone:0,visible:false});
+    assert.equal((await p.evaluate(()=>woodProposalQA.artState())).requested,false);assert.equal(artRequests,0);
     assert.equal((await p.evaluate(()=>woodProposalQA.batch('offer'))).record,'declined');
     await tap('shed');await p.getByRole('heading',{name:'Wood Storage',exact:true}).waitFor();
     await p.getByRole('button',{name:'Build wood shed · 7 wood, 3 stone'}).tap();
@@ -134,6 +173,7 @@ function daynightFixture(){controlledSibling='haigen';state.autonomy=true;state.
     await p.evaluate(()=>window.testStaleApprove());
     let a=await chosen();assert.deepEqual([a.residentWoodProposal,a.wood,a.stone,a.woodStorageTier],['approved',14,37,0]);
     assert.deepEqual(await p.evaluate(()=>woodProposalQA.painted()),{wood:7,stone:3,visible:true});
+    await assertStage(0);assert.ok(artRequests>=1);
     if(capture)await p.screenshot({path:capture+'/'+width+'-approved-pile.png'});
     await tap();
     const progress=p.getByRole('heading',{name:'Haigen’s wood shed · approved work',exact:true});
@@ -151,8 +191,10 @@ function daynightFixture(){controlledSibling='haigen';state.autonomy=true;state.
     assert.deepEqual([work.project?.stage,work.wood,work.stone,work.tier],[1,14,37,0]);
     await reload();assert.equal((await values()).project.stage,1);
     assert.deepEqual(await p.evaluate(()=>woodProposalQA.painted()),{wood:5,stone:2,visible:true});
+    await assertStage(1);
+    assert.deepEqual(await p.evaluate(()=>woodProposalQA.stageOcclusion()),{solid:false,hole:true});
     if(capture)await p.screenshot({path:capture+'/'+width+'-stage1.png'});
-    await tap();await progress.waitFor({timeout:5000});
+    await p.getByRole('button',{name:'Wood shed progress',exact:true}).tap({timeout:5000});await progress.waitFor({timeout:5000});
     assert.match(await p.locator('#modalBody').innerText(),/2 of 3 · Structural supports/);
     assert.match(await p.locator('#modalBody').innerText(),/5 wood and 2 stone remaining/);
     await p.getByRole('button',{name:'Close progress'}).tap();
@@ -160,6 +202,7 @@ function daynightFixture(){controlledSibling='haigen';state.autonomy=true;state.
     const stage2=await p.evaluate(()=>woodProposalQA.batch('stage2',true));
     assert.deepEqual([stage2.project?.stage,stage2.wood,stage2.stone,stage2.tier],[2,14,37,0]);
     await reload();assert.deepEqual(await p.evaluate(()=>woodProposalQA.painted()),{wood:2,stone:1,visible:true});
+    await assertStage(2);
     if(capture)await p.screenshot({path:capture+'/'+width+'-stage2.png'});
     await tap();await progress.waitFor({timeout:5000});
     assert.match(await p.locator('#modalBody').innerText(),/3 of 3 · Weatherproof roof/);
@@ -169,6 +212,7 @@ function daynightFixture(){controlledSibling='haigen';state.autonomy=true;state.
     assert.deepEqual([done.record,done.project,done.wood,done.stone,done.tier,done.stored],['built',null,14,37,1,0]);
     await reload();a=await chosen();assert.deepEqual([a.residentWoodProposal,a.wood,a.stone,a.woodStorageTier,a.woodStored],['built',14,37,1,0]);
     assert.deepEqual(await p.evaluate(()=>woodProposalQA.painted()),{wood:0,stone:0,visible:false});
+    assert.equal((await p.evaluate(()=>woodProposalQA.artState())).requested,false);
     if(capture){await p.evaluate(()=>woodProposalQA.drawPile('shed'));await p.screenshot({path:capture+'/'+width+'-finished.png'});}
     await tap('shed');await p.getByRole('heading',{name:'Wood Storage',exact:true}).waitFor();
     await p.evaluate(()=>woodProposalQA.watchStoreButton('homesteadAction0'));
