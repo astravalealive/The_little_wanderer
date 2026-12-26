@@ -12162,7 +12162,10 @@ function drawHomesteadPlotGround(p){
   else ctx.strokeRect(x-69,y-46,138,90);
   ctx.restore();
  }
- offerWorldAction(p,61,state.lifeProject?.kind===p.kind?'Work site: '+p.name:p.name+' · Build',170);
+ const active=state.lifeProject?.kind===p.kind;
+ // The raised construction prompt must not cover the newly painted roof.
+ const lift=active&&p.kind==='coop'?[104,163,163][Math.min(2,state.lifeProject.stage)]:61;
+ offerWorldAction(p,lift,active?'Work site: '+p.name:p.name+' · Build',170);
 }
 // Painted wood-shed work stages use a single lazily loaded atlas, with the
 // same bottom plane and dimensions as the approved tier-one facade.
@@ -12182,39 +12185,39 @@ function drawWoodConstructionArt(p,phase){
  ctx.restore();
  coverFireflyLights(woodConstructionArt,left,top,w,h,1,phase*768,0,768,512);
 }
-// Layered, muted timber-and-stone building site.
+// The existing tutorial coop has its own atlas, anchored to the final tier-one
+// sprite. It loads only for an actual visible work site, not every fresh save.
+const coopConstructionArtSource='assets/coop-build-stages.webp?v=sha-5a1d58d153cf';
+let coopConstructionArt=null;
+function drawCoopConstructionArt(p,phase){
+ const {w,h}=coopSize(1),z=worldZoom(),left=p.x+Math.round(-w/2),top=p.y+Math.round(15-h);
+ if(Math.abs(p.x-cam.x)>W/(2*z)+w/2||Math.abs(p.y-h/2-cam.y)>H/(2*z)+h)return;
+ if(!coopConstructionArt){
+  coopConstructionArt=new Image();coopConstructionArt.decoding='async';coopConstructionArt.src=coopConstructionArtSource;
+ }
+ // Survey stakes and actual phase label remain if the file is delayed or missing.
+ if(!coopConstructionArt.complete||coopConstructionArt.naturalWidth!==1320||coopConstructionArt.naturalHeight!==342)return;
+ ctx.save();ctx.imageSmoothingEnabled=false;
+ ctx.drawImage(coopConstructionArt,phase*440,0,440,342,left,top,w,h);
+ ctx.restore();
+ coverFireflyLights(coopConstructionArt,left,top,w,h,1,phase*440,0,440,342);
+}
 function drawLifeConstruction(p,foreground=false){
  const pr=state.lifeProject;
- if(!pr||pr.kind!==p.kind||homesteadTier(p)>0||Math.abs(p.x-cam.x)>950||Math.abs(p.y-cam.y)>750)return;
+ if(!foreground||!pr||pr.kind!==p.kind||homesteadTier(p)>0||Math.abs(p.x-cam.x)>950||Math.abs(p.y-cam.y)>750)return;
  const x=p.x,y=p.y,phase=Math.min(2,pr.stage),paintedWood=p.kind==='woodstore';
- if(paintedWood&&!foreground)return;
+ if(!paintedWood&&p.kind!=='coop')return;
  ctx.save();
- if(!foreground){
-  ellipse(x,y+10,83,35,'#273d3277');
-  ellipse(x,y+4,68,26,'#a58d69');
-  ctx.strokeStyle='#6a5240';ctx.lineWidth=3;ctx.strokeRect(x-50,y-34,100,65);
-  for(let i=0;i<12;i++){const a=i*2.399,r=24+i%3*12;ellipse(x+Math.cos(a)*r,y+Math.sin(a)*r*.5,5+i%3,3,'#b0a389')}
- }else{
-  if(paintedWood)drawWoodConstructionArt(p,phase);
-  if(!paintedWood&&phase>=1){
-   ctx.strokeStyle='#73563e';ctx.lineWidth=8;ctx.lineCap='round';
-   for(const dx of [-44,44]){ctx.beginPath();ctx.moveTo(x+dx,y+13);ctx.lineTo(x+dx,y-52);ctx.stroke()}
-   ctx.beginPath();ctx.moveTo(x-44,y-52);ctx.lineTo(x+44,y-52);ctx.stroke();
-   ctx.strokeStyle='#c2a078';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(x-41,y-43);ctx.lineTo(x+41,y+10);ctx.stroke();
-  }
-  if(!paintedWood&&phase>=2){
-   for(let i=0;i<5;i++){const px=x-42+i*17;ctx.fillStyle=i%2?'#725a44':'#8a7054';ctx.fillRect(px,y-36,15,46);ctx.strokeStyle='#483c31';ctx.lineWidth=1;ctx.strokeRect(px,y-36,15,46)}
-   poly([[x-56,y-54],[x,y-84],[x+56,y-54]],'#586761');
-  }
+ if(paintedWood)drawWoodConstructionArt(p,phase);
+ else drawCoopConstructionArt(p,phase);
   if(lifeBuilderBusy&&state.autonomy&&dist(state,p)<180){
    ctx.save();ctx.translate(state.x+14,state.y-28);ctx.rotate(-.4+Math.sin(time*.013)*.43);
    ctx.strokeStyle='#856846';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(15,-19);ctx.stroke();
    ctx.fillStyle='#73807a';ctx.fillRect(9,-23,16,8);ctx.restore();
    for(let i=0;i<4;i++){const t=(time*.0011+i*.25)%1;ellipse(x-15+i*11,y-9-t*23,2.6*(1-t),1.8*(1-t),'#d8c7a36d')}
   }
-  ctx.textAlign='center';ctx.font='600 12px system-ui';ctx.fillStyle='#e5d6b9';
-  ctx.fillText(['Footings','Timber frame','Finishing work'][phase],x,y-(paintedWood?[38,151,157][phase]:104));
- }
+ ctx.textAlign='center';ctx.font='600 12px system-ui';ctx.fillStyle='#e5d6b9';
+ ctx.fillText(['Footings','Timber frame','Finishing work'][phase],x,y-(paintedWood?[38,151,157]:[76,135,135])[phase]);
  ctx.restore();
 }
 

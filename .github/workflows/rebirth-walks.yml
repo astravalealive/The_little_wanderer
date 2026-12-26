@@ -33,6 +33,8 @@ on:
       - 'saltwick-life.js'
       - 'tests/live/brian-mind-browser.cjs'
       - 'tests/live/resident-wood-proposal.cjs'
+      - 'tests/live/coop-construction-art.cjs'
+      - 'assets/coop-build-stages.webp'
       - 'tests/live/firefly-foreground.cjs'
       - 'tests/live/inca-night-watch.cjs'
       - 'camp-mound-walker.js'
@@ -353,6 +355,7 @@ jobs:
               PROPOSAL_WIDTH="$width" PROPOSAL_DECISION="$decision" node tests/live/resident-wood-proposal.cjs
             done
           done
+          node tests/live/coop-construction-art.cjs
           node tests/live/firefly-foreground.cjs
           node tests/live/inca-night-watch.cjs
   camp-night-encounters:
