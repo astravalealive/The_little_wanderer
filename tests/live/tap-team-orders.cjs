@@ -411,4 +411,4 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.ht
   console.log('Real touch select/clear/confirm, Inca collects the marked log, Kev cuts the marked tree, manual player not moved, reload',width,height,JSON.stringify({collect,chopped}));
   await p.close();
  }}finally{await browser.close();}
-})().catch(e=>{console.error(e);process.exitCode=1;});
+})().then(()=>require('./sibling-expedition-browser.cjs')()).catch(e=>{console.error(e);process.exitCode=1;});
