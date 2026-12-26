@@ -13,6 +13,19 @@ try{for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
  const response=await r.fetch(),body=await response.text();
  assert.ok(body.includes(' window.__v127Bridge={'),'Game fixture anchor missing');
  await r.fulfill({response,body:body.replace(' window.__v127Bridge={',`
+ const specimenRenderSample=(fn,anchor)=>{
+  const width=220,height=220;
+  ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,width,height);
+  ctx.setTransform(1.65,0,0,1.65,width/2-anchor.x*1.65,height/2-anchor.y*1.65);ctx.globalAlpha=.87;ctx.lineWidth=3.75;
+  const before=ctx.getTransform().toString(),alpha=ctx.globalAlpha,line=ctx.lineWidth;fn();
+  const restored=before===ctx.getTransform().toString()&&alpha===ctx.globalAlpha&&line===ctx.lineWidth;
+  ctx.restore();const data=ctx.getImageData(0,0,width,height).data;
+  let pixels=0,minX=width,maxX=-1,minY=height,maxY=-1;
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++)if(data[(y*width+x)*4+3]){
+   pixels++;minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);
+  }
+  return {pixels,restored,bounds:[minX,minY,maxX,maxY]};
+ };
  window.nikoQA={
  // Fixture-only accelerated clock uses actual capture, route, portal, release and return routines.
  custody(){
@@ -21,7 +34,7 @@ try{for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
   return {cargo:h.cargo,released:h.released,trip:h.trip?.anchor||null,source:!!source,hidden:!!source&&nikoCritterTransferred(source),frogs:frogs.length,mage:{...nikoSandbox.mage}};
  },
  soloCapture(kind){
-  state.metNico=true;state.daytime=kind==='firefly'?145:45;state.autonomy=false;
+  pageSuspended=true;state.metNico=true;state.daytime=kind==='firefly'?145:45;state.autonomy=false;
   if(nikoAtHideaway()||nikoSandbox.hideaway.cargo)throw Error('Niko must be outside with an empty jar');
   let site=null;
   for(const c of woodlandCritters){
@@ -45,7 +58,24 @@ try{for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
    if(site)break;
   }
   if(!site)throw Error('No actual specimen and reachable clearing');
-  return {...site,...this.custody()};
+  const initial=JSON.stringify(nikoSandbox.hideaway),magic={...nico.magic},elapsed=nico.elapsed;
+  const anchor={x:(nico.x+magic.x)/2,y:(nico.y-31+magic.y)/2},samples=[];
+  for(const age of [0,170,390,630,800]){
+   nico.elapsed=age;samples.push({age,...specimenRenderSample(()=>drawNikoSpecimenCapture(nico),anchor)});
+  }
+  nico.elapsed=390;nico.magic={...magic,id:'different-specimen'};
+  const mismatched=specimenRenderSample(()=>drawNikoSpecimenCapture(nico),anchor);
+  nico.magic=magic;
+  // Exercise the actual sprite renderer, not only direct effect calls.
+  const render=drawNikoSpecimenCapture;let integrated=0;
+  drawNikoSpecimenCapture=a=>{integrated++;render(a);};
+  try{specimenRenderSample(()=>drawNico(nico),anchor);}finally{drawNikoSpecimenCapture=render;nico.elapsed=elapsed;}
+  return {...site,...this.custody(),visual:{magic,samples,mismatched,integrated,unchanged:initial===JSON.stringify(nikoSandbox.hideaway)}};
+ },
+ captureReduced(){
+  const old=nico.elapsed;nico.elapsed=390;
+  try{return {preference:haigenReducedMotion.matches,...specimenRenderSample(()=>drawNikoSpecimenCapture(nico),nico)};}
+  finally{nico.elapsed=old;}
  },
  soloCross(){
   nicoAction('idle');nikoHideProbe=0;
@@ -54,9 +84,36 @@ try{for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
   const p=[[0,36],[36,0],[-36,0],[0,-36]].map(([dx,dy])=>({x:gate.x+dx,y:gate.y+dy})).find(nikoGateUsable);
   if(!p)throw Error('No dry visitor approach');
   Object.assign(nikoActor(),p,{resting:false,autonomy:false});cam.x=p.x;cam.y=p.y;
-  return {...this.custody(),npc:{x:nico.x,y:nico.y},gate,visitor:p};
+  pageSuspended=false;return {...this.custody(),npc:{x:nico.x,y:nico.y},gate,visitor:p};
  },
- finishRelease(){for(let i=0;i<850&&nikoSandbox.hideaway.cargo;i++){time+=40;tickNikoHideaway(40);}return this.custody();},
+ finishRelease(){
+  pageSuspended=true;const where=nikoTileCenter(nikoSandboxAPI.RELEASE),samples=[],m=nikoSandbox.hideaway;
+  const before=specimenRenderSample(()=>paintValeSpecimenMagic(nikoValeReleaseVisual(),where),where);
+  for(let i=0;i<850&&m.cargo;i++){
+   time+=40;tickNikoHideaway(40);
+   const v=nikoValeReleaseVisual();
+   if(v?.phase==='opening'&&((!samples.length&&v.age>=160)||(samples.length===1&&v.age>=520))){
+    const custody=JSON.stringify(m);samples.push({...v,held:!!m.cargo,released:!!m.released[v.kind],...specimenRenderSample(()=>paintValeSpecimenMagic(v,where),where),unchanged:custody===JSON.stringify(m)});
+   }
+  }
+  const actual=time,v=nikoValeReleaseVisual(),after=[];
+  for(const age of [0,360,800,1150]){
+   // Advance the real travel routine, so the effect must remain grounded
+   // when Niko starts walking towards his home after the actual release.
+   while(time-actual<age){time+=40;tickNikoHideaway(40);}
+   const visual=nikoValeReleaseVisual(),custody=JSON.stringify(m),sample=specimenRenderSample(()=>paintValeSpecimenMagic(visual,where),where);
+   after.push({age:time-actual,phase:visual?.phase,held:!!m.cargo,id:m.released[v?.kind]?.id,
+    mageDistance:dist(nikoHideVisual,where),...sample,unchanged:custody===JSON.stringify(m)});
+  }
+  return {...this.custody(),visual:{before,samples,after,unchanged:after.every(v=>v.unchanged)}};
+ },
+ releaseReduced(){
+  const old=time;time=nikoHideReleaseFx.at+360;
+  try{const v=nikoValeReleaseVisual(),where=nikoTileCenter(nikoSandboxAPI.RELEASE);return {preference:haigenReducedMotion.matches,phase:v?.phase,...specimenRenderSample(()=>paintValeSpecimenMagic(v,where),where)};}
+  finally{time=old;}
+ },
+ resume(){pageSuspended=false;},
+
  finishNiko(){
   for(let i=0;i<200&&nikoHideTravel&&!nikoAtHideaway();i++){time+=40;tickNikoHideaway(40);}
   if(nikoAtHideaway()){
@@ -292,6 +349,14 @@ try{for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
  // watch the mage walk and open his own arch, then use the real entry button.
  const caught=await page.evaluate(k=>nikoQA.soloCapture(k),kind);
  assert.ok(caught.source&&caught.hidden&&caught.cargo?.kind===kind&&caught.frogs===22,JSON.stringify(caught));
+ assert.equal(caught.visual.magic.element,'specimen');assert.equal(caught.visual.magic.id,caught.cargo.id);
+ assert.ok(caught.visual.unchanged&&caught.visual.integrated===1&&caught.visual.samples.every(v=>v.restored));
+ assert.equal(caught.visual.samples[0].pixels,0);assert.equal(caught.visual.samples.at(-1).pixels,0);
+ assert.ok(caught.visual.samples.slice(1,-1).every(v=>v.pixels>0));assert.equal(caught.visual.mismatched.pixels,0);
+ await page.emulateMedia({reducedMotion:'reduce'});const reducedCatch=await page.evaluate(()=>nikoQA.captureReduced());
+ assert.ok(reducedCatch.preference&&reducedCatch.restored&&reducedCatch.pixels===0);
+ await page.emulateMedia({reducedMotion:'no-preference'});console.log('REAL SPECIMEN CAPTURE VISUAL',width,kind,JSON.stringify({visual:caught.visual,reducedCatch}));
+
  const crossed=await page.evaluate(()=>nikoQA.soloCross());
  assert.ok(crossed.trip&&crossed.hidden&&crossed.cargo.id===caught.cargo.id&&Math.hypot(crossed.npc.x-caught.p.x,crossed.npc.y-caught.p.y)>24,JSON.stringify(crossed));
  await page.getByRole('button',{name:'Enter Mothlight Vale',exact:true}).tap();
@@ -303,6 +368,15 @@ try{for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
  assert.ok(held.trip&&held.hidden&&held.cargo.id===caught.cargo.id);
  const released=await page.evaluate(()=>nikoQA.finishRelease());
  assert.ok(released.hidden&&released.source&&!released.cargo&&released.released[kind].id===caught.cargo.id,JSON.stringify(released));
+ assert.ok(released.visual.unchanged&&released.visual.before.pixels===0);
+ assert.equal(released.visual.samples.length,2);
+ assert.ok(released.visual.samples.every(v=>v.phase==='opening'&&v.held&&!v.released&&v.pixels>0&&v.restored&&v.unchanged));
+ assert.ok(released.visual.after.slice(0,-1).every(v=>v.phase==='released'&&!v.held&&v.id===caught.cargo.id&&v.pixels>0&&v.restored));
+ assert.equal(released.visual.after.at(-1).pixels,0);assert.ok(released.visual.after.slice(1,-1).some(v=>v.mageDistance>4&&v.pixels>0),'Release staves must persist as Niko walks away');
+ await page.emulateMedia({reducedMotion:'reduce'});const reducedRelease=await page.evaluate(()=>nikoQA.releaseReduced());
+ assert.ok(reducedRelease.preference&&reducedRelease.phase==='released'&&reducedRelease.restored&&reducedRelease.pixels===0);
+ await page.emulateMedia({reducedMotion:'no-preference'});await page.evaluate(()=>nikoQA.resume());console.log('REAL SPECIMEN RELEASE VISUAL',width,kind,JSON.stringify({visual:released.visual,reducedRelease}));
+
  assert.deepEqual(await page.evaluate(()=>nikoQA.archive()),oldSave.records);
  assert.equal((await page.evaluate(()=>nikoQA.realm())).stock.iron,7);
  assert.equal(await page.evaluate(()=>nikoQA.save()),true);

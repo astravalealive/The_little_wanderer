@@ -22559,7 +22559,7 @@ function tickNikoHideaway(dt){
   if(h.trip.releasedWait<720){m.dir='right';return;}
   const cameThrough=h.cargo;
   if(nikoSandboxAPI.releaseWildlife(nikoSandbox)){
-   nikoHideReleaseFx={kind:cameThrough.kind,at:time};
+   nikoHideReleaseFx={kind:cameThrough.kind,id:cameThrough.id,at:time};
    h.trip.leaveDay=Math.max(h.trip.leaveDay,nikoHideDay()+.24);h.trip.restMs=0;
    if(state.nicoMind)state.nicoMind.thought='Released a '+nikoJarSpecies[cameThrough.kind].toLowerCase()+' in the Vale';
    nikoMindRecord('study','done','specimen-release','specimenReleased',h.trip.anchor);
@@ -23842,6 +23842,48 @@ function paintNikoHideHome(home){
   ctx.drawImage(nikoHideHomeArt,home.x-w/2,floor-h,w,h);ctx.restore();
  }
 }
+// Only the real in-transit jar and the exact released specimen can produce
+// these nature-magic visuals. Presentation never changes custody or timing.
+function nikoSpecimenPalette(kind){
+ return kind==='firefly'?{core:'#fff7c4',edge:'#dbe99e',gold:'#d3bd7d',rgb:'217,236,142'}:
+  {core:'#f5e9cb',edge:'#a5d9cc',gold:'#e3c398',rgb:'169,219,194'};
+}
+function nikoValeReleaseVisual(){
+ const h=nikoSandbox?.hideaway,p=nikoSandboxAPI.RELEASE,m=nikoHideVisual;
+ if(!h?.trip)return null;
+ if(h.cargo){
+  if(!m||nikoSandbox.mage.x!==p.x||nikoSandbox.mage.y!==p.y||dist(m,nikoTileCenter(p))>.5||!(h.trip.releasedWait>0))return null;
+  return {kind:h.cargo.kind,phase:'opening',age:clamp(h.trip.releasedWait,0,720)};
+ }
+ // Once the jar is empty, the grounded effect remains at the actual
+ // release site while Niko walks away; it is not attached to his new tile.
+ const fx=nikoHideReleaseFx;
+ if(!h.cargo&&fx&&h.released[fx.kind]?.id===fx.id&&time>=fx.at&&time-fx.at<1150)return {kind:fx.kind,phase:'released',age:time-fx.at};
+ return null;
+}
+function paintValeSpecimenMagic(visual,where){
+ if(!visual||haigenReducedMotion?.matches)return;
+ const opening=visual.phase==='opening',f=clamp(visual.age/(opening?720:1150),0,1);
+ const alpha=opening?Math.sin(f*Math.PI*.5):1-f;
+ if(alpha<.015)return;
+ const p=nikoSpecimenPalette(visual.kind),r=opening?9+f*8:17+f*13;
+ ctx.save();const base=ctx.globalAlpha;ctx.translate(where.x,where.y);
+ // A restrained ground sigil opens before the real insect is let go, then
+ // sheds a few fading motes. The insect itself is painted by paintValeRelease.
+ ctx.globalAlpha=base*alpha*.45;ctx.strokeStyle=p.edge;ctx.lineWidth=1.2;
+ ctx.beginPath();ctx.ellipse(0,0,r,r*.38,0,0,Math.PI*2);ctx.stroke();
+ for(let i=0;i<6;i++){
+  const angle=i*Math.PI/3,x=Math.cos(angle)*r,y=Math.sin(angle)*r*.38;
+  ctx.globalAlpha=base*alpha*.68;ctx.strokeStyle=i%2?p.gold:p.edge;ctx.lineWidth=.85;
+  ctx.beginPath();ctx.moveTo(x,y-3);ctx.lineTo(x,y+3);ctx.moveTo(x-2,y);ctx.lineTo(x,y-3);ctx.lineTo(x+2,y);ctx.stroke();
+ }
+ if(!opening)for(let i=0;i<6;i++){
+  const angle=i*2.399,dx=Math.cos(angle)*(7+f*22),dy=Math.sin(angle)*r*.27-8-f*(12+i%3*5);
+  ctx.globalAlpha=base*alpha*.7;ctx.fillStyle=i%3?p.edge:p.core;
+  ctx.beginPath();ctx.ellipse(dx,dy,1.1,1.5,0,0,Math.PI*2);ctx.fill();
+ }
+ ctx.restore();
+}
 function paintValeRelease(kind,where){
  const h=nikoSandbox.hideaway,record=h.released[kind];
  if(!record)return;
@@ -23881,6 +23923,7 @@ function drawNikoVale(){
  }
  ctx.globalAlpha=1;
  const gate=NIKO_VALE.gate,hearth=nikoValeHearth(),mage=nikoHideVisual||nikoTileCenter(nikoSandbox.mage),home=nikoTileCenter(nikoSandboxAPI.HOME),releaseAt=nikoTileCenter(nikoSandboxAPI.RELEASE);
+ const releaseVisual=nikoValeReleaseVisual();
  const dark=nightStrength();
  if(dark>.16){ctx.fillStyle='rgba(17,31,44,'+(dark*.32)+')';ctx.fillRect(0,0,NIKO_VALE.w,NIKO_VALE.h);}
  ctx.fillStyle='#1a322bbb';ctx.fillRect(gate.x-33,gate.y+14,66,14);ctx.fillStyle='#efe6ba';ctx.font='10px Georgia';ctx.textAlign='center';ctx.fillText('TO MIDGARD',gate.x,gate.y+24);
@@ -23888,8 +23931,10 @@ function drawNikoVale(){
  {y:home.y-12,paint:()=>paintNikoHideHome(home)}];
  if(nikoAtHideaway())list.push({y:mage.y,paint:()=>{
   ctx.save();ctx.translate(mage.x,mage.y);ctx.scale(nikoValeCharacterScale,nikoValeCharacterScale);
-  const walking=!!mage.moving,dir=walking?mage.dir:trollFacing(v.x-mage.x,v.y-mage.y),cast=!walking&&time<(v.nikoCastUntil||0);
-  drawNico({...nico,x:0,y:0,dir,ready:true,action:cast?'cast':walking?'walk':'idle',elapsed:cast?1180-(v.nikoCastUntil-time):walking?mage.anim:time,hoodTime:0,magic:null});ctx.restore();
+  const walking=!!mage.moving,releaseCast=!walking&&!haigenReducedMotion?.matches&&!!releaseVisual&&dist(mage,releaseAt)<4&&(releaseVisual.phase==='opening'||releaseVisual.age<360);
+  const dir=walking||releaseCast?mage.dir:trollFacing(v.x-mage.x,v.y-mage.y),cast=releaseCast||!walking&&time<(v.nikoCastUntil||0);
+  const poseElapsed=releaseCast?(releaseVisual.phase==='opening'?Math.min(680,releaseVisual.age):680+releaseVisual.age*.38):cast?1180-(v.nikoCastUntil-time):walking?mage.anim:time;
+  drawNico({...nico,x:0,y:0,dir,ready:true,action:cast?'cast':walking?'walk':'idle',elapsed:poseElapsed,hoodTime:0,magic:null});ctx.restore();
   if(nikoSandbox.hideaway.cargo)drawNikoCarryJar(mage,mage.dir,.63);
   if(dist(v,mage)<100){ctx.fillStyle='#e8dfad';ctx.textAlign='center';ctx.font='11px Georgia';ctx.fillText('Niko',mage.x,mage.y+10);}
  }});
@@ -23922,7 +23967,7 @@ function drawNikoVale(){
    ellipse(px,py-2-i%5,1.8,1.3,['#ceb77c','#d9c0ae','#91a69a','#a994bf'][i%4]);
   }});
  }
- list.push({y:releaseAt.y+6,paint:()=>{paintValeRelease('butterfly',releaseAt);paintValeRelease('firefly',releaseAt);}});
+ list.push({y:releaseAt.y+6,paint:()=>{paintValeSpecimenMagic(releaseVisual,releaseAt);paintValeRelease('butterfly',releaseAt);paintValeRelease('firefly',releaseAt);}});
  list.push({y:v.y,paint:()=>{
   const actor=v.workPose&&!v.moving?{...v,action:'gather',gathering:true}:v;
   if(v.boating){
@@ -24742,7 +24787,7 @@ function nicoStudyJar(){
  state.nicoMind.thought='Carrying a '+nikoJarSpecies[c.kind].toLowerCase()+' to Mothlight Vale';
  nikoMindRecord('study','done','live-specimen','specimenStudied',nico);
  nico.dir=trollFacing(at.x-nico.x,at.y-nico.y);
- nicoAction('cast');nico.magic={...at,color:'#d9edb2'};nico.wait=2200;save();
+ nicoAction('cast');nico.magic={...at,color:'#d9edb2',element:'specimen',kind:c.kind,id:nikoWildId(c)};nico.wait=2200;save();
  return true;
 }
 // Real provisions, personal needs and local observations for the existing mage.
@@ -24997,6 +25042,32 @@ function startNikoFrost(target){
   if(!p.draw)p.draw=()=>drawNikoFrostPoint(p);
  }
 }
+function drawNikoSpecimenCapture(actor){
+ const magic=actor.magic,cargo=nikoSandbox?.hideaway?.cargo;
+ if(actor!==nico||haigenReducedMotion?.matches||!cargo||magic?.element!=='specimen'||
+    cargo.id!==magic.id||cargo.kind!==magic.kind||!Number.isFinite(magic.x)||!Number.isFinite(magic.y))return;
+ const t=clamp(actor.elapsed/800,0,1);
+ if(t<=0||t>=1)return;
+ const p=nikoSpecimenPalette(magic.kind),from={x:magic.x,y:magic.y};
+ // Match the actual carried jar's hand anchor, not the caster's head.
+ const to={x:actor.x+(actor.dir==='left'?-13:13),y:actor.y-31};
+ const reach=clamp((t-.12)/.70,0,1),bright=Math.sin(t*Math.PI);
+ ctx.save();const base=ctx.globalAlpha;
+ const r=(9+8*Math.sin(t*Math.PI*.5))*(1-reach*.75);
+ ctx.globalAlpha=base*bright*.72;ctx.strokeStyle=p.edge;ctx.lineWidth=1.2;
+ ctx.beginPath();ctx.ellipse(from.x,from.y,r,r*.67,0,0,Math.PI*2);ctx.stroke();
+ for(let i=0;i<6;i++){
+  const f=clamp(reach-i*.045,0,1),x=from.x+(to.x-from.x)*f,y=from.y+(to.y-from.y)*f-Math.sin(f*Math.PI)*(9+i%3*3);
+  ctx.globalAlpha=base*bright*(.9-i*.095);ctx.fillStyle=i%2?p.edge:p.core;
+  ctx.beginPath();ctx.ellipse(x,y,1.4,1.8,0,0,Math.PI*2);ctx.fill();
+ }
+ if(reach>.55){
+  const a=bright*(reach-.55)/.45,g=ctx.createRadialGradient(to.x,to.y,1,to.x,to.y,13);
+  g.addColorStop(0,p.core);g.addColorStop(.3,p.edge+'99');g.addColorStop(1,p.edge+'00');
+  ctx.globalAlpha=base*a*.72;ctx.fillStyle=g;ctx.fillRect(to.x-13,to.y-13,26,26);
+ }
+ ctx.restore();
+}
 function drawNikoElementCharge(actor){
  if(haigenReducedMotion?.matches)return;
  const t=actor.elapsed;if(t>330)return;
@@ -25096,6 +25167,7 @@ function drawNico(actor=nico){
  if(actor===nico&&nikoSandbox?.hideaway?.cargo)drawNikoCarryJar(actor,actor.dir,1);
  if(['frost','heal','growth'].includes(actor.magic?.element))drawNikoElementCharge(actor);
  else if(actor.magic?.element==='portal')drawNikoPortalCharge(actor);
+ else if(actor.magic?.element==='specimen')drawNikoSpecimenCapture(actor);
  else if(actor.magic){const p=actor.magic,t=Math.min(1,actor.elapsed/650);ctx.globalAlpha=1-t*.65;ctx.strokeStyle=p.color;ctx.lineWidth=3;ctx.beginPath();const fromY=actor.y-45*nikoVisualScale;ctx.moveTo(actor.x,fromY);ctx.lineTo(actor.x+(p.x-actor.x)*t,fromY+(p.y-15-fromY)*t);ctx.stroke();ctx.beginPath();ctx.arc(p.x,p.y-15,12+25*t,0,Math.PI*2);ctx.stroke();}
  ctx.restore();
 }
