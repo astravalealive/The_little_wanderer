@@ -8027,10 +8027,37 @@ function residentWoodTryOffer(dt){
  notify('Haigen stacked out a plan for a wood shed. Tap the supplies to see it.');
  autoPause=650;return true;
 }
-function residentWoodInReach(){
- if(state.residentWoodProposal!=='offered'||state.woodStorageTier||chartIndoors()||campDoorRoom||!companionOutside())return false;
+function residentWoodProgress(){
+ const p=state.lifeProject;
+ return !state.woodStorageTier&&state.residentWoodProposal==='approved'&&p?.kind==='woodstore'&&p.residentProposal===true?p:null;
+}
+function residentWoodSupplies(){
+ if(state.woodStorageTier)return null;
+ const p=residentWoodProgress();
+ if(!p)return state.residentWoodProposal==='offered'?residentWoodCost:null;
+ // Already prepaid at approval; this is only the unbuilt stage balance, never a second debit.
+ const remaining=lifeBlueprints.woodstore.stages.slice(p.stage);
+ return {wood:remaining.reduce((n,c)=>n+c.wood,0),stone:remaining.reduce((n,c)=>n+c.stone,0)};
+}
+function residentWoodPileInReach(){
+ if(state.woodStorageTier||chartIndoors()||campDoorRoom||!companionOutside())return false;
  const a=nikoActor(),p=residentWoodPile();
  return !!a&&!a.room&&dist(a,p)<=84&&campDoorDryLine(a,p);
+}
+function residentWoodInReach(){return state.residentWoodProposal==='offered'&&residentWoodPileInReach();}
+function residentWoodProgressLine(){
+ const p=residentWoodProgress();if(!p)return '';
+ const stages=lifeBlueprints.woodstore.stages,left=residentWoodSupplies();
+ return (p.stage+1)+' of '+stages.length+' · '+stages[p.stage].label+'<br>'+left.wood+' wood and '+left.stone+' stone remaining in the approved supplies.';
+}
+function openResidentWoodProgress(){
+ if(!residentWoodProgress()||!residentWoodPileInReach())return false;
+ open('<section aria-label="Haigen’s approved wood shed"><h2>Haigen’s wood shed · approved work</h2>'+
+  '<img alt="Finished First Clearing wood shed" style="display:block;max-width:100%;width:190px;margin:8px auto" src="'+woodShedArtSource+'">'+
+  '<p>'+residentWoodProgressLine()+'</p><p>These supplies are already paid for. Haigen will return when he is free to work.</p>'+
+  '<button type="button" class="btn" id="residentWoodProgressClose">Close progress</button></section>');
+ $('residentWoodProgressClose').onclick=close;
+ $('residentWoodProgressClose').focus({preventScroll:true});return true;
 }
 function openResidentWoodProposal(){
  if(!residentWoodInReach())return false;
@@ -8066,23 +8093,26 @@ function openResidentWoodProposal(){
  return true;
 }
 function tapResidentWoodPile(wx,wy){
- if(!residentWoodInReach())return false;
  const p=residentWoodPile();
- return Math.abs(wx-p.x)<=30&&wy>=p.y-38&&wy<=p.y+12&&openResidentWoodProposal();
+ if(Math.abs(wx-p.x)>30||wy<p.y-38||wy>p.y+12)return false;
+ return residentWoodProgress()?openResidentWoodProgress():openResidentWoodProposal();
 }
 function drawResidentWoodPile(){
- if(state.residentWoodProposal!=='offered'||state.woodStorageTier)return;
  const p=residentWoodPile();
  if(Math.abs(p.x-cam.x)>950||Math.abs(p.y-cam.y)>750)return;
+ const supplies=residentWoodSupplies();if(!supplies)return;
  ctx.save();ctx.translate(p.x,p.y);
  ellipse(0,1,31,10,'#221b1654');
- for(const [x,y] of [[-18,-8],[-6,-8],[7,-8],[-15,-17],[-2,-17],[-12,-25]])drawStoredTimber(x,y,3);
- for(const [x,y,w] of [[14,-5,11],[22,-3,10],[17,-11,8]]){
+ const logs=[[-18,-8],[-6,-8],[7,-8],[-15,-17],[-2,-17],[-12,-25],[1,-25]];
+ for(let i=0;i<supplies.wood;i++)drawStoredTimber(...logs[i],3);
+ const stones=[[14,-5,11],[22,-3,10],[17,-11,8]];
+ for(let i=0;i<supplies.stone;i++){
+  const [x,y,w]=stones[i];
   poly([[x-w/2,y],[x-w/2-2,y-4],[x,y-9],[x+w/2,y-6],[x+w/2+2,y]],'#68665a','#3b3d36');
   ctx.strokeStyle='#a6a397';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x-3,y-5);ctx.lineTo(x,y-7);ctx.stroke();
  }
  ctx.restore();
- offerWorldAction(p,50,'Preview Haigen’s wood shed',85);
+ offerWorldAction(p,50,residentWoodProgress()?'Wood shed · '+(residentWoodProgress().stage+1)+'/3':'Preview Haigen’s wood shed',85);
 }
 function lifeChoose(){
  if(state.lifeProject)return state.lifeProject;
@@ -12254,7 +12284,8 @@ function homesteadMenu(kind){
   if(!state.woodStorageTier){
    info='Build a proper shed where logs are stored and the graphic grows with each upgrade.';
    if(state.lifeProject?.residentProposal===true&&state.residentWoodProposal==='approved'){
-    info='Haigen has the approved supplies and will build this shed when he can work independently.';
+    info='Haigen has the approved supplies and will build this shed when he can work independently.'+
+     '<br>'+residentWoodProgressLine();
    }else items.push(['Build wood shed · 7 wood, 3 stone',()=>{
     if(state.lifeProject?.residentProposal===true&&state.residentWoodProposal==='approved')return;
     if(!homesteadCost(7,3))return;state.woodStorageTier=1;
@@ -17907,7 +17938,7 @@ const visible=sceneryInView(cam.x,cam.y,W/zoom/2+150,H/zoom/2+150).filter(o=>Mat
  if(collapseRemaining<=0&&time<damageFlashUntil&&!haigenReducedMotion?.matches)ctx.globalAlpha*=1-.32*Math.min(1,(damageFlashUntil-time)/370);
  const depth=familyWadeDepth(state.x,state.y);if(sharedRaftAfloat('haigen')){}else if(state.raftAfloat){drawRaft()}else if(state.skiffAtSea){drawSkiff();character(state.x,state.y,'boy')}else if(dunesFerryTrip){drawDunesFerry(true)}else if(depth>0){drawHaigenWading(state.x,state.y,depth);}else if(state.resting||collapseRemaining>0){drawSleepingHaigen(state.x,state.y);drawRebirthRainCrown(state,40,0);}else if(paintingNow){paintHaigen();drawRebirthRainCrown(state,105+haigenHeightLift,0);}else {character(state.x,state.y,'boy');const sitting=!playerMotion.moving&&haigenLeisure?.seat&&dist(state,haigenLeisure.seat)<=8;drawRebirthRainCrown(sitting?haigenLeisure.seat:state,sitting?73:105+haigenHeightLift,0);}ctx.restore()}},...chickens.map(h=>({y:h.y,draw:()=>{drawHen(h);rebirthMobileTrack(h,true,rebirthGroundBird);}})),...companions.filter(c=>c!==rescuePassenger()||!state.raftAfloat).map(c=>({y:c.y,draw:()=>{if(c===rescuePassenger()){drawIllustratedCompanion(c.x+32,c.y+8,c.kind,c);return}const depth=onLakeIsland(c.x,c.y)?1.1:lakeLevel(c.x,c.y);if(depth<1){ctx.save();ctx.beginPath();ctx.rect(c.x-48,c.y-85,96,87);ctx.clip();ctx.translate(0,depth<.65?21:10);character(c.x,c.y,c.kind,c);ctx.restore();ellipse(c.x,c.y+3,23,6,'#b3e4dc99');ctx.strokeStyle='#e4f7e8a9';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(c.x,c.y+3,28,9,0,0,Math.PI*2);ctx.stroke()}else {character(c.x,c.y,c.kind,c);rebirthMobileTrack(c,c.mode!=='pouncing',rebirthWildTrackSpec(c.kind));}}}))];drawables.push(...state.pondFamilies.filter(f=>f.stage!=='gather'||f.twigs>=2).map(f=>({y:f.nestY,draw:()=>drawDuckNest(f)})));
 drawables.push(...state.pondFamilies.flatMap(f=>f.chicks).filter(ch=>Math.abs(ch.x-cam.x)<1100&&Math.abs(ch.y-cam.y)<900).map(ch=>({y:ch.y,draw:()=>drawDuckling(ch,faunaAtlasView)})));drawables.push(...ducks.filter(d=>Math.abs(d.x-cam.x)<1100&&Math.abs(d.y-cam.y)<900).map(d=>({y:d.y,draw:()=>{drawDuck(d,faunaAtlasView);rebirthMobileTrack(d,!d.flight&&!d.air&&lakeLevel(d.x,d.y)>=1,rebirthWebbed);}})));drawables.push(...birds.filter(b=>islandDepth(b.x,b.y)>50&&Math.abs(b.x-cam.x)<1100&&Math.abs(b.y-cam.y)<900).map(b=>({y:b.y,draw:()=>drawBird(b,faunaAtlasView)})));if(state.coopTier){drawables.push({y:chickenNest.y,draw:drawChickenNest});if(state.rooster)drawables.push({y:coopPlot.y+52,draw:drawRooster})}// Queue deer and regional wildlife by ground position alongside rocks and the troll stump.
-if(state.residentWoodProposal==='offered'&&!state.woodStorageTier)drawables.push({y:woodPlot.y+45,draw:drawResidentWoodPile});
+if(!state.woodStorageTier&&(state.residentWoodProposal==='offered'||residentWoodProgress()))drawables.push({y:woodPlot.y+45,draw:drawResidentWoodPile});
 drawIronsideTrailClue(zoom,drawables);drawDunesFerrySlips(drawables,zoom);if(!dunesFerryTrip)drawDunesFerry(false);
 drawables.push(...woodlandDeer.filter(a=>a.placed&&Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>{worldFaunaDraw('stag',a.x,a.y,a.face<0?'left':'right',a.walking,a.gait*150,2.1,time<a.scaredUntil?'flee':time<a.alertUntil?'alert':a.walking?'walk':'forage');rebirthMobileTrack(a,a.walking,rebirthHoof);}})));
 drawables.push(...regionalWildlife.filter(a=>animalAlive(a)&&Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>{drawWildAnimal(a);rebirthMobileTrack(a,a.walking,rebirthWildTrackSpec(a.type));}})));

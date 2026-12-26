@@ -11,6 +11,16 @@ const hook=`
 window.woodProposalQA={
  outcome(){return {record:state.residentWoodProposal,project:state.lifeProject?{...state.lifeProject}:null,
   wood:state.wood,stone:state.stone,tier:state.woodStorageTier,stored:state.woodStored,steps:state.autoSteps};},
+ painted(){
+  const original=drawResidentWoodPile,log=drawStoredTimber,stone=poly;
+  const got={wood:0,stone:0,visible:false};
+  drawResidentWoodPile=function(){
+   got.visible=true;drawStoredTimber=function(...args){got.wood++;return log(...args);};
+   poly=function(...args){got.stone++;return stone(...args);};
+   try{return original();}finally{drawStoredTimber=log;poly=stone;}
+  };
+  try{this.drawPile();return got;}finally{drawResidentWoodPile=original;}
+ },
  site(){
   const p=residentWoodPile(),r=[];
   for(const dx of [-86,0,86])for(const dy of [-60,-20,6])r.push([dx,dy,incaLand(woodPlot.x+dx,woodPlot.y+dy)]);
@@ -36,9 +46,15 @@ window.woodProposalQA={
    const active=lifeProjectTick(50);
    ticks++;walked+=dist(at,state);
    if(!active||kind==='offer'&&state.residentWoodProposal==='offered'||
-        kind==='stage'&&(state.lifeProject?.stage??9)>=1||state.woodStorageTier)break;
+        (kind==='stage'||kind==='stage2')&&(state.lifeProject?.stage??9)>=(kind==='stage'?1:2)||state.woodStorageTier)break;
   }
   state.autonomy=false;const o=this.outcome();return {initial,now:{x:state.x,y:state.y},walked,ticks,...o};
+ },
+ watchStoreButton(id){
+  const node=document.getElementById(id);if(!node)throw Error('Missing store button: '+id);
+  window.storeExchange=null;
+  const action=node.onclick,qa=this;
+  node.onclick=function(event){const before=qa.outcome();const result=action.call(this,event);window.storeExchange={before,after:qa.outcome()};return result;};
  },
  stock(n){state.wood=n;},
  age(){time+=3600000;},
@@ -86,6 +102,7 @@ function daynightFixture(){controlledSibling='haigen';state.autonomy=true;state.
    assert.deepEqual([offered.wood,offered.stone,offered.tier,offered.project],[21,40,0,null]);
    await reload();
    assert.equal((await values()).record,'offered');
+   assert.deepEqual(await p.evaluate(()=>woodProposalQA.painted()),{wood:7,stone:3,visible:true});
    if(capture){await p.evaluate(()=>woodProposalQA.drawPile());await p.screenshot({path:capture+'/'+width+'-supplies.png'});}
    await tap();await note.waitFor({timeout:6000});
    await p.waitForFunction(()=>document.querySelector('#modalBody img')?.naturalWidth>0);
@@ -98,6 +115,7 @@ function daynightFixture(){controlledSibling='haigen';state.autonomy=true;state.
    if(mode==='decline'){
     await p.getByRole('button',{name:'Decline',exact:true}).tap();await reload();
     const a=await values();assert.deepEqual([a.record,a.tier,a.wood,a.stone,a.project],['declined',0,21,40,null]);
+    assert.deepEqual(await p.evaluate(()=>woodProposalQA.painted()),{wood:0,stone:0,visible:false});
     assert.equal((await p.evaluate(()=>woodProposalQA.batch('offer'))).record,'declined');
     await tap('shed');await p.getByRole('heading',{name:'Wood Storage',exact:true}).waitFor();
     await p.getByRole('button',{name:'Build wood shed · 7 wood, 3 stone'}).tap();
@@ -115,16 +133,55 @@ function daynightFixture(){controlledSibling='haigen';state.autonomy=true;state.
     await p.getByRole('button',{name:'Approve build'}).tap();
     await p.evaluate(()=>window.testStaleApprove());
     let a=await chosen();assert.deepEqual([a.residentWoodProposal,a.wood,a.stone,a.woodStorageTier],['approved',14,37,0]);
+    assert.deepEqual(await p.evaluate(()=>woodProposalQA.painted()),{wood:7,stone:3,visible:true});
+    if(capture)await p.screenshot({path:capture+'/'+width+'-approved-pile.png'});
+    await tap();
+    const progress=p.getByRole('heading',{name:'Haigen’s wood shed · approved work',exact:true});
+    await progress.waitFor({timeout:5000});
+    assert.match(await p.locator('#modalBody').innerText(),/1 of 3 · Stone foundations/);
+    assert.match(await p.locator('#modalBody').innerText(),/7 wood and 3 stone remaining/);
+    assert.equal(await p.getByRole('button',{name:'Approve build'}).count(),0);
+    if(capture)await p.screenshot({path:capture+'/'+width+'-approved-progress.png'});
+    await p.getByRole('button',{name:'Close progress'}).tap();
+    assert.deepEqual([(await values()).wood,(await values()).stone],[14,37]);
     await tap('shed');assert.equal(await p.getByRole('button',{name:'Build wood shed · 7 wood, 3 stone'}).count(),0);
     await p.getByRole('button',{name:'Close panel'}).tap();
     const work=await p.evaluate(()=>woodProposalQA.batch('stage',true));
     assert.ok(work.walked>55&&work.ticks>=48,JSON.stringify(work));
     assert.deepEqual([work.project?.stage,work.wood,work.stone,work.tier],[1,14,37,0]);
     await reload();assert.equal((await values()).project.stage,1);
+    assert.deepEqual(await p.evaluate(()=>woodProposalQA.painted()),{wood:5,stone:2,visible:true});
+    if(capture)await p.screenshot({path:capture+'/'+width+'-stage1.png'});
+    await tap();await progress.waitFor({timeout:5000});
+    assert.match(await p.locator('#modalBody').innerText(),/2 of 3 · Structural supports/);
+    assert.match(await p.locator('#modalBody').innerText(),/5 wood and 2 stone remaining/);
+    await p.getByRole('button',{name:'Close progress'}).tap();
+    assert.deepEqual([(await values()).wood,(await values()).stone],[14,37]);
+    const stage2=await p.evaluate(()=>woodProposalQA.batch('stage2',true));
+    assert.deepEqual([stage2.project?.stage,stage2.wood,stage2.stone,stage2.tier],[2,14,37,0]);
+    await reload();assert.deepEqual(await p.evaluate(()=>woodProposalQA.painted()),{wood:2,stone:1,visible:true});
+    if(capture)await p.screenshot({path:capture+'/'+width+'-stage2.png'});
+    await tap();await progress.waitFor({timeout:5000});
+    assert.match(await p.locator('#modalBody').innerText(),/3 of 3 · Weatherproof roof/);
+    assert.match(await p.locator('#modalBody').innerText(),/2 wood and 1 stone remaining/);
+    await p.getByRole('button',{name:'Close progress'}).tap();
     const done=await p.evaluate(()=>woodProposalQA.batch('done'));
     assert.deepEqual([done.record,done.project,done.wood,done.stone,done.tier,done.stored],['built',null,14,37,1,0]);
     await reload();a=await chosen();assert.deepEqual([a.residentWoodProposal,a.wood,a.stone,a.woodStorageTier,a.woodStored],['built',14,37,1,0]);
+    assert.deepEqual(await p.evaluate(()=>woodProposalQA.painted()),{wood:0,stone:0,visible:false});
     if(capture){await p.evaluate(()=>woodProposalQA.drawPile('shed'));await p.screenshot({path:capture+'/'+width+'-finished.png'});}
+    await tap('shed');await p.getByRole('heading',{name:'Wood Storage',exact:true}).waitFor();
+    await p.evaluate(()=>woodProposalQA.watchStoreButton('homesteadAction0'));
+    await p.getByRole('button',{name:'Deposit all carried wood'}).tap();
+    const deposit=await p.evaluate(()=>storeExchange);
+    assert.ok(deposit.before.wood>0);
+    assert.deepEqual([deposit.after.wood,deposit.after.stored],[0,deposit.before.wood+deposit.before.stored]);
+    await p.evaluate(()=>woodProposalQA.watchStoreButton('homesteadAction1'));
+    await p.getByRole('button',{name:'Withdraw up to carrying limit'}).tap();
+    const withdraw=await p.evaluate(()=>storeExchange);
+    assert.ok(withdraw.before.stored>0);
+    assert.deepEqual([withdraw.after.wood,withdraw.after.stored],[withdraw.before.wood+withdraw.before.stored,0]);
+    await reload();assert.equal((await values()).stored,0);
    }
    assert.deepEqual(errors,[]);console.log(width+'×'+height+' '+mode+' passed');await p.close();
   }
