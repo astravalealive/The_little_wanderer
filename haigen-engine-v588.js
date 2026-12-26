@@ -4701,8 +4701,11 @@ function layoutWorldToast(){
  }
 }
 addEventListener('resize',layoutWorldToast);
-function notify(s){
+function notify(s,options){
  const toast=$('toast');
+ // Resident background work is already visible in the world. It should not
+ // interrupt a notice the player is still reading. Direct actions retain priority.
+ if(options?.passive===true&&toast.classList.contains('show'))return;
  // Keep repeat notices from hiding the world for longer; do not alter their callers' effects.
  if(toast.classList.contains('show')&&toast.textContent===s&&!uiPanelOpen())return;
  toast.textContent=s;clearTimeout(toastTimer);
@@ -7788,8 +7791,9 @@ function drawSmallTrailFire(p,lit){
  ctx.restore();
 }
 function fireLoaded(f){return f.loaded===true||f.lit===true}
-function loadCampfire(f,actor=state){if(fireLoaded(f)||dist(actor,f)>112)return false;const availableStore=Number.isFinite(state.woodStored)?Math.max(0,state.woodStored):0;const carried=Number.isFinite(state.wood)?Math.max(0,state.wood):0;const stored=state.woodStorageTier&&dist(actor,cottage)<510?availableStore:0;if(stored+carried<3)return false;const fromStore=Math.min(3,stored);state.woodStored=availableStore-fromStore;state.wood=carried-(3-fromStore);f.loaded=true;f.lit=false;f.fuel=0;save();notify('🪵 Campfire loaded.');return true}
-function lightCampfire(f,actor=state){if(!fireLoaded(f)||f.lit===true||dist(actor,f)>112)return false;f.lit=true;f.fuel=1200;soundEffect('firelight',f);save();notify('🔥 Campfire lit!');return true}
+function passiveFireNotice(actor){return actor!==state&&!(actor===incaActor&&controlledSibling==='inca');}
+function loadCampfire(f,actor=state){if(fireLoaded(f)||dist(actor,f)>112)return false;const availableStore=Number.isFinite(state.woodStored)?Math.max(0,state.woodStored):0;const carried=Number.isFinite(state.wood)?Math.max(0,state.wood):0;const stored=state.woodStorageTier&&dist(actor,cottage)<510?availableStore:0;if(stored+carried<3)return false;const fromStore=Math.min(3,stored);state.woodStored=availableStore-fromStore;state.wood=carried-(3-fromStore);f.loaded=true;f.lit=false;f.fuel=0;save();notify('🪵 Campfire loaded.',{passive:passiveFireNotice(actor)});return true}
+function lightCampfire(f,actor=state){if(!fireLoaded(f)||f.lit===true||dist(actor,f)>112)return false;f.lit=true;f.fuel=1200;soundEffect('firelight',f);save();notify('🔥 Campfire lit!',{passive:passiveFireNotice(actor)});return true}
 function tendFire(f,actor){
  if(!f||dist(actor,f)>112)return false;
  if(!fireLoaded(f))return loadCampfire(f,actor);

@@ -71,7 +71,22 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
       const bubble=$('incaSpeech');
       return {visible:getComputedStyle(bubble).visibility==='visible',text:bubble.textContent};
      },
-     notify,silence:silenceWorldToast
+     notify,silence:silenceWorldToast,
+     // Isolate the real notice timer from unrelated autonomous world notices.
+     // The actual renderer and movement resume for the rest of the test.
+     holdWorld(on){pageSuspended=on;},
+     realFire(manual=false){
+      // A campfire and the nearby actor in a disposable test world. Exercise
+      // actual load and light, not a fake toast or an injected lit state.
+      const existing=campsiteFire(),f=existing||{kind:'campfire',...firstFire},actor=manual?state:grandBook.actors.nanny;
+      const old={...f},oldAt={x:actor.x,y:actor.y},stock={wood:state.wood,woodStored:state.woodStored};if(!existing)state.structures.push(f);
+      Object.assign(f,{loaded:false,lit:false,fuel:0});Object.assign(state,{wood:6,woodStored:0});
+      Object.assign(actor,{x:f.x+60,y:f.y+32});
+      const readToast=()=>({word:$('toast').textContent,shown:$('toast').classList.contains('show')});
+      const loaded=loadCampfire(f,actor),wood=state.wood,afterLoad=readToast(),lit=lightCampfire(f,actor),fuel=f.fuel,toast=readToast();
+      Object.assign(actor,oldAt);Object.assign(state,stock);if(existing)Object.assign(f,old);else state.structures=state.structures.filter(v=>v!==f);save();
+      return {loaded,wood,afterLoad,lit,fuel,toast};
+     }
     };
    `+mark)});
   });
@@ -82,13 +97,24 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   await page.evaluate(()=>new Promise(resolve=>setTimeout(resolve,900)));
   const status=()=>page.evaluate(()=>promptQA.status());
   const notice='Row back to the original mooring before you leave the lake, then step ashore on the clear bank beside the jetty.';
-  await page.evaluate(text=>promptQA.notify(text),notice);
+  await page.evaluate(text=>{promptQA.holdWorld(true);promptQA.silence();promptQA.notify(text);},notice);
   const start=Date.now();
+  await pause(1100);
+  const residentFire=await page.evaluate(()=>promptQA.realFire());
+  assert.ok(residentFire.loaded&&residentFire.wood===3&&residentFire.lit&&residentFire.fuel===1200,JSON.stringify(residentFire));
+  assert.deepEqual(residentFire.afterLoad,{word:notice,shown:true});
+  assert.deepEqual(residentFire.toast,{word:notice,shown:true},'real passive fire work must not replace the active long notice');
   await pause(Math.max(0,3650-(Date.now()-start)));
   assert.equal((await status()).toast.word,notice);
   assert.equal((await status()).toast.shown,true,'long notice outlives the old fixed three seconds');
   await page.waitForFunction(()=>!promptQA.status().toast.shown,null,{timeout:8500});
   assert.ok(Date.now()-start<12500,'long notices eventually clear');
+  assert.equal((await status()).toast.word,notice,'the same real notice expired, not a replacement');
+  const manualFire=await page.evaluate(()=>{promptQA.notify('A short note.');return promptQA.realFire(true);});
+  assert.ok(manualFire.loaded&&manualFire.wood===3&&manualFire.lit&&manualFire.fuel===1200);
+  assert.match(manualFire.afterLoad.word,/Campfire loaded/);assert.match(manualFire.toast.word,/Campfire lit/);assert.ok(manualFire.toast.shown);
+  console.log('Actual resident fire preserves notice, direct player fire supersedes:',JSON.stringify({residentFire,manualFire}));
+  await page.evaluate(()=>{promptQA.silence();promptQA.holdWorld(false);});
   const place=(kind,z,edge=false)=>page.evaluate(a=>promptQA.placement(...a),[kind,z,edge]);
   const cue=async t=>{try{await page.waitForFunction(t=>promptQA.status().drawn?.text===t,t,{timeout:7500});}catch(e){console.error(t,JSON.stringify((await status()).debug),errors);throw e;}};
   const clearOfHud=(s,r)=>assert.ok(!s.hud.some(h=>overlaps(r,h)),JSON.stringify({r,collisions:s.hud.filter(h=>overlaps(r,h)).map(h=>h.id),w:s.w,h:s.h}));
@@ -164,3 +190,4 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   console.log('PASS readable prompts: dock and coop touch, tablet zooms, four HUD layouts, longer notices and menu clearance.');
  }finally{await b.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
+
