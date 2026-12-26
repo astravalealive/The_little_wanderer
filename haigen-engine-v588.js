@@ -5339,7 +5339,44 @@ function harvest(o){if(o.type==='rock')return false;if(o.type==='bush')return pi
 const autoThought=()=>state.food<2&&state.berries<3?'We need berries for food.':state.wood<3?'We should collect wood for our camp.':state.stone<2?'I think we need more stone.':!state.structures.some(s=>s.kind==='campfire')?'I have an idea: let us build a campfire together!':'I want to explore the woods with Dylan and Skölli.';
 
 const autoIgnore=new Map();
+// Renewable field lessons identify the real source, not where the gatherer
+// happened to stand. A small familiarity preference never overrides safety,
+// depletion, the actual visible scenery, or a failed-route cooldown.
+const haigenForageKinds=Object.freeze({bush:'berries',mushroom:'mushrooms',flower:'flowers'});
+function haigenForageValid(o,edibleOnly=false,checkDanger=true){
+ return !!o&&!!haigenForageKinds[o.type]&&teamSceneryOK(o)&&flowerHasHabitat(o)&&!landingClear(o)&&
+  (o.type!=='bush'||berryReady(o))&&(!edibleOnly||o.type!=='mushroom'||!medicinalMushroom(o))&&
+  (autoIgnore.get(o.id)||0)<=Date.now()&&(!checkDanger||!campDanger(o.x,o.y));
+}
+function haigenForageTarget(kind,edibleOnly=false){
+ const known=new Set(fieldBook('haigen').filter(e=>e?.kind===haigenForageKinds[kind]&&Number.isFinite(e.x)&&Number.isFinite(e.y)).map(e=>e.x+','+e.y));
+ const nearby=[];
+ for(const o of sceneryInView(state.x,state.y,1900,1900)){
+  if(o.type!==kind)continue;
+  const d=dist(o,state);
+  if(d<1900&&haigenForageValid(o,edibleOnly,false))nearby.push({o,d});
+ }
+ nearby.sort((a,b)=>a.d-b.d);
+ let best=null,rank=Infinity;
+ for(const {o} of nearby.slice(0,65)){
+  if(campDanger(o.x,o.y))continue;
+  const score=mindTargetScore(o)-(known.has(o.x+','+o.y)?80:0);
+  if(score<rank){rank=score;best=o;}
+ }
+ return best;
+}
+function learnHaigenForage(o){
+ const kind=haigenForageKinds[o?.type];if(!kind)return;
+ const line=kind==='berries'?'I picked ripe berries here.':kind==='mushrooms'?'I picked '+(medicinalMushroom(o)?'medicinal':'edible')+' mushrooms here.':'I collected '+flowerKind(o).name+' here.';
+ const key=kind+':'+Math.round(o.x/120)+':'+Math.round(o.y/120),prior=fieldBook('haigen').find(e=>e?.key===key);
+ if(!prior)recordFieldLesson('haigen',kind,o,line);
+ else if(prior.x!==o.x||prior.y!==o.y||prior.source!=='experience'){
+  // Refine a legacy/imparted cell only after this genuine harvest.
+  Object.assign(prior,{kind,x:o.x,y:o.y,detail:line,source:'experience',at:Date.now()});
+ }
+}
 const autoTarget=(requested=mindChooseResource())=>{
+ if(haigenForageKinds[requested])return haigenForageTarget(requested);
  const nearby=[];
  for(const o of objects){
   if(o.type!==requested||campsiteProtected(o)||!flowerHasHabitat(o)||state.removed.includes(o.id))continue;
@@ -8941,14 +8978,14 @@ function hungerDrive(dt){
  }
  if(state.gardenTier&&(gardenRipe()||vegetableBasket())){const basket=vegetableBasket();if(farmWork(state,dt,false,true)){if(vegetableBasket()>basket)livingMemory('I picked vegetables to take to the food store.');return true;}}
  if(wanderer.ready&&atelier.purse>=3&&dist(state,wanderer)<450){autoPlan('buy a meal from the travelling trader','survival-buy');if(dist(state,wanderer)>=85){autoTravel(wanderer,dt,75);return true}if(wandererTrade('food',1,3,true)){autoPause=800;return true}}
- if(hungerTarget&&(state.removed.includes(hungerTarget.id)||(hungerTarget.type==='bush'&&!berryReady(hungerTarget)))){hungerTarget=null;hungerRouteAge=0}
+ if(hungerTarget&&!haigenForageValid(hungerTarget,true)){hungerTarget=null;hungerRouteAge=0;hungerSearchAt=0;autoResetNav()}
  if(hungerTarget){hungerRouteAge+=dt;if(hungerRouteAge>25000){autoIgnore.set(hungerTarget.id,Date.now()+30000);hungerTarget=null;hungerRouteAge=0;autoResetNav()}}
- if(!hungerTarget&&time>=hungerSearchAt){hungerSearchAt=time+1000;hungerTarget=autoTarget('bush')||autoTarget('mushroom');hungerRouteAge=0}
+ if(!hungerTarget&&time>=hungerSearchAt){hungerSearchAt=time+1000;hungerTarget=haigenForageTarget('bush',true)||haigenForageTarget('mushroom',true);hungerRouteAge=0}
  if(hungerTarget){
   autoPlan('forage for food','hunger-forage:'+hungerTarget.id);
   if(dist(state,hungerTarget)>74){autoTravel(hungerTarget,dt,74);return true}
   const target=hungerTarget;hungerTarget=null;hungerRouteAge=0;autoResetNav();
-  if(harvest(target)){if(target.type==='mushroom')gatherMushroom(target);state.autoSteps++;save()}else autoIgnore.set(target.id,Date.now()+30000);
+  if(haigenForageValid(target,true)&&harvest(target)){if(target.type==='mushroom')gatherMushroom(target);learnHaigenForage(target);state.autoSteps++;save()}else autoIgnore.set(target.id,Date.now()+30000);
   autoPause=800;return true;
  }
  if(snack){eatFood();autoPause=950;return true}
@@ -8964,16 +9001,16 @@ function livingMemory(text,type='memory'){
  mindWrite(text,type);save();
 }
 function livingForage(kind,dt){
- if(livingTarget&&(livingTarget.type!==kind||state.removed.includes(livingTarget.id)||(kind==='bush'&&!berryReady(livingTarget)))){livingTarget=null;livingTargetAge=0}
+ if(livingTarget&&(livingTarget.type!==kind||!haigenForageValid(livingTarget))){livingTarget=null;livingTargetAge=0;livingScanAt=0;autoResetNav()}
  if(livingTarget){livingTargetAge+=dt;if(livingTargetAge>25000){autoIgnore.set(livingTarget.id,Date.now()+30000);livingTarget=null;livingTargetAge=0;autoResetNav()}}
  if(!livingTarget&&time>=livingScanAt){livingScanAt=time+1200;livingTarget=autoTarget(kind);livingTargetAge=0}
  if(!livingTarget)return false;
  const target=livingTarget;
  if(dist(state,target)>74){autoTravel(target,dt,74);return true}
  livingTarget=null;livingTargetAge=0;autoResetNav();
- if(harvest(target)){
+ if(haigenForageValid(target)&&harvest(target)){
   if(kind==='flower')gatherFlower(target);else if(kind==='mushroom')gatherMushroom(target);
-  state.autoSteps++;autoPause=800;save();
+  learnHaigenForage(target);state.autoSteps++;autoPause=800;save();
  }else autoIgnore.set(target.id,Date.now()+30000);
  return true;
 }
@@ -9196,8 +9233,8 @@ function autonomousTick(dt){
  if(autoFireChore(dt))return;
  if(siblingSenseCuriosity('haigen',dt))return;
  if(independentChoiceTick(dt))return;
+ if(autoDestination&&haigenForageKinds[autoDestination.type]&&!haigenForageValid(autoDestination)){autoDestination=null;autoResetNav();}
  if(autoDestination&&(state.removed.includes(autoDestination.id)||
- (autoDestination.type==='bush'&&!berryReady(autoDestination))||
  (autoIgnore.get(autoDestination.id)||0)>Date.now()))autoDestination=null;
  if(!autoDestination){
   const wanted=autoResourceWanted();
@@ -9211,12 +9248,12 @@ function autonomousTick(dt){
  if(autoDestination){
   if(dist(state,autoDestination)>74){autoTravel(autoDestination,dt,74);return}
   const found=autoDestination;autoDestination=null;autoResetNav();
-  if(!harvest(found)){autoIgnore.set(found.id,Date.now()+30000);autoPause=500;return}
+  if((haigenForageKinds[found.type]&&!haigenForageValid(found))||!harvest(found)){autoIgnore.set(found.id,Date.now()+30000);autoPause=500;return}
   if(found.type==='tree'){gainWood(state.tools.axe?4:2);mindEvent('gather','tree')}
   else if(found.type==='rock'){autoDestination=null;return}
   else if(found.type==='flower')gatherFlower(found);
   else if(found.type==='mushroom')gatherMushroom(found);
-  state.autoSteps++;autoPause=700+rand(0,700);
+  learnHaigenForage(found);state.autoSteps++;autoPause=700+rand(0,700);
   autoPlan('finished gathering '+found.type,'done:'+state.autoSteps);
   save();return;
  }
