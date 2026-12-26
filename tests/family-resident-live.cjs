@@ -26,7 +26,7 @@ try{
    // side of the 240-unit company gate by the time Playwright starts.
    const lore={previous:residentLoreRuns.amy,backoff:residentLoreBackoff.amy};
    delete residentLoreRuns.amy;residentLoreBackoff.amy=state.residentClock+90000;
-   for(const row of objects)if(row.type==='bush'&&dist(cottage,row)<670)state.harvestedAt[row.id]=Date.now();
+   for(const row of objects)if(row.type==='bush'&&dist(cottage,row)<=895)state.harvestedAt[row.id]=Date.now();
    try{
     const noChores=!amyWorkTarget(amyActor,'gather')&&!amyWorkTarget(amyActor,'tend');
     let away=0,scouted=false,stoodDry=true;
@@ -50,7 +50,7 @@ try{
    const oldStock=state.food,oldBag=bag.berries,stamps={...state.harvestedAt};
    const boar={id:900043,type:'boar',x:home.x-246,y:home.y};
    state.daytime=54;state.food=0;bag.berries=0;
-   for(const o of objects)if(o.type==='bush'&&dist(cottage,o)<730)state.harvestedAt[o.id]=Date.now();
+   for(const o of objects)if(o.type==='bush'&&dist(cottage,o)<=895)state.harvestedAt[o.id]=Date.now();
    Object.assign(amyActor,{...home,ready:true,wait:0,residentRouteKey:'amy'});
    Object.assign(amyTrip,{action:null,goal:null,path:null,retry:0,completes:0,holdUntil:0,scoutAfter:0,scoutIndex:0});
    Object.assign(book.needs,{food:83,energy:89,health:94});
@@ -184,7 +184,7 @@ try{
    state.amyLodging.position={...home};state.familyAmyMeet={haigen:true,inca:true};
    Object.assign(residentBook.actors.amy.needs,{food:81,energy:84,health:88});
    Object.assign(state,{x:home.x-20,y:home.y});
-   for(const row of objects)if(row.type==='bush'&&dist(cottage,row)<670)state.harvestedAt[row.id]=Date.now();
+   for(const row of objects)if(row.type==='bush'&&dist(cottage,row)<=895)state.harvestedAt[row.id]=Date.now();
    const old=objects.find(o=>o.type==='tree'&&campsiteProtected(o));
    if(!old)throw Error('No cleared tree inside established campsite: '+JSON.stringify(objects.filter(o=>o.type==='tree').map(o=>[o.id,Math.round(dist(cottage,o))]).sort((a,b)=>a[1]-b[1]).slice(0,12)));
    state.removed.push(old.id);state.harvestedAt[old.id]=Date.now()-regrowMs.tree*2;

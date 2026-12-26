@@ -65,6 +65,9 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.ht
       if(!picked)return null;
       const start=startFor(picked);Object.assign(a,start,{ready:true,room:null,wait:0,target:null});
       Object.assign(n,{energy:90,health:100,food:87});
+      // Isolate this marked-work/fatigue trial from a prior autonomous
+      // Knowledge Stone outing still active when the disposable save loaded.
+      delete residentLoreRuns.amy;residentLoreBackoff.amy=state.residentClock+90000;
       Object.assign(amyTrip,{action:'gather',goal:null,path:null,retry:0,holdUntil:0,completes:0,observeAt:Infinity});
       state.amyLodging.berries=0;
       Object.assign(incaActor,{x:1540,y:1406,ready:true,room:null});

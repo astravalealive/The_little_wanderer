@@ -37,7 +37,13 @@ assert.equal(url.hostname,'127.0.0.1');
      draw();
      const hit=campCheckInHits.find(h=>h.name==='Big Nanny');
      const g=gameCanvas.getBoundingClientRect(),z=worldZoom();
-     const tap={x:g.left+(W/2+(hit.x-cam.x)*z)*g.width/W,y:g.top+(H/2+(hit.y-70-cam.y)*z)*g.height/H};
+     // Use exposed painted Nanny, not a different resident walking in
+     // front of her. Check-in deliberately gives foreground people priority.
+     const front=(x,y)=>[...campCheckInHits].reverse().find(h=>Math.abs(x-h.x)<=h.halfW&&y>=h.y-h.height&&y<=h.y+4);
+     const target=[70,96,100,55,40].map(d=>({x:hit.x,y:hit.y-d})).find(q=>front(q.x,q.y)===hit);
+     if(!target&&!playerRequest)throw Error('No exposed Nanny check-in point');
+     const q=target||{x:hit.x,y:hit.y-70};
+     const tap={x:g.left+(W/2+(q.x-cam.x)*z)*g.width/W,y:g.top+(H/2+(q.y-cam.y)*z)*g.height/H};
      return {tap,small:campCheckInHits.some(h=>h.name==='Incey Wincey'),path:inceyFindLoop(a),ready:inceyCanRequest(playerRequest?'player':'mam'),niko:{x:nico.x,y:nico.y}};
     },
     speak:()=>speakToNico(),
