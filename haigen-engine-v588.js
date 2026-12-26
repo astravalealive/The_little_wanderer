@@ -16267,8 +16267,14 @@ function drawWoodlandFloorV391(nightMix){
 
 
 // V424: coherent, zoom-aware marsh dressing. Decorative art never blocks movement.
+const fenDetailRegion=expandedRegions.find(r=>r.id==='fen');
 function drawFenDetail(night){
  const z=worldZoom(),left=cam.x-W/(2*z)-120,right=cam.x+W/(2*z)+120;
+ // All marsh plants, mist, arenas and bridges lie within this lateral
+ // envelope. Include the full biome warp and the widest 125u mist fringe.
+ // The trail spans Y, so do not vertically cull it.
+ if(fenDetailRegion&&(left>fenDetailRegion.x+fenDetailRegion.w+biomeWarpX+160||
+    right<fenDetailRegion.x-biomeWarpX-160))return;
  const top=cam.y-H/(2*z)-120,bottom=cam.y+H/(2*z)+120;
  const size=105;
  ctx.save();ctx.lineCap='round';

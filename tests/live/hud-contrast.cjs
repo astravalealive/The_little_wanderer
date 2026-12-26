@@ -42,7 +42,43 @@ const gearClear=page=>page.evaluate(()=>{
     assert.ok(source.includes(gate));
     const body=source.replace(gate,"if(!window.hudQAHold&&!$('overlay').classList.contains('open')){const t=measure?");
     assert.ok(body.includes(mark));
+    // A reference copy of the exact marsh painter without the new culling guard.
+    const start=body.indexOf('function drawFenDetail(night){'),end=body.indexOf('// World overhaul #275:',start);
+    assert.ok(start>=0&&end>start);
+    const cut=/ if\(fenDetailRegion&&[\s\S]*?\)return;/;
+    const original=body.slice(start,end);assert.ok(cut.test(original));
+    const reference=original.replace(cut,'').replace('function drawFenDetail(','function drawFenDetailReference(');
     await r.fulfill({response,body:body.replace(mark,`
+     ${reference}
+     window.fenCullingQA=()=>{
+      const oldCam={...cam},oldZoom=cameraZoom,region=expandedRegion,stamp=performance.now(),savedNow=Object.getOwnPropertyDescriptor(performance,'now');
+      window.hudQAHold=true;
+      let queries=0;expandedRegion=(...args)=>{queries++;return region(...args);};
+      Object.defineProperty(performance,'now',{configurable:true,value:()=>stamp});
+      const paint=(fn,x,y,zoom,n)=>{
+       cam.x=x;cam.y=y;cameraZoom=zoom;const z=worldZoom();
+       ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,cv.width,cv.height);
+       ctx.setTransform(cv.width/W,0,0,cv.height/H,0,0);ctx.translate(W/2,H/2);ctx.scale(z,z);ctx.translate(-cam.x,-cam.y);
+       queries=0;fn(n);const count=queries;ctx.restore();
+       const rgba=ctx.getImageData(0,0,cv.width,cv.height).data;return {pixels:new Uint32Array(rgba.buffer),count};
+      };
+      const results=[];
+      try{
+       for(const zoom of [.24,.70,1.2]){
+        cameraZoom=zoom;const span=W/(2*worldZoom())+120,edgeR=fenDetailRegion.x+fenDetailRegion.w+biomeWarpX+160,edgeL=fenDetailRegion.x-biomeWarpX-160;
+        for(const [name,x,y,n] of [
+         ['camp',1540,1406,0],['coast',2700,7400,1],['east',7600,6500,0],
+         ['west',-6100,1700,1],['east-edge-out',edgeR+span+1,1100,0],['east-edge-in',edgeR+span-1,1100,0],
+         ['west-edge-out',edgeL-span-1,1100,1],['west-edge-in',edgeL-span+1,1100,1],
+         ['marsh',-2750,450,0],['arena',-2200,2150,1],['north-trail',-2800,-4300,0]]){
+         const old=paint(drawFenDetailReference,x,y,zoom,n),now=paint(drawFenDetail,x,y,zoom,n);
+         let changed=0,painted=0;for(let i=0;i<old.pixels.length;i++){if(old.pixels[i]!==now.pixels[i])changed++;if(old.pixels[i]>>>24)painted++;}
+         results.push({name,zoom,changed,painted,oldQueries:old.count,newQueries:now.count});
+        }
+       }
+      }finally{expandedRegion=region;if(savedNow)Object.defineProperty(performance,'now',savedNow);else delete performance.now;Object.assign(cam,oldCam);cameraZoom=oldZoom;draw();}
+      return results;
+     };
      window.hudRenderDedupQA=()=>{
       window.hudQAHold=true;
       // Hold the existing simulation exactly as contrast does; exercise
@@ -180,6 +216,13 @@ const gearClear=page=>page.evaluate(()=>{
     const m=dedup.critical['incaMeter_'+k];assert.equal(m.aria,String(v));assert.equal(m.fill,v+'%');
    }
 
+   const fen=await page.evaluate(()=>fenCullingQA());
+   assert.equal(fen.length,33);
+   assert.ok(fen.every(x=>x.changed===0),'exact marsh layer pixels must be unchanged');
+   for(const x of fen.filter(x=>x.name==='east-edge-out'||x.name==='west-edge-out'||x.name==='east'||x.name==='camp'))
+    assert.ok(x.oldQueries>0&&x.newQueries===0&&x.painted===0,JSON.stringify(x));
+   assert.ok(fen.filter(x=>x.name==='marsh'||x.name==='arena'||x.name==='north-trail').every(x=>x.painted>0&&x.oldQueries===x.newQueries));
+   console.log('Marsh layer exact pixel cases',size.width,JSON.stringify(fen));
    if(size.width===1024){
     await page.setViewportSize({width:844,height:390});
     await page.waitForFunction(()=>innerWidth===844);
