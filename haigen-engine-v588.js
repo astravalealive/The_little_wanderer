@@ -9119,6 +9119,12 @@ function autonomousTick(dt){
  }
  if(fishRoastDrive(dt))return;
  if(hungerDrive(dt))return;
+ // An agreed outing takes precedence over optional farm, trading and leisure
+ // plans. Needs, safety and actual player orders can still interrupt it.
+ if(siblingExpedition){
+  if(mindRetreat(dt))return;
+  if(haigenPartyTick(dt))return;
+ }
  if(autoPause<=0&&time>=autoRouteRetryAt&&state.energy>40&&state.hunger>40&&!homeInside&&dist(state,gardenPlot)<1200&&farmWork(state,dt))return;
  if(survivalFishing(dt))return;
  if(livingPreparation(dt))return;
@@ -9126,7 +9132,6 @@ function autonomousTick(dt){
  if(mindRetreat(dt))return;
  if(instructionTick(dt)||teamWalkOrder('haigen',dt))return;
  if(paintAI(dt))return;
- if(haigenPartyTick(dt))return;
  if(autonomousRuneTick(dt))return;
  if(siblingLeisureTick(dt,false))return;
  if(haigenLookoutTick(dt))return;
@@ -34183,10 +34188,11 @@ function endSiblingParty(m,success){
  if(success){const bond=state.sharedSiblingBond??={trust:50,encounters:0,lastAt:-1,memories:[]};bond.trust=Math.min(100,bond.trust+2);bond.memories.push({day:state.daytime,kind:'expedition',x:p.goal.x,y:p.goal.y,haigen:line,inca:line});if(bond.memories.length>80)bond.memories.shift();}
  save();
 }
+function siblingExpeditionMarkedOrder(){return state.teamOrders.some(j=>j.actor==='haigen'||j.actor==='inca');}
 function siblingExpeditionTick(dt,a,m,n){
  if(siblingExpedition){
   const p=siblingExpedition;
-  if(!partyEligible(a,m,true)||time>p.until||dist(a,state)>550){endSiblingParty(m,false);return false;}
+  if(!partyEligible(a,m,true)||siblingExpeditionMarkedOrder()||time>p.until||dist(a,state)>550){endSiblingParty(m,false);return false;}
   const remaining=dist(a,p.incaGoal)+dist(state,p.goal);if(p.bestRemaining===undefined||remaining<p.bestRemaining-12){p.bestRemaining=remaining;p.progressAt=time;}else if(!p.arrived&&time-p.progressAt>18000){endSiblingParty(m,false);return false;}
   if(campDanger(p.goal.x,p.goal.y)||campDanger(p.incaGoal.x,p.incaGoal.y)){endSiblingParty(m,false);return false;}
   if(dist(a,state)>170&&dist(a,p.incaGoal)<dist(state,p.goal)){a.moving=false;}else if(dist(a,p.incaGoal)>32)incaWalkTo(p.incaGoal,dt,30);else a.moving=false;
@@ -34196,7 +34202,7 @@ function siblingExpeditionTick(dt,a,m,n){
   }
   return true;
  }
- if(!partyEligible(a,m)||time<nextSiblingInvite||dist(a,state)>130||incaLeisure?.seated||haigenLeisure?.seated||incaOutingBusy())return false;
+ if(!partyEligible(a,m)||siblingExpeditionMarkedOrder()||time<nextSiblingInvite||dist(a,state)>130||incaLeisure?.seated||haigenLeisure?.seated||incaOutingBusy())return false;
  nextSiblingInvite=time+45000+Math.random()*60000;
  const leader=Math.random()<.5?'inca':'haigen';
  const origin=leader==='inca'?a:state;
@@ -34224,7 +34230,7 @@ function siblingExpeditionTick(dt,a,m,n){
 function haigenPartyTick(dt){
  const p=siblingExpedition;if(!p)return false;
  const m=incaMind();
- if(!partyEligible(incaActor,m)||time>p.until){endSiblingParty(m,false);return false;}
+ if(!partyEligible(incaActor,m)||siblingExpeditionMarkedOrder()||time>p.until){endSiblingParty(m,false);return false;}
  if(dist(state,incaActor)>170&&dist(state,p.goal)<dist(incaActor,p.incaGoal)){playerMotion.moving=false;return true;}
  if(dist(state,p.goal)>32)autoTravel(p.goal,dt,30,.12);else playerMotion.moving=false;
  return true;
