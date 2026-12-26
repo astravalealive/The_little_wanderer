@@ -40,6 +40,15 @@ const out=process.env.REBIRTH_QA_OUT;if(out)fs.mkdirSync(out,{recursive:true});
       return {fire:overlaps(0,-7),flame:overlaps(0,-104),side:overlaps(40,-78),standing:!mainHearthBlocks(a.x,a.y)};
      },
      dismiss(){close();},
+     upperFocus(){
+      // Freeze only the test's rendered camera/actor positions to hit
+      // the exact upper point already accepted by the ordinary fire hitbox.
+      pageSuspended=true;silenceWorldToast();draw();
+      const f=campsiteFire(),h=campCheckInHits.find(q=>q.name==='Grandad Kev');
+      return {overlap:!!h&&Math.abs(f.x-h.x)<=h.halfW&&f.y-122>=h.y-h.height&&f.y-122<=h.y+4,point:this.target(-122)};
+     },
+     thaw(){silenceWorldToast();pageSuspended=false;},
+     toastReport(){return {text:document.getElementById('toast').innerText,show:document.getElementById('toast').classList.contains('show'),panel:document.getElementById('overlay').classList.contains('open'),fire:this.status()};},
      status(){const f=campsiteFire();return {wood:state.wood,loaded:fireLoaded(f),lit:f.lit,x:f.x,y:f.y};},
      fishPrep(){
       const f=campsiteFire();
@@ -161,6 +170,15 @@ const out=process.env.REBIRTH_QA_OUT;if(out)fs.mkdirSync(out,{recursive:true});
    await p.screenshot({path:path.join(out,`fire-night-${width}.png`)});
   }
   await p.evaluate(()=>{mainFireQA.fishPrep();mainFireQA.overlap();});
+  const upper=await p.evaluate(()=>mainFireQA.upperFocus());
+  assert.ok(upper.overlap,'Valid upper flame has a resident check-in behind it');
+  assert.equal(await p.evaluate(({x,y})=>document.elementFromPoint(x,y)?.id,upper.point),'game');
+  await p.touchscreen.tap(upper.point.x,upper.point.y);
+  const report=await p.evaluate(()=>mainFireQA.toastReport());
+  assert.ok(report.show&&/campfire is burning/i.test(report.text)&&!report.panel,JSON.stringify(report));
+  assert.equal(report.fire.lit,true);assert.equal(report.fire.wood,7);
+  await p.evaluate(()=>mainFireQA.thaw());
+  // Repeat at the original point through the normal running frame.
   const flame=await p.evaluate(()=>mainFireQA.target(-104));
   assert.equal(await p.evaluate(({x,y})=>document.elementFromPoint(x,y)?.id,flame),'game');
   await p.touchscreen.tap(flame.x,flame.y);
