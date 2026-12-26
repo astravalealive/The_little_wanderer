@@ -29769,15 +29769,25 @@ function amyTendableTree(row,now=Date.now()){
  const age=now-state.harvestedAt[row.id];
  return Number.isFinite(age)&&age>=0&&age<regrowMs.tree-60000;
 }
+// The cleared camp's 650u radius hides all ordinary generated bushes.
+// Amy needs to forage beyond it, not harvest scenery that isn't there.
+function amyBerryReady(o){
+ return o?.type==='bush'&&berryReady(o)&&teamSceneryOK(o)&&!landingClear(o)&&
+  dist(cottage,o)<=895&&!campDanger(o.x,o.y);
+}
 function amyWorkTarget(a,kind,excluded=null,onlyId=null){
- const candidates=[],tending=kind==='tend',now=Date.now();
- for(const row of objects){
+ const candidates=[],tending=kind==='tend',now=Date.now(),clock=state.residentClock;
+ // Use her existing bounded firsthand record, not a second knowledge book.
+ // A real remembered source gets a small preference, never a safety waiver.
+ const familiar=new Set(tending?[]:residentBook.actors.amy.memory.filter(e=>e.tag==='goodGathering'&&e.author==='amy'&&e.via==='firsthand'&&
+  e.location&&clock>=e.at&&clock-e.at<=residentAI.tags.goodGathering.ttl).map(e=>e.location.x+','+e.location.y));
+ for(const row of sceneryInView(a.x,a.y,950,950)){
   if(excluded?.has(row.id)||onlyId!==null&&row.id!==onlyId)continue;
-  if(tending?!amyTendableTree(row,now):row.type!=='bush'||!berryReady(row))continue;
+  if(row.type!==(tending?'tree':'bush'))continue;
   const metric=dist(a,row);
-  if(metric>=(tending?950:680)||dist(cottage,row)>(tending?895:650)||campDanger(row.x,row.y)||
-     worldEditorHidden.has(row.id)||!canPlaceScenery(row)||(amyTrip.failedWork.get(row.id)||0)>state.residentClock)continue;
-  candidates.push({row,metric});
+  if(metric>=950||dist(cottage,row)>895||(amyTrip.failedWork.get(row.id)||0)>clock)continue;
+  if(tending?(!amyTendableTree(row,now)||campDanger(row.x,row.y)||worldEditorHidden.has(row.id)||!canPlaceScenery(row)):!amyBerryReady(row))continue;
+  candidates.push({row,metric:metric-(!tending&&familiar.has(Math.round(row.x)+','+Math.round(row.y))?80:0)});
  }
  candidates.sort((a,b)=>a.metric-b.metric);
  let probes=0;
@@ -29862,7 +29872,7 @@ function amySupplyTick(a,dt,now){
  }
  const goal=r.goal,resource=goal.resource;
  if(!amyCanStand(goal.x,goal.y)||campDanger(goal.x,goal.y)||
-    step.kind==='gather'&&(!resource||!berryReady(resource)||worldEditorHidden.has(resource.id)||!canPlaceScenery(resource)))return replan(step.id);
+    step.kind==='gather'&&!amyBerryReady(resource))return replan(step.id);
  if(step.kind==='deliver'&&bag.berries<step.amount+2)return replan(null);
  endHeadSeat('amy');amyTrip.goal=goal;
  const arrival=amyWalk(goal,dt,18,true);
@@ -29871,8 +29881,8 @@ function amySupplyTick(a,dt,now){
  if(!r.workAt){r.workAt=now+(step.kind==='gather'?1500:850);return true;}
  if(now<r.workAt)return true;
  if(step.kind==='gather'){
-  if(!berryReady(resource)||dist(a,resource)>83||bag.berries>=8)return replan(step.id);
-  state.harvestedAt[resource.id]=Date.now();const gained=Math.min(3,8-bag.berries);bag.berries+=gained;
+  if(!amyBerryReady(resource)||dist(a,resource)>83||bag.berries>=8||!takeRipeBerries(resource))return replan(step.id);
+  const gained=Math.min(3,8-bag.berries);bag.berries+=gained;
   plan.picked+=gained;plan.steps.shift();amyRecord('gather','done','berries','goodGathering',resource);
   r.key=null;r.goal=null;r.workAt=0;amyTrip.path=null;amyTrip.goal=null;save();return true;
  }
@@ -30140,7 +30150,10 @@ function tickAmy(dt){
   if(action==='scout'){if(Number.isInteger(amyTrip.goal?.index))amyTrip.scoutIndex=amyTrip.goal.index+1;amyTrip.scoutAfter=timeNow+30000;}
  }
  const {action,goal}=amyTrip;if(!action||!goal)return;
- const arrived=amyWalk(goal,dt);
+ if(action==='gather'&&!amyBerryReady(goal.resource)){
+  Object.assign(amyTrip,{action:null,goal:null,path:null,completes:0,retry:timeNow+400});return;
+ }
+ const arrived=amyWalk(goal,dt,19,action==='gather');
  if(arrived===null){
   if(goal.resource){
    if(amyTrip.failedWork.size>=48)amyTrip.failedWork.delete(amyTrip.failedWork.keys().next().value);
@@ -30152,8 +30165,8 @@ function tickAmy(dt){
  if(!amyTrip.completes){if(goal.resource)a.dir=trollFacing(goal.resource.x-a.x,goal.resource.y-a.y);amyTrip.completes=timeNow+({gather:1500,tend:2800,deliver:850,socialize:2500,rest:11000,recover:9000,eat:1800}[action]||1600);return;}
  if(timeNow<amyTrip.completes)return;
  const bag=state.amyLodging,resource=goal.resource;
- if(action==='gather'&&bag.berries<8&&resource?.type==='bush'&&berryReady(resource)){
-  state.harvestedAt[resource.id]=Date.now();bag.berries=Math.min(8,bag.berries+3);amyRecord('gather','done','berries','goodGathering',resource);
+ if(action==='gather'&&bag.berries<8&&amyBerryReady(resource)&&dist(a,resource)<=84&&takeRipeBerries(resource)){
+  bag.berries=Math.min(8,bag.berries+3);amyRecord('gather','done','berries','goodGathering',resource);
  }else if(action==='tend'&&amyTendableTree(resource)&&!worldEditorHidden.has(resource.id)&&canPlaceScenery(resource)){
   const age=Date.now()-state.harvestedAt[resource.id];
   if(age>=0&&age<regrowMs.tree-60000){

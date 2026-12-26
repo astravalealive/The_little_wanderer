@@ -77,6 +77,7 @@ on:
       - 'tests/live/haigen-forage-memory.cjs'
       - 'tests/live/harvest-provenance.cjs'
       - 'tests/live/amy-supply-plan-browser.cjs'
+      - 'tests/live/amy-forage-knowledge.cjs'
       - 'tests/live/rebirth-main-campfire.cjs'
       - 'tests/live/rebirth-torch-seating.cjs'
       - 'tests/live/kev-torch-removal.cjs'
@@ -147,6 +148,7 @@ jobs:
           node tests/live/amy-standing-profile.cjs
           node tests/live/amy-daytime-rounds.cjs
           node tests/live/amy-supply-plan-browser.cjs
+          node tests/live/amy-forage-knowledge.cjs
           node tests/live/amy-sapling-teamwork.cjs
           JSZIP_FILE="$PWD/node_modules/jszip/dist/jszip.min.js" node tests/live/garden-vegetable-baskets.cjs
           FAMILY_TRIAL_SEED=3 node tests/live/family-homesteads.cjs
