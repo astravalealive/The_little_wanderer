@@ -26992,7 +26992,10 @@ function tapNearbyMainHearthFocus(x,y){
  // A passerby's tall check-in rectangle should not cover the middle of the
  // bowl or the flame. Leave the larger rim and the rest of the sprite alone.
  const bowl=Math.pow(dx/53,2)+Math.pow((dy+43)/52,2)<=1;
- const flame=f.lit&&dy>=-114&&dy<=-45&&Math.abs(dx)<23;
+ // The top of the actual flame is a valid hearth target as well.
+ // Match the existing vertical hit extent, keeping narrow horizontal
+ // focus so a resident standing beside the fire remains selectable.
+ const flame=f.lit&&dy>=-126&&dy<=-45&&Math.abs(dx)<23;
  return (bowl||flame)&&tapCampfire(x,y);
 }
 function tapCampfire(x,y){

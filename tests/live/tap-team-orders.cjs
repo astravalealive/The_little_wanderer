@@ -82,7 +82,11 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.ht
       // Choose a real dry resource which the actual tap selector identifies,
       // not an injected fake plant or a new item handed to the actor.
       const options=objects.filter(o=>o.type===kind&&teamCollectible({kind,id:o.id})&&dist(o,state)>450&&dist(o,state)<900&&dist(o,cottage)>300&&!campDanger(o.x,o.y)&&start(o)).sort((q,r)=>dist(q,state)-dist(r,state));
-      picked=options.find(o=>{teamTapSelect(o.x,o.y-7);return teamSelection?.kind===kind&&teamSelection.id===o.id;});teamSelection=null;
+      // The art stall has explicit foreground tap priority. A directly
+      // selectable plant behind its actual hit rectangle is not an exposed
+      // test target (flower 1440 can move here as scenery sizes vary).
+      const stallCovers=o=>Math.abs(o.x-artCart.x)<=60&&o.y-7>=artCart.y-130&&o.y-7<=artCart.y+11;
+      picked=options.find(o=>{if(stallCovers(o))return false;teamTapSelect(o.x,o.y-7);return teamSelection?.kind===kind&&teamSelection.id===o.id;});teamSelection=null;
       if(!picked)return null;
       Object.assign(a,start(picked),{ready:true,room:null,napping:false,nightRest:false,activity:null,target:null,route:null,foodPause:0});
       Object.assign(cam,{x:picked.x,y:picked.y-38});cameraDetached=true;cameraZoom=.86;cameraLastPanAt=performance.now();draw();
@@ -334,7 +338,8 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.ht
   let experienced;
   for(const [i,kind,lesson] of [[0,'bush','berries'],[1,'mushroom','mushrooms'],[2,'flower','flowers']]){
    const target=await p.evaluate(([kind,clean])=>ordersQA.initIncaForage(kind,clean),[kind,i===0]);assert.ok(target,kind+' dry fixture');
-   await p.touchscreen.tap(target.at.x,target.at.y);assert.equal((await p.evaluate(()=>ordersQA.read())).selected,kind+':'+target.id);
+   assert.equal(await p.evaluate(({x,y})=>document.elementFromPoint(x,y)?.id,target.at),'game','Exposed resource tap is on the canvas');
+   await p.touchscreen.tap(target.at.x,target.at.y);assert.equal((await p.evaluate(()=>ordersQA.read())).selected,kind+':'+target.id,JSON.stringify({target,kind}));
    await p.locator('#interactBtn').tap();assert.deepEqual((await p.evaluate(()=>ordersQA.read())).orders,[[kind,target.id,'inca']]);
    const work=await p.evaluate(()=>ordersQA.step('log',600));assert.ok(work.walked>40&&work.max<8&&work.orders.length===0,JSON.stringify(work));
    experienced=await p.evaluate(()=>ordersQA.provenance());assert.equal(experienced.actions,target.before.actions,'Haigen does not get personal activity credit for remote Inca');
