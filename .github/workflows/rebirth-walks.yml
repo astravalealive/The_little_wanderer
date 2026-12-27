@@ -273,7 +273,9 @@ jobs:
 
   family-daily-life:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Two P387 production runs reached the final patrol suite at the old
+    # ceiling; keep every existing assertion and allow runner variance.
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
