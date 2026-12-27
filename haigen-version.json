@@ -1,1 +1,1 @@
-{"build":588,"notes":"Balanced existing release checks across idle runners; game runtime unchanged","revision":401,"fingerprint":"2720dc31c5a835102a32e7d8e76f4b182a9d061359430d4a26745abb3abb2280"}
+{"build":588,"notes":"Forge rollback test targets actual verified writes and proves autosave cannot consume fault; game runtime unchanged","revision":402,"fingerprint":"005c2cdc263d4a2dc75f87d8fca5562dade6e334bfb1e2defca478f482445423"}

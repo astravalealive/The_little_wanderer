@@ -13,6 +13,24 @@ assert.equal(url.hostname,'127.0.0.1');
    const response=await r.fetch(),source=await response.text(),m=' window.__v127Bridge={';
    assert.equal(source.split(m).length,2);
    await r.fulfill({response,body:source.replace(m,`
+    // A page autosave runs every five seconds, even with the fixture's world
+    // clock paused. Arm the fault for the actual verified transaction, never
+    // for an unrelated background save. Still fail the genuine storage write
+    // and restore the native method even if the transaction throws.
+    const qaCommitRaw=commitHaigenSaveRaw;
+    let qaFailureArmed=false,qaFailureHits=0;
+    commitHaigenSaveRaw=function(payload,verify){
+     if(!qaFailureArmed||verify!==true)return qaCommitRaw(payload,verify);
+     const original=Storage.prototype.setItem;
+     Storage.prototype.setItem=function(key,value){
+      if(key==='wandererV127PreviewSave'){
+       qaFailureArmed=false;qaFailureHits++;
+       throw Error('disposable save failure');
+      }
+      return original.call(this,key,value);
+     };
+     try{return qaCommitRaw(payload,verify);}finally{Storage.prototype.setItem=original;}
+    };
     window.daveVisitQA={
      setup(){
       // This fixture advances the real crew by explicit ticks. Do not let the
@@ -34,7 +52,9 @@ assert.equal(url.hostname,'127.0.0.1');
      },
      age(days){for(let i=0;i<days*pantryEcology.DAY/100;i++)tickPantryEcology(100);return this.read();},
      prepareCook(){const c=emberKitchenRooms();controlledSibling='haigen';emberGateCooldown=0;emberEnter(emberInteriorAPI.gates.great,false,'haigen');[emberRoom.x,emberRoom.y]=c.cook.at(-1);emberPan=null;emberCrew.provisions=2;emberKitchen.animal=1;emberKitchenAPI.stock(emberKitchen,emberCrew,'fish');syncAuxPantries();this.age(2);return openEmberKitchen(emberShopTarget());},
-     forceSaveFailure(){const original=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){if(key==='wandererV127PreviewSave'){Storage.prototype.setItem=original;throw Error('disposable save failure');}return original.call(this,key,value);};},
+     forceSaveFailure(){qaFailureArmed=true;qaFailureHits=0;},
+     autosaveWhileArmed(){return {saved:save(),armed:qaFailureArmed,hits:qaFailureHits};},
+     injectedFailure(){return {armed:qaFailureArmed,hits:qaFailureHits};},
      nextGuest(visits){
       this.setup();state.emberCampVisit.visits=visits;
       for(const d of emberCrew.people)Object.assign(d,{mode:'work',elapsed:d.id===3?12000:0,leg:-1,hunger:20,fatigue:3,campNav:null});
@@ -107,8 +127,10 @@ assert.equal(url.hostname,'127.0.0.1');
   assert.equal(await p.locator('[data-ember-camp-ingredient]').count(),1);
   const beforeFailed=await p.evaluate(()=>daveVisitQA.read());
   await p.evaluate(()=>daveVisitQA.forceSaveFailure());
+  assert.deepEqual(await p.evaluate(()=>daveVisitQA.autosaveWhileArmed()),{saved:true,armed:true,hits:0});
   await p.getByRole('button',{name:'Sell a vegetable · 2 gold'}).tap();
   await p.getByText('Couldn’t save the trade. No ingredient was taken.').waitFor();
+  assert.deepEqual(await p.evaluate(()=>daveVisitQA.injectedFailure()),{armed:false,hits:1});
   const failed=await p.evaluate(()=>daveVisitQA.read());assert.deepEqual([failed.veg,failed.purse,failed.gold,failed.cargo,failed.age,failed.cargoAge],[beforeFailed.veg,beforeFailed.purse,beforeFailed.gold,beforeFailed.cargo,beforeFailed.age,beforeFailed.cargoAge]);
   await p.getByRole('button',{name:'Sell a vegetable · 2 gold'}).tap();
   const sold=await p.evaluate(()=>daveVisitQA.read());
@@ -125,7 +147,10 @@ assert.equal(url.hostname,'127.0.0.1');
   assert.ok(await p.evaluate(()=>daveVisitQA.prepareCook()));
   await p.getByRole('heading',{name:'Forge cookpot'}).waitFor();assert.match(await p.locator('#modalBody').innerText(),/2d \/ 2.5d/);
   const oldFish=await p.evaluate(()=>daveVisitQA.read());assert.equal(oldFish.fishAge.oldest,2);assert.equal(oldFish.ingredients.fish,1);
-  await p.evaluate(()=>daveVisitQA.forceSaveFailure());await p.getByRole('button',{name:'Cook fish stew'}).tap();await p.getByText('Couldn’t save. No ingredient was used.').waitFor();
+  await p.evaluate(()=>daveVisitQA.forceSaveFailure());
+  assert.deepEqual(await p.evaluate(()=>daveVisitQA.autosaveWhileArmed()),{saved:true,armed:true,hits:0});
+  await p.getByRole('button',{name:'Cook fish stew'}).tap();await p.getByText('Couldn’t save. No ingredient was used.').waitFor();
+  assert.deepEqual(await p.evaluate(()=>daveVisitQA.injectedFailure()),{armed:false,hits:1});
   const failedCook=await p.evaluate(()=>daveVisitQA.read());assert.equal(failedCook.ingredients.fish,1);assert.deepEqual(failedCook.fishAge,oldFish.fishAge);assert.equal(failedCook.batch,null);
   await p.getByRole('button',{name:'Cook fish stew'}).tap();const inPot=await p.evaluate(()=>daveVisitQA.read());assert.equal(inPot.batch.key,'fish');assert.equal(inPot.ingredients.fish,0);
   const later=await p.evaluate(()=>daveVisitQA.age(2));assert.deepEqual(later.batch,inPot.batch);assert.equal(later.stock,2);assert.equal(later.animal,1);
