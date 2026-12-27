@@ -2764,20 +2764,42 @@ const homeFire=homeFires.find(f=>dist(f,firstFire)<2)||homeFires.find(f=>dist(f,
 if(homeFire){homeFire.x=firstFire.x;homeFire.y=firstFire.y;}
 const ruins={x:2160,y:460};
 const sacredGroveLayout=[[-215,-75,0,255],[-75,-145,1,255],[85,-140,2,265],[225,-65,3,270],[-245,75,4,270],[245,90,0,265],[-220,225,2,255],[225,235,1,260],[-155,335,3,230],[165,340,4,235],[-345,-185,2,275],[-205,-245,4,280],[-45,-270,0,270],[125,-255,3,280],[305,-205,1,275],[-390,-35,1,285],[390,-30,4,280],[-400,125,3,270],[400,130,2,280],[-365,285,0,275],[365,285,3,270],[-290,415,4,250],[290,420,1,255],[-150,475,2,240],[160,475,0,245]];
-// Warm the original grove art only when the outdoor camera approaches it.
-let sacredGroveImages=null;
+// Always keep a small matching atlas for every original tree and memorial.
+// The full-resolution originals stay available at close zoom, paced to avoid
+// a mobile decode burst. Failed variants never borrow another tree.
+const sacredGrovePreviewRects=Object.freeze([[6, 6, 500, 434, 1287, 1118], [518, 6, 500, 452, 1290, 1167], [1030, 6, 500, 465, 1289, 1198], [6, 518, 500, 452, 1305, 1180], [518, 518, 500, 480, 1251, 1202], [1030, 518, 400, 500, 1122, 1402]]);
+const sacredGrovePreview=new Image();sacredGrovePreview.decoding='async';
+let sacredGrovePreviewTries=0;
+const sacredGrovePreviewURL='./assets/grove-preview-380.webp?v=sha-327922593a56';
+sacredGrovePreview.onerror=()=>{if(sacredGrovePreviewTries++<2)setTimeout(()=>{sacredGrovePreview.src=sacredGrovePreviewURL+'&retry='+sacredGrovePreviewTries;},250*sacredGrovePreviewTries);};
+sacredGrovePreview.src=sacredGrovePreviewURL;
+const sacredGroveImages=Array(5).fill(null);
+const sacredGroveTreeHashes=['58c06bd6fcc2','3b66313d481b','6968cfb8bd1b','fdcec8756afd','de1ce51fa33b'];
+let sacredGroveNextLoadAt=0,sacredGroveInFlight=false;
 const sacredGroveTrees=sacredGroveLayout.map(([dx,dy,i,h],j)=>({
  x:ruins.x+dx,y:ruins.y+dy,i,h,id:210000+j,type:'tree',size:h/124
 }));
+function sacredGrovePreviewReady(){return sacredGrovePreview.complete&&sacredGrovePreview.naturalWidth===1536&&sacredGrovePreview.naturalHeight===1024;}
+function requestSacredGroveTree(i){
+ if(sacredGroveImages[i])return;
+ const img=new Image();img.decoding='async';sacredGroveImages[i]=img;sacredGroveInFlight=true;
+ img.onload=()=>{sacredGroveInFlight=false;};
+ const n='0'+(i+1),url='./assets/ancient-grove-tree-'+n+'-380.webp?v=sha-'+sacredGroveTreeHashes[i];let attempt=0;
+ img.onerror=()=>{if(attempt>=3){sacredGroveInFlight=false;return;}attempt++;setTimeout(()=>{img.src=attempt===1?url+'&retry=1':'./ancient_tree_'+n+'.png?groveRetry='+attempt;},200*attempt);};
+ img.src=url;
+}
 function preloadSacredGrove(halfW,halfH){
- if(sacredGroveImages||Math.abs(cam.x-ruins.x)>halfW+720||
-    cam.y-halfH>ruins.y+665||cam.y+halfH<ruins.y-750)return;
- sacredGroveImages=Array.from({length:5},(_,i)=>{
-  const img=new Image();img.decoding='async';img.src='./ancient_tree_0'+(i+1)+'.png';return img;
- });
+ if(Math.abs(cam.x-ruins.x)>halfW+720||cam.y-halfH>ruins.y+665||cam.y+halfH<ruins.y-750)return;
+ const now=performance.now(),zoom=worldZoom(),dpr=Math.min(3,window.devicePixelRatio||1);
+ if(sacredGroveInFlight||now<sacredGroveNextLoadAt)return;
+ // Only one newly visible full-size texture per paced request. The atlas
+ // already preserves the same individual trees at ordinary zoom.
+ const visible=sacredGroveTrees.filter(t=>Math.abs(t.x-cam.x)<=halfW+230&&t.y>=cam.y-halfH-32&&t.y-t.h<=cam.y+halfH);
+ const next=visible.find(t=>!sacredGroveImages[t.i]&&(!sacredGrovePreviewReady()||t.h*zoom*dpr>680));
+ if(next){sacredGroveNextLoadAt=now+180;requestSacredGroveTree(next.i);}
 }
 function sacredGroveClear(o){return Math.abs(o.x-2160)<450&&o.y>155&&o.y<970}
-function sacredGroveReady(){return !!sacredGroveImages&&sacredGroveImages.every(i=>i.complete&&i.naturalWidth>0)}
+function sacredGroveReady(){return sacredGrovePreviewReady()||sacredGroveImages.every(i=>i?.complete&&i.naturalWidth>0)}
 let groveTrailTile=null;
 function sacredGrovePath(){
  if(!paintedTrailsReady)return;
@@ -2830,17 +2852,16 @@ function sacredGroveGround(){if(!sacredGroveReady())return;ctx.save();const g=ct
 function sacredGroveQueue(q){
  const zoom=worldZoom(),halfW=W/(2*zoom),halfH=H/(2*zoom);
  preloadSacredGrove(halfW,halfH);
- if(!sacredGroveImages||Math.abs(cam.x-ruins.x)>halfW+650||Math.abs(cam.y-ruins.y)>halfH+800)return;
- const spare=sacredGroveImages.find(img=>img.complete&&img.naturalWidth);
- const woodlandSpare=spare?null:forestVarietySprites.find(a=>a.canvas)?.canvas;
+ if(Math.abs(cam.x-ruins.x)>halfW+650||Math.abs(cam.y-ruins.y)>halfH+800)return;
  for(const tree of sacredGroveTrees){
   const {x,y,i,h}=tree,img=sacredGroveImages[i];
   if(Math.abs(x-cam.x)>halfW+230||y<cam.y-halfH-32||y-h>cam.y+halfH)continue;
   q.push({y,draw:()=>{
-   const art=img.complete&&img.naturalWidth?img:spare||woodlandSpare;
-   if(!art){drawWoodlandArtwork(tree,h);return}
-   const w=h*(art.naturalWidth||art.width)/(art.naturalHeight||art.height);
-   ctx.save();ctx.imageSmoothingEnabled=true;ctx.drawImage(art,x-w/2,y-h,w,h);ctx.restore();
+   const [sx,sy,sw,sh,ow,oh]=sacredGrovePreviewRects[i],w=h*ow/oh;
+   ctx.save();ctx.imageSmoothingEnabled=true;
+   if(img?.complete&&img.naturalWidth>0)ctx.drawImage(img,x-w/2,y-h,w,h);
+   else if(sacredGrovePreviewReady())ctx.drawImage(sacredGrovePreview,sx,sy,sw,sh,x-w/2,y-h,w,h);
+   ctx.restore();
   }});
  }
 }
@@ -4591,17 +4612,17 @@ greyfangAtlas.onload=()=>{
  if(greyfangAtlasReady){try{wolfFangCoat=bakeWolfFangCoat(greyfangAtlas)}catch(_){wolfFangCoat=null;}}
  window.__greyfangAtlasReady=greyfangAtlasReady;
 };
-greyfangAtlas.onerror=()=>{greyfangAtlasReady=false;wolfFangCoat=null;window.__greyfangAtlasReady=false};
+greyfangAtlas.onerror=()=>{greyfangAtlasReady=false;wolfFangCoat=null;window.__greyfangAtlasReady=false;if(!greyfangAtlas.src.includes('retry='))setTimeout(()=>{greyfangAtlas.src='./assets/greyfang_approved_original_atlas.png?v=381&retry=1';},250);};
 function loadGreyfangFallback(){
  if(!greyfangAtlas.getAttribute('src'))greyfangAtlas.src='./assets/greyfang_approved_original_atlas.png?v=381';
 }
 const wolfFangGuardianAtlas=new Image();
-let wolfFangGuardianReady=false;
+let wolfFangGuardianReady=false,wolfFangGuardianRetry=0;
 wolfFangGuardianAtlas.onload=()=>{
  wolfFangGuardianReady=wolfFangGuardianAtlas.naturalWidth===768&&wolfFangGuardianAtlas.naturalHeight===1728;
  if(!wolfFangGuardianReady)loadGreyfangFallback();
 };
-wolfFangGuardianAtlas.onerror=()=>{wolfFangGuardianReady=false;loadGreyfangFallback();};
+wolfFangGuardianAtlas.onerror=()=>{wolfFangGuardianReady=false; if(wolfFangGuardianRetry++<1){setTimeout(()=>{wolfFangGuardianAtlas.src='./assets/wolf-fang-guardian-atlas-199.webp?v=199&retry=1';},250);}else loadGreyfangFallback();};
 wolfFangGuardianAtlas.src='./assets/wolf-fang-guardian-atlas-199.webp?v=199';
 function wolfFangGuardianFrame(b){
  const dir=b.dir||'right',side=dir==='right'||dir==='left',rear=dir==='up';
@@ -11637,9 +11658,12 @@ function bush(o){
   ellipse(x,y,2.4,2.3,'#a62d36');ellipse(x-.65,y-.65,.8,.8,'#e98572');
  });
 }
-function flower(o){const f=flowerKind(o);ellipse(o.x,o.y,17,8,'#40794c');ctx.strokeStyle='#4c8750';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(o.x,o.y);ctx.lineTo(o.x,o.y-22);ctx.stroke();for(let j=0;j<6;j++){let a=j*Math.PI/3;ellipse(o.x+Math.cos(a)*9,o.y-22+Math.sin(a)*9,6,6,f.color)}ellipse(o.x,o.y-22,5,5,'#f7e6a4')}function clearingGround(x,y){ctx.save();for(let i=0;i<13;i++){const a=i*2.399,r=Math.sqrt((i+.5)/13),px=x+Math.cos(a)*r*93,py=y+14+Math.sin(a)*r*39;ellipse(px,py,18+(i%4)*7,7+(i%3)*4,i%3===0?'#788b62':i%3===1?'#879a6c':'#9a9b73')}ctx.restore()}function startingClearing(x,y){ctx.strokeStyle='#8b633e';ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(x-37,y-9);ctx.lineTo(x-37,y-92);ctx.moveTo(x-37,y-92);ctx.lineTo(x+12,y-101);ctx.stroke();ctx.fillStyle='#ead39a';ctx.fillRect(x-36,y-89,57,27);ctx.font='bold 11px system-ui';ctx.fillStyle='#4c4531';ctx.textAlign='center';ctx.fillText('FIRST CAMP',x-7,y-72);for(let i=0;i<3;i++){ctx.fillStyle='#805a38';ctx.fillRect(x+27+i*11,y+7-i*3,31,8)}ctx.font='13px system-ui';ctx.fillStyle='#f7e8b1';ctx.fillText('Build your shelter',x,y-112)}function house(x,y){ellipse(x,y+24,105,43,'#173f32aa');ctx.fillStyle='#a27b4c';ctx.fillRect(x-69,y-85,138,109);poly([[x-91,y-78],[x,y-167],[x+91,y-78]],'#745346','#473e35');poly([[x-76,y-83],[x,y-149],[x+76,y-83]],'#b77b4e');ctx.fillStyle='#543c32';ctx.fillRect(x-17,y-34,34,58);ctx.fillStyle='#f6d18a';ctx.fillRect(x+32,y-50,25,27);ctx.fillStyle='#775139';ctx.fillRect(x+42,y-50,4,27);ctx.fillStyle='#a8b97b';ctx.fillRect(x-65,y-10,30,23);ctx.fillStyle='#dbbd7c';ctx.font='bold 17px system-ui';ctx.textAlign='center';ctx.fillText('HOME',x,y-177)}// V300: approved runestone asset, white matte removed once at load.
-const approvedRunestone=new Image();let approvedRunestoneCanvas=null;
+function flower(o){const f=flowerKind(o);ellipse(o.x,o.y,17,8,'#40794c');ctx.strokeStyle='#4c8750';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(o.x,o.y);ctx.lineTo(o.x,o.y-22);ctx.stroke();for(let j=0;j<6;j++){let a=j*Math.PI/3;ellipse(o.x+Math.cos(a)*9,o.y-22+Math.sin(a)*9,6,6,f.color)}ellipse(o.x,o.y-22,5,5,'#f7e6a4')}function clearingGround(x,y){ctx.save();for(let i=0;i<13;i++){const a=i*2.399,r=Math.sqrt((i+.5)/13),px=x+Math.cos(a)*r*93,py=y+14+Math.sin(a)*r*39;ellipse(px,py,18+(i%4)*7,7+(i%3)*4,i%3===0?'#788b62':i%3===1?'#879a6c':'#9a9b73')}ctx.restore()}function startingClearing(x,y){ctx.strokeStyle='#8b633e';ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(x-37,y-9);ctx.lineTo(x-37,y-92);ctx.moveTo(x-37,y-92);ctx.lineTo(x+12,y-101);ctx.stroke();ctx.fillStyle='#ead39a';ctx.fillRect(x-36,y-89,57,27);ctx.font='bold 11px system-ui';ctx.fillStyle='#4c4531';ctx.textAlign='center';ctx.fillText('FIRST CAMP',x-7,y-72);for(let i=0;i<3;i++){ctx.fillStyle='#805a38';ctx.fillRect(x+27+i*11,y+7-i*3,31,8)}ctx.font='13px system-ui';ctx.fillStyle='#f7e8b1';ctx.fillText('Build your shelter',x,y-112)}function house(x,y){ellipse(x,y+24,105,43,'#173f32aa');ctx.fillStyle='#a27b4c';ctx.fillRect(x-69,y-85,138,109);poly([[x-91,y-78],[x,y-167],[x+91,y-78]],'#745346','#473e35');poly([[x-76,y-83],[x,y-149],[x+76,y-83]],'#b77b4e');ctx.fillStyle='#543c32';ctx.fillRect(x-17,y-34,34,58);ctx.fillStyle='#f6d18a';ctx.fillRect(x+32,y-50,25,27);ctx.fillStyle='#775139';ctx.fillRect(x+42,y-50,4,27);ctx.fillStyle='#a8b97b';ctx.fillRect(x-65,y-10,30,23);ctx.fillStyle='#dbbd7c';ctx.font='bold 17px system-ui';ctx.textAlign='center';ctx.fillText('HOME',x,y-177)}// Approved runestone: exact offline matte, no expensive pixel flood at ordinary load.
+const approvedRunestone=new Image();approvedRunestone.decoding='async';let approvedRunestoneCanvas=null,approvedRunestoneRequested=false,approvedRunestoneAttempt=0;
+const approvedRunestoneURL='./assets/knowledge-stone-clear-380.webp?v=sha-d7cf7e5aff83';
 approvedRunestone.onload=()=>{
+ if(!approvedRunestone.src.includes('849BC9B3')){approvedRunestoneCanvas=approvedRunestone;return;}
+ // Emergency fallback to original approved PNG if the optimized asset fails.
  try{
   const c=document.createElement('canvas');c.width=approvedRunestone.naturalWidth;c.height=approvedRunestone.naturalHeight;
   const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(approvedRunestone,0,0);
@@ -11653,7 +11677,8 @@ approvedRunestone.onload=()=>{
   g.putImageData(frame,0,0);approvedRunestoneCanvas=c;
  }catch(e){console.warn('Runestone transparency preparation:',e)}
 };
-approvedRunestone.src='./assets/849BC9B3-539E-482E-B763-C845385422D2.png';
+approvedRunestone.onerror=()=>{if(approvedRunestoneAttempt>=3)return;approvedRunestoneAttempt++;setTimeout(()=>{approvedRunestone.src=approvedRunestoneAttempt===1?approvedRunestoneURL+'&retry=1':'./assets/849BC9B3-539E-482E-B763-C845385422D2.png?stoneRetry='+approvedRunestoneAttempt;},200*approvedRunestoneAttempt);};
+function requestApprovedRunestone(){if(!approvedRunestoneRequested){approvedRunestoneRequested=true;approvedRunestone.src=approvedRunestoneURL;}}
 // Do not submit the glowing stone's image and soft shadow if even a
 // generous device-pixel fringe is outside the outdoor world viewport.
 function drawVisibleRunestone(){
@@ -11662,12 +11687,13 @@ function drawVisibleRunestone(){
   const px=256*(v.x1-v.x0)/c.width,py=256*(v.y1-v.y0)/c.height;
   if(ruins.x+112<v.x0-px||ruins.x-112>v.x1+px||ruins.y+40<v.y0-py||ruins.y-265>v.y1+py)return;
  }
- ruin(ruins.x,ruins.y);
+ requestApprovedRunestone();ruin(ruins.x,ruins.y);
 }
 function ruin(x,y){
- if(!approvedRunestoneCanvas){ellipse(x,y,70,30,'#304b3c');return}
- const w=202,h=253,left=x-w/2,top=y-h+18;
- ctx.drawImage(approvedRunestoneCanvas,left,top,w,h);
+ const full=approvedRunestoneCanvas,preview=!full&&sacredGrovePreviewReady();
+ if(!full&&!preview)return;
+ const w=202,h=253,left=x-w/2,top=y-h+18,[sx,sy,sw,sh,ow,oh]=sacredGrovePreviewRects[5];
+ if(full)ctx.drawImage(full,left,top,w,h);else ctx.drawImage(sacredGrovePreview,sx,sy,sw,sh,left,top,w,h);
  // Only the existing luminous central inscription pulses, never redraw or substitute runes.
  const proximity=Math.max(0,1-Math.hypot(state.x-x,state.y-y)/290);
  const connected=!!document.getElementById('runeResult')&&document.getElementById('overlay')?.classList.contains('open');
@@ -11675,7 +11701,8 @@ function ruin(x,y){
  ctx.save();ctx.globalAlpha=Math.min(.7,.12+proximity*.24+(connected?.30:0));ctx.globalCompositeOperation='screen';ctx.shadowColor='#4bbdff';ctx.shadowBlur=18+proximity*22+(connected?25:0);ellipse(x,y-124,36+proximity*22,96,'#57bfff');ctx.restore();
  ctx.save();ctx.globalAlpha=pulse;ctx.globalCompositeOperation='screen';
  ctx.shadowColor='#58c9ff';ctx.shadowBlur=11;
- ctx.drawImage(approvedRunestoneCanvas,470,315,185,760,left+w*470/1122,top+h*315/1402,w*185/1122,h*760/1402);
+ if(full)ctx.drawImage(full,470,315,185,760,left+w*470/1122,top+h*315/1402,w*185/1122,h*760/1402);
+ else ctx.drawImage(sacredGrovePreview,sx+sw*470/ow,sy+sh*315/oh,sw*185/ow,sh*760/oh,left+w*470/1122,top+h*315/1402,w*185/1122,h*760/1402);
  ctx.restore();
 }const campfireArt=['stone','wood','burning'].map(k=>{const i=new Image();i.src='assets/campfire-'+k+'.png';return i});
 // Cosmetic only: the ingredient sprites come from the same debit that starts
@@ -36365,8 +36392,8 @@ function openingArtworkReady(){
     (!ready(woodlandFloorImage)||!ready(woodlandOverlayImage)||!ready(woodlandSceneryArt)))return false;
  if(companions.some(o=>o.kind==='rabbit'&&visible(o.x,o.y,55,92))&&!adultDylanReady&&!approvedDylanReady&&(!ready(adultDylanAtlas)||!ready(approvedDylanAtlas)))return false;
  if(companions.some(o=>o.kind==='fox'&&visible(o.x,o.y,78,96))&&!ready(skolliAtlas))return false;
- if(visible(ruins.x,ruins.y,112,265,40)&&!ready(approvedRunestone))return false;
- if(sacredGroveImages&&sacredGroveTrees.some(t=>visible(t.x,t.y,150,t.h)&&!ready(sacredGroveImages[t.i])))return false;
+ if(visible(ruins.x,ruins.y,112,265,40)){requestApprovedRunestone();if(!approvedRunestoneCanvas&&!sacredGrovePreviewReady())return false;}
+ if(!sacredGrovePreviewReady()&&sacredGroveTrees.some(t=>visible(t.x,t.y,150,t.h)&&!ready(sacredGroveImages[t.i])))return false;
  const camp=state.campTier>0||housePreviewTier>0?homeFacadeGeometry():null;
  if(camp&&visible(camp.x,camp.top+camp.h,camp.w/2,camp.h)&&!ready(camp.sprite))return false;
  const wreck=landingSite(),preview=state.devKitEnabled&&landingFacadePreview;
