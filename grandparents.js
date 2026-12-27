@@ -370,7 +370,7 @@ function create(book,host){const runtime=Object.fromEntries(ids.map(id=>[id,{id,
  if(t.kind==='gatherHome'&&host.gatherHome?.(a,t.resource))remember(a,'I gathered materials for our cottage.');
  if(t.kind==='house'&&host.buildHome?.(t.site)){remember(a,houseStages[book.house.stage-1].label);}
  if(t.kind==='cook'&&host.canCook()){const meal=host.cook();if(meal){remember(a,'I cooked '+meal+' for the family.');host.mindOutcome?.(id,a,'cook',t);}}
- if(t.kind==='dryMushrooms'&&host.dryMushrooms?.(a,t)){remember(a,'I hung some older mushrooms to dry at the food store.');host.mindOutcome?.(id,a,'dryMushrooms',t);}
+ if(t.kind==='dryMushrooms'){const cured=host.dryMushrooms?.(a,t);if(cured){t.preserved=cured;remember(a,'I hung some older '+(cured==='fish'?'fish':'mushrooms')+' to dry at the food store.');host.mindOutcome?.(id,a,'dryMushrooms',t);}}
  if(t.kind==='ingredients'&&host.takePotIngredients?.(a,t,meal)){
   remember(a,t.site==='deliver'?'I took what I’d gathered to the ingredient box.':'I fetched ingredients for the pot.');host.mindOutcome?.(id,a,'ingredients',t);}
  if(t.kind==='dinner'&&meal?.serve(id)){a.food=clamp(a.food+32,0,100);host.mindOutcome?.(id,a,'eat',t);}

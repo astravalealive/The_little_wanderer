@@ -31591,9 +31591,12 @@ function nannyDryingJob(a){
 function nannyDryMushrooms(a,t){
  if(!nannyDryingJob(a)||!foodStoreReach(a)||dist(a,t.goal)>14)return false;
  const p=syncPantryStock();state.nannyDryingLastDay=Math.floor(state.daytime/180);
- const n=p?pantryEcology.dryMushrooms(state,p):0;
- if(n&&campDistance(state.x,state.y)<850)notify('Mam hung '+n+' older mushrooms to dry at the food store.',{passive:true});
- return n>0;
+ // Local arrival owns the decision; rapidly perishing fish first, then
+ // mushrooms if eligible. Both share the same finite preparation allowance.
+ const fish=p?pantryEcology.dryFish(state,p):0;
+ const n=fish||(p?pantryEcology.dryMushrooms(state,p):0),kind=fish?'fish':'mushrooms';
+ if(n&&campDistance(state.x,state.y)<850)notify('Mam hung '+n+' older '+kind+' to dry at the food store.',{passive:true});
+ return n?kind:false;
 }
 function nannyPotTime(){
  const phase=kevGroundPhase();
@@ -31727,7 +31730,7 @@ function grandMindOutcome(id,a,kind,job){
   else if(k==='mushroomPick')record('gather','mushrooms','goodGathering',p);
   else if(k==='mushroomDrop')record('gather','ingredient-box','campSuppliesDelivered',p);
   else if(['markedRock','markedTree'].includes(k))record('gather','team-order',null,p);
- }else if(kind==='dryMushrooms')record('tend','food-store','foodPreserved');
+ }else if(kind==='dryMushrooms')record('tend','food-store',job.preserved==='fish'?'fishPreserved':'foodPreserved');
  else if(kind==='cook')record('eat','camp-meal','mealPrepared');
  else if(kind==='ingredients')record('gather','pot-ingredients',job.site==='deliver'?'campSuppliesDelivered':job.site==='berries'?'goodGathering':null);
  else if(kind==='eat'||kind==='rest'){
@@ -36373,8 +36376,8 @@ function snapshotEmberShelfAge(){
  return ()=>{state.pantryAuxiliary.emberShelf=old;delete auxPantryRuntime.emberShelf;};
 }
 function emberShelfFreshness(key){
- const a=auxPantry('emberShelf');if(!a||!a.view[key])return '';pantryEcology.sync(a.view,a.book);const q=pantryEcology.status(a.book,key);
- return ' · '+q.oldest+'d / '+q.shelf+'d'+(q.atRisk?' ('+q.atRisk+' at risk)':'');
+ const a=auxPantry('emberShelf');if(!a||!a.view[key])return '';pantryEcology.sync(a.view,a.book);const q=pantryEcology.status(a.book,key),dried=pantryEcology.dried(a.book,key);
+ return ' · '+q.oldest+'d / '+q.shelf+'d'+(dried?' · '+dried+' dried ('+pantryEcology.driedShelfDays(key)+'d shelf)':'')+(q.atRisk?' ('+q.atRisk+' at risk)':'');
 }
 function tickAuxPantries(){
  const main=pantryLedger;if(!main)return;
@@ -36387,7 +36390,7 @@ function tickAuxPantries(){
 }
 function nannyShelfFreshness(){
  const a=auxPantry('nannyStash');if(!a)return '';pantryEcology.sync(a.view,a.book);
- const stock=Object.keys(pantryEcology.foods).filter(key=>a.view[key]>0).map(key=>{const q=pantryEcology.status(a.book,key),dried=pantryEcology.dried(a.book,key);return pantryEcology.foods[key].label+' '+q.oldest+'d / '+q.shelf+'d'+(dried?' · '+dried+' dried (8d shelf)':'')+(q.atRisk?' ('+q.atRisk+' at risk)':'');});
+ const stock=Object.keys(pantryEcology.foods).filter(key=>a.view[key]>0).map(key=>{const q=pantryEcology.status(a.book,key),dried=pantryEcology.dried(a.book,key);return pantryEcology.foods[key].label+' '+q.oldest+'d / '+q.shelf+'d'+(dried?' · '+dried+' dried ('+pantryEcology.driedShelfDays(key)+'d shelf)':'')+(q.atRisk?' ('+q.atRisk+' at risk)':'');});
  const losses=a.book.recent.slice(-3).map(r=>r.amount+' '+pantryEcology.foods[r.key].label);
  return '<p class="small">Ingredient freshness: '+(stock.join(' · ')||'empty')+'</p>'+(losses.length?'<p class="small">Recent spoilage: '+losses.join(', ')+'</p>':'');
 }
@@ -36422,7 +36425,7 @@ function pantryPestRaid(p){
 function pantryFreshness(key){
  const p=syncPantryStock();if(!p||!pantryEcology.foods[key]||!state[key])return '';
  const f=pantryEcology.status(p,key),dried=pantryEcology.dried(p,key);
- return '<small class="small"> · Oldest '+f.oldest+'d / '+f.shelf+'d'+(dried?' · '+dried+' dried (8d shelf)':'')+(f.atRisk?' · '+f.atRisk+' at risk':'')+'</small>';
+ return '<small class="small"> · Oldest '+f.oldest+'d / '+f.shelf+'d'+(dried?' · '+dried+' dried ('+pantryEcology.driedShelfDays(key)+'d shelf)':'')+(f.atRisk?' · '+f.atRisk+' at risk':'')+'</small>';
 }
 function inspectPantryLoss(a,id='nanny'){
  if(!['nanny','kev'].includes(id)||!foodStoreReach(a)||!grandMindOutside(id,a)||campDanger(a.x,a.y))return false;

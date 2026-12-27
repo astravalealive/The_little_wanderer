@@ -23,9 +23,10 @@
  const quantity=(state,key)=>{const n=Number(state[key]);return Number.isFinite(n)?Math.max(0,Math.min(Number.MAX_SAFE_INTEGER,Math.floor(n))):0;};
  const day=p=>Math.floor(p.clock/DAY),bucket=p=>Math.floor(p.clock/QUARTER);
  const sum=rows=>rows.reduce((n,r)=>n+r.count,0);
- const driedShelf=16;
- const isDried=(key,r)=>key==='mushrooms'&&r.dried===true;
- const shelf=(key,r)=>foods[key].shelf+(isDried(key,r)?driedShelf:0);
+ const driedShelf=Object.freeze({mushrooms:16,fish:14});
+ const isDried=(key,r)=>Object.hasOwn(driedShelf,key)&&r.dried===true;
+ const shelf=(key,r)=>foods[key].shelf+(isDried(key,r)?driedShelf[key]:0);
+ const driedShelfDays=key=>Object.hasOwn(driedShelf,key)?(foods[key].shelf+driedShelf[key])/4:0;
  const expired=(key,r,b)=>b-r.born>=shelf(key,r);
  const sorted=rows=>rows.sort((a,b)=>a.born-b.born||Number(!!a.dried)-Number(!!b.dried));
  function compact(rows){
@@ -33,7 +34,13 @@
   // Same-date same-treatment cohorts merge; mixed treatment never inherits
   // the other's expiry. Compact only compatible oldest cohorts when bounded.
   for(let i=1;i<rows.length;){const a=rows[i-1],b=rows[i];if(a.born===b.born&&!!a.dried===!!b.dried){a.count+=b.count;rows.splice(i,1);}else i++;}
-  while(rows.length>MAX_BUCKETS){const a=rows[0],i=rows.findIndex((r,i)=>i>0&&!!r.dried===!!a.dried);rows[i].born=a.born;rows[i].count+=a.count;rows.shift();sorted(rows);}
+  while(rows.length>MAX_BUCKETS){
+   // The oldest treatment may be a singleton. Find the first compatible
+   // pair instead of mixing treatment or attempting to merge into index -1.
+   let first=0,second=-1;
+   while(second<0){second=rows.findIndex((r,i)=>i>first&&!!r.dried===!!rows[first].dried);if(second<0)first++;}
+   rows[first].count+=rows[second].count;rows.splice(second,1);sorted(rows);
+  }
   return rows;
  }
  const fresh=(state,key,p)=>quantity(state,key)?[{born:bucket(p),count:quantity(state,key)}]:[];
@@ -209,16 +216,18 @@
  }
  // A real preparation can extend the original date only once, never revive
  // stale stock. Retain three untouched food units and emergency timber/twigs.
- function dryMushrooms(state,p){
-  sync(state,p);const b=bucket(p),d=day(p),rows=p.bins.mushrooms;
-  if(p.dryDay===d||quantity(state,'mushrooms')<6||quantity(state,'wood')<12||quantity(state,'twigs')<3)return 0;
-  let left=Math.min(2,quantity(state,'mushrooms')-3),done=0;const cured=[];
-  for(const r of rows){if(!left)break;const age=b-r.born;if(r.dried||age<8||expired('mushrooms',r,b))continue;const n=Math.min(left,r.count);r.count-=n;left-=n;done+=n;cured.push({born:r.born,count:n,dried:true});}
+ function dryCrop(state,p,key,minAge){
+  sync(state,p);const b=bucket(p),d=day(p),rows=p.bins[key];
+  if(p.dryDay===d||quantity(state,key)<6||quantity(state,'wood')<12||quantity(state,'twigs')<3)return 0;
+  let left=Math.min(2,quantity(state,key)-3),done=0;const cured=[];
+  for(const r of rows){if(!left)break;const age=b-r.born;if(r.dried||age<minAge||expired(key,r,b))continue;const n=Math.min(left,r.count);r.count-=n;left-=n;done+=n;cured.push({born:r.born,count:n,dried:true});}
   if(!done)return 0;
-  p.bins.mushrooms=compact(rows.filter(r=>r.count>0).concat(cured));p.dryDay=d;
+  p.bins[key]=compact(rows.filter(r=>r.count>0).concat(cured));p.dryDay=d;
   state.wood=quantity(state,'wood')-1;state.twigs=quantity(state,'twigs')-1;return done;
  }
- function dried(p,key){return key==='mushrooms'?p.bins[key].filter(r=>isDried(key,r)).reduce((n,r)=>n+r.count,0):0;}
+ function dryMushrooms(state,p){return dryCrop(state,p,'mushrooms',8);}
+ function dryFish(state,p){return dryCrop(state,p,'fish',4);}
+ function dried(p,key){return Object.hasOwn(driedShelf,key)?p.bins[key].filter(r=>isDried(key,r)).reduce((n,r)=>n+r.count,0):0;}
  function status(p,key){const rows=p.bins[key];return {oldest:rows.length?Math.max(0,(bucket(p)-rows[0].born)/4):0,shelf:foods[key].shelf/4,atRisk:rows.filter(r=>expired(key,r,bucket(p))).reduce((n,r)=>n+r.count,0)};}
- return Object.freeze({DAY,foods,exposed,fallenYield,weatherFallen,hydrate,sync,advance,raid,status,serviceProtection,fetchProtectionWood,transferAges,dryMushrooms,dried});
+ return Object.freeze({DAY,foods,exposed,fallenYield,weatherFallen,hydrate,sync,advance,raid,status,serviceProtection,fetchProtectionWood,transferAges,dryMushrooms,dryFish,dried,driedShelfDays});
 });

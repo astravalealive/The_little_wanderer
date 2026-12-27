@@ -154,3 +154,24 @@ console.log('PASS transfer metadata only, old cohorts do not rejuvenate across r
  s=bad;p=P.hydrate(s);step(10000,dry);assert.equal(s.fallen[0].dampSince,0);assert.equal(P.fallenYield(s.fallen[0]),1);assert.equal(s.wood,9);
  console.log('PASS wet exposure is active-only, legacy grace, dry intervals, partial salvage, reload, eventual ground-only loss and protected storage/carry.');
 }
+{
+ const P=require('../pantry-ecology'),s={fish:8,mushrooms:8,wood:20,twigs:5},p=P.hydrate(s);
+ assert.equal(P.dryFish(s,p),0);advance(s,p,2);assert.equal(P.dryFish(s,p),2);
+ assert.deepEqual([s.fish,s.mushrooms,s.wood,s.twigs],[8,8,19,4]);assert.equal(P.dried(p,'fish'),2);assert.equal(P.driedShelfDays('fish'),6);assert.equal(P.driedShelfDays('mushrooms'),8);
+ assert.equal(P.dryMushrooms(s,p),0,'same daily preparation allowance');assert.equal(P.dryFish(s,p),0);
+ const copy=JSON.parse(JSON.stringify(s)),book=P.hydrate(copy);assert.equal(P.dried(book,'fish'),2);assert.equal(P.status(book,'fish').oldest,2);
+ copy.fish-=6;P.sync(copy,book);assert.equal(P.dried(book,'fish'),2);
+ const shelf={fish:0},to=P.hydrate(shelf,book.clock);
+ assert.ok(P.transferAges(copy,book,shelf,to,'fish',1));copy.fish--;shelf.fish++;P.sync(copy,book);P.sync(shelf,to);
+ assert.equal(P.dried(to,'fish'),1);assert.equal(P.status(to,'fish').oldest,2);
+ advance(shelf,to,3);assert.equal(shelf.fish,1);advance(shelf,to,1);assert.equal(shelf.fish,0);
+ advance(copy,book,4);assert.equal(copy.fish,0);assert.equal(P.dryFish(copy,book),0);
+ console.log('PASS older fish preservation: cost, shared daily bound, genuine FIFO/paid transfer age, finite expiry, reload.');
+}
+{
+ const P=require('../pantry-ecology'),s={fish:40,pantryEcology:{version:1,clock:40*P.DAY/4,bins:{fish:Array.from({length:40},(_,born)=>({born,count:1,...(born===0?{dried:true}:{})}))}}};
+ const p=P.hydrate(s);s.fish++;P.sync(s,p);
+ assert.equal(p.bins.fish.length,40);assert.equal(P.dried(p,'fish'),1);assert.deepEqual(p.bins.fish[0],{born:0,count:1,dried:true});
+ assert.deepEqual(p.bins.fish[1],{born:1,count:2});assert.equal(p.bins.fish.reduce((n,r)=>n+r.count,0),41);
+ console.log('PASS bounded cohorts with singleton oldest dried batch do not crash or renew incompatible stock.');
+}
