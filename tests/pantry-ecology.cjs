@@ -38,3 +38,32 @@ api.sync(carry,bag);api.sync(chest,box);assert.equal(api.status(box,'vegetables'
 const l=advance(chest,box,1);assert.equal(chest.vegetables,2);assert.ok(l.some(x=>x.key==='vegetables'));
 assert.equal(central.vegetables,9);assert.equal(carry.vegetables,0);
 console.log('PASS transfer metadata only, old cohorts do not rejuvenate across real carry, aged ingredients spoil in their destination.');
+{
+ const P=require('../pantry-ecology'),E=require('../ember-trade'),C=E.campVisit,K=E.kitchen,path=E.supply.route([{x:0,y:0},{x:55,y:0}]);
+ const player={rawMeat:2,fish:2},main=P.hydrate(player),crew={provisions:2},market={active:true,gold:8},wallet={purse:4};
+ const kitchen=K.clean(null),visit=C.restore({version:1,kind:'visiting',id:0},path);
+ const cargo={get rawMeat(){return visit.packed.filter(k=>k==='rawMeat').length;},get fish(){return visit.packed.filter(k=>k==='fish').length;}};
+ for(let i=0;i<P.DAY/100;i++)P.advance(player,main,100);
+ const bag=P.hydrate(cargo,main.clock),shelf=P.hydrate(kitchen.stock,main.clock);
+ let hooks=0;const pay=key=>C.buy(visit,market,wallet,crew,player,key,()=>{hooks++;assert.ok(P.transferAges(player,main,cargo,bag,key,1));});
+ assert.equal(pay('food'),false);assert.equal(hooks,0);assert.ok(pay('rawMeat'));assert.ok(pay('fish'));assert.equal(pay('fish'),false);assert.equal(hooks,2);
+ for(let i=0;i<P.DAY/100;i++){P.advance(cargo,bag,100,false);P.advance(kitchen.stock,shelf,100);}
+ assert.deepEqual(visit.packed,['rawMeat','fish']);assert.equal(P.status(bag,'rawMeat').oldest,2);assert.equal(P.status(bag,'fish').oldest,2);
+ for(let i=0;i<1000&&visit.kind!=='idle';i++)C.tick(visit,path,50,crew,()=>true,true,key=>K.stock(kitchen,crew,key,()=>assert.ok(P.transferAges(cargo,bag,kitchen.stock,shelf,key,1))));
+ assert.equal(visit.kind,'idle');assert.equal(K.count(kitchen,crew),4);assert.equal(P.status(shelf,'rawMeat').atRisk,1);assert.equal(P.status(shelf,'fish').oldest,2);
+ assert.ok(K.begin(kitchen,'rawMeat',0));const batch=JSON.stringify(kitchen.batch);
+ for(let i=0;i<P.DAY/100;i++)P.advance(kitchen.stock,shelf,100);
+ assert.equal(kitchen.stock.fish,0);assert.equal(JSON.stringify(kitchen.batch),batch);assert.equal(crew.provisions,2);assert.equal(kitchen.animal,0);
+ assert.deepEqual([player.rawMeat,player.fish,market.gold,wallet.purse],[1,1,4,8]);
+ console.log('PASS paid mixed food cargo preserves age, invalid trade never invokes hook, raw shelf spoils without taking a cooking batch or prepared portions, gold conserved.');
+}
+{
+ const P=require('../pantry-ecology'),E=require('../ember-trade'),K=E.kitchen,C=E.campVisit;
+ const crew={provisions:2},k=K.clean(null),visit=C.restore(null,E.supply.route([{x:0,y:0},{x:55,y:0}])),market={active:true,gold:6};
+ assert.ok(K.stock(k,crew,'vegetables'));const shelf=P.hydrate(k.stock);
+ const ready=()=>C.canRequest(visit,3*180+33,market,{provisions:K.count(k,crew)},true);
+ assert.equal(ready(),false,'real pantry has three portions/ingredients');
+ for(let i=0;i<7*P.DAY/100;i++)P.advance(k.stock,shelf,100);
+ assert.equal(k.stock.vegetables,0);assert.equal(crew.provisions,2);assert.equal(ready(),true,'actual spoilage lowered stock into existing trade threshold');
+ console.log('PASS spoilage supplies a genuine scarcity condition to the existing paid trade planner');
+}

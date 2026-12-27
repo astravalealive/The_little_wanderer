@@ -43,6 +43,7 @@ on:
       - 'tests/live/ember-showroom.cjs'
       - 'tests/live/ember-shop-service.cjs'
       - 'tests/live/ember-trade.cjs'
+      - 'tests/live/ember-shelf-freshness.cjs'
       - '.github/workflows/ember-forge-review.yml'
   workflow_dispatch:
 permissions:
@@ -123,6 +124,7 @@ jobs:
           export GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html
           node tests/live/ember-camera.cjs
           node tests/live/ember-lamp-saves.cjs
+          node tests/live/ember-shelf-freshness.cjs
   live-vault:
     runs-on: ubuntu-latest
     timeout-minutes: 8

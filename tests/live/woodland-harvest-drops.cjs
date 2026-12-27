@@ -58,8 +58,12 @@ assert.equal(url.hostname,'127.0.0.1');
     },
     near(id,kind){
      this.clean(0);
-     const o=this.info(id)[kind==='stone'?'pieces':'tree'].find(o=>kind==='stone'||o.kind===kind);
-     if(!o)throw Error('No '+kind+' to collect');
+     const available=this.info(id)[kind==='stone'?'pieces':'tree'].filter(o=>kind==='stone'||o.kind===kind);
+     if(!available.length)throw Error('No '+kind+' to collect');
+     // A dry spot alone is insufficient: another fragment may be closer.
+     // Survey the real interaction target before the trusted touch, rather
+     // than allowing an arbitrary first fragment to define success afterward.
+     for(const o of available){
      // Isolate the pickup from ambient interact priorities, not from its
      // real chop/mining output, saved location or inventory behaviour.
      if(kind==='twig'){
@@ -72,11 +76,16 @@ assert.equal(url.hostname,'127.0.0.1');
        if(!grandStand(q.x,q.y)||campDanger(q.x,q.y))return false;
        Object.assign(state,q);
        const seen=closest();
-       return kind==='stone'||seen?.o===o;
+       if(kind==='stone'){
+        const ordered=state.stoneDrops.filter(d=>dist(state,d)<99).sort((a,b)=>dist(state,a)-dist(state,b));
+        // Match the real nearest-pickup rule and avoid near-tied footings.
+        return ordered[0]===o&&(!ordered[1]||dist(state,ordered[1])-dist(state,o)>5);
+       }
+       return seen?.o===o;
       });
-     if(!q)throw Error('No pickup footing: '+kind);
-     Object.assign(state,q);
-     return o.id;
+     if(q){Object.assign(state,q);return o.id;}
+     }
+     throw Error('No exact pickup footing: '+kind);
     },
     art:()=>!!harvestDropArt?.complete&&harvestDropArt.naturalWidth===384
    };
@@ -121,6 +130,17 @@ assert.equal(url.hostname,'127.0.0.1');
   const kept=await p.evaluate(id=>harvestQA.info(id),rock.id);
   assert.equal(kept.stone,1);assert.equal(kept.pieces.length,broken.pieces.length-1);
   assert.ok(!kept.pieces.some(o=>o.id===lifted));
+  assert.deepEqual(kept.pieces,broken.pieces.filter(o=>o.id!==lifted),'one exact selected fragment, all other fragments kept');
+  await p.reload({waitUntil:'domcontentloaded'});await ready();
+  const keptReload=await p.evaluate(id=>harvestQA.info(id),rock.id);
+  assert.equal(keptReload.stone,1);assert.deepEqual(keptReload.pieces,kept.pieces);
+  const second=await p.evaluate(id=>harvestQA.near(id,'stone'),rock.id);assert.notEqual(second,lifted);
+  await p.locator('#interactBtn').tap();
+  const afterSecond=await p.evaluate(id=>harvestQA.info(id),rock.id);
+  assert.equal(afterSecond.stone,2);assert.deepEqual(afterSecond.pieces,kept.pieces.filter(o=>o.id!==second));
+  await p.reload({waitUntil:'domcontentloaded'});await ready();
+  const final=await p.evaluate(id=>harvestQA.info(id),rock.id);
+  assert.equal(final.stone,2);assert.deepEqual(final.pieces,afterSecond.pieces);
   assert.deepEqual(errors,[]);
   console.log(width+'×'+height+': real axe/pick strikes, three painted frames, late-loaded atlas, preserved drops and pickups after reload.');
   await p.close();

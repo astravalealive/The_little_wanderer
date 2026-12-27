@@ -194,9 +194,9 @@
   return camp.kind==='visiting'&&camp.cargo<CAMP_LIMIT&&campIngredients(camp.id).includes(ingredient)&&
    canSell(market,{food:player?.[ingredient]},wallet,{provisions:crew.provisions+camp.cargo});
  }
- function campBuyIngredient(camp,market,wallet,crew,player,ingredient){
+ function campBuyIngredient(camp,market,wallet,crew,player,ingredient,beforeBuy=null){
   if(!campTradeAvailable(camp,market,wallet,crew,player,ingredient)||!int(camp.paid,MAX-RATION_PRICE))return false;
-  player[ingredient]--;wallet.purse+=RATION_PRICE;market.gold-=RATION_PRICE;
+  beforeBuy?.();player[ingredient]--;wallet.purse+=RATION_PRICE;market.gold-=RATION_PRICE;
   while(camp.packed.length<camp.cargo)camp.packed.push(null);
   camp.packed.push(ingredient);camp.cargo++;camp.bought=Math.min(MAX,camp.bought+1);camp.paid+=RATION_PRICE;
   return true;
@@ -258,9 +258,9 @@
  }
  const rawKitchen=k=>campMixed.reduce((n,key)=>n+k.stock[key],0)+(k.batch?1:0);
  const kitchenCount=(k,crew)=>rawKitchen(k)+crew.provisions;
- function stockKitchen(k,crew,key){
+ function stockKitchen(k,crew,key,beforeStock=null){
   if(!hasIngredient(key)||kitchenCount(k,crew)>=PANTRY_LIMIT)return false;
-  k.stock[key]++;return true;
+  beforeStock?.();k.stock[key]++;return true;
  }
  function beginKitchen(k,key,cook){
   if(!hasIngredient(key)||k.batch||k.stock[key]<1||cook!==null&&(!validCrew(cook)||cook===2))return false;

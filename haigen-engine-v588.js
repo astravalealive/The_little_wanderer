@@ -19670,14 +19670,14 @@ function openEmberKitchen(item,message=''){
  open('<h2>Forge cookpot</h2><p>'+summary+'</p>'+
   '<p>Ready portions: '+emberCrew.provisions+' · '+emberKitchen.animal+' with meat or fish.</p>'+
   (message?'<p>'+message+'</p>':'')+
-  Object.keys(labels).map(k=>'<div class="item"><span>On the shelf: '+emberKitchen.stock[k]+'</span> '+
+  Object.keys(labels).map(k=>'<div class="item"><span>On the shelf: '+emberKitchen.stock[k]+(typeof emberShelfFreshness==='function'?emberShelfFreshness(k):'')+'</span> '+
    '<button class="btn" data-forge-stew="'+k+'" '+(emberKitchen.batch||!emberKitchen.stock[k]?'disabled':'')+
    '>Cook '+labels[k]+'</button></div>').join(''));
  document.querySelectorAll('[data-forge-stew]').forEach(btn=>btn.onclick=()=>{
   if(!emberKitchenHasKitchen(emberShopTarget())||!haigenMayReplaceSave())return;
-  const key=btn.dataset.forgeStew,old=emberKitchenAPI.clean(emberKitchen);
+  const key=btn.dataset.forgeStew,old=emberKitchenAPI.clean(emberKitchen),undoAge=typeof snapshotEmberShelfAge==='function'?snapshotEmberShelfAge():null;
   if(!emberKitchenBegin(key,null))return;
-  if(!writeGameSave(true)){Object.assign(emberKitchen,old);emberKitchenSpeech=[];openEmberKitchen(item,'Couldn’t save. No ingredient was used.');return;}
+  if(!writeGameSave(true)){Object.assign(emberKitchen,old);undoAge?.();emberKitchenSpeech=[];openEmberKitchen(item,'Couldn’t save. No ingredient was used.');return;}
   openEmberKitchen(item);
  });
  return true;
@@ -19856,7 +19856,7 @@ function tickEmberCampVisitor(dt){
    d.campNav=null;alignEmberCampActor();save();return;
   }
  }
- const saved=emberCampAPI.tick(c,emberCampRoute,dt,emberCrew,autoStand,keep,key=>emberKitchenAPI.stock(emberKitchen,emberCrew,key));
+ const saved=emberCampAPI.tick(c,emberCampRoute,dt,emberCrew,autoStand,keep,key=>emberKitchenAPI.stock(emberKitchen,emberCrew,key,()=>{if(typeof transferEmberShelfAge==='function')transferEmberShelfAge(key);}));
  if(prev!=='assemble')alignEmberCampActor();
  else if(c.kind==='idle'&&d){d.campNav=null;d.campRetry=0;}
  if(d&&c.delivered>deliveredBefore)dwarfRecord(d,'trade','done','forge-delivery','deliveredFood',dwarfForgeLocation());
@@ -19896,10 +19896,11 @@ function openEmberCampGuest(message=''){
  document.querySelectorAll('[data-ember-camp-ingredient]').forEach(button=>button.onclick=()=>{
   if(done||controlledSibling!=='haigen'||emberCampGuestNear()!==d||!haigenMayReplaceSave())return;
   const k=button.dataset.emberCampIngredient,quantity=state[k],gold=l.gold,purse=atelier.purse,{cargo,bought,paid}=c,packed=c.packed.slice();
-  if(!emberCampAPI.buy(c,l,atelier,{provisions:emberKitchenAPI.count(emberKitchen,emberCrew)},state,k))return;
+  let undoAge=null;
+  if(!emberCampAPI.buy(c,l,atelier,{provisions:emberKitchenAPI.count(emberKitchen,emberCrew)},state,k,()=>{if(typeof transferEmberCargoAge==='function')undoAge=transferEmberCargoAge(k);}))return;
   done=true;
   if(!writeGameSave(true)){
-   Object.assign(c,{cargo,bought,paid,packed});state[k]=quantity;l.gold=gold;atelier.purse=purse;
+   Object.assign(c,{cargo,bought,paid,packed});state[k]=quantity;l.gold=gold;atelier.purse=purse;undoAge?.();
    openEmberCampGuest('Couldn’t save the trade. No ingredient was taken.');return;
   }
   dwarfRecord(d,'trade','done','camp-market','marketStock',{x:d.x,y:d.y});
@@ -36080,7 +36081,7 @@ function syncPantryStock(){
 // Auxiliary stores hold the same bounded age model, while actual food remains
 // in the existing ingredient box or physical vegetable basket. A transfer
 // moves age rather than magically renewing an old item.
-const auxPantryKeys=['nannyStash','nannyCarry','haigenBasket','incaBasket'];
+const auxPantryKeys=['nannyStash','nannyCarry','haigenBasket','incaBasket','emberShelf','emberPaidCargo'];
 const auxPantryRuntime={};
 let auxPantryInitialized=false;
 function auxPantry(kind){
@@ -36090,15 +36091,15 @@ function auxPantry(kind){
   state.pantryAuxiliary=Object.fromEntries(auxPantryKeys.flatMap(k=>old?.[k]&&typeof old[k]==='object'?[[k,old[k]]]:[]));
   auxPantryInitialized=true;
  }
- const basket=kind.endsWith('Basket'),inca=kind==='incaBasket';
- const container=basket?kind:kind==='nannyStash'?grandparents.meal?.m.stash:grandparents.meal?.m.carry;
+ const basket=kind.endsWith('Basket'),inca=kind==='incaBasket',cargo=kind==='emberPaidCargo';
+ const container=basket?kind:cargo?state.emberCampVisit:kind==='emberShelf'?emberKitchen.stock:kind==='nannyStash'?grandparents.meal?.m.stash:grandparents.meal?.m.carry;
  if(!container)return null;
  let entry=auxPantryRuntime[kind],saved=state.pantryAuxiliary[kind];
  if(entry?.container===container&&entry.book===saved)return entry;
  const view={pantryEcology:saved};
  for(const key of Object.keys(pantryEcology.foods))Object.defineProperty(view,key,{enumerable:true,
-  get:()=>basket?(key==='vegetables'?vegetableBasket(inca):0):container[key]||0,
-  set:n=>{if(basket){if(key==='vegetables')setVegetableBasket(inca,n);}else container[key]=n;}});
+  get:()=>basket?(key==='vegetables'?vegetableBasket(inca):0):cargo?(container.packed||[]).filter(k=>k===key).length:container[key]||0,
+  set:n=>{if(cargo)return;if(basket){if(key==='vegetables')setVegetableBasket(inca,n);}else container[key]=n;}});
  const book=pantryEcology.hydrate(view,main.clock);state.pantryAuxiliary[kind]=book;
  return auxPantryRuntime[kind]={container,view,book};
 }
@@ -36118,13 +36119,32 @@ function transferNannyStashAge(source,stash,key,count){
  // Fresh forage and existing personal inventory retain their original custody;
  // the actual meal transaction timestamps these on genuine delivery.
 }
+// Paid cargo keeps its actual age on the road. The authoritative trade
+// transaction owns item counts, coins and rollback. No decay in transit.
+function transferEmberCargoAge(key){
+ const main=syncPantryStock(),cargo=auxPantry('emberPaidCargo');if(!main||!cargo)return null;
+ const oldMain=JSON.parse(JSON.stringify(main)),oldCargo=JSON.parse(JSON.stringify(cargo.book));
+ if(!pantryEcology.transferAges(state,main,cargo.view,cargo.book,key,1))return null;
+ return ()=>{state.pantryEcology=oldMain;pantryLedger=null;state.pantryAuxiliary.emberPaidCargo=oldCargo;delete auxPantryRuntime.emberPaidCargo;};
+}
+function transferEmberShelfAge(key){
+ const cargo=auxPantry('emberPaidCargo'),shelf=auxPantry('emberShelf');if(cargo&&shelf)pantryEcology.transferAges(cargo.view,cargo.book,shelf.view,shelf.book,key,1);
+}
+function snapshotEmberShelfAge(){
+ const shelf=auxPantry('emberShelf');if(!shelf)return null;pantryEcology.sync(shelf.view,shelf.book);const old=JSON.parse(JSON.stringify(shelf.book));
+ return ()=>{state.pantryAuxiliary.emberShelf=old;delete auxPantryRuntime.emberShelf;};
+}
+function emberShelfFreshness(key){
+ const a=auxPantry('emberShelf');if(!a||!a.view[key])return '';pantryEcology.sync(a.view,a.book);const q=pantryEcology.status(a.book,key);
+ return ' · '+q.oldest+'d / '+q.shelf+'d'+(q.atRisk?' ('+q.atRisk+' at risk)':'');
+}
 function tickAuxPantries(){
  const main=pantryLedger;if(!main)return;
  for(const kind of auxPantryKeys){
   const a=auxPantry(kind);if(!a)continue;
   const dt=Math.max(0,Math.min(100,main.clock-a.book.clock));
-  const loss=pantryEcology.advance(a.view,a.book,dt,kind==='nannyStash');
-  if(loss.length){save();notify('Old ingredients spoiled in Nanny’s box: '+loss.map(l=>l.amount+' '+pantryEcology.foods[l.key].label).join(', ')+'.',{passive:true});}
+  const loss=pantryEcology.advance(a.view,a.book,dt,kind==='nannyStash'||kind==='emberShelf');
+  if(loss.length){save();if(kind==='nannyStash'||emberRoom)notify('Old ingredients spoiled '+(kind==='nannyStash'?'in Nanny’s box':'on the Forge shelf')+': '+loss.map(l=>l.amount+' '+pantryEcology.foods[l.key].label).join(', ')+'.',{passive:true});}
  }
 }
 function nannyShelfFreshness(){
