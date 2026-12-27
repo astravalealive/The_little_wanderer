@@ -130,3 +130,27 @@ console.log('PASS transfer metadata only, old cohorts do not rejuvenate across r
  const noShed={wood:3,woodStored:30,woodStorageTier:0,twigs:6},q=P.hydrate(noShed);P.serviceProtection(noShed,q,21);assert.equal(P.fetchProtectionWood(noShed,q,21),null);
  console.log('PASS actual failed-inspection pickup, conserved two-log/two-twig kit, shared chores cannot spend it, cross-day reload, refund unused kit, reserve and no duplicate.');
 }
+{
+ const P=require('../pantry-ecology');
+ const leaves={id:'leaf',x:10,y:10,kind:'leaves'},twig={id:'twig',x:11,y:11,kind:'twig'},log={id:'log',x:12,y:12,kind:'log'},unrelated={id:'stone',x:14,y:14,kind:'stone'};
+ let s={wood:20,woodStored:30,twigs:7,leaves:9,fallen:[leaves,twig,log,unrelated]},p=P.hydrate(s);
+ const step=(ms,weather)=>{let losses=[];for(let i=0;i<ms/100;i++){P.advance(s,p,100);const changed=P.weatherFallen(s,p,100,weather);if(changed)losses.push(...changed.losses);}return losses;};
+ const dry={rain:0,wetness:0},wet={rain:.8,wetness:1};
+ assert.deepEqual(step(10000,dry),[]);assert.equal(p.dampClock,0);assert.equal(leaves.dampSince,0);
+ assert.deepEqual(step(180000,wet).map(x=>[x.kind,x.amount,x.remaining]),[['leaves',1,2]]);
+ assert.deepEqual([P.fallenYield(leaves),P.fallenYield(twig),P.fallenYield(log)],[2,2,2]);
+ assert.deepEqual(step(240000,dry),[]);assert.equal(p.dampClock,180000);
+ s=JSON.parse(JSON.stringify(s));p=P.hydrate(s);assert.equal(p.dampClock,180000);assert.equal(P.fallenYield(s.fallen[0]),2);
+ const fresh={id:'fresh',kind:'leaves',x:20,y:20};s.fallen.push(fresh);step(10000,dry);assert.equal(fresh.dampSince,180000);
+ const second=step(180000,{rain:0,wetness:.9});assert.deepEqual(second.map(x=>[x.kind,x.remaining]),[['leaves',1],['twig',1],['leaves',2]]);
+ assert.equal(P.fallenYield(s.fallen.find(o=>o.id==='log')),2);
+ const third=step(360000,wet);assert.ok(third.some(x=>x.kind==='log'&&x.remaining===1));
+ assert.ok(!s.fallen.some(o=>o.id==='twig'||o.id==='leaf'||o.id==='fresh'));assert.equal(P.fallenYield(s.fallen.find(o=>o.id==='log')),1);
+ assert.deepEqual([s.wood,s.woodStored,s.twigs,s.leaves],[20,30,7,9]);
+ assert.deepEqual(step(720000,wet).filter(o=>o.kind==='log').map(o=>o.remaining),[0]);assert.deepEqual(s.fallen.map(o=>o.id),['stone']);
+ // Legacy or invalid ledger dates start fresh; a previously salvaged unit
+ // never magically regenerates. No change until actual wet time.
+ const bad={wood:9,fallen:[{id:'old',kind:'log',x:0,y:0,dampSince:1e12,dampYield:1}],pantryEcology:{...p,dampClock:-1}};
+ s=bad;p=P.hydrate(s);step(10000,dry);assert.equal(s.fallen[0].dampSince,0);assert.equal(P.fallenYield(s.fallen[0]),1);assert.equal(s.wood,9);
+ console.log('PASS wet exposure is active-only, legacy grace, dry intervals, partial salvage, reload, eventual ground-only loss and protected storage/carry.');
+}

@@ -52,6 +52,7 @@ on:
       - 'tests/live/grove-art-recovery.cjs'
       - 'pantry-ecology.js'
       - 'tests/live/pantry-ecology-browser.cjs'
+      - 'tests/live/damp-ground-supplies.cjs'
       - 'tests/live/blue-store-patrol.cjs'
       - 'tests/live/kev-pantry-protection.cjs'
       - 'tests/live/nanny-shelf-freshness.cjs'
@@ -230,6 +231,7 @@ jobs:
           curl -fsS --retry 5 --retry-connrefused "$REBIRTH_QA_URL" -o /dev/null
           node tests/live/rebirth-rain.cjs
           node tests/live/rebirth-puddle-contours.cjs
+          GAME_PROFILE_URL="$REBIRTH_QA_URL" node tests/live/damp-ground-supplies.cjs
           # Keep this release-specific asset-order check out of ordinary playtests.
           if [[ "$GITHUB_REF" == "refs/heads/rebirth-inland-mask-181" || "$GITHUB_REF" == "refs/heads/rebirth-inland-ready-181" ]]; then
             node tests/live/rebirth-inland-mask.cjs

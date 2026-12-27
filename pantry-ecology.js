@@ -13,6 +13,13 @@
   eggs:{label:'eggs',shelf:32,loss:.12}
  });
  const keys=Object.keys(foods);
+ // Wet active milliseconds per lost salvage unit; wood is much slower than
+ // loose leaves. Only real cut material already lying outdoors is eligible.
+ const exposed=Object.freeze({leaves:Object.freeze({count:3,step:180000}),twig:Object.freeze({count:2,step:360000}),log:Object.freeze({count:2,step:720000})});
+ function fallenYield(o){
+  const f=o&&Object.hasOwn(exposed,o.kind)?exposed[o.kind]:null;
+  return f?(Number.isInteger(o.dampYield)&&o.dampYield>=1&&o.dampYield<=f.count?o.dampYield:f.count):0;
+ }
  const quantity=(state,key)=>{const n=Number(state[key]);return Number.isFinite(n)?Math.max(0,Math.min(Number.MAX_SAFE_INTEGER,Math.floor(n))):0;};
  const day=p=>Math.floor(p.clock/DAY),bucket=p=>Math.floor(p.clock/QUARTER);
  const sum=rows=>rows.reduce((n,r)=>n+r.count,0);
@@ -32,9 +39,11 @@
  const fresh=(state,key,p)=>quantity(state,key)?[{born:bucket(p),count:quantity(state,key)}]:[];
  function hydrate(state,initialClock=0){
   const old=state.pantryEcology,valid=old?.version===1&&Number.isFinite(old.clock)&&old.clock>=0&&old.clock<=MAX_CLOCK;
-  const p={version:1,clock:valid?old.clock:Number.isFinite(initialClock)?Math.max(0,Math.min(MAX_CLOCK,initialClock)):0,lastSweep:0,bins:{},raidDay:-1,raids:0,raidActors:{},recent:[],lossSeq:0,nannySeen:0,kevSeen:0,dryDay:-1,protection:{strength:0,lastCheckDay:-1,stopped:0,wearSeenNanny:0,wearSeenKev:0,lastRepairAt:-1,woodRequestDay:-1,woodFetchDay:-1,repairCargo:0}};
+  const p={version:1,clock:valid?old.clock:Number.isFinite(initialClock)?Math.max(0,Math.min(MAX_CLOCK,initialClock)):0,lastSweep:0,dampClock:0,lastDampSweep:0,bins:{},raidDay:-1,raids:0,raidActors:{},recent:[],lossSeq:0,nannySeen:0,kevSeen:0,dryDay:-1,protection:{strength:0,lastCheckDay:-1,stopped:0,wearSeenNanny:0,wearSeenKev:0,lastRepairAt:-1,woodRequestDay:-1,woodFetchDay:-1,repairCargo:0}};
   const d=day(p),b=bucket(p);
   p.lastSweep=valid&&Number.isSafeInteger(old.lastSweep)&&old.lastSweep===d?old.lastSweep:d;
+  if(valid&&Number.isFinite(old.dampClock)&&old.dampClock>=0&&old.dampClock<=p.clock)p.dampClock=old.dampClock;
+  p.lastDampSweep=valid&&Number.isFinite(old.lastDampSweep)&&old.lastDampSweep>=0&&old.lastDampSweep<=p.clock?old.lastDampSweep:p.clock;
   for(const key of keys){
    const rows=valid&&old.bins?.[key];
    if(!Array.isArray(rows)||rows.length>MAX_BUCKETS||rows.some(r=>!Number.isInteger(r?.born)||r.born<0||r.born>b||!Number.isSafeInteger(r.count)||r.count<=0)||!Number.isSafeInteger(sum(rows))){
@@ -104,6 +113,31 @@
   if(day(p)<=p.lastSweep)return [];
   if(!spoil){p.lastSweep=day(p);return [];}
   return sweep(state,p);
+ }
+ // Track cumulative active wet exposure. Every 10 active seconds, date
+ // newly observed piles and reduce only their uncollected salvage quantity.
+ // Legacy/malformed dates receive a fresh grace period; dry time never
+ // magically restores previously lost material. No storage or backpack debit.
+ function weatherFallen(state,p,dt,weather){
+  if(!Number.isFinite(dt)||dt<=0)return null;
+  if(Number.isFinite(weather?.rain)&&weather.rain>.35||Number.isFinite(weather?.wetness)&&weather.wetness>.75)
+   p.dampClock=Math.min(p.clock,p.dampClock+Math.min(100,dt));
+  if(p.clock-p.lastDampSweep<10000)return null;
+  p.lastDampSweep=p.clock;
+  const losses=[],expired=new Set();let changed=false;
+  for(const o of Array.isArray(state.fallen)?state.fallen:[]){
+   const f=o&&Object.hasOwn(exposed,o.kind)?exposed[o.kind]:null;
+   if(!f||!Number.isFinite(o.x)||!Number.isFinite(o.y)||typeof o.id!=='string')continue;
+   if(!Number.isFinite(o.dampSince)||o.dampSince<0||o.dampSince>p.dampClock){
+    o.dampSince=p.dampClock;changed=true;
+   }
+   const before=fallenYield(o),after=Math.min(before,Math.max(0,f.count-Math.floor((p.dampClock-o.dampSince)/f.step)));
+   if(after===before)continue;
+   changed=true;losses.push({kind:o.kind,x:o.x,y:o.y,amount:before-after,remaining:after});
+   if(after)o.dampYield=after;else expired.add(o);
+  }
+  if(expired.size)state.fallen=state.fallen.filter(o=>!expired.has(o));
+  return changed?{losses}:null;
  }
  // The host calls only on a physical successful arrival, not a random roll.
  function raid(state,p,actor){
@@ -186,5 +220,5 @@
  }
  function dried(p,key){return key==='mushrooms'?p.bins[key].filter(r=>isDried(key,r)).reduce((n,r)=>n+r.count,0):0;}
  function status(p,key){const rows=p.bins[key];return {oldest:rows.length?Math.max(0,(bucket(p)-rows[0].born)/4):0,shelf:foods[key].shelf/4,atRisk:rows.filter(r=>expired(key,r,bucket(p))).reduce((n,r)=>n+r.count,0)};}
- return Object.freeze({DAY,foods,hydrate,sync,advance,raid,status,serviceProtection,fetchProtectionWood,transferAges,dryMushrooms,dried});
+ return Object.freeze({DAY,foods,exposed,fallenYield,weatherFallen,hydrate,sync,advance,raid,status,serviceProtection,fetchProtectionWood,transferAges,dryMushrooms,dried});
 });

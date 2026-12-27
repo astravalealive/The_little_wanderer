@@ -21581,6 +21581,17 @@ function teamTapCrop(wx,wy){
  if(!target)return false;
  teamSelection=target;return true;
 }
+function fallenMaterialYield(o){
+ return pantryEcology?.fallenYield(o)??(o?.kind==='log'||o?.kind==='twig'?2:o?.kind==='leaves'?3:0);
+}
+function fallenMaterialName(o){return o.kind==='log'?'wood':o.kind==='twig'?'twigs':'leaves';}
+function collectFallenMaterial(o){
+ if(!state.fallen.includes(o))return 0;
+ const n=fallenMaterialYield(o);if(!n)return 0;
+ if(o.kind==='log'){if(state.wood>woodCarryLimit-n||gainWood(n)!==n)return 0;}
+ else if(o.kind==='twig')state.twigs+=n;else if(o.kind==='leaves')state.leaves+=n;else return 0;
+ state.fallen=state.fallen.filter(x=>x!==o);return n;
+}
 function teamCollectible(ref){
  const {kind,id}=ref;
  if(kind==='crop')return teamCropTarget(id);
@@ -21660,7 +21671,10 @@ function drawTeamSelection(){
   // An explicit tap takes precedence over passive landmark labels, including
   // when the camera is on a different worker or Inca is selected.
   worldActionPrompt={point:o,lift,text:teamJobStatus(job,o),distance:0,actor:controlledSibling==='inca'?incaActor:state};
- }else offerWorldAction(o,lift,teamTargetVerb(teamSelection.kind)+' · '+(teamSelection.kind==='crop'?o.crop:teamOrderLabels[teamSelection.kind]),1800);
+ }else {
+  const damp=teamSelection.kind==='fallen'&&fallenMaterialYield(o)<(o.kind==='leaves'?3:2);
+  offerWorldAction(o,lift,teamTargetVerb(teamSelection.kind)+' · '+(damp?fallenMaterialYield(o)+' damp '+fallenMaterialName(o):teamSelection.kind==='crop'?o.crop:teamOrderLabels[teamSelection.kind]),1800);
+ }
 }
 function issueTeamOrder(){
  if(!teamOrderVerb())return false;
@@ -21685,7 +21699,7 @@ function teamOrderReady(who,j,o){
   if(who==='inca'&&(time<incaFarmCooldown||incaOutingBusy()||incaNightCommitment(incaActor)||sharedRaftActorRide('inca')))return false;
   if(who==='haigen'&&(time<farmRouteCooldown||siblingAway('haigen')||sharedRaftActorRide('haigen')))return false;
  }
- if((['tree','log'].includes(j.ref.kind)||j.ref.kind==='fallen'&&o.kind==='log')&&state.wood>=woodCarryLimit-1)return false;
+ if(['tree','log'].includes(j.ref.kind)&&state.wood>=woodCarryLimit-1||j.ref.kind==='fallen'&&o.kind==='log'&&state.wood>woodCarryLimit-fallenMaterialYield(o))return false;
  if(who==='amy')return amyCanTakeTeamOrder(j,o);
  if(who==='inca'){
   const a=incaActor,n=state.incaMind?.needs;
@@ -21751,7 +21765,7 @@ function teamFinish(j,o,who){
  else if(key==='stone'){if(!collectStonePiece(o,who==='inca'))return false;}
  else if(key==='debris')collectCampDebris(o);
  else if(key==='meat'){state.rawMeat+=o.amount;state.meatDrops=state.meatDrops.filter(x=>x!==o);}
- else if(key==='fallen'){if(o.kind==='log')gainWood(2);else if(o.kind==='twig')state.twigs+=2;else state.leaves+=3;state.fallen=state.fallen.filter(x=>x!==o);}
+ else if(key==='fallen'){if(!collectFallenMaterial(o))return false;}
  else if(key==='eggs'){const n=Math.min(state.nestEggs,Math.floor(10-state.eggs));if(n<1)return false;state.nestEggs-=n;state.eggs+=n;}
  else return false;
  state.teamOrders=state.teamOrders.filter(k=>k!==j);
@@ -27608,7 +27622,7 @@ function interact(){if(issueTeamOrder())return;if(openResidentWoodProposal()||op
  }
  if(!homeInside&&!visitorRoom&&!worldEditorActive&&!state.skiffAtSea&&window.__gloamAddon?.disturbBloom?.())return;
  if(dunesFerryInteract()||lakeDepths.interact())return;if(!homeInside&&!visitorRoom&&!worldEditorActive&&(raftInteract()||skiffInteract()||skiffWorkshop()||gatherSkiffLashing()))return;if(!homeInside&&!visitorRoom&&(inspectSaltwickVillage(state)||inspectSaltwickHamlet(state)))return;if(speakToWanderer()||speakToNico()||speakToSeedElf())return;if(Math.hypot(state.x-ruins.x,state.y-ruins.y)<175){runeResearchPanel();return}if(collectMeat())return;const stone=state.stoneDrops.filter(o=>dist(state,o)<99).sort((a,b)=>dist(state,a)-dist(state,b))[0];if(stone){collectStonePiece(stone);return}const debris=remainingCampDebris().filter(d=>dist(d,state)<93).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(debris){collectCampDebris(debris);return}if(interactHomestead())return;const foraging=[
- ...objects.concat(worldEditorData.placed).filter(o=>!worldEditorHidden.has(o.id)&&(o.type==='mushroom'||o.type==='bush')&&canPlaceScenery(o)&&!campsiteProtected(o)&&!state.removed.includes(o.id)&&dist(o,state)<94).map(o=>({o,d:dist(o,state),kind:o.type})),
+ ...objects.concat(worldEditorData.placed).filter(o=>!worldEditorHidden.has(o.id)&&(o.type==='mushroom'||o.type==='bush'&&berryReady(o))&&canPlaceScenery(o)&&!campsiteProtected(o)&&!state.removed.includes(o.id)&&dist(o,state)<94).map(o=>({o,d:dist(o,state),kind:o.type})),
  ...woodlandDetails.filter(o=>o.kind==='fungi'&&woodlandFungiReady(o)&&!campsiteProtected(o)&&dist(o,state)<94).map(o=>({o,d:dist(o,state),kind:'fungi'}))
  ].sort((a,b)=>a.d-b.d)[0];
  const loose=woodlandDetails.filter(o=>looseWoodReady(o)&&dist(o,state)<95).sort((a,b)=>dist(a,state)-dist(b,state))[0];
@@ -27619,7 +27633,7 @@ function interact(){if(issueTeamOrder())return;if(openResidentWoodProposal()||op
   else{if(harvest(foraging.o))gatherMushroom(foraging.o)}
   save();return;
  }
- if(storyInteract())return;let c=closest();if(c&&c.type==='frog'){c.o.hopAt=0;notify('🐸 Ribbit! The little frog hops away.');return}if(c&&c.type==='critter'){if(c.o.kind==='squirrel')startSquirrelFlee(c.o,4500);else c.o.scaredUntil=time+4500;notify(c.o.kind==='squirrel'?'🐿️ The squirrel darts up a tree!':c.o.kind==='butterfly'?'🦋 The butterfly flutters away!':'✨ The little firefly dances away!');return}if(c&&c.type==='eggs'){if(state.nestEggs>0){const count=state.nestEggs;state.eggs+=count;state.nestEggs=0;notify('🥚 Collected '+count+' fresh egg'+(count===1?'':'s')+'! Total: '+state.eggs);save()}else notify('🐔 No eggs yet. The hens need some time.');return}if(!c){notify('Move closer and press X to gather mushrooms, berries or supplies.');return}if(c.type==='fallen'){const item=c.o;if(item.kind==='log'&&state.wood>woodCarryLimit-2){notify('🪵 You need room for 2 logs. Visit your wood shed first.');return}if(item.kind==='log')gainWood(2);if(item.kind==='twig')state.twigs+=2;if(item.kind==='leaves')state.leaves+=3;state.fallen=state.fallen.filter(o=>o.id!==item.id);notify(item.kind==='log'?'🪵 Collected 2 wood':item.kind==='twig'?'🌿 Collected 2 twigs':'🍃 Collected 3 leaves');save();return}if(c.type==='resource'){let o=c.o;if(['cactus','palm','fir','bareTree'].includes(o.type)){notify('🌿 This is part of the local habitat. Leave it growing!');return}if(o.type==='tree'){notify('🪓 Equip your axe and press RT to chop trees.');return}if(o.type==='rock'){notify('⛏️ Too large to carry. Break this boulder with your pickaxe, then collect the pieces.');return}if(!harvest(o)){save();return}if(o.type==='flower')gatherFlower(o);if(o.type==='mushroom'){gatherMushroom(o)}if(o.type==='tree'){let amount=state.tools.axe?4:2;const received=gainWood(amount);notify('🪵 Collected '+received+' wood!')}if(o.type==='bush'){/* pickBerries already granted fruit without uprooting the shrub. */}}else if(c.type==='friend'){let f=c.o;if(state.berries>0){state.berries--;state.friends[f.kind==='fox'?'skolli':'heri']=Math.min(100,state.friends[f.kind==='fox'?'skolli':'heri']+8);mindEvent('gift',f.name);notify(`🍓 ${f.name} enjoyed a berry! Friendship grew.`)}else{notify(`${f.name} is ${f.mode}. Bring berries to make friends!`)}}else if(c.type==='fire'){useCampfire(c.o);return}else if(c.type==='home'){campBuild();return}else if(c.type==='fireSite'){notify('🔥 This is the fire pit. Open Build to make your first campfire.')}else{notify('ᚠ An ancient rune. What secrets does this forest hold?')}save()}$('eatBtn').addEventListener('click',eatFood);$('healBtn').addEventListener('click',healSelf);$('restBtn').addEventListener('click',toggleRest);$('styleBtn').addEventListener('click',hairstyleMenu);$('mailBtn').addEventListener('click',haigenNotes);$('cookBtn').addEventListener('click',cookingStation);
+ if(storyInteract())return;let c=closest();if(c&&c.type==='frog'){c.o.hopAt=0;notify('🐸 Ribbit! The little frog hops away.');return}if(c&&c.type==='critter'){if(c.o.kind==='squirrel')startSquirrelFlee(c.o,4500);else c.o.scaredUntil=time+4500;notify(c.o.kind==='squirrel'?'🐿️ The squirrel darts up a tree!':c.o.kind==='butterfly'?'🦋 The butterfly flutters away!':'✨ The little firefly dances away!');return}if(c&&c.type==='eggs'){if(state.nestEggs>0){const count=state.nestEggs;state.eggs+=count;state.nestEggs=0;notify('🥚 Collected '+count+' fresh egg'+(count===1?'':'s')+'! Total: '+state.eggs);save()}else notify('🐔 No eggs yet. The hens need some time.');return}if(!c){notify('Move closer and press X to gather mushrooms, berries or supplies.');return}if(c.type==='fallen'){const item=c.o,n=fallenMaterialYield(item);if(item.kind==='log'&&state.wood>woodCarryLimit-n){notify('🪵 You need room for '+n+' wood. Visit your wood shed first.');return}const got=collectFallenMaterial(item);if(got){notify((item.kind==='log'?'🪵 ':item.kind==='twig'?'🌿 ':'🍃 ')+'Collected '+got+' '+fallenMaterialName(item));save();}return}if(c.type==='resource'){let o=c.o;if(['cactus','palm','fir','bareTree'].includes(o.type)){notify('🌿 This is part of the local habitat. Leave it growing!');return}if(o.type==='tree'){notify('🪓 Equip your axe and press RT to chop trees.');return}if(o.type==='rock'){notify('⛏️ Too large to carry. Break this boulder with your pickaxe, then collect the pieces.');return}if(!harvest(o)){save();return}if(o.type==='flower')gatherFlower(o);if(o.type==='mushroom'){gatherMushroom(o)}if(o.type==='tree'){let amount=state.tools.axe?4:2;const received=gainWood(amount);notify('🪵 Collected '+received+' wood!')}if(o.type==='bush'){/* pickBerries already granted fruit without uprooting the shrub. */}}else if(c.type==='friend'){let f=c.o;if(state.berries>0){state.berries--;state.friends[f.kind==='fox'?'skolli':'heri']=Math.min(100,state.friends[f.kind==='fox'?'skolli':'heri']+8);mindEvent('gift',f.name);notify(`🍓 ${f.name} enjoyed a berry! Friendship grew.`)}else{notify(`${f.name} is ${f.mode}. Bring berries to make friends!`)}}else if(c.type==='fire'){useCampfire(c.o);return}else if(c.type==='home'){campBuild();return}else if(c.type==='fireSite'){notify('🔥 This is the fire pit. Open Build to make your first campfire.')}else{notify('ᚠ An ancient rune. What secrets does this forest hold?')}save()}$('eatBtn').addEventListener('click',eatFood);$('healBtn').addEventListener('click',healSelf);$('restBtn').addEventListener('click',toggleRest);$('styleBtn').addEventListener('click',hairstyleMenu);$('mailBtn').addEventListener('click',haigenNotes);$('cookBtn').addEventListener('click',cookingStation);
 // Terrain follows the existing broad landscape colours; mining sites regrow after a short rest.
 function terrainAt(x,y){const region=expandedRegion(x,y);if(region)return region.id;const high=Math.hypot((x-1540)/620,(y-480)/400),marsh=Math.hypot((x-2100)/510,(y-2420)/360),grove=Math.hypot((x-2470)/510,(y-1280)/360);if(high<1)return 'highlands';if(marsh<1)return 'marsh';if(grove<1)return 'grove';if(inPond(x,y,45))return 'shore';return 'woodland'}
 
@@ -36331,8 +36345,14 @@ function inspectNannyShelf(a){
 }
 function tickPantryEcology(dt){
  const p=pantryLedger||syncPantryStock();if(!p)return;
- const losses=pantryEcology.advance(state,p,dt);
+ const losses=pantryEcology.advance(state,p,dt),weathering=pantryEcology.weatherFallen(state,p,dt,state.weather);
  tickAuxPantries();
+ if(weathering){
+  save();
+  const a=controlledSibling==='inca'?incaActor:state;
+  if(companionOutside()&&weathering.losses.some(l=>dist(a,l)<420))
+   notify('Damp damaged some exposed cut supplies. Gather them before more is lost.',{passive:true});
+ }
  if(losses.length){
   save();notify('Old food spoiled: '+losses.map(l=>l.amount+' '+pantryEcology.foods[l.key].label).join(', ')+'. Check the pantry.',{passive:true});
  }
@@ -36367,7 +36387,7 @@ function inspectPantryWear(a,id='nanny'){
 }
 function pantryRecentLosses(){
  const p=syncPantryStock();if(!p)return '';
- return '<p class="small">Fresh supplies keep for several active world days. Old stock is used first. No spoilage while the game is closed.</p><p class="small">Shutter protection: '+p.protection.strength+' / 4 · Pest attempts stopped: '+p.protection.stopped+'</p>'+(p.protection.repairCargo?'<p class="small">Kev has two wood and two twigs set aside for the pantry shutter.</p>':'')+
+ return '<p class="small">Fresh supplies keep for several active world days. Old stock is used first. No spoilage while the game is closed. Cut wood, twigs and leaves left outdoors gradually lose salvage in wet weather; stored and carried supplies stay protected.</p><p class="small">Shutter protection: '+p.protection.strength+' / 4 · Pest attempts stopped: '+p.protection.stopped+'</p>'+(p.protection.repairCargo?'<p class="small">Kev has two wood and two twigs set aside for the pantry shutter.</p>':'')+
   (p.recent.length?'<p><b>Recent store losses</b></p>'+p.recent.slice(-4).reverse().map(l=>'<p class="small">'+(l.type==='pest'?'Pests':'Spoilage')+': '+l.amount+' '+pantryEcology.foods[l.key].label+'</p>').join(''):'<p class="small">No losses recorded yet.</p>');
 }
 
