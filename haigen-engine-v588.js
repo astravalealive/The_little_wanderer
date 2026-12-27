@@ -22212,6 +22212,20 @@ function recordElfStumpDelivery(e,count,day){
 }
 // Search only the elf's local surroundings, with real finite berry bushes.
 function elfFoodSites(e){return residentWildFoodSites(e,abandonedTrollStump);}
+function elfEatTradeFood(e,now){
+ const trade=window.HaigenElfSeedExchange,bag=state.elfTradeFood?.[e.name],id='elf-'+e.name,m=residentBook.actors[id];
+ if(!bag||!elfResidents.includes(e)||!m||m.needs.food>=55||!trade.food(state,e.name)||
+    (bag.lastSnackAt>=0&&now>=bag.lastSnackAt&&now-bag.lastSnackAt<8000))return false;
+ const outside=e.room==='woods';
+ if(outside?(!autoStand(e.x,e.y)||campDanger(e.x,e.y)||elfPerceivedThreat(e)):e.room!=='stump'||!trollRoomWalkable(e.x,e.y,false))return false;
+ const n=Math.min(2,trade.food(state,e.name)),location=outside?{x:e.x,y:e.y}:{x:abandonedTrollStump.x,y:abandonedTrollStump.y};
+ // Validate the actual carried food and safe actor first. Record and debit
+ // in the same synchronous operation; no hunger gain on rejected stock.
+ if(!residentAI.record(residentBook,id,{now,action:'eat',outcome:'done',target:'trade-berries',tag:'tradeFoodEaten',location,gain:16*n}))return false;
+ bag.berries-=n;bag.lastSnackAt=now;
+ const a=typeof auxPantry==='function'?auxPantry('elfFood-'+e.name):null;if(a)pantryEcology.sync(a.view,a.book);
+ save();return true;
+}
 function residentWildFoodSites(e,home=null){
  const out=[];
  for(const row of objects){
@@ -22253,8 +22267,9 @@ function elfVisitShare(e){
  e.dir=trollFacing(q.x-e.x,q.y-e.y);q.dir=trollFacing(e.x-q.x,e.y-q.y);q.wait=Math.max(q.wait||0,4200);q.walking=false;
  return true;
 }
+state.elfTradeFood=window.HaigenElfSeedExchange.restoreFood(state.elfTradeFood);
 const {elfResidents,drawElf,updateElves}=window.HaigenElves({ctx,cleanCharacterMatte,getStump:()=>abandonedTrollStump,getDaytime:()=>state.daytime,trollRoomWalkable:(...a)=>trollRoomWalkable(...a),trollFacing:(...a)=>trollFacing(...a),stand:(...a)=>autoStand(...a),woodland:(...a)=>rbWoodland(...a),awakeningRoute:(...a)=>awakeningRoute(...a),exchanging:e=>activeElfExchange===e&&canMeetSeedElf(e)&&$('overlay').classList.contains('open')&&!!$('modalBody').querySelector('[data-elfseed],#elfTradeAgain'),onDeposit:recordElfStumpDelivery,delivered:elfStumpDelivery,clueJob:elfClueJob,finishClue:finishElfClue,mind:()=>residentBook,
- mindAPI:()=>residentAI,clock:()=>state.residentClock,saveMind:()=>save(),guardAway:(e,dt)=>fenrirTurnAway(e,'elf-'+e.i,dt,autoStand,(dx,dy,moving)=>{e.dir=trollFacing(dx,dy);e.walking=moving;e.clock+=moving?dt:0;e.reason='Fenrir is guarding the sacred stone.';}),foodSites:elfFoodSites,eatFood:elfEatFood,threat:elfPerceivedThreat,hear:elfHear,investigate:elfInvestigate,visitLoad:()=>state.elfIntercampVisit,visitStore:v=>{state.elfIntercampVisit=v},visitSite:elfVisitSite,visitStand:elfVisitStand,visitShare:elfVisitShare});
+ mindAPI:()=>residentAI,clock:()=>state.residentClock,saveMind:()=>save(),guardAway:(e,dt)=>fenrirTurnAway(e,'elf-'+e.i,dt,autoStand,(dx,dy,moving)=>{e.dir=trollFacing(dx,dy);e.walking=moving;e.clock+=moving?dt:0;e.reason='Fenrir is guarding the sacred stone.';}),foodSites:elfFoodSites,eatFood:elfEatFood,eatTradeFood:elfEatTradeFood,threat:elfPerceivedThreat,hear:elfHear,investigate:elfInvestigate,visitLoad:()=>state.elfIntercampVisit,visitStore:v=>{state.elfIntercampVisit=v},visitSite:elfVisitSite,visitStand:elfVisitStand,visitShare:elfVisitShare});
 const trollStumpImage=new Image();trollStumpImage.src='./assets/troll-cave.png';
 var stumpPositionReady=false;
 let trollStumpInside=false;
@@ -24802,19 +24817,19 @@ function speakToSeedElf(elf=nearbySeedElf()){
  const mind=residentBook.actors['elf-'+elf.name];
  const field=elf.profile?'<p>'+safeText(elf.profile.role)+' · '+safeText(elf.profile.trait)+'</p><p>'+safeText(elf.reason||('I’m '+elf.profile.verb+'.'))+'</p>'+
  (mind?'<p>Food '+Math.round(mind.needs.food)+'% · Energy '+Math.round(mind.needs.energy)+'% · Curiosity '+(100-Math.round(mind.needs.knowledge))+'% · '+mind.memory.length+' remembered observations</p><p>Feeling: '+safeText(residentAI.feeling(residentBook,'elf-'+elf.name,{now:state.residentClock,location:elf}))+'</p>':''):'';
- open('<h2>Woodland elf · Seed exchange</h2><p>'+trade.price+' berries for one seed. Berries carried: '+state.berries+' · Trades left with this elf today: '+left+'</p>'+field+
+ open('<h2>Woodland elf · Seed exchange</h2><p>'+trade.price+' berries for one seed. Berries carried: '+state.berries+' · Trades left with this elf today: '+left+'</p><p>Elf’s carried berries: '+trade.food(state,elf.name)+' / '+trade.capacity+'</p>'+field+
  quote.crops.map(c=>'<div class="item"><span>'+safeText(c)+' · '+state.gardenSeeds[c]+' owned</span><button type="button" class="btn" data-elfseed="'+c+'" '+(trade.canBuy(state,quote,c)?'':'disabled')+'>Trade '+trade.price+' berries</button></div>').join(''));
  let spent=false;
  body.querySelectorAll('[data-elfseed]').forEach(b=>b.onclick=()=>{
   if(spent||!b.isConnected||!$('overlay').classList.contains('open'))return;
   if(!canMeetSeedElf(elf)){open('<h2>Woodland elf · Seed exchange</h2><p>The elf has moved on. No berries were spent.</p>');return;}
   const c=b.dataset.elfseed;
-  if(!trade.commit(state,gardenCrops,elf,quote,c)){speakToSeedElf(elf);return;}
+  if(!trade.commit(state,gardenCrops,elf,quote,c,()=>{if(typeof transferElfFoodAge==='function')transferElfFoodAge(elf.name,trade.price);})){speakToSeedElf(elf);return;}
   spent=true;save();notify('🌱 Exchanged berries for '+c+' seed.');
   const again=trade.offer(state,gardenCrops,elf);
   const more=again.crops.some(crop=>trade.canBuy(state,again,crop));
   const notSaved=window.__haigenSaveWriteBlocked||window.__haigenLastSaveError;
-  open('<h2>Seed exchanged</h2><p>Received one '+safeText(c)+' seed for '+trade.price+' berries. Berries left: '+state.berries+'.</p>'+
+  open('<h2>Seed exchanged</h2><p>Received one '+safeText(c)+' seed for '+trade.price+' berries. Berries left: '+state.berries+'. The elf packed those berries for later.</p>'+
    (notSaved?'<p>This exchange is active in this session, but the game could not save it yet.</p>':'')+
    (more?'<button type="button" id="elfTradeAgain" class="btn">Choose another exchange</button>':''));
   const next=$('elfTradeAgain');if(next)next.onclick=()=>{
@@ -36099,7 +36114,7 @@ function syncPantryStock(){
 // Auxiliary stores hold the same bounded age model, while actual food remains
 // in the existing ingredient box or physical vegetable basket. A transfer
 // moves age rather than magically renewing an old item.
-const auxPantryKeys=['nannyStash','nannyCarry','haigenBasket','incaBasket','emberShelf','emberPaidCargo'];
+const auxPantryKeys=['nannyStash','nannyCarry','haigenBasket','incaBasket','emberShelf','emberPaidCargo','elfFood-male','elfFood-female','elfFood-elder','elfFood-blonde'];
 const auxPantryRuntime={};
 let auxPantryInitialized=false;
 function auxPantry(kind){
@@ -36109,8 +36124,8 @@ function auxPantry(kind){
   state.pantryAuxiliary=Object.fromEntries(auxPantryKeys.flatMap(k=>old?.[k]&&typeof old[k]==='object'?[[k,old[k]]]:[]));
   auxPantryInitialized=true;
  }
- const basket=kind.endsWith('Basket'),inca=kind==='incaBasket',cargo=kind==='emberPaidCargo';
- const container=basket?kind:cargo?state.emberCampVisit:kind==='emberShelf'?emberKitchen.stock:kind==='nannyStash'?grandparents.meal?.m.stash:grandparents.meal?.m.carry;
+ const basket=kind.endsWith('Basket'),inca=kind==='incaBasket',cargo=kind==='emberPaidCargo',elf=kind.startsWith('elfFood-');
+ const container=basket?kind:cargo?state.emberCampVisit:elf?state.elfTradeFood?.[kind.slice(8)]:kind==='emberShelf'?emberKitchen.stock:kind==='nannyStash'?grandparents.meal?.m.stash:grandparents.meal?.m.carry;
  if(!container)return null;
  let entry=auxPantryRuntime[kind],saved=state.pantryAuxiliary[kind];
  if(entry?.container===container&&entry.book===saved)return entry;
@@ -36139,6 +36154,9 @@ function transferNannyStashAge(source,stash,key,count){
 }
 // Paid cargo keeps its actual age on the road. The authoritative trade
 // transaction owns item counts, coins and rollback. No decay in transit.
+function transferElfFoodAge(name,count){
+ const main=syncPantryStock(),bag=auxPantry('elfFood-'+name);if(main&&bag)pantryEcology.transferAges(state,main,bag.view,bag.book,'berries',count);
+}
 function transferEmberCargoAge(key){
  const main=syncPantryStock(),cargo=auxPantry('emberPaidCargo');if(!main||!cargo)return null;
  const oldMain=JSON.parse(JSON.stringify(main)),oldCargo=JSON.parse(JSON.stringify(cargo.book));
@@ -36161,8 +36179,8 @@ function tickAuxPantries(){
  for(const kind of auxPantryKeys){
   const a=auxPantry(kind);if(!a)continue;
   const dt=Math.max(0,Math.min(100,main.clock-a.book.clock));
-  const loss=pantryEcology.advance(a.view,a.book,dt,kind==='nannyStash'||kind==='emberShelf');
-  if(loss.length){save();if(kind==='nannyStash'||emberRoom)notify('Old ingredients spoiled '+(kind==='nannyStash'?'in Nanny’s box':'on the Forge shelf')+': '+loss.map(l=>l.amount+' '+pantryEcology.foods[l.key].label).join(', ')+'.',{passive:true});}
+  const loss=pantryEcology.advance(a.view,a.book,dt,kind==='nannyStash'||kind==='emberShelf'||kind.startsWith('elfFood-'));
+  if(loss.length){save();if(kind==='nannyStash'||kind==='emberShelf'&&emberRoom)notify('Old ingredients spoiled '+(kind==='nannyStash'?'in Nanny’s box':'on the Forge shelf')+': '+loss.map(l=>l.amount+' '+pantryEcology.foods[l.key].label).join(', ')+'.',{passive:true});}
  }
 }
 function nannyShelfFreshness(){

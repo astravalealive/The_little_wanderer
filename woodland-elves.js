@@ -1,19 +1,27 @@
 /* Woodland elf residents: sprite loading, rendering and routines. */
 const elfSeedExchange=Object.freeze({
- price:3, limit:2,
+ price:3, limit:2, capacity:12,
+ names:Object.freeze(['male','female','elder','blonde']),
+ food(state,name){const n=state.elfTradeFood?.[name]?.berries;return this.names.includes(name)&&Number.isSafeInteger(n)?Math.max(0,Math.min(this.capacity,n)):0;},
+ restoreFood(raw){
+  const result={};for(const name of this.names){const bag=raw?.[name];if(!bag||typeof bag!=='object')continue;
+   const berries=Number.isSafeInteger(bag.berries)?Math.max(0,Math.min(this.capacity,bag.berries)):0,last=bag.lastSnackAt;
+   result[name]={berries,lastSnackAt:Number.isFinite(last)&&last>=0&&last<=1e14?last:-1};}
+  return result;
+ },
  offer(state,crops,elf){
   const day=Math.max(0,Math.floor(state.daytime/180));
   const key=day+':'+elf.name;
   const ledger=state.elfSeedTrades;
   const used=ledger&&Number.isSafeInteger(ledger[key])?Math.max(0,ledger[key]):0;
-  return {day,key,used,crops:[crops[(day+elf.i)%crops.length],crops[(day+elf.i+2)%crops.length]]};
+  return {day,key,used,name:elf.name,crops:[crops[(day+elf.i)%crops.length],crops[(day+elf.i+2)%crops.length]]};
  },
  canBuy(state,offer,crop){
   const seeds=state.gardenSeeds?.[crop];
-  return offer.crops.includes(crop)&&offer.used<this.limit&&Number.isSafeInteger(state.berries)&&
+  return this.names.includes(offer.name)&&this.food(state,offer.name)+this.price<=this.capacity&&offer.crops.includes(crop)&&offer.used<this.limit&&Number.isSafeInteger(state.berries)&&
     state.berries>=this.price&&Number.isSafeInteger(seeds)&&seeds>=0&&seeds<Number.MAX_SAFE_INTEGER;
  },
- commit(state,crops,elf,quote,crop){
+ commit(state,crops,elf,quote,crop,beforeCommit=null){
   const current=this.offer(state,crops,elf);
   if(current.key!==quote.key||current.used!==quote.used||!this.canBuy(state,current,crop))return false;
   // Trade three berries for one seed in the same synchronous state update.
@@ -23,14 +31,19 @@ const elfSeedExchange=Object.freeze({
    const day=Number(key.split(':')[0]);
    if(Number.isSafeInteger(day)&&day>=current.day-1&&day<=current.day&&Number.isSafeInteger(used)&&used>=0)ledger[key]=used;
   }
-  state.berries-=this.price;
+  // Real payment is carried by this actual vendor, never credited to the
+  // player twice or replaced with an invented settlement ration.
+  const stock=state.elfTradeFood??=(this.restoreFood(null));
+  const bag=stock[elf.name]??={berries:0,lastSnackAt:-1};bag.berries=this.food(state,elf.name);
+  beforeCommit?.(bag);
+  state.berries-=this.price;bag.berries+=this.price;
   state.gardenSeeds[crop]++;
   state.elfSeedTrades={...ledger,[current.key]:current.used+1};
   return true;
  }
 });
 window.HaigenElfSeedExchange=elfSeedExchange;
-window.HaigenElves=function({ctx,cleanCharacterMatte,getStump,getDaytime,trollRoomWalkable,trollFacing,stand,woodland,awakeningRoute,exchanging=()=>false,guardAway=()=>false,onDeposit=()=>{},delivered=()=>false,clueJob=()=>null,finishClue=()=>false,mind=()=>null,mindAPI=()=>null,clock=()=>0,saveMind=()=>{},foodSites=()=>[],eatFood=()=>false,threat=()=>null,hear=()=>[],investigate=()=>null,visitLoad=()=>null,visitStore=()=>{},visitSite=()=>null,visitStand=stand,visitShare=()=>false}){
+window.HaigenElves=function({ctx,cleanCharacterMatte,getStump,getDaytime,trollRoomWalkable,trollFacing,stand,woodland,awakeningRoute,exchanging=()=>false,guardAway=()=>false,onDeposit=()=>{},delivered=()=>false,clueJob=()=>null,finishClue=()=>false,mind=()=>null,mindAPI=()=>null,clock=()=>0,saveMind=()=>{},foodSites=()=>[],eatFood=()=>false,eatTradeFood=()=>false,threat=()=>null,hear=()=>[],investigate=()=>null,visitLoad=()=>null,visitStore=()=>{},visitSite=()=>null,visitStand=stand,visitShare=()=>false}){
 // Trait differences affect pace, attention and destination, not only dialogue.
 const temperaments=[
  {role:'Trail scout',trait:'curious',verb:'checking the trail',pause:3900,pace:.076,order:[0,2,1],bundle:1},
@@ -279,13 +292,20 @@ function updateElves(dt){
       e.nextThreatMemory=now+12000;
       if(remember(e,{action:'scout',outcome:'observed',tag:'danger',target:'woodland-threat',location:seen}))saveMind();
      }
-     e.chatFor=0;clearGoal(e);e.activity='returning';e.wait=0;if(e.visit){e.visit.stage='back';visitSnapshot(e,e.visit);}
+     e.chatFor=0;e.stockSnackLeft=0;clearGoal(e);e.activity='returning';e.wait=0;if(e.visit){e.visit.stage='back';visitSnapshot(e,e.visit);}
      // Existing physical defence handles the actual retreat, not this planner.
      continue;
     }
    }
   }
   e.walking=false;e.wait=Math.max(0,e.wait-dt);
+  if(e.stockSnackLeft>0){e.stockSnackLeft=Math.max(0,e.stockSnackLeft-dt);continue;}
+  // Own portable berries are genuine paid stock, so a hungry elf can stop
+  // briefly to eat instead of needing to discover an extra berry bush.
+  if(m&&m.needs.food<55&&!exchanging(e)&&!e.chatFor&&eatTradeFood(e,now)){
+   if(e.goal?.food){clearGoal(e);e.activity='heading out';}
+   e.reason='I stopped to eat berries I received in trade.';e.stockSnackLeft=1200;continue;
+  }
   if(e.visit&&runVisit(e,dt,day,phase,doors,m))continue;
   if(e.room==='stump'){
    const shouldLeave=workWindow&&e.outingDay!==day&&!delivered(e,day)&&(!m||m.needs.energy>=42);

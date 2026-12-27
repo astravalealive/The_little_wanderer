@@ -788,6 +788,7 @@ elfState.berries=9;
 assert.equal(elfTrade.commit(elfState,elfCrops,trader,firstQuote,'turnips'),true);
 assert.equal(elfTrade.commit(elfState,elfCrops,trader,firstQuote,'onions'),false);
 assert.equal(elfState.berries,6);assert.equal(seeds.turnips,1);assert.equal(seeds.onions,0);
+assert.equal(elfTrade.food(elfState,'male'),3);assert.equal(elfTrade.food(elfState,'elder'),0);
 const roundTrip=JSON.parse(JSON.stringify(elfState));
 const secondQuote=elfTrade.offer(roundTrip,elfCrops,trader);
 assert.equal(elfTrade.commit(roundTrip,elfCrops,trader,secondQuote,'onions'),true);
@@ -797,6 +798,9 @@ roundTrip.daytime=181;
 assert.equal(elfTrade.commit(roundTrip,elfCrops,trader,secondQuote,'onions'),false);
 assert.equal(elfTrade.commit(roundTrip,elfCrops,trader,elfTrade.offer(roundTrip,elfCrops,trader),'cabbage'),true);
 assert.equal(roundTrip.berries,0);assert.equal(roundTrip.gardenSeeds.cabbage,1);
+assert.equal(elfTrade.food(roundTrip,'male'),9);roundTrip.daytime=365;roundTrip.berries=10;roundTrip.gardenSeeds={...seeds};
+const full=elfTrade.offer(roundTrip,elfCrops,trader);assert.ok(elfTrade.commit(roundTrip,elfCrops,trader,full,full.crops[0]));assert.equal(elfTrade.food(roundTrip,'male'),12);
+assert.equal(elfTrade.commit(roundTrip,elfCrops,trader,elfTrade.offer(roundTrip,elfCrops,trader),full.crops[0]),false);assert.equal(roundTrip.berries,7);assert.equal(elfTrade.food(roundTrip,'male'),12);
 
 let elfDay=5, corridorOpen=false, routeCalls=0;
 ctx.Image=class {};
@@ -846,7 +850,7 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
  vm.runInContext(sourceRange('function canMeetSeedElf(', 'function speakToWanderer('),shop);
  assert(shop.speakToSeedElf());
  assert.match(markup,/Trail scout · curious/);assert.match(markup,/I want to learn about this patch/);assert.match(markup,/Food 73% · Energy 85% · Curiosity 58% · 1 remembered/);
- const stale=buttons[0];stale.onclick();stale.onclick();assert.equal(writes,1);assert.equal(shopState.berries,6);
+ const stale=buttons[0];stale.onclick();stale.onclick();assert.equal(writes,1);assert.equal(shopState.berries,6);assert.equal(elfTrade.food(shopState,'male'),3);
  assert.equal(shopState.elfSeedTrades['-9:male'],undefined);assert.equal(shopState.elfSeedTrades['x:bad'],undefined);
  assert.match(markup,/Choose another exchange/);next.onclick();
  const atDusk=buttons[0];shopState.daytime=185;atDusk.onclick();assert.equal(writes,1);

@@ -72,6 +72,7 @@
   mealScarce:Object.freeze({action:'eat',line:'The pantry was low when I looked.',priority:5,ttl:1800000}),
   pantryLoss:Object.freeze({action:'scout',line:'I found evidence of lost food when I checked the pantry.',priority:4,ttl:3600000}),
   foodPreserved:Object.freeze({action:'tend',line:'I hung real surplus mushrooms to dry at the food store.',priority:3,ttl:86400000}),
+  tradeFoodEaten:Object.freeze({action:'eat',line:'I ate the real berries I received in trade.',priority:3,ttl:5400000}),
   mealShared:Object.freeze({action:'eat',line:'We had enough food to share here.',priority:3,ttl:1800000}),
   forgeStock:Object.freeze({action:'forge',line:'The smithy had materials ready to work.',priority:3,ttl:5400000}),
   barFinished:Object.freeze({action:'forge',line:'I helped finish a real iron bar at the forge.',priority:4,ttl:86400000}),
