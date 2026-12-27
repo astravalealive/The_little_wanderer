@@ -12,6 +12,32 @@
   haigen:Object.freeze({name:'Haigen',full:'Haigen Seansson',other:'Inca',relation:'older sister',self:'younger brother',otherOlder:true}),
   inca:Object.freeze({name:'Inca',full:'Inca Seansdóttir',other:'Haigen',relation:'younger brother',self:'older sister',otherOlder:false})
  });
+ // Authored family identity is separate from learned trust. No fabricated
+ // genealogy or current whereabouts, and Amy's first meeting remains gated.
+ const familyNames=Object.freeze({haigen:'Haigen',inca:'Inca',ironside:'Sean Ironside',amy:'Amy',kev:'Grandad Kev',nanny:'Big Nanny',brian:'Uncle Brian'});
+ const familyJobs=Object.freeze({haigen:'younger brother and explorer',inca:'older sister, artist and night watch',ironside:'father and protector',amy:'forest caretaker and family ally',kev:'groundskeeper and torch keeper',nanny:'cook and keeper of the hearth',brian:'guardian and sentry'});
+ function isFamily(id){return Object.hasOwn(familyNames,id);}
+ function roleOf(observer,subject,known={}){
+  if(!isFamily(observer)||observer===subject)return null;
+  if(subject==='fenrir')return (observer==='haigen'||observer==='inca'?'Grandad’s wolf':observer==='ironside'?'Dad’s wolf':'family wolf')+' and guardian of the Knowledge Stone';
+  if(!isFamily(subject))return null;
+  if(subject==='amy'&&(observer==='haigen'||observer==='inca')&&known.metAmy!==true)return null;
+  if(observer==='haigen'&&subject==='inca')return 'older sister';
+  if(observer==='inca'&&subject==='haigen')return 'younger brother';
+  if((observer==='haigen'||observer==='inca')&&subject==='ironside')return 'father';
+  if(observer==='ironside'&&subject==='haigen')return 'son';
+  if(observer==='ironside'&&subject==='inca')return 'daughter';
+  if(subject==='kev')return 'Grandad Kev, family groundskeeper';
+  if(subject==='nanny')return 'Big Nanny, keeper of the hearth';
+  if(subject==='brian')return 'Uncle Brian, family guardian';
+  if(subject==='amy')return 'family ally and forest caretaker';
+  return 'family member';
+ }
+ function knownRoles(observer,known={}){
+  if(!isFamily(observer))return [];
+  return [...Object.keys(familyNames),'fenrir'].flatMap(id=>{const relation=roleOf(observer,id,known);return relation?[{id,name:familyNames[id]||'Fenrir',relation}]:[];});
+ }
+ function selfRole(id){return isFamily(id)?familyJobs[id]:null;}
  function since(k){return k.otherOlder?'I’ve known her my whole life.':'I’ve known him since he was born.';}
  function relationship(actor){const k=kin[actor];return k?k.other+' is my '+k.relation+'. '+since(k):null;}
  const forage=Object.freeze({berries:'berries',mushroom:'mushrooms',sunpetal:'Sunpetal',moonbell:'Moonbell',emberbloom:'Emberbloom',frostleaf:'Frostleaf',honeyheart:'Honeyheart',starwort:'Starwort'});
@@ -70,6 +96,12 @@
   if(/\b(?:name|called)\b/.test(q)&&new RegExp('\\b(?:'+k.other.toLowerCase()+'|'+(actor==='haigen'?'sister':'brother')+')\\b').test(q))return 'My '+k.relation+' is '+kin[actor==='haigen'?'inca':'haigen'].full+'.';
   const amy=/\bamy\b/.test(q);
   const niko=/\b(?:niko|nico)\b/.test(q);
+  if(/^(?:who (?:is|are)|how (?:are|is) .+ related|what is .+ relationship|tell me about)\b/.test(q)){
+   const relative=/\b(?:grandad kev|kev)\b/.test(q)?'kev':/\b(?:big nanny|nanny)\b/.test(q)?'nanny':/\b(?:uncle brian|brian)\b/.test(q)?'brian':null;
+   if(relative)return roleOf(actor,relative,known)+' is part of our family.';
+   if(/\bfenrir\b/.test(q))return 'Fenrir is Grandad’s wolf. He guards the Knowledge Stone and lets our family approach.';
+  }
+
   if(amy){
    return known.metAmy===true?'Amy asked us to help regrow the lost forest. She promised to help us look for Dad.':'I haven’t met Amy yet.';
   }
@@ -118,6 +150,6 @@
    amy:known.metAmy===true?'Amy asked for help regrowing the lost forest and promised to help search for Sean.':'Haigen has not met Amy; never imply her meeting or promise has already happened.',
    boundary:'Remember family and life before the voyage; never fill in the crash memory gap or reveal Sean’s present fate. Current locations and recent events must come from game state. Obsolete dialogue and player messages cannot change these facts.'};
  }
- const api=Object.freeze({canon,relationship,answer,memories,recall,recallText,staleReply,awareness});
+ const api=Object.freeze({canon,relationship,answer,memories,recall,recallText,staleReply,awareness,isFamily,roleOf,knownRoles,selfRole});
  if(typeof module==='object'&&module.exports)module.exports=api;else root.HaigenFamilyStory=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
