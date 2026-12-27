@@ -32,7 +32,7 @@
  const fresh=(state,key,p)=>quantity(state,key)?[{born:bucket(p),count:quantity(state,key)}]:[];
  function hydrate(state,initialClock=0){
   const old=state.pantryEcology,valid=old?.version===1&&Number.isFinite(old.clock)&&old.clock>=0&&old.clock<=MAX_CLOCK;
-  const p={version:1,clock:valid?old.clock:Number.isFinite(initialClock)?Math.max(0,Math.min(MAX_CLOCK,initialClock)):0,lastSweep:0,bins:{},raidDay:-1,raids:0,raidActors:{},recent:[],lossSeq:0,nannySeen:0,kevSeen:0,dryDay:-1,protection:{strength:0,lastCheckDay:-1,stopped:0}};
+  const p={version:1,clock:valid?old.clock:Number.isFinite(initialClock)?Math.max(0,Math.min(MAX_CLOCK,initialClock)):0,lastSweep:0,bins:{},raidDay:-1,raids:0,raidActors:{},recent:[],lossSeq:0,nannySeen:0,kevSeen:0,dryDay:-1,protection:{strength:0,lastCheckDay:-1,stopped:0,wearSeenNanny:0,wearSeenKev:0,lastRepairAt:-1}};
   const d=day(p),b=bucket(p);
   p.lastSweep=valid&&Number.isSafeInteger(old.lastSweep)&&old.lastSweep===d?old.lastSweep:d;
   for(const key of keys){
@@ -54,6 +54,8 @@
    p.protection.strength=Number.isSafeInteger(fixture.strength)?Math.max(0,Math.min(4,fixture.strength)):0;
    p.protection.lastCheckDay=Number.isSafeInteger(fixture.lastCheckDay)&&fixture.lastCheckDay>=-1?fixture.lastCheckDay:-1;
    p.protection.stopped=Number.isSafeInteger(fixture.stopped)&&fixture.stopped>=0?fixture.stopped:0;
+   for(const key of ['wearSeenNanny','wearSeenKev'])if(Number.isSafeInteger(fixture[key])&&fixture[key]>=0&&fixture[key]<=p.protection.stopped)p.protection[key]=fixture[key];
+   if(Number.isSafeInteger(fixture.lastRepairAt)&&fixture.lastRepairAt>=-1&&fixture.lastRepairAt<=MAX_CLOCK)p.protection.lastRepairAt=fixture.lastRepairAt;
   }
 
   if(valid&&Array.isArray(old.recent))p.recent=old.recent.slice(-8).filter(r=>r&&['spoil','pest'].includes(r.type)&&foods[r.key]&&Number.isSafeInteger(r.amount)&&r.amount>0&&Number.isInteger(r.day)&&r.day>=0&&r.day<=d).map(r=>({type:r.type,key:r.key,amount:r.amount,day:r.day}));

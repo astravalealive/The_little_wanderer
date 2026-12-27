@@ -86,3 +86,22 @@ console.log('PASS transfer metadata only, old cohorts do not rejuvenate across r
  const low={mushrooms:8,wood:11,twigs:3},lowBook=P.hydrate(low);advance(low,lowBook,3);assert.equal(P.dryMushrooms(low,lowBook),0);assert.equal(low.wood,11);
  console.log('PASS dried batches cost real materials, preserve age and transfer, protect only valid cohorts, never renew or resurrect stock.');
 }
+{
+ const P=require('../pantry-ecology'),A=require('../family-resident-ai');
+ const s={vegetables:8,wood:20,twigs:8},book=P.hydrate(s);
+ P.serviceProtection(s,book,1);for(let i=0;i<3;i++)assert.ok(P.raid(s,book,i).blocked);
+ assert.equal(s.vegetables,8);assert.equal(book.protection.strength,1);
+ book.protection.wearSeenNanny=3;book.protection.wearSeenKev=1;book.protection.lastRepairAt=7200;
+ const out=JSON.parse(JSON.stringify(s)),loaded=P.hydrate(out);
+ assert.deepEqual(loaded.protection,book.protection);
+ out.pantryEcology.protection.wearSeenNanny=999;out.pantryEcology.protection.wearSeenKev=-2;out.pantryEcology.protection.lastRepairAt=Infinity;
+ const joined=P.hydrate(out);assert.equal(joined.protection.wearSeenNanny,0);assert.equal(joined.protection.wearSeenKev,0);assert.equal(joined.protection.lastRepairAt,-1);
+ const roster={nanny:'grand-nanny',kev:'grand-kev'},m=A.load(null,roster),loc={x:2276,y:2144};
+ const observe=now=>A.record(m,'nanny',{now,action:'repair',outcome:'observed',tag:'pantryWear',target:'pantry-shutter',location:loc});
+ const share=now=>A.share(m,'nanny','kev',{now,inReach:true,firsthand:true,tag:'pantryWear'});
+ assert.ok(observe(2000));assert.ok(share(2000));assert.equal(share(2100),false);
+ assert.ok(observe(4000));assert.ok(share(4000));assert.equal(share(4100),false);
+ let memories=m.actors.kev.memory.filter(e=>e.tag==='pantryWear');assert.equal(memories.length,1);assert.equal(memories[0].at,4000);assert.equal(memories[0].via,'conversation');
+ const restored=A.load(JSON.parse(JSON.stringify(m)),roster);assert.deepEqual(restored.actors.kev.memory,m.actors.kev.memory);
+ console.log('PASS wear counters and repair time are bounded and survive reload; distinct later firsthand wear reports refresh once, never on repeated conversation.');
+}

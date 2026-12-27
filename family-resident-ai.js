@@ -71,6 +71,7 @@
   campSuppliesDelivered:Object.freeze({action:'gather',line:'I brought real ingredients to the camp kitchen.',priority:3,ttl:5400000}),
   mealScarce:Object.freeze({action:'eat',line:'The pantry was low when I looked.',priority:5,ttl:1800000}),
   pantryLoss:Object.freeze({action:'scout',line:'I found evidence of lost food when I checked the pantry.',priority:4,ttl:3600000}),
+  pantryWear:Object.freeze({action:'repair',line:'The food-store shutter is worn from keeping pests out. It needs attention before food is lost.',priority:5,ttl:3600000}),
   foodPreserved:Object.freeze({action:'tend',line:'I hung real surplus mushrooms to dry at the food store.',priority:3,ttl:86400000}),
   neighbourFoodGiven:Object.freeze({action:'trade',line:'I shared real berries with a hungry neighbour.',priority:3,ttl:5400000}),
   neighbourFoodEaten:Object.freeze({action:'eat',line:'A woodland neighbour shared real berries with me.',priority:3,ttl:5400000}),
@@ -293,7 +294,7 @@
   const seen=a.memory.slice().reverse().find(e=>(!tag||e.tag===tag)&&recent(time,e)&&e.author!==to&&
    (!point||e.location?.x===point.x&&e.location?.y===point.y)&&
    (!firsthand||e.author===from&&e.source===from&&e.via==='firsthand')&&
-   !b.memory.some(m=>sameFact(m,e)&&(!firsthand||m.via==='firsthand'||!replacesExpiredWolf(m,e,time))));
+   !b.memory.some(m=>sameFact(m,e)&&(!firsthand||m.via==='firsthand'||!(replacesExpiredWolf(m,e,time)||e.tag==='pantryWear'&&e.at>m.at))));
   return seen?{...seen,location:visitPoint(seen.location)}:null;
  }
  function share(book,from,to,opts={}){

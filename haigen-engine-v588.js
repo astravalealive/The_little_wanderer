@@ -31325,12 +31325,19 @@ function kevRequestTorchTarget(a,p){
  return kevCampLamp(p)&&dist(a,p)<760&&!torchPostBurning(p)&&!campDanger(p.x,p.y)&&
   (!p.damaged||kevPostSupplies(true))&&!!kevGroundApproach(a,p);
 }
+// A fresh physical wear observation can prompt preventive work, but Kev does
+// not remotely learn the condition of the shutter. His own completed repair
+// closes earlier wear reports; an actual later observation can reopen one.
+function kevPantryReport(e,now,p){
+ return !!(e.location&&dist(e.location,foodStore)<130&&now>=e.at&&now-e.at<3600000&&
+  (e.tag==='pantryLoss'||e.tag==='pantryWear'&&e.at>(p?.protection?.lastRepairAt??-1)));
+}
 function kevPantryNotice(a,now){
  const m=residentBook.actors.kev,day=Math.floor(state.daytime/180),p=state.pantryEcology;
  if(!foodStore.ready||!p?.protection||p.protection.lastCheckDay===day||a.food<65||a.energy<55||kevGroundPhase()>=48)return null;
  // He can act on an actual local inspection or an earned conversation from
  // Mam; an unseen remote stock loss is not knowledge or an automatic job.
- const report=m?.memory.slice().reverse().find(e=>e.tag==='pantryLoss'&&e.location&&dist(e.location,foodStore)<130&&now>=e.at&&now-e.at<3600000);
+ const report=m?.memory.slice().reverse().find(e=>kevPantryReport(e,now,p));
  if(!report)return null;
  const points=[[0,65],[-45,78],[45,78],[0,91]].map(([x,y])=>({x:foodStore.x+x,y:foodStore.y+y,id:'food-store-approach'}));
  const target=points.find(q=>foodStoreReach(q)&&grandStand(q.x,q.y)&&!campDanger(q.x,q.y));
@@ -31342,7 +31349,7 @@ function kevPantryJobValid(j){
  if(j.kind!=='pantryCheck')return true;
  const a=grandBook.actors.kev,m=residentBook.actors.kev,now=state.residentClock;
  return !!(kevGroundPhase()<kevLampEarly&&a.food>=48&&a.energy>35&&
-  m?.memory.some(e=>e.tag==='pantryLoss'&&e.at===j.reportAt&&e.location&&dist(e.location,foodStore)<130&&now-e.at>=0&&now-e.at<3600000)&&
+  m?.memory.some(e=>e.at===j.reportAt&&kevPantryReport(e,now,state.pantryEcology))&&
   state.pantryEcology?.protection?.lastCheckDay!==Math.floor(state.daytime/180)&&!campDanger(j.goal.x,j.goal.y));
 }
 function kevGroundJob(a,now,id='kev',excluded=null){
@@ -31394,6 +31401,7 @@ function kevDoGroundJob(a,j,now){
   const book=syncPantryStock(),check=book&&pantryEcology.serviceProtection(state,book,Math.floor(state.daytime/180));
   if(!check)return '';
   if(check.repaired){
+   book.protection.lastRepairAt=Math.floor(state.residentClock);
    grandMindRecord('kev',a,'repair','done','pantry-fitting','repairDone',a);save();
    return 'I fitted and reinforced the food-store shutter with two wood and two twigs.';
   }
@@ -31568,7 +31576,7 @@ function grandMindTick(id,a,dt,now){
  if(a.food===0)m.needs.health=Math.max(0,m.needs.health-dt*.000018);
  if(now<(r.probe||0))return;r.probe=now+1200;
  if(!grandMindOutside(id,a))return;
- if(typeof inspectPantryLoss==='function'&&foodStoreReach(a))inspectPantryLoss(a,id);
+ if(typeof inspectPantryLoss==='function'&&foodStoreReach(a)){inspectPantryLoss(a,id);inspectPantryWear(a,id);}
  if(id==='nanny'&&typeof inspectNannyShelf==='function')inspectNannyShelf(a);
  const threat=beasts.find(b=>animalAlive(b)&&hostileWildlife(b)&&dist(a,b)<115&&grandMindClear(a,b));
  if(threat&&now>=(r.dangerAfter||0)){r.dangerAfter=now+12000;grandMindRecord(id,a,'scout','observed','camp-threat','danger',threat);}
@@ -36307,6 +36315,15 @@ function inspectPantryLoss(a,id='nanny'){
  if(!p||!p.recent.length||p[key]>=p.lossSeq)return false;
  if(!grandMindRecord(id,a,'scout','observed','food-store','pantryLoss',a))return false;
  p[key]=p.lossSeq;save();return true;
+}
+function inspectPantryWear(a,id='nanny'){
+ if(!['nanny','kev'].includes(id)||!foodStoreReach(a)||!grandMindOutside(id,a)||campDanger(a.x,a.y))return false;
+ const p=syncPantryStock(),wear=p?.protection,key=id==='kev'?'wearSeenKev':'wearSeenNanny';
+ // Only stopped real pest attempts can create this evidence, and only once
+ // per observer for the current cumulative stopped count.
+ if(!wear||wear.strength>=2||wear.stopped<=wear[key])return false;
+ if(!grandMindRecord(id,a,'repair','observed','pantry-shutter','pantryWear',foodStore))return false;
+ wear[key]=wear.stopped;save();return true;
 }
 function pantryRecentLosses(){
  const p=syncPantryStock();if(!p)return '';
