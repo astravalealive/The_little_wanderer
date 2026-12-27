@@ -60,12 +60,43 @@ function fullResidentWildFoodSites(e,home=null){
     }finally{Object.assign(moving,prior);worldEditorActive=editor;rebuildWorldEditorSolids();restored=localNaturalScenery(prior.x,prior.y,115).includes(moving);}
     return {parity,queries:queries.length,world:objects.length,fullCandidates:queries.length*objects.length,indexedCandidates:candidates,exact,oldMedianMs:median(measured[0]),newMedianMs:median(measured[1]),drag,refreshed,restored};
    }
+   function viewportProof(){
+    const queries=[];
+    // Actual camera dimensions, small pans, zoom changes, remote survey.
+    const regions=[[1540,1406,.91],[2100,1550,.73],[3800,2350,.93],[-1123,4494,.55],[6900,2570,.36]];
+    for(const [x,y,z] of regions)for(let i=0;i<120;i++)queries.push([x+i*1.4,y+Math.sin(i*.035)*45,W/(2*z)+150,H/(2*z)+150]);
+    let parity=true,hits=0,maxRows=0,count=0;
+    const same=(a,b)=>a.length===b.length&&a.every((o,i)=>o===b[i]);
+    sceneryViewportCache=null;
+    for(const q of queries){
+     const [x,y,hw,hh]=q,ref=objects.filter(o=>Math.floor(o.x/512)>=Math.floor((x-hw)/512)&&Math.floor(o.x/512)<=Math.floor((x+hw)/512)&&Math.floor(o.y/512)>=Math.floor((y-hh)/512)&&Math.floor(o.y/512)<=Math.floor((y+hh)/512));
+     for(let pass=0;pass<2;pass++){
+      const previous=sceneryViewportCache,actual=sceneryInView(...q,true);if(previous&&previous===sceneryViewportCache)hits++;
+      count++;maxRows=Math.max(maxRows,sceneryViewportCache?.rows.length||0);
+      if(!same(ref,actual))parity=false;
+      // The returned array is not the cache: independent second pass and callers.
+      if(actual.length){actual.pop();if(!same(ref,sceneryInView(...q,true)))parity=false;}
+     }
+    }
+    const first=queries[0],before=sceneryInView(...first,true),sent={id:-123456,x:first[0],y:first[1],type:'test'};
+    let changed=false,restored=false,invalidation=false;
+    try{objects.push(sent);changed=sceneryInView(...first,true).includes(sent);}
+    finally{objects.pop();restored=same(before,sceneryInView(...first,true));rebuildWorldEditorSolids();invalidation=sceneryViewportCache===null&&same(before,sceneryInView(...first,true));}
+    const run=cache=>{let total=0;for(const q of queries)for(let pass=0;pass<2;pass++)total+=sceneryInView(...q,cache).length;return total;};
+    const totals=[run(false),run(true)],timings=[[],[]];
+    for(let i=0;i<5;i++)for(const k of i%2?[1,0]:[0,1]){
+     sceneryViewportCache=null;const start=performance.now(),n=run(!!k);timings[k].push(performance.now()-start);if(n!==totals[k])parity=false;
+    }
+    const median=v=>v.sort((a,b)=>a-b)[Math.floor(v.length/2)];
+    return {parity:parity&&totals[0]===totals[1],count,hits,maxRows,changed,restored,invalidation,oldMedianMs:median(timings[0]),newMedianMs:median(timings[1])};
+   }
    const loadedElfBook=structuredClone(residentBook.actors);
    window.elfMindQA={
     init(){pageSuspended=true;state.daytime=434*180+25;state.autonomy=false;state.weather.rain=0;
      for(const e of elfResidents)e.wait=e.i*750;
      return {roster:elfResidents.map(e=>residentBook.actors['elf-'+e.name].kind)};},
     localProof:localSceneryProof,
+    viewportProof,
     tick(n){for(let i=0;i<n;i++){time+=50;state.residentClock+=50;updatePeacefulElves(50);}},
     read(){return elfResidents.map(e=>({name:e.name,room:e.room,work:e.worked,reason:e.reason,position:{x:e.x,y:e.y},memory:residentBook.actors['elf-'+e.name].memory,needs:residentBook.actors['elf-'+e.name].needs,relationships:residentBook.actors['elf-'+e.name].relationships}));},
     hungry(){
@@ -111,6 +142,7 @@ function fullResidentWildFoodSites(e,home=null){
   await p.goto(url.href,{waitUntil:'domcontentloaded'});await ready();
   const r=await p.evaluate(()=>elfMindQA.init());assert.equal(new Set(r.roster).size,4);
   const perf=await p.evaluate(()=>elfMindQA.localProof());console.log('LOCAL SCENERY PERF',width,height,JSON.stringify(perf));assert.ok(perf.parity&&perf.drag&&perf.refreshed&&perf.restored&&perf.indexedCandidates<perf.fullCandidates*.25&&perf.exact>0,JSON.stringify(perf));
+  const viewport=await p.evaluate(()=>elfMindQA.viewportProof());console.log('VIEWPORT CACHE PERF',width,height,JSON.stringify(viewport));assert.ok(viewport.parity&&viewport.changed&&viewport.restored&&viewport.invalidation&&viewport.hits>viewport.count*.8&&viewport.maxRows<=2048,JSON.stringify(viewport));
   const morning=await p.evaluate(()=>{elfMindQA.tick(1900);return elfMindQA.read();});
   assert.ok(morning.every(e=>e.memory.some(m=>m.via==='firsthand'&&m.tag==='goodGathering')),JSON.stringify(morning));
   assert.ok(morning.some(e=>e.memory.some(m=>m.via==='conversation')&&Object.values(e.relationships).some(n=>n>50)),JSON.stringify(morning));

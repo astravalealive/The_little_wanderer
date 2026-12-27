@@ -1,1 +1,1 @@
-{"build":588,"notes":"Reuse exact local scenery index for food, companions, squirrel and butterfly decisions","revision":391,"fingerprint":"6f1f76a314d3877c5a376015e69840da237103735c8aa38711c7c6cb0265cca1"}
+{"build":588,"notes":"Reuse one unchanged ordered viewport chunk list while keeping exact per-frame culling","revision":392,"fingerprint":"f77f8a26c0d05cf54d6e00e1fe74e2d24cde8521a5f98c3c6b760b3be0627f5f"}
