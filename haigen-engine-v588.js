@@ -29781,6 +29781,54 @@ function siblingSenseCuriosity(who,dt){
  }
  r.lastStep=now;return true;
 }
+// A free Inca may notice real weather-damaged cut material within sight.
+// This is her own bounded camp chore, not a fabricated player order.
+const incaDampRun={goal:null,probe:0,retry:0,lastStep:0};
+function incaDampUseful(o){
+ const full=pantryEcology?.exposed?.[o.kind]?.count,n=fallenMaterialYield(o);
+ if(!full||!n||n>=full||campsiteProtected(o)||campDistance(o.x,o.y)>1200||
+    walkingLakeLevel(o.x,o.y)<1.045||campDanger(o.x,o.y))return false;
+ if(teamSelection?.kind==='fallen'&&teamSelection.id===o.id||
+    state.teamOrders.some(j=>j.ref.kind==='fallen'&&j.ref.id===o.id))return false;
+ return o.kind==='log'?state.wood<12&&state.wood<=woodCarryLimit-n:
+    o.kind==='twig'?state.twigs<6:state.leaves<8;
+}
+function incaRecoverDamp(dt,a,m){
+ const r=incaDampRun,now=state.residentClock;
+ if(r.goal&&now-r.lastStep>650)r.goal=null;
+ if(!r.goal){if(!state.fallen.length||now<r.probe||now<r.retry)return false;r.probe=now+1200;}
+ if(!state.campClearingDone||!siblingSenseEligible('inca')||campDanger(a.x,a.y)||
+    state.teamOrders.some(j=>j.actor==='inca')){r.goal=null;return false;}
+ if(!r.goal){
+  const candidates=state.fallen.filter(o=>dist(a,o)<=210&&incaDampUseful(o))
+   .sort((u,v)=>dist(a,u)-dist(a,v)).slice(0,3);
+  for(const o of candidates){
+   const d=dist(a,o),fraction=d>48?(d-48)/d:0,spot={x:a.x+(o.x-a.x)*fraction,y:a.y+(o.y-a.y)*fraction};
+   if(!grandMindClear(a,o)||!siblingSenseLine(a,spot))continue;
+   r.goal={id:o.id,spot,expires:now+4500,checkAt:now+500};r.lastStep=now;break;
+  }
+  if(!r.goal)return false;
+ }
+ const q=r.goal,o=state.fallen.find(d=>d.id===q.id);
+ if(!o||now>q.expires||!incaDampUseful(o)||dist(a,o)>210){r.goal=null;r.retry=now+3000;return false;}
+ if(now>=q.checkAt){
+  if(!grandMindClear(a,o)||!siblingSenseLine(a,q.spot)){r.goal=null;r.retry=now+3000;return false;}
+  q.checkAt=now+500;
+ }
+ if(dist(a,o)<=49){
+  if(!grandMindClear(a,o)){r.goal=null;return false;}
+  const count=collectFallenMaterial(o);r.goal=null;r.retry=now+16000;
+  if(!count)return false;
+  gatheringPose(true,850);a.foodPause=900;a.moving=false;
+  incaRemember(m,'I salvaged '+count+' damp '+fallenMaterialName(o)+' for camp before more was lost.','gathering');
+  m.position={x:a.x,y:a.y,room:null};save();return true;
+ }
+ const d=dist(a,q.spot),step=Math.min(d,Math.min(dt,50)*.09);
+ if(!d||!moveIncaOutside((q.spot.x-a.x)/d*step,(q.spot.y-a.y)/d*step,dt)){
+  r.goal=null;r.retry=now+3000;return false;
+ }
+ m.thought='I can save those damp supplies before they rot.';r.lastStep=now;return true;
+}
 const amyLodging=state.amyLodging&&typeof state.amyLodging==='object'&&!Array.isArray(state.amyLodging)?state.amyLodging:{};
 state.amyLodging={berries:clamp(Math.floor(Number(amyLodging.berries)||0),0,8),position:Number.isFinite(amyLodging.position?.x)&&Number.isFinite(amyLodging.position?.y)?{x:amyLodging.position.x,y:amyLodging.position.y}:null,tended:Array.isArray(amyLodging.tended)?amyLodging.tended.filter(Number.isSafeInteger).slice(-32):[]};
 const saplingVisitStates=['waiting','checking','reporting','done'];
@@ -35167,6 +35215,7 @@ function incaThink(dt,a){
  if(a.ready&&!a.activity&&!a.target&&!a.foodPause&&!a.room&&n.energy>40&&n.hunger>35&&nightStrength()<=.60&&!campDanger(a.x,a.y)&&vegetableBasket(true)&&(vegetableBasket(true)>=vegetableBasketLimit||!gardenRipe())&&walkGardenBasket(a,dt,true))return true;
  if(fieldRavenIncaPickup(dt,a,n)||teamWalkOrder('inca',dt)||incaSaplingVisit(dt,a,m,n)){clearIncaWatch(m);return true;}
  if(incaNightWatchTick(dt,a,m,n))return true;
+ if(incaRecoverDamp(dt,a,m))return true;
  if(siblingSenseCuriosity('inca',dt))return true;
  return window.HaigenIncaSurvival(dt,a,m,n,{siblingTalk,sharedEncounter,campDanger,campsiteFire,dist,incaLand,incaWalkTo,incaRemember,save,incaBerryUsable,chooseIncaBerryGoal,takeIncaBerryHarvest,state,gatheringPose,gardenPlot,farmWork,siblingLeisureTick,incaChooseActivity,nightStrength,campMealRecipe,cookCampMeal,incaArtTick,nightForage:time<incaNightForageUntil,finishNightForage:()=>{incaNightForageUntil=0},sleepCycle});
 }
@@ -35435,7 +35484,7 @@ function drawIncaVisit(left,top,w,h){
 
 function tickInca(dt){
  incaArtPose=false;
- if(controlledSibling==='inca'||siblingAway('inca')||incaStudioVisit||!companionOutside())clearIncaWatch();
+ if(controlledSibling==='inca'||siblingAway('inca')||incaStudioVisit||!companionOutside()){clearIncaWatch();incaDampRun.goal=null;}
  if(siblingAway('inca'))return;
  if(controlledSibling==='inca'){
   incaStudioApproach=null;

@@ -8,6 +8,8 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
  await p.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
  await p.route('**/haigen-engine-v588.js?*',async r=>{const a=await r.fetch(),s=await a.text(),k=' window.__v127Bridge={';assert.equal(s.split(k).length,2);await r.fulfill({response:a,body:s.replace(k,`
  const loadedDamp=structuredClone(state.pantryEcology||null);
+ const loadedOwnDamp=()=>({wood:state.wood,memories:structuredClone(incaMind().memories.filter(e=>e.thought.includes('salvaged'))),jobs:state.teamOrders.length,drops:state.fallen.map(o=>({id:o.id,kind:o.kind,x:o.x,y:o.y,since:o.dampSince??null,yield:fallenMaterialYield(o)}))});
+ const ownDampAtLoad=loadedOwnDamp();
  window.dampQA={
   read(){return {wood:state.wood,stored:state.woodStored,twigs:state.twigs,leaves:state.leaves,stone:state.stone,clock:state.pantryEcology?.dampClock||0,
    drops:state.fallen.map(o=>({id:o.id,kind:o.kind,x:o.x,y:o.y,since:o.dampSince??null,yield:fallenMaterialYield(o)})),
@@ -70,6 +72,34 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
    for(let i=0;i<1000&&state.fallen.includes(o);i++){const a={x:incaActor.x,y:incaActor.y};time+=50;teamWalkOrder('inca',50);const d=dist(a,incaActor);walked+=d;max=Math.max(max,d);if(d>.01)dry&&=incaLand(incaActor.x,incaActor.y)&&!campDanger(incaActor.x,incaActor.y);}
    return {queued,worker,walked,max,dry,before,after:state.wood,exists:state.fallen.includes(o),read:this.read()};
   },
+  ownChore(phase){
+   const o=state.fallen.find(d=>d.kind==='log');if(!o)return {missing:true};
+   const spots=Array.from({length:32},(_,i)=>({x:o.x+Math.cos(i*Math.PI/16)*155,y:o.y+Math.sin(i*Math.PI/16)*155}));
+   const q=spots.find(q=>{const d=dist(q,o),spot={x:q.x+(o.x-q.x)*(d-48)/d,y:q.y+(o.y-q.y)*(d-48)/d};return incaLand(q.x,q.y)&&campDistance(q.x,q.y)<1200&&grandMindClear(q,o)&&siblingSenseLine(q,spot)&&dist(state,q)>105});
+   if(!q)return {missing:true,o};
+   state.wood=6;state.twigs=20;state.leaves=15;state.food=5;state.woodStorageTier=0;state.coopTier=0;state.gardenTier=0;
+   state.teamOrders=[];teamSelection=null;controlledSibling='haigen';state.autonomy=false;incaMindRestored=true;
+   Object.assign(incaActor,q,{ready:true,room:null,activity:null,target:null,berryGoal:null,napping:false,nightRest:false,foodPause:0,cookTravel:0,moving:false,petSearchAge:0,wait:0});
+   const m=incaMind(),a=incaActor;Object.assign(m.needs,{energy:95,hunger:95,health:95});m.inventory.berries=4;
+   incaLeisure=null;incaDampRun.goal=null;incaDampRun.probe=0;incaDampRun.retry=0;
+   const before=state.wood,prior=m.memories.filter(e=>e.thought.includes('salvaged')).length;
+   if(phase==='fresh')return {handled:incaRecoverDamp(50,a,m),before,after:state.wood,drops:this.read().drops};
+   // Non-invasive refusal checks use the very same real cut material.
+   controlledSibling='inca';const manual=incaRecoverDamp(50,a,m);controlledSibling='haigen';
+   incaDampRun.probe=0;m.needs.hunger=40;const hungry=incaRecoverDamp(50,a,m);m.needs.hunger=95;
+   incaDampRun.probe=0;state.wood=12;const stockFull=incaRecoverDamp(50,a,m);state.wood=6;
+   incaDampRun.probe=0;teamSelection={kind:'fallen',id:o.id};state.teamOrders=state.fallen.map(d=>({ref:{kind:'fallen',id:d.id},actor:null,issued:state.daytime}));
+   const blocked=incaRecoverDamp(50,a,m);state.teamOrders=[];teamSelection=null;incaDampRun.probe=0;
+   const count=state.fallen.length;let walked=0,max=0,dry=true,handled=0,reason=null;
+   for(let i=0;i<100&&state.fallen.length===count;i++){
+    const old={x:a.x,y:a.y};time+=50;state.residentClock+=50;
+    if(incaThink(50,a))handled++;
+    const d=dist(old,a);walked+=d;max=Math.max(max,d);if(d>.01)dry&&=incaLand(a.x,a.y)&&!campDanger(a.x,a.y);
+    if(incaDampRun.goal)reason=m.thought;
+   }
+   return {manual,hungry,stockFull,blocked,reason,walked,max,dry,handled,before,after:state.wood,removed:count-state.fallen.length,jobs:state.teamOrders.length,prior,memories:m.memories.filter(e=>e.thought.includes('salvaged')),read:this.read()};
+  },
+  ownRead(){return loadedOwnDamp()},ownLoaded(){return ownDampAtLoad},
   saveProof(){save();return this.read()},
   loaded:()=>loadedDamp,freeze(){pageSuspended=true;state.autonomy=false;return this.read()}
  };
@@ -92,5 +122,12 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
  const manual=await p.evaluate(()=>dampQA.manual());console.log('MANUAL',width,JSON.stringify(manual));assert.ok(!manual.missing&&manual.dry&&!manual.exists&&manual.after===manual.before+1);assert.match(manual.label,/1 damp wood/);
  const team=await p.evaluate(()=>dampQA.team());console.log('TEAM',width,JSON.stringify(team));assert.ok(team.queued&&team.worker==='inca'&&team.dry&&team.walked>30&&team.max<10&&!team.exists&&team.after===team.before+1);
  const fresh=await p.evaluate(()=>{const c=dampQA.chop(false);return {c,read:dampQA.step(10000,false)}});console.log('FRESH CUT',width,JSON.stringify(fresh));assert.ok(fresh.c.removed&&fresh.c.newDrops.length===4);assert.deepEqual(fresh.read.drops.map(d=>d.yield),[2,2,2,3]);assert.ok(fresh.read.drops.every(d=>d.since===fresh.read.clock));
+ const noFresh=await p.evaluate(()=>dampQA.ownChore('fresh'));console.log('FRESH NOT TAKEN',width,JSON.stringify(noFresh));assert.ok(!noFresh.missing&&!noFresh.handled&&noFresh.before===noFresh.after&&noFresh.drops.length===4);
+ await p.evaluate(()=>dampQA.step(730000,true));
+ const recovery=await p.evaluate(()=>dampQA.ownChore('damp'));console.log('AUTONOMOUS RECOVERY',width,JSON.stringify(recovery));
+ assert.ok(!recovery.missing&&!recovery.manual&&!recovery.hungry&&!recovery.stockFull&&!recovery.blocked);
+ assert.ok(recovery.handled>0&&recovery.walked>45&&recovery.max<10&&recovery.dry&&recovery.removed===1&&recovery.after===recovery.before+1&&recovery.jobs===0);
+ assert.match(recovery.reason,/damp supplies/);assert.equal(recovery.memories.length,recovery.prior+1);assert.match(recovery.memories.at(-1).thought,/salvaged 1 damp wood/);
+ await p.reload({waitUntil:'domcontentloaded'});await ready();const persisted=await p.evaluate(()=>{dampQA.freeze();return {loaded:dampQA.ownLoaded(),current:dampQA.ownRead()}});assert.equal(persisted.loaded.wood,recovery.after);assert.deepEqual(persisted.loaded.memories,recovery.memories);assert.equal(persisted.loaded.jobs,0);assert.deepEqual(persisted.loaded.drops,recovery.read.drops);assert.ok(persisted.current.drops.every(d=>recovery.read.drops.some(r=>r.id===d.id)));assert.equal(persisted.current.wood-recovery.after,recovery.read.drops.length-persisted.current.drops.length);
  assert.deepEqual(errors,[]);await p.close();console.log('PASS',width,'actual axe drops, wet-only loss, legacy grace, reload, expired job cancellation, manual and actual NPC salvage, fresh later drops, stored resources preserved');
 }}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
