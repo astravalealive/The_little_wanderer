@@ -1,1 +1,1 @@
-{"build":588,"notes":"Reuse one unchanged ordered viewport chunk list while keeping exact per-frame culling","revision":392,"fingerprint":"f77f8a26c0d05cf54d6e00e1fe74e2d24cde8521a5f98c3c6b760b3be0627f5f"}
+{"build":588,"notes":"Avoid clipping guaranteed transparent painted trail cuts; retain exact source mapping and fallback","revision":393,"fingerprint":"630149f28078401bff8cd065c0f789eb9498c35c06e3c9188feeda6fc2d5ac25"}
