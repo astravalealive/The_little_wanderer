@@ -23,7 +23,7 @@
  const quantity=(state,key)=>{const n=Number(state[key]);return Number.isFinite(n)?Math.max(0,Math.min(Number.MAX_SAFE_INTEGER,Math.floor(n))):0;};
  const day=p=>Math.floor(p.clock/DAY),bucket=p=>Math.floor(p.clock/QUARTER);
  const sum=rows=>rows.reduce((n,r)=>n+r.count,0);
- const driedShelf=Object.freeze({mushrooms:16,fish:14});
+ const driedShelf=Object.freeze({mushrooms:16,fish:14,rawMeat:12});
  const isDried=(key,r)=>Object.hasOwn(driedShelf,key)&&r.dried===true;
  const shelf=(key,r)=>foods[key].shelf+(isDried(key,r)?driedShelf[key]:0);
  const driedShelfDays=key=>Object.hasOwn(driedShelf,key)?(foods[key].shelf+driedShelf[key])/4:0;
@@ -227,7 +227,8 @@
  }
  function dryMushrooms(state,p){return dryCrop(state,p,'mushrooms',8);}
  function dryFish(state,p){return dryCrop(state,p,'fish',4);}
+ function dryMeat(state,p){return dryCrop(state,p,'rawMeat',3);}
  function dried(p,key){return Object.hasOwn(driedShelf,key)?p.bins[key].filter(r=>isDried(key,r)).reduce((n,r)=>n+r.count,0):0;}
  function status(p,key){const rows=p.bins[key];return {oldest:rows.length?Math.max(0,(bucket(p)-rows[0].born)/4):0,shelf:foods[key].shelf/4,atRisk:rows.filter(r=>expired(key,r,bucket(p))).reduce((n,r)=>n+r.count,0)};}
- return Object.freeze({DAY,foods,exposed,fallenYield,weatherFallen,hydrate,sync,advance,raid,status,serviceProtection,fetchProtectionWood,transferAges,dryMushrooms,dryFish,dried,driedShelfDays});
+ return Object.freeze({DAY,foods,exposed,fallenYield,weatherFallen,hydrate,sync,advance,raid,status,serviceProtection,fetchProtectionWood,transferAges,dryMushrooms,dryFish,dryMeat,dried,driedShelfDays});
 });

@@ -75,6 +75,7 @@
   pantryWoodFetched:Object.freeze({action:'gather',line:'I collected actual timber from the wood shed for the worn pantry shutter.',priority:3,ttl:5400000}),
   foodPreserved:Object.freeze({action:'tend',line:'I hung real surplus mushrooms to dry at the food store.',priority:3,ttl:86400000}),
   fishPreserved:Object.freeze({action:'tend',line:'I hung real surplus fish to dry at the food store.',priority:3,ttl:86400000}),
+  meatPreserved:Object.freeze({action:'tend',line:'I hung real surplus meat to dry at the food store.',priority:3,ttl:86400000}),
   neighbourFoodGiven:Object.freeze({action:'trade',line:'I shared real berries with a hungry neighbour.',priority:3,ttl:5400000}),
   neighbourFoodEaten:Object.freeze({action:'eat',line:'A woodland neighbour shared real berries with me.',priority:3,ttl:5400000}),
   tradeFoodEaten:Object.freeze({action:'eat',line:'I ate the real berries I received in trade.',priority:3,ttl:5400000}),

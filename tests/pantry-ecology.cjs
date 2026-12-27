@@ -175,3 +175,33 @@ console.log('PASS transfer metadata only, old cohorts do not rejuvenate across r
  assert.deepEqual(p.bins.fish[1],{born:1,count:2});assert.equal(p.bins.fish.reduce((n,r)=>n+r.count,0),41);
  console.log('PASS bounded cohorts with singleton oldest dried batch do not crash or renew incompatible stock.');
 }
+
+{
+ const P=require('../pantry-ecology'),E=require('../ember-trade'),C=E.campVisit,K=E.kitchen;
+ const player={rawMeat:8,fish:8,mushrooms:8,wood:20,twigs:5},main=P.hydrate(player);
+ assert.equal(P.dryMeat(player,main),0,'fresh meat needs no drying');
+ advance(player,main,1);
+ assert.equal(P.dryMeat(player,main),2);assert.equal(player.rawMeat,8);assert.deepEqual([player.wood,player.twigs],[19,4]);
+ assert.equal(P.driedShelfDays('rawMeat'),5);assert.equal(P.dried(main,'rawMeat'),2);
+ assert.equal(P.dryFish(player,main),0,'all food shares one daily preparation allowance');
+ assert.ok(main.bins.rawMeat.every(r=>r.born===0),'the actual original date survives drying');
+ player.rawMeat-=6;P.sync(player,main);assert.equal(P.dried(main,'rawMeat'),2,'same-date untreated food consumed first');
+ const path=E.supply.route([{x:0,y:0},{x:55,y:0}]),visit=C.restore({version:1,kind:'visiting',id:0},path);
+ const crew={provisions:1},market={active:true,gold:8},wallet={purse:4},kitchen=K.clean(null);
+ const cargo={get rawMeat(){return visit.packed.filter(k=>k==='rawMeat').length;}};
+ const bag=P.hydrate(cargo,main.clock),shelf=P.hydrate(kitchen.stock,main.clock);
+ assert.ok(C.buy(visit,market,wallet,crew,player,'rawMeat',()=>assert.ok(P.transferAges(player,main,cargo,bag,'rawMeat',1))));
+ P.sync(player,main);P.sync(cargo,bag);
+ assert.equal(P.dried(main,'rawMeat'),1);assert.equal(P.dried(bag,'rawMeat'),1);
+ for(let i=0;i<P.DAY/100;i++){P.advance(cargo,bag,100,false);P.advance(kitchen.stock,shelf,100);}
+ for(let i=0;i<1000&&visit.kind!=='idle';i++)C.tick(visit,path,50,crew,()=>true,true,key=>K.stock(kitchen,crew,key,()=>assert.ok(P.transferAges(cargo,bag,kitchen.stock,shelf,key,1))));
+ assert.equal(visit.kind,'idle');assert.equal(P.dried(shelf,'rawMeat'),1);assert.equal(P.status(shelf,'rawMeat').oldest,2);
+ assert.ok(K.begin(kitchen,'rawMeat',0));P.sync(kitchen.stock,shelf);
+ assert.equal(P.dried(shelf,'rawMeat'),0);assert.equal(kitchen.stock.rawMeat,0);assert.equal(kitchen.batch.key,'rawMeat');
+ assert.deepEqual([player.rawMeat,market.gold,wallet.purse],[1,6,6]);
+ const saved=JSON.parse(JSON.stringify(player)),book=P.hydrate(saved);assert.equal(P.dried(book,'rawMeat'),1);
+ advance(saved,book,3);assert.equal(saved.rawMeat,1);advance(saved,book,1);assert.equal(saved.rawMeat,0);
+ const expired={rawMeat:8,wood:20,twigs:5},e=P.hydrate(expired);advance(expired,e,2);assert.equal(P.dryMeat(expired,e),0,'never revive expired meat');
+ assert.deepEqual([expired.wood,expired.twigs],[20,5]);
+ console.log('PASS finite meat drying, shared allowance, original dates, paid cargo to real stew, FIFO, reload and finite expiry.');
+}

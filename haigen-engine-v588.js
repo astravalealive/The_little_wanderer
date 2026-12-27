@@ -31591,11 +31591,11 @@ function nannyDryingJob(a){
 function nannyDryMushrooms(a,t){
  if(!nannyDryingJob(a)||!foodStoreReach(a)||dist(a,t.goal)>14)return false;
  const p=syncPantryStock();state.nannyDryingLastDay=Math.floor(state.daytime/180);
- // Local arrival owns the decision; rapidly perishing fish first, then
- // mushrooms if eligible. Both share the same finite preparation allowance.
- const fish=p?pantryEcology.dryFish(state,p):0;
- const n=fish||(p?pantryEcology.dryMushrooms(state,p):0),kind=fish?'fish':'mushrooms';
- if(n&&campDistance(state.x,state.y)<850)notify('Mam hung '+n+' older '+kind+' to dry at the food store.',{passive:true});
+ // Local arrival owns the decision; fastest-perishing meat, then fish,
+ // then mushrooms. All three share the same finite preparation allowance.
+ const meat=p?pantryEcology.dryMeat(state,p):0,fish=!meat&&p?pantryEcology.dryFish(state,p):0;
+ const n=meat||fish||(p?pantryEcology.dryMushrooms(state,p):0),kind=meat?'rawMeat':fish?'fish':'mushrooms';
+ if(n&&campDistance(state.x,state.y)<850)notify('Mam hung '+n+' older '+(meat?'meat':kind)+' to dry at the food store.',{passive:true});
  return n?kind:false;
 }
 function nannyPotTime(){
@@ -31730,7 +31730,7 @@ function grandMindOutcome(id,a,kind,job){
   else if(k==='mushroomPick')record('gather','mushrooms','goodGathering',p);
   else if(k==='mushroomDrop')record('gather','ingredient-box','campSuppliesDelivered',p);
   else if(['markedRock','markedTree'].includes(k))record('gather','team-order',null,p);
- }else if(kind==='dryMushrooms')record('tend','food-store',job.preserved==='fish'?'fishPreserved':'foodPreserved');
+ }else if(kind==='dryMushrooms')record('tend','food-store',job.preserved==='rawMeat'?'meatPreserved':job.preserved==='fish'?'fishPreserved':'foodPreserved');
  else if(kind==='cook')record('eat','camp-meal','mealPrepared');
  else if(kind==='ingredients')record('gather','pot-ingredients',job.site==='deliver'?'campSuppliesDelivered':job.site==='berries'?'goodGathering':null);
  else if(kind==='eat'||kind==='rest'){

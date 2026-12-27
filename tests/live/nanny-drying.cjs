@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),{chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
 const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8773/haigen.html');assert.equal(url.hostname,'127.0.0.1');
 (async()=>{const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});
-try{for(const [width,height,kind] of [[390,844,'mushrooms'],[1024,768,'mushrooms'],[390,844,'fish'],[1024,768,'fish']]){
+try{for(const [width,height,kind] of [[390,844,'mushrooms'],[1024,768,'mushrooms'],[390,844,'fish'],[1024,768,'fish'],[390,844,'rawMeat'],[1024,768,'rawMeat']]){
  const p=await browser.newPage({viewport:{width,height},hasTouch:true,isMobile:true}),errors=[];
  p.on('pageerror',e=>errors.push(e.message));
  await p.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
@@ -20,7 +20,7 @@ try{for(const [width,height,kind] of [[390,844,'mushrooms'],[1024,768,'mushrooms
    Object.assign(a,sites.nannySeat||sites.nanny,{food:95,energy:95});Object.assign(kev,sites.kevSeat,{food:25,energy:25});
    Object.assign(grandparents.runtime.nanny,{task:null,pose:'idle',retry:0});Object.assign(grandparents.runtime.kev,{task:null,pose:'idle',retry:0});
    residentBook.actors.nanny.memory=[];residentBook.actors.kev.memory=[];state.residentClock+=20000;
-   const loss=this.age(kind==='fish'?2:3),unknown=!!nannyDryingJob(a);
+   let loss;if(kind==='rawMeat'){this.age(2);state.rawMeat=8;syncPantryStock();loss=this.age(1);}else loss=this.age(kind==='fish'?2:3);const unknown=!!nannyDryingJob(a);
    const approach={x:foodStore.x,y:foodStore.y+65};if(!grandStand(approach.x,approach.y))return {blocked:true};
    Object.assign(a,approach);const witnessed=inspectPantryLoss(a);
    Object.assign(a,sites.nannySeat||sites.nanny,{food:95,energy:95});
@@ -46,12 +46,14 @@ try{for(const [width,height,kind] of [[390,844,'mushrooms'],[1024,768,'mushrooms
  assert.ok(!start.blocked&&!start.unknown&&start.witnessed&&start.chosen&&!start.wet&&!start.dusk);assert.equal(start.loss[kind==='fish'?'rawMeat':'fish'],1);assert.equal(start.read[kind],8);
  const result=await p.evaluate(()=>dryingQA.walk());console.log('DRY',width,kind,JSON.stringify(result));assert.ok(result.chosen&&result.dry&&result.length>600&&result.max<=10&&result.maxWalk<=3.01&&result.read.range<112&&!result.again);
  assert.deepEqual(result.deltaAt.after,[result.deltaAt.prior[0]-1,result.deltaAt.prior[1]-1,result.deltaAt.prior[2]]);assert.equal(result.read.dried,2);assert.equal(result.read[kind],8);
- assert.ok(result.read.memory.some(e=>e.tag===(kind==='fish'?'fishPreserved':'foodPreserved')&&e.via==='firsthand'&&e.author==='nanny'));assert.ok(result.read.actorMemories.some(m=>m.includes('older '+kind+' to dry')));
- assert.ok(await p.evaluate(()=>dryingQA.openStore()));assert.match(await p.locator('[data-pantry="'+kind+'"]').innerText(),kind==='fish'?/2 dried \(6d shelf\)/:/2 dried \(8d shelf\)/);
+ assert.ok(result.read.memory.some(e=>e.tag===(kind==='rawMeat'?'meatPreserved':kind==='fish'?'fishPreserved':'foodPreserved')&&e.via==='firsthand'&&e.author==='nanny'));assert.ok(result.read.actorMemories.some(m=>m.includes('older '+(kind==='rawMeat'?'meat':kind)+' to dry')));
+ assert.ok(await p.evaluate(()=>dryingQA.openStore()));assert.match(await p.locator('[data-pantry="'+kind+'"]').innerText(),kind==='rawMeat'?/2 dried \(5d shelf\)/:kind==='fish'?/2 dried \(6d shelf\)/:/2 dried \(8d shelf\)/);
  await p.locator('#closeBtn').tap();const next=await p.evaluate(()=>dryingQA.age(1));assert.equal(next[kind],6);assert.equal(next.dried,2);assert.equal(next.age.atRisk,4);
  const saved=await p.evaluate(()=>dryingQA.saveProof());await p.reload({waitUntil:'domcontentloaded'});await ready();
  const restored=await p.evaluate(()=>({rows:dryingQA.loaded(),read:dryingQA.freeze()}));assert.deepEqual(restored.rows,saved.rows);assert.equal(restored.read.dried,2);assert.equal(restored.read.visitDay,saved.visitDay);
- const later=await p.evaluate(()=>dryingQA.age(4));assert.equal(later.dried,2);assert.equal(later.age.atRisk,2); // both original dried items now expired but gradual loss applies
- const final=await p.evaluate(()=>dryingQA.age(1));assert.equal(final.dried,1);
+ const later=await p.evaluate(n=>dryingQA.age(n),kind==='rawMeat'?3:4);assert.equal(later.dried,2);assert.equal(later.age.atRisk,kind==='rawMeat'?3:2); // both dried items now expired; meat has one residual untreated unit
+ let final=await p.evaluate(()=>dryingQA.age(1));
+ if(kind==='rawMeat'){assert.equal(final.dried,2);assert.equal(final.rawMeat,2,'oldest same-date untreated unit is lost before dried stock');final=await p.evaluate(()=>dryingQA.age(1));}
+ assert.equal(final.dried,1);
  assert.deepEqual(errors,[]);await p.close();console.log('PASS',width,kind,'actual spoilage memory, dry route, finite preparation cost, local UI and persistent eventual decay');
 }}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
