@@ -19,7 +19,7 @@
  const fresh=(state,key,p)=>quantity(state,key)?[{born:bucket(p),count:quantity(state,key)}]:[];
  function hydrate(state){
   const old=state.pantryEcology,valid=old?.version===1&&Number.isFinite(old.clock)&&old.clock>=0&&old.clock<=MAX_CLOCK;
-  const p={version:1,clock:valid?old.clock:0,lastSweep:0,bins:{},raidDay:-1,raids:0,raidActors:{},recent:[],lossSeq:0,nannySeen:0};
+  const p={version:1,clock:valid?old.clock:0,lastSweep:0,bins:{},raidDay:-1,raids:0,raidActors:{},recent:[],lossSeq:0,nannySeen:0,kevSeen:0,protection:{strength:0,lastCheckDay:-1,stopped:0}};
   const d=day(p),b=bucket(p);
   p.lastSweep=valid&&Number.isSafeInteger(old.lastSweep)&&old.lastSweep===d?old.lastSweep:d;
   for(const key of keys){
@@ -34,6 +34,14 @@
   }
   if(valid&&Number.isSafeInteger(old.lossSeq)&&old.lossSeq>=0)p.lossSeq=old.lossSeq;
   if(valid&&Number.isSafeInteger(old.nannySeen)&&old.nannySeen>=0&&old.nannySeen<=p.lossSeq)p.nannySeen=old.nannySeen;
+  if(valid&&Number.isSafeInteger(old.kevSeen)&&old.kevSeen>=0&&old.kevSeen<=p.lossSeq)p.kevSeen=old.kevSeen;
+  const fixture=valid&&old.protection;
+  if(fixture){
+   p.protection.strength=Number.isSafeInteger(fixture.strength)?Math.max(0,Math.min(4,fixture.strength)):0;
+   p.protection.lastCheckDay=Number.isSafeInteger(fixture.lastCheckDay)&&fixture.lastCheckDay>=-1?fixture.lastCheckDay:-1;
+   p.protection.stopped=Number.isSafeInteger(fixture.stopped)&&fixture.stopped>=0?fixture.stopped:0;
+  }
+
   if(valid&&Array.isArray(old.recent))p.recent=old.recent.slice(-8).filter(r=>r&&['spoil','pest'].includes(r.type)&&foods[r.key]&&Number.isSafeInteger(r.amount)&&r.amount>0&&Number.isInteger(r.day)&&r.day>=0&&r.day<=d).map(r=>({type:r.type,key:r.key,amount:r.amount,day:r.day}));
   state.pantryEcology=p;sync(state,p);return p;
  }
@@ -87,9 +95,25 @@
   sync(state,p);
   const order=['vegetables','berries','food','eggs','fish','mushrooms','rawMeat'];
   const key=order.find(k=>quantity(state,k)>0);
-  if(!key||!debit(state,p,key,1,'pest'))return null;
+  if(!key)return null;
+  // Physical attempts at a fitted shutter wear it instead of debiting food.
+  if(p.protection.strength>0){
+   p.protection.strength--;p.protection.stopped=Math.min(Number.MAX_SAFE_INTEGER,p.protection.stopped+1);
+   p.raids++;p.raidActors[actor]=d;return {blocked:true,amount:0,remaining:p.protection.strength};
+  }
+  if(!debit(state,p,key,1,'pest'))return null;
   p.raids++;p.raidActors[actor]=d;return {key,amount:1};
  }
+ // The host validates real Kev, current dry reach and priority. Retain timber
+ // and a twig for the dusk torch routine instead of spending the last supplies.
+ function serviceProtection(state,p,worldDay){
+  if(!Number.isSafeInteger(worldDay)||worldDay<0||p.protection.lastCheckDay===worldDay)return null;
+  p.protection.lastCheckDay=worldDay;
+  if(p.protection.strength>=2)return {checked:true,repaired:false};
+  if(quantity(state,'wood')<12||quantity(state,'twigs')<3)return {checked:true,repaired:false,needs:true};
+  state.wood=quantity(state,'wood')-2;state.twigs=quantity(state,'twigs')-2;p.protection.strength=4;
+  return {checked:true,repaired:true};
+ }
  function status(p,key){const rows=p.bins[key];return {oldest:rows.length?Math.max(0,(bucket(p)-rows[0].born)/4):0,shelf:foods[key].shelf/4,atRisk:rows.filter(r=>bucket(p)-r.born>=foods[key].shelf).reduce((n,r)=>n+r.count,0)};}
- return Object.freeze({DAY,foods,hydrate,sync,advance,raid,status});
+ return Object.freeze({DAY,foods,hydrate,sync,advance,raid,status,serviceProtection});
 });
