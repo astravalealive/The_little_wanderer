@@ -189,7 +189,7 @@ function runVisit(e,dt,day,phase,doors,m){
  if(v.stage==='meet'){
   e.reason='I’m looking for someone to exchange news with.';
   const result=visitShare(e);
-  if(result){v.stage='back';e.wait=4200;clearGoal(e);e.reason='I exchanged what we actually know.';visitSnapshot(e,v);saveMind();}
+  if(result){v.stage='back';e.wait=4200;clearGoal(e);e.reason=result==='food'?'I shared some of my own berries with a hungry neighbour.':'I exchanged what we actually know.';visitSnapshot(e,v);saveMind();}
   else {v.wait+=dt;if(v.wait>=16000){v.stage='back';clearGoal(e);e.reason='Nobody is free to talk; I’m going home.';}}
   visitSnapshot(e,v);return true;
  }

@@ -10,7 +10,7 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
  const loadedElfVisit=structuredClone(state.elfIntercampVisit||null);
  window.elfVisitQA={
   scout:elfResidents[0],
-  read(){const e=this.scout,v=state.elfIntercampVisit||null;return {x:e.x,y:e.y,room:e.room,activity:e.activity,reason:e.reason,worked:e.worked,satchel:e.satchel,visit:v,ledger:state.elfStumpLedger,needs:residentBook.actors['elf-male'].needs,memory:residentBook.actors['elf-male'].memory,bram:residentBook.actors['troll-bram'].memory,trust:[residentBook.actors['elf-male'].relationships['troll-bram'],residentBook.actors['troll-bram'].relationships['elf-male']],safe:e.room!=='woods'||elfVisitStand(e.x,e.y)};},
+  read(){const e=this.scout,v=state.elfIntercampVisit||null;return {x:e.x,y:e.y,room:e.room,activity:e.activity,reason:e.reason,worked:e.worked,satchel:e.satchel,visit:v,ledger:state.elfStumpLedger,needs:residentBook.actors['elf-male'].needs,memory:residentBook.actors['elf-male'].memory,bram:residentBook.actors['troll-bram'].memory,stock:state.elfTradeFood?.male?.berries??0,playerBerries:state.berries,bramFood:residentBook.actors['troll-bram'].needs.food,age:auxPantry('elfFood-male')?pantryEcology.status(auxPantry('elfFood-male').book,'berries'):null,trust:[residentBook.actors['elf-male'].relationships['troll-bram'],residentBook.actors['troll-bram'].relationships['elf-male']],safe:e.room!=='woods'||elfVisitStand(e.x,e.y)};},
   setup(day=520,reset=true){
    pageSuspended=true;state.autonomy=false;state.daytime=day*180+10;state.weather.rain=0;controlledSibling='haigen';
    if(reset)state.elfIntercampVisit=null;state.elfStumpLedger={day,bundles:{female:1,elder:1,blonde:1}};
@@ -19,13 +19,21 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
    const m=residentBook.actors['elf-male'];Object.assign(m.needs,{food:98,energy:98,health:98,knowledge:20,company:48});m.memory=[];m.relationships={};
    return this.read();
   },
+  fund(){
+   state.berries=9;state.pantryEcology=null;pantryLedger=null;state.pantryAuxiliary=null;auxPantryInitialized=false;for(const k of auxPantryKeys)delete auxPantryRuntime[k];state.elfTradeFood={};syncPantryStock();
+   for(let i=0;i<pantryEcology.DAY/100;i++)tickPantryEcology(100);
+   const e=this.scout,trade=window.HaigenElfSeedExchange;
+   for(let i=0;i<2;i++){const quote=trade.offer(state,gardenCrops,e);
+    if(!trade.commit(state,gardenCrops,e,quote,quote.crops[0],()=>transferElfFoodAge(e.name,trade.price)))return false;}
+   save();return this.read();
+  },
   peer(present){
    const t=caveTrolls.find(q=>q.sprite===2);const site=elfVisitSite();
    if(!present){for(const q of caveTrolls)q.room=q.homeVault?'vault':'home';return true;}
    const q=[{x:site.x+62,y:site.y},{x:site.x-62,y:site.y},{x:site.x,y:site.y+62}].find(q=>elfVisitStand(q.x,q.y)&&[.2,.4,.6,.8].every(f=>elfVisitStand(site.x+(q.x-site.x)*f,site.y+(q.y-site.y)*f)));
    if(!q)return false;
    Object.assign(t,q,{room:'woods',walking:false,goal:null,frogMeal:false,wait:0});
-   const b=residentBook.actors['troll-bram'];b.memory=[];b.relationships={};
+   const b=residentBook.actors['troll-bram'];b.memory=[];b.relationships={};b.needs.food=24;
    trollOutcome(t,'scout','observed','troll-trail',q,'dryPath');return true;
   },
   walk(max,until){
@@ -39,6 +47,16 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
   },
   advanceToStart(){return this.walk(1800,()=>this.scout.visit?.stage==='out');},
   goHalf(){const e=this.scout,start={x:e.x,y:e.y};return this.walk(1400,()=>dist(e,start)>600);},
+  goMeet(){return this.walk(2200,()=>this.scout.visit?.stage==='meet');},
+  limits(){
+   const e=this.scout,t=caveTrolls.find(q=>q.sprite===2),a=residentBook.actors['elf-male'],b=residentBook.actors['troll-bram'];
+   const start=elfVisitGiftCount(e,t),food=a.needs.food,hunger=b.needs.food,bag=state.elfTradeFood.male;
+   b.needs.food=80;const full=elfVisitGiftCount(e,t);b.needs.food=hunger;
+   a.needs.food=58;const hungry=elfVisitGiftCount(e,t);a.needs.food=food;
+   const n=bag.berries;bag.berries=3;const reserve=elfVisitGiftCount(e,t);bag.berries=n;
+   t.headingHome=true;const busy=elfVisitGiftCount(e,t);t.headingHome=false;
+   return {start,full,hungry,reserve,busy,stock:bag.berries,food:b.needs.food};
+  },
   complete(){return this.walk(4000,()=>state.elfIntercampVisit?.stage==='done');},
   loaded:()=>loadedElfVisit,saveProof(){save();return this.read()},
   freeze(){pageSuspended=true;state.autonomy=false;return this.read();}
@@ -48,22 +66,28 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
  await p.goto(url.href,{waitUntil:'domcontentloaded'});await ready();
  const start=await p.evaluate(()=>elfVisitQA.setup());assert.ok(!start.blocked);
  assert.equal(start.satchel,0);
+ const funded=await p.evaluate(()=>elfVisitQA.fund());assert.equal(funded.stock,6);assert.equal(funded.playerBerries,3);assert.equal(funded.age.oldest,1);
  const depart=await p.evaluate(()=>elfVisitQA.advanceToStart());console.log('DEPART',width,JSON.stringify(depart));assert.ok(depart.read.visit?.stage==='out'&&depart.read.worked>=2&&depart.read.satchel>0&&depart.dry&&depart.total>10);
  const midway=await p.evaluate(()=>{const a=elfVisitQA.goHalf();elfVisitQA.saveProof();return a});console.log('MIDWAY',width,JSON.stringify(midway));assert.ok(midway.total>600&&midway.dry&&midway.maxStep<=4&&midway.read.visit.stage==='out');
  await p.reload({waitUntil:'domcontentloaded'});await ready();
  const after=await p.evaluate(()=>({loaded:elfVisitQA.loaded(),read:elfVisitQA.freeze(),peer:elfVisitQA.peer(true)}));console.log('RELOAD',width,JSON.stringify(after));
- assert.ok(after.loaded?.stage==='out'&&after.peer);
+ assert.ok(after.loaded?.stage==='out'&&after.peer);assert.equal(after.read.stock,6);
+ const approach=await p.evaluate(()=>elfVisitQA.goMeet());assert.ok(approach.dry&&approach.read.visit.stage==='meet');
+ const limits=await p.evaluate(()=>elfVisitQA.limits());assert.deepEqual(limits,{start:2,full:0,hungry:0,reserve:0,busy:0,stock:6,food:24});
  const done=await p.evaluate(()=>elfVisitQA.complete());console.log('COMPLETE',width,JSON.stringify(done));assert.ok(done.dry&&done.maxStep<=4&&done.total>1200);
  assert.equal(done.read.visit.stage,'done');assert.equal(done.read.room,'stump');assert.equal(done.read.ledger.bundles.male,depart.read.satchel);
  assert.ok(done.read.bram.some(v=>v.author==='elf-male'&&v.source==='elf-male'&&v.via==='conversation'));
  assert.ok(done.read.memory.some(v=>v.author==='troll-bram'&&v.via==='conversation'));
- assert.ok(done.read.trust.every(v=>v>50));assert.deepEqual(errors,[]);
+ assert.ok(done.read.trust.every(v=>v>50));assert.equal(done.read.stock,4);assert.equal(done.read.playerBerries,3);assert.equal(done.read.age.oldest,1);assert.equal(done.read.bramFood,56);assert.ok(done.read.memory.some(v=>v.tag==='neighbourFoodGiven'&&v.via==='firsthand'));assert.ok(done.read.bram.some(v=>v.tag==='neighbourFoodEaten'&&v.via==='firsthand'));assert.deepEqual(errors,[]);
+ await p.reload({waitUntil:'domcontentloaded'});await ready();
+ const recovered=await p.evaluate(()=>elfVisitQA.freeze());
+ assert.equal(recovered.visit?.stage,'done');assert.equal(recovered.stock,4);assert.equal(recovered.age.oldest,1);assert.ok(recovered.bramFood>54&&recovered.bram.some(m=>m.tag==='neighbourFoodEaten'));
  const absent=await p.evaluate(()=>{elfVisitQA.setup(522,false);elfVisitQA.peer(false);const start=elfVisitQA.advanceToStart();const end=elfVisitQA.complete();return {start,end};});
  console.log('ABSENT',width,JSON.stringify(absent));
  assert.ok(absent.start.read.visit.stage==='out'&&absent.end.read.visit.stage==='done'&&absent.end.dry&&absent.end.total>2200);
- assert.equal(absent.end.read.room,'stump');assert.equal(absent.end.read.ledger.bundles.male,absent.start.read.satchel);
+ assert.equal(absent.end.read.room,'stump');assert.equal(absent.end.read.stock,4,'no absent troll gift');assert.equal(absent.end.read.ledger.bundles.male,absent.start.read.satchel);
  assert.ok(absent.end.read.memory.every(v=>v.via!=='conversation'));assert.equal(absent.end.read.trust[0]??null,null);assert.equal(absent.end.read.trust[1],absent.start.read.trust[1]);
  assert.deepEqual(errors,[]);
  await p.close();
- console.log('PASS',width,'actual gather, depart, save/reload, local knowledge/return');
+ console.log('PASS',width,'actual gather, depart, save/reload, local knowledge/real meal/return');
 }}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});

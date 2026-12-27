@@ -22255,17 +22255,39 @@ function elfVisitSite(){
  // imply that any troll is home or available until actually within reach.
  return [{x:3855.923946,y:646.173256},{x:3824,y:659},{x:3887,y:667}].find(p=>elfVisitStand(p.x,p.y))||null;
 }
+// A visiting scout can offer a modest real meal, not an abstract supply reward.
+function elfVisitGiftCount(e,t){
+ const trade=window.HaigenElfSeedExchange,donor=residentBook.actors['elf-'+e.name],recipient=trollMind(t);
+ if(!donor||!recipient||e.room!=='woods'||t.room!=='woods'||dist(e,t)>116||donor.needs.food<70||recipient.needs.food>=40||t.headingHome||
+    !elfVisitStand(t.x,t.y)||elfPerceivedThreat(t)||trade.food(state,e.name)<4||
+    (donor.relationships[trollMindId(t)]??50)<45)return 0;
+ const entry=auxPantry('elfFood-'+e.name);if(!entry)return 0;
+ pantryEcology.sync(entry.view,entry.book);
+ if(pantryEcology.status(entry.book,'berries').atRisk)return 0;
+ // Keep three berries for the scout's own journey; a gift cannot create stock.
+ return Math.min(2,trade.food(state,e.name)-3);
+}
 function elfVisitShare(e){
- if(e.room!=='woods'||elfPerceivedThreat(e))return false;
- const opts={now:state.residentClock,inReach:true,firsthand:true};
+ if(e.room!=='woods'||elfPerceivedThreat(e)||!elfVisitStand(e.x,e.y))return false;
+ const opts={now:state.residentClock,inReach:true,firsthand:true},id='elf-'+e.name;
  const q=caveTrolls.find(t=>t.room==='woods'&&!t.frogMeal&&!t.goal?.food&&!t.goal?.raid&&dist(e,t)<=116&&
   [.2,.4,.6,.8].every(f=>elfVisitStand(e.x+(t.x-e.x)*f,e.y+(t.y-e.y)*f))&&
-  (residentAI.shareable(residentBook,'elf-male',trollMindId(t),opts)||residentAI.shareable(residentBook,trollMindId(t),'elf-male',opts)));
+  (residentAI.shareable(residentBook,id,trollMindId(t),opts)||residentAI.shareable(residentBook,trollMindId(t),id,opts)||elfVisitGiftCount(e,t)));
  if(!q)return false;
- const sent=residentAI.share(residentBook,'elf-male',trollMindId(q),opts),heard=residentAI.share(residentBook,trollMindId(q),'elf-male',opts);
- if(!sent&&!heard)return false;
+ const sent=residentAI.share(residentBook,id,trollMindId(q),opts),heard=residentAI.share(residentBook,trollMindId(q),id,opts);
+ const n=elfVisitGiftCount(e,q),recipient=trollMindId(q),location={x:q.x,y:q.y};
+ let gifted=false;
+ // A successful local meal and the exact FIFO debit are synchronous; the
+ // recipient eats here, so no cargo or new age is invented.
+ if(n&&residentAI.record(residentBook,recipient,{now:opts.now,action:'eat',outcome:'done',target:'neighbour-berries',tag:'neighbourFoodEaten',location,gain:16*n})){
+  state.elfTradeFood[e.name].berries-=n;
+  const entry=auxPantry('elfFood-'+e.name);pantryEcology.sync(entry.view,entry.book);
+  residentAI.record(residentBook,id,{now:opts.now,action:'trade',outcome:'done',target:recipient,tag:'neighbourFoodGiven',location:{x:e.x,y:e.y}});
+  gifted=true;q.reason='Our woodland neighbour shared berries with me.';
+ }
+ if(!sent&&!heard&&!gifted)return false;
  e.dir=trollFacing(q.x-e.x,q.y-e.y);q.dir=trollFacing(e.x-q.x,e.y-q.y);q.wait=Math.max(q.wait||0,4200);q.walking=false;
- return true;
+ return gifted?'food':true;
 }
 state.elfTradeFood=window.HaigenElfSeedExchange.restoreFood(state.elfTradeFood);
 const {elfResidents,drawElf,updateElves}=window.HaigenElves({ctx,cleanCharacterMatte,getStump:()=>abandonedTrollStump,getDaytime:()=>state.daytime,trollRoomWalkable:(...a)=>trollRoomWalkable(...a),trollFacing:(...a)=>trollFacing(...a),stand:(...a)=>autoStand(...a),woodland:(...a)=>rbWoodland(...a),awakeningRoute:(...a)=>awakeningRoute(...a),exchanging:e=>activeElfExchange===e&&canMeetSeedElf(e)&&$('overlay').classList.contains('open')&&!!$('modalBody').querySelector('[data-elfseed],#elfTradeAgain'),onDeposit:recordElfStumpDelivery,delivered:elfStumpDelivery,clueJob:elfClueJob,finishClue:finishElfClue,mind:()=>residentBook,
