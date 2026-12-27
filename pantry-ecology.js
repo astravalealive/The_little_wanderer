@@ -17,9 +17,9 @@
  const day=p=>Math.floor(p.clock/DAY),bucket=p=>Math.floor(p.clock/QUARTER);
  const sum=rows=>rows.reduce((n,r)=>n+r.count,0);
  const fresh=(state,key,p)=>quantity(state,key)?[{born:bucket(p),count:quantity(state,key)}]:[];
- function hydrate(state){
+ function hydrate(state,initialClock=0){
   const old=state.pantryEcology,valid=old?.version===1&&Number.isFinite(old.clock)&&old.clock>=0&&old.clock<=MAX_CLOCK;
-  const p={version:1,clock:valid?old.clock:0,lastSweep:0,bins:{},raidDay:-1,raids:0,raidActors:{},recent:[],lossSeq:0,nannySeen:0,kevSeen:0,protection:{strength:0,lastCheckDay:-1,stopped:0}};
+  const p={version:1,clock:valid?old.clock:Number.isFinite(initialClock)?Math.max(0,Math.min(MAX_CLOCK,initialClock)):0,lastSweep:0,bins:{},raidDay:-1,raids:0,raidActors:{},recent:[],lossSeq:0,nannySeen:0,kevSeen:0,protection:{strength:0,lastCheckDay:-1,stopped:0}};
   const d=day(p),b=bucket(p);
   p.lastSweep=valid&&Number.isSafeInteger(old.lastSweep)&&old.lastSweep===d?old.lastSweep:d;
   for(const key of keys){
@@ -80,11 +80,13 @@
   }
   p.lastSweep=day(p);return out;
  }
- function advance(state,p,dt){
+ function advance(state,p,dt,spoil=true){
   if(!Number.isFinite(dt)||dt<=0)return [];
   const before=p.clock;p.clock=Math.min(MAX_CLOCK,p.clock+Math.min(100,dt));
   if(Math.floor(p.clock/2500)!==Math.floor(before/2500))sync(state,p);
-  return day(p)>p.lastSweep?sweep(state,p):[];
+  if(day(p)<=p.lastSweep)return [];
+  if(!spoil){p.lastSweep=day(p);return [];}
+  return sweep(state,p);
  }
  // The host calls only on a physical successful arrival, not a random roll.
  function raid(state,p,actor){
@@ -114,6 +116,23 @@
   state.wood=quantity(state,'wood')-2;state.twigs=quantity(state,'twigs')-2;p.protection.strength=4;
   return {checked:true,repaired:true};
  }
+ // Called immediately before an existing atomic physical transfer. It moves
+ // only dated cohorts, not inventory; the existing transaction owns counts.
+ function transferAges(source,from,target,to,key,amount){
+  if(!foods[key]||!Number.isSafeInteger(amount)||amount<=0||quantity(source,key)<amount||source===target||from===to)return false;
+  sync(source,from);sync(target,to);
+  let left=amount;const rows=from.bins[key],incoming=[];
+  while(left>0&&rows.length){
+   const r=rows[0],n=Math.min(left,r.count),age=bucket(from)-r.born;
+   incoming.push({born:Math.max(0,bucket(to)-age),count:n});
+   r.count-=n;left-=n;if(!r.count)rows.shift();
+  }
+  if(left)throw Error('Pantry age cohorts did not match source quantity');
+  const parts=to.bins[key].concat(incoming).sort((a,b)=>a.born-b.born),out=[];
+  for(const r of parts){const old=out.at(-1);if(old?.born===r.born)old.count+=r.count;else out.push({...r});}
+  while(out.length>MAX_BUCKETS){out[1].born=out[0].born;out[1].count+=out[0].count;out.shift();}
+  to.bins[key]=out;return true;
+ }
  function status(p,key){const rows=p.bins[key];return {oldest:rows.length?Math.max(0,(bucket(p)-rows[0].born)/4):0,shelf:foods[key].shelf/4,atRisk:rows.filter(r=>bucket(p)-r.born>=foods[key].shelf).reduce((n,r)=>n+r.count,0)};}
- return Object.freeze({DAY,foods,hydrate,sync,advance,raid,status,serviceProtection});
+ return Object.freeze({DAY,foods,hydrate,sync,advance,raid,status,serviceProtection,transferAges});
 });

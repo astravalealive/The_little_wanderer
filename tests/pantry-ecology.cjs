@@ -24,3 +24,17 @@ assert.equal(fit.protection.stopped,4);const roundTrip=JSON.parse(JSON.stringify
 advance(roundTrip,fit2,1);assert.equal(api.raid(roundTrip,fit2,4).amount,1);assert.equal(roundTrip.vegetables,7);
 roundTrip.wood=11;roundTrip.twigs=5;assert.deepEqual(api.serviceProtection(roundTrip,fit2,8),{checked:true,repaired:false,needs:true});assert.equal(roundTrip.wood,11);assert.equal(roundTrip.twigs,5);
 console.log('PASS real fitting costs, torch reserve, physical pest attempt wear and prevented loss, persistent durability and no duplicate service.');
+
+const central={vegetables:12},center=api.hydrate(central),chest={vegetables:0},carry={vegetables:0};
+advance(central,center,6);const box=api.hydrate(chest,center.clock),bag=api.hydrate(carry,center.clock);
+assert.equal(central.vegetables,12);assert.ok(api.transferAges(central,center,carry,bag,'vegetables',3));
+assert.equal(central.vegetables,12);assert.equal(carry.vegetables,0);central.vegetables-=3;carry.vegetables+=3;
+api.sync(central,center);api.sync(carry,bag);assert.equal(api.status(bag,'vegetables').oldest,6);
+for(let i=0;i<api.DAY/100;i++)api.advance(carry,bag,100,false);
+assert.equal(carry.vegetables,3);assert.equal(api.status(bag,'vegetables').oldest,7);
+advance(chest,box,1);
+assert.ok(api.transferAges(carry,bag,chest,box,'vegetables',3));carry.vegetables-=3;chest.vegetables+=3;
+api.sync(carry,bag);api.sync(chest,box);assert.equal(api.status(box,'vegetables').oldest,7);assert.equal(api.status(box,'vegetables').atRisk,3);
+const l=advance(chest,box,1);assert.equal(chest.vegetables,2);assert.ok(l.some(x=>x.key==='vegetables'));
+assert.equal(central.vegetables,9);assert.equal(carry.vegetables,0);
+console.log('PASS transfer metadata only, old cohorts do not rejuvenate across real carry, aged ingredients spoil in their destination.');

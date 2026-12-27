@@ -4994,6 +4994,7 @@ function gameSaveSnapshot(){
  if(typeof saveSaltwickVillage==='function')saveSaltwickVillage();
  normalizeFoodInventory();
  if(typeof syncPantryStock==='function')syncPantryStock();
+ if(typeof syncAuxPantries==='function')syncAuxPantries();
  if(typeof bluePatrolSnapshot==='function'&&typeof bluePet==='object')bluePatrolSnapshot(bluePet);
  if(typeof draw==='function'&&draw.lakeFishSchools&&state.fishLifecycle){
   state.fishLifecycle.stock=lakeWildlifeAPI.saveFishSchools(draw.lakeFishSchools);
@@ -31398,7 +31399,7 @@ function nannyTakePotIngredients(a,job,meal){
  if(job.site==='pantry'){
   if(!foodStoreReach(a))return false;
   if(typeof inspectPantryLoss==='function')inspectPantryLoss(a);if(state.vegetables<3)return false;
-  state.vegetables-=3;carry.vegetables=3;
+  if(typeof transferNannyCarryAge==='function')transferNannyCarryAge('vegetables',3);state.vegetables-=3;carry.vegetables=3;
  }else if(job.site==='berries'){
   const o=job.resource;if(o?.type!=='bush'||dist(a,o)>65||!berryReady(o)||worldEditorHidden.has(o.id)||campDanger(o.x,o.y))return false;
   state.harvestedAt[o.id]=Date.now();carry.berries=3;
@@ -31450,6 +31451,7 @@ function grandMindTick(id,a,dt,now){
  if(now<(r.probe||0))return;r.probe=now+1200;
  if(!grandMindOutside(id,a))return;
  if(typeof inspectPantryLoss==='function'&&foodStoreReach(a))inspectPantryLoss(a,id);
+ if(id==='nanny'&&typeof inspectNannyShelf==='function')inspectNannyShelf(a);
  const threat=beasts.find(b=>animalAlive(b)&&hostileWildlife(b)&&dist(a,b)<115&&grandMindClear(a,b));
  if(threat&&now>=(r.dangerAfter||0)){r.dangerAfter=now+12000;grandMindRecord(id,a,'scout','observed','camp-threat','danger',threat);}
  if(campDanger(a.x,a.y))return;
@@ -31543,7 +31545,7 @@ const grandHost={
  food:()=>Math.max(0,state.food-2),eat:()=>{if(state.food<=2)return false;state.food--;return true;},
  canBuild:()=>state.campClearingDone&&state.wood>=8&&!!campsiteFire(),build:()=>{if(state.wood<8)return false;state.wood-=4;return true;},
  requestCookset:nannyRequestsCookset,
- meals:{daytime:()=>state.daytime,mixes:()=>state.emberCookset==='installed',warm:()=>campsiteFire()?.lit===true,save,toss:startNannyPotToss,nameDish:nameNannyPotDish,ready:signalNannyMeal,
+ meals:{daytime:()=>state.daytime,mixes:()=>state.emberCookset==='installed',beforeDeliver:(_id,key,source,stash,count)=>{if(typeof transferNannyStashAge==='function')transferNannyStashAge(source,stash,key,count);},warm:()=>campsiteFire()?.lit===true,save,toss:startNannyPotToss,nameDish:nameNannyPotDish,ready:signalNannyMeal,
   say:line=>{if(campDistance(state.x,state.y)<650)notify(line);},
   leftovers:n=>{state.food+=n;},
   recipe:stash=>nannyCookableRecipes(stash)[0]||null,recipes:nannyCookableRecipes},
@@ -31706,10 +31708,11 @@ function openNannyBox(fromNanny=false){
  const names=window.HaigenGrandparents.foodNames,source=id==='inca'?incaMind().inventory:state;
  const entries=Object.entries(names);
  const stash=entries.filter(([key])=>m.m.stash[key]>0).map(([key,name])=>m.m.stash[key]+' '+name);
+ const freshness=typeof nannyShelfFreshness==='function'?nannyShelfFreshness():'';
  const buttons=entries.filter(([key])=>source[key]>0&&m.offer(id,key)).map(([key,name])=>'<button class="btn" data-nanny-ingredient="'+key+'">Suggest '+name+' ('+Math.min(6,source[key])+')</button>');
  const comments=m.m.feedback.slice(-5).map(e=>'<p><b>'+familyDinerNames[e.id]+':</b> '+safeText(e.text)+'</p>').join('');
  const likes=Object.entries(m.m.tastes).flatMap(([who,prefs])=>Object.entries(prefs).filter(([,v])=>v.count>0&&v.score!==0).map(([key,v])=>familyDinerNames[who]+' '+(v.score>0?'likes ':'doesn’t fancy ')+names[key])).slice(0,12);
- open('<h2>Nanny’s suggestion box</h2><p>Leave real ingredients for the next dish. Nanny remembers what everyone actually likes.</p><p><b>In the box:</b> '+(stash.join(', ')||'nothing yet')+'</p>'+
+ open('<h2>Nanny’s suggestion box</h2><p>Leave real ingredients for the next dish. Nanny remembers what everyone actually likes.</p><p><b>In the box:</b> '+(stash.join(', ')||'nothing yet')+'</p>'+freshness+
    (m.m.dish?'<p><b>Today’s dish:</b> '+safeText(m.m.dish)+'</p>':'')+
    (buttons.length?buttons.join(''):'<p>'+(m.m.phase==='cooking'?'The pot’s already on.':m.wants()?'Bring an ingredient from your bag.':'Come back when Nanny is planning a meal.')+'</p>')+
    (comments?'<h3>What they thought</h3>'+comments:'')+(likes.length?'<p><b>Nanny’s notes:</b> '+likes.join(' · ')+'</p>':'')+
@@ -36074,9 +36077,73 @@ function syncPantryStock(){
  if(!pantryLedger||pantryLedger!==state.pantryEcology)pantryLedger=pantryEcology.hydrate(state);
  pantryEcology.sync(state,pantryLedger);return pantryLedger;
 }
+// Auxiliary stores hold the same bounded age model, while actual food remains
+// in the existing ingredient box or physical vegetable basket. A transfer
+// moves age rather than magically renewing an old item.
+const auxPantryKeys=['nannyStash','nannyCarry','haigenBasket','incaBasket'];
+const auxPantryRuntime={};
+let auxPantryInitialized=false;
+function auxPantry(kind){
+ const main=pantryLedger||syncPantryStock();if(!main||!auxPantryKeys.includes(kind))return null;
+ if(!auxPantryInitialized){
+  const old=state.pantryAuxiliary;
+  state.pantryAuxiliary=Object.fromEntries(auxPantryKeys.flatMap(k=>old?.[k]&&typeof old[k]==='object'?[[k,old[k]]]:[]));
+  auxPantryInitialized=true;
+ }
+ const basket=kind.endsWith('Basket'),inca=kind==='incaBasket';
+ const container=basket?kind:kind==='nannyStash'?grandparents.meal?.m.stash:grandparents.meal?.m.carry;
+ if(!container)return null;
+ let entry=auxPantryRuntime[kind],saved=state.pantryAuxiliary[kind];
+ if(entry?.container===container&&entry.book===saved)return entry;
+ const view={pantryEcology:saved};
+ for(const key of Object.keys(pantryEcology.foods))Object.defineProperty(view,key,{enumerable:true,
+  get:()=>basket?(key==='vegetables'?vegetableBasket(inca):0):container[key]||0,
+  set:n=>{if(basket){if(key==='vegetables')setVegetableBasket(inca,n);}else container[key]=n;}});
+ const book=pantryEcology.hydrate(view,main.clock);state.pantryAuxiliary[kind]=book;
+ return auxPantryRuntime[kind]={container,view,book};
+}
+function syncAuxPantries(){for(const kind of auxPantryKeys){const a=auxPantry(kind);if(a)pantryEcology.sync(a.view,a.book);}}
+function transferBasketAges(inca,count){
+ const main=syncPantryStock(),b=auxPantry(inca?'incaBasket':'haigenBasket');if(!main||!b)return;
+ if(count>0)pantryEcology.transferAges(state,main,b.view,b.book,'vegetables',count);
+ else if(count<0)pantryEcology.transferAges(b.view,b.book,state,main,'vegetables',-count);
+}
+function transferNannyCarryAge(key,count){
+ const main=syncPantryStock(),b=auxPantry('nannyCarry');if(main&&b)pantryEcology.transferAges(state,main,b.view,b.book,key,count);
+}
+function transferNannyStashAge(source,stash,key,count){
+ const main=syncPantryStock(),target=auxPantry('nannyStash');if(!main||!target||target.container!==stash)return;
+ if(source===state)pantryEcology.transferAges(state,main,target.view,target.book,key,count);
+ else if(source===grandparents.meal?.m.carry){const carry=auxPantry('nannyCarry');if(carry)pantryEcology.transferAges(carry.view,carry.book,target.view,target.book,key,count);}
+ // Fresh forage and existing personal inventory retain their original custody;
+ // the actual meal transaction timestamps these on genuine delivery.
+}
+function tickAuxPantries(){
+ const main=pantryLedger;if(!main)return;
+ for(const kind of auxPantryKeys){
+  const a=auxPantry(kind);if(!a)continue;
+  const dt=Math.max(0,Math.min(100,main.clock-a.book.clock));
+  const loss=pantryEcology.advance(a.view,a.book,dt,kind==='nannyStash');
+  if(loss.length){save();notify('Old ingredients spoiled in Nanny’s box: '+loss.map(l=>l.amount+' '+pantryEcology.foods[l.key].label).join(', ')+'.',{passive:true});}
+ }
+}
+function nannyShelfFreshness(){
+ const a=auxPantry('nannyStash');if(!a)return '';pantryEcology.sync(a.view,a.book);
+ const stock=Object.keys(pantryEcology.foods).filter(key=>a.view[key]>0).map(key=>{const q=pantryEcology.status(a.book,key);return pantryEcology.foods[key].label+' '+q.oldest+'d / '+q.shelf+'d'+(q.atRisk?' ('+q.atRisk+' at risk)':'');});
+ const losses=a.book.recent.slice(-3).map(r=>r.amount+' '+pantryEcology.foods[r.key].label);
+ return '<p class="small">Ingredient freshness: '+(stock.join(' · ')||'empty')+'</p>'+(losses.length?'<p class="small">Recent spoilage: '+losses.join(', ')+'</p>':'');
+}
+function inspectNannyShelf(a){
+ const place=nannyBoxPoint();
+ if(!place||dist(a,place)>90||!grandMindOutside('nanny',a)||campDanger(a.x,a.y))return false;
+ const entry=auxPantry('nannyStash');if(!entry||entry.book.nannySeen>=entry.book.lossSeq)return false;
+ if(!grandMindRecord('nanny',a,'scout','observed','ingredient-box','pantryLoss',a))return false;
+ entry.book.nannySeen=entry.book.lossSeq;save();return true;
+}
 function tickPantryEcology(dt){
  const p=pantryLedger||syncPantryStock();if(!p)return;
  const losses=pantryEcology.advance(state,p,dt);
+ tickAuxPantries();
  if(losses.length){
   save();notify('Old food spoiled: '+losses.map(l=>l.amount+' '+pantryEcology.foods[l.key].label).join(', ')+'. Check the pantry.',{passive:true});
  }
@@ -36129,6 +36196,7 @@ function transferGardenVegetables(actor,inca,take=false){
  normalizeFoodInventory();
  const n=vegetableBasket(inca),count=take?Math.min(state.vegetables,Math.max(0,vegetableBasketLimit-n)):-n;
  if(!count)return 0;
+ if(typeof transferBasketAges==='function')transferBasketAges(inca,count);
  setVegetableBasket(inca,n+count);state.vegetables-=count;save();
  return Math.abs(count);
 }

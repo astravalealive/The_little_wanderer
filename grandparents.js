@@ -91,7 +91,7 @@ function mealService(book,h){
  function offer(id,key){return m.phase!=='cooking'&&ingredientKeys.includes(key)&&m.stash[key]<24&&diners.includes(id);}
  function deliver(id,key,source,max=6){
   const count=offer(id,key)?Math.min(24-m.stash[key],Math.floor(Number(source?.[key])||0),max):0;
-  if(count<=0)return 0;source[key]-=count;m.stash[key]+=count;m.contributions=[...m.contributions,{id,key,count}].slice(-12);h.save();return count;
+  if(count<=0)return 0;h.beforeDeliver?.(id,key,source,m.stash,count);source[key]-=count;m.stash[key]+=count;m.contributions=[...m.contributions,{id,key,count}].slice(-12);h.save();return count;
  }
  function learned(candidate){
   const key=recipeKey(candidate.uses||[candidate]),all=m.recipes.filter(e=>e.key===key).slice(-4);
