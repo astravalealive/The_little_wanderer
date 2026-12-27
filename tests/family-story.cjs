@@ -49,3 +49,24 @@ assert.match(s.recall('haigen','Where does it grow?',{previousQuestion:'What do 
 assert.equal(s.recall('haigen','Where does it grow?',{previousQuestion:'What is that oak?',lightleaf:true,leaflet}),null);
 assert.match(s.recall('haigen','Did you pick any berries?',{field:[experience,{...experience,source:'inca',at:2}]}),/^I remember gathering/);
 assert.equal(s.recall(null,'Did you pick berries?',{field:[experience]}),null);
+assert.equal(s.roleOf('haigen','inca'),'older sister');
+assert.equal(s.roleOf('inca','haigen'),'younger brother');
+assert.equal(s.roleOf('ironside','haigen'),'son');
+assert.equal(s.roleOf('ironside','inca'),'daughter');
+assert.equal(s.roleOf('haigen','ironside'),'father');
+assert.equal(s.roleOf('haigen','amy'),null);
+assert.match(s.roleOf('haigen','amy',{metAmy:true}),/family ally/);
+assert.equal(s.roleOf('haigen','niko'),null);
+assert.equal(s.isFamily('niko'),false);
+assert.equal(s.isFamily('kev'),true);
+assert.equal(s.knownRoles('kev').length,7);
+assert.match(s.roleOf('ironside','fenrir'),/Dad’s wolf/);
+assert.match(s.answer('haigen','Who is Fenrir?'),/Grandad’s wolf/);
+assert.match(s.roleOf('inca','fenrir'),/Grandad’s wolf/);
+assert.match(s.answer('inca','Who is Uncle Brian?'),/family guardian/);
+console.log('Explicit directed family identity; trust and story boundaries remain independent.');
+
+assert.equal(s.roleOf('kev','haigen'),'grandson');
+assert.equal(s.roleOf('nanny','inca'),'granddaughter');
+assert.equal(s.roleOf('brian','haigen'),'nephew');
+assert.equal(s.roleOf('brian','inca'),'niece');

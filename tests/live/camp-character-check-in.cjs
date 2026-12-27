@@ -105,6 +105,9 @@ assert.equal(url.hostname,'127.0.0.1','Use disposable browser saves');
     assert.equal(await p.locator('#overlay.open h2').textContent(),name);
     assert.equal(await panel.textContent(),why);
     assert.match(await p.locator('#overlay.open #grandMindSummary').textContent(),/Food \d+% · Energy \d+% · \d+ observations/);
+    await p.getByRole('heading',{name:'Family',exact:true}).waitFor();
+    await p.getByText('Haigen · grandson',{exact:true}).waitFor();
+    await p.getByText('Inca · granddaughter',{exact:true}).waitFor();
     await p.locator('#overlay .close').tap();
     assert.equal(await p.locator('#overlay.open').count(),0);
    }
@@ -128,3 +131,4 @@ assert.equal(url.hostname,'127.0.0.1','Use disposable browser saves');
   }
  }finally{await b.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
+

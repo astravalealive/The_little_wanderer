@@ -77,13 +77,13 @@ assert.equal(url.hostname,'127.0.0.1');
   }
   await page.evaluate(()=>guardianAnimQA.focus());if(process.env.WOLF_EVIDENCE)await page.screenshot({path:process.env.WOLF_EVIDENCE+'/'+width+'-guardian.png'});
   await page.evaluate(()=>guardianAnimQA.arm('haigen'));
-  await page.getByRole('button',{name:'Feed Wolf Fang · 1 raw meat'}).tap();
+  await page.getByRole('button',{name:'Feed Fenrir · 1 raw meat'}).tap();
   assert.deepEqual(await page.evaluate(()=>guardianAnimQA.meal()),{wolf:'eating',haigen:4,inca:4,ms:3400,show:'eat'});
   await page.evaluate(()=>guardianAnimQA.arm('inca'));
-  await page.getByRole('button',{name:'Feed Wolf Fang · 1 raw meat'}).tap();
+  await page.getByRole('button',{name:'Feed Fenrir · 1 raw meat'}).tap();
   assert.deepEqual(await page.evaluate(()=>guardianAnimQA.meal()),{wolf:'eating',haigen:5,inca:3,ms:3400,show:'eat'});
   await page.evaluate(()=>guardianAnimQA.arm('inca',true));
-  await page.getByRole('button',{name:'Feed Wolf Fang · 1 raw meat from Haigen’s pack',exact:true}).tap();
+  await page.getByRole('button',{name:'Feed Fenrir · 1 raw meat from Haigen’s pack',exact:true}).tap();
   assert.deepEqual(await page.evaluate(()=>guardianAnimQA.meal()),{wolf:'eating',haigen:4,inca:0,ms:3400,show:'eat'});
   const sleep=await page.evaluate(()=>guardianAnimQA.restAndWake());
   assert.deepEqual(sleep,{rest:'sleep',wake:'strike',repelled:true,after:'watch'});
@@ -94,3 +94,4 @@ assert.equal(url.hostname,'127.0.0.1');
   await page.close();
  }}finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1;});
+

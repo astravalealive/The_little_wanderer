@@ -16,6 +16,7 @@ assert.equal(url.hostname,'127.0.0.1');
    await r.fulfill({response,body:raw.replace(mark,`
     const loadedMarket={receipt:{...wandererReceipt},position:state.wandererPosition,news:state.wandererTrailNews,kit:structuredClone(wandererKit),rack:structuredClone(state.wandererRackNote||null),day:state.daytime};
     window.wandererQA={
+     ward(){return {east:dist(wandererMarket.stops.eastTrail,ruins),ward:FENRIR_WARD,study:210,eastOpen:wandererRouteStand(wandererMarket.stops.eastTrail.x,wandererMarket.stops.eastTrail.y),stoneClosed:!fenrirOutsideWard(ruins.x,ruins.y)};},
      artReady:()=>artProps.naturalWidth>0&&wandererArt.naturalWidth>0&&wandererSleepArt.naturalWidth>0,
      loaded:()=>loadedMarket,
      rack(){return wandererRackNotice();},
@@ -210,6 +211,7 @@ assert.equal(url.hostname,'127.0.0.1');
   const eastBend=await p.evaluate(()=>{wandererQA.away();wandererQA.run(90,660);return wandererQA.run(101,340)});
   assert.ok(Math.hypot(eastBend.point[0]-1650,eastBend.point[1]-1040)<3&&eastBend.dry&&eastBend.max<8,JSON.stringify(eastBend));
   const east=await p.evaluate(()=>wandererQA.run(109,360));
+  const ward=await p.evaluate(()=>wandererQA.ward());assert.ok(ward.east>ward.ward&&ward.ward>ward.study&&ward.eastOpen&&ward.stoneClosed,JSON.stringify(ward));
   assert.ok(Math.hypot(east.point[0]-2050,east.point[1]-700)<3&&east.dry&&east.max<8,JSON.stringify(east));
   assert.deepEqual(east.news,{day:0,side:'east'});
   await visit();
@@ -320,3 +322,4 @@ assert.equal(url.hostname,'127.0.0.1');
   console.log('PASS: same existing Wanderer, continuous route, offscreen schedule, real touch food/seed/plan, remembered sale changes his actual next stop',size);
  }finally{await b.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
+

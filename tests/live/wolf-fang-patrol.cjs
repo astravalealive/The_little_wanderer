@@ -84,13 +84,13 @@ assert.equal(url.hostname,'127.0.0.1');
       fire.lit=true;fire.fuel=10;
       state.daytime=180+133;clean();
       const fireStart={x:w.x,y:w.y};const preceding=walked;
-      const fireTicks=until(()=>w.mode==='sleeping'&&!!w.guardRoutine?.rest?.fire,950);
+      const fireTicks=until(()=>w.mode==='sleeping'&&!!w.guardRoutine?.rest,950);
       const warm=status(),byFire=dist(w,fire),warmWalk=walked-preceding;
       fire.lit=false;
-      const wakeAtCold=until(()=>w.mode!=='sleeping',4),back=until(()=>dist(w,post)<20,1400);
+      const stillGuarding=dist(w,ruins)<=255;state.daytime=58;const wakeAtDawn=until(()=>w.mode!=='sleeping',4);const back=until(()=>dist(w,post)<20,1400);
       const returned=status();const saved={x:w.x,y:w.y};save();
       time+=16000;stepRebirthFootContacts(time);trail.expired=!rebirthFootContacts.some(p=>p.wolfFangTrace);
-      return {daily,trail,ticks,stone,bedProof,leavesVisitorsAlone,awake,fire:{fireTicks,byFire,warmWalk,warm,wakeAtCold,back,returned,start:fireStart},minDry,maxStep,saved,count:beasts.filter(isWolfFang).length};
+      return {daily,trail,ticks,stone,bedProof,leavesVisitorsAlone,awake,fire:{fireTicks,byFire,warmWalk,warm,stillGuarding,wakeAtDawn,back,returned,start:fireStart},minDry,maxStep,saved,count:beasts.filter(isWolfFang).length};
      }
     };
    `;
@@ -104,7 +104,7 @@ assert.equal(url.hostname,'127.0.0.1');
   console.log(width,JSON.stringify(data));
   assert.ok(data.daily.unique>=3&&data.daily.walked>=400&&data.daily.within&&data.minDry&&data.maxStep<=10.01,JSON.stringify(data.daily));
   assert.ok(data.ticks&&data.stone.mode==='sleeping'&&data.stone.rest==='stone'&&data.bedProof&&data.leavesVisitorsAlone&&data.awake);
-  assert.ok(data.fire.fireTicks&&data.fire.warmWalk>1100&&data.fire.byFire>=65&&data.fire.byFire<=112&&data.fire.warm.pose==='sleep'&&data.fire.wakeAtCold&&data.fire.back,JSON.stringify(data.fire));
+  assert.ok(data.fire.fireTicks&&data.fire.warm.rest==='stone'&&data.fire.warm.pose==='sleep'&&data.fire.stillGuarding&&data.fire.wakeAtDawn&&data.fire.warmWalk<400,JSON.stringify(data.fire));
   assert.equal(data.count,1);
   assert.ok(data.trail.count>=4&&data.trail.count<=20&&data.trail.maxCurrent<=4,JSON.stringify(data.trail));
   for(const key of ['spaced','fromWalk','dryMarks','deferred','rendered','expired'])assert.equal(data.trail[key],true,key+': '+JSON.stringify(data.trail));
@@ -114,3 +114,4 @@ assert.equal(url.hostname,'127.0.0.1');
   await page.close();
  }}finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1;});
+
