@@ -57,6 +57,7 @@ on:
       - 'tests/live/kev-pantry-protection.cjs'
       - 'tests/live/nanny-shelf-freshness.cjs'
       - 'tests/live/nanny-drying.cjs'
+      - 'tests/live/preserved-usage.cjs'
       - 'tests/live/elf-trade-food.cjs'
       - 'tests/live/rebirth-meadow-motion.cjs'
       - 'tests/live/rebirth-camp-shore-layout.cjs'
@@ -322,7 +323,7 @@ jobs:
   family-hearth-evening:
     runs-on: ubuntu-latest
     # Native multi-leg foraging joins the existing family/night tests.
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -346,6 +347,7 @@ jobs:
           GAME_PROFILE_URL="$REBIRTH_QA_URL" node tests/live/kev-pantry-protection.cjs
           GAME_PROFILE_URL="$REBIRTH_QA_URL" node tests/live/nanny-shelf-freshness.cjs
           GAME_PROFILE_URL="$REBIRTH_QA_URL" node tests/live/nanny-drying.cjs
+          GAME_PROFILE_URL="$REBIRTH_QA_URL" node tests/live/preserved-usage.cjs
           # Local food economy checks share this existing browser server.
           GAME_PROFILE_URL="$REBIRTH_QA_URL" node tests/live/elf-trade-food.cjs
           node tests/live/brian-evening.cjs

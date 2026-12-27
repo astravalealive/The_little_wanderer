@@ -19948,13 +19948,14 @@ function openEmberCampGuest(message=''){
   pantry.provisions+c.cargo>=emberTrade.PANTRY_LIMIT?'Our pantry won’t take any more.':
   !goods.some(k=>state[k]>0)?'You aren’t carrying any of the ingredients I need.':'';
  const labels={vegetables:'vegetable',rawMeat:'raw meat',fish:'fish'};
+ const cargoFreshness=typeof emberCampCargoFreshness==='function'?emberCampCargoFreshness():'';
  const mind=dwarfMindSync(d),feeling=residentAI.feeling(residentBook,dwarfMindId(d),{now:state.residentClock,location:d});
  open('<h2>'+safeText(d.name)+' · Visiting First Clearing</h2><p>'+detail+'</p>'+
   (mind?'<p class="small">Feeling: '+safeText(feeling)+' · Food '+Math.round(mind.needs.food)+'% · Energy '+Math.round(mind.needs.energy)+'% · '+mind.memory.length+' remembered observations</p>':'')+
-  '<p>Your purse: <b>'+atelier.purse+'</b> gold · Packed: '+c.cargo+' / '+emberCampAPI.CAMP_LIMIT+'</p>'+
+  '<p>Your purse: <b>'+atelier.purse+'</b> gold · Packed: '+c.cargo+' / '+emberCampAPI.CAMP_LIMIT+'</p>'+cargoFreshness+
   (browse?'<p>Haigen handles the settlement’s supplies and trade purse.</p>':'')+
   (stock?'<p>'+stock+'</p>':'')+(message?'<p>'+message+'</p>':'')+
-  goods.map(k=>'<div class="item"><span>On hand: '+(Math.max(0,Math.floor(Number(state[k])||0)))+'</span> '+
+  goods.map(k=>'<div class="item"><span>On hand: '+(Math.max(0,Math.floor(Number(state[k])||0)))+(typeof pantryFreshness==='function'?pantryFreshness(k):'')+'</span> '+
    '<button data-ember-camp-ingredient="'+k+'" class="btn" '+(!browse&&emberCampAPI.canBuy(c,l,atelier,pantry,state,k)?'':'disabled')+
    '>Sell '+(k==='vegetables'?'a ':k==='fish'?'a ':'')+labels[k]+' · '+emberTrade.RATION_PRICE+' gold</button></div>').join(''));
  let done=false;
@@ -36378,6 +36379,16 @@ function snapshotEmberShelfAge(){
 function emberShelfFreshness(key){
  const a=auxPantry('emberShelf');if(!a||!a.view[key])return '';pantryEcology.sync(a.view,a.book);const q=pantryEcology.status(a.book,key),dried=pantryEcology.dried(a.book,key);
  return ' · '+q.oldest+'d / '+q.shelf+'d'+(dried?' · '+dried+' dried ('+pantryEcology.driedShelfDays(key)+'d shelf)':'')+(q.atRisk?' ('+q.atRisk+' at risk)':'');
+}
+// Read only the genuine dated satchel ledger: paid cargo is still on the
+// visitor until the physical return, never an instant Forge-shelf item.
+function emberCampCargoFreshness(){
+ const a=auxPantry('emberPaidCargo');if(!a)return '';pantryEcology.sync(a.view,a.book);
+ const rows=['vegetables','rawMeat','fish'].filter(k=>a.view[k]>0).map(k=>{
+  const age=pantryEcology.status(a.book,k),dried=pantryEcology.dried(a.book,k);
+  return a.view[k]+' '+pantryEcology.foods[k].label+' · oldest '+age.oldest+'d'+(dried?' · '+dried+' dried ('+pantryEcology.driedShelfDays(k)+'d shelf)':'')+(age.atRisk?' · '+age.atRisk+' at risk':'');
+ });
+ return rows.length?'<p class="small" data-ember-cargo-freshness>Carried in the trader’s satchel until the Forge: '+rows.join(' · ')+'</p>':'';
 }
 function tickAuxPantries(){
  const main=pantryLedger;if(!main)return;
