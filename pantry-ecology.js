@@ -16,10 +16,23 @@
  const quantity=(state,key)=>{const n=Number(state[key]);return Number.isFinite(n)?Math.max(0,Math.min(Number.MAX_SAFE_INTEGER,Math.floor(n))):0;};
  const day=p=>Math.floor(p.clock/DAY),bucket=p=>Math.floor(p.clock/QUARTER);
  const sum=rows=>rows.reduce((n,r)=>n+r.count,0);
+ const driedShelf=16;
+ const isDried=(key,r)=>key==='mushrooms'&&r.dried===true;
+ const shelf=(key,r)=>foods[key].shelf+(isDried(key,r)?driedShelf:0);
+ const expired=(key,r,b)=>b-r.born>=shelf(key,r);
+ const sorted=rows=>rows.sort((a,b)=>a.born-b.born||Number(!!a.dried)-Number(!!b.dried));
+ function compact(rows){
+  sorted(rows);
+  // Same-date same-treatment cohorts merge; mixed treatment never inherits
+  // the other's expiry. Compact only compatible oldest cohorts when bounded.
+  for(let i=1;i<rows.length;){const a=rows[i-1],b=rows[i];if(a.born===b.born&&!!a.dried===!!b.dried){a.count+=b.count;rows.splice(i,1);}else i++;}
+  while(rows.length>MAX_BUCKETS){const a=rows[0],i=rows.findIndex((r,i)=>i>0&&!!r.dried===!!a.dried);rows[i].born=a.born;rows[i].count+=a.count;rows.shift();sorted(rows);}
+  return rows;
+ }
  const fresh=(state,key,p)=>quantity(state,key)?[{born:bucket(p),count:quantity(state,key)}]:[];
  function hydrate(state,initialClock=0){
   const old=state.pantryEcology,valid=old?.version===1&&Number.isFinite(old.clock)&&old.clock>=0&&old.clock<=MAX_CLOCK;
-  const p={version:1,clock:valid?old.clock:Number.isFinite(initialClock)?Math.max(0,Math.min(MAX_CLOCK,initialClock)):0,lastSweep:0,bins:{},raidDay:-1,raids:0,raidActors:{},recent:[],lossSeq:0,nannySeen:0,kevSeen:0,protection:{strength:0,lastCheckDay:-1,stopped:0}};
+  const p={version:1,clock:valid?old.clock:Number.isFinite(initialClock)?Math.max(0,Math.min(MAX_CLOCK,initialClock)):0,lastSweep:0,bins:{},raidDay:-1,raids:0,raidActors:{},recent:[],lossSeq:0,nannySeen:0,kevSeen:0,dryDay:-1,protection:{strength:0,lastCheckDay:-1,stopped:0}};
   const d=day(p),b=bucket(p);
   p.lastSweep=valid&&Number.isSafeInteger(old.lastSweep)&&old.lastSweep===d?old.lastSweep:d;
   for(const key of keys){
@@ -27,7 +40,7 @@
    if(!Array.isArray(rows)||rows.length>MAX_BUCKETS||rows.some(r=>!Number.isInteger(r?.born)||r.born<0||r.born>b||!Number.isSafeInteger(r.count)||r.count<=0)||!Number.isSafeInteger(sum(rows))){
     p.bins[key]=fresh(state,key,p);continue;
    }
-   p.bins[key]=rows.map(r=>({born:r.born,count:r.count})).sort((a,b)=>a.born-b.born);
+   p.bins[key]=compact(rows.map(r=>({born:r.born,count:r.count,...(isDried(key,r)?{dried:true}:{})})));
   }
   if(valid&&old.raidDay===d&&Number.isInteger(old.raids)&&old.raids>=0&&old.raids<=4){
    p.raidDay=d;p.raids=old.raids;for(let i=0;i<5;i++)if(old.raidActors?.[i]===d)p.raidActors[i]=d;
@@ -35,6 +48,7 @@
   if(valid&&Number.isSafeInteger(old.lossSeq)&&old.lossSeq>=0)p.lossSeq=old.lossSeq;
   if(valid&&Number.isSafeInteger(old.nannySeen)&&old.nannySeen>=0&&old.nannySeen<=p.lossSeq)p.nannySeen=old.nannySeen;
   if(valid&&Number.isSafeInteger(old.kevSeen)&&old.kevSeen>=0&&old.kevSeen<=p.lossSeq)p.kevSeen=old.kevSeen;
+  if(valid&&Number.isSafeInteger(old.dryDay)&&old.dryDay>=-1&&old.dryDay<=d)p.dryDay=old.dryDay;
   const fixture=valid&&old.protection;
   if(fixture){
    p.protection.strength=Number.isSafeInteger(fixture.strength)?Math.max(0,Math.min(4,fixture.strength)):0;
@@ -47,8 +61,8 @@
  }
  // Direct consumption is first-in, first-out. Direct additions are dated by the
  // current quarter-day; no old item inherits a new expiry simply on reload.
- function take(rows,n){
-  let remaining=n;while(remaining>0&&rows.length){const r=rows[0],q=Math.min(r.count,remaining);r.count-=q;remaining-=q;if(!r.count)rows.shift();}
+ function take(rows,n,eligible=()=>true){
+  let remaining=n;for(let i=0;remaining>0&&i<rows.length;){const r=rows[i];if(!eligible(r)){i++;continue;}const q=Math.min(r.count,remaining);r.count-=q;remaining-=q;if(!r.count)rows.splice(i,1);else i++;}
   return n-remaining;
  }
  function sync(state,p){
@@ -56,26 +70,24 @@
    const rows=p.bins[key],actual=quantity(state,key),known=sum(rows);
    if(actual<known)take(rows,known-actual);
    else if(actual>known){
-    const b=bucket(p),last=rows.at(-1);if(last?.born===b)last.count+=actual-known;
+    const b=bucket(p),last=rows.at(-1);if(last?.born===b&&!last.dried)last.count+=actual-known;
     else rows.push({born:b,count:actual-known});
-    // More than ten days' worth of quarter-day buckets: both oldest are
-    // already beyond the longest shelf life. Merge without rejuvenating stock.
-    while(rows.length>MAX_BUCKETS){rows[1].born=rows[0].born;rows[1].count+=rows[0].count;rows.shift();}
+    if(rows.length>MAX_BUCKETS||last?.born===b&&last.dried)compact(rows);
    }
   }
  }
- function debit(state,p,key,amount,type){
-  const n=Math.min(quantity(state,key),Math.max(0,Math.floor(amount)));if(!n)return 0;
-  state[key]=quantity(state,key)-n;take(p.bins[key],n);
+ function debit(state,p,key,amount,type,eligible=()=>true){
+  const n=take(p.bins[key],Math.min(quantity(state,key),Math.max(0,Math.floor(amount))),eligible);if(!n)return 0;
+  state[key]=quantity(state,key)-n;
   p.lossSeq=Math.min(Number.MAX_SAFE_INTEGER,p.lossSeq+1);p.recent.push({type,key,amount:n,day:day(p)});if(p.recent.length>8)p.recent.shift();return n;
  }
  function sweep(state,p){
   sync(state,p);const out=[],b=bucket(p);
   for(const key of keys){
-   const f=foods[key],past=p.bins[key].filter(r=>b-r.born>=f.shelf).reduce((n,r)=>n+r.count,0);
+   const f=foods[key],past=p.bins[key].filter(r=>expired(key,r,b)).reduce((n,r)=>n+r.count,0);
    if(!past)continue;
    // One gradual loss per day and per food, never an instant wipe of storage.
-   const n=debit(state,p,key,Math.min(past,Math.max(1,Math.ceil(past*f.loss))),'spoil');
+   const n=debit(state,p,key,Math.min(past,Math.max(1,Math.ceil(past*f.loss))),'spoil',r=>expired(key,r,b));
    if(n)out.push({key,amount:n});
   }
   p.lastSweep=day(p);return out;
@@ -124,15 +136,24 @@
   let left=amount;const rows=from.bins[key],incoming=[];
   while(left>0&&rows.length){
    const r=rows[0],n=Math.min(left,r.count),age=bucket(from)-r.born;
-   incoming.push({born:Math.max(0,bucket(to)-age),count:n});
+   incoming.push({born:Math.max(0,bucket(to)-age),count:n,...(isDried(key,r)?{dried:true}:{})});
    r.count-=n;left-=n;if(!r.count)rows.shift();
   }
   if(left)throw Error('Pantry age cohorts did not match source quantity');
-  const parts=to.bins[key].concat(incoming).sort((a,b)=>a.born-b.born),out=[];
-  for(const r of parts){const old=out.at(-1);if(old?.born===r.born)old.count+=r.count;else out.push({...r});}
-  while(out.length>MAX_BUCKETS){out[1].born=out[0].born;out[1].count+=out[0].count;out.shift();}
-  to.bins[key]=out;return true;
+  to.bins[key]=compact(to.bins[key].concat(incoming).map(r=>({...r})));return true;
  }
- function status(p,key){const rows=p.bins[key];return {oldest:rows.length?Math.max(0,(bucket(p)-rows[0].born)/4):0,shelf:foods[key].shelf/4,atRisk:rows.filter(r=>bucket(p)-r.born>=foods[key].shelf).reduce((n,r)=>n+r.count,0)};}
- return Object.freeze({DAY,foods,hydrate,sync,advance,raid,status,serviceProtection,transferAges});
+ // A real preparation can extend the original date only once, never revive
+ // stale stock. Retain three untouched food units and emergency timber/twigs.
+ function dryMushrooms(state,p){
+  sync(state,p);const b=bucket(p),d=day(p),rows=p.bins.mushrooms;
+  if(p.dryDay===d||quantity(state,'mushrooms')<6||quantity(state,'wood')<12||quantity(state,'twigs')<3)return 0;
+  let left=Math.min(2,quantity(state,'mushrooms')-3),done=0;const cured=[];
+  for(const r of rows){if(!left)break;const age=b-r.born;if(r.dried||age<8||expired('mushrooms',r,b))continue;const n=Math.min(left,r.count);r.count-=n;left-=n;done+=n;cured.push({born:r.born,count:n,dried:true});}
+  if(!done)return 0;
+  p.bins.mushrooms=compact(rows.filter(r=>r.count>0).concat(cured));p.dryDay=d;
+  state.wood=quantity(state,'wood')-1;state.twigs=quantity(state,'twigs')-1;return done;
+ }
+ function dried(p,key){return key==='mushrooms'?p.bins[key].filter(r=>isDried(key,r)).reduce((n,r)=>n+r.count,0):0;}
+ function status(p,key){const rows=p.bins[key];return {oldest:rows.length?Math.max(0,(bucket(p)-rows[0].born)/4):0,shelf:foods[key].shelf/4,atRisk:rows.filter(r=>expired(key,r,bucket(p))).reduce((n,r)=>n+r.count,0)};}
+ return Object.freeze({DAY,foods,hydrate,sync,advance,raid,status,serviceProtection,transferAges,dryMushrooms,dried});
 });

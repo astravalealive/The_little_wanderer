@@ -67,3 +67,22 @@ console.log('PASS transfer metadata only, old cohorts do not rejuvenate across r
  assert.equal(k.stock.vegetables,0);assert.equal(crew.provisions,2);assert.equal(ready(),true,'actual spoilage lowered stock into existing trade threshold');
  console.log('PASS spoilage supplies a genuine scarcity condition to the existing paid trade planner');
 }
+{
+ const P=require('../pantry-ecology'),s={mushrooms:8,wood:20,twigs:5,food:12},p=P.hydrate(s);
+ assert.equal(P.dryMushrooms(s,p),0,'fresh food needs no drying');
+ advance(s,p,3);assert.equal(P.dryMushrooms(s,p),2);assert.equal(s.mushrooms,8);assert.deepEqual([s.wood,s.twigs],[19,4]);
+ assert.equal(P.dried(p,'mushrooms'),2);assert.equal(P.dryMushrooms(s,p),0);assert.equal(s.wood,19);
+ const round=JSON.parse(JSON.stringify(s)),book=P.hydrate(round);assert.equal(P.dried(book,'mushrooms'),2);assert.equal(P.dryMushrooms(round,book),0);
+ // Consume ordinary oldest fresh stock first, then add a new cohort.
+ round.mushrooms-=6;P.sync(round,book);assert.equal(P.dried(book,'mushrooms'),2);
+ round.mushrooms+=8;P.sync(round,book);
+ advance(round,book,4);assert.equal(P.dried(book,'mushrooms'),2,'spoil younger expired fresh stock, not older still-safe dried stock');
+ assert.equal(round.mushrooms,8);assert.equal(P.status(book,'mushrooms').atRisk,6);
+ const chest={mushrooms:0},box=P.hydrate(chest,book.clock);
+ assert.ok(P.transferAges(round,book,chest,box,'mushrooms',1));round.mushrooms--;chest.mushrooms++;
+ assert.equal(P.dried(box,'mushrooms'),1);assert.equal(P.status(box,'mushrooms').oldest,7);assert.equal(P.status(box,'mushrooms').atRisk,0);
+ advance(chest,box,1);assert.equal(chest.mushrooms,0,'preserved stock still expires at finite original date');
+ assert.equal(P.dryMushrooms(round,book),0,'expired and already dried stocks cannot be revived');
+ const low={mushrooms:8,wood:11,twigs:3},lowBook=P.hydrate(low);advance(low,lowBook,3);assert.equal(P.dryMushrooms(low,lowBook),0);assert.equal(low.wood,11);
+ console.log('PASS dried batches cost real materials, preserve age and transfer, protect only valid cohorts, never renew or resurrect stock.');
+}

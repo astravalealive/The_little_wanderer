@@ -53,6 +53,8 @@ on:
       - 'tests/live/pantry-ecology-browser.cjs'
       - 'tests/live/blue-store-patrol.cjs'
       - 'tests/live/kev-pantry-protection.cjs'
+      - 'tests/live/nanny-shelf-freshness.cjs'
+      - 'tests/live/nanny-drying.cjs'
       - 'tests/live/rebirth-meadow-motion.cjs'
       - 'tests/live/rebirth-camp-shore-layout.cjs'
       - 'tests/live/rebirth-crown-motion.cjs'
@@ -338,6 +340,7 @@ jobs:
           GAME_PROFILE_URL="$REBIRTH_QA_URL" node tests/live/kev-supply-plan-browser.cjs
           GAME_PROFILE_URL="$REBIRTH_QA_URL" node tests/live/kev-pantry-protection.cjs
           GAME_PROFILE_URL="$REBIRTH_QA_URL" node tests/live/nanny-shelf-freshness.cjs
+          GAME_PROFILE_URL="$REBIRTH_QA_URL" node tests/live/nanny-drying.cjs
           node tests/live/brian-evening.cjs
           GAME_PROFILE_URL="$REBIRTH_QA_URL" node tests/live/brian-mind-browser.cjs
   overnight-world-polish:

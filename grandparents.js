@@ -283,6 +283,7 @@ function create(book,host){const runtime=Object.fromEntries(ids.map(id=>[id,{id,
  if(r.task?.kind==='ingredients'&&(!atPot||!host.potTime?.()||!meal?.needsIngredients()&&!Object.values(meal?.m.carry||{}).some(Boolean))){
   r.task=null;r.pose='idle';r.retry=0;
  }
+ if(r.task?.kind==='dryMushrooms'&&(!host.dryingJob?.(a)||meal?.canCook()||meal?.available(id)&&a.food<94)){r.task=null;r.pose='idle';r.retry=now+900;}
  if(!r.task&&now>=r.retry){let kind='sit',goal=sites[id+'Seat']||home,homeJob;
  if(!safe){kind='shelter';goal=home;}
  else if((!night||social)&&a.food<94&&meal?.available(id)){kind='dinner';goal=sites[id==='nanny'?'cook':'kevSeat']||sites.cook;}
@@ -303,6 +304,7 @@ function create(book,host){const runtime=Object.fromEntries(ids.map(id=>[id,{id,
  else if(id==='kev'&&garden.stage===3&&garden.plot&&garden.bundle<3){kind='harvest';goal=garden.plot;}
  else if(id==='kev'&&garden.bundle>0&&garden.lastRitual!==day&&warm&&host.evening?.()){kind='ritual';goal=sites.kevSeat||home;}
  else if(id==='nanny'&&(meal?meal.canCook():host.canCook())){kind='cook';goal=sites.stirAt||sites.cook;}
+ else if(id==='nanny'&&!night&&(homeJob=host.dryingJob?.(a))){kind='dryMushrooms';goal=homeJob.goal;}
  else if(id==='nanny'&&book.chair&&book.chairAt&&host.stand(book.chairAt.x,book.chairAt.y)){kind=child&&now-a.lastStory>30000?'story':'sit';goal=book.chairAt;}
  else if(id==='kev'&&child&&now-a.lastStory>30000){kind='visit';goal=child.approach||child.goal;}
  else if(id==='kev'){kind='carve';goal=sites.kevSeat||home;}
@@ -354,7 +356,7 @@ function create(book,host){const runtime=Object.fromEntries(ids.map(id=>[id,{id,
   }
   continue;
  }
- const duration=({sleep:9000,social:4500,sit:4500,carve:5000,seed:500,plant:1500,harvest:1800,ritual:5500,story:3500,build:4500,house:5000,mark:2000,gatherHome:2200,cook:3500,ingredients:900,visit:2000,eat:1800,shelter:3000,roam:1600})[t.kind]||2000;
+ const duration=({sleep:9000,social:4500,sit:4500,carve:5000,seed:500,plant:1500,harvest:1800,ritual:5500,story:3500,build:4500,house:5000,mark:2000,gatherHome:2200,cook:3500,ingredients:900,dryMushrooms:3600,visit:2000,eat:1800,shelter:3000,roam:1600})[t.kind]||2000;
  if(t.elapsed<duration)continue;
  if(t.kind==='seed'&&garden.paid===0&&garden.purse>=2&&host.buySeeds?.(a)){garden.purse-=2;garden.paid=2;garden.seeds=3;remember(a,'I bought a mysterious pouch from the travelling trader.');}
  if(t.kind==='plant'&&garden.seeds>0&&(garden.stage===0||garden.stage===4)){garden.plot={...t.goal};garden.seeds--;garden.stage=1;garden.day=day;remember(a,'I planted the mysterious moonleaf beside our cottage.');}
@@ -365,6 +367,7 @@ function create(book,host){const runtime=Object.fromEntries(ids.map(id=>[id,{id,
  if(t.kind==='gatherHome'&&host.gatherHome?.(a,t.resource))remember(a,'I gathered materials for our cottage.');
  if(t.kind==='house'&&host.buildHome?.(t.site)){remember(a,houseStages[book.house.stage-1].label);}
  if(t.kind==='cook'&&host.canCook()){const meal=host.cook();if(meal){remember(a,'I cooked '+meal+' for the family.');host.mindOutcome?.(id,a,'cook',t);}}
+ if(t.kind==='dryMushrooms'&&host.dryMushrooms?.(a,t)){remember(a,'I hung some older mushrooms to dry at the food store.');host.mindOutcome?.(id,a,'dryMushrooms',t);}
  if(t.kind==='ingredients'&&host.takePotIngredients?.(a,t,meal)){
   remember(a,t.site==='deliver'?'I took what I’d gathered to the ingredient box.':'I fetched ingredients for the pot.');host.mindOutcome?.(id,a,'ingredients',t);}
  if(t.kind==='dinner'&&meal?.serve(id)){a.food=clamp(a.food+32,0,100);host.mindOutcome?.(id,a,'eat',t);}
