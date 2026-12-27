@@ -351,7 +351,7 @@ jobs:
           path: /tmp/v127-game-*.png
   browser-story-and-travel:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 19
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

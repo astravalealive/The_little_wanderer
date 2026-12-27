@@ -1,1 +1,1 @@
-{"build":588,"notes":"Woodland scout shares real carried berries with a hungry neighbour only on actual safe visits","revision":390,"fingerprint":"6d97897406a7c0f9e91e3e8b26536b901e3c65296f79eb5f7ec9e25f6b87dba3"}
+{"build":588,"notes":"Reuse exact local scenery index for food, companions, squirrel and butterfly decisions","revision":391,"fingerprint":"6f1f76a314d3877c5a376015e69840da237103735c8aa38711c7c6cb0265cca1"}

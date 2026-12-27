@@ -11384,7 +11384,7 @@ function ordinaryButterflyFlightPose(c,now){
  if(!c.butterflyFlowerChecked){
   c.butterflyFlowerChecked=true;
   let best=115*115;
-  for(const o of objects){
+  for(const o of localNaturalScenery(c.x,c.y,115)){
    if(o.type!=='flower'||!rbWoodland(o.x,o.y))continue;
    const d2=(o.x-c.x)**2+(o.y-c.y)**2;
    if(d2<best){best=d2;c.butterflyFlower=o;}
@@ -15541,7 +15541,7 @@ function squirrelTreeNear(c){
  if(c.squirrelTreeChecked)return c.squirrelTree||null;
  c.squirrelTreeChecked=true;
  let nearest=null,best=205*205;
- for(const o of objects){
+ for(const o of localNaturalScenery(c.homeX,c.homeY,205)){
   if(o.type!=='tree'&&o.type!=='fir')continue;
   const dx=o.x-c.homeX,dy=o.y-c.homeY,d2=dx*dx+dy*dy;
   if(d2>=best||!canPlaceScenery(o)||state.removed.includes(o.id)||campsiteProtected(o))continue;
@@ -16743,6 +16743,12 @@ function sceneryInView(x,y,halfW,halfH){
    const bucket=sceneryChunkIndex.get(cx+','+cy);if(bucket)for(const entry of bucket)found.push(entry);
   }
  return found.sort((a,b)=>a.i-b.i).map(entry=>entry.o);
+}
+// Local gameplay queries still apply their own exact radial, habitat and
+// availability tests. During an active editor drag, positions may have changed
+// before the existing solids/index refresh; use the same full list then.
+function localNaturalScenery(x,y,radius){
+ return worldEditorActive?objects:sceneryInView(x,y,radius,radius);
 }
 // Only authored points of interest get an approach name; foliage and resources do not.
 const worldNameFade={id:null,opacity:0};
@@ -20936,7 +20942,7 @@ else if(c.mode!=='called'&&c.mode!=='returning'){c.mode='watching';c.t=rand(2600
 if(rabbit&&c.mode!=='nibbling'&&c.postMealWatchMs)c.postMealWatchMs=0;
 if(rabbit&&c.mode==='nibbling'&&c.t<=0&&c.postMealWatchMs&&!c.target&&!c.gift){c.mode='watching';c.t=c.postMealWatchMs;c.postMealWatchMs=0}
 if(!rabbit&&c.mode!=='watching'&&c.threatWatchUntil)c.threatWatchUntil=0;
-if(c.t<=0&&!c.target&&!c.gift&&c.mode!=='called'&&c.mode!=='returning'&&c.mode!=='defending'&&c.mode!=='fleeing'&&(rabbit||c.mode!=='watching'||time>=(c.threatWatchUntil||0))){const nearby=objects.filter(o=>!state.removed.includes(o.id)&&dist(o,c)<(rabbit?220:310)&&!inPond(o.x,o.y,28)&&o.type!=='tree');
+if(c.t<=0&&!c.target&&!c.gift&&c.mode!=='called'&&c.mode!=='returning'&&c.mode!=='defending'&&c.mode!=='fleeing'&&(rabbit||c.mode!=='watching'||time>=(c.threatWatchUntil||0))){const nearby=localNaturalScenery(c.x,c.y,rabbit?220:310).filter(o=>!state.removed.includes(o.id)&&dist(o,c)<(rabbit?220:310)&&!inPond(o.x,o.y,28)&&o.type!=='tree');
 const choose=types=>{const list=nearby.filter(o=>types.includes(o.type));return list.length?list[Math.floor(Math.random()*list.length)]:null};
 const roll=Math.random();c.target=null;
 if(rabbit&&roll<.42){if(c.avoidForageUntil&&time>=c.avoidForageUntil){c.avoidForageTarget=null;c.avoidForageUntil=0}const foods=nearby.filter(o=>o.type==='flower'||o.type==='bush');const alternatives=foods.filter(o=>!(c.avoidForageTarget&&o.x===c.avoidForageTarget.x&&o.y+22===c.avoidForageTarget.y));const candidates=alternatives.length?alternatives:foods;const food=candidates.length?candidates[Math.floor(Math.random()*candidates.length)]:null;if(food){c.mode='foraging';c.target={x:food.x,y:food.y+22};c.t=12000;c.nextForagePauseAt=time+rand(2500,5000)}}
@@ -22228,7 +22234,7 @@ function elfEatTradeFood(e,now){
 }
 function residentWildFoodSites(e,home=null){
  const out=[];
- for(const row of objects){
+ for(const row of localNaturalScenery(e.x,e.y,260)){
   if(row.type!=='bush'||dist(row,e)>260||(home&&dist(row,home)>870)||!berryReady(row)||state.removed.includes(row.id)||worldEditorHidden.has(row.id)||!canPlaceScenery(row)||campDanger(row.x,row.y))continue;
   for(const [dx,dy] of [[0,32],[32,0],[-32,0],[0,-32]]){
    const p={x:row.x+dx,y:row.y+dy};
@@ -34749,7 +34755,7 @@ function siblingExpeditionTick(dt,a,m,n){
  const origin=leader==='inca'?a:state;
  let goal,incaGoal,label,resource=null;
  const known=fieldBook(leader).filter(e=>e.kind==='berries'||e.kind==='gather');
- const candidates=objects.filter(o=>o.type==='bush'&&berryReady(o)&&!state.removed.includes(o.id)&&!(m.harvested[o.id]>state.daytime)&&dist(origin,o)>180&&dist(origin,o)<650&&!campDanger(o.x,o.y));
+ const candidates=localNaturalScenery(origin.x,origin.y,650).filter(o=>o.type==='bush'&&berryReady(o)&&!state.removed.includes(o.id)&&!(m.harvested[o.id]>state.daytime)&&dist(origin,o)>180&&dist(origin,o)<650&&!campDanger(o.x,o.y));
  if(known.length||loreBook(leader).berries){candidates.sort((u,v)=>Math.min(...known.map(e=>dist(u,e)),9999)-Math.min(...known.map(e=>dist(v,e)),9999));}
  if(candidates.length&&Math.random()<.55){for(const o of candidates.slice(0,12)){const q={x:o.x,y:o.y+55},v={x:o.x+55,y:o.y+45};if(autoStand(q.x,q.y)&&incaLand(v.x,v.y)){goal=q;incaGoal=v;label='a berry patch';resource=o;break;}}}
  for(let i=0;!goal&&i<24;i++){

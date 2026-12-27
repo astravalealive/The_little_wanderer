@@ -11,11 +11,61 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8795/haigen.ht
   await p.route('**/haigen-engine-v588.js?*',async route=>{
    const r=await route.fetch(),s=await r.text(),marker=' window.__v127Bridge={';assert.equal(s.split(marker).length,2);
    await route.fulfill({response:r,body:s.replace(marker,`
+function fullResidentWildFoodSites(e,home=null){
+ const out=[];
+ for(const row of objects){
+  if(row.type!=='bush'||dist(row,e)>260||(home&&dist(row,home)>870)||!berryReady(row)||state.removed.includes(row.id)||worldEditorHidden.has(row.id)||!canPlaceScenery(row)||campDanger(row.x,row.y))continue;
+  for(const [dx,dy] of [[0,32],[32,0],[-32,0],[0,-32]]){
+   const p={x:row.x+dx,y:row.y+dy};
+   if(autoStand(p.x,p.y)&&walkingLakeLevel(p.x,p.y)>=1&&!campDanger(p.x,p.y)){out.push({...p,food:true,foodId:row.id});break;}
+  }
+ }
+ return out.sort((p,q)=>dist(e,p)-dist(e,q)).slice(0,12);
+}
+
+   // Full-list oracle: compare object identity AND order, including cell
+   // boundaries and different radii used by all five migrated callers.
+   function localSceneryProof(){
+    const radii=[115,205,220,260,310,650],centers=[{x:1540,y:1406},{x:3993,y:2012},{x:3856,y:646},{x:-1123,y:4494},{x:512,y:512},{x:1024,y:-512},{x:2350,y:1800},{x:6900,y:2570},{x:500,y:7650}];
+    for(let i=0;i<60;i++)centers.push({x:-1800+seeded(i*13+91)*9000,y:-1200+seeded(i*13+92)*9800});
+    const queries=centers.flatMap(p=>radii.map(r=>({p,r})));
+    let candidates=0,exact=0,parity=true;
+    const inside=(o,p,r)=>dist(o,p)<=r;
+    for(const {p,r} of queries){
+     const wide=localNaturalScenery(p.x,p.y,r);candidates+=wide.length;
+     const before=objects.filter(o=>inside(o,p,r)),after=wide.filter(o=>inside(o,p,r));exact+=before.length;
+     if(before.length!==after.length||before.some((o,i)=>o!==after[i]))parity=false;
+    }
+    const oldRun=()=>{let tally=0;for(const {p,r} of queries)tally+=objects.filter(o=>inside(o,p,r)).length;return tally;};
+    const newRun=()=>{let tally=0;for(const {p,r} of queries)tally+=localNaturalScenery(p.x,p.y,r).filter(o=>inside(o,p,r)).length;return tally;};
+    oldRun();newRun();const measured=[[],[]];
+    for(let i=0;i<5;i++)for(const k of i%2?[1,0]:[0,1]){
+     const at=performance.now(),tally=(k?newRun:oldRun)();measured[k].push(performance.now()-at);if(tally!==exact)parity=false;
+    }
+    const median=v=>v.sort((a,b)=>a-b)[Math.floor(v.length/2)];
+    const foodPoints=centers.slice(0,9),home=abandonedTrollStump;
+    for(const p of foodPoints)for(const h of [null,home]){
+     const before=fullResidentWildFoodSites(p,h),after=residentWildFoodSites(p,h);
+     if(JSON.stringify(before)!==JSON.stringify(after))parity=false;
+    }
+    // Relocated natural object crosses several bins, both during editor drag
+    // and after the ordinary refresh. Restore the disposable world afterwards.
+    const moving=objects.find(o=>o.type==='bush'),prior={x:moving.x,y:moving.y},editor=worldEditorActive;
+    let drag=false,refreshed=false,restored=false;
+    try{
+     const target={x:prior.x+1536,y:prior.y+1024};Object.assign(moving,target);worldEditorActive=true;
+     drag=localNaturalScenery(target.x,target.y,115).includes(moving);
+     worldEditorActive=false;rebuildWorldEditorSolids();
+     refreshed=localNaturalScenery(target.x,target.y,115).includes(moving)&&!localNaturalScenery(prior.x,prior.y,115).includes(moving);
+    }finally{Object.assign(moving,prior);worldEditorActive=editor;rebuildWorldEditorSolids();restored=localNaturalScenery(prior.x,prior.y,115).includes(moving);}
+    return {parity,queries:queries.length,world:objects.length,fullCandidates:queries.length*objects.length,indexedCandidates:candidates,exact,oldMedianMs:median(measured[0]),newMedianMs:median(measured[1]),drag,refreshed,restored};
+   }
    const loadedElfBook=structuredClone(residentBook.actors);
    window.elfMindQA={
     init(){pageSuspended=true;state.daytime=434*180+25;state.autonomy=false;state.weather.rain=0;
      for(const e of elfResidents)e.wait=e.i*750;
      return {roster:elfResidents.map(e=>residentBook.actors['elf-'+e.name].kind)};},
+    localProof:localSceneryProof,
     tick(n){for(let i=0;i<n;i++){time+=50;state.residentClock+=50;updatePeacefulElves(50);}},
     read(){return elfResidents.map(e=>({name:e.name,room:e.room,work:e.worked,reason:e.reason,position:{x:e.x,y:e.y},memory:residentBook.actors['elf-'+e.name].memory,needs:residentBook.actors['elf-'+e.name].needs,relationships:residentBook.actors['elf-'+e.name].relationships}));},
     hungry(){
@@ -60,6 +110,7 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8795/haigen.ht
   const ready=()=>p.waitForFunction(()=>window.__haigenWorldReady&&window.__haigenTrailsReady&&window.__v127UIReady&&window.elfMindQA,null,{timeout:65000,polling:160});
   await p.goto(url.href,{waitUntil:'domcontentloaded'});await ready();
   const r=await p.evaluate(()=>elfMindQA.init());assert.equal(new Set(r.roster).size,4);
+  const perf=await p.evaluate(()=>elfMindQA.localProof());console.log('LOCAL SCENERY PERF',width,height,JSON.stringify(perf));assert.ok(perf.parity&&perf.drag&&perf.refreshed&&perf.restored&&perf.indexedCandidates<perf.fullCandidates*.25&&perf.exact>0,JSON.stringify(perf));
   const morning=await p.evaluate(()=>{elfMindQA.tick(1900);return elfMindQA.read();});
   assert.ok(morning.every(e=>e.memory.some(m=>m.via==='firsthand'&&m.tag==='goodGathering')),JSON.stringify(morning));
   assert.ok(morning.some(e=>e.memory.some(m=>m.via==='conversation')&&Object.values(e.relationships).some(n=>n>50)),JSON.stringify(morning));
