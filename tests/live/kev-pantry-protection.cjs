@@ -71,6 +71,29 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
    }
    return {done:done(),travelled,max,dry,chosen,change,read:this.read()};
   },
+  seedConflict(){
+   const a=grandBook.actors.kev,r=grandparents.runtime.kev,g=grandBook.garden;
+   // Purposefully reproduce a slow-load moment: the pantry is not ready,
+   // so the genuine optional trader job can be selected after reload.
+   const old={x:a.x,y:a.y},ready=foodStore.ready;
+   if(grandBook.house?.stage!==3)return {missing:'house',stage:grandBook.house?.stage};
+   Object.assign(g,{paid:0,purse:4,seeds:0,stage:0,bundle:0});
+   Object.assign(wanderer,wandererMarket.stops.stall,{ready:true,target:null,waypoints:[],marketStop:'stall'});
+   Object.assign(a,{food:95,energy:95});Object.assign(r,{task:null,pose:'idle',retry:0});
+   delete residentLoreRuns.kev;residentLoreBackoff.kev=state.residentClock+120000;
+   foodStore.ready=false;kevGroundScanAt=0;kevGroundRetry.clear();
+   let selected=false,walked=0;
+   for(let i=0;i<18;i++){const before={x:a.x,y:a.y};time+=50;state.residentClock+=50;state.daytime+=.0075;grandparents.tick(50,state.residentClock);walked+=dist(a,before);selected||=r.task?.kind==='seed';}
+   const hidden=grandHost.groundKitReturn(a,state.residentClock),seed=r.task?.kind,now=state.residentClock;
+   foodStore.ready=ready;kevGroundScanAt=0;
+   const visible=grandHost.groundKitReturn(a,now);
+   return {selected,seed,walked,hidden,visible,paid:g.paid,purse:g.purse,seeds:g.seeds,cargo:state.pantryEcology.protection.repairCargo,old,now:{x:a.x,y:a.y}};
+  },
+  resumeSeed(){
+   const a=grandBook.actors.kev,r=grandparents.runtime.kev,g=grandBook.garden;let walked=0,max=0,dry=true,chosen=false;
+   for(let i=0;i<2600&&!g.paid;i++){const before={x:a.x,y:a.y};time+=50;state.residentClock+=50;state.daytime+=.0075;grandparents.tick(50,state.residentClock);const n=dist(a,before);walked+=n;max=Math.max(max,n);if(n>.01)dry&&=grandStand(a.x,a.y)&&!campDanger(a.x,a.y);chosen||=r.task?.kind==='seed';}
+   return {walked,max,dry,chosen,paid:g.paid,purse:g.purse,seeds:g.seeds,range:dist(a,wanderer),kit:state.pantryEcology.protection.repairCargo,pending:grandHost.groundKitReturn(a,state.residentClock)};
+  },
   remoteShed(){
    const a=grandBook.actors.kev,now=state.residentClock,job=kevPantryShedJob(a,now),before=this.read();
    if(!job)return {missing:true,before};
@@ -137,9 +160,15 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
  assert.ok(pickup.read.memory.some(e=>e.tag==='pantryWoodFetched'&&e.via==='firsthand'));assert.equal(pickup.read.protection.lastCheckDay,-1);
  await p.evaluate(()=>kevPantryQA.saveProof());await p.reload({waitUntil:'domcontentloaded'});await ready();
  const picked=await p.evaluate(()=>({p:kevPantryQA.loaded(),read:kevPantryQA.freeze()}));assert.equal(picked.p.woodFetchDay,660);assert.deepEqual([picked.read.wood,picked.read.stored,picked.read.twigs,picked.p.repairCargo],[3,28,4,1]);
+ const conflict=await p.evaluate(()=>kevPantryQA.seedConflict());console.log('SEED CONFLICT',width,JSON.stringify(conflict));
+ assert.ok(!conflict.missing&&conflict.selected&&conflict.seed==='seed'&&conflict.walked>12&&!conflict.hidden&&conflict.visible&&conflict.cargo===1);
+ assert.deepEqual([conflict.paid,conflict.purse,conflict.seeds],[0,4,0]);
  const repaired=await p.evaluate(()=>kevPantryQA.runSupply('repair'));console.log('SHED RETURN',width,JSON.stringify(repaired));
- assert.ok(repaired.done&&repaired.dry&&repaired.travelled>200&&repaired.max<7&&repaired.read.store<=112&&repaired.chosen.includes('pantryCheck'));
+ assert.ok(repaired.done&&repaired.dry&&repaired.travelled>200&&repaired.travelled<1150&&repaired.max<7&&repaired.read.store<=112&&repaired.chosen.includes('pantryCheck'));
  assert.deepEqual(repaired.change.before.slice(0,3),repaired.change.after.slice(0,3));assert.deepEqual(repaired.change.before.slice(3),[1,1]);assert.deepEqual(repaired.change.after.slice(3),[4,0]);assert.equal(repaired.read.vegetables,20);
+ const later=await p.evaluate(()=>kevPantryQA.resumeSeed());console.log('RESUMED SEED',width,JSON.stringify(later));
+ assert.ok(later.chosen&&later.dry&&later.walked>400&&later.max<7&&later.range<=75&&later.kit===0&&!later.pending);
+ assert.deepEqual([later.paid,later.purse,later.seeds],[2,2,3]);
  const short=await p.evaluate(()=>{const a=kevPantryQA.setup(true);return {start:a,shed:kevPantryQA.setShed(5,2)}});
  assert.ok(short.start.learned);const noStockCheck=await p.evaluate(()=>kevPantryQA.runSupply('inspect'));assert.ok(noStockCheck.done);
  const visit=await p.evaluate(()=>kevPantryQA.runSupply('pickup'));console.log('SHED RESERVE',width,JSON.stringify(visit));

@@ -195,7 +195,10 @@ function create(book,host){const runtime=Object.fromEntries(ids.map(id=>[id,{id,
  // Cooking, eating, travel and rest outrank cover, including mid-walk.
  const kind=r.task?.kind,duskRound=host.groundDusk?.()===true,beforeBed=host.groundBeforeBed?.()===true;
  const lightLeisure=!kind||['sit','carve','roam','social','wait'].includes(kind);
- const kevCanSwitch=r.pose!=='rest'&&(lightLeisure||
+ // Optional shopping has no payment until arrival. A carried repair kit can
+ // finish its known local return first, then normal gardening re-evaluates.
+ const kitReturn=id==='kev'&&kind==='seed'&&!night&&!duskRound&&!(meal?.available(id)&&a.food<94)&&host.groundKitReturn?.(a,now)===true;
+ const kevCanSwitch=r.pose!=='rest'&&(lightLeisure||kitReturn||
   duskRound&&['story','ritual','plant','harvest'].includes(kind)||kind==='sleep'&&beforeBed);
  const kevLead=id==='kev'&&safe&&a.food>=48&&a.energy>27;
  if(id==='kev')kevNeedsCover=!(kevLead&&(kind==='grounds'||kevCanSwitch));

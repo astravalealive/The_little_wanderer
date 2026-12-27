@@ -31679,6 +31679,7 @@ function grandMindSummary(id){
 const grandHost={
  potRoutine:()=>state.emberCookset==='installed',potTime:nannyPotTime,potIngredientJob:nannyPotIngredientJob,takePotIngredients:nannyTakePotIngredients,
  grounds:(a,n,id)=>(id==='kev'&&kevTeamGround(a))||kevGroundJob(a,n,id,amyTorchDuty?.job.p),
+ groundKitReturn:(a,now)=>a===grandBook.actors.kev&&now>=kevGroundScanAt&&kevPantryReturnPending()&&!!kevPantryNotice(a,now,true),
  groundSelfCover:a=>kevGroundPhase()>=76&&kevLampRound(kevGroundPhase())&&campDistance(a.x,a.y)<680,
  groundStillValid:j=>state.structures.includes(j.p)&&kevCampLamp(j.p)&&!torchPostBurning(j.p)&&!campDanger(j.p.x,j.p.y),
  groundCoverNoticed:helper=>{if(dist(nikoActor(),helper)<275)notify('Mam: The torch posts are still dark. I’ll take the round.');},
