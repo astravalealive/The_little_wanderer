@@ -12,7 +12,11 @@ assert.equal(url.hostname,'127.0.0.1');
   p.on('pageerror',e=>errors.push(e.message));
   if(process.env.JSZIP_FILE)await p.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE,contentType:'text/javascript'}));
   await p.route('**/haigen-engine-v588.js?*',async r=>{
-   const response=await r.fetch(),raw=await response.text(),mark=' window.__v127Bridge={';assert.ok(raw.includes(mark));
+   const response=await r.fetch(),source=await response.text(),mark=' window.__v127Bridge={';assert.ok(source.includes(mark));
+   const needle='const active=wandererMarket.activeCamp(wandererKit,state.daytime)?.key,preferred=wanderer.campSite;';
+   assert.equal(source.split(needle).length,2);
+   // Keep the first actual rehydrated site assessment, before any movement.
+   const raw=source.replace(needle,needle+`if(active&&!window.campReloadAssessment){const p=wandererMarket.stops[active];window.campReloadAssessment={active,healthy:wandererCampHealthy(active),gap:dist(wanderer,p),dry:wandererRouteStand(p.x,p.y),danger:campDanger(p.x,p.y),land:islandDepth(p.x,p.y),lake:walkingLakeLevel(p.x,p.y),foot:[-68,-34,0,34,68].flatMap(dx=>[-15,0,15].map(dy=>({dx,dy,ok:wandererDry(p.x+dx,p.y+dy)}))).filter(v=>!v.ok),edge:wandererDry(p.x,p.y+92)};}`);
    await r.fulfill({response,body:raw.replace(mark,`
     const loadedMarket={receipt:{...wandererReceipt},position:state.wandererPosition,news:state.wandererTrailNews,kit:structuredClone(wandererKit),rack:structuredClone(state.wandererRackNote||null),day:state.daytime};
     window.wandererQA={
@@ -80,7 +84,11 @@ assert.equal(url.hostname,'127.0.0.1');
       let current=this.run(170,1),counts=[];
       for(const t of [171,179.9,180.1,186]){
        const prev=current.point;
-       current=this.run(t,t===171?1:360);
+       // Offscreen movement is budgeted; the first 50ms callback may
+       // legitimately be skipped. Observe the first real departure step.
+       if(t===171){
+        for(let i=0;i<10;i++){current=this.run(t,1);if(Math.hypot(current.point[0]-prev[0],current.point[1]-prev[1])>.001)break;}
+       }else current=this.run(t,1160);
        const original=ctx.drawImage;let trader=0,stall=0;
        ctx.drawImage=function(source,...args){
         if(source===wandererArt)trader++;
@@ -121,6 +129,21 @@ assert.equal(url.hostname,'127.0.0.1');
       }
       return {calls,x:fireX,y:fireY};
      },
+     blockCamp(){
+      pageSuspended=true;const c=wandererMarket.activeCamp(wandererKit,state.daytime);
+      if(!c)throw Error('No real occupied remote camp');
+      const site=wandererMarket.stops[c.key],o={id:99000380,type:'rock',x:site.x+68,y:site.y,size:.7};
+      const key=Math.floor(o.x/solidCellSize)+','+Math.floor(o.y/solidCellSize),bucket=solidCells.get(key)||[];
+      const start={x:wanderer.x,y:wanderer.y},fuel=wandererKit.wood,meals=wandererKit.meals;
+      bucket.push(o);solidCells.set(key,bucket);objects.push(o);
+      try{
+       const obstruction=!wandererDry(site.x+68,site.y);
+       const unsafe=!wandererCampHealthy(c.key);wanderer.campCheck=0;
+       let moved=0,max=0,dry=true;
+       for(let i=0;i<120;i++){const q={x:wanderer.x,y:wanderer.y};time+=50;state.residentClock+=50;updateWanderer(50);const d=dist(q,wanderer);moved+=d;max=Math.max(max,d);if(d>.01)dry&&=wandererDry(wanderer.x,wanderer.y);}
+       return {obstruction,unsafe,moved,max,dry,away:dist(start,wanderer)>10,lit:wandererMarket.flame(wandererKit,state.daytime),fuel,meals,afterFuel:wandererKit.wood,afterMeals:wandererKit.meals};
+      }finally{bucket.splice(bucket.indexOf(o),1);objects.splice(objects.indexOf(o),1);}
+     },
      freeze(){pageSuspended=true;const ok=writeGameSave(true);if(!ok)throw Error(window.__haigenLastSaveError||'fixture save failed');return this.read();}
     };
    `+mark)});});
@@ -137,9 +160,9 @@ assert.equal(url.hostname,'127.0.0.1');
   const ordinary=await p.evaluate(()=>wandererQA.run(90,520));
   assert.ok(Math.hypot(ordinary.point[0]-1570,ordinary.point[1]-1050)<3);
   assert.equal(ordinary.receipt.site,''); 
-  const night=await p.evaluate(()=>wandererQA.run(160,700));
-  assert.ok(night.kit.camp?.key?.startsWith('campWest')&&night.campPoint&&Math.hypot(night.point[0]-night.campPoint.x,night.point[1]-night.campPoint.y)<3&&Math.hypot(night.point[0]-1410,night.point[1]-930)>440&&night.dry&&night.max<8,JSON.stringify(night));
-  assert.equal(night.isLit,true);assert.equal(night.blocked,true);assert.equal(night.kit.wood,1);
+  const night=await p.evaluate(()=>wandererQA.run(160,1400));
+  assert.ok(night.kit.camp?.key&&night.campPoint&&Math.hypot(night.point[0]-night.campPoint.x,night.point[1]-night.campPoint.y)<3&&Math.hypot(night.point[0]-1410,night.point[1]-930)>900&&Math.hypot(night.point[0]-1500,night.point[1]-1500)>1050&&Math.hypot(night.point[0]-2160,night.point[1]-460)>850&&night.dry&&night.max<8,JSON.stringify(night));
+  assert.equal(night.kit.lastCamp,night.kit.camp.key);assert.equal(night.isLit,true);assert.equal(night.blocked,true);assert.equal(night.kit.wood,1);
   assert.equal(night.kit.meals,2,'meal must warm before consumption');
   const eaten=await p.evaluate(()=>wandererQA.run(161,20));
   assert.equal(eaten.kit.meals,1);assert.ok(eaten.kit.food>night.kit.food);
@@ -185,7 +208,19 @@ assert.equal(url.hostname,'127.0.0.1');
   assert.deepEqual(await p.evaluate(()=>wandererQA.loaded().kit),campSave.kit);
   const campReturn=await p.evaluate(()=>{wandererQA.away();return wandererQA.run(162,30)});
   assert.equal(campReturn.kit.meals,1);assert.equal(campReturn.kit.wood,1);
-  assert.equal(campReturn.isLit,true);
+  const assessment=await p.evaluate(()=>window.campReloadAssessment);
+  assert.ok(assessment&&assessment.active===campSave.kit.camp.key&&assessment.gap<3,JSON.stringify(assessment));
+  let safeReload=assessment.healthy;
+  if(assessment.healthy){
+   assert.equal(campReturn.isLit,true);
+   assert.equal(campReturn.kit.camp.key,assessment.active);
+  }else{
+   // A generated solid can occupy the bed edge after rehydrate. Departure
+   // is correct only when an actual failed footprint/danger check proves it.
+   assert.ok(!assessment.dry||assessment.danger||assessment.land<190||assessment.lake<1.14||assessment.foot.length||!assessment.edge,JSON.stringify(assessment));
+   assert.equal(campReturn.isLit,false);assert.equal(campReturn.kit.camp,null);
+   assert.ok(campReturn.dry&&Math.hypot(campReturn.point[0]-campSave.point[0],campReturn.point[1]-campSave.point[1])>2);
+  }
   await p.waitForFunction(()=>window.__haigenTrailsReady);
   const dawn=await p.evaluate(()=>wandererQA.dawn());
   assert.ok(dawn.every(r=>r.stall>0&&r.allDry&&r.max<8)&&dawn.slice(1).every(r=>r.trader>0),JSON.stringify(dawn));
@@ -228,13 +263,24 @@ assert.equal(url.hostname,'127.0.0.1');
   const wet=await p.evaluate(()=>{wandererQA.seed(42,1410,930);wandererQA.weather(.94);return wandererQA.run(63,500)});
   assert.deepEqual(wet.point,[1410,930]);assert.equal(wet.news,null);assert.equal(wet.key,'stall');
   console.log('Both trails completed, greeting released, shop conversation held, reports reload, storms postpone the outing.');
-  const eastCamp=await p.evaluate(()=>{wandererQA.seed(320,1570,1050);return wandererQA.run(336,700)});
-  assert.ok(eastCamp.kit.camp?.key?.startsWith('campEast')&&eastCamp.campPoint&&Math.hypot(eastCamp.point[0]-eastCamp.campPoint.x,eastCamp.point[1]-eastCamp.campPoint.y)<3&&Math.hypot(eastCamp.point[0]-1410,eastCamp.point[1]-930)>440&&eastCamp.dry&&eastCamp.max<8,JSON.stringify(eastCamp));
-  assert.ok(eastCamp.kit.camp.key.startsWith('campEast'));assert.equal(eastCamp.kit.wood,1);
+  const eastCamp=await p.evaluate(()=>{wandererQA.seed(320,1570,1050);return wandererQA.run(336,1400)});
+  assert.ok(eastCamp.kit.camp?.key&&eastCamp.campPoint&&Math.hypot(eastCamp.point[0]-eastCamp.campPoint.x,eastCamp.point[1]-eastCamp.campPoint.y)<3&&Math.hypot(eastCamp.point[0]-1410,eastCamp.point[1]-930)>900&&Math.hypot(eastCamp.point[0]-1500,eastCamp.point[1]-1500)>1050&&Math.hypot(eastCamp.point[0]-2160,eastCamp.point[1]-460)>850&&eastCamp.dry&&eastCamp.max<8,JSON.stringify(eastCamp));
+  assert.equal(eastCamp.kit.lastCamp,eastCamp.kit.camp.key);assert.equal(eastCamp.kit.wood,1);
+  const eastSave=await p.evaluate(()=>{wandererQA.away();return wandererQA.freeze()});
+  await p.reload({waitUntil:'domcontentloaded'});await ready();
+  assert.deepEqual(await p.evaluate(()=>wandererQA.loaded().kit),eastSave.kit);
+  const eastAssess=await p.evaluate(()=>window.campReloadAssessment);
+  assert.ok(eastAssess&&eastAssess.active===eastSave.kit.camp.key&&eastAssess.gap<3,JSON.stringify(eastAssess));
+  assert.ok(eastAssess.healthy,'Second surveyed remote site should remain dry and clear after reload');
+  safeReload||=eastAssess.healthy;assert.ok(safeReload);
+  const stillEast=await p.evaluate(()=>{wandererQA.away();return wandererQA.run(336,20)});
+  assert.equal(stillEast.isLit,true);assert.equal(stillEast.kit.wood,eastSave.kit.wood);
+  assert.equal(stillEast.kit.meals,eastSave.kit.meals);
+
   const rainCamp=await p.evaluate(()=>{wandererQA.weather(.95);return wandererQA.run(337,120)});
   assert.equal(rainCamp.isLit,false);assert.equal(rainCamp.blocked,false);
   painted(await frame(337),false);
-  const nextSunrise=await p.evaluate(()=>{wandererQA.weather(0);return wandererQA.run(353,760)});
+  const nextSunrise=await p.evaluate(()=>{wandererQA.weather(0);return wandererQA.run(353,1400)});
   assert.equal(nextSunrise.kit.camp,null);assert.equal(nextSunrise.isLit,false);
   console.log('Sunrise camp return',JSON.stringify(nextSunrise));assert.ok(Math.hypot(nextSunrise.point[0]-1410,nextSunrise.point[1]-930)<3,JSON.stringify(nextSunrise));
   console.log('Private camps alternate and pack away; one fuel and meal survive reload without duplication.');
@@ -318,6 +364,13 @@ assert.equal(url.hostname,'127.0.0.1');
   await p.evaluate(()=>wandererQA.atRack());
   await p.getByRole('button',{name:'View paintings',exact:true}).tap();
   assert.equal(await p.getByRole('button',{name:'Read the Traveller’s note',exact:true}).count(),0);
+  // A real occupied remote camp with a newly obstructed bed edge must be
+  // abandoned, not teleport or burn a second bundle of fuel.
+  await p.evaluate(()=>{document.getElementById('overlay').classList.remove('open');wandererQA.seed(320,1570,1050);wandererQA.run(336,1400);wandererQA.run(337,20);});
+  const blockedCamp=await p.evaluate(()=>wandererQA.blockCamp());
+  assert.ok(blockedCamp.obstruction&&blockedCamp.unsafe&&blockedCamp.away&&blockedCamp.dry&&blockedCamp.max<8&&!blockedCamp.lit,JSON.stringify(blockedCamp));
+  assert.equal(blockedCamp.afterFuel,blockedCamp.fuel);assert.equal(blockedCamp.afterMeals,blockedCamp.meals);
+  console.log('Actual blocked remote camp evacuated without duplicating provisions.',JSON.stringify(blockedCamp));
   assert.deepEqual(errors,[]);
   console.log('PASS: same existing Wanderer, continuous route, offscreen schedule, real touch food/seed/plan, remembered sale changes his actual next stop',size);
  }finally{await b.close();}

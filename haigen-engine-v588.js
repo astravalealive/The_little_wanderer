@@ -24782,17 +24782,34 @@ function wandererWalkingPath(stop){
  if(quick)return [quick];
  const path=awakeningRoute(stop,2,wanderer);
  // Camp, trade and sightings all require arriving at the real stop.
- return path.length&&(dist(path.at(-1),stop)<3||dist(wanderer,stop)>1234&&dist(path.at(-1),stop)<dist(wanderer,stop)-56)?path:[];
+ if(path.length&&(dist(path.at(-1),stop)<3||dist(wanderer,stop)>1234&&dist(path.at(-1),stop)<dist(wanderer,stop)-56))return path;
+ // The far west shelter sometimes needs a real intermediate trail visit.
+ // Only accept a genuinely complete detour, never a teleport or a loop.
+ const camp=Object.entries(wandererMarket.stops).find(([k,p])=>wandererMarket.campKey(k)&&dist(p,stop)<2);
+ const via=camp?.[0]?.startsWith('campWest')?wandererMarket.stops.westTrail:
+  camp?.[0]?.startsWith('campEast')?wandererMarket.stops.eastTrail:
+  campDistance(wanderer.x,wanderer.y)>1050?(wanderer.x<950?wandererMarket.stops.westTrail:null):null;
+ if(!via||dist(wanderer,via)<25||dist(via,stop)>=dist(wanderer,stop))return [];
+ const a=awakeningRoute(via,2,wanderer);
+ if(!a.length||dist(a.at(-1),via)>=3)return [];
+ const b=awakeningRoute(stop,2,{...via,residentRouteKey:'wanderer'});
+ return b.length&&dist(b.at(-1),stop)<3?[...a,...b]:[];
 }
 function wandererCampHealthy(k){
- const p=wandererMarket.stops[k];if(!wandererMarket.campKey(k)||!p||!safeTravelCamp(p.x,p.y)||!wandererRouteStand(p.x,p.y))return false;
- if(dist(p,wandererMarket.stops.stall)<440)return false;
+ const p=wandererMarket.stops[k];if(!wandererMarket.campKey(k)||!p||!wandererRouteStand(p.x,p.y))return false;
+ if(dist(p,wandererMarket.stops.stall)<900||campDistance(p.x,p.y)<1050||dist(p,ruins)<850)return false;
+ const established=wandererMarket.activeCamp(wandererKit,state.daytime)?.key===k&&dist(wanderer,p)<3;
+ // New sites need a whole clear 95u prospect; an occupied, saved campsite
+ // only needs its real bed/fire footprint, not a new building survey every
+ // reload. A changed obstruction, water or genuine danger still forces departure.
+ if(!established&&!safeTravelCamp(p.x,p.y)||established&&(campDanger(p.x,p.y)||walkingLakeLevel(p.x,p.y)<1.14||islandDepth(p.x,p.y)<190))return false;
  if(![-68,-34,0,34,68].every(dx=>[-15,0,15].every(dy=>wandererDry(p.x+dx,p.y+dy))))return false;
- const ownFire=wandererMarket.activeCamp(wandererKit,state.daytime)?.key===k&&wandererMarket.flame(wandererKit,state.daytime);
+ const ownFire=established&&wandererMarket.flame(wandererKit,state.daytime);
  return (ownFire||wandererDry(p.x,p.y+66))&&wandererDry(p.x,p.y+92);
 }
 function wandererCampChoice(night){
  let keys=wandererMarket.camps(state.daytime);
+ const last=wandererKit.lastCamp;if(night&&last&&wandererKit.lastCampDay<Math.floor(state.daytime/180)&&keys.includes(last))keys=keys.filter(k=>k!==last).concat(last);
  if(!night)keys=keys.slice().sort((a,b)=>dist(wanderer,wandererMarket.stops[a])-dist(wanderer,wandererMarket.stops[b]));
  return keys.find(k=>!(wandererCampFailed.get(k)>state.residentClock)&&wandererCampHealthy(k)&&
    (dist(wanderer,wandererMarket.stops[k])<3||wandererWalkingPath(wandererMarket.stops[k]).length))||'';
@@ -24842,8 +24859,15 @@ function updateWanderer(dt){
     !newDay&&preferred&&wandererCampHealthy(preferred)&&!(wandererCampFailed.get(preferred)>state.residentClock)&&
       (wanderer.marketStop===preferred&&(wanderer.target||wanderer.waypoints.length)||dist(wanderer,wandererMarket.stops[preferred])<3)?preferred:
     wandererCampChoice(true);
+   // Use the existing throttled camp survey, never pathfind four sites on every frame.
+   wanderer.roadSite=wanderer.campSite?'':wandererMarket.camps(state.daytime).find(k=>{const p=wandererMarket.stops[k];return wandererRouteStand(p.x,p.y)&&!campDanger(p.x,p.y)&&(dist(wanderer,p)<3||wandererWalkingPath(p).length);})||'';
   }
-  key=wanderer.campSite||'lane';
+  if(wanderer.campSite)key=wanderer.campSite;
+  else{
+   const remote=wanderer.roadSite;
+   if(!remote){wanderer.action='idle';wanderer.target=null;wanderer.waypoints=[];wandererMarket.tend(wandererKit,state.daytime,dt,false,'',state.weather.rain>.69);wandererMindSync();return;}
+   key=remote;
+  }
  }
  const bed=night&&wanderer.campSite&&wandererMarket.stops[wanderer.campSite];
  const resting=!!bed&&dist(wanderer,bed)<3||trip?.kind==='rest'&&dist(wanderer,trip.goal)<3;
