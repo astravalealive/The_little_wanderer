@@ -69,12 +69,23 @@ window.forageQA={
   state.harvestedAt[remembered.id]=Date.now()-46000;worldEditorHidden.delete(remembered.id);
   Object.assign(state,{food:0,fish:0,fishRoast:null,rawMeat:0,eggs:0,vegetables:0,mushrooms:0,berries:0,hunger:41,health:100,energy:98});
   let start=null;
-  for(let k=0;k<16;k++){
-   const q={x:remembered.x+105*Math.cos(k*Math.PI/8),y:remembered.y+105*Math.sin(k*Math.PI/8)};
-   if(!autoStand(q.x,q.y)||campDanger(q.x,q.y)||!siblingSenseLine(q,remembered))continue;
-   Object.assign(state,q);if(haigenForageTarget('bush',true)===remembered){start=q;break;}
+  // Isolate the specific mid-route cancellation: a second ripe bush within
+  // harvest reach can legitimately be picked on the very next tick. Require
+  // an actual alternate but keep it outside immediate reach, so zero stock
+  // still proves neither source was picked during these two movement ticks.
+  for(const radius of [105,125,145,170,195]){
+   for(let k=0;k<24;k++){
+    const q={x:remembered.x+radius*Math.cos(k*Math.PI/12),y:remembered.y+radius*Math.sin(k*Math.PI/12)};
+    if(!autoStand(q.x,q.y)||campDanger(q.x,q.y)||!siblingSenseLine(q,remembered))continue;
+    Object.assign(state,q);if(haigenForageTarget('bush',true)!==remembered)continue;
+    worldEditorHidden.add(remembered.id);
+    const alternate=haigenForageTarget('bush',true)||haigenForageTarget('mushroom',true);
+    worldEditorHidden.delete(remembered.id);
+    if(alternate&&dist(q,alternate)>100){start=q;break;}
+   }
+   if(start)break;
   }
-  if(!start)throw Error('No safe real remembered-bush approach');
+  if(!start)throw Error('No safe remembered-bush approach with a walking-distance alternate');
   hungerTarget=null;hungerSearchAt=0;hungerRouteAge=0;state.hungerSeeking=false;autoPause=0;autoRouteRetryAt=0;autoResetNav();
   hungerDrive(50);const first=hungerTarget?.id,prior=state.harvestedAt[remembered.id];worldEditorHidden.add(remembered.id);
   hungerDrive(50);const after=hungerTarget?.id,still=state.harvestedAt[remembered.id]===prior;worldEditorHidden.delete(remembered.id);
