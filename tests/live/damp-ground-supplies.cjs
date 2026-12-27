@@ -72,6 +72,24 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
    for(let i=0;i<1000&&state.fallen.includes(o);i++){const a={x:incaActor.x,y:incaActor.y};time+=50;teamWalkOrder('inca',50);const d=dist(a,incaActor);walked+=d;max=Math.max(max,d);if(d>.01)dry&&=incaLand(incaActor.x,incaActor.y)&&!campDanger(incaActor.x,incaActor.y);}
    return {queued,worker,walked,max,dry,before,after:state.wood,exists:state.fallen.includes(o),read:this.read()};
   },
+  capacity(){
+   const o=state.fallen.find(d=>d.kind==='log'),j={ref:{kind:'fallen',id:o.id},actor:null};
+   const previous=state.wood;state.wood=woodCarryLimit-1;
+   const one=teamJobStatus(j,o),oneFull=teamTimberFull(j,o);
+   state.wood=woodCarryLimit;const full=teamJobStatus(j,o),reallyFull=teamTimberFull(j,o);
+   state.wood=previous;return {one,oneFull,full,reallyFull,yield:fallenMaterialYield(o)};
+  },
+  hiddenDamp(){
+   const p=landingSite(),o=state.fallen.find(d=>d.kind==='log');if(!p||!o)return {missing:true};
+   const old={x:o.x,y:o.y},actor={x:incaActor.x,y:incaActor.y},list=state.fallen,prior=state.wood;
+   const points=[];for(let x=-390;x<=390;x+=15)for(let y=215;y<=275;y+=10)points.push({x:p.x+x,y:p.y+y});
+   const q=points.find(q=>landingClear(q)&&!campsiteProtected(q)&&islandDepth(q.x,q.y)>73&&campDistance(q.x,q.y)<1200&&incaLand(q.x,q.y)&&!campDanger(q.x,q.y));
+   if(!q)return {missing:true,landing:p};
+   Object.assign(o,q);Object.assign(incaActor,q);state.fallen=[o];incaDampRun.probe=0;incaDampRun.retry=0;incaDampRun.goal=null;
+   const proof={position:q,land:incaLand(q.x,q.y),hidden:landingClear(o),visible:fallenWorldVisible(o),useful:incaDampUseful(o),eligible:siblingSenseEligible('inca'),handled:incaRecoverDamp(50,incaActor,incaMind()),stock:state.wood,prior,exists:state.fallen.includes(o)};
+   Object.assign(o,old);Object.assign(incaActor,actor);state.fallen=list;incaDampRun.probe=0;incaDampRun.goal=null;
+   return proof;
+  },
   ownChore(phase){
    const o=state.fallen.find(d=>d.kind==='log');if(!o)return {missing:true};
    const spots=Array.from({length:32},(_,i)=>({x:o.x+Math.cos(i*Math.PI/16)*155,y:o.y+Math.sin(i*Math.PI/16)*155}));
@@ -120,10 +138,12 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
  const old=await p.evaluate(()=>{dampQA.step(360000,true);return dampQA.scan()});console.log('DAMP LOSS',width,JSON.stringify(old));assert.deepEqual(old.drops.map(d=>[d.kind,d.yield]),[['log',1],['log',1]]);assert.equal(old.jobs.length,0);
  assert.deepEqual([old.wood,old.stored,old.twigs,old.leaves,old.stone],[40,30,20,15,12]);
  const manual=await p.evaluate(()=>dampQA.manual());console.log('MANUAL',width,JSON.stringify(manual));assert.ok(!manual.missing&&manual.dry&&!manual.exists&&manual.after===manual.before+1);assert.match(manual.label,/1 damp wood/);
+ const capacity=await p.evaluate(()=>dampQA.capacity());console.log('CAPACITY',width,JSON.stringify(capacity));assert.equal(capacity.yield,1);assert.equal(capacity.oneFull,false);assert.notEqual(capacity.one,'Timber load full');assert.equal(capacity.reallyFull,true);assert.equal(capacity.full,'Timber load full');
  const team=await p.evaluate(()=>dampQA.team());console.log('TEAM',width,JSON.stringify(team));assert.ok(team.queued&&team.worker==='inca'&&team.dry&&team.walked>30&&team.max<10&&!team.exists&&team.after===team.before+1);
  const fresh=await p.evaluate(()=>{const c=dampQA.chop(false);return {c,read:dampQA.step(10000,false)}});console.log('FRESH CUT',width,JSON.stringify(fresh));assert.ok(fresh.c.removed&&fresh.c.newDrops.length===4);assert.deepEqual(fresh.read.drops.map(d=>d.yield),[2,2,2,3]);assert.ok(fresh.read.drops.every(d=>d.since===fresh.read.clock));
  const noFresh=await p.evaluate(()=>dampQA.ownChore('fresh'));console.log('FRESH NOT TAKEN',width,JSON.stringify(noFresh));assert.ok(!noFresh.missing&&!noFresh.handled&&noFresh.before===noFresh.after&&noFresh.drops.length===4);
  await p.evaluate(()=>dampQA.step(730000,true));
+ const hidden=await p.evaluate(()=>dampQA.hiddenDamp());console.log('HIDDEN DAMP',width,JSON.stringify(hidden));assert.ok(!hidden.missing&&hidden.land&&hidden.hidden&&!hidden.visible&&!hidden.useful&&hidden.eligible&&!hidden.handled&&hidden.exists&&hidden.stock===hidden.prior);
  const recovery=await p.evaluate(()=>dampQA.ownChore('damp'));console.log('AUTONOMOUS RECOVERY',width,JSON.stringify(recovery));
  assert.ok(!recovery.missing&&!recovery.manual&&!recovery.hungry&&!recovery.stockFull&&!recovery.blocked);
  assert.ok(recovery.handled>0&&recovery.walked>45&&recovery.max<10&&recovery.dry&&recovery.removed===1&&recovery.after===recovery.before+1&&recovery.jobs===0);
