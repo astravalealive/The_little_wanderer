@@ -4993,6 +4993,7 @@ function gameSaveSnapshot(){
  if(typeof emberSaveRoster==='function')emberSaveRoster();
  if(typeof saveSaltwickVillage==='function')saveSaltwickVillage();
  normalizeFoodInventory();
+ if(typeof syncPantryStock==='function')syncPantryStock();
  if(typeof draw==='function'&&draw.lakeFishSchools&&state.fishLifecycle){
   state.fishLifecycle.stock=lakeWildlifeAPI.saveFishSchools(draw.lakeFishSchools);
   state.fishLifecycle.otterCooldown=lakeOtter.cooldown(time);
@@ -31358,7 +31359,8 @@ function nannyTakePotIngredients(a,job,meal){
  }
  if(carry.vegetables||carry.berries||!meal.needsIngredients())return false;
  if(job.site==='pantry'){
-  if(!foodStoreReach(a)||state.vegetables<3)return false;
+  if(!foodStoreReach(a))return false;
+  if(typeof inspectPantryLoss==='function')inspectPantryLoss(a);if(state.vegetables<3)return false;
   state.vegetables-=3;carry.vegetables=3;
  }else if(job.site==='berries'){
   const o=job.resource;if(o?.type!=='bush'||dist(a,o)>65||!berryReady(o)||worldEditorHidden.has(o.id)||campDanger(o.x,o.y))return false;
@@ -31410,6 +31412,7 @@ function grandMindTick(id,a,dt,now){
  if(a.food===0)m.needs.health=Math.max(0,m.needs.health-dt*.000018);
  if(now<(r.probe||0))return;r.probe=now+1200;
  if(!grandMindOutside(id,a))return;
+ if(id==='nanny'&&typeof inspectPantryLoss==='function'&&foodStoreReach(a))inspectPantryLoss(a);
  const threat=beasts.find(b=>animalAlive(b)&&hostileWildlife(b)&&dist(a,b)<115&&grandMindClear(a,b));
  if(threat&&now>=(r.dangerAfter||0)){r.dangerAfter=now+12000;grandMindRecord(id,a,'scout','observed','camp-threat','danger',threat);}
  if(campDanger(a.x,a.y))return;
@@ -36027,6 +36030,44 @@ function blueFrame(img,col,row,cols,rows){
 const foodStoreSize={w:390,h:230},foodStoreReachDistance=112;
 var foodStore={x:2276,y:2144,ready:false};
 const campRodents=[];
+const pantryEcology=typeof window==='object'?window.HaigenPantryEcology:null;
+let pantryLedger=null;
+function syncPantryStock(){
+ if(!pantryEcology)return null;
+ if(!pantryLedger||pantryLedger!==state.pantryEcology)pantryLedger=pantryEcology.hydrate(state);
+ pantryEcology.sync(state,pantryLedger);return pantryLedger;
+}
+function tickPantryEcology(dt){
+ const p=pantryLedger||syncPantryStock();if(!p)return;
+ const losses=pantryEcology.advance(state,p,dt);
+ if(losses.length){
+  save();notify('Old food spoiled: '+losses.map(l=>l.amount+' '+pantryEcology.foods[l.key].label).join(', ')+'. Check the pantry.',{passive:true});
+ }
+}
+function pantryPestRaid(p){
+ const book=pantryLedger||syncPantryStock();if(!book||!foodStoreReach(p))return false;
+ const loss=pantryEcology.raid(state,book,p.storeId);if(!loss)return false;
+ save();notify('A '+p.kind+' stole '+loss.amount+' '+pantryEcology.foods[loss.key].label+' from the food store.',{passive:true});
+ return true;
+}
+function pantryFreshness(key){
+ const p=syncPantryStock();if(!p||!pantryEcology.foods[key]||!state[key])return '';
+ const f=pantryEcology.status(p,key);
+ return '<small class="small"> · Oldest '+f.oldest+'d / '+f.shelf+'d'+(f.atRisk?' · '+f.atRisk+' at risk':'')+'</small>';
+}
+function inspectPantryLoss(a){
+ if(!foodStoreReach(a)||!grandMindOutside('nanny',a)||campDanger(a.x,a.y))return false;
+ const p=syncPantryStock();
+ if(!p||!p.recent.length||p.nannySeen>=p.lossSeq)return false;
+ if(!grandMindRecord('nanny',a,'scout','observed','food-store','pantryLoss',a))return false;
+ p.nannySeen=p.lossSeq;save();return true;
+}
+function pantryRecentLosses(){
+ const p=syncPantryStock();if(!p)return '';
+ return '<p class="small">Fresh supplies keep for several active world days. Old stock is used first. No spoilage while the game is closed.</p>'+
+  (p.recent.length?'<p><b>Recent store losses</b></p>'+p.recent.slice(-4).reverse().map(l=>'<p class="small">'+(l.type==='pest'?'Pests':'Spoilage')+': '+l.amount+' '+pantryEcology.foods[l.key].label+'</p>').join(''):'<p class="small">No losses recorded yet.</p>');
+}
+
 function rodentOutsidePoint(angle,radius){
  for(let i=0;i<12;i++){
   const a=angle+i*Math.PI/6,x=foodStore.x+Math.cos(a)*radius,y=foodStore.y+Math.sin(a)*radius;
@@ -36037,7 +36078,7 @@ function rodentOutsidePoint(angle,radius){
 function initFoodStore(){
  if(foodStore.ready)return;
  foodStore.ready=true;
- for(let i=0;i<5;i++){const a=i*2.4,p=rodentOutsidePoint(a,145)||rodentOutsidePoint(a,240);if(!p)continue;campRodents.push({kind:i<3?'mouse':'rat',...p,homeAngle:a,hiddenUntil:0,nextTheft:time+30000+i*12000,dir:1,phase:i*2});}
+ for(let i=0;i<5;i++){const a=i*2.4,p=rodentOutsidePoint(a,145)||rodentOutsidePoint(a,240);if(!p)continue;campRodents.push({kind:i<3?'mouse':'rat',storeId:i,...p,homeAngle:a,hiddenUntil:0,nextTheft:time+30000+i*12000,dir:1,phase:i*2});}
 }
 function foodStoreReach(actor){return !!(foodStore?.ready&&actor&&dist(actor,foodStore)<=foodStoreReachDistance);}
 function tapFoodStore(x,y){
@@ -36099,7 +36140,7 @@ function openFoodStore(){
  const items=[['Prepared meals','food'],['Vegetables','vegetables'],['Berries','berries'],['Mushrooms','mushrooms'],['Fish','fish'],['Eggs','eggs'],['Raw meat','rawMeat']];
  const basket=vegetableBasket(inca),name=inca?'Inca':'Haigen';
  open('<h2>Camp food store</h2><p>Shared pantry. Garden vegetables count here only after delivery.</p>'+
-  items.map(([label,key])=>'<div class="item" data-pantry="'+key+'"><span>'+label+'</span><strong>'+Math.max(0,Math.floor(Number(state[key])||0))+'</strong></div>').join('')+
+  items.map(([label,key])=>'<div class="item" data-pantry="'+key+'"><span>'+label+pantryFreshness(key)+'</span><strong>'+Math.max(0,Math.floor(Number(state[key])||0))+'</strong></div>').join('')+pantryRecentLosses()+
   '<h3>'+name+'’s vegetable basket</h3><p id="vegetableBasketCount">'+basket+' / '+vegetableBasketLimit+' carried</p>'+
   '<p><button class="btn" id="storeVegetables" '+(!basket?'disabled':'')+'>Put vegetables away</button> '+
   '<button class="btn" id="takeVegetables" '+(basket>=vegetableBasketLimit||!state.vegetables?'disabled':'')+'>Fill basket from store</button></p>'+
@@ -36111,25 +36152,37 @@ function openFoodStore(){
  return true;
 }
 function foodStoreBlocked(x,y){return foodStore&&foodStore.ready&&Math.abs(x-foodStore.x)<96&&y>foodStore.y-65&&y<foodStore.y+8;}
+function rodentPantryApproach(p){
+ const cached=p.storeApproach;
+ if(cached&&cached.angle===p.homeAngle&&autoStand(cached.x,cached.y)&&!wildlifeLandBlocked(cached.x,cached.y))return cached;
+ const choices=[[0,80],[-52,76],[52,76],[-100,28],[100,28],[-103,0],[103,0]];
+ for(let i=0;i<choices.length;i++){
+  const [dx,dy]=choices[(Math.abs(Math.floor(p.homeAngle*3))+i)%choices.length],q={x:foodStore.x+dx,y:foodStore.y+dy,angle:p.homeAngle};
+  if(foodStoreReach(q)&&autoStand(q.x,q.y)&&!wildlifeLandBlocked(q.x,q.y))return p.storeApproach=q;
+ }
+ return null;
+}
 function tickCampRodents(dt){
- initFoodStore();
+ initFoodStore();tickPantryEcology(dt);
  for(const p of campRodents){
  if(p.hiddenUntil>time)continue;
  if(p.hiddenUntil||wildlifeLandBlocked(p.x,p.y)){const spot=rodentOutsidePoint(p.homeAngle,240);if(!spot)continue;Object.assign(p,spot);p.hiddenUntil=0;}
- const blueDistance=bluePet.ready?dist(p,bluePet):Infinity;
+ const blueClose=bluePet.ready&&!bluePet.sheltered;
+ const blueDistance=blueClose?dist(p,bluePet):Infinity;
  if(blueDistance<145)p.fleeUntil=time+1800;
- const danger=bluePet.ready&&(blueDistance<145||time<(p.fleeUntil||0));
+ const danger=blueClose&&(blueDistance<145||time<(p.fleeUntil||0));
  if(!danger&&(!p.routeSample||time-p.routeSample.at>=3000)){if(p.routeSample&&Math.hypot(p.x-p.routeSample.x,p.y-p.routeSample.y)<8&&time>(p.nextTheft||0))p.homeAngle+=2.4;p.routeSample={x:p.x,y:p.y,at:time};}
  const sites=[foodStore,gardenPlot,coopPlot,cottage];const site=sites[Math.abs(Math.floor(p.homeAngle))%sites.length];
- const target=danger?bluePet:{x:site.x+Math.cos(p.homeAngle)*85,y:site.y+Math.sin(p.homeAngle)*65+55};
+ const target=danger?bluePet:site===foodStore?rodentPantryApproach(p):{x:site.x+Math.cos(p.homeAngle)*85,y:site.y+Math.sin(p.homeAngle)*65+55};
+ if(!target){p.homeAngle+=2.4;continue;}
  const a=Math.atan2(target.y-p.y,target.x-p.x)+(danger?Math.PI:0);
  if(!danger&&dist(p,target)<14){
- if(time>p.nextTheft){p.nextTheft=time+65000+Math.random()*70000;if(site!==foodStore){p.homeAngle+=2.4;continue;}normalizeFoodInventory();if(state.vegetables>0){state.vegetables--;save();notify('A rodent stole a vegetable from the food store.');}else if(state.food>0){state.food--;save();}p.homeAngle+=2.4;}
+ if(time>p.nextTheft){p.nextTheft=time+65000+Math.random()*70000;if(site!==foodStore){p.homeAngle+=2.4;continue;}normalizeFoodInventory();pantryPestRaid(p);p.homeAngle+=2.4;}
  continue;
  }
  for(const turn of [0,.8,-.8,1.5,-1.5]){
  const v=dt*(danger?.13:.032),x=p.x+Math.cos(a+turn)*v,y=p.y+Math.sin(a+turn)*v;
- if(wildlifeLandStep(p,x,y)&&autoStand(x,y)&&dist({x,y},cottage)<950){p.face=Math.abs(x-p.x)>Math.abs(y-p.y)?(x>=p.x?0:1):(y>=p.y?2:3);p.dir=x>=p.x?1:-1;p.x=x;p.y=y;p.phase+=dt*(danger?.035:.018);break;}
+ if(wildlifeLandStep(p,x,y)&&autoStand(x,y)&&(dist({x,y},cottage)<950||dist({x,y},foodStore)<480)){p.face=Math.abs(x-p.x)>Math.abs(y-p.y)?(x>=p.x?0:1):(y>=p.y?2:3);p.dir=x>=p.x?1:-1;p.x=x;p.y=y;p.phase+=dt*(danger?.035:.018);break;}
  }
  }
 }

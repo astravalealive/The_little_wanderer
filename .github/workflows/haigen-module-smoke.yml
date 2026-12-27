@@ -12,3 +12,4 @@ jobs:
       - run: node tests/saltwick-life.cjs
       - run: node tests/saltwick-hamlet.cjs
       - run: node tests/incey-woodland.cjs
+      - run: node tests/pantry-ecology.cjs

@@ -49,6 +49,8 @@ on:
       - 'tests/live/cold-inland-terrain.cjs'
       - 'tests/live/grove-trail-viewport.cjs'
       - 'tests/live/grove-art-recovery.cjs'
+      - 'pantry-ecology.js'
+      - 'tests/live/pantry-ecology-browser.cjs'
       - 'tests/live/rebirth-meadow-motion.cjs'
       - 'tests/live/rebirth-camp-shore-layout.cjs'
       - 'tests/live/rebirth-crown-motion.cjs'
@@ -300,6 +302,7 @@ jobs:
           node tests/live/amy-skolli-pet.cjs
           node tests/live/wolf-fang-stone.cjs
           node tests/live/grove-art-recovery.cjs
+          node tests/live/pantry-ecology-browser.cjs
           node tests/live/wolf-fang-style.cjs
           node tests/live/wolf-fang-guardian-animation.cjs
           node tests/live/wolf-fang-patrol.cjs

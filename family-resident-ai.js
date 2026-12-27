@@ -70,6 +70,7 @@
   mealPrepared:Object.freeze({action:'eat',line:'I prepared a real meal for our camp.',priority:3,ttl:1800000}),
   campSuppliesDelivered:Object.freeze({action:'gather',line:'I brought real ingredients to the camp kitchen.',priority:3,ttl:5400000}),
   mealScarce:Object.freeze({action:'eat',line:'The pantry was low when I looked.',priority:5,ttl:1800000}),
+  pantryLoss:Object.freeze({action:'scout',line:'I found evidence of lost food when I checked the pantry.',priority:4,ttl:3600000}),
   mealShared:Object.freeze({action:'eat',line:'We had enough food to share here.',priority:3,ttl:1800000}),
   forgeStock:Object.freeze({action:'forge',line:'The smithy had materials ready to work.',priority:3,ttl:5400000}),
   barFinished:Object.freeze({action:'forge',line:'I helped finish a real iron bar at the forge.',priority:4,ttl:86400000}),
