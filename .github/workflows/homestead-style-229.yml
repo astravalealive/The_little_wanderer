@@ -77,6 +77,9 @@ jobs:
           node tests/live/woodland-seer.cjs
           node tests/live/tap-team-orders.cjs
           node tests/live/first-camp-builds.cjs
-          GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/camp-touch-doors.cjs
-          GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/sibling-leisure-unavailable.cjs
-          GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/workshop-stump-touch.cjs
+          # Manual standalone run retains its original complete coverage.
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/camp-touch-doors.cjs
+            GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/sibling-leisure-unavailable.cjs
+            GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/workshop-stump-touch.cjs
+          fi

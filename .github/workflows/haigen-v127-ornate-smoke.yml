@@ -332,18 +332,11 @@ jobs:
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/readable-prompt.cjs
           GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/hud-contrast.cjs
           GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/minimap-ground-exact.cjs
-          GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/regional-landscape-camera.cjs
-          GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/regional-follow-door.cjs
-          GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/great-hall-preview.cjs
           GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/woodland-guard-post.cjs
           GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/gathering-game-feel.cjs
           GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/doorway-lighting.cjs
           GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/guard-access.cjs
           GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/brian-sentry-duty.cjs
-          node tests/live/ashen-bridge-route.cjs
-          JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/dry-lands-route.cjs
-          JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/saltwick-village.cjs
-          JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/saltwick-hamlet.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -386,13 +379,6 @@ jobs:
           node tests/resident-senses.cjs
           GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/elf-hearing-browser.cjs
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/elf-neighbour-visit.cjs
-          GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/niko-healing.cjs
-          GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/niko-growth.cjs
-          GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/niko-portal-visual.cjs
-          GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/niko-portal-frontage.cjs
-          GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/niko-frost.cjs
-          GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/discovery-reward.cjs
-          GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/combat-game-feel.cjs
   ferry-browser:
     runs-on: ubuntu-latest
     timeout-minutes: 13
@@ -491,13 +477,13 @@ jobs:
 
   single-save-owner-browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 7
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install --no-save playwright-core@1.56.1 jszip@3.10.1
+      - run: npm install --no-save playwright-core@1.56.1 jszip@3.10.1 pngjs@7.0.0
       - name: Competing real game tabs cannot both save
         shell: bash
         run: |
@@ -510,16 +496,31 @@ jobs:
           export JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")"
           node tests/live/save-owner-lock.cjs
           node tests/live/save-corruption-214.cjs
+      - name: World magic and discovery regression shard
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8766 --bind 127.0.0.1 >/tmp/haigen-magic-shard.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8766/haigen.html -o /dev/null
+          GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/niko-healing.cjs
+          GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/niko-growth.cjs
+          GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/niko-portal-visual.cjs
+          GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/niko-portal-frontage.cjs
+          GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/niko-frost.cjs
+          GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/discovery-reward.cjs
+          GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/combat-game-feel.cjs
 
   haigen-rig-browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install --no-save playwright-core@1.56.1 jszip@3.10.1
+      - run: npm install --no-save playwright-core@1.56.1 jszip@3.10.1 pngjs@7.0.0
       - name: Test the real touch stick with Haigen's optional 3D-authored walk
         shell: bash
         run: |
@@ -531,3 +532,18 @@ jobs:
           export GAME_PROFILE_URL=http://127.0.0.1:8779/haigen.html
           export JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")"
           node tests/live/haigen-rig-trial.cjs
+      - name: Regional camera, facade and town route regression shard
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8766 --bind 127.0.0.1 >/tmp/haigen-region-shard.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8766/haigen.html -o /dev/null
+          GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/regional-landscape-camera.cjs
+          GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/regional-follow-door.cjs
+          GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/great-hall-preview.cjs
+          node tests/live/ashen-bridge-route.cjs
+          JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/dry-lands-route.cjs
+          JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/saltwick-village.cjs
+          JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/saltwick-hamlet.cjs

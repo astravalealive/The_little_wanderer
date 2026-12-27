@@ -6,6 +6,23 @@ on:
       - haigen-engine-v*.js
       - tests/live/canonical-entry.cjs
       - haigen-version.json
+      - tests/live/homestead-style-229.cjs
+      - tests/live/woodland-visual-standard.cjs
+      - tests/live/wood-store-art.cjs
+      - tests/live/garden-art-load.cjs
+      - tests/live/food-store-art.cjs
+      - tests/live/resident-home-clues.cjs
+      - tests/live/woodland-seer.cjs
+      - tests/live/tap-team-orders.cjs
+      - tests/woodland-seer.cjs
+      - woodland-seer.js
+      - woodland-elves.js
+      - woodland-troll-outdoor.js
+      - tests/live/first-camp-builds.cjs
+      - tests/live/camp-touch-doors.cjs
+      - tests/live/sibling-leisure-unavailable.cjs
+      - tests/live/workshop-stump-touch.cjs
+      - .github/workflows/homestead-style-229.yml
       - tests/live/heartland-readability-233.cjs
       - .github/workflows/heartland-readability-233.yml
   pull_request:
@@ -14,6 +31,23 @@ on:
       - haigen-engine-v*.js
       - tests/live/canonical-entry.cjs
       - haigen-version.json
+      - tests/live/homestead-style-229.cjs
+      - tests/live/woodland-visual-standard.cjs
+      - tests/live/wood-store-art.cjs
+      - tests/live/garden-art-load.cjs
+      - tests/live/food-store-art.cjs
+      - tests/live/resident-home-clues.cjs
+      - tests/live/woodland-seer.cjs
+      - tests/live/tap-team-orders.cjs
+      - tests/woodland-seer.cjs
+      - woodland-seer.js
+      - woodland-elves.js
+      - woodland-troll-outdoor.js
+      - tests/live/first-camp-builds.cjs
+      - tests/live/camp-touch-doors.cjs
+      - tests/live/sibling-leisure-unavailable.cjs
+      - tests/live/workshop-stump-touch.cjs
+      - .github/workflows/homestead-style-229.yml
       - tests/live/heartland-readability-233.cjs
       - .github/workflows/heartland-readability-233.yml
   workflow_dispatch:
@@ -28,5 +62,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install --no-save playwright-core@1.56.1
+      - run: npm install --no-save playwright-core@1.56.1 jszip@3.10.1
       - run: node tests/live/heartland-readability-233.cjs
+      - name: Homestead touch-door and sibling-leisure regression shard
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8766 --bind 127.0.0.1 >/tmp/haigen-homestead-shard.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8766/haigen.html -o /dev/null
+          GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/camp-touch-doors.cjs
+          GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/sibling-leisure-unavailable.cjs
+          GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/workshop-stump-touch.cjs
