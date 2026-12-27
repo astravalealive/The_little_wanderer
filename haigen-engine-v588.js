@@ -22231,8 +22231,26 @@ function elfPerceivedThreat(e){
  const nearby=[...beasts,...regionalWildlife].filter(b=>animalAlive(b)&&hostileWildlife(b)&&dist(b,e)<155);
  return nearby.find(b=>[.2,.4,.6,.8].every(f=>!blockedBySolid(e.x+(b.x-e.x)*f,e.y+(b.y-e.y)*f)))||null;
 }
+function elfVisitStand(x,y){return autoStand(x,y)&&!campDanger(x,y);}
+function elfVisitSite(){
+ // Existing dry forecourt near the open road, surveyed both ways. Don't
+ // imply that any troll is home or available until actually within reach.
+ return [{x:3855.923946,y:646.173256},{x:3824,y:659},{x:3887,y:667}].find(p=>elfVisitStand(p.x,p.y))||null;
+}
+function elfVisitShare(e){
+ if(e.room!=='woods'||elfPerceivedThreat(e))return false;
+ const opts={now:state.residentClock,inReach:true,firsthand:true};
+ const q=caveTrolls.find(t=>t.room==='woods'&&!t.frogMeal&&!t.goal?.food&&!t.goal?.raid&&dist(e,t)<=116&&
+  [.2,.4,.6,.8].every(f=>elfVisitStand(e.x+(t.x-e.x)*f,e.y+(t.y-e.y)*f))&&
+  (residentAI.shareable(residentBook,'elf-male',trollMindId(t),opts)||residentAI.shareable(residentBook,trollMindId(t),'elf-male',opts)));
+ if(!q)return false;
+ const sent=residentAI.share(residentBook,'elf-male',trollMindId(q),opts),heard=residentAI.share(residentBook,trollMindId(q),'elf-male',opts);
+ if(!sent&&!heard)return false;
+ e.dir=trollFacing(q.x-e.x,q.y-e.y);q.dir=trollFacing(e.x-q.x,e.y-q.y);q.wait=Math.max(q.wait||0,4200);q.walking=false;
+ return true;
+}
 const {elfResidents,drawElf,updateElves}=window.HaigenElves({ctx,cleanCharacterMatte,getStump:()=>abandonedTrollStump,getDaytime:()=>state.daytime,trollRoomWalkable:(...a)=>trollRoomWalkable(...a),trollFacing:(...a)=>trollFacing(...a),stand:(...a)=>autoStand(...a),woodland:(...a)=>rbWoodland(...a),awakeningRoute:(...a)=>awakeningRoute(...a),exchanging:e=>activeElfExchange===e&&canMeetSeedElf(e)&&$('overlay').classList.contains('open')&&!!$('modalBody').querySelector('[data-elfseed],#elfTradeAgain'),onDeposit:recordElfStumpDelivery,delivered:elfStumpDelivery,clueJob:elfClueJob,finishClue:finishElfClue,mind:()=>residentBook,
- mindAPI:()=>residentAI,clock:()=>state.residentClock,saveMind:()=>save(),guardAway:(e,dt)=>fenrirTurnAway(e,'elf-'+e.i,dt,autoStand,(dx,dy,moving)=>{e.dir=trollFacing(dx,dy);e.walking=moving;e.clock+=moving?dt:0;e.reason='Fenrir is guarding the sacred stone.';}),foodSites:elfFoodSites,eatFood:elfEatFood,threat:elfPerceivedThreat,hear:elfHear,investigate:elfInvestigate});
+ mindAPI:()=>residentAI,clock:()=>state.residentClock,saveMind:()=>save(),guardAway:(e,dt)=>fenrirTurnAway(e,'elf-'+e.i,dt,autoStand,(dx,dy,moving)=>{e.dir=trollFacing(dx,dy);e.walking=moving;e.clock+=moving?dt:0;e.reason='Fenrir is guarding the sacred stone.';}),foodSites:elfFoodSites,eatFood:elfEatFood,threat:elfPerceivedThreat,hear:elfHear,investigate:elfInvestigate,visitLoad:()=>state.elfIntercampVisit,visitStore:v=>{state.elfIntercampVisit=v},visitSite:elfVisitSite,visitStand:elfVisitStand,visitShare:elfVisitShare});
 const trollStumpImage=new Image();trollStumpImage.src='./assets/troll-cave.png';
 var stumpPositionReady=false;
 let trollStumpInside=false;

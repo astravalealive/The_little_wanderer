@@ -30,7 +30,7 @@ const elfSeedExchange=Object.freeze({
  }
 });
 window.HaigenElfSeedExchange=elfSeedExchange;
-window.HaigenElves=function({ctx,cleanCharacterMatte,getStump,getDaytime,trollRoomWalkable,trollFacing,stand,woodland,awakeningRoute,exchanging=()=>false,guardAway=()=>false,onDeposit=()=>{},delivered=()=>false,clueJob=()=>null,finishClue=()=>false,mind=()=>null,mindAPI=()=>null,clock=()=>0,saveMind=()=>{},foodSites=()=>[],eatFood=()=>false,threat=()=>null,hear=()=>[],investigate=()=>null}){
+window.HaigenElves=function({ctx,cleanCharacterMatte,getStump,getDaytime,trollRoomWalkable,trollFacing,stand,woodland,awakeningRoute,exchanging=()=>false,guardAway=()=>false,onDeposit=()=>{},delivered=()=>false,clueJob=()=>null,finishClue=()=>false,mind=()=>null,mindAPI=()=>null,clock=()=>0,saveMind=()=>{},foodSites=()=>[],eatFood=()=>false,threat=()=>null,hear=()=>[],investigate=()=>null,visitLoad=()=>null,visitStore=()=>{},visitSite=()=>null,visitStand=stand,visitShare=()=>false}){
 // Trait differences affect pace, attention and destination, not only dialogue.
 const temperaments=[
  {role:'Trail scout',trait:'curious',verb:'checking the trail',pause:3900,pace:.076,order:[0,2,1],bundle:1},
@@ -117,11 +117,107 @@ function shareThoughts(from,to){
  const opts={now:clock(),inReach:true,firsthand:true};
  return api.share(b,elfId(from),elfId(to),{...opts,tag:'danger'})||api.share(b,elfId(from),elfId(to),opts);
 }
+// Only the trail scout currently knows the way to the neighbouring troll settlement.
+// A visit consumes time, needs, a real route and an opportunity to speak; no remote trades.
+const scout=elfResidents[0];
+let visitHydrated=false;
+function visitSnapshot(e,v){
+ // Store a single bounded itinerary, not the path cache or any other resident's inventory.
+ visitStore({day:v.day,stage:v.stage,x:e.x,y:e.y,satchel:e.satchel,checked:e.checked.slice(0,3),
+  goal:{x:v.goal.x,y:v.goal.y},elapsed:Math.min(160000,v.elapsed||0),wait:Math.min(20000,v.wait||0)});
+}
+function finishVisit(e,v,day,home){
+ visitStore({day:v.day,stage:'done'});
+ if(home){
+  if(e.satchel>0)onDeposit(e,e.satchel,day);
+  e.satchel=0;
+  const b=mind(),api=mindAPI();
+  if(api?.writeDiary(b,elfId(e),{now:clock(),atHome:true,home:'elf-stump',location:getStump()}))saveMind();
+  Object.assign(e,aisle[5],{room:'stump',activity:'home',wait:2200,walking:false});
+ }
+ delete e.visit;clearGoal(e);saveMind();
+}
+function hydrateVisit(e,day){
+ visitHydrated=true;
+ const v=visitLoad();
+ if(!v||v.stage==='done')return;
+ const ok=v.day===day||v.day===day-1;
+ const point=Number.isFinite(v.x)&&Number.isFinite(v.y)&&visitStand(v.x,v.y)&&
+  dist(v,getStump())<2100,goal=v.goal&&Number.isFinite(v.goal.x)&&Number.isFinite(v.goal.y)&&dist(v.goal,getStump())<1900;
+ if(!ok||!point||!goal||!['out','meet','back'].includes(v.stage)||!Number.isSafeInteger(v.satchel)||v.satchel<1||v.satchel>6){
+  // Corrupt/stale itinerary is never interpreted as a completed delivery.
+  visitStore({day,stage:'done'});return;
+ }
+ const checked=Array.isArray(v.checked)?[...new Set(v.checked.filter(n=>Number.isInteger(n)&&n>=0&&n<3))].slice(0,3):[];
+ if(!checked.length){visitStore({day,stage:'done'});return;}
+ Object.assign(e,{x:v.x,y:v.y,room:'woods',outingDay:v.day,activity:'visiting neighbours',satchel:v.satchel,checked,worked:checked.length,wait:0,route:null,goal:null,walking:false,clueMaterials:0});
+ e.visit={day:v.day,stage:v.day===day&&visitStand(v.goal.x,v.goal.y)?v.stage:'back',goal:{x:v.goal.x,y:v.goal.y},elapsed:Math.max(0,Math.min(160000,Number(v.elapsed)||0)),wait:Math.max(0,Math.min(20000,Number(v.wait)||0))};
+}
+function startVisit(e,day,phase,m){
+ const last=visitLoad();
+ if(e!==scout||e.worked<2||e.checked.length<2||e.satchel<1||phase>42||!m||
+  m.needs.food<65||m.needs.energy<65||m.needs.health<72||
+  (m.needs.knowledge>=68&&m.needs.company>=55)||Number.isSafeInteger(last?.day)&&day-last.day<2)return false;
+ const target=visitSite();
+ if(!target||!visitStand(target.x,target.y))return false;
+ clearGoal(e);e.visit={day,stage:'out',goal:{x:target.x,y:target.y},elapsed:0,wait:0};
+ e.activity='visiting neighbours';e.reason='I want to learn what is happening at our neighbours’ camp.';
+ visitSnapshot(e,e.visit);saveMind();return true;
+}
+function runVisit(e,dt,day,phase,doors,m){
+ const v=e.visit;if(!v)return false;
+ v.elapsed+=dt;
+ if(v.stage!=='back'&&(day!==v.day||phase>=56||v.elapsed>90000||m?.needs.food<32||m?.needs.energy<35||threat(e))){
+  v.stage='back';clearGoal(e);e.wait=0;
+ }
+ e.activity=v.stage==='back'?'returning from a visit':'visiting neighbours';
+ e.walking=false;
+ if(e.wait>0){visitSnapshot(e,v);return true;}
+ if(v.stage==='meet'){
+  e.reason='I’m looking for someone to exchange news with.';
+  const result=visitShare(e);
+  if(result){v.stage='back';e.wait=4200;clearGoal(e);e.reason='I exchanged what we actually know.';visitSnapshot(e,v);saveMind();}
+  else {v.wait+=dt;if(v.wait>=16000){v.stage='back';clearGoal(e);e.reason='Nobody is free to talk; I’m going home.';}}
+  visitSnapshot(e,v);return true;
+ }
+ const home=v.stage==='back';
+ const safeDoors=home?doors.filter(p=>visitStand(p.x,p.y)):[];
+ const goal=home?(e.goal?.homeVisit?e.goal:safeDoors[(v.fail||0)%safeDoors.length]):v.goal;
+ if(!goal){e.wait=2000;visitSnapshot(e,v);return true;}
+ if(!e.goal)e.goal={...goal,homeVisit:home};
+ const reach=home?12:18;
+ if(dist(e,e.goal)<=reach&&isClear(e,e.goal,visitStand,7)){
+  if(home){finishVisit(e,v,day,true);return true;}
+  // A route fact is earned only on physical arrival, before any local exchange.
+  if(remember(e,{action:'scout',outcome:'observed',tag:'dryPath',target:'troll-apron',location:{x:e.x,y:e.y}}))saveMind();
+  v.stage='meet';v.wait=0;clearGoal(e);visitSnapshot(e,v);return true;
+ }
+ // The shared router may return only an intermediate bounded leg. Replan from
+ // the current physical coordinate; never treat a partial route as an arrival.
+ if(e.route?.length===0)e.route=null;
+ if(!e.route){
+  e.route=isClear(e,e.goal,visitStand,12)?[e.goal]:awakeningRoute(e.goal,reach-2,e)||[];
+  e.routeAge=0;
+ }
+ const p=e.route[0];
+ if(p&&dist(e,p)<4){e.route.shift();visitSnapshot(e,v);return true;}
+ e.routeAge+=dt;
+ if(p&&e.routeAge<14000&&isClear(e,p,visitStand,14)&&stepTo(e,p,dt,e.profile.pace)){
+  v.fail=0;visitSnapshot(e,v);return true;
+ }
+ if(remember(e,{action:'scout',outcome:'blocked',tag:'blockedRoute',target:'neighbour-trail',location:p&&dist(e,p)<90?p:e}))saveMind();
+ v.fail=(v.fail||0)+1;clearGoal(e);e.wait=Math.min(4500,800+v.fail*600);
+ if(!home&&v.fail>=3){v.stage='back';v.fail=0;}
+ // A blocked return keeps the resident physically outdoors, rather than
+ // fabricating a successful home arrival or suddenly teleporting to the stump.
+ visitSnapshot(e,v);return true;
+}
 function updateElves(dt){
  if(!Number.isFinite(dt)||dt<=0)return;
  dt=Math.min(65,dt);
  const a=getStump(),daytime=getDaytime(),phase=(daytime%180+180)%180,day=Math.floor(daytime/180);
  const doors=doorPoints.map(({dx,dy})=>({x:a.x+dx,y:a.y+dy}));
+ if(!visitHydrated)hydrateVisit(scout,day);
  // Conversation is an actual local handoff: the listener remembers the visited
  // ground and won't route back there while the report is fresh.
  for(const e of elfResidents){
@@ -183,13 +279,14 @@ function updateElves(dt){
       e.nextThreatMemory=now+12000;
       if(remember(e,{action:'scout',outcome:'observed',tag:'danger',target:'woodland-threat',location:seen}))saveMind();
      }
-     e.chatFor=0;clearGoal(e);e.activity='returning';e.wait=0;
+     e.chatFor=0;clearGoal(e);e.activity='returning';e.wait=0;if(e.visit){e.visit.stage='back';visitSnapshot(e,e.visit);}
      // Existing physical defence handles the actual retreat, not this planner.
      continue;
     }
    }
   }
   e.walking=false;e.wait=Math.max(0,e.wait-dt);
+  if(e.visit&&runVisit(e,dt,day,phase,doors,m))continue;
   if(e.room==='stump'){
    const shouldLeave=workWindow&&e.outingDay!==day&&!delivered(e,day)&&(!m||m.needs.energy>=42);
    if(m&&!shouldLeave)e.reason=m.needs.energy<42?'I need to rest before going out.':'I’m resting at home.';
@@ -252,6 +349,7 @@ function updateElves(dt){
    e.activity='heading out';clearGoal(e); // also replans after a threat moves the elf
   }
   const home=e.activity==='returning';
+  if(!home&&!e.goal&&workWindow&&!exchanging(e)&&startVisit(e,day,phase,m))continue;
   if(!home&&!e.goal&&m&&e.lastHeard&&e.lastHeard.point&&now-e.lastHeard.at<=3500&&
    now>=(e.soundRetry||0)&&m.needs.knowledge<75&&m.needs.food>=55&&m.needs.energy>=48){
    const p=investigate(e.lastHeard.point);
