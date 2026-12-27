@@ -65,7 +65,7 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
   },
   rest(){
    this.setup(48,wandererMarket.stops.stall,{sleep:18,food:85});
-   const length=this.walk(2400,()=>wanderer.action==='sleep'&&wandererKit.sleep>=58);
+   const length=this.walk(3600,()=>wanderer.action==='sleep'&&wandererKit.sleep>=58);
    const result={length,energy:wandererKit.sleep,pose:wanderer.action,near:Math.min(...wandererMarket.camps(state.daytime).map(k=>dist(wanderer,wandererMarket.stops[k]))),far:dist(wanderer,wandererMarket.stops.stall),dry:this.lastDry,sync:this.m.needs.energy===wandererKit.sleep};
    result.resumed=this.walk(100,()=>wanderer.action==='walk');return result;
   },

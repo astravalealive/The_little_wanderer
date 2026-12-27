@@ -6,7 +6,7 @@
  const point=(x,y)=>Object.freeze({x,y});
  const stops=Object.freeze({stall:point(1410,930),lane:point(1570,1050),rest:point(1305,990),
   westBend:point(1290,892),westTrail:point(860,1250),
-  eastBend:point(1650,1040),eastTrail:point(2050,700),campWest:point(860,1250),campEast:point(2050,700),campWestBackup:point(950,1274),campEastBackup:point(2150,960)});
+  eastBend:point(1650,1040),eastTrail:point(2050,700),campWest:point(515,2115),campEast:point(2585,1530),campWestBackup:point(425,2205),campEastBackup:point(2585,2025)});
  const journeys=Object.freeze({
   westBend:Object.freeze({side:'west',start:55,end:70}),
   westTrail:Object.freeze({side:'west',start:55,end:70}),
@@ -87,7 +87,7 @@
   const v=raw?.version===1?raw:{},stamp=n=>Number.isSafeInteger(n)&&n>=0&&n<=100000000?n:-1,c=v.camp;
   return {version:1,gold:int(v.gold,0,Number.MAX_SAFE_INTEGER,24),meals:int(v.meals,0,4,2),
    berries:int(v.berries,0,6,0),wood:int(v.wood,0,4,2),food:cap(v.food,0,100,67),sleep:cap(v.sleep,0,100,72),
-   litDay:stamp(v.litDay),mealDay:stamp(v.mealDay),
+   litDay:stamp(v.litDay),mealDay:stamp(v.mealDay),lastCamp:campKey(v.lastCamp)?v.lastCamp:'',lastCampDay:stamp(v.lastCampDay),
    camp:campKey(c?.key)&&stamp(c.day)>=0?{key:c.key,day:c.day,until:cap(c.until,c.day*180,c.day*180+171,0),warmAt:cap(c.warmAt,0,c.day*180+171,0)}:null};
  }
  function camps(t){return day(t)%2===0?['campWest','campEast','campWestBackup','campEastBackup']:['campEast','campWest','campEastBackup','campWestBackup'];}
@@ -103,7 +103,7 @@
   v.sleep=arrived?Math.min(100,v.sleep+ms*.00068):Math.max(0,v.sleep-ms*.000055);
   if(!night(t)||!arrived||!campKey(key)){v.camp=null;return '';}
   const d=day(t);let c=activeCamp(v,t),event='';
-  if(!c||c.key!==key)v.camp=c={key,day:d,until:0,warmAt:0};
+  if(!c||c.key!==key){v.camp=c={key,day:d,until:0,warmAt:0};v.lastCamp=key;v.lastCampDay=d;}
   if(wet)c.until=0;
   if(!wet&&!flame(v,t)&&v.wood>0&&v.litDay!==d){
    v.wood--;v.litDay=d;c.until=Math.min(d*180+171,t+19);event='fire';

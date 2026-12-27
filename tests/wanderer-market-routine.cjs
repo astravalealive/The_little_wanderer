@@ -37,17 +37,17 @@ A.equal(R.greet(guest,true,true,50),true,'an actual conversation holds the trade
 const provisions=R.provision();
 A.deepEqual(R.camps(156),['campWest','campEast','campWestBackup','campEastBackup']);
 A.deepEqual(R.camps(336),['campEast','campWest','campEastBackup','campWestBackup']);
-for(const k of R.camps(156))A.ok(Math.hypot(R.stops[k].x-R.stops.stall.x,R.stops[k].y-R.stops.stall.y)>440);
+for(const k of R.camps(156)){const p=R.stops[k];A.ok(Math.hypot(p.x-R.stops.stall.x,p.y-R.stops.stall.y)>900);A.ok(Math.hypot(p.x-1500,p.y-1500)>1050);A.ok(Math.hypot(p.x-2160,p.y-460)>850);}
 A.equal(R.pay(provisions,25),false);A.equal(R.pay(provisions,3),true);R.earn(provisions,2);A.equal(provisions.gold,23);
 A.equal(R.tend(provisions,156,50,false,'campWest',false),'');
 A.equal(provisions.wood,2,'no fire before reaching his own site');
 A.equal(R.tend(provisions,156,50,true,'campWest',false),'fire');
-A.equal(provisions.wood,1);A.equal(R.flame(provisions,156),true);
+A.equal(provisions.wood,1);A.equal(R.flame(provisions,156),true);A.equal(provisions.lastCamp,'campWest');A.equal(provisions.lastCampDay,0);
 const resume=R.provision(JSON.parse(JSON.stringify(provisions)));
 A.equal(R.tend(resume,157,50,true,'campWest',false),'meal');A.equal(resume.meals,1);
 A.equal(R.tend(resume,158,50,true,'campWest',true),'');A.equal(R.flame(resume,158),false);
 A.equal(R.tend(resume,159,50,true,'campWest',false),'');A.equal(resume.wood,1,'no second lighting from the same pack that night');
-A.equal(R.tend(resume,171,50,false,'stall',false),'');A.equal(resume.camp,null);
+A.equal(R.tend(resume,171,50,false,'stall',false),'');A.equal(resume.camp,null);A.equal(resume.lastCamp,'campWest');
 const tired=R.provision({version:1,gold:0,meals:0,food:35,wood:0,berries:3});
 A.equal(R.snack(tired),true);A.equal(tired.food,62);A.equal(tired.berries,0);
 console.log('Wanderer: predictable daylight stops and rest, observed real-transaction slot, no same-day redirection, expiry, reload, detour and legacy behavior.');
