@@ -68,10 +68,24 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
    }
    return {missing:'no real dry tangent fixture'};
   },
+  reportProbe(location){
+   // The report A/B requires an independently walkable approach to the
+   // approximate sound area. Survey actual terrain before selecting a rock.
+   const points=[];
+   for(let i=0;i<16;i++){
+    const angle=i*Math.PI/8,z={x:location.x+100*Math.cos(angle),y:location.y+100*Math.sin(angle)};
+    if(!autoStand(z.x,z.y)||campDanger(z.x,z.y)||!grandMindClear(z,location))continue;
+    const theta=Math.round(Math.atan2(location.y-z.y,location.x-z.x)/(Math.PI/4))*Math.PI/4;
+    const target=elfInvestigate({x:Math.round((z.x+Math.cos(theta)*115)/32)*32,y:Math.round((z.y+Math.sin(theta)*115)/32)*32});
+    if(!target||dist(target,z)<30||dist(target,location)>=55||!siblingSenseLine(z,target))continue;
+    points.push(z);
+   }
+   return points;
+  },
   mining(){
    this.setup('inca',false);
    const r=siblingSenseRun.inca,a=incaActor,m=residentBook.actors.inca;
-   const rocks=objects.filter(o=>o.type==='rock'&&!state.removed.includes(o.id)&&dist(o,{x:1610,y:1970})<900);
+   let rejectedReports=0;const rocks=objects.filter(o=>o.type==='rock'&&!state.removed.includes(o.id)&&dist(o,{x:1610,y:1970})<900);
    for(const o of rocks){
     for(let i=0;i<16;i++){
      const ang=i*Math.PI/8,at={x:o.x+100*Math.cos(ang),y:o.y+100*Math.sin(ang)};
@@ -80,12 +94,19 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
      const theta=Math.round(Math.atan2(o.y-a.y,o.x-a.x)/(Math.PI/4))*Math.PI/4;
      const goal=elfInvestigate({x:Math.round((a.x+Math.cos(theta)*115)/32)*32,y:Math.round((a.y+Math.sin(theta)*115)/32)*32});
      if(!goal||dist(goal,a)<30||m.memory.some(e=>e.location&&dist(goal,e.location)<90)||!siblingSenseLine(a,goal))continue;
+     // The real observation is recorded within 9u of the approximate target.
+     // Select a candidate with a second dry approach to that predicted stop,
+     // not simply the first mineable rock (which can straddle blocked ground).
+     const d=dist(at,goal),fraction=Math.min(1,Math.ceil(Math.max(0,d-9)/4.5)*4.5/d);
+     const report={x:Math.round(at.x+(goal.x-at.x)*fraction),y:Math.round(at.y+(goal.y-at.y)*fraction)};
+     if(!this.reportProbe(report).length){rejectedReports++;continue;}
+
      state.autonomy=false;controlledSibling='haigen';state.tools.pickaxe=true;
      const initial=Number(state.boulderHits[o.id])||0;if(initial>0)continue;
      m.needs.knowledge=20;r.retry=0;r.probe=0;r.goal=null;state.residentClock+=25000;
      const hit=breakBoulder(o,'haigen');let distance=0,old={x:a.x,y:a.y},dry=true,started=false;
      for(let j=0;j<180;j++){time+=50;state.residentClock+=50;siblingSenseSync(50);const active=siblingSenseCuriosity('inca',50);started||=active;distance+=dist(old,a);old={x:a.x,y:a.y};dry&&=autoStand(a.x,a.y);if(started&&!r.goal)break;}
-     return {hit,hits:state.boulderHits[o.id],distance,dry,started,knowledge:m.needs.knowledge,memory:structuredClone(m.memory)};
+     return {hit,hits:state.boulderHits[o.id],distance,dry,started,knowledge:m.needs.knowledge,memory:structuredClone(m.memory),rejectedReports,report};
     }
    }
    return {missing:'no dry mining fixture'};
@@ -111,12 +132,8 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
    proof.repeat=repeat;
    // A real report changes the next optional investigation without masquerading as firsthand.
    const r=siblingSenseRun.haigen;
-   for(let i=0;i<16;i++){
-    const angle=i*Math.PI/8,z={x:fact.location.x+100*Math.cos(angle),y:fact.location.y+100*Math.sin(angle)};
-    if(!autoStand(z.x,z.y)||campDanger(z.x,z.y)||!grandMindClear(z,fact.location))continue;
-    Object.assign(state,z);const theta=Math.round(Math.atan2(fact.location.y-z.y,fact.location.x-z.x)/(Math.PI/4))*Math.PI/4;
-    const target=elfInvestigate({x:Math.round((z.x+Math.cos(theta)*115)/32)*32,y:Math.round((z.y+Math.sin(theta)*115)/32)*32});
-    if(!target||dist(target,z)<30||dist(target,fact.location)>=55||!siblingSenseLine(z,target))continue;
+   for(const z of this.reportProbe(fact.location)){
+    Object.assign(state,z);
     Object.assign(r,{after:0,probe:0,retry:0,goal:null});book.haigen.needs.knowledge=20;
     const event=residentSound('calling','amy',fact.location);
     const skip=!siblingSenseCuriosity('haigen',50)&&!r.goal&&dist(z,state)===0;

@@ -4994,6 +4994,7 @@ function gameSaveSnapshot(){
  if(typeof saveSaltwickVillage==='function')saveSaltwickVillage();
  normalizeFoodInventory();
  if(typeof syncPantryStock==='function')syncPantryStock();
+ if(typeof bluePatrolSnapshot==='function'&&typeof bluePet==='object')bluePatrolSnapshot(bluePet);
  if(typeof draw==='function'&&draw.lakeFishSchools&&state.fishLifecycle){
   state.fishLifecycle.stock=lakeWildlifeAPI.saveFishSchools(draw.lakeFishSchools);
   state.fishLifecycle.otterCooldown=lakeOtter.cooldown(time);
@@ -7727,7 +7728,7 @@ let awakeningPath=[],awakeningPathKey='',awakeningRetry=0;
 // Routes are bounded and recomputed when the origin, goal or collision state changes.
 function awakeningRoute(target,reach,actor=state){
  const cell=56,origin={x:Math.round(actor.x/cell),y:Math.round(actor.y/cell)};
- const stand=actor===incaActor?incaLand:actor.residentRouteKey==='amy'?amyCanStand:actor.residentRouteKey==='grand'?grandStand:actor.residentRouteKey==='wanderer'?wandererRouteStand:autoStand;
+ const stand=actor===incaActor?incaLand:actor.residentRouteKey==='amy'?amyCanStand:actor.residentRouteKey==='grand'?grandStand:actor.residentRouteKey==='wanderer'?wandererRouteStand:actor.residentRouteKey==='blue'?bluePatrolGround:autoStand;
  const knownHazards=actor===state?siblingRouteMemory.route(fieldBook('haigen'),state.daytime,actor,target,reach):actor===incaActor?siblingRouteMemory.route(fieldBook('inca').filter(e=>e.source==='amy-diary'||e.source==='amy-conversation'),state.daytime,actor,target,reach):null;
  const cacheKey=(actor.residentRouteKey?actor.residentRouteKey+':':actor===incaActor?'inca:':'haigen:')+origin.x+','+origin.y+'>'+Math.round(target.x/cell)+','+Math.round(target.y/cell)+':'+reach+(knownHazards?.signature||'');
  const cached=awakeningRoutes.get(cacheKey);
@@ -36362,8 +36363,96 @@ function drawWildRabbit(p){if(p.dead||p.burrowUntil>time)return;const variant=wi
  if(white){centers=p.dir==='up'?[.55,.60,.65,.70]:p.dir==='down'?[.038,.095,.15,.207]:p.dir==='left'?[.80,.875,.945]:[.29,.37,.445];cy=[.10,.29,.47,.65,.82,.95][row];ww=side?.082:.057;hh=.18;}
  else{if(!side){row=0;centers=p.dir==='up'?[.56]:[.078,.18];cy=.105;ww=.10;hh=.21;}else{centers=row===0?[.30]:row===1?[.105,.24,.37,.50,.64,.77,.91]:[.09,.22,.35,.48,.61,.74,.87];cy=[.105,.30,.47,.63,.78,.92][row];ww=row===0?.11:.12;hh=row===0?.21:.17;flip=p.dir==='left';}}
  const n=Math.floor(p.phase/(flee?90:150))%centers.length,x=Math.max(0,Math.round((centers[n]-ww/2)*img.naturalWidth)),y=Math.max(0,Math.round((cy-hh/2)*img.naturalHeight)),w=Math.min(img.naturalWidth-x,Math.round(ww*img.naturalWidth)),h=Math.min(img.naturalHeight-y,Math.round(hh*img.naturalHeight));const f=animalRegion(img,'wild:'+variant+':'+p.dir+':'+row+':'+n,x,y,w,h);const scale=(p.juvenileUntil>time?24+14*(1-(p.juvenileUntil-time)/240000):38)/Math.max(f.h,f.w*.78),dw=f.w*scale,dh=f.h*scale;smallWildlifeShadow(p.x,p.y+1,Math.min(10,Math.max(3.2,dw*.24)),2,p.moving?Math.abs(Math.sin(p.phase*.018))*3:0);ctx.save();ctx.translate(p.x,p.y);ctx.scale(flip?-1:1,1);ctx.imageSmoothingEnabled=false;ctx.drawImage(f.c,f.l,f.t,f.w,f.h,-dw/2,-dh-(p.moving?Math.abs(Math.sin(p.phase*.018))*3:0),dw,dh);ctx.restore();return;}ctx.save();ctx.translate(p.x,p.y);const flip=p.dir==='left'?-1:1;ctx.scale(flip,1);const hop=p.moving?Math.abs(Math.sin(p.phase*.018))*5:0;smallWildlifeShadow(0,1,9,2,hop);ctx.translate(0,-hop);ellipse(-4,-10,13,9,'#8b7961');ellipse(8,-15,8,7,'#a28b6e');ellipse(5,-25,3,11,'#8b7961');ellipse(11,-24,3,10,'#a28b6e');ellipse(-15,-10,5,5,'#c3b59b');ellipse(11,-16,1.7,1.7,'#241d19');ctx.restore();}
+// Blue's familiar territory includes the food store, but he uses his own
+// dry route and physical senses. A nearby rat, rain, or a child can interrupt.
+function bluePatrolGround(x,y){return blueClear(x,y)&&!campDanger(x,y);}
+function bluePatrolSites(home=false){
+ const base=home?cottage:foodStore,offsets=home?[[65,105],[-65,105],[0,145],[125,100]]:[[0,85],[-65,85],[65,85],[-115,55],[115,55]];
+ return offsets.map(([x,y])=>({x:base.x+x,y:base.y+y})).filter(p=>bluePatrolGround(p.x,p.y));
+}
+function bluePatrolLine(a,b){
+ const n=Math.max(1,Math.ceil(dist(a,b)/12));
+ for(let i=1;i<=n;i++)if(!bluePatrolGround(a.x+(b.x-a.x)*i/n,a.y+(b.y-a.y)*i/n))return false;
+ return true;
+}
+function bluePatrolSnapshot(b){
+ const v=b.storePatrol;if(!v)return;
+ state.blueStorePatrol={day:v.day,stage:v.stage,x:b.x,y:b.y,hunger:b.hunger,elapsed:Math.min(120000,v.elapsed||0),
+  watch:Math.min(12000,v.watch||0),visited:!!v.visited,goal:{x:v.goal.x,y:v.goal.y}};
+}
+function bluePatrolFinish(b,v,arrived){
+ state.blueStorePatrol={day:v.day,stage:arrived&&v.visited?'done':'aborted'};
+ b.storePatrol=null;b.goal=null;b.walk=false;b.wait=1800;b.progress=null;
+ save();
+}
+function bluePatrolHydrate(b){
+ const v=state.blueStorePatrol,day=Math.floor(state.daytime/180);
+ if(!v||['done','aborted'].includes(v.stage))return false;
+ const pos=Number.isFinite(v.x)&&Number.isFinite(v.y)&&bluePatrolGround(v.x,v.y)&&dist(v,cottage)<1550;
+ const goal=v.goal&&Number.isFinite(v.goal.x)&&Number.isFinite(v.goal.y)&&dist(v.goal,foodStore)<220;
+ if(!pos||!goal||!Number.isSafeInteger(v.day)||v.day<day-1||v.day>day||!['out','watch','back'].includes(v.stage)){
+  state.blueStorePatrol={day,stage:'aborted'};return false;
+ }
+ Object.assign(b,{x:v.x,y:v.y,hunger:Math.max(0,Math.min(100,Number(v.hunger)||35)),ready:true,goal:null,prey:null,wait:0});
+ b.storePatrol={day:v.day,stage:v.day===day?v.stage:'back',goal:{x:v.goal.x,y:v.goal.y},elapsed:Math.max(0,Math.min(120000,Number(v.elapsed)||0)),watch:Math.max(0,Math.min(12000,Number(v.watch)||0)),visited:!!v.visited||v.stage==='watch'};
+ return true;
+}
+function bluePatrolTick(b,dt,rain,comfort,pest){
+ const day=Math.floor(state.daytime/180),phase=(state.daytime%180+180)%180;
+ let v=b.storePatrol;
+ if(!v){
+  if(rain||comfort||pest||b.prey||b.action||b.sheltered||b.petUntil>time||b.recoverUntil>time||b.hunger<38||phase<12||phase>77||
+   dist(b,cottage)>380||state.blueStorePatrol?.day===day||!foodStore.ready||campDanger(b.x,b.y))return false;
+  const goal=bluePatrolSites().sort((a,c)=>dist(a,b)-dist(c,b))[0];if(!goal)return false;
+  v=b.storePatrol={day,stage:'out',goal,elapsed:0,watch:0,visited:false};
+  b.goal=null;b.comfortTarget=false;b.progress=null;bluePatrolSnapshot(b);save();
+ }
+ v.elapsed+=dt;
+ if(v.stage!=='back'&&(rain||day!==v.day||phase>=90||v.elapsed>90000||campDanger(b.x,b.y))){
+  v.stage='back';v.route=null;v.fail=0;b.prey=null;b.goal=null;
+ }
+ // Real nearby prey take priority over the walking leg. When the animal
+ // gets away or is eaten, the same itinerary continues from the new position.
+ if(!rain&&b.prey&&!campDanger(b.x,b.y)){bluePatrolSnapshot(b);return false;}
+ if(v.stage==='watch'){
+  v.watch+=dt;
+  if(v.watch<9000){b.walk=false;b.goal=null;bluePatrolSnapshot(b);return true;}
+  v.stage='back';v.route=null;v.fail=0;
+ }
+ const home=v.stage==='back',sites=home?bluePatrolSites(true):[];
+ const goal=home?sites[(v.fail||0)%Math.max(1,sites.length)]:v.goal;
+ if(!goal||!bluePatrolGround(goal.x,goal.y)){
+  v.route=null;v.fail=(v.fail||0)+1;if(!home){v.stage='back';v.fail=0;}
+  b.wait=1200;bluePatrolSnapshot(b);return true;
+ }
+ if(dist(b,goal)<=13&&bluePatrolLine(b,goal)){
+  if(home){bluePatrolFinish(b,v,true);return true;}
+  v.stage='watch';v.visited=true;v.watch=0;v.route=null;b.walk=false;bluePatrolSnapshot(b);save();return true;
+ }
+ // Routes are bounded by the existing grid search; a partial leg is not a
+ // successful arrival. Recompute from the actual position on each new leg.
+ if(v.route?.length===0)v.route=null;
+ if(!v.route||v.routeGoal!==goal.x+','+goal.y){
+  b.residentRouteKey='blue';
+  v.route=bluePatrolLine(b,goal)?[goal]:awakeningRoute(goal,10,b)||[];
+  v.routeGoal=goal.x+','+goal.y;v.routeAge=0;
+ }
+ const p=v.route[0];
+ if(p&&dist(b,p)<4){v.route.shift();bluePatrolSnapshot(b);return true;}
+ v.routeAge+=dt;
+ if(p&&v.routeAge<18000){
+  const d=dist(b,p),f=Math.min(1,dt*.085/d),x=b.x+(p.x-b.x)*f,y=b.y+(p.y-b.y)*f;
+  if(bluePatrolGround(x,y)&&bluePatrolLine(b,{x,y})){
+   const dx=x-b.x,dy=y-b.y;Object.assign(b,{x,y,walk:true,dir:Math.abs(dx)>Math.abs(dy)?(dx>0?0:1):(dy>0?2:3),goal:null,comfortTarget:false,progress:null});b.phase+=dt;v.fail=0;bluePatrolSnapshot(b);return true;
+  }
+ }
+ v.route=null;v.fail=(v.fail||0)+1;b.wait=1000;
+ if(!home&&v.fail>=3){v.stage='back';v.fail=0;}
+ // Never teleport back to the cottage or mark a failed path as watched.
+ bluePatrolSnapshot(b);return true;
+}
 function tickBlue(dt){
- const b=bluePet;if(!b.ready){b.x=cottage.x+65;b.y=cottage.y+85;b.ready=true;}
+ const b=bluePet;if(!b.ready&&!(typeof bluePatrolHydrate==='function'&&bluePatrolHydrate(b))){b.x=cottage.x+65;b.y=cottage.y+85;b.ready=true;}
  b.hunger=Math.min(100,b.hunger+dt*.0015);b.wait=Math.max(0,b.wait-dt);b.walk=false;
  if(b.action==='pounce'||b.action==='eat'){
  if(time<b.actionUntil)return;
@@ -36406,6 +36495,7 @@ function tickBlue(dt){
 
  if(pest&&!b.prey&&!(b.nextPestCheck>time)){b.prey=pest;b.preyKind=pest.kind;b.goal=pest;b.huntUntil=time+10000;b.wait=0;b.comfortTarget=false;b.nextPestCheck=time+12000;}
  if(b.wait>0){b.progress=null;return;}
+ if(typeof bluePatrolTick==='function'&&bluePatrolTick(b,dt,rain,comfort,pest))return;
  if(comfort&&!b.goal){
  const base=comfort==='shelter'?cottage:warmFire;
  const offsets=comfort==='shelter'?[[0,105],[65,85],[-65,85],[0,145]]:blueFireOffsets(base);
