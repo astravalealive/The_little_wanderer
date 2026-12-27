@@ -32,7 +32,7 @@
  const fresh=(state,key,p)=>quantity(state,key)?[{born:bucket(p),count:quantity(state,key)}]:[];
  function hydrate(state,initialClock=0){
   const old=state.pantryEcology,valid=old?.version===1&&Number.isFinite(old.clock)&&old.clock>=0&&old.clock<=MAX_CLOCK;
-  const p={version:1,clock:valid?old.clock:Number.isFinite(initialClock)?Math.max(0,Math.min(MAX_CLOCK,initialClock)):0,lastSweep:0,bins:{},raidDay:-1,raids:0,raidActors:{},recent:[],lossSeq:0,nannySeen:0,kevSeen:0,dryDay:-1,protection:{strength:0,lastCheckDay:-1,stopped:0,wearSeenNanny:0,wearSeenKev:0,lastRepairAt:-1}};
+  const p={version:1,clock:valid?old.clock:Number.isFinite(initialClock)?Math.max(0,Math.min(MAX_CLOCK,initialClock)):0,lastSweep:0,bins:{},raidDay:-1,raids:0,raidActors:{},recent:[],lossSeq:0,nannySeen:0,kevSeen:0,dryDay:-1,protection:{strength:0,lastCheckDay:-1,stopped:0,wearSeenNanny:0,wearSeenKev:0,lastRepairAt:-1,woodRequestDay:-1,woodFetchDay:-1,repairCargo:0}};
   const d=day(p),b=bucket(p);
   p.lastSweep=valid&&Number.isSafeInteger(old.lastSweep)&&old.lastSweep===d?old.lastSweep:d;
   for(const key of keys){
@@ -56,6 +56,9 @@
    p.protection.stopped=Number.isSafeInteger(fixture.stopped)&&fixture.stopped>=0?fixture.stopped:0;
    for(const key of ['wearSeenNanny','wearSeenKev'])if(Number.isSafeInteger(fixture[key])&&fixture[key]>=0&&fixture[key]<=p.protection.stopped)p.protection[key]=fixture[key];
    if(Number.isSafeInteger(fixture.lastRepairAt)&&fixture.lastRepairAt>=-1&&fixture.lastRepairAt<=MAX_CLOCK)p.protection.lastRepairAt=fixture.lastRepairAt;
+   if(Number.isSafeInteger(fixture.woodRequestDay)&&fixture.woodRequestDay>=0&&fixture.woodRequestDay===p.protection.lastCheckDay&&p.protection.strength<2)p.protection.woodRequestDay=fixture.woodRequestDay;
+   if(Number.isSafeInteger(fixture.woodFetchDay)&&fixture.woodFetchDay>=-1)p.protection.woodFetchDay=fixture.woodFetchDay;
+   if(fixture.repairCargo===1&&p.protection.woodFetchDay>=0)p.protection.repairCargo=1;
   }
 
   if(valid&&Array.isArray(old.recent))p.recent=old.recent.slice(-8).filter(r=>r&&['spoil','pest'].includes(r.type)&&foods[r.key]&&Number.isSafeInteger(r.amount)&&r.amount>0&&Number.isInteger(r.day)&&r.day>=0&&r.day<=d).map(r=>({type:r.type,key:r.key,amount:r.amount,day:r.day}));
@@ -124,11 +127,37 @@
  // and a twig for the dusk torch routine instead of spending the last supplies.
  function serviceProtection(state,p,worldDay){
   if(!Number.isSafeInteger(worldDay)||worldDay<0||p.protection.lastCheckDay===worldDay)return null;
-  p.protection.lastCheckDay=worldDay;
+  p.protection.lastCheckDay=worldDay;p.protection.woodRequestDay=-1;
+  if(p.protection.repairCargo===1){
+   // These materials were already debited at the shed. If repair is no
+   // longer needed, physically hand them back here rather than lose them.
+   p.protection.repairCargo=0;
+   if(p.protection.strength>=2){state.wood=quantity(state,'wood')+2;state.twigs=quantity(state,'twigs')+2;return {checked:true,repaired:false};}
+   p.protection.strength=4;return {checked:true,repaired:true};
+  }
   if(p.protection.strength>=2)return {checked:true,repaired:false};
-  if(quantity(state,'wood')<12||quantity(state,'twigs')<3)return {checked:true,repaired:false,needs:true};
+  if(quantity(state,'wood')<12||quantity(state,'twigs')<3){
+   if(quantity(state,'wood')<12&&quantity(state,'twigs')>=3&&p.protection.woodFetchDay!==worldDay)p.protection.woodRequestDay=worldDay;
+   return {checked:true,repaired:false,needs:true};
+  }
   state.wood=quantity(state,'wood')-2;state.twigs=quantity(state,'twigs')-2;p.protection.strength=4;
   return {checked:true,repaired:true};
+ }
+ // Only a local failed repair creates this request. The host confirms Kev
+ // at the finished shed; keep three stored logs for the campfire, and spend
+ // a small kit is reserved by physical pickup, spent only at the pantry.
+ function fetchProtectionWood(state,p,worldDay){
+  const f=p.protection;
+  if(!Number.isSafeInteger(worldDay)||worldDay<0||f.woodRequestDay!==worldDay||f.lastCheckDay!==worldDay||f.woodFetchDay===worldDay||
+     f.strength>=2||![1,2,3].includes(state.woodStorageTier)||quantity(state,'twigs')<3)return null;
+  const carried=quantity(state,'wood'),stored=quantity(state,'woodStored');
+  f.woodFetchDay=worldDay;f.woodRequestDay=-1;
+  if(f.repairCargo||stored<5||carried+stored<12)return {checked:true,moved:0,ready:false};
+  // A two-log/two-twig repair kit is held by Kev, separate from shared
+  // stores. Ordinary fires and construction cannot spend it en route.
+  state.woodStored=stored-2;state.twigs=quantity(state,'twigs')-2;
+  f.repairCargo=1;f.lastCheckDay=-1;
+  return {checked:true,moved:2,ready:true};
  }
  // Called immediately before an existing atomic physical transfer. It moves
  // only dated cohorts, not inventory; the existing transaction owns counts.
@@ -157,5 +186,5 @@
  }
  function dried(p,key){return key==='mushrooms'?p.bins[key].filter(r=>isDried(key,r)).reduce((n,r)=>n+r.count,0):0;}
  function status(p,key){const rows=p.bins[key];return {oldest:rows.length?Math.max(0,(bucket(p)-rows[0].born)/4):0,shelf:foods[key].shelf/4,atRisk:rows.filter(r=>expired(key,r,bucket(p))).reduce((n,r)=>n+r.count,0)};}
- return Object.freeze({DAY,foods,hydrate,sync,advance,raid,status,serviceProtection,transferAges,dryMushrooms,dried});
+ return Object.freeze({DAY,foods,hydrate,sync,advance,raid,status,serviceProtection,fetchProtectionWood,transferAges,dryMushrooms,dried});
 });

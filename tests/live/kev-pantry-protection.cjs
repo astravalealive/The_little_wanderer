@@ -9,12 +9,12 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
  await p.route('**/haigen-engine-v588.js?*',async r=>{const a=await r.fetch(),s=await a.text(),k=' window.__v127Bridge={';assert.equal(s.split(k).length,2);await r.fulfill({response:a,body:s.replace(k,`
  const loadedProtection=structuredClone(state.pantryEcology?.protection||null);
  window.kevPantryQA={
-  read(){const a=grandBook.actors.kev,m=residentBook.actors.kev,r=grandparents.runtime.kev;return {x:a.x,y:a.y,wood:state.wood,twigs:state.twigs,vegetables:state.vegetables,protection:structuredClone(state.pantryEcology?.protection),task:r.task?.ground?.kind,food:a.food,energy:a.energy,store:dist(a,foodStore),dry:grandStand(a.x,a.y),memory:structuredClone(m.memory)};},
+  read(){const a=grandBook.actors.kev,m=residentBook.actors.kev,r=grandparents.runtime.kev;return {x:a.x,y:a.y,wood:state.wood,twigs:state.twigs,stored:state.woodStored,tier:state.woodStorageTier,vegetables:state.vegetables,shed:dist(a,woodPlot),protection:structuredClone(state.pantryEcology?.protection),task:r.task?.ground?.kind,food:a.food,energy:a.energy,store:dist(a,foodStore),dry:grandStand(a.x,a.y),memory:structuredClone(m.memory)};},
   pest(id){const p=campRodents.find(q=>q.storeId===id);if(!p)return {missing:true};for(const q of campRodents)q.hiddenUntil=time+1e9;Object.assign(p,{homeAngle:0,hiddenUntil:0,nextTheft:time-1,storeApproach:null,fleeUntil:0,routeSample:null});const goal=rodentPantryApproach(p);if(!goal)return {missing:true};Object.assign(p,goal);
    bluePet.ready=true;bluePet.sheltered=true;const before=state.vegetables,shield=state.pantryEcology?.protection.strength;time+=50;tickCampRodents(50);p.hiddenUntil=time+1e9;
    return {before,after:state.vegetables,shield,afterShield:state.pantryEcology.protection.strength,stopped:state.pantryEcology.protection.stopped,dry:autoStand(p.x,p.y),near:foodStoreReach(p)};},
   setup(wear=false){
-   pageSuspended=true;state.daytime=660*180+20;state.campClearingDone=true;state.autonomy=false;state.weather.rain=0;state.food=12;state.wood=wear?24:20;state.twigs=wear?10:6;state.stone=30;state.vegetables=20;state.emberCookset='';state.teamOrders=[];state.kevGroundDay=660;
+   pageSuspended=true;state.daytime=660*180+20;state.campClearingDone=true;state.autonomy=false;state.weather.rain=0;state.food=12;state.wood=wear?24:20;state.twigs=wear?10:6;state.woodStored=0;state.woodStorageTier=0;state.stone=30;state.vegetables=20;state.emberCookset='';state.teamOrders=[];state.kevGroundDay=660;
    state.pantryEcology=null;pantryLedger=null;initFoodStore();syncPantryStock();
    const a=grandBook.actors.kev,n=grandBook.actors.nanny;grandBook.house=null;
    Object.assign(grandparents.runtime.kev,{task:null,pose:'idle',retry:0});Object.assign(grandparents.runtime.nanny,{task:null,pose:'idle',retry:0});
@@ -55,6 +55,32 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
    return {travelled,max,dry,chosen,atRepair,read:this.read()};
   },
   dusk(){state.daytime=661*180+80;kevGroundScanAt=0;kevGroundRetry.clear();const a=grandBook.actors.kev;Object.assign(a,grandSites().kevSeat,{food:95,energy:95});const job=kevGroundJob(a,state.residentClock,'kev');return {kind:job?.kind,pantry:!!kevPantryNotice(a,state.residentClock)};},
+  setShed(stored=30,tier=1){
+   state.wood=3;state.woodStored=stored;state.twigs=6;state.woodStorageTier=tier;return this.read();
+  },
+  runSupply(leg){
+   const a=grandBook.actors.kev,done=()=>leg==='inspect'?state.pantryEcology.protection.woodRequestDay===660:
+    leg==='pickup'?state.pantryEcology.protection.woodFetchDay===660:state.pantryEcology.protection.strength===4;
+   let travelled=0,max=0,dry=true,chosen=[],change=null;
+   for(let i=0;i<2600&&!done();i++){
+    const old={x:a.x,y:a.y},before=[state.wood,state.woodStored,state.twigs,state.pantryEcology.protection.strength,state.pantryEcology.protection.repairCargo];
+    time+=50;state.residentClock+=50;state.daytime+=.0075;grandparents.tick(50,state.residentClock);
+    const delta=dist(a,old);travelled+=delta;max=Math.max(max,delta);if(delta>.01)dry&&=grandStand(a.x,a.y)&&!campDanger(a.x,a.y);
+    const kind=grandparents.runtime.kev.task?.ground?.kind;if(kind&&!chosen.includes(kind))chosen.push(kind);
+    if(done())change={before,after:[state.wood,state.woodStored,state.twigs,state.pantryEcology.protection.strength,state.pantryEcology.protection.repairCargo]};
+   }
+   return {done:done(),travelled,max,dry,chosen,change,read:this.read()};
+  },
+  remoteShed(){
+   const a=grandBook.actors.kev,now=state.residentClock,job=kevPantryShedJob(a,now),before=this.read();
+   if(!job)return {missing:true,before};
+   const remote=kevDoGroundJob(a,job,now),after=this.read();
+   kevGroundRetry.delete('pantryFetch:wood-shed');
+   const clock=state.daytime;state.daytime=660*180+80;kevGroundScanAt=0;kevGroundRetry.clear();
+   const dusk={kind:kevGroundJob(a,now,'kev')?.kind,fetch:!!kevPantryShedJob(a,now)};
+   state.daytime=clock;kevGroundScanAt=0;kevGroundRetry.clear();
+   return {remote,before,after,dusk,goal:job.goal};
+  },
   nextWear(){
    const a=grandBook.actors.kev,n=grandBook.actors.nanny,book=state.pantryEcology;
    state.daytime=662*180+20;state.residentClock+=20000;book.clock+=pantryEcology.DAY;book.lastSweep=Math.floor(book.clock/pantryEcology.DAY);
@@ -97,5 +123,28 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
  assert.ok(!newWear.stale&&!newWear.unknown&&newWear.observed&&newWear.conversation&&newWear.job&&newWear.losses===0);
  const nannyReports=newWear.reports.filter(r=>r.author==='nanny');assert.equal(nannyReports.length,1);assert.ok(nannyReports[0].at>wear.learned.at);assert.ok(newWear.reports.some(r=>r.author==='kev'&&r.via==='firsthand'));
  const repairedAgain=await p.evaluate(()=>kevPantryQA.run());assert.ok(repairedAgain.chosen&&repairedAgain.dry&&repairedAgain.travelled>600&&repairedAgain.read.protection.strength===4);assert.deepEqual(repairedAgain.atRepair.after,[repairedAgain.atRepair.before[0]-2,repairedAgain.atRepair.before[1]-2,4]);
- assert.deepEqual(errors,[]);await p.close();console.log('PASS',width,'real losses, preventive wear report before theft, stale report closed, newer report refresh, physical repeat repair, material debit, reload and dusk precedence');
+ const shortage=await p.evaluate(tier=>{const a=kevPantryQA.setup(true);return {start:a,shed:kevPantryQA.setShed(30,tier)}},width===390?1:3);
+ assert.ok(shortage.start.learned&&shortage.start.losses===0);assert.deepEqual([shortage.shed.wood,shortage.shed.stored,shortage.shed.twigs],[3,30,6]);
+ const inspection=await p.evaluate(()=>kevPantryQA.runSupply('inspect'));console.log('SHED INSPECTION',width,JSON.stringify(inspection));
+ assert.ok(inspection.done&&inspection.dry&&inspection.travelled>600&&inspection.chosen.includes('pantryCheck'));
+ assert.deepEqual(inspection.change.before,inspection.change.after);assert.equal(inspection.read.protection.strength,1);
+ const remote=await p.evaluate(()=>kevPantryQA.remoteShed());console.log('SHED REMOTE',width,JSON.stringify(remote));
+ assert.ok(!remote.missing&&!remote.remote&&remote.before.shed>112&&remote.dusk.kind==='light'&&!remote.dusk.fetch);
+ assert.deepEqual([remote.after.wood,remote.after.stored,remote.after.twigs],[3,30,6]);
+ const pickup=await p.evaluate(()=>kevPantryQA.runSupply('pickup'));console.log('SHED PICKUP',width,JSON.stringify(pickup));
+ assert.ok(pickup.done&&pickup.dry&&pickup.travelled>200&&pickup.max<7&&pickup.read.shed<=112&&pickup.chosen.includes('pantryFetch'));
+ assert.deepEqual(pickup.change.before,[3,30,6,1,0]);assert.deepEqual(pickup.change.after,[3,28,4,1,1]);
+ assert.ok(pickup.read.memory.some(e=>e.tag==='pantryWoodFetched'&&e.via==='firsthand'));assert.equal(pickup.read.protection.lastCheckDay,-1);
+ await p.evaluate(()=>kevPantryQA.saveProof());await p.reload({waitUntil:'domcontentloaded'});await ready();
+ const picked=await p.evaluate(()=>({p:kevPantryQA.loaded(),read:kevPantryQA.freeze()}));assert.equal(picked.p.woodFetchDay,660);assert.deepEqual([picked.read.wood,picked.read.stored,picked.read.twigs,picked.p.repairCargo],[3,28,4,1]);
+ const repaired=await p.evaluate(()=>kevPantryQA.runSupply('repair'));console.log('SHED RETURN',width,JSON.stringify(repaired));
+ assert.ok(repaired.done&&repaired.dry&&repaired.travelled>200&&repaired.max<7&&repaired.read.store<=112&&repaired.chosen.includes('pantryCheck'));
+ assert.deepEqual(repaired.change.before.slice(0,3),repaired.change.after.slice(0,3));assert.deepEqual(repaired.change.before.slice(3),[1,1]);assert.deepEqual(repaired.change.after.slice(3),[4,0]);assert.equal(repaired.read.vegetables,20);
+ const short=await p.evaluate(()=>{const a=kevPantryQA.setup(true);return {start:a,shed:kevPantryQA.setShed(5,2)}});
+ assert.ok(short.start.learned);const noStockCheck=await p.evaluate(()=>kevPantryQA.runSupply('inspect'));assert.ok(noStockCheck.done);
+ const visit=await p.evaluate(()=>kevPantryQA.runSupply('pickup'));console.log('SHED RESERVE',width,JSON.stringify(visit));
+ assert.ok(visit.done&&visit.dry&&visit.travelled>200&&visit.read.shed<=112&&visit.read.protection.lastCheckDay===660);
+ assert.deepEqual(visit.change.before,[3,5,6,1,0]);assert.deepEqual(visit.change.after,[3,5,6,1,0]);
+ const noRepeat=await p.evaluate(()=>kevPantryQA.remoteShed());assert.ok(noRepeat.missing,'cannot repeatedly withdraw or retry an empty shed');
+ assert.deepEqual(errors,[]);await p.close();console.log('PASS',width,'wear and repeat repairs, genuine shortage → physical shed withdrawal → reload → real pantry return, reserve, dusk override, no remote/duplicate transfer');
 }}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});

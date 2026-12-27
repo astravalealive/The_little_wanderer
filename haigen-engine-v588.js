@@ -31332,24 +31332,49 @@ function kevPantryReport(e,now,p){
  return !!(e.location&&dist(e.location,foodStore)<130&&now>=e.at&&now-e.at<3600000&&
   (e.tag==='pantryLoss'||e.tag==='pantryWear'&&e.at>(p?.protection?.lastRepairAt??-1)));
 }
-function kevPantryNotice(a,now){
+function kevPantryReturnPending(){
+ const f=state.pantryEcology?.protection;
+ return f?.repairCargo===1;
+}
+function kevPantryNotice(a,now,returning=false){
  const m=residentBook.actors.kev,day=Math.floor(state.daytime/180),p=state.pantryEcology;
- if(!foodStore.ready||!p?.protection||p.protection.lastCheckDay===day||a.food<65||a.energy<55||kevGroundPhase()>=48)return null;
+ if(!foodStore.ready||!p?.protection||p.protection.lastCheckDay===day||a.food<65||a.energy<55||kevGroundPhase()>=(returning?kevLampEarly:48))return null;
  // He can act on an actual local inspection or an earned conversation from
  // Mam; an unseen remote stock loss is not knowledge or an automatic job.
- const report=m?.memory.slice().reverse().find(e=>kevPantryReport(e,now,p));
- if(!report)return null;
+ const report=m?.memory.slice().reverse().find(e=>kevPantryReport(e,now,p)),carrying=returning&&kevPantryReturnPending();
+ if(!report&&!carrying)return null;
  const points=[[0,65],[-45,78],[45,78],[0,91]].map(([x,y])=>({x:foodStore.x+x,y:foodStore.y+y,id:'food-store-approach'}));
  const target=points.find(q=>foodStoreReach(q)&&grandStand(q.x,q.y)&&!campDanger(q.x,q.y));
  if(!target||(kevGroundRetry.get('pantryCheck:food-store')||0)>now)return null;
  const goal=kevGroundApproach(a,target,(x,y)=>grandStand(x,y)&&foodStoreReach({x,y}));
- return goal?{kind:'pantryCheck',p:target,goal,key:'pantryCheck:food-store',planned:true,reportAt:report.at}:null;
+ return goal?{kind:'pantryCheck',p:target,goal,key:'pantryCheck:food-store',planned:true,reportAt:report?.at??-1,carrying}:null;
+}
+function kevPantryShedReport(a,now){
+ const book=state.pantryEcology?.protection,day=Math.floor(state.daytime/180);
+ if(a!==grandBook.actors.kev||!state.woodStorageTier||book?.woodRequestDay!==day||book.lastCheckDay!==day||book.woodFetchDay===day||
+    kevGroundPhase()>=kevLampEarly||a.food<48||a.energy<=35||campDanger(a.x,a.y))return null;
+ // This is Kev's own failed inspection, not an unseen inventory deficit.
+ return residentBook.actors.kev?.memory.slice().reverse().find(e=>e.tag==='repairNeeded'&&e.author==='kev'&&e.via==='firsthand'&&
+   e.location&&dist(e.location,foodStore)<130&&now>=e.at&&now-e.at<3600000)||null;
+}
+function kevPantryShedJob(a,now){
+ if(a.food<65||a.energy<55||kevGroundPhase()>=48||(kevGroundRetry.get('pantryFetch:wood-shed')||0)>now)return null;
+ const report=kevPantryShedReport(a,now);if(!report)return null;
+ // Survey only the existing physical shed, with an unobstructed dry apron;
+ // its stock is not inspected from the pantry or from the camp seat.
+ const spots=[[0,90],[-62,75],[62,75],[-93,35],[93,35],[0,-100]].map(([x,y])=>({x:woodPlot.x+x,y:woodPlot.y+y}));
+ const goal=spots.filter(q=>dist(q,woodPlot)<=112&&grandStand(q.x,q.y)&&!campDanger(q.x,q.y)).sort((u,v)=>dist(a,u)-dist(a,v))[0];
+ return goal?{kind:'pantryFetch',p:goal,goal,key:'pantryFetch:wood-shed',planned:true,reportAt:report.at}:null;
 }
 function kevPantryJobValid(j){
+ if(j.kind==='pantryFetch'){
+  const report=kevPantryShedReport(grandBook.actors.kev,state.residentClock);
+  return !!(report?.at===j.reportAt&&dist(j.goal,woodPlot)<=112&&grandStand(j.goal.x,j.goal.y)&&!campDanger(j.goal.x,j.goal.y));
+ }
  if(j.kind!=='pantryCheck')return true;
  const a=grandBook.actors.kev,m=residentBook.actors.kev,now=state.residentClock;
  return !!(kevGroundPhase()<kevLampEarly&&a.food>=48&&a.energy>35&&
-  m?.memory.some(e=>e.at===j.reportAt&&kevPantryReport(e,now,state.pantryEcology))&&
+  (j.carrying?kevPantryReturnPending():m?.memory.some(e=>e.at===j.reportAt&&kevPantryReport(e,now,state.pantryEcology)))&&
   state.pantryEcology?.protection?.lastCheckDay!==Math.floor(state.daytime/180)&&!campDanger(j.goal.x,j.goal.y));
 }
 function kevGroundJob(a,now,id='kev',excluded=null){
@@ -31359,6 +31384,10 @@ function kevGroundJob(a,now,id='kev',excluded=null){
  const phase=kevGroundPhase(),round=kevLampRound(phase),daylight=phase<65;
  if(!round&&!daylight)return null;
  if(now<kevGroundScanAt)return null;kevGroundScanAt=now+950;
+ // A real pickup leaves a saved return intent. Do not spend the gathered
+ // timber on an optional new post before finishing the known repair, even
+ // after reload. An urgent lamp round or basic needs still take precedence.
+ if(id==='kev'&&!round&&kevPantryReturnPending())return kevPantryNotice(a,now,true);
  const posts=state.structures.filter(p=>p!==excluded&&kevCampLamp(p));
  const add=(kind,p,detail)=>{const key=kind+':'+(p.id??detail??(p.x+','+p.y));if((kevGroundRetry.get(key)||0)>now)return null;
   const goal=kevGroundApproach(a,p);return goal&&{kind,goal,p,detail,key};};
@@ -31381,7 +31410,7 @@ function kevGroundJob(a,now,id='kev',excluded=null){
    }
   }
   const forage=kevGroundForage(a,add,now);if(forage)return forage;
-  if(id==='kev'&&typeof kevPantryNotice==='function'){const pantry=kevPantryNotice(a,now);if(pantry)return pantry;}
+  if(id==='kev'&&typeof kevPantryNotice==='function'){const fetch=kevPantryShedJob(a,now);if(fetch)return fetch;const pantry=kevPantryNotice(a,now);if(pantry)return pantry;}
   if(id==='kev'&&phase>=8&&phase<38&&kevPostSupplies(false)){
    const route=kevRouteBuild(a,add);if(route)return route;
   }
@@ -31395,6 +31424,16 @@ function kevGroundJob(a,now,id='kev',excluded=null){
 function kevDoGroundJob(a,j,now){
  const p=j.p,phase=kevGroundPhase();kevGroundRetry.set(j.key,now+12000);
  if(dist(a,p)>(j.kind==='markedRock'?98:62)||campDanger(a.x,a.y)||campDanger(p.x,p.y))return '';
+ if(j.kind==='pantryFetch'){
+  if(a!==grandBook.actors.kev||!grandMindOutside('kev',a)||dist(a,woodPlot)>112||dist(a,j.goal)>14||!kevPantryJobValid(j))return '';
+  const book=syncPantryStock(),result=book&&pantryEcology.fetchProtectionWood(state,book,Math.floor(state.daytime/180));if(!result)return '';
+  if(result.ready){
+   kevGroundRetry.delete('pantryCheck:food-store');kevGroundScanAt=0;
+   if(result.moved)grandMindRecord('kev',a,'gather','done','wood-shed','pantryWoodFetched',woodPlot);
+  }
+  save();
+  return result.moved?'I collected two logs from the shed and set aside two twigs for the pantry shutter.':'The wood shed cannot spare enough timber without using our firewood reserve.';
+ }
  if(j.kind==='pantryCheck'){
   if(a!==grandBook.actors.kev||!foodStoreReach(a)||!kevPantryJobValid(j))return '';
   inspectPantryLoss(a,'kev');
@@ -36327,7 +36366,7 @@ function inspectPantryWear(a,id='nanny'){
 }
 function pantryRecentLosses(){
  const p=syncPantryStock();if(!p)return '';
- return '<p class="small">Fresh supplies keep for several active world days. Old stock is used first. No spoilage while the game is closed.</p><p class="small">Shutter protection: '+p.protection.strength+' / 4 · Pest attempts stopped: '+p.protection.stopped+'</p>'+
+ return '<p class="small">Fresh supplies keep for several active world days. Old stock is used first. No spoilage while the game is closed.</p><p class="small">Shutter protection: '+p.protection.strength+' / 4 · Pest attempts stopped: '+p.protection.stopped+'</p>'+(p.protection.repairCargo?'<p class="small">Kev has two wood and two twigs set aside for the pantry shutter.</p>':'')+
   (p.recent.length?'<p><b>Recent store losses</b></p>'+p.recent.slice(-4).reverse().map(l=>'<p class="small">'+(l.type==='pest'?'Pests':'Spoilage')+': '+l.amount+' '+pantryEcology.foods[l.key].label+'</p>').join(''):'<p class="small">No losses recorded yet.</p>');
 }
 

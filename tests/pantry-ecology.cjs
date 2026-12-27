@@ -105,3 +105,28 @@ console.log('PASS transfer metadata only, old cohorts do not rejuvenate across r
  const restored=A.load(JSON.parse(JSON.stringify(m)),roster);assert.deepEqual(restored.actors.kev.memory,m.actors.kev.memory);
  console.log('PASS wear counters and repair time are bounded and survive reload; distinct later firsthand wear reports refresh once, never on repeated conversation.');
 }
+{
+ const P=require('../pantry-ecology'),s={vegetables:20,wood:3,woodStored:30,woodStorageTier:1,twigs:6},p=P.hydrate(s);
+ assert.equal(P.fetchProtectionWood(s,p,21),null,'no observed failed inspection');
+ assert.deepEqual(P.serviceProtection(s,p,21),{checked:true,repaired:false,needs:true});
+ assert.equal(p.protection.woodRequestDay,21);assert.equal(P.fetchProtectionWood(s,p,22),null,'wrong day');
+ const copy=JSON.parse(JSON.stringify(s)),book=P.hydrate(copy);assert.equal(book.protection.woodRequestDay,21);
+ assert.deepEqual(P.fetchProtectionWood(copy,book,21),{checked:true,moved:2,ready:true});assert.deepEqual([copy.wood,copy.woodStored,copy.twigs,book.protection.repairCargo],[3,28,4,1]);
+ assert.equal(copy.wood+copy.woodStored+book.protection.repairCargo*2,33);assert.equal(copy.twigs+book.protection.repairCargo*2,6);
+ const mid=JSON.parse(JSON.stringify(copy)),reload=P.hydrate(mid);assert.equal(reload.protection.woodFetchDay,21);assert.equal(reload.protection.lastCheckDay,-1);assert.equal(reload.protection.repairCargo,1);
+ assert.equal(P.fetchProtectionWood(mid,reload,21),null,'cannot withdraw twice after reload');
+ // Real other chores may spend shared wood/twigs while Kev is away; not his kit.
+ mid.wood=0;mid.twigs=1;
+ assert.deepEqual(P.serviceProtection(mid,reload,22),{checked:true,repaired:true});assert.deepEqual([mid.wood,mid.woodStored,mid.twigs,reload.protection.strength,reload.protection.repairCargo],[0,28,1,4,0]);
+ assert.equal(P.serviceProtection(mid,reload,22),null);assert.equal(P.fetchProtectionWood(mid,reload,22),null);
+ for(const stored of [0,4,5,8]){
+  const a={wood:3,woodStored:stored,woodStorageTier:1,twigs:6},b=P.hydrate(a);
+  P.serviceProtection(a,b,21);assert.deepEqual(P.fetchProtectionWood(a,b,21),{checked:true,moved:0,ready:false});assert.equal(a.woodStored,stored);assert.equal(a.wood,3);assert.equal(b.protection.repairCargo,0);assert.equal(P.fetchProtectionWood(a,b,21),null);
+ }
+ const a={wood:7,woodStored:5,woodStorageTier:1,twigs:6},b=P.hydrate(a);P.serviceProtection(a,b,21);
+ assert.equal(P.fetchProtectionWood(a,b,21).moved,2);assert.equal(a.woodStored,3,'keep the campfire reserve');
+ b.protection.strength=3;assert.deepEqual(P.serviceProtection(a,b,21),{checked:true,repaired:false});assert.deepEqual([a.wood,a.woodStored,a.twigs,b.protection.repairCargo],[9,3,6,0],'return intact kit if repair no longer needed');
+ const noTwigs={wood:3,woodStored:30,woodStorageTier:1,twigs:2},n=P.hydrate(noTwigs);P.serviceProtection(noTwigs,n,21);assert.equal(P.fetchProtectionWood(noTwigs,n,21),null);
+ const noShed={wood:3,woodStored:30,woodStorageTier:0,twigs:6},q=P.hydrate(noShed);P.serviceProtection(noShed,q,21);assert.equal(P.fetchProtectionWood(noShed,q,21),null);
+ console.log('PASS actual failed-inspection pickup, conserved two-log/two-twig kit, shared chores cannot spend it, cross-day reload, refund unused kit, reserve and no duplicate.');
+}
