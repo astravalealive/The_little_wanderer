@@ -10239,7 +10239,7 @@ function roadTrace(g,route){
 // Approved hand-painted path network from the previous illustrated branch.
 // Keep gameplay route geometry/collision intact. Texture is purely visual.
 const paintedTrails=new Image();let paintedTrailsReady=false;
-paintedTrails.onload=()=>{paintedTrailsReady=paintedTrails.naturalWidth===2600&&paintedTrails.naturalHeight===2600;window.__haigenTrailsReady=paintedTrailsReady;if(paintedTrailsReady)rebuildWorldEditorSolids()};
+paintedTrails.onload=()=>{trailCutCoverage=null;paintedTrailsReady=paintedTrails.naturalWidth===2600&&paintedTrails.naturalHeight===2600;window.__haigenTrailsReady=paintedTrailsReady;if(paintedTrailsReady)rebuildWorldEditorSolids()};
 paintedTrails.onerror=()=>{paintedTrailsReady=false;window.__haigenTrailsReady=false};
 paintedTrails.src='./assets/haigen-trails.webp?v=129';
 // Job 5: deterministic, purely decorative woodland path-edge flecks.
@@ -10286,29 +10286,71 @@ function rebirthTrailImage(g,image,crop){
  const w=Math.min(2600,Math.ceil(crop.x1/3))-x,h=Math.min(2600,Math.ceil(crop.y1/3))-y;
  if(w>0&&h>0)g.drawImage(image,x,y,w,h,x*3,y*3,w*3,h*3);
 }
-// A padded inverse viewport entirely inside the trail painting and outside
-// its authored cut-outs cannot be changed by the even-odd clip. Keep the
-// clip for every edge, cut-out and nonstandard Canvas state.
-function rebirthTrailClipClear(view){
- if(!view||view.x0<0||view.y0<0||view.x1>7800||view.y1>7800)return false;
- const overlaps=([x,y,w,h])=>view.x0<=x+w&&view.x1>=x&&view.y0<=y+h&&view.y1>=y;
- return !(groveTrailTile&&overlaps([1835,475,800,760]))&&!ashenTrailCuts.some(overlaps);
+// The original decoded trail alpha is already read once by scenery tidy.
+// Conservative 8×8 source-pixel occupancy prefix sums for the six authored
+// cuts let us prove that a visible cut contains no ink before skipping it.
+let trailCutCoverage=null;
+const groveTrailCut=[1835,475,800,760];
+const trailCutSize=8;
+const trailCutRects=[groveTrailCut,...ashenTrailCuts];
+function buildTrailCutCoverage(pixels){
+ if(pixels?.length!==2600*2600*4){trailCutCoverage=null;return;}
+ const masks=trailCutRects.map(([x,y,w,h])=>{
+  const left=Math.max(0,Math.floor((x/3-2)/trailCutSize)),top=Math.max(0,Math.floor((y/3-2)/trailCutSize));
+  const right=Math.min(325,Math.ceil(((x+w)/3+2)/trailCutSize)),bottom=Math.min(325,Math.ceil(((y+h)/3+2)/trailCutSize));
+  const cols=right-left,rows=bottom-top,stride=cols+1,sum=new Uint32Array((cols+1)*(rows+1));
+  for(let iy=0;iy<rows;iy++){
+   let row=0;
+   for(let ix=0;ix<cols;ix++){
+    let ink=0;const sx=(left+ix)*trailCutSize,sy=(top+iy)*trailCutSize;
+    for(let yy=sy;yy<Math.min(2600,sy+trailCutSize)&&!ink;yy++)
+     for(let xx=sx;xx<Math.min(2600,sx+trailCutSize);xx++)if(pixels[(yy*2600+xx)*4+3]){ink=1;break;}
+    row+=ink;sum[(iy+1)*stride+ix+1]=sum[iy*stride+ix+1]+row;
+   }
+  }
+  return {left,top,right,bottom,stride,sum};
+ });
+ trailCutCoverage={source:paintedTrails.currentSrc||paintedTrails.src,masks};
 }
+function trailCutHasInk(i,x0,y0,x1,y1){
+ const m=trailCutCoverage?.masks[i];
+ if(!m||trailCutCoverage.source!==(paintedTrails.currentSrc||paintedTrails.src))return true;
+ // Nearest-neighbour image sampling and antialiased clip boundary: expand
+ // by two source pixels before testing; any nonzero block retains the cut.
+ const l=Math.floor((x0/3-2)/trailCutSize),t=Math.floor((y0/3-2)/trailCutSize);
+ const r=Math.ceil((x1/3+2)/trailCutSize),b=Math.ceil((y1/3+2)/trailCutSize);
+ if(l<m.left||t<m.top||r>m.right||b>m.bottom)return true;
+ const x=l-m.left,y=t-m.top,xx=r-m.left,yy=b-m.top,k=m.stride,a=m.sum;
+ return a[yy*k+xx]-a[y*k+xx]-a[yy*k+x]+a[y*k+x]>0;
+}
+function rebirthTrailCutMask(view){
+ if(!view||view.x0<0||view.y0<0||view.x1>7800||view.y1>7800)return null;
+ let mask=0;
+ for(const [i,[x,y,w,h]] of trailCutRects.entries()){
+  if(i===0&&!groveTrailTile)continue;
+  const l=Math.max(view.x0,x),t=Math.max(view.y0,y),r=Math.min(view.x1,x+w),b=Math.min(view.y1,y+h);
+  if(l<=r&&t<=b&&trailCutHasInk(i,l,t,r,b))mask|=1<<i;
+ }
+ return mask;
+}
+function rebirthTrailClipClear(view){return rebirthTrailCutMask(view)===0;}
 function path(){
  if(paintedTrailsReady){
   const view=rebirthWoodlandMode?rebirthRenderBounds(ctx,12):null;
-  const unclipped=rebirthTrailClipClear(view)&&ctx.globalCompositeOperation==='source-over'&&
-   !ctx.shadowBlur&&!ctx.shadowOffsetX&&!ctx.shadowOffsetY&&(!ctx.filter||ctx.filter==='none');
-  // Canvas current paths are not saved/restored. Preserve the same path
-  // on both branches so downstream draws cannot observe a different one.
+  const standard=ctx.globalCompositeOperation==='source-over'&&!ctx.shadowBlur&&!ctx.shadowOffsetX&&!ctx.shadowOffsetY&&(!ctx.filter||ctx.filter==='none');
+  const normalScale=view&&ctx.canvas.width/(view.x1-view.x0-24)>=.2&&ctx.canvas.height/(view.y1-view.y0-24)>=.2;
+  const mask=standard&&normalScale?rebirthTrailCutMask(view):null;
+  // Canvas current paths are not saved/restored. Preserve the full authored
+  // current path even when a proven transparent cut can be omitted.
   ctx.beginPath();ctx.rect(0,0,7800,7800);
-  if(groveTrailTile)ctx.rect(1835,475,800,760);
+  if(groveTrailTile)ctx.rect(...groveTrailCut);
   for(const cut of ashenTrailCuts)ctx.rect(...cut);
-  if(unclipped){
+  if(mask===0){
    const smooth=ctx.imageSmoothingEnabled;ctx.imageSmoothingEnabled=false;
    try{rebirthTrailImage(ctx,paintedTrails,view);}finally{ctx.imageSmoothingEnabled=smooth;}
   }else{
-   ctx.save();ctx.imageSmoothingEnabled=false;ctx.clip('evenodd');
+   ctx.save();ctx.imageSmoothingEnabled=false;
+   ctx.clip('evenodd');
    rebirthTrailImage(ctx,paintedTrails,view);ctx.restore();
   }
  }
@@ -18894,6 +18936,7 @@ function tidySceneryPlacement(){
  const trees=new Set(['tree','fir','palm','bareTree']),plants=new Set(['flower','bush','mushroom','herb','grass','fern']);
  const all=objects.concat(worldEditorData.placed).filter(o=>!worldEditorHidden.has(o.id));
  const c=document.createElement('canvas');c.width=c.height=2600;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(paintedTrails,0,0);const pixels=g.getImageData(0,0,2600,2600).data;
+ buildTrailCutCoverage(pixels);
  function onTrail(x,y,r){
   for(let a=0;a<9;a++){
    const angle=a*2.399,rr=a===0?0:r,wx=x+Math.cos(angle)*rr,wy=y+Math.sin(angle)*rr;
