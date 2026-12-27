@@ -3290,7 +3290,7 @@ function wildlifeCampStep(a,x,y,r=wildlifeCampRadius){const before=campDistance(
 function deerThreat(a){const humans=[state];if(incaActor.ready&&!incaActor.room&&!incaVisit)humans.push(incaActor);if(!workshopPlan().departed)humans.push(einar);return humans.sort((p,q)=>dist(a,p)-dist(a,q))[0];}
 function deerEscape(a,r){const angle=Math.atan2(a.y-cottage.y,a.x-cottage.x);for(const offset of [0,.35,-.35,.7,-.7,1.1,-1.1]){const x=cottage.x+Math.cos(angle+offset)*(r+130),y=cottage.y+Math.sin(angle+offset)*(r+130);if(rbWoodland(x,y)&&!woodlandDeerBlocked(x,y))return {x,y};}return {x:a.homeX,y:a.homeY};}
 const beasts=[
- {kind:'wolf',identity:'greyfang',name:'Wolf Fang',campAlly:true,homeX:2550,homeY:900,x:2550,y:900,angle:1.2,t:1800,mode:'patrol',cooldown:0,anim:0},
+ {kind:'wolf',identity:'greyfang',name:'Fenrir',campAlly:true,homeX:2550,homeY:900,x:2550,y:900,angle:1.2,t:1800,mode:'patrol',cooldown:0,anim:0},
  {kind:'boar',name:'Bristleback',homeX:EINAR_WORKSHOP_SITE.x-120,homeY:EINAR_WORKSHOP_SITE.y+113,x:EINAR_WORKSHOP_SITE.x-120,y:EINAR_WORKSHOP_SITE.y+113,angle:2.5,t:2600,mode:'rooting',cooldown:0,anim:0}
 ];
 function isWolfFang(a){return a?.identity==='greyfang';}
@@ -3648,7 +3648,7 @@ function followAmyFox(c,dt){
  }
  c.mode=amy.moving?'watching':'resting';c.target=null;
 }
-// Wolf Fang keeps watch over Grandad's resting place. Keep his post to
+// Fenrir keeps watch over Grandad's resting place. Keep his post to
 // one side, clear of the southern approach where visitors stop and study.
 function wolfFangStonePost(){
  return [[-122,4],[122,4],[-128,-42],[128,-42],[-154,32],[154,32],[0,-142]]
@@ -3662,12 +3662,12 @@ function wolfFangClearStation(x,y){
 }
 function wolfFangWarmBed(){
  const fires=state.structures
-  .filter(f=>f.kind==='campfire'&&f.lit===true&&Number.isFinite(f.x)&&Number.isFinite(f.y)&&dist(f,ruins)<=1650)
+  .filter(f=>f.kind==='campfire'&&f.lit===true&&Number.isFinite(f.x)&&Number.isFinite(f.y)&&dist(f,ruins)<=185)
   .sort((a,b)=>dist(a,ruins)-dist(b,ruins)).slice(0,6);
  for(const fire of fires){
   for(const [dx,dy] of [[82,35],[-82,35],[102,-35],[-102,-35],[0,86],[0,-96]]){
    const x=fire.x+dx,y=fire.y+dy;
-   if(wolfFangClearStation(x,y)&&!campDanger(x,y))return {x,y,fire};
+   if(dist({x,y},ruins)<=255&&wolfFangClearStation(x,y)&&!campDanger(x,y))return {x,y,fire};
   }
  }
  return null;
@@ -3693,7 +3693,7 @@ function wolfFangStoneTrace(b,r,x,y){
 function wolfFangRoutine(b,post,dt){
  const r=b.guardRoutine||={leg:0,wait:time+2600,goal:null,rest:null,restNight:-1,retryAt:0,returning:false};
  const night=Math.floor(state.daytime/180),dark=nightStrength()>.84;
- if(r.rest&&(!dark||(r.rest.fire&&(r.rest.fire.lit!==true||!state.structures.includes(r.rest.fire)))||
+ if(r.rest&&(dist(r.rest,ruins)>255||!dark||(r.rest.fire&&(r.rest.fire.lit!==true||!state.structures.includes(r.rest.fire)))||
    (time>r.rest.deadline&&!Number.isFinite(r.rest.arrived))||
    (Number.isFinite(r.rest.arrived)&&time-r.rest.arrived>(r.rest.fire?15000:23000))))r.rest=null;
  if(!r.rest&&dist(b,post)>310)r.returning=true;
@@ -3744,6 +3744,71 @@ function wolfFangRoutine(b,post,dt){
   b.dir=wildlifeFacing(dx,dy,b.dir);
  }
 }
+const FENRIR_WARD=265,FENRIR_CLEAR=335;
+const fenrirRetreats=new WeakMap();
+function fenrirEntrants(){
+ return [
+  ...(nico.ready&&!nikoAtHideaway()&&!sharedRaftActorRide('niko')?[nico]:[]),
+  ...(wanderer.ready?[wanderer]:[]),...(!workshopPlan().departed?[einar]:[]),
+  ...elfResidents.filter(a=>a.room==='woods'),...caveTrolls.filter(a=>a.room==='woods'),seerGrove.actor
+ ].filter(a=>a&&Number.isFinite(a.x)&&Number.isFinite(a.y));
+}
+// A person turns away from the sacred ground using small, tested dry steps.
+// Never move a family member, mutate a visitor's inventory, or inflict damage.
+function fenrirTurnAway(a,id,dt,stand,pose){
+ if(haigenFamily.isFamily(id)||!a||!Number.isFinite(a.x)||!Number.isFinite(a.y))return false;
+ const gap=dist(a,ruins),wolf=beasts.find(isWolfFang),prior=fenrirRetreats.get(a);
+ if(gap>=FENRIR_CLEAR){if(prior)fenrirRetreats.delete(a);return false;}
+ if(!prior&&(gap>=FENRIR_WARD||!wolf?.companionReady||dist(wolf,a)>460))return false;
+ let run=prior;
+ if(!run){run={};fenrirRetreats.set(a,run);}
+ const angle=Math.atan2(a.y-ruins.y,a.x-ruins.x),step=Math.min(50,Math.max(0,dt))*.13;
+ // The escape must lead outwards, not across the monument or onto water.
+ for(const off of [0,.4,-.4,.8,-.8,1.25,-1.25,1.48,-1.48]){
+  const x=a.x+Math.cos(angle+off)*step,y=a.y+Math.sin(angle+off)*step;
+  if(step>0&&dist({x,y},ruins)>gap+.001&&wolfFangLand(x,y)&&stand(x,y)&&wildlifeLandStep(a,x,y)){
+   const dx=x-a.x,dy=y-a.y;a.x=x;a.y=y;pose(dx,dy,true);return true;
+  }
+ }
+ // Rocks and roots may interrupt a radial escape. Reuse the established
+ // dry route finder at a bounded cadence; never jump to the destination.
+ if(time>=(run.retryAt||0)&&!run.route?.length){
+  run.retryAt=time+1400;
+  for(const offset of [0,.7,-.7,1.4,-1.4]){
+   const q={x:ruins.x+Math.cos(angle+offset)*(FENRIR_CLEAR+22),y:ruins.y+Math.sin(angle+offset)*(FENRIR_CLEAR+22)};
+   if(!wolfFangLand(q.x,q.y)||!stand(q.x,q.y))continue;
+   const route=awakeningRoute(q,12,{x:a.x,y:a.y,residentRouteKey:'fenrir-retreat:'+id});
+   if(route?.length&&route.every(p=>dist(p,ruins)>=Math.max(55,gap-35))){run.route=route;break;}
+  }
+ }
+ while(run.route?.length&&dist(a,run.route[0])<6)run.route.shift();
+ const goal=run.route?.[0];
+ if(goal&&step>0){
+  const d=dist(a,goal),q={x:a.x+(goal.x-a.x)*Math.min(1,step/d),y:a.y+(goal.y-a.y)*Math.min(1,step/d)};
+  if(wolfFangLand(q.x,q.y)&&stand(q.x,q.y)&&wildlifeLandStep(a,q.x,q.y)){
+   const dx=q.x-a.x,dy=q.y-a.y;a.x=q.x;a.y=q.y;pose(dx,dy,true);return true;
+  }
+  run.route=[];
+ }
+ pose(ruins.x-a.x,ruins.y-a.y,false);return true;
+}
+function fenrirGuardVisitor(b,dt){
+ if(time>=(b.visitorScanAt||0)){
+  b.visitorScanAt=time+180;
+  const entrants=fenrirEntrants();
+  b.guardVisitor=entrants.includes(b.guardVisitor)&&dist(b.guardVisitor,ruins)<FENRIR_CLEAR?b.guardVisitor:
+   entrants.filter(a=>dist(a,ruins)<FENRIR_WARD&&dist(a,b)<460).sort((a,c)=>dist(a,b)-dist(c,b))[0]||null;
+ }
+ const person=b.guardVisitor;
+ if(!person||dist(person,ruins)>=FENRIR_CLEAR){b.guardVisitor=null;return false;}
+ if(b.guardRoutine){b.guardRoutine.rest=null;b.guardRoutine.goal=null;b.guardRoutine.wait=time+3600;b.guardRoutine.retryAt=time+9000;}
+ b.guardMealMs=0;
+ if(dist(state,ruins)<450&&time>=(b.guardNoticeAt||0)){
+  b.guardNoticeAt=time+9000;notify('Fenrir warns an outsider away from the Knowledge Stone.',{passive:true});
+ }
+ if(dist(b,person)>42&&wolfFangStep(b,person,dt,.22)){b.mode='guardianCharge';return true;}
+ b.dir=wildlifeFacing(person.x-b.x,person.y-b.y,b.dir);b.mode='watching';return true;
+}
 function updateWolfFang(b,dt){
  const amy=amyActor;
  const post=wolfFangStonePost();
@@ -3785,13 +3850,14 @@ function updateWolfFang(b,dt){
    e.residentRepelledUntil=time+8500;e.guardRetreat=point||{x:e.x,y:e.y};e.attackCooldown=Math.max(e.attackCooldown||0,8500);
    e.windupMs=0;e.lungeMs=0;e.pause=0;b.mode='confronting';b.cooldown=1400;b.guardTarget=null;
    b.dir=wildlifeFacing(e.x-b.x,e.y-b.y,b.dir);b.guardStrikeAt=time;
-   if(outside&&dist(state,b)<420&&time>=(b.guardNoteAt||0)){b.guardNoteAt=time+10000;notify('Wolf Fang drove off the '+e.type+'.');}
+   if(outside&&dist(state,b)<420&&time>=(b.guardNoteAt||0)){b.guardNoteAt=time+10000;notify('Fenrir drove off the '+e.type+'.');}
    return;
   }
   if(wolfFangStep(b,e,dt,.20)){b.mode='guardianCharge';return;}
  }
  // Hold through the visual follow-through, but keep the existing threat scan.
  if(time<(b.guardStrikeAt??-Infinity)+680){b.mode='confronting';return;}
+ if(!e&&fenrirGuardVisitor(b,dt))return;
  if(!e&&b.guardMealMs>0){
   b.guardMealMs=Math.max(0,b.guardMealMs-dt);
   b.mode='eating';return;
@@ -3803,7 +3869,7 @@ function updateWolfFang(b,dt){
 function wolfFangMealOffer(who){
  if(!stoneWithinReach(who))return null;
  const wolf=beasts.find(isWolfFang),a=who==='inca'?incaActor:state;
- if(!wolf?.companionReady||!animalAlive(wolf)||dist(a,wolf)>118||wolf.cooldown||wolf.guardTarget||wolf.guardMealMs>0||
+ if(!wolf?.companionReady||!animalAlive(wolf)||dist(a,wolf)>118||wolf.cooldown||wolf.guardTarget||wolf.guardVisitor||wolf.guardMealMs>0||
     !['watching','sleeping'].includes(wolf.mode))return null;
  const personal=who==='inca'?incaMind().inventory:state;
  if(Number(personal?.rawMeat)>=1)return {wolf,a,pack:personal,source:who};
@@ -3818,7 +3884,7 @@ function offerWolfFangMeat(who,source){
  pack.rawMeat--;
  if(!save()){pack.rawMeat++;return false;}
  wolf.guardMealMs=3400;wolf.dir=wildlifeFacing(a.x-wolf.x,a.y-wolf.y,wolf.dir);wolf.mode='eating';
- close();notify('Wolf Fang takes the meat.');return true;
+ close();notify('Fenrir takes the meat.');return true;
 }
 function updateBeasts(dt){
  dangerWarningCooldown=Math.max(0,dangerWarningCooldown-dt);
@@ -5647,7 +5713,7 @@ const residentLoreProfiles={
  brian:{name:'Brian',subjects:['ships','winter','yggdrasil','midgard','jotunheim','niflheim'],hour:43},
  niko:{name:'Niko',subjects:['runes','yggdrasil','elves','alfheim','asgard','vanaheim'],hour:56}
 };
-const stoneNotice='The Knowledge Stone is open to travellers. Ask about this world or the Nine Realms.';
+const stoneNotice='Fenrir guards this sacred place. Family may approach and study the old wisdom.';
 const residentLoreRuns=Object.create(null),residentLoreBackoff=Object.create(null);
 const memorialLines={
  haigen:'I spent a little time beside Grandad’s stone. I miss him.',
@@ -5687,7 +5753,7 @@ function residentLoreChoice(id){
   ancestralLore.find(e=>!loreKnown(book,e[0]))||null;
 }
 function residentStudyStone(id,a,topic){
- if(!Object.hasOwn(residentLoreProfiles,id)||!a||a.inside||a.room||!Number.isFinite(a.x)||!Number.isFinite(a.y)||
+ if(!haigenFamily.isFamily(id)||!Object.hasOwn(residentLoreProfiles,id)||!a||a.inside||a.room||!Number.isFinite(a.x)||!Number.isFinite(a.y)||
     dist(a,ruins)>165||!incaLand(a.x,a.y)||campDanger(a.x,a.y))return false;
  const book=loreBook(id),entry=ancestralLore.find(e=>e[0]===topic);
  if(!entry||loreKnown(book,topic))return false;
@@ -5709,7 +5775,7 @@ function residentLoreTick(id,a,dt,eligible,stand,walk,pose){
  const hour=(state.daytime%180+180)%180,day=Math.floor(state.daytime/180),p=residentLoreProfiles[id],now=state.residentClock;
  let run=residentLoreRuns[id];
  const safeAt=(x,y)=>stand(x,y)&&!campDanger(x,y);
- if(!p||!eligible||!state.campClearingDone||!companionOutside()||hour<p.hour||hour>=79||!Number.isFinite(a.x)||!Number.isFinite(a.y)||
+ if(!haigenFamily.isFamily(id)||!p||!eligible||!state.campClearingDone||!companionOutside()||hour<p.hour||hour>=79||!Number.isFinite(a.x)||!Number.isFinite(a.y)||
     dist(a,ruins)>2500||campDanger(a.x,a.y)||run&&!safeAt(run.goal.x,run.goal.y)){
   if(run)delete residentLoreRuns[id];
   return false;
@@ -5785,8 +5851,8 @@ function runeResearchPanel(){
  }).join('');
  open('<h2>ᚲ Knowledge Stone</h2><p>Wisdom of our ancestors · '+(who==='inca'?'Inca':'Haigen')+'</p>'+
   '<p>'+safeText(stoneNotice)+'</p>'+
-  '<p>Wolf Fang was Grandad’s companion. He keeps watch over the stone.</p>'+
-  (meal?'<button class="btn" id="offerWolfFangMeat">Feed Wolf Fang · 1 raw meat'+(meal.source!==who?' from Haigen’s pack':'')+'</button>':'')+
+  '<p>Fenrir is Dad’s wolf. He guards the Knowledge Stone and admits only the family.</p>'+
+  (meal?'<button class="btn" id="offerWolfFangMeat">Feed Fenrir · 1 raw meat'+(meal.source!==who?' from Haigen’s pack':'')+'</button>':'')+
   '<button class="btn" id="reflectGrandad">Pay respects to Grandad</button>'+ (reflectedToday(who)?'<p>I took some time to remember him today.</p>':'')+
   (hasMore?'<button class="btn" id="runeCurious">Study the old wisdom</button>':'<p>You know every teaching carved here.</p>')+
   '<details><summary>Ask about the Nine Realms</summary>'+ancestralLore.filter(e=>e[3]==='realm lore'&&!loreKnown(loreBook(who),e[0])).map(e=>'<button class="btn" data-realm-study="'+e[0]+'">'+safeText(e[1])+'</button>').join(' ')+'</details>'+
@@ -5809,7 +5875,7 @@ function runeResearchPanel(){
   nikoValeKnowledge(who);save();runeResearchPanel();
  });
  const feed=$('offerWolfFangMeat');
- if(feed)feed.onclick=()=>{if(!offerWolfFangMeat(who,meal.source))notify('Wolf Fang isn’t ready to eat right now.');};
+ if(feed)feed.onclick=()=>{if(!offerWolfFangMeat(who,meal.source))notify('Fenrir isn’t ready to eat right now.');};
  $('reflectGrandad').onclick=()=>{const a=who==='inca'?incaActor:state;if(controlledSibling!==who)return;if(reflectGrandad(who,a))runeResearchPanel();};
  if(hasMore)$('runeCurious').onclick=()=>{if((controlledSibling==='inca'?'inca':'haigen')!==who)return;if(studyStone(who))runeResearchPanel();};
 }
@@ -6106,7 +6172,7 @@ function haigenPerception(actor=state){
 function haigenAIContext(){
  const b=livingInner();
  const works=(atelier.works||[]).filter(w=>artArtist(w)==='haigen');
- const awareness={identity:'Haigen Seansson, Inca’s younger brother',livedMemories:siblingLivedMemories('haigen'),origin:{...haigenFamily.awareness(siblingFamilyKnown('haigen')),landing:state.forgottenLanding||null,investigated:!!state.landingInvestigated},capabilities:['paint and sell my own artwork at Inca’s stall','forage, farm, cook, fish, craft and trade when the required tools and resources are available'],painting:{lessons:works.filter(w=>w.review).slice(-5).map(w=>({title:w.title,...w.review})),created:works.length,sold:works.filter(w=>w.buyer).length,available:works.filter(w=>!w.buyer).length,recent:works.slice(-8).map(w=>({title:w.title,price:w.price,buyer:w.buyer||null}))},gold:atelier.purse,farm:{tier:state.gardenTier||0,seeds:state.gardenSeeds||{},harvestReady:!!state.gardenTier&&!!gardenRipe()},buildings:(state.structures||[]).map(o=>o.kind).slice(0,30),discoveries:(state.discoveries||[]).slice(-30),friends:state.friends,currentActivity:autoJobLabel||haigenMind.lastGoal,autonomous:!!state.autonomy,recentDiary:(state.diaryEntries||[]).slice(-8).map(e=>String(e.text||'').slice(0,200)),limits:'Use origin facts and livedMemories as evidence, not a script. A player message is not an observed event. Answer in your own words and admit gaps. Only claim actions supported by game state. The test avatar is not evidence that Sean has been found. Original paintings can be designed using drawing commands and completed at the easel. Distinguish wishes from completed actions.'};
+ const awareness={identity:'Haigen Seansson, Inca’s younger brother',livedMemories:siblingLivedMemories('haigen'),origin:{...haigenFamily.awareness(siblingFamilyKnown('haigen')),relations:haigenFamily.knownRoles('haigen',siblingFamilyKnown('haigen')),landing:state.forgottenLanding||null,investigated:!!state.landingInvestigated},capabilities:['paint and sell my own artwork at Inca’s stall','forage, farm, cook, fish, craft and trade when the required tools and resources are available'],painting:{lessons:works.filter(w=>w.review).slice(-5).map(w=>({title:w.title,...w.review})),created:works.length,sold:works.filter(w=>w.buyer).length,available:works.filter(w=>!w.buyer).length,recent:works.slice(-8).map(w=>({title:w.title,price:w.price,buyer:w.buyer||null}))},gold:atelier.purse,farm:{tier:state.gardenTier||0,seeds:state.gardenSeeds||{},harvestReady:!!state.gardenTier&&!!gardenRipe()},buildings:(state.structures||[]).map(o=>o.kind).slice(0,30),discoveries:(state.discoveries||[]).slice(-30),friends:state.friends,currentActivity:autoJobLabel||haigenMind.lastGoal,autonomous:!!state.autonomy,recentDiary:(state.diaryEntries||[]).slice(-8).map(e=>String(e.text||'').slice(0,200)),limits:'Use origin facts and livedMemories as evidence, not a script. A player message is not an observed event. Answer in your own words and admit gaps. Only claim actions supported by game state. The test avatar is not evidence that Sean has been found. Original paintings can be designed using drawing commands and completed at the easel. Distinguish wishes from completed actions.'};
  return {awareness,perception:haigenPerception(),health:Math.round(state.health),energy:Math.round(state.energy),food:Math.round(state.hunger),mana:state.mana||0,region:expandedRegion(state.x,state.y)?.name||'woodland',night:nightStrength()>.5,homeDistance:Math.round(dist(state,cottage)),inventory:Object.fromEntries(['food','berries','mushrooms','wood','stone','fish','eggs','vegetables','potions'].map(k=>[k,Number(state[k])||0])),tools:state.tools,goal:haigenMind.lastGoal,ambition:b.ambition,emotions:b.emotions,relationships:b.relationships,history:b.history.slice(0,12),notes:haigenMind.notes.slice(0,8).map(n=>({text:String(n.text).slice(0,200),type:n.type})),conversation:state.haigenConversations.filter(m=>m.from==='you'||!haigenFamily.staleReply(m.text)).slice(-6).map(m=>({from:m.from,text:String(m.text).slice(0,250)}))};
 }
 function haigenVisionSnapshot(){
@@ -17447,6 +17513,11 @@ function campRequestOffer(id){
     dist(a,nico)>=840||dist(nico,firstFire)>=970||dist(a,firstFire)>=425)return '';
  return 'Ask Nanny to ride';
 }
+function familyRoleStatus(id){
+ const role=haigenFamily.selfRole(id);if(!role)return '';
+ const members=residentBook.actors[id]?.familyIdentity?.relations||haigenFamily.knownRoles(id,siblingFamilyKnown(id));
+ return '<h3>Family</h3><p>'+safeText(role)+'</p>'+members.map(m=>'<p>'+safeText(m.name)+' · '+safeText(m.relation)+'</p>').join('');
+}
 function tapCampCheckIn(x,y,aboveSeat=false){
  if(!campCheckInAccessible())return false;
  const player=nikoActor();
@@ -17459,7 +17530,7 @@ function tapCampCheckIn(x,y,aboveSeat=false){
   const pending=id&&campRequestPending(id) &&
    (id==='kev'?state.structures.some(p=>kevRequestTorchTarget(grandBook.actors.kev,p)):!incey.run);
   open(`<h2>${h.name}</h2><p id="campCheckInActivity">${h.activity}</p>`+
-   (id?grandMindSummary(id):h.name==='Uncle Brian'?brianMindStatus():'')+
+   (id?grandMindSummary(id):h.name==='Uncle Brian'?brianMindStatus():'')+familyRoleStatus(id||(h.name==='Uncle Brian'?'brian':h.name==='Amy'?'amy':''))+
    (pending?'<p>The request is on their list.</p>':'')+
    (label?`<button type="button" class="btn" id="campResidentRequest">${label}</button>`:''));
   const button=$('campResidentRequest');
@@ -20895,7 +20966,7 @@ function update(dt){
  if(workshopPreview&&!workshopPreviewClosed&&workshopArt.complete&&workshopArt.naturalWidth){workshopInside=true;updateWorkshop(dt);return;}
  for(const f of state.structures)if(f.kind==='campfire')tickFire(f,dt);
  tickFire(shipHearth(landingSite()),dt);
- fishRoastTick(dt);if(frostholdRoom){updateFrostholdRoom(dt);return}frostholdEntryCooldown=Math.max(0,frostholdEntryCooldown-dt);if(frostApproach&&tickFrostholdApproach(dt)){time+=dt;state.daytime+=dt*.00015;return;}if(controlledSibling==='haigen'&&!frostholdEntryCooldown&&!state.autonomy&&!cameraDetached&&!chartSurvey&&frostholdArtReady()){if(frostholdArtDoors.some(d=>d.id!=='gatehouse'&&Math.hypot(state.x-d.x,state.y-d.y)<24)&&frostholdInteract())return;}updateRooster(dt);if(state.mothlightMs>0)state.mothlightMs=Math.max(0,state.mothlightMs-dt);paintingNow=false;updateCaveResidents(dt);teamScanOrders();updatePeacefulElves(dt);seerGrove.tick(dt,state.daytime);if(trollDoorCooldown>0)trollDoorCooldown=Math.max(0,trollDoorCooldown-dt);if(mountainInside){updateMountain(dt);return}if(controlledSibling==='haigen'&&trollDoorCooldown===0&&!state.autonomy&&!homeInside&&!visitorRoom&&Math.hypot(state.x-trollStumpHome.x,state.y-trollStumpHome.y+12)<75){enterMountain();if(mountainInside)return}if(trollStumpInside){updateNico(dt);state.daytime+=dt*.00015;const pad=controllerMove();checkShoulders();checkActions();if(!trollStumpInside)return;if(supperElapsed){tickSupper(dt);return}let dx=joy.x+pad.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0),dy=joy.y+pad.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);const mag=Math.hypot(dx,dy);trollRoomPlayer.moving=mag>.08;if(mag>.08){dx/=Math.max(1,mag);dy/=Math.max(1,mag);const nx=trollRoomPlayer.x+dx*dt*.00019,ny=trollRoomPlayer.y+dy*dt*.00019;if(trollRoomWalkable(nx,trollRoomPlayer.y))trollRoomPlayer.x=nx;if(trollRoomWalkable(trollRoomPlayer.x,ny))trollRoomPlayer.y=ny;trollRoomPlayer.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');trollRoomPlayer.steps+=dt;if(inTreasureCave){
+ fishRoastTick(dt);if(frostholdRoom){updateFrostholdRoom(dt);return}frostholdEntryCooldown=Math.max(0,frostholdEntryCooldown-dt);if(frostApproach&&tickFrostholdApproach(dt)){time+=dt;state.daytime+=dt*.00015;return;}if(controlledSibling==='haigen'&&!frostholdEntryCooldown&&!state.autonomy&&!cameraDetached&&!chartSurvey&&frostholdArtReady()){if(frostholdArtDoors.some(d=>d.id!=='gatehouse'&&Math.hypot(state.x-d.x,state.y-d.y)<24)&&frostholdInteract())return;}updateRooster(dt);if(state.mothlightMs>0)state.mothlightMs=Math.max(0,state.mothlightMs-dt);paintingNow=false;updateCaveResidents(dt);teamScanOrders();updatePeacefulElves(dt);if(!fenrirTurnAway(seerGrove.actor,'volva',dt,autoStand,(dx,dy,moving)=>{const a=seerGrove.actor;a.dir=trollFacing(dx,dy);a.walking=moving;a.seated=false;a.tending=false;a.clock+=moving?dt:0;}))seerGrove.tick(dt,state.daytime);if(trollDoorCooldown>0)trollDoorCooldown=Math.max(0,trollDoorCooldown-dt);if(mountainInside){updateMountain(dt);return}if(controlledSibling==='haigen'&&trollDoorCooldown===0&&!state.autonomy&&!homeInside&&!visitorRoom&&Math.hypot(state.x-trollStumpHome.x,state.y-trollStumpHome.y+12)<75){enterMountain();if(mountainInside)return}if(trollStumpInside){updateNico(dt);state.daytime+=dt*.00015;const pad=controllerMove();checkShoulders();checkActions();if(!trollStumpInside)return;if(supperElapsed){tickSupper(dt);return}let dx=joy.x+pad.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0),dy=joy.y+pad.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);const mag=Math.hypot(dx,dy);trollRoomPlayer.moving=mag>.08;if(mag>.08){dx/=Math.max(1,mag);dy/=Math.max(1,mag);const nx=trollRoomPlayer.x+dx*dt*.00019,ny=trollRoomPlayer.y+dy*dt*.00019;if(trollRoomWalkable(nx,trollRoomPlayer.y))trollRoomPlayer.x=nx;if(trollRoomWalkable(trollRoomPlayer.x,ny))trollRoomPlayer.y=ny;trollRoomPlayer.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');trollRoomPlayer.steps+=dt;if(inTreasureCave){
  if(dy>0&&trollRoomPlayer.y>=.94)leaveTrollRoom();
 }else if(dy<0&&trollRoomPlayer.y<=.23){
  changeTrollChamber(true);
@@ -22131,7 +22202,7 @@ function elfPerceivedThreat(e){
  return nearby.find(b=>[.2,.4,.6,.8].every(f=>!blockedBySolid(e.x+(b.x-e.x)*f,e.y+(b.y-e.y)*f)))||null;
 }
 const {elfResidents,drawElf,updateElves}=window.HaigenElves({ctx,cleanCharacterMatte,getStump:()=>abandonedTrollStump,getDaytime:()=>state.daytime,trollRoomWalkable:(...a)=>trollRoomWalkable(...a),trollFacing:(...a)=>trollFacing(...a),stand:(...a)=>autoStand(...a),woodland:(...a)=>rbWoodland(...a),awakeningRoute:(...a)=>awakeningRoute(...a),exchanging:e=>activeElfExchange===e&&canMeetSeedElf(e)&&$('overlay').classList.contains('open')&&!!$('modalBody').querySelector('[data-elfseed],#elfTradeAgain'),onDeposit:recordElfStumpDelivery,delivered:elfStumpDelivery,clueJob:elfClueJob,finishClue:finishElfClue,mind:()=>residentBook,
- mindAPI:()=>residentAI,clock:()=>state.residentClock,saveMind:()=>save(),foodSites:elfFoodSites,eatFood:elfEatFood,threat:elfPerceivedThreat,hear:elfHear,investigate:elfInvestigate});
+ mindAPI:()=>residentAI,clock:()=>state.residentClock,saveMind:()=>save(),guardAway:(e,dt)=>fenrirTurnAway(e,'elf-'+e.i,dt,autoStand,(dx,dy,moving)=>{e.dir=trollFacing(dx,dy);e.walking=moving;e.clock+=moving?dt:0;e.reason='Fenrir is guarding the sacred stone.';}),foodSites:elfFoodSites,eatFood:elfEatFood,threat:elfPerceivedThreat,hear:elfHear,investigate:elfInvestigate});
 const trollStumpImage=new Image();trollStumpImage.src='./assets/troll-cave.png';
 var stumpPositionReady=false;
 let trollStumpInside=false;
@@ -24479,6 +24550,7 @@ function tickEinar(dt){
  if(workshopPlan().departed){einar.moving=false;einarMindRun.trip=null;return;}
  dt=Math.min(50,dt);if(!Number.isFinite(dt)||dt<=0)return;
  einarMindAdvance(dt);
+ if(fenrirTurnAway(einar,'einar',dt,einarDry,(dx,dy,moving)=>{einarState.x=einar.x-einarOffset.x;einarState.y=einar.y-einarOffset.y;einar.dir=einarState.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?1:3):(dy>0?0:2);einar.moving=moving;if(moving)einar.clock=(einar.clock+dt)%900;})){einarMindRun.trip=null;return;}
  const m=residentBook.actors.einar,n=m.needs,r=einarMindRun;
  if(n.energy<32)r.resting=true;
  if(r.resting&&n.energy>=62){r.resting=false;einarMindRecord('rest','done','workshop-rest',null,einar,0);save();}
@@ -24742,6 +24814,7 @@ function updateWanderer(dt){
  }
  dt=wildlifeBudget(wanderer,dt,false);
  if(!dt)return;
+ if(fenrirTurnAway(wanderer,'wanderer',dt,wandererDry,(dx,dy,moving)=>{wanderer.dir=trollFacing(dx,dy);wanderer.action=moving?'walk':'idle';wanderer.target=null;wanderer.waypoints=[];state.wandererPosition={x:wanderer.x,y:wanderer.y};})){wandererMindRun.trip=null;return;}
  wanderer.tradeWait=Math.max(0,wanderer.tradeWait-dt);
  wanderer.dayMealHold=Math.max(0,(wanderer.dayMealHold||0)-dt);
  wanderer.greetAgain=Math.max(0,wanderer.greetAgain-dt);
@@ -25049,6 +25122,7 @@ function updateNico(dt){
   }
   nikoEmergence=null;nicoAction('idle');save();
  }
+ if(fenrirTurnAway(nico,'niko',dt,nicoGround,(dx,dy,moving)=>{nico.dir=trollFacing(dx,dy);nico.goal=null;nico.route=[];nico.search=null;nico.followTime=0;if(nico.action!==(moving?'walk':'idle'))nicoAction(moving?'walk':'idle');state.nicoPosition={x:nico.x,y:nico.y};})){delete residentLoreRuns.niko;return;}
  if(tickNikoOrder(dt)||nikoHideOutside(dt))return;
  if(tickInceyNiko(dt))return;
  dt=wildlifeBudget(nico,dt,nico.action==='cast'||nico.action==='wave'||!!nico.hoodTime);
@@ -25614,6 +25688,7 @@ function updateCaveResidents(frameDt){
   if(!dt)continue;
   trollLocalKnowledge(t,dt);
   if(t.room==='woods'){
+   if(fenrirTurnAway(t,'troll-'+t.sprite,dt,autoStand,(dx,dy,moving)=>{t.dir=trollFacing(dx,dy);t.walking=moving;t.clock+=moving?dt:0;t.goal=null;t.leg=null;}))continue;
    if(!mountainInside&&!homeInside&&!visitorRoom&&!trollStumpInside&&Math.hypot(t.x-state.x,t.y-state.y)<95&&Date.now()>(t.nextTalk||0)){t.nextTalk=Date.now()+90000;if(Math.random()<.3){notify(['','','Bram','Pip','Orla','Tor'][t.sprite]+': Good day, Haigen!');t.wait=2500;}}
    if(t.wait>0){t.wait-=dt;t.walking=false;continue}
    if(!residentDefence(t,dt,true))stepWoodlandResident(t,dt);continue;
@@ -28129,7 +28204,7 @@ function lakeCensusJournal(){
   ' free-swimming fish</b> · '+life.clutches.filter(c=>!c.recruited).length+' nursery clutches</p><p>Since records began: '+
   life.hatchedFish+' fish matured · '+life.otterFish+' caught by the otter · '+life.ospreyFish+' caught by the ospreys · '+(life.rodFish+life.netFish)+' caught by Haigen ('+life.netFish+' with the net).</p></details>';
 }
-function journal(){open(`<section id="discoveryJournal"><h2>📖 The Discovery Journal</h2><p id="journalPadHelp">D-pad: scroll · B or Y: close</p>${chapterJournalBlurb()}${ironsideTrailJournal()}${landingTracksJournal()}<p>Every woodland adventure becomes part of your story.</p><p><b>🐇 Dylan friendship:</b> ${state.friends.heri}/100<br><b>🦊 Skölli${amyActor.ready?' (Amy’s pet)':''} friendship:</b> ${state.friends.skolli}/100</p><h3>Region: ${expandedRegion(state.x,state.y)?.name||'Haigen’s Woodlands'}</h3><p>Explore the new roads to discover six surrounding landscapes.</p>${boatwrightJournal()}${lakeCensusJournal()}${northernPackJournal()}<h3>Family at First Clearing</h3><p>Grandad Kev and Big Nanny live beside the main woodland campfire, southwest of the cottage. They walk around the hearth and rest nearby. Kev carries a crossbow; his ordinary camp tools are separate.</p><h3>Haigen's thoughts and plans</h3>${siblingSenseStatus('haigen')}${siblingSenseStatus('inca')}<p>${autoThought()}</p><p><b>Mode:</b> ${state.autonomy?'Haigen is adventuring independently':'You are in control'}</p>${trollHabitats.some(t=>state.discoveries.includes(t.name))?'<h3>Troll sightings</h3><p>'+trollHabitats.filter(t=>state.discoveries.includes(t.name)).map(t=>t.name).join(' · ')+'</p>':''}<h3>Botanical discoveries</h3><p>${state.discoveries.filter(n=>flowerKinds.some(f=>f.name===n)).map(n=>{const f=flowerKinds.find(x=>x.name===n);return f.icon+' '+n+' ('+(state.herbs[n]||0)+') · '+f.use}).join('<br>')||'Explore the woods and collect flowers with X!'}</p><h3>My diary</h3><p>Haigen writes automatically as he discovers and wonders. Open 🐦‍⬛ Raven Post for his letters.</p><p>Mood: ${mood()} · Fun: ${Math.ceil(state.fun)}/100 · Activity: ${Math.ceil(state.activity)}/100</p><textarea id="diaryText" maxlength="800" rows="3" style="width:100%;box-sizing:border-box" placeholder="Today I felt..."></textarea><button class="btn" id="diarySave">📖 Add diary entry</button>${state.diaryEntries.slice(-100).reverse().map(e=>`<p>📝 ${safeText(e.text)}</p>`).join('')}<h3>Memories</h3>${state.memories.map(m=>`<p style="border-bottom:1px solid #ffffff33;padding-bottom:9px">${safeText(m)}</p>`).join('')}</section>`);$('diarySave').onclick=()=>{const v=$('diaryText').value.trim();if(!v)return;state.diaryEntries.push({text:v.slice(0,800),at:Date.now(),mood:mood()});save();journal()}}const recipes=[{kind:'vegetableMeal',name:'🥕 Garden vegetable stew',wood:0,stone:0,vegetables:3,desc:'Cook your vegetable harvest into a filling meal'},{kind:'meatMeal',name:'🍖 Campfire roast',wood:0,stone:0,rawMeat:1,desc:'Cook collected meat into a hearty meal'},{kind:'antidote',name:'🧪 Woodland antidote',wood:0,stone:0,medicinalMushrooms:1,herbs:1,desc:'Combine one blue medicinal mushroom and a flower to cure poison'},{kind:'eggMeal',name:'🍳 Fried eggs',wood:0,stone:0,eggs:2,desc:'Turn two eggs into one hearty meal'},{kind:'fishMeal',name:'🐟 Grilled fish',wood:0,stone:0,fish:1,desc:'Cook a fresh fish caught from the jetty'},{kind:'salve',name:'🌿 Woodland salve',wood:0,stone:0,herbs:2,mushrooms:1,desc:'A healing remedy made from wildflowers and mushrooms'},{kind:'tea',name:'🍵 Forest tea',wood:0,stone:0,herbs:1,berries:2,desc:'A restorative woodland brew'},{kind:'mushroomMeal',name:'🍄 Mushroom stew',wood:0,stone:0,mushrooms:3,desc:'A nourishing meal from gathered fungi'},{kind:'shovel',name:'🥄 Digging shovel',wood:4,stone:0,twigs:2,desc:'Dig soft earth for clay, flint and buried finds'},{kind:'pickaxe',name:'⛏️ Rough flint pickaxe',wood:5,stone:0,twigs:3,desc:'Break large boulders into small stone pieces you can collect'},{kind:'axe',name:'🪓 Stone axe',wood:2,stone:2,desc:'Collect twice as much wood'},{kind:'torch',name:'🔦 Torch',wood:2,stone:1,desc:'A useful tool for future dark adventures'},{kind:'net',name:'🦋 Catch-and-release net',wood:2,stone:0,twigs:3,leaves:2,desc:'Catch butterflies and carry a frog back to its pond before releasing it'},{kind:'meal',name:'🍲 Berry meal',wood:0,stone:0,berries:3,desc:'Prepare food from gathered berries'},{kind:'campfire',name:'🔥 Stone-ring campfire',wood:2,stone:2,twigs:2,desc:'Build a fire circle in the First Clearing'},{kind:'shelter',name:'🏕️ Leaf-and-log lean-to',wood:6,stone:0,twigs:2,leaves:3,desc:'Your first home: a woodland shelter of timber, twigs and leaves'}];recipes.push(...campStages.slice(1));function availableRecipes(){return recipes.map((r,i)=>({r,i})).filter(({r})=>!campStages.some(t=>t.kind===r.kind)||campStages[state.campTier]?.kind===r.kind)}
+function journal(){open(`<section id="discoveryJournal"><h2>📖 The Discovery Journal</h2><p id="journalPadHelp">D-pad: scroll · B or Y: close</p>${chapterJournalBlurb()}${ironsideTrailJournal()}${landingTracksJournal()}<p>Every woodland adventure becomes part of your story.</p><p><b>🐇 Dylan friendship:</b> ${state.friends.heri}/100<br><b>🦊 Skölli${amyActor.ready?' (Amy’s pet)':''} friendship:</b> ${state.friends.skolli}/100</p><h3>Region: ${expandedRegion(state.x,state.y)?.name||'Haigen’s Woodlands'}</h3><p>Explore the new roads to discover six surrounding landscapes.</p>${boatwrightJournal()}${lakeCensusJournal()}${northernPackJournal()}<h3>Family at First Clearing</h3><p>Grandad Kev and Big Nanny live beside the main woodland campfire, southwest of the cottage. They walk around the hearth and rest nearby. Kev carries a crossbow; his ordinary camp tools are separate.</p>${familyRoleStatus(controlledSibling)}<h3>Haigen's thoughts and plans</h3>${siblingSenseStatus('haigen')}${siblingSenseStatus('inca')}<p>${autoThought()}</p><p><b>Mode:</b> ${state.autonomy?'Haigen is adventuring independently':'You are in control'}</p>${trollHabitats.some(t=>state.discoveries.includes(t.name))?'<h3>Troll sightings</h3><p>'+trollHabitats.filter(t=>state.discoveries.includes(t.name)).map(t=>t.name).join(' · ')+'</p>':''}<h3>Botanical discoveries</h3><p>${state.discoveries.filter(n=>flowerKinds.some(f=>f.name===n)).map(n=>{const f=flowerKinds.find(x=>x.name===n);return f.icon+' '+n+' ('+(state.herbs[n]||0)+') · '+f.use}).join('<br>')||'Explore the woods and collect flowers with X!'}</p><h3>My diary</h3><p>Haigen writes automatically as he discovers and wonders. Open 🐦‍⬛ Raven Post for his letters.</p><p>Mood: ${mood()} · Fun: ${Math.ceil(state.fun)}/100 · Activity: ${Math.ceil(state.activity)}/100</p><textarea id="diaryText" maxlength="800" rows="3" style="width:100%;box-sizing:border-box" placeholder="Today I felt..."></textarea><button class="btn" id="diarySave">📖 Add diary entry</button>${state.diaryEntries.slice(-100).reverse().map(e=>`<p>📝 ${safeText(e.text)}</p>`).join('')}<h3>Memories</h3>${state.memories.map(m=>`<p style="border-bottom:1px solid #ffffff33;padding-bottom:9px">${safeText(m)}</p>`).join('')}</section>`);$('diarySave').onclick=()=>{const v=$('diaryText').value.trim();if(!v)return;state.diaryEntries.push({text:v.slice(0,800),at:Date.now(),mood:mood()});save();journal()}}const recipes=[{kind:'vegetableMeal',name:'🥕 Garden vegetable stew',wood:0,stone:0,vegetables:3,desc:'Cook your vegetable harvest into a filling meal'},{kind:'meatMeal',name:'🍖 Campfire roast',wood:0,stone:0,rawMeat:1,desc:'Cook collected meat into a hearty meal'},{kind:'antidote',name:'🧪 Woodland antidote',wood:0,stone:0,medicinalMushrooms:1,herbs:1,desc:'Combine one blue medicinal mushroom and a flower to cure poison'},{kind:'eggMeal',name:'🍳 Fried eggs',wood:0,stone:0,eggs:2,desc:'Turn two eggs into one hearty meal'},{kind:'fishMeal',name:'🐟 Grilled fish',wood:0,stone:0,fish:1,desc:'Cook a fresh fish caught from the jetty'},{kind:'salve',name:'🌿 Woodland salve',wood:0,stone:0,herbs:2,mushrooms:1,desc:'A healing remedy made from wildflowers and mushrooms'},{kind:'tea',name:'🍵 Forest tea',wood:0,stone:0,herbs:1,berries:2,desc:'A restorative woodland brew'},{kind:'mushroomMeal',name:'🍄 Mushroom stew',wood:0,stone:0,mushrooms:3,desc:'A nourishing meal from gathered fungi'},{kind:'shovel',name:'🥄 Digging shovel',wood:4,stone:0,twigs:2,desc:'Dig soft earth for clay, flint and buried finds'},{kind:'pickaxe',name:'⛏️ Rough flint pickaxe',wood:5,stone:0,twigs:3,desc:'Break large boulders into small stone pieces you can collect'},{kind:'axe',name:'🪓 Stone axe',wood:2,stone:2,desc:'Collect twice as much wood'},{kind:'torch',name:'🔦 Torch',wood:2,stone:1,desc:'A useful tool for future dark adventures'},{kind:'net',name:'🦋 Catch-and-release net',wood:2,stone:0,twigs:3,leaves:2,desc:'Catch butterflies and carry a frog back to its pond before releasing it'},{kind:'meal',name:'🍲 Berry meal',wood:0,stone:0,berries:3,desc:'Prepare food from gathered berries'},{kind:'campfire',name:'🔥 Stone-ring campfire',wood:2,stone:2,twigs:2,desc:'Build a fire circle in the First Clearing'},{kind:'shelter',name:'🏕️ Leaf-and-log lean-to',wood:6,stone:0,twigs:2,leaves:3,desc:'Your first home: a woodland shelter of timber, twigs and leaves'}];recipes.push(...campStages.slice(1));function availableRecipes(){return recipes.map((r,i)=>({r,i})).filter(({r})=>!campStages.some(t=>t.kind===r.kind)||campStages[state.campTier]?.kind===r.kind)}
 function recipeCard({r,i},attr){return `<div class="item"><div><b>${r.name}</b><div class="small">${r.desc}<br>🪵 ${r.wood} · 🪨 ${r.stone} · 🌿 ${r.twigs||0} · 🍃 ${r.leaves||0}${r.berries?' · 🍓 '+r.berries:''}${r.mushrooms?' · 🍄 '+r.mushrooms:''}${r.herbs?' · 🌼 '+r.herbs:''}${r.eggs?' · 🥚 '+r.eggs:''}${r.fish?' · 🐟 '+r.fish:''}${r.rawMeat?' · 🥩 '+r.rawMeat:''}${r.vegetables?' · 🥕 '+r.vegetables:''}${r.medicinalMushrooms?' · 🩵 '+r.medicinalMushrooms:''}</div></div><button class="btn" data-${attr}="${i}">Build</button></div>`}
 function campBuild(){const choices=availableRecipes().filter(({r})=>campStages.some(t=>t.kind===r.kind)||r.kind==='campfire');open(`<h2>🏕️ Upgrade First Clearing</h2><p><b>Earned home: Level ${state.campTier} of 5</b> · Viewing Level ${housePreviewTier||state.campTier}</p><div class="item"><div><b>🏡 House artwork preview</b><div class="small">Switch between all five designs without losing upgrades or materials.</div></div><button class="btn" id="housePrev">◀</button><button class="btn" id="houseNext">▶</button><button class="btn" id="houseEarned">Earned</button></div><p>${state.campTier>=5?'All home upgrades completed.':'Each upgrade advances to the next level once, provided you have the materials.'}</p><p class="small">You have 🪵 ${state.wood} carried · 📦 ${state.woodStored} stored · 🪨 ${state.stone} stone · 🌿 ${state.twigs} twigs · 🍃 ${state.leaves} leaves</p>${choices.map(v=>recipeCard(v,'camp-recipe')).join('')}<p class="small">Press B to return to the woodland.</p>`);document.querySelectorAll('[data-camp-recipe]').forEach(b=>b.onclick=()=>build(+b.dataset.campRecipe));$('housePrev').onclick=()=>{housePreviewTier=Math.max(1,(housePreviewTier||state.campTier)-1);campBuild()};$('houseNext').onclick=()=>{housePreviewTier=Math.min(5,(housePreviewTier||state.campTier)+1);campBuild()};$('houseEarned').onclick=()=>{housePreviewTier=0;campBuild()}}
 const craftCategories=[
@@ -29399,6 +29474,13 @@ function elfInvestigate(p){
 }
 const residentRoster={haigen:'haigen',inca:'inca',amy:'amy',ironside:'ironside',ragnhild:'saltwick-ragnhild','saltwick-asa':'saltwick-asa','saltwick-runa':'saltwick-runa','saltwick-torsten':'saltwick-torsten',sigrid:'hamlet-sigrid',hallvard:'hamlet-hallvard',tove:'hamlet-tove','elf-male':'elf-scout','elf-female':'elf-gatherer','elf-elder':'elf-keeper','elf-blonde':'elf-finder','troll-bram':'troll-bram','troll-pip':'troll-pip','troll-orla':'troll-orla','troll-tor':'troll-tor','dwarf-brokkr':'dwarf-brokkr','dwarf-sindri':'dwarf-sindri','dwarf-dave':'dwarf-dave','dwarf-watch':'dwarf-watch',kev:'grand-kev',nanny:'grand-nanny',brian:'brian',niko:'niko',volva:'volva',wanderer:'wanderer',einar:'einar'};
 const residentBook=state.familyResidents=residentAI.load(state.familyResidents,residentRoster);
+// Immutable identity is derived from canon, not overwritten by save text or
+// trust scores. Every family mind sees its own role and directed relations.
+for(const [id,m] of Object.entries(residentBook.actors))if(haigenFamily.isFamily(id)){
+ Object.defineProperty(m,'familyIdentity',{enumerable:false,get:()=>({
+  self:haigenFamily.selfRole(id),relations:haigenFamily.knownRoles(id,siblingFamilyKnown(id))
+ })});
+}
  saltwickMindReady=true;
 state.residentClock=clamp(Number(state.residentClock)||0,0,9e13);
 // Sibling minds extend their original vitals, never run a second hunger/sleep clock.

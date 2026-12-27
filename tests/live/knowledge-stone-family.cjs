@@ -65,19 +65,25 @@ assert.equal(url.hostname,'127.0.0.1');
      }
      answers[id]={dry,total,max,lesson:stoneTeachings(id),gap:dist(a,ruins),task:r.task,available:!!grandparents.meal?.available(id),cooking:!!grandparents.meal?.canCook()};
     }
-    state.daytime=61; // Niko starts later; Kev’s daytime study must not cut into lamp rounds.
+    state.daytime=61; // The mage is an outsider; historic knowledge is retained.
     delete residentLoreRuns.niko;delete residentLoreBackoff.niko;
-    Object.assign(nico,{x:ruins.x-238,y:ruins.y+280,ready:true,action:'idle',followTime:0,greeted:false,wait:0,target:null,route:[],goal:null,search:null});
-    let total=0,max=0,dry=true;
+    const wolf=beasts.find(isWolfFang);Object.assign(wolf,wolfFangStonePost(),{guardRoutine:null,guardTarget:null,guardVisitor:null,visitorScanAt:0,cooldown:0});
+    const inside=[[88,77],[-88,77],[113,38],[-115,38],[0,116]].map(([x,y])=>({x:ruins.x+x,y:ruins.y+y})).find(p=>wolfFangLand(p.x,p.y)&&nicoGround(p.x,p.y)&&autoStand(p.x,p.y));
+    if(!inside)throw Error('No dry visitor approach');
+    Object.assign(nico,inside,{ready:true,action:'idle',followTime:0,greeted:false,wait:0,target:null,route:[],goal:null,search:null});
+    let total=0,max=0,dry=true,chased=false;
     state.x=ruins.x-400;state.y=ruins.y+520;
-    for(let i=0;i<1000&&!Object.keys(loreBook('niko')).length;i++){
-     const q={x:nico.x,y:nico.y};time+=50;state.residentClock+=50;updateNico(50);
-     const d=dist(q,nico);total+=d;max=Math.max(max,d);if(d>.02)dry&&=nicoGround(nico.x,nico.y);
+    for(let i=0;i<900&&dist(nico,ruins)<FENRIR_CLEAR;i++){
+     const q={x:nico.x,y:nico.y};time+=50;state.residentClock+=50;updateWolfFang(wolf,50);updateNico(50);
+     const d=dist(q,nico);total+=d;max=Math.max(max,d);if(d>.02)dry&&=nicoGround(nico.x,nico.y)&&wolfFangLand(nico.x,nico.y);
+     chased||=wolf.mode==='guardianCharge'&&wolf.guardVisitor===nico;
     }
-    answers.niko={dry,total,max,lesson:stoneTeachings('niko'),gap:dist(nico,ruins),mind:residentBook.actors.niko.memory.some(e=>e.tag==='stoneLesson'&&e.via==='firsthand')};
+    answers.niko={dry,total,max,lesson:stoneTeachings('niko'),gap:dist(nico,ruins),chased,denied:!residentStudyStone('niko',{...inside},'runes'),mind:residentBook.actors.niko.memory.some(e=>e.tag==='stoneLesson'&&e.via==='firsthand')};
+    answers.family=Object.fromEntries(['haigen','inca','amy','kev','nanny','brian','ironside'].map(id=>[id,residentBook.actors[id].familyIdentity]));
+    answers.notFamily=residentBook.actors.niko.familyIdentity===undefined;
     return answers;
    },
-   check(){pageSuspended=true;return {moments:state.stoneMemorial,brian:stoneTeachings('brian'),amy:stoneTeachings('amy'),realms:ancestralLore.filter(e=>e[3]==='realm lore').length,dog:state.jager?.phase};}
+   check(){pageSuspended=true;return {moments:state.stoneMemorial,brian:stoneTeachings('brian'),amy:stoneTeachings('amy'),realms:ancestralLore.filter(e=>e[3]==='realm lore').length,dog:state.jager?.phase,role:residentBook.actors.ironside.familyIdentity};}
   };
  `+mark)});
  });
@@ -101,10 +107,15 @@ assert.equal(url.hostname,'127.0.0.1');
  const a=await p.evaluate(()=>stoneQA.amy());console.log('Amy',a);
  assert.ok(a.gap<165&&a.total>100&&a.max<5&&a.dry);assert.equal(a.lessons[0]?.topic,'Foraging');
  const extra=await p.evaluate(()=>stoneQA.extra());console.log('Extra',extra);
- for(const id of ['nanny','kev','niko']){
+ for(const id of ['nanny','kev']){
   const e=extra[id];assert.ok(e.lesson.length&&e.dry&&e.gap<165&&e.total>100&&e.max<5,JSON.stringify(e));
  }
- assert.equal(extra.niko.mind,true,'Actual Stone lesson teaches the mage mind');
+ assert.ok(extra.niko.dry&&extra.niko.chased&&extra.niko.denied&&extra.niko.gap>=335&&extra.niko.total>100&&extra.niko.max<=6.51,JSON.stringify(extra.niko));
+ assert.equal(extra.niko.lesson.length,0);assert.equal(extra.niko.mind,false);
+ assert.ok(extra.notFamily&&extra.family.ironside.relations.some(e=>e.id==='haigen'&&e.relation==='son'));
+ assert.ok(extra.family.haigen.relations.some(e=>e.id==='inca'&&e.relation==='older sister'));
+ assert.ok(extra.family.brian.relations.some(e=>e.id==='kev')&&extra.family.nanny.self);
+
  const baseline=await p.evaluate(()=>stoneQA.check());assert.equal(baseline.realms,9);
  assert.deepEqual(Object.keys(baseline.moments).sort(),['brian','haigen','inca']);
  await p.reload({waitUntil:'commit',timeout:90000});await p.waitForFunction(()=>window.stoneQA,null,{timeout:90000});
@@ -113,3 +124,4 @@ assert.equal(url.hostname,'127.0.0.1');
  console.log('PASS Brian and Amy walked to the stone; independent study and optional reflections persist; Jager and pre-rescue Ironside unchanged');
  }finally{await br.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
+

@@ -30,7 +30,7 @@ const elfSeedExchange=Object.freeze({
  }
 });
 window.HaigenElfSeedExchange=elfSeedExchange;
-window.HaigenElves=function({ctx,cleanCharacterMatte,getStump,getDaytime,trollRoomWalkable,trollFacing,stand,woodland,awakeningRoute,exchanging=()=>false,onDeposit=()=>{},delivered=()=>false,clueJob=()=>null,finishClue=()=>false,mind=()=>null,mindAPI=()=>null,clock=()=>0,saveMind=()=>{},foodSites=()=>[],eatFood=()=>false,threat=()=>null,hear=()=>[],investigate=()=>null}){
+window.HaigenElves=function({ctx,cleanCharacterMatte,getStump,getDaytime,trollRoomWalkable,trollFacing,stand,woodland,awakeningRoute,exchanging=()=>false,guardAway=()=>false,onDeposit=()=>{},delivered=()=>false,clueJob=()=>null,finishClue=()=>false,mind=()=>null,mindAPI=()=>null,clock=()=>0,saveMind=()=>{},foodSites=()=>[],eatFood=()=>false,threat=()=>null,hear=()=>[],investigate=()=>null}){
 // Trait differences affect pace, attention and destination, not only dialogue.
 const temperaments=[
  {role:'Trail scout',trait:'curious',verb:'checking the trail',pause:3900,pace:.076,order:[0,2,1],bundle:1},
@@ -149,6 +149,7 @@ function updateElves(dt){
   if(q&&shareThoughts(e,q)){e.reason='I told a neighbour what I found.';saveMind();}
  }
  for(const e of elfResidents){
+  if(e.room==='woods'&&guardAway(e,dt))continue;
   const start=3+e.i*5,end=59+e.i*3,workWindow=phase>=start&&phase<end;
   const book=mind(),api=mindAPI(),m=thinking(e),now=clock();
   e.mindElapsed=(e.mindElapsed||0)+dt;
