@@ -23096,6 +23096,7 @@ function nikoHideOutside(dt){
 function tickNikoHideaway(dt){
  const h=nikoSandbox?.hideaway,advanced=nikoMindOutsideAdvanced;nikoMindOutsideAdvanced=false;
  if(!h)return;
+ nikoSandboxAPI.advanceReleasedWildlife(nikoSandbox,dt,{night:nightStrength(),rain:state.weather.rain});
  if(h.trip&&!advanced)nikoMindAdvance(dt,true);
  if(!h.trip){
   // A player following the arch can load the Vale before Niko finishes his own walk.
@@ -24449,18 +24450,18 @@ function paintValeRelease(kind,where){
  const h=nikoSandbox.hideaway,record=h.released[kind];
  if(!record)return;
  const calm=haigenReducedMotion?.matches,age=calm?7300:nikoHideReleaseFx?.kind===kind?Math.max(0,time-nikoHideReleaseFx.at):8000;
- const takeoff=Math.min(age/4600,1),t=calm?0:time;
+ const t=calm?0:time;
  if(kind==='firefly'&&nightStrength()<.27&&age>7000)return;
- const phase=Number(record.id.split(':')[2])/1000;
- const x=where.x+Math.sin(t*.0011+phase)*28*takeoff+(kind==='firefly'?6:-10);
- const y=where.y-15-Math.sin(t*.0013+phase)*10*takeoff-12*takeoff;
+ const phase=Number(record.id.split(':')[2])/1000,pose=nikoSandboxAPI.releasedWildlifePose(nikoSandbox,kind,{calm});
+ if(!pose)return;
+ const x=where.x+pose.x,y=where.y+pose.y;
  if(kind==='firefly'){
   nikoHideGlow(x,y,25,'221,246,129',.85);
   ellipse(x,y,1.6,1.6,'#fbffd1');return;
  }
  const im=butterflySpeciesAtlas;
  if(im.naturalWidth){
-  const row=Math.floor(seeded(phase+37)*5),col=butterflyWings(t,phase,false),f=butterflyFrame(row,col,im.naturalWidth,im.naturalHeight);
+  const row=Math.floor(seeded(phase+37)*5),col=butterflyWings(t,phase,pose.perched),f=butterflyFrame(row,col,im.naturalWidth,im.naturalHeight);
   ctx.save();ctx.translate(x,y);ctx.scale(.63,.63);ctx.imageSmoothingEnabled=true;
   ctx.drawImage(im,f.x,f.y,f.w,f.h,f.dx,f.dy,f.w*f.sx,f.h*f.sy);ctx.restore();
  }

@@ -112,6 +112,23 @@ try{for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
   try{const v=nikoValeReleaseVisual(),where=nikoTileCenter(nikoSandboxAPI.RELEASE);return {preference:haigenReducedMotion.matches,phase:v?.phase,...specimenRenderSample(()=>paintValeSpecimenMagic(v,where),where)};}
   finally{time=old;}
  },
+ habitatProof(kind){
+  pageSuspended=true;const where=nikoTileCenter(nikoSandboxAPI.RELEASE),h=nikoSandbox.hideaway,id=h.released[kind].id,oldRain=state.weather.rain;
+  state.weather.rain=0;state.daytime=kind==='firefly'?145:45;
+  const phaseBefore=h.released[kind].roamMs,perches=new Set(),poses=[],render=[];let previous=nikoSandboxAPI.releasedWildlifePose(nikoSandbox,kind),maxStep=0;
+  for(let i=0;i<240;i++){
+   time+=100;tickNikoHideaway(100);const p=nikoSandboxAPI.releasedWildlifePose(nikoSandbox,kind);
+   maxStep=Math.max(maxStep,dist(p,previous));previous=p;
+   if(p.perched)perches.add([p.x,p.y].join(':'));
+   if(i%30===0){poses.push(p);render.push(specimenRenderSample(()=>paintValeRelease(kind,where),where));}
+  }
+  // Finish at a nonzero persisted phase well away from wrap so reload
+  // cannot accidentally satisfy the assertion by resetting to the jar.
+  for(let i=0;i<63;i++){time+=100;tickNikoHideaway(100);}
+  state.weather.rain=oldRain;
+  return {id,stillID:h.released[kind].id,perches:[...perches],poses,render,maxStep,phaseBefore,phaseAfter:h.released[kind].roamMs,sourceHidden:this.custody().hidden};
+ },
+ habitatReduced(kind){const h=nikoSandbox.hideaway,where=nikoTileCenter(nikoSandboxAPI.RELEASE),a=specimenRenderSample(()=>paintValeRelease(kind,where),where),p=nikoSandboxAPI.releasedWildlifePose(nikoSandbox,kind,{calm:true});return {a,p,phase:h.released[kind].roamMs};},
  resume(){pageSuspended=false;},
 
  finishNiko(){
@@ -375,15 +392,23 @@ try{for(const [width,height,who] of [[390,844,'haigen'],[1024,768,'inca']]){
  assert.equal(released.visual.after.at(-1).pixels,0);assert.ok(released.visual.after.slice(1,-1).some(v=>v.mageDistance>4&&v.pixels>0),'Release staves must persist as Niko walks away');
  await page.emulateMedia({reducedMotion:'reduce'});const reducedRelease=await page.evaluate(()=>nikoQA.releaseReduced());
  assert.ok(reducedRelease.preference&&reducedRelease.phase==='released'&&reducedRelease.restored&&reducedRelease.pixels===0);
- await page.emulateMedia({reducedMotion:'no-preference'});await page.evaluate(()=>nikoQA.resume());console.log('REAL SPECIMEN RELEASE VISUAL',width,kind,JSON.stringify({visual:released.visual,reducedRelease}));
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ const habitat=await page.evaluate(k=>nikoQA.habitatProof(k),kind);
+ assert.equal(habitat.id,caught.cargo.id);assert.equal(habitat.stillID,habitat.id);assert.ok(habitat.sourceHidden&&habitat.perches.length>=4&&habitat.maxStep<3,JSON.stringify(habitat));
+ assert.ok(habitat.render.every(r=>r.pixels>0&&r.restored),JSON.stringify(habitat.render));assert.ok(habitat.poses.some(p=>p.perched)&&habitat.poses.some(p=>!p.perched));
+ await page.emulateMedia({reducedMotion:'reduce'});const calmHabitat=await page.evaluate(k=>nikoQA.habitatReduced(k),kind);assert.ok(calmHabitat.p.perched&&calmHabitat.a.pixels>0&&calmHabitat.a.restored);
+ await page.emulateMedia({reducedMotion:'no-preference'});console.log('REAL RELEASED HABITAT',width,kind,JSON.stringify(habitat));console.log('REAL SPECIMEN RELEASE VISUAL',width,kind,JSON.stringify({visual:released.visual,reducedRelease}));
 
  assert.deepEqual(await page.evaluate(()=>nikoQA.archive()),oldSave.records);
  assert.equal((await page.evaluate(()=>nikoQA.realm())).stock.iron,7);
  assert.equal(await page.evaluate(()=>nikoQA.save()),true);
+ const savedPhase=await page.evaluate(k=>JSON.parse(localStorage.getItem('wandererV127PreviewSave')).nikoSandbox.hideaway.released[k].roamMs,kind);
+ assert.equal(savedPhase,habitat.phaseAfter);assert.ok(savedPhase>5000&&savedPhase<18000);
  await page.reload({waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.__haigenWorldReady&&window.nikoQA?.get().visit,{},{timeout:60000});
  const persistent=await page.evaluate(()=>nikoQA.custody());
  assert.ok(persistent.hidden&&!persistent.cargo&&persistent.released[kind].id===caught.cargo.id);
+ assert.ok(Number.isFinite(persistent.released[kind].roamMs)&&persistent.released[kind].roamMs>=savedPhase&&persistent.released[kind].roamMs<Math.min(24000,savedPhase+6000),JSON.stringify({savedPhase,loadedPhase:persistent.released[kind].roamMs}));
  const arrived=await page.evaluate(()=>nikoQA.finishNiko());
  assert.ok(arrived.returned&&arrived.gate&&arrived.dry,JSON.stringify(arrived));
  if(who==='haigen'){

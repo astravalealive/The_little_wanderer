@@ -16,12 +16,35 @@
  const grove=(x,y)=>TREES.some(t=>t[0]===x&&t[1]===y);
  const species=Object.freeze(['butterfly','firefly']);
  const animalId=p=>typeof p==='string'&&/^[0-9]{1,7}:[0-9]{1,7}:[0-9]{1,7}$/.test(p);
+ // Released specimens keep one original custody identity. Their bounded clock
+ // drives continuous travel between real blossom sites; legacy saves begin at the jar.
+ const ROAM_PERIOD=24000,ROAM_STEP=6000;
+ const roamClock=v=>Number.isFinite(v)&&v>=0?v%ROAM_PERIOD:0;
+ const bloom=i=>({x:Math.cos(i*2.39996)*(9+i%7*4),y:Math.sin(i*2.39996)*(9+i%7*4)*.7-2-i%5});
+ function advanceReleasedWildlife(s,dt,{night=0,rain=0}={}){
+  const h=s?.hideaway;if(!h||!Number.isFinite(dt)||dt<=0)return;
+  for(const kind of species){
+   const r=h.released[kind];if(!r)continue;
+   const ms=roamClock(r.roamMs),part=ms%ROAM_STEP,step=Math.min(100,dt);
+   // If conditions change mid-flight, finish that short journey and perch.
+   // Never freeze a specimen in midair or start another flight in bad weather.
+   const inactive=rain>.55||(kind==='butterfly'?night>.38:night<.27);
+   r.roamMs=roamClock(ms+(inactive?(part>0&&part<4000?Math.min(step,4000-part):0):step));
+  }
+ }
+ function releasedWildlifePose(s,kind,{calm=false}={}){
+  const r=s?.hideaway?.released?.[kind];if(!r||!species.includes(kind))return null;
+  const first=kind==='butterfly'?3:7,seed=Number(r.id.split(':')[2])%5;
+  const points=[{x:0,y:-17},bloom(first+seed),bloom(first+seed+9),bloom(first+seed+18)];
+  const ms=calm?4000:roamClock(r.roamMs),index=Math.floor(ms/ROAM_STEP),part=ms%ROAM_STEP,travel=Math.min(1,part/4000),f=travel*travel*(3-2*travel),a=points[index],b=points[(index+1)%4];
+  return {x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f-Math.sin(Math.PI*f)*(kind==='butterfly'?11:7),perched:travel>=1,roamMs:ms};
+ }
  const blankHideaway=()=>({cargo:null,released:{},trip:null,nextDay:0});
  function loadHideaway(raw){
   const h=blankHideaway();
   for(const kind of species){
    const r=raw?.released?.[kind];
-   if(animalId(r?.id))h.released[kind]={id:r.id};
+   if(animalId(r?.id))h.released[kind]={id:r.id,roamMs:roamClock(r.roamMs)};
   }
   const r=raw?.cargo;
   if(species.includes(r?.kind)&&animalId(r.id)&&!h.released[r.kind])h.cargo={kind:r.kind,id:r.id};
@@ -43,7 +66,7 @@
   const h=s?.hideaway;
   if(!h?.trip||!h.cargo||distance(s.mage,RELEASE)>0)return false;
   const {kind,id}=h.cargo;
-  h.released[kind]={id};h.cargo=null;return true;
+  h.released[kind]={id,roamMs:0};h.cargo=null;return true;
  }
  function leaveHideaway(s,nextDay){
   const h=s?.hideaway;
@@ -388,5 +411,5 @@
   if(!walkable(s,x,y))return false;
   s.positions[who]={x,y};return true;
  }
- return Object.freeze({VERSION,WIDTH,HEIGHT,ENTRY,NIKO,HEARTH,HOME,RELEASE,TREES,takeWildlife,enterHideaway,releaseWildlife,leaveHideaway,MATERIALS,STOCK_CAP,nodes,catalog,blank,load,isOpenClearing,request,advanceInvitation,open,noteStudy,enter,exit,advance,move,landscape,canBuild,walkable,chooseProject,setFocus,setFree,supply,nextStep});
+ return Object.freeze({VERSION,WIDTH,HEIGHT,ENTRY,NIKO,HEARTH,HOME,RELEASE,TREES,takeWildlife,enterHideaway,releaseWildlife,leaveHideaway,advanceReleasedWildlife,releasedWildlifePose,MATERIALS,STOCK_CAP,nodes,catalog,blank,load,isOpenClearing,request,advanceInvitation,open,noteStudy,enter,exit,advance,move,landscape,canBuild,walkable,chooseProject,setFocus,setFree,supply,nextStep});
 });

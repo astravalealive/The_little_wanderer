@@ -66,6 +66,8 @@ on:
       - prototypes/niko-sandbox/**
       - mothlight-vale.js
       - tests/mothlight-vale.cjs
+      - tests/mothlight-hideaway.cjs
+      - tests/mothlight-released-wildlife.cjs
       - tests/live/niko-vale-hud.cjs
       - tests/live/sibling-cross-realm.cjs
       - family-resident-ai.js
@@ -170,6 +172,8 @@ on:
       - prototypes/niko-sandbox/**
       - mothlight-vale.js
       - tests/mothlight-vale.cjs
+      - tests/mothlight-hideaway.cjs
+      - tests/mothlight-released-wildlife.cjs
       - tests/live/niko-vale-hud.cjs
       - tests/live/sibling-cross-realm.cjs
       - family-resident-ai.js
@@ -435,6 +439,8 @@ jobs:
           curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8775/haigen.html -o /dev/null
           export GAME_PROFILE_URL=http://127.0.0.1:8775/haigen.html
           node tests/mothlight-vale.cjs
+          node tests/mothlight-hideaway.cjs
+          node tests/mothlight-released-wildlife.cjs
           node tests/live/niko-vale-hud.cjs
           node tests/live/sibling-cross-realm.cjs
           node tests/live/niko-portal-round-trip.cjs
