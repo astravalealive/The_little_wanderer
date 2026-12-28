@@ -2,6 +2,13 @@
 (function(root){
  'use strict';
  const anchor=Object.freeze({x:2632,y:2128}),radius=68;
+ // Search the inland woodland trail in stages. These are general surveyed
+ // walking sectors, not the hidden clue's coordinate or a discovery flag.
+ const searchSectors=Object.freeze([
+  Object.freeze({haigen:Object.freeze({x:1900,y:1900}),inca:Object.freeze({x:1940,y:1930})}),
+  Object.freeze({haigen:Object.freeze({x:2380,y:2070}),inca:Object.freeze({x:2420,y:2095})}),
+  Object.freeze({haigen:Object.freeze({x:2600,y:2128}),inca:Object.freeze({x:2635,y:2145})})
+ ]);
  const title='The torn pack strap';
  const journal='A strip of waxed leather caught in a thorn east of camp. Its broken buckle and two crooked copper stitches match Dad’s pack. It was found inland from the wreck. It tells us where to look, not who carried it there.';
  const voices=Object.freeze({
@@ -48,6 +55,6 @@
   shape('#594d34',[[12,5],[18,3],[24,6],[21,9],[14,8]]);
   g.restore();
  }
- const api=Object.freeze({anchor,radius,title,journal,voices,has,notice,answer,paint});
+ const api=Object.freeze({anchor,radius,searchSectors,title,journal,voices,has,notice,answer,paint});
  if(typeof module==='object'&&module.exports)module.exports=api;else root.HaigenFirstIronsideClue=api;
 })(typeof globalThis==='undefined'?this:globalThis);

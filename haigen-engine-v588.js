@@ -6040,6 +6040,7 @@ function tickIronsideTrailClue(){
   if(!next)continue;
   state.ironsideTrailClue=next;
   const line=firstIronsideClue.voices[who];
+  if(typeof rememberFamilyTrail==='function')rememberFamilyTrail(who);
   if(who==='inca')incaRemember(incaMind(),line,'story-clue');else mindWrite(line,'story-clue');
   if(who===watched)notify('📓 '+firstIronsideClue.title+' noted in the journal.');
   save();
@@ -29706,6 +29707,36 @@ function siblingSenseSync(dt){
    b.company=Math.min(100,b.company+sample*.00018);
   if(r.goal&&((who==='haigen'?!state.autonomy:controlledSibling==='inca'||a.napping)||state.residentClock-r.lastStep>650))r.goal=null;
  }
+ if(sample)reportFamilyTrail();
+}
+// The original per-sibling flag is authoritative evidence of a firsthand
+// observation, including legacy saves. Recalling it never marks another
+// character as having seen the strap or reveals Dad's whereabouts.
+function rememberFamilyTrail(who){
+ if(!['haigen','inca'].includes(who)||!firstIronsideClue.has(state.ironsideTrailClue,who))return false;
+ const m=residentBook.actors[who];if(!m||m.memory.some(e=>e.tag==='dadTrail'&&e.author===who&&e.via==='firsthand'))return false;
+ return residentAI.record(residentBook,who,{now:state.residentClock,action:'scout',outcome:'done',target:'torn-pack-strap',tag:'dadTrail',location:firstIronsideClue.anchor,gain:0});
+}
+function reportFamilyTrail(){
+ if(!state.campClearingDone||!companionOutside()||menuOpen())return false;
+ const peers=[['nanny',grandBook.actors.nanny],['kev',grandBook.actors.kev],['amy',amyActor],['brian',brianActor]];
+ for(const who of ['haigen','inca']){
+  const a=siblingSenseActor(who);if(!firstIronsideClue.has(state.ironsideTrailClue,who)||!siblingSenseOutside(who)||campDanger(a.x,a.y))continue;
+  for(const [id,b] of peers){
+   if(id==='amy'&&state.familyAmyMeet?.[who]!==true)continue;
+   if(!b||b.ready===false||b.inside||b.room||sharedRaftActorRide(id)||dist(a,b)>92||!grandMindClear(a,b)||campDanger(b.x,b.y))continue;
+   if(id==='nanny'||id==='kev'){if(!grandMindOutside(id,b))continue;}else if(!autoStand(b.x,b.y))continue;
+   const peer=residentBook.actors[id];if(!peer||peer.memory.some(e=>e.tag==='dadTrail'))continue;
+   rememberFamilyTrail(who);
+   if(!residentAI.share(residentBook,who,id,{now:state.residentClock,tag:'dadTrail',inReach:true,firsthand:true,location:firstIronsideClue.anchor}))continue;
+   const name=({nanny:'Big Nanny',kev:'Grandad Kev',amy:'Amy',brian:'Uncle Brian'})[id];
+   const line='I told '+name+' about the torn pack strap. Dad’s whereabouts are still unknown.';
+   if(who==='haigen')mindWrite(line,'story-clue');else incaRemember(incaMind(),line,'story-clue');
+   if(dist(chartActor(),a)<240)notify((who==='haigen'?'Haigen':'Inca')+' told '+name+' about the woodland lead.',{passive:true});
+   save();return true;
+  }
+ }
+ return false;
 }
 function siblingSenseStatus(who){
  const a=siblingSenseActor(who),m=residentBook.actors[who],n=who==='haigen'?state:incaMind().needs;
@@ -34903,11 +34934,37 @@ function partyEligible(a,m,continuing=false){
  const n=m.needs;
  return state.autonomy&&controlledSibling==='haigen'&&!state.raftAfloat&&!dunesFerryTrip&&!nikoVisit&&!alfheimVisit&&a.ready&&!a.room&&!incaVisit&&!homeInside&&!visitorRoom&&!mountainInside&&!trollStumpInside&&!frostholdRoom&&!state.skiffAtSea&&!state.resting&&!state.playerInstruction&&!paintingNow&&!a.napping&&(continuing||nightStrength()<.45)&&n.hunger>50&&n.energy>45&&n.health>65&&state.hunger>55&&state.energy>50&&state.health>70&&!campDanger(a.x,a.y)&&!campDanger(state.x,state.y);
 }
+function familyTrailSearchEligible(a,m){
+ const day=Math.floor(state.daytime/180),phase=(state.daytime%180+180)%180;
+ return state.campClearingDone&&phase>=18&&phase<56&&state.familyTrailSearchDay!==day&&
+  (state.familyAmyMeet?.haigen===true||state.familyAmyMeet?.inca===true)&&
+  (!firstIronsideClue.has(state.ironsideTrailClue,'haigen')||!firstIronsideClue.has(state.ironsideTrailClue,'inca'))&&
+  dist(state,firstFire)<480&&dist(a,firstFire)<480&&state.hunger>=76&&state.energy>=68&&m.needs.hunger>=76&&m.needs.energy>=68&&
+  !menuOpen()&&!siblingExpeditionMarkedOrder()&&!incaOutingBusy();
+}
+function familyTrailPairSafe(pair){
+ return pair&&autoStand(pair.haigen.x,pair.haigen.y)&&incaLand(pair.inca.x,pair.inca.y)&&
+  !campDanger(pair.haigen.x,pair.haigen.y)&&!campDanger(pair.inca.x,pair.inca.y);
+}
+function familyTrailReturnPair(){
+ return [[85,50,38,58],[85,-60,38,-65],[-80,64,-38,58],[-75,-55,-30,-60]].map(([hx,hy,ix,iy])=>({haigen:{x:firstFire.x+hx,y:firstFire.y+hy},inca:{x:firstFire.x+ix,y:firstFire.y+iy}})).find(familyTrailPairSafe)||null;
+}
+function advanceFamilyTrailSearch(p,a,m){
+ // Arrival owns perception; no goal or route can set the story flag.
+ tickIronsideTrailClue();
+ if(p.returning){reportFamilyTrail();endSiblingParty(m,true);return false;}
+ p.searchIndex++;
+ let next=firstIronsideClue.searchSectors[p.searchIndex];
+ if(!next){next=familyTrailReturnPair();p.returning=true;}
+ if(!familyTrailPairSafe(next)){endSiblingParty(m,false);return false;}
+ p.goal=next.haigen;p.incaGoal=next.inca;p.arrived=0;p.bestRemaining=undefined;p.progressAt=time;
+ a.route=null;a.target=null;autoDestination=null;autoResetNav();return true;
+}
 function endSiblingParty(m,success){
  const p=siblingExpedition;if(!p)return;
  siblingExpedition=null;nextSiblingInvite=time+90000+Math.random()*60000;
  incaActor.route=null;incaActor.target=null;autoDestination=null;autoResetNav();
- const line=success?'We explored together and found inspiration at '+p.label+'.':'We decided to make our own plans for now.';
+ const line=p.search?(success?'We searched the inland woodland trail and returned safely. Dad’s whereabouts are still unknown.':'We paused our search for Dad; we can try again when it is safe.'):(success?'We explored together and found inspiration at '+p.label+'.':'We decided to make our own plans for now.');
  incaRemember(m,line,'expedition');mindWrite(line,'social');
  if(success){const bond=state.sharedSiblingBond??={trust:50,encounters:0,lastAt:-1,memories:[]};bond.trust=Math.min(100,bond.trust+2);bond.memories.push({day:state.daytime,kind:'expedition',x:p.goal.x,y:p.goal.y,haigen:line,inca:line});if(bond.memories.length>80)bond.memories.shift();}
  save();
@@ -34921,12 +34978,20 @@ function siblingExpeditionTick(dt,a,m,n){
   if(campDanger(p.goal.x,p.goal.y)||campDanger(p.incaGoal.x,p.incaGoal.y)){endSiblingParty(m,false);return false;}
   if(dist(a,state)>170&&dist(a,p.incaGoal)<dist(state,p.goal)){a.moving=false;}else if(dist(a,p.incaGoal)>32)incaWalkTo(p.incaGoal,dt,30);else a.moving=false;
   if(dist(a,p.incaGoal)<48&&dist(state,p.goal)<48){
+   if(p.search){if(!p.arrived)p.arrived=time;if(time-p.arrived>1200)return advanceFamilyTrailSearch(p,a,m);return true;}
    if(!p.arrived){p.arrived=time;if(p.resource&&berryReady(p.resource)&&!state.removed.includes(p.resource.id)){state.harvestedAt[p.resource.id]=Date.now();state.berries+=2;m.inventory.berries+=2;recordSharedBerryDiscovery(p.resource);m.thought='We gathered berries together.';think('Some berries for each of us!',4000,true);save();}else{m.thought='This would make a lovely sketch.';think('Look what we found together!',4000,true);}}
    if(time-p.arrived>6500){endSiblingParty(m,true);return false;}
   }
   return true;
  }
- if(!partyEligible(a,m)||siblingExpeditionMarkedOrder()||time<nextSiblingInvite||dist(a,state)>130||incaLeisure?.seated||haigenLeisure?.seated||incaOutingBusy())return false;
+ if(!partyEligible(a,m)||siblingExpeditionMarkedOrder()||dist(a,state)>130||incaLeisure?.seated||haigenLeisure?.seated||incaOutingBusy())return false;
+ if(familyTrailSearchEligible(a,m)&&firstIronsideClue.searchSectors.every(familyTrailPairSafe)){
+  const sector=firstIronsideClue.searchSectors[0];state.familyTrailSearchDay=Math.floor(state.daytime/180);
+  siblingExpedition={members:['haigen','inca'],leader:'haigen',goal:sector.haigen,incaGoal:sector.inca,label:'the inland woodland trail',resource:null,search:true,searchIndex:0,returning:false,until:time+150000,arrived:0};
+  a.target=null;a.route=null;incaLeisure=null;haigenLeisure=null;autoDestination=null;autoResetNav();
+  m.thought='Let’s search the inland trails for Dad, then come back to camp.';think('Inca, let us look for a lead together.',4000,true);save();return true;
+ }
+ if(time<nextSiblingInvite)return false;
  nextSiblingInvite=time+45000+Math.random()*60000;
  const leader=Math.random()<.5?'inca':'haigen';
  const origin=leader==='inca'?a:state;
