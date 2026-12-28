@@ -19908,6 +19908,16 @@ function tickEmberCampVisitor(dt){
  }
  if(c.kind==='idle')return;
  const d=emberCrew.people[c.id],prev=c.kind,deliveredBefore=c.delivered;
+ // Only hold a real travelling dwarf while the actual conversation partner
+ // is still present and safe. The existing physical route resumes unchanged.
+ if(d?.elfRoadTalkUntil>state.residentClock&&['outbound','return'].includes(prev)){
+  const e=elfResidents.find(e=>e.name===d.elfRoadPartner);
+  if(e?.room==='woods'&&dwarfElfRoadSafe(e,d)&&d.hunger<90&&d.fatigue<65){
+   d.moving=false;return;
+  }
+ }
+ if(d){d.elfRoadTalkUntil=0;d.elfRoadPartner=null;}
+
  const keep=!!(trade?.active&&trade.gold>=emberTrade.RATION_PRICE&&emberKitchenAPI.count(emberKitchen,emberCrew)<=2);
  if(prev==='assemble'&&keep&&d?.mode==='yard'){
   const target=emberCampRoute.spans[0].a;
@@ -22374,9 +22384,33 @@ function elfVisitShare(e){
  e.dir=trollFacing(q.x-e.x,q.y-e.y);q.dir=trollFacing(e.x-q.x,e.y-q.y);q.wait=Math.max(q.wait||0,4200);q.walking=false;
  return gifted?'food':true;
 }
+// Woodland and Forge travellers already cross the same dry road. Share
+// recent witnessed facts only; a passing traveller is never made a resident.
+// The existing seed/food stock and market transaction paths remain authoritative.
+function dwarfElfRoadSafe(e,d){
+ return e?.room==='woods'&&d?.mode==='supply'&&dist(e,d)<=105&&
+  elfVisitStand(e.x,e.y)&&elfVisitStand(d.x,d.y)&&!elfPerceivedThreat(e)&&grandMindClear(e,d)&&
+  [.2,.4,.6,.8].every(f=>elfVisitStand(e.x+(d.x-e.x)*f,e.y+(d.y-e.y)*f));
+}
+function elfDwarfRoadExchange(e){
+ const c=state.emberCampVisit,d=emberCrew.people[c.id],now=state.residentClock;
+ if(!['outbound','return'].includes(c.kind)||!d||d.hunger>=90||d.fatigue>=65||
+    now<(d.elfRoadRetry||0)||!dwarfElfRoadSafe(e,d))return false;
+ const id='elf-'+e.name,peer=dwarfMindId(d),opts={now,inReach:true,firsthand:true};
+ const choose=(from,to,tags)=>tags.map(tag=>residentAI.shareable(residentBook,from,to,{...opts,tag})).find(Boolean);
+ const woodland=choose(id,peer,['danger','dryPath','goodGathering']),forge=choose(peer,id,['mealScarce','marketStock','deliveredFood','dryPath']);
+ if(!woodland&&!forge)return false;
+ const told=woodland&&residentAI.share(residentBook,id,peer,{...opts,tag:woodland.tag,location:woodland.location});
+ const heard=forge&&residentAI.share(residentBook,peer,id,{...opts,tag:forge.tag,location:forge.location});
+ if(!told&&!heard)return false;
+ e.dir=trollFacing(d.x-e.x,d.y-e.y);const face=trollFacing(e.x-d.x,e.y-d.y);d.dir=face==='up'?'back':face==='down'?'front':face;d.moving=false;
+ d.elfRoadPartner=e.name;d.elfRoadTalkUntil=now+2800;d.elfRoadRetry=now+14000;
+ d.reason='I exchanged local news with a woodland neighbour.';
+ return true;
+}
 state.elfTradeFood=window.HaigenElfSeedExchange.restoreFood(state.elfTradeFood);
 const {elfResidents,drawElf,updateElves}=window.HaigenElves({ctx,cleanCharacterMatte,getStump:()=>abandonedTrollStump,getDaytime:()=>state.daytime,trollRoomWalkable:(...a)=>trollRoomWalkable(...a),trollFacing:(...a)=>trollFacing(...a),stand:(...a)=>autoStand(...a),woodland:(...a)=>rbWoodland(...a),awakeningRoute:(...a)=>awakeningRoute(...a),exchanging:e=>activeElfExchange===e&&canMeetSeedElf(e)&&$('overlay').classList.contains('open')&&!!$('modalBody').querySelector('[data-elfseed],#elfTradeAgain'),onDeposit:recordElfStumpDelivery,delivered:elfStumpDelivery,clueJob:elfClueJob,finishClue:finishElfClue,mind:()=>residentBook,
- mindAPI:()=>residentAI,clock:()=>state.residentClock,saveMind:()=>save(),guardAway:(e,dt)=>fenrirTurnAway(e,'elf-'+e.i,dt,autoStand,(dx,dy,moving)=>{e.dir=trollFacing(dx,dy);e.walking=moving;e.clock+=moving?dt:0;e.reason='Fenrir is guarding the sacred stone.';}),foodSites:elfFoodSites,eatFood:elfEatFood,eatTradeFood:elfEatTradeFood,threat:elfPerceivedThreat,hear:elfHear,investigate:elfInvestigate,visitLoad:()=>state.elfIntercampVisit,visitStore:v=>{state.elfIntercampVisit=v},visitSite:elfVisitSite,visitStand:elfVisitStand,visitShare:elfVisitShare});
+ mindAPI:()=>residentAI,clock:()=>state.residentClock,saveMind:()=>save(),guardAway:(e,dt)=>fenrirTurnAway(e,'elf-'+e.i,dt,autoStand,(dx,dy,moving)=>{e.dir=trollFacing(dx,dy);e.walking=moving;e.clock+=moving?dt:0;e.reason='Fenrir is guarding the sacred stone.';}),foodSites:elfFoodSites,eatFood:elfEatFood,eatTradeFood:elfEatTradeFood,threat:elfPerceivedThreat,hear:elfHear,investigate:elfInvestigate,visitLoad:()=>state.elfIntercampVisit,visitStore:v=>{state.elfIntercampVisit=v},visitSite:elfVisitSite,visitStand:elfVisitStand,visitShare:elfVisitShare,roadsideExchange:elfDwarfRoadExchange});
 const trollStumpImage=new Image();trollStumpImage.src='./assets/troll-cave.png';
 var stumpPositionReady=false;
 let trollStumpInside=false;

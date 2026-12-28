@@ -43,7 +43,7 @@ const elfSeedExchange=Object.freeze({
  }
 });
 window.HaigenElfSeedExchange=elfSeedExchange;
-window.HaigenElves=function({ctx,cleanCharacterMatte,getStump,getDaytime,trollRoomWalkable,trollFacing,stand,woodland,awakeningRoute,exchanging=()=>false,guardAway=()=>false,onDeposit=()=>{},delivered=()=>false,clueJob=()=>null,finishClue=()=>false,mind=()=>null,mindAPI=()=>null,clock=()=>0,saveMind=()=>{},foodSites=()=>[],eatFood=()=>false,eatTradeFood=()=>false,threat=()=>null,hear=()=>[],investigate=()=>null,visitLoad=()=>null,visitStore=()=>{},visitSite=()=>null,visitStand=stand,visitShare=()=>false}){
+window.HaigenElves=function({ctx,cleanCharacterMatte,getStump,getDaytime,trollRoomWalkable,trollFacing,stand,woodland,awakeningRoute,exchanging=()=>false,guardAway=()=>false,onDeposit=()=>{},delivered=()=>false,clueJob=()=>null,finishClue=()=>false,mind=()=>null,mindAPI=()=>null,clock=()=>0,saveMind=()=>{},foodSites=()=>[],eatFood=()=>false,eatTradeFood=()=>false,threat=()=>null,hear=()=>[],investigate=()=>null,visitLoad=()=>null,visitStore=()=>{},visitSite=()=>null,visitStand=stand,visitShare=()=>false,roadsideExchange=()=>false}){
 // Trait differences affect pace, attention and destination, not only dialogue.
 const temperaments=[
  {role:'Trail scout',trait:'curious',verb:'checking the trail',pause:3900,pace:.076,order:[0,2,1],bundle:1},
@@ -343,6 +343,15 @@ function updateElves(dt){
     if(choice){clearGoal(e);e.goal=choice.site;e.activity='finding food';e.reason='I’m hungry. I’m heading to a berry bush.';}
     else {e.foodRetry=now+8000;e.reason='I cannot see ripe berries nearby.';}
    }
+  }
+  // The meeting is incidental to actual productive journeys, not a new
+  // scripted destination. Preserve the current route and gathering progress.
+  if(m&&workWindow&&!exchanging(e)&&!e.visit&&['heading out','collecting seeds','returning'].includes(e.activity)&&
+     !e.goal?.food&&!e.goal?.clue&&!e.goal?.sound&&m.needs.food>=55&&m.needs.energy>=45&&
+     now>=(e.roadsideRetry||0)){
+   e.roadsideRetry=now+650;
+   if(roadsideExchange(e)){e.wait=2800;e.roadsideRetry=now+14000;
+    e.reason='I spoke with a traveller from the Forge.';saveMind();continue;}
   }
   if(m&&e.activity==='heading out'&&e.goal&&!e.goal.food&&!e.goal.clue&&!e.goal.social&&!e.goal.sound&&
    e.lastHeard?.point&&now-e.lastHeard.at<=3500&&m.needs.knowledge<58&&m.needs.food>=55&&m.needs.energy>=48&&now>=(e.soundRetry||0)){
