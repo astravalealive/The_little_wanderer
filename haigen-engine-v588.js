@@ -24589,7 +24589,7 @@ function drawWanderer(){
  const col=wanderer.action==='walk'?1+Math.floor(time/250)%2:0;
  const size=160;
  const action=wanderer.action;
- markCampCheckIn('The Wanderer',wanderer.x,wanderer.y,action==='sleep'?78:32,action==='sleep'?60:action==='eat'?92:128,action==='sleep'?'Sleeping.':action==='eat'?'Eating.':action==='walk'?'Walking.':'Standing nearby.');
+ markCampCheckIn('The Wanderer',wanderer.x,wanderer.y,action==='sleep'?78:32,action==='sleep'?60:128,action==='sleep'?'Sleeping.':action==='eat'?'Eating.':action==='walk'?'Walking.':'Standing nearby.');
  ctx.save();ctx.imageSmoothingEnabled=false;
  if(wanderer.action==='sleep'){
   // A purpose-made adult resting silhouette, not a shrunken rotated idle.
@@ -24601,11 +24601,15 @@ function drawWanderer(){
   ctx.restore();return;
  }
  ellipse(wanderer.x,wanderer.y,13,5,'#1a312b67');
+ // All 12 approved merchant cells share the authored boot anchor (128,246).
+ // Keep the full adult silhouette even while eating; the former cropped torso
+ // painted no legs and the old 228px anchor left boots below the ground contact.
+ const top=wanderer.y-size*246/256;
  if(wanderer.action==='eat'){
-  ctx.drawImage(wandererArt,0,0,256,198,wanderer.x-64,wanderer.y-94,128,99);
-  ellipse(wanderer.x+15,wanderer.y-32,12,5,'#593724');
-  ellipse(wanderer.x+15,wanderer.y-34,9,3,'#d6a260');
- }else ctx.drawImage(wandererArt,col*256,row*256,256,256,wanderer.x-size/2,wanderer.y-size*228/256,size,size);
+  ctx.drawImage(wandererArt,0,0,256,256,wanderer.x-size/2,top,size,size);
+  ellipse(wanderer.x+29,wanderer.y-52,12,5,'#593724');
+  ellipse(wanderer.x+29,wanderer.y-54,9,3,'#d6a260');
+ }else ctx.drawImage(wandererArt,col*256,row*256,256,256,wanderer.x-size/2,top,size,size);
  ctx.restore();
 }
 function drawWandererGreeting(){
@@ -32980,7 +32984,7 @@ function drawGrand(id){
   });
   return;
  }
- checkIn(r.pose==='rest'?50:36,r.pose==='rest'?49:sitting?111:sz-18,horn?'Calling everyone to eat.':undefined);
+ checkIn(r.pose==='rest'?70:36,r.pose==='rest'?70:sitting?111:sz-18,horn?'Calling everyone to eat.':undefined);
  ctx.save();ctx.translate(p.x,p.y);ctx.imageSmoothingEnabled=false;
  if(r.pose==='rest'){ctx.fillStyle='rgba(24,19,12,.24)';ctx.beginPath();ctx.ellipse(0,-12,sz*.38,sz*.12,0,0,Math.PI*2);ctx.fill();}
  if(facing==='left'&&!sitting)ctx.scale(-1,1);
@@ -32994,7 +32998,10 @@ function drawGrand(id){
    ctx.save();ctx.beginPath();ctx.rect(-95,-170,190,190);
    ctx.moveTo(21,-70);ctx.lineTo(43,-72);ctx.lineTo(45,-47);ctx.lineTo(27,-43);ctx.lineTo(21,-60);ctx.closePath();ctx.clip('evenodd');
   }
-  ctx.drawImage(walkArt,(id==='kev'&&r.pose==='carve'?0:column)*192,walkingWardrobe?walkingWardrobe.row*192:walkArt===img?row*192:0,192,192,-sz/2,-sz*184/192,sz,sz);
+  // The approved lying frames meet their ground at source row 145, not
+  // the standing feet row 184; leave all sitting/walking/tool anchors alone.
+  const groundLine=r.pose==='rest'&&walkArt===grandArt.rest?145:184;
+  ctx.drawImage(walkArt,(id==='kev'&&r.pose==='carve'?0:column)*192,walkingWardrobe?walkingWardrobe.row*192:walkArt===img?row*192:0,192,192,-sz/2,-sz*groundLine/192,sz,sz);
   if(horn)ctx.restore();
  }
  if(horn)drawNannyMealHorn(ctx,hornAge);

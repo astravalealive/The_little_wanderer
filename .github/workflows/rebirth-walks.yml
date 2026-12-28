@@ -97,6 +97,7 @@ on:
       - 'tests/live/kev-torch-removal.cjs'
       - 'tests/live/rebirth-camp-conversations.cjs'
       - 'tests/live/amy-standing-profile.cjs'
+      - 'tests/live/family-sprite-proportions.cjs'
       - 'tests/live/amy-daytime-rounds.cjs'
       - 'tests/live/amy-sapling-teamwork.cjs'
       - 'tests/live/ember-camp-dave.cjs'
@@ -162,6 +163,7 @@ jobs:
           curl -fsS --retry 5 --retry-connrefused "$GAME_PROFILE_URL" -o /dev/null
           node tests/live/family-homesteads.cjs
           node tests/live/amy-standing-profile.cjs
+          node tests/live/family-sprite-proportions.cjs
           node tests/live/amy-daytime-rounds.cjs
           node tests/live/amy-supply-plan-browser.cjs
           node tests/live/amy-forage-knowledge.cjs
