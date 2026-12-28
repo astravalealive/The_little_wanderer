@@ -113,6 +113,72 @@ assert.equal(url.hostname,'127.0.0.1','Only use a disposable local game origin')
       let shown=[];queueCampMoundWalker(shown,()=>true);draw();drawMoonlight();
       return {visible:shown.length,worldSight:campMoundSightVisible,fullNight:nightStrength()===1};
      },
+     automatic(tier){
+      const staged=this.staging(tier),lamp=this.lamp;
+      // These are surveyed dry legal night-watch sites (not an encounter
+      // injection). Each layout uses the actual north route and existing AI.
+      const start={x:1643.4109709831462,y:1145.9688712531652,dir:'up'},sleep={x:1667.9987802678856,y:1237.7318247506266};
+      if(!incaLand(start.x,start.y)||!incaWatchPoint(start)||!autoStand(sleep.x,sleep.y)||campDanger(start.x,start.y)||campDanger(sleep.x,sleep.y))return {found:false,why:'dry watch sites'};
+      Object.assign(state,sleep,{resting:true,autonomy:false,playerInstruction:null,divineGoals:{}});
+      controlledSibling='haigen';homeInside=false;incaStudy=null;incaNightForageUntil=0;incaMindRestored=true;
+      const a=incaActor,m=incaMind(),n=m.needs,book=residentBook.actors.inca;
+      Object.assign(a,start,{ready:true,room:null,napping:false,nightRest:false,activity:null,target:null,wait:0,foodPause:0,bedTravel:0});
+      Object.assign(n,{energy:96,health:100,hunger:94});incaNightWatch=null;incaNightWatchDay=-1;delete m.nightWatchDuty;delete m.lastNightWatchDay;
+      book.memory=book.memory.filter(e=>!['moundWitness','moundRepelled','torchLit'].includes(e.tag));
+      for(const id of ['nanny','kev']){grandparents.runtime[id].pose='idle';grandparents.runtime[id].task=null;}
+      amyTorchDuty=null;state.daytime=8*180+142;
+      const health=state.health,stock=[state.wood,state.twigs,state.stone],first={x:a.x,y:a.y};
+      time+=50;state.residentClock+=50;const watch=incaNightWatchTick(50,a,m,n),started=!!incaNightWatch;
+      a.dir='up';let actual=null,visibleAt=null;
+      for(let i=0;i<340;i++){
+       time+=50;state.residentClock+=50;tickCampMoundWalker(50);
+       const v=campMoundWalker.encounter;
+       if(v&&v.phase==='advance'&&dist(a,v)>100&&dist(a,v)<177&&dist(state,v)<270&&incaMoundSeen(a,v)){
+        actual=v;visibleAt={x:v.x,y:v.y};break;
+       }
+      }
+      if(!watch||!started||!actual)return {found:false,why:'real watch/encounter',started,watch,viewer:campMoundViewer()===a,at:{x:a.x,y:a.y},scene:campMoundWalker.encounter&&{x:campMoundWalker.encounter.x,y:campMoundWalker.encounter.y,phase:campMoundWalker.encounter.phase}};
+      // Another actual post claim (or a damaged fitting) is not a free
+      // second job for Inca, even when she can see the existing route.
+      const priorClaim=amyTorchDuty;amyTorchDuty={job:{p:lamp}};const claimedDenied=!incaMoundLamp(a,actual,incaWatchSleepers(a));amyTorchDuty=priorClaim;
+      lamp.damaged=true;const damagedDenied=!incaMoundLamp(a,actual,incaWatchSleepers(a));lamp.damaged=false;
+      // Facing away from this actual figure cannot yield firsthand knowledge.
+      const prevDirection=a.dir;a.dir=trollFacing(a.x-actual.x,a.y-actual.y);
+      time+=50;state.residentClock+=50;incaMoundWatch(incaNightWatch,a,m,incaWatchSleepers(a),50);
+      const hiddenDenied=!book.memory.some(e=>e.tag==='moundWitness')&&!incaNightWatch?.moundWork;
+      // The hidden-sight probe owns no movement. Let its real bounded
+      // perception cooldown pass while the actual encounter advances.
+      for(let i=0;i<14;i++){time+=50;state.residentClock+=50;tickCampMoundWalker(50);}
+      a.dir=prevDirection;
+      let walk=0,dry=true,minSeparation=Infinity,sought=false,litAt=null,repelled=false,retreat=0,oldScene=null;
+      for(let i=0;i<400;i++){
+       const old={x:a.x,y:a.y};time+=50;state.residentClock+=50;tickCampMoundWalker(50);
+       const scene=campMoundWalker.encounter;
+       if(scene?.phase==='retreat'&&scene.cause==='light'){repelled=true;if(oldScene)retreat+=dist(scene,oldScene);oldScene={x:scene.x,y:scene.y};}
+       incaNightWatchTick(50,a,m,n);const step=dist(a,old);walk+=step;dry&&=incaLand(a.x,a.y)&&!campDanger(a.x,a.y);
+       if(scene&&step>.01)minSeparation=Math.min(minSeparation,dist(a,scene));
+       sought||=!!incaNightWatch?.moundWork;
+       if(torchPostBurning(lamp)&&!litAt)litAt=dist(a,lamp);
+       if(repelled&&retreat>20&&book.memory.some(e=>e.tag==='moundRepelled'))break;
+      }
+      const witnessed=book.memory.filter(e=>e.tag==='moundWitness'&&e.via==='firsthand');
+      const retreatMemory=book.memory.filter(e=>e.tag==='moundRepelled'&&e.via==='firsthand');
+      const torchMemory=book.memory.filter(e=>e.tag==='torchLit'&&e.via==='firsthand'&&dist(e.location,lamp)<2);
+      const result={found:true,staged:staged.valid,watch,hiddenDenied,claimedDenied,damagedDenied,visibleAt,first,walk,dry,minSeparation,sought,litAt,repelled,retreat,lit:torchPostBurning(lamp),barrier:campMoundBarrier(this.route),burns:lamp.kevBurns,sleeping:state.resting,health:state.health===health,stock:[state.wood,state.twigs,state.stone],before:stock,witnessed,retreatMemory,torchMemory,thought:m.thought};
+      // A real lamp transaction at the reached spot must not leave a
+      // phantom new flame, burn or knowledge when the save write fails.
+      const savedLamp={...lamp};lamp.lit=false;delete lamp.kevLitUntil;
+      const rawBefore=JSON.stringify({lamp,stock:[state.wood,state.twigs,state.stone],mind:book,memory:m.memories,thought:m.thought});
+      const set=Storage.prototype.setItem;let denied=false;
+      Storage.prototype.setItem=function(k,v){if(k==='wandererV127PreviewSave'&&!denied){denied=true;throw Error('QA interrupted local torch write');}return set.call(this,k,v);};
+      let write=false;
+      try{write=incaMoundLight(a,m,lamp,state.residentClock);}finally{Storage.prototype.setItem=set;}
+      result.rollback=denied&&!write&&rawBefore===JSON.stringify({lamp,stock:[state.wood,state.twigs,state.stone],mind:book,memory:m.memories,thought:m.thought});
+      // Retain the previous genuine lit state for the reload proof.
+      Object.assign(lamp,savedLamp);
+      if(!writeGameSave(true))throw Error('night watch save failure');return result;
+     },
+     persistedAuto(){return {last:state.moundWalkerLastNight,memory:residentBook.actors.inca.memory.filter(e=>['moundWitness','moundRepelled','torchLit'].includes(e.tag)).map(e=>e.tag)};},
      lookAway(){
       const a=campMoundWalker.encounter,first=this.route.points[0];
       if(!a)throw Error('No encounter to test visibility');
@@ -159,6 +225,10 @@ assert.equal(url.hostname,'127.0.0.1','Only use a disposable local game origin')
    assert.ok(!gone.a&&gone.viewerProtected&&gone.sleeperUnchanged,JSON.stringify(gone));
    await p.reload({waitUntil:'domcontentloaded'});await ready();
    assert.equal(await p.evaluate(()=>moundWalkerQA.step(1).last),2,'The same night cannot reroll from reload');
+   const automatic=await p.evaluate(t=>moundWalkerQA.automatic(t),tier);console.log('INCA MOUND',width,JSON.stringify(automatic));
+   assert.ok(automatic.found&&automatic.staged&&automatic.watch&&automatic.hiddenDenied&&automatic.claimedDenied&&automatic.damagedDenied&&automatic.sought&&automatic.walk>18&&automatic.dry&&automatic.minSeparation>=89.9&&automatic.litAt<=62&&automatic.repelled&&automatic.retreat>20&&automatic.lit&&automatic.barrier&&automatic.burns===1&&automatic.sleeping&&automatic.health&&automatic.rollback,JSON.stringify(automatic));
+   assert.equal(automatic.witnessed.length,1);assert.equal(automatic.retreatMemory.length,1);assert.equal(automatic.torchMemory.length,1);assert.deepEqual(automatic.stock,automatic.before);
+   await p.reload({waitUntil:'domcontentloaded'});await ready();const remembered=await p.evaluate(()=>moundWalkerQA.persistedAuto());assert.equal(remembered.last,8);assert.ok(['moundWitness','moundRepelled','torchLit'].every(k=>remembered.memory.includes(k)));
    assert.deepEqual(errors,[]);await p.close();
    console.log(width,height,JSON.stringify({tier,actuallyPlaced:staged.foot,approached:Math.round(entered.a.from),retreat:Math.round(entered.a.from-turned.a.from),dry:entered.dry,lookAwayHidden:true,sleeperUnchanged:true,reloadNight:2}));
   }

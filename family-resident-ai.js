@@ -52,6 +52,8 @@
   wolfTrail:Object.freeze({action:'scout',line:'I saw a wolf along the woodland trail. Give that stretch a wide berth.',priority:6,ttl:1466000}),
   blockedRoute:Object.freeze({action:'scout',line:'I could not get through here. Another route is worth trying.',priority:5,ttl:1800000}),
   heardNoise:Object.freeze({action:'scout',line:'I heard something nearby, but did not see what made it.',priority:2,ttl:60000}),
+  moundWitness:Object.freeze({action:'scout',line:'I saw a tall figure on a dark camp path while keeping watch.',priority:5,ttl:3600000}),
+  moundRepelled:Object.freeze({action:'scout',line:'I saw the tall figure retreat from the standing firelight.',priority:5,ttl:7200000}),
   heardAlarm:Object.freeze({action:'scout',line:'I heard an animal alarm nearby, but did not see its source.',priority:4,ttl:180000}),
   dogAlertSeen:Object.freeze({action:'scout',line:'I saw Jager standing guard nearby.',priority:4,ttl:3600000}),
   alarmChecked:Object.freeze({action:'scout',line:'I checked a safe stretch near the alarm; its cause was not established by sound alone.',priority:3,ttl:180000}),

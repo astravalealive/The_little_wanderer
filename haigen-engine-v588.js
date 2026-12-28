@@ -35435,6 +35435,80 @@ function incaWatchRetreat(a,from,dt){
  }
  return false;
 }
+// The existing Mound-Walker is a visible, non-damaging camp vignette.
+ // The watcher can respond to what she actually sees, without knowing its
+ // hidden route or causing an encounter to spawn. Only real standing light
+ // that reaches the route can turn it away.
+function incaMoundSeen(a,scene){return !!scene&&dist(a,scene)<=180&&woodlandSightFrom(a,{night:180}).sees(scene);}
+function incaMoundClaimed(p){return amyTorchDuty?.job.p===p||amyTorchClaimed(p);}
+function incaMoundPost(p){return state.structures.includes(p)&&kevCampLamp(p)&&!p.damaged&&!torchPostBurning(p)&&!incaMoundClaimed(p)&&!campDanger(p.x,p.y);}
+function incaMoundGround(x,y,scene){return !!incaWatchPoint({x,y})&&incaLand(x,y)&&!campDanger(x,y)&&Math.hypot(x-scene.x,y-scene.y)>=90;}
+function incaMoundPath(a,goal,scene){return familyFordLine(a,goal,(x,y)=>incaMoundGround(x,y,scene));}
+function incaMoundLamp(a,scene,sleepers){
+ const sight=woodlandSightFrom(a,{night:180});
+ const posts=state.structures.filter(p=>incaMoundPost(p)&&dist(a,p)<=180&&sight.sees(p)).sort((p,q)=>dist(a,p)-dist(a,q));
+ for(const p of posts){
+  const goal=kevGroundApproach(a,p,(x,y)=>incaMoundGround(x,y,scene)&&grandMindClear({x,y},p)&&sleepers.some(s=>dist(s,{x,y})<350));
+  if(goal&&incaMoundPath(a,goal,scene))return {p,goal,scene,work:0,checkAt:0};
+ }
+ return null;
+}
+function incaMoundLight(a,m,p,now){
+ const old={...p},key='light:'+(p.id??(p.x+','+p.y)),retry=kevGroundRetry.get(key),requested=state.kevTorchRequestDay;
+ const mind=residentBook.actors.inca,prior=structuredClone(mind),memories=m.memories.slice(),thought=m.thought;
+ if(!kevDoGroundJob(a,{kind:'light',p,key},now))return false;
+ residentAI.record(residentBook,'inca',{now,action:'repair',outcome:'done',target:'night-watch-torch',tag:'torchLit',location:p});
+ incaRemember(m,'I lit the standing torch beside the dark path.','night-encounter');
+ if(save())return true;
+ for(const k of Object.keys(p))if(!Object.hasOwn(old,k))delete p[k];Object.assign(p,old);
+ if(retry===undefined)kevGroundRetry.delete(key);else kevGroundRetry.set(key,retry);
+ if(requested===undefined)delete state.kevTorchRequestDay;else state.kevTorchRequestDay=requested;
+ Object.assign(mind,prior);m.memories=memories;m.thought=thought;return false;
+}
+function incaMoundWatch(q,a,m,sleepers,dt){
+ const scene=campMoundWalker?.encounter,now=state.residentClock;
+ if(q.moundLit===scene&&scene&&scene.phase==='retreat'&&scene.cause==='light'&&!q.moundVerified&&incaMoundSeen(a,scene)){
+  q.moundVerified=true;
+  residentAI.record(residentBook,'inca',{now,action:'scout',outcome:'observed',target:'standing-light',tag:'moundRepelled',location:scene});
+  incaRemember(m,'I saw the tall figure retreat from the firelight.','night-encounter');q.moundNoticeUntil=time+1700;save();
+ }
+ const active=scene&&['warn','advance','watch'].includes(scene.phase);
+ if(q.moundWork){
+  const t=q.moundWork;
+  if(!active||scene!==t.scene||!incaMoundPost(t.p)||dist(a,scene)<90||!incaMoundGround(t.goal.x,t.goal.y,scene)||
+     !sleepers.some(s=>dist(s,t.goal)<350)||time>=t.checkAt&&!incaMoundPath(a,t.goal,scene)){
+   q.moundWork=null;q.moundRetry=time+950;return false;
+  }
+  if(time>=t.checkAt)t.checkAt=time+450;
+  m.thought='I’ll light the dark post without getting closer to that figure.';
+  const d=dist(a,t.goal);
+  if(d>8){
+   const step=Math.min(d,Math.min(50,dt)*.071),dx=(t.goal.x-a.x)*step/d,dy=(t.goal.y-a.y)*step/d;
+   if(!incaMoundGround(a.x+dx,a.y+dy,scene)||!moveIncaOutside(dx,dy,dt)){q.moundWork=null;return false;}
+   m.position={x:a.x,y:a.y,room:null};return true;
+  }
+  a.moving=false;a.dir=trollFacing(t.p.x-a.x,t.p.y-a.y);
+  if(dist(a,t.p)>62||!grandMindClear(a,t.p)){q.moundWork=null;return false;}
+  t.work+=dt;if(t.work<420)return true;
+  q.moundWork=null;
+  if(incaMoundLight(a,m,t.p,now)){q.moundLit=scene;q.moundNoticeUntil=time+1800;q.goal=null;q.last={x:a.x,y:a.y};saveIncaWatch(m,a,q,Math.floor(state.daytime/180));}
+  else q.moundRetry=time+1500;
+  return true;
+ }
+ if(time<(q.moundNoticeUntil||0)){a.moving=false;return true;}
+ if(!active||q.moundLit===scene||time<(q.moundRetry||0)||dist(a,scene)>180)return false;
+ q.moundRetry=time+650;
+ if(!incaMoundSeen(a,scene))return false;
+ if(q.moundSeen!==scene){
+  q.moundSeen=scene;
+  residentAI.record(residentBook,'inca',{now,action:'scout',outcome:'observed',target:'dark-camp-path',tag:'moundWitness',location:scene});
+  incaRemember(m,'I saw a tall figure on a dark camp path. I should keep the sleepers in the light.','night-encounter');save();
+  if(dist(a,state)<360)notify('Inca: Something tall is on the dark path. Keep the torches lit.');
+ }
+ const work=incaMoundLamp(a,scene,sleepers);
+ if(work){q.moundWork=work;return true;}
+ return false;
+}
 function incaNightWatchTick(dt,a,m,n){
  const phase=(state.daytime%180+180)%180,day=Math.floor(state.daytime/180);
  const stop=()=>clearIncaWatch(m);
@@ -35478,6 +35552,7 @@ function incaNightWatchTick(dt,a,m,n){
   return true;
  }
  q.hold=0;
+ if(incaMoundWatch(q,a,m,sleepers,dt))return true;
  m.thought='I’ll make a quiet round while everyone sleeps.';
  if(!q.goal){
   if(q.legs>=4)return finishIncaWatch(m,q);
