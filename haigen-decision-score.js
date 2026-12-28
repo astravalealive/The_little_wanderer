@@ -21,3 +21,26 @@ const b=livingBrain(),k=choice.kind,skill=b.skills[k]||{},experience=(skill.succ
  return Math.max(0,weight);
 
 };
+
+// Session-local display evidence from the existing planner, not a second planner.
+// No saved fields, external logging, new random draws or action side effects.
+window.HaigenDecisionTrace=(()=>{
+ let current=null,last=null;
+ const needNames={recover:'Recover',rest:'Rest',eat:'Eat',heal:'Heal',explore:'Explore',observe:'Observe'};
+ const planNames={build:'Build',chores:'Camp chores',adventure:'Adventure'};
+ const modes={weighted:'Weighted choice',food:'Food preparation takes priority',survival:'Survival takes priority over adventure',directed:'Player request'};
+ const finitePercent=n=>typeof n==='number'&&Number.isFinite(n)?Math.max(0,Math.min(100,n)):null;
+ const evidence=s=>({health:finitePercent(s.health),energy:finitePercent(s.energy),food:finitePercent(s.hunger),poisoned:Number.isFinite(s.poisonMs)&&s.poisonMs>0});
+ const regionName=v=>typeof v==='string'?v.slice(0,64):'woodland';
+ const need=(kind,region,s)=>({kind,region:regionName(region),urgency:['recover','rest','eat','heal'].includes(kind)?'urgent':'ordinary',evidence:evidence(s)});
+ function observe(kind,region,s){if(!Object.hasOwn(needNames,kind))return;if(!current||current.kind!==kind||current.region!==regionName(region))current=need(kind,region,s);}
+ function plan(kind,region,s,weights,drawn,chosen,reason){
+  if(!Object.hasOwn(needNames,kind)||!Object.hasOwn(planNames,drawn)||!Object.hasOwn(planNames,chosen)||!Object.hasOwn(modes,reason))return;
+  const candidates=Array.isArray(weights)?weights.slice(0,3).filter(w=>w&&Object.hasOwn(planNames,w.kind)&&typeof w.weight==='number'&&Number.isFinite(w.weight)&&w.weight>=0).map(w=>({kind:w.kind,weight:w.weight})):[];
+  last={need:need(kind,region,s),candidates,drawn,chosen,reason};
+ }
+ function directed(chosen){if(Object.hasOwn(planNames,chosen))last={need:null,candidates:[],drawn:null,chosen,reason:'directed'};}
+ function snapshot(){return {current:current?{...current,evidence:{...current.evidence}}:null,last:last?{...last,need:last.need?{...last.need,evidence:{...last.need.evidence}}:null,candidates:last.candidates.map(x=>({...x}))}:null};}
+ function labels(){return {needs:{...needNames},plans:{...planNames},reasons:{...modes}};}
+ return Object.freeze({observe,plan,directed,snapshot,labels});
+})();

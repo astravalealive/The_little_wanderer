@@ -7395,6 +7395,7 @@ function mindChooseIntent(){
  const lowHealth=state.health<55,lowEnergy=state.energy<35,lowFood=state.hunger<45;
  const kind=lowHealth?'recover':lowEnergy?'rest':lowFood?'eat':state.poisonMs>0?'heal':state.autonomy?'explore':'observe';
  const reasons={recover:'I am hurt, so safety comes before exploring.',rest:'I am tired. I should rest before my next journey.',eat:'I am hungry. Food comes before adventures.',heal:'I am poisoned. I need to find a cure.',explore:'I have enough strength to explore carefully.',observe:'I am waiting while Alfather guides me.'};
+ window.HaigenDecisionTrace?.observe(kind,region,state);
  const previous=haigenMind.intent&&typeof haigenMind.intent==='object'?haigenMind.intent:null;
  if(!previous||previous.kind!==kind||previous.region!==region){
   haigenMind.intent={kind,region,reason:reasons[kind],since:Date.now()};
@@ -9008,7 +9009,7 @@ function autoFreedomTick(dt){
 // V134 · Independent decisions are based on needs, personality and recent actions.
 const independentAgenda={kind:'',remaining:0,recent:[]};
 function independentChoiceTick(dt){
- const g=state.divineGoals?.haigen;if(g){delete state.divineGoals.haigen;independentAgenda.kind=['coop','wood','tool:pickaxe'].includes(g.action)?'build':['food','fish','mine'].includes(g.action)?'chores':'adventure';independentAgenda.remaining=45000;save();}
+ const g=state.divineGoals?.haigen;if(g){delete state.divineGoals.haigen;independentAgenda.kind=['coop','wood','tool:pickaxe'].includes(g.action)?'build':['food','fish','mine'].includes(g.action)?'chores':'adventure';independentAgenda.remaining=45000;window.HaigenDecisionTrace?.directed(independentAgenda.kind);save();}
  independentAgenda.remaining-=dt;
  if(independentAgenda.remaining<=0){
   const inCamp=dist(state,cottage)<510;
@@ -9030,8 +9031,11 @@ function independentChoiceTick(dt){
   const canPrepareFood=state.food<2&&(state.rawMeat||state.vegetables>=3||state.eggs>=2||state.fish||state.mushrooms>=3||state.berries>=6);
   let total=weights.reduce((a,b)=>a+b.weight,0),pick=Math.random()*total,chosen='adventure';
   for(const option of weights){pick-=option.weight;if(pick<=0){chosen=option.kind;break}}
-  if(intent.kind==='eat'&&inCamp&&canPrepareFood)chosen='chores';
-  else if((intent.kind==='recover'||intent.kind==='rest'||intent.kind==='heal')&&chosen==='adventure')chosen=inCamp&&chores?'chores':'build';
+  const drawn=chosen;
+  let decisionReason='weighted';
+  if(intent.kind==='eat'&&inCamp&&canPrepareFood){chosen='chores';decisionReason='food';}
+  else if((intent.kind==='recover'||intent.kind==='rest'||intent.kind==='heal')&&chosen==='adventure'){chosen=inCamp&&chores?'chores':'build';decisionReason='survival';}
+  window.HaigenDecisionTrace?.plan(intent.kind,intent.region,state,weights,drawn,chosen,decisionReason);
   independentAgenda.kind=chosen;
   independentAgenda.remaining=chosen==='build'?29000:chosen==='adventure'?24000:14000;
   independentAgenda.recent=[chosen,...independentAgenda.recent].slice(0,2);
@@ -28779,11 +28783,24 @@ function haigenNorseCodex(){
  const entries=norseLore.map(e=>'<div class="item"><div><b>'+safeText(e.topic)+'</b><p>'+safeText(e.fact)+'</p></div></div>').join('');
  open('<h2>ᚠ Haigen’s Norse lorebook</h2><p>Myth, sagas and Viking-age history. Stories are not presented as proven historical events.</p>'+entries);
 }
+function haigenDecisionTracePanel(){
+ const api=window.HaigenDecisionTrace,trace=api?.snapshot(),labels=api?.labels();
+ const evidence=e=>['Health: '+(e.health===null?'unknown':Math.round(e.health)+'%'),'Energy: '+(e.energy===null?'unknown':Math.round(e.energy)+'%'),'Food: '+(e.food===null?'unknown':Math.round(e.food)+'%'),'Poisoned: '+(e.poisoned?'yes':'no')].join(' · ');
+ let body='<p><b>Mode:</b> '+(state.autonomy?'Independent':'Manual control')+'. Trace is local to this session, not a new plan.</p>';
+ if(trace?.current){const c=trace.current;body+='<p><b>Latest observed need:</b> '+safeText(labels.needs[c.kind])+' · '+safeText(c.urgency)+' · '+safeText(c.region)+'</p><p>'+safeText(evidence(c.evidence))+'</p>';}
+ else body+='<p>No need observation yet.</p>';
+ if(trace?.last){const l=trace.last;body+='<p><b>Last recorded selection:</b> '+safeText(labels.plans[l.chosen])+' · '+safeText(labels.reasons[l.reason])+'</p>';
+  if(l.need)body+='<p>Evidence at selection: '+safeText(labels.needs[l.need.kind])+' · '+safeText(l.need.urgency)+' · '+safeText(evidence(l.need.evidence))+'</p>';
+  if(l.drawn)body+='<p><b>Weighted draw:</b> '+safeText(labels.plans[l.drawn])+'</p><p><b>Candidate weights:</b> '+l.candidates.map(v=>safeText(labels.plans[v.kind])+' '+v.weight.toFixed(2)).join(' · ')+'</p>';
+ }else body+='<p>No independent agenda or player request has been recorded this session.</p>';
+ return '<section id="haigenDecisionTrace"><h3>Why Haigen chose his plan</h3>'+body+'</section>';
+}
+window.__haigenDecisionTrace=()=>window.HaigenDecisionTrace?.snapshot()||{current:null,last:null};
 function haigenNotes(){
  const icons={thought:'💭 Thought',idea:'🔧 Idea',plan:'🗺️ Plan',memory:'📖 Memory',discovery:'🌍 Discovery',mystery:'✨ Mystery',growth:'🌱 Growth',reflection:'🔍 Reflection'};
  const entries=haigenMind.notes.length?haigenMind.notes.map(n=>'<div class="item"><div><b>'+safeText(icons[n.type]||'💭 Thought')+' · Day '+n.day+'</b><p>'+safeText(n.text)+'</p></div></div>').join(''):'<p>Haigen is still exploring. His notes will appear as he notices things.</p>';
  const legacy=state.requests.length?'<details><summary>Older messages (preserved)</summary>'+state.requests.slice(-12).map(q=>'<p>✉️ '+safeText(q.text)+'</p>').join('')+'</details>':'';
- open('<h2>🧠 Haigen’s Notebook</h2><p>His own simulated memories, observations and development ideas.</p><p><b>Curiosity</b> '+Math.round(haigenMind.curiosity)+' · <b>Courage</b> '+Math.round(haigenMind.courage)+' · <b>Trust</b> '+Math.round(haigenMind.trust)+'</p><p><b>Personality:</b> '+safeText(mindTemperament())+' · <b>Mood:</b> '+safeText(mindMood())+'</p><p><b>Patience:</b> '+Math.round(haigenMind.patience)+' · <b>Kindness:</b> '+Math.round(haigenMind.kindness)+'</p><p><b>Learned from:</b> '+haigenMind.habits.injury+' injuries · '+haigenMind.habits.rescues+' rescues · '+haigenMind.habits.craft+' builds · '+haigenMind.habits.companionship+' friendly moments</p><p><b>Favourite activity:</b> '+safeText(mindFavourite()||'Still exploring')+'</p><p><b>Completed jobs:</b> '+state.autoSteps+'</p><p><b>Next idea:</b> '+safeText(autoJobLabel||haigenMind.lastGoal||mindWish()[1])+'</p><p><b>Explored:</b> '+safeText(haigenMind.visited.map(k=>expandedRegions.find(r=>r.id===k)?.name||'Haigen’s Woodlands').join(', ')||'Still looking around')+'</p><h3>🏡 My building project</h3><p>'+safeText(lifeProjectSummary())+'</p><p class="small">Completed: '+safeText(state.lifeProjectsDone.map(k=>lifeBlueprints[k]?.name).filter(Boolean).join(', ')||'No finished projects yet')+'</p><h3>What experience taught me</h3>'+haigenMind.experiences.slice(0,5).map(e=>'<p class="small">Day '+e.day+': '+safeText(e.text)+'</p>').join('')+'<h3>My notes to the builders</h3>'+entries+legacy);
+ open('<h2>🧠 Haigen’s Notebook</h2><p>His own simulated memories, observations and development ideas.</p><p><b>Curiosity</b> '+Math.round(haigenMind.curiosity)+' · <b>Courage</b> '+Math.round(haigenMind.courage)+' · <b>Trust</b> '+Math.round(haigenMind.trust)+'</p><p><b>Personality:</b> '+safeText(mindTemperament())+' · <b>Mood:</b> '+safeText(mindMood())+'</p><p><b>Patience:</b> '+Math.round(haigenMind.patience)+' · <b>Kindness:</b> '+Math.round(haigenMind.kindness)+'</p><p><b>Learned from:</b> '+haigenMind.habits.injury+' injuries · '+haigenMind.habits.rescues+' rescues · '+haigenMind.habits.craft+' builds · '+haigenMind.habits.companionship+' friendly moments</p><p><b>Favourite activity:</b> '+safeText(mindFavourite()||'Still exploring')+'</p><p><b>Completed jobs:</b> '+state.autoSteps+'</p><p><b>Next idea:</b> '+safeText(autoJobLabel||haigenMind.lastGoal||mindWish()[1])+'</p>'+haigenDecisionTracePanel()+'<p><b>Explored:</b> '+safeText(haigenMind.visited.map(k=>expandedRegions.find(r=>r.id===k)?.name||'Haigen’s Woodlands').join(', ')||'Still looking around')+'</p><h3>🏡 My building project</h3><p>'+safeText(lifeProjectSummary())+'</p><p class="small">Completed: '+safeText(state.lifeProjectsDone.map(k=>lifeBlueprints[k]?.name).filter(Boolean).join(', ')||'No finished projects yet')+'</p><h3>What experience taught me</h3>'+haigenMind.experiences.slice(0,5).map(e=>'<p class="small">Day '+e.day+': '+safeText(e.text)+'</p>').join('')+'<h3>My notes to the builders</h3>'+entries+legacy);
  const loreButton=document.createElement('button');loreButton.className='btn';loreButton.textContent='ᚠ Read Norse lorebook';loreButton.onclick=haigenNorseCodex;$('modalBody').append(loreButton);
 }
 function open(html){$('modalBody').innerHTML=html;$('overlay').classList.add('open');silenceWorldToast()}function close(){$('overlay').classList.remove('open');save()}// Job 207: display-only Boatwright milestones, derived from existing progress.

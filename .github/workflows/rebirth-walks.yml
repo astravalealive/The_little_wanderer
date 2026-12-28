@@ -147,6 +147,7 @@ jobs:
           GAME_PROFILE_URL="$REBIRTH_QA_URL" node tests/live/camp-layout-169.cjs
           node tests/live/rebirth-head-chair.cjs
           node tests/live/rebirth-kev-whittle.cjs
+          GAME_PROFILE_URL="$REBIRTH_QA_URL" node tests/live/local-decision-trace.cjs
   family-homes:
     runs-on: ubuntu-latest
     # Full family, profile, and settlement travel regressions can take over ten minutes.
