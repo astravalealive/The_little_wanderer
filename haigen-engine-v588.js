@@ -31677,6 +31677,51 @@ function nannyDryMushrooms(a,t){
  if(n&&campDistance(state.x,state.y)<850)notify('Mam hung '+n+' older '+(meat?'meat':kind)+' to dry at the food store.',{passive:true});
  return n?kind:false;
 }
+// Nanny only offers her own shared cooking surplus, never Haigen's backpack.
+// One local, paid, age-preserving sale per day, between the family meals.
+function nannyTradeJob(a){
+ const phase=kevGroundPhase(),day=Math.floor(state.daytime/180),c=state.emberCampVisit,l=state.emberTrade;
+ if(a!==grandBook.actors.nanny||!state.campClearingDone||!grandMindOutside('nanny',a)||campDanger(a.x,a.y)||
+    phase<38||phase>=61||a.food<62||a.energy<58||state.nannyTradeLastDay===day||c?.kind!=='visiting'||c.wait>=28000)return null;
+ const d=emberCrew.people[c.id];if(!d||d.mode!=='supply'||dist(a,d)>420||campDanger(d.x,d.y))return null;
+ const stash=grandparents.meal?.m.stash,entry=auxPantry('nannyStash');if(!stash||entry?.container!==stash)return null;
+ pantryEcology.sync(entry.view,entry.book);
+ const pantry={provisions:emberKitchenAPI.count(emberKitchen,emberCrew)};
+ const resource=emberCampAPI.ingredients(d.id).find(k=>stash[k]>=(k==='vegetables'?6:4)&&
+  pantryEcology.status(entry.book,k).atRisk===0&&emberCampAPI.canBuy(c,l,atelier,pantry,stash,k));
+ if(!resource)return null;
+ // Fixed, dry forecourt points are collision-tested on arrival too. A
+ // direct line to the guest is required, not a transaction through a wall.
+ const goal=[[0,48],[48,0],[-48,0]].map(([x,y])=>({x:d.x+x,y:d.y+y})).find(p=>
+  grandStand(p.x,p.y)&&grandMindClear(p,d)&&!campDanger(p.x,p.y));
+ return goal?{goal,site:d.id,resource}:null;
+}
+function sellNannyGoods(a,t){
+ const job=nannyTradeJob(a),c=state.emberCampVisit,l=state.emberTrade,d=emberCrew.people[c.id];
+ if(!job||job.site!==t.site||job.resource!==t.resource||dist(a,job.goal)>14||!d||dist(a,d)>65||!grandMindClear(a,d)||!haigenMayReplaceSave())return false;
+ const k=job.resource,stash=grandparents.meal.m.stash,source=auxPantry('nannyStash'),target=auxPantry('emberPaidCargo');
+ if(!source||!target||source.container!==stash)return false;
+ pantryEcology.sync(source.view,source.book);pantryEcology.sync(target.view,target.book);
+ const oldSource=JSON.parse(JSON.stringify(source.book)),oldTarget=JSON.parse(JSON.stringify(target.book));
+ const quantity=stash[k],purse=atelier.purse,gold=l.gold,{cargo,bought,paid}=c,packed=c.packed.slice(),previousDay=state.nannyTradeLastDay;
+ const rollback=()=>{
+  stash[k]=quantity;atelier.purse=purse;l.gold=gold;Object.assign(c,{cargo,bought,paid,packed});
+  if(previousDay===undefined)delete state.nannyTradeLastDay;else state.nannyTradeLastDay=previousDay;
+  state.pantryAuxiliary.nannyStash=oldSource;state.pantryAuxiliary.emberPaidCargo=oldTarget;
+  delete auxPantryRuntime.nannyStash;delete auxPantryRuntime.emberPaidCargo;
+ };
+ try{
+  const moved=emberCampAPI.buy(c,l,atelier,{provisions:emberKitchenAPI.count(emberKitchen,emberCrew)},stash,k,()=>{
+   if(!pantryEcology.transferAges(source.view,source.book,target.view,target.book,k,1))throw Error('Cannot move dated food');
+  });
+  if(!moved)return false;
+  state.nannyTradeLastDay=Math.floor(state.daytime/180);
+  if(!writeGameSave(true)){rollback();return false;}
+ }catch(_){rollback();return false;}
+ dwarfRecord(d,'trade','done','camp-market','marketStock',{x:d.x,y:d.y});
+ if(campDistance(state.x,state.y)<650)notify('Mam sold a spare '+(k==='vegetables'?'vegetable':k==='rawMeat'?'portion of meat':'fish')+' to '+d.name+' for '+emberTrade.RATION_PRICE+' gold.',{passive:true});
+ return k==='vegetables'?'vegetable':k==='rawMeat'?'portion of meat':'fish';
+}
 function nannyPotTime(){
  const phase=kevGroundPhase();
  return phase>=18&&phase<119;
@@ -31810,6 +31855,7 @@ function grandMindOutcome(id,a,kind,job){
   else if(k==='mushroomDrop')record('gather','ingredient-box','campSuppliesDelivered',p);
   else if(['markedRock','markedTree'].includes(k))record('gather','team-order',null,p);
  }else if(kind==='dryMushrooms')record('tend','food-store',job.preserved==='rawMeat'?'meatPreserved':job.preserved==='fish'?'fishPreserved':'foodPreserved');
+ else if(kind==='trade')record('trade','camp-market','marketStock');
  else if(kind==='cook')record('eat','camp-meal','mealPrepared');
  else if(kind==='ingredients')record('gather','pot-ingredients',job.site==='deliver'?'campSuppliesDelivered':job.site==='berries'?'goodGathering':null);
  else if(kind==='eat'||kind==='rest'){
@@ -31861,7 +31907,7 @@ const grandHost={
  buySeeds:a=>{if(!wanderer.ready||dist(a,wanderer)>75)return false;wandererMarket.record(wandererReceipt,state.daytime,wanderer,a);if(campDistance(state.x,state.y)<680)notify('Kev bought mysterious moonleaf seeds from the Wanderer for 2 gold.');return true;},
  food:()=>Math.max(0,state.food-2),eat:()=>{if(state.food<=2)return false;state.food--;return true;},
  canBuild:()=>state.campClearingDone&&state.wood>=8&&!!campsiteFire(),build:()=>{if(state.wood<8)return false;state.wood-=4;return true;},
- requestCookset:nannyRequestsCookset,dryingJob:nannyDryingJob,dryMushrooms:nannyDryMushrooms,
+ requestCookset:nannyRequestsCookset,dryingJob:nannyDryingJob,dryMushrooms:nannyDryMushrooms,tradeJob:nannyTradeJob,sellNannyGoods,
  meals:{daytime:()=>state.daytime,mixes:()=>state.emberCookset==='installed',beforeDeliver:(_id,key,source,stash,count)=>{if(typeof transferNannyStashAge==='function')transferNannyStashAge(source,stash,key,count);},warm:()=>campsiteFire()?.lit===true,save,toss:startNannyPotToss,nameDish:nameNannyPotDish,ready:signalNannyMeal,
   say:line=>{if(campDistance(state.x,state.y)<650)notify(line);},
   leftovers:n=>{state.food+=n;},
