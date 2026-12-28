@@ -1,1 +1,1 @@
-{"build":588,"notes":"Read-only local JSON backup preview with core progress summary and invalid-file rejection; never load or replace active saves.","revision":430,"fingerprint":"7ca48ffe5af7e81a3f01d23b88ea4f2c7a9ed96667a760b2648095ec6fa709f1"}
+{"build":588,"notes":"Safe manual-play fallback if optional navigation watchdog is missing or partially initialized; core collision/route rules unchanged.","revision":431,"fingerprint":"e232c85875a755121e00a5f10c79a6508e5bbff172d3bcc6ddd3dece316cdf8d"}

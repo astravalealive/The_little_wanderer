@@ -106,6 +106,7 @@ on:
       - 'tests/live/nanny-reserve-negotiation.cjs'
       - 'tests/live/resident-memory-reload.cjs'
       - 'tests/live/save-backup-preview.cjs'
+      - 'tests/live/optional-navigation-fallback.cjs'
       - 'tests/live/ember-kitchen.cjs'
       - 'tests/ember-kitchen.cjs'
       - 'tests/ember-camp-trade.cjs'
@@ -293,6 +294,7 @@ jobs:
           JSZIP_FILE="$PWD/node_modules/jszip/dist/jszip.min.js" node tests/live/startup-error-preservation.cjs
           node tests/live/resident-memory-reload.cjs
           node tests/live/save-backup-preview.cjs
+          node tests/live/optional-navigation-fallback.cjs
 
   family-daily-life:
     runs-on: ubuntu-latest

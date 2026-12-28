@@ -7741,7 +7741,27 @@ function instructionTick(dt){
 
 const autoNav={key:'',stuck:0,previous:Infinity,side:1,failures:0};
 // Phase 2: independent navigation watchdog; existing collision rules remain authoritative.
-const autoWatchdog=window.HaigenNavigationWatchdog ? new window.HaigenNavigationWatchdog.NavigationWatchdog({minProgress:.2,stuckAfterMs:1300,retargetCooldownMs:1800,maxFailures:3}) : null;
+// This optional experiment must not prevent manual play if its script
+// is unavailable or partially initialized. Core collision and route
+// progress checks remain authoritative in both cases.
+function optionalHaigenNavigation(api){
+ const make=(name,args,methods)=>{
+  if(typeof api?.[name]!=='function')return null;
+  try{const helper=new api[name](...args);return methods.every(k=>typeof helper?.[k]==='function')?helper:null;}catch(_){return null;}
+ };
+ const watchdog=make('NavigationWatchdog',[{minProgress:.2,stuckAfterMs:1300,retargetCooldownMs:1800,maxFailures:3}],['reset','update']);
+ const tracker=make('BlockedStepTracker',[],['reset','bump']);
+ // Missing blocked-step support simply disables local detours. Existing
+ // net-progress/failed-route logic safely retries or abandons the route.
+ const blocked=tracker||{reset(){},bump(){return false;}};
+ const detour=(origin,heading,target,stand)=>{
+  if(typeof api?.detourAroundBlockedStep!=='function')return null;
+  try{return api.detourAroundBlockedStep(origin,heading,target,stand)||null;}catch(_){return null;}
+ };
+ return {watchdog,blocked,detour};
+}
+const optionalAutoNav=optionalHaigenNavigation(window.HaigenNavigationWatchdog);
+const autoWatchdog=optionalAutoNav.watchdog;
 let autoWaypoint=null,autoJobLabel='',autoJobId='';
 function autoPlan(label,id){
  haigenMind.lastGoal=label;
@@ -7756,7 +7776,7 @@ function autoStand(x,y){return Number.isFinite(x)&&Number.isFinite(y)&&islandDep
 let navProgressWindow=0,navProgressStart=null;
 const blockedAutoGoals=new Map();
 let autoRouteRetryAt=0;
-const haigenBlockedSteps=new window.HaigenNavigationWatchdog.BlockedStepTracker();
+const haigenBlockedSteps=optionalAutoNav.blocked;
 // Haigen's Awakening: bounded grid routing, remembered obstacles and progress checks.
 // All movement remains subject to the game's existing collision and terrain rules.
 const awakeningRoutes=new Map();
@@ -7922,7 +7942,7 @@ function autoTravel(target,dt,reach=80,speed=.14){
   }else{
    awakeningPath=[];awakeningRoutes.clear();autoRouteRetryAt=time+70;
    if(haigenBlockedSteps.bump(key,time)){
-    const best=window.HaigenNavigationWatchdog.detourAroundBlockedStep(state,Math.atan2(uy,ux),target,autoStand);
+    const best=optionalAutoNav.detour(state,Math.atan2(uy,ux),target,autoStand);
     if(best){awakeningPath=[best];autoNav.failures=0;navProgressWindow=0;autoRouteRetryAt=0;return false;}
     autoNav.failures=3;
    }
