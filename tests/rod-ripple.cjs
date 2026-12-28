@@ -1,0 +1,16 @@
+'use strict';
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const source=fs.readFileSync('haigen-engine-v588.js','utf8');
+const start=source.indexOf('function rodRippleRadius('),end=source.indexOf('function drawFishingFloat()',start);
+assert.ok(start>0&&end>start,'actual source reward functions');
+assert.match(source,/drawGreatLakeWildlife\(zoom\);drawGameFeelWater\(zoom\);drawLilyBeds\(zoom\);drawFishingFloat\(\);drawLakeHabitat\(\);/,'water wake lies below lily pads and shoreline habitat');
+let now=1000,zoom=1,bank=0,deck=false,reduced=false;const ellipses=[];let depth=0;
+const ctx={globalAlpha:1,save(){depth++},restore(){depth--},translate(){},beginPath(){},ellipse(x,y,rx,ry){ellipses.push({x,y,rx,ry,alpha:this.globalAlpha})},stroke(){},fill(){},arc(x,y,r){ellipses.push({x,y,rx:r,ry:r,alpha:this.globalAlpha})}};
+const sandbox={ctx,performance:{now:()=>now},worldZoom:()=>zoom,cam:{x:100,y:100},W:390,H:844,fishableWaterAt:(x,y)=>x>bank?'lake':null,onJetty:()=>deck,haigenReducedMotion:{get matches(){return reduced}},gameFeelPool:Array.from({length:8},()=>({end:-Infinity})),gameFeelCursor:0,gameFeelSerial:0};
+vm.createContext(sandbox);vm.runInContext(source.slice(start,end)+'\nthis.fx={rodRippleRadius,gameFeelRodLanding,drawGameFeelWater};',sandbox);const {rodRippleRadius,gameFeelRodLanding,drawGameFeelWater}=sandbox.fx;
+const line={x:100,y:100,water:'lake'};assert.equal(rodRippleRadius(line),28);assert.equal(rodRippleRadius({x:12,y:100,water:'lake'}),8);assert.equal(rodRippleRadius({x:3,y:100,water:'lake'}),0);assert.equal(rodRippleRadius({...line,water:'sea'}),0);assert.equal(rodRippleRadius({...line,x:NaN}),0);deck=true;assert.equal(rodRippleRadius(line),0);deck=false;
+for(let i=0;i<50;i++)gameFeelRodLanding(line);assert.equal(sandbox.gameFeelPool.length,8);assert.equal(sandbox.gameFeelPool.filter(q=>q.end>now).length,8);assert.equal(sandbox.gameFeelSerial,50);
+now+=350;drawGameFeelWater();assert.equal(depth,0);assert.ok(ellipses.length>0&&ellipses.every(p=>Number.isFinite(p.rx)&&p.rx>0&&p.rx<=28&&p.ry<=28));
+reduced=true;drawGameFeelWater();assert.equal(sandbox.gameFeelPool.filter(q=>q.end>now&&q.material==='rod-landing').length,0);gameFeelRodLanding(line);assert.equal(sandbox.gameFeelSerial,50);reduced=false;
+sandbox.cam.x=10000;gameFeelRodLanding(line);assert.equal(sandbox.gameFeelSerial,50);sandbox.cam.x=100;zoom=.1;gameFeelRodLanding(line);assert.equal(sandbox.gameFeelSerial,50);zoom=1;bank=99;gameFeelRodLanding(line);assert.equal(sandbox.gameFeelSerial,50);bank=0;
+gameFeelRodLanding(line);assert.equal(sandbox.gameFeelSerial,51);now+=3000;ellipses.length=0;drawGameFeelWater();assert.equal(ellipses.length,0);console.log('Rod landing visual: real-water radius, bounded shared slots, offscreen/reduced/expiry, no persistence.');

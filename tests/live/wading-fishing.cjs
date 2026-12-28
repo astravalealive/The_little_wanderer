@@ -10,7 +10,7 @@ assert.equal(url.hostname,'127.0.0.1');
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
   await page.route('**/haigen-engine-v588.js?*',async request=>{
-   const response=await request.fetch(),s=await response.text(),mark=' window.__v127Bridge={';
+   const response=await request.fetch();let s=await response.text();const drawMark='function drawGameFeelRodLanding(p,f){';assert.equal(s.split(drawMark).length,2);s=s.replace(drawMark,drawMark+'window.rodLandingFrames??=[];if(window.rodLandingFrames.length<250)window.rodLandingFrames.push({x:p.x,y:p.y,r:p.radius,f});');const mark=' window.__v127Bridge={';
    assert.ok(s.includes(mark));
    await request.fulfill({response,body:s.replace(mark,`
 window.wetQA={
@@ -40,9 +40,14 @@ window.wetQA={
    basin:haigenLakeBasinLevel(state.x,state.y),limit:lakeDeepArt.edge,
    boat:!!state.raftAfloat,fish:state.fish,total:lakeWildlifeAPI.totalFish(draw.lakeFishSchools||[]),
    net:state.fishLifecycle.netFish,rod:state.fishLifecycle.rodFish,fly:!!heldFishingLine(),water:state.rodCast?.water||null,
-   grip:p.gripOverlay,sprite:p.source,action:haigenActiveAction()?.kind||null,frogs:frogs.length};
+   grip:p.gripOverlay,sprite:p.source,serial:gameFeelSerial,visuals:gameFeelPool.filter(q=>q.end>performance.now()).map(q=>q.material),slots:gameFeelPool.filter(q=>q.end>performance.now()&&q.material==='rod-landing').map(q=>({x:q.x,y:q.y,radius:q.radius,water:q.water,safe:q.radius>=8&&q.radius<=28&&Array.from({length:64},(_,i)=>i*Math.PI/32).every(a=>{const x=q.x+Math.cos(a)*(q.radius+1),y=q.y+Math.sin(a)*(q.radius*.45+1);return !onJetty(x,y)&&fishableWaterAt(x,y)===q.water;})})),frames:window.rodLandingFrames||[],line:state.rodCast?{...state.rodCast}:null,savedFX:Object.keys(state).some(k=>/gamefeel|rodLanding/i.test(k)),action:haigenActiveAction()?.kind||null,frogs:frogs.length};
  },
  bite(){state.biteAt=Date.now()-5;},
+ fixtureReward(mode){
+   state.equipped='rod';state.fishingRod=true;clearFishingLine();for(const q of gameFeelPool)q.end=-Infinity;window.rodLandingFrames=[];
+   cameraDetached=true;chartSurvey=true;cameraReleaseAt=Infinity;cam.x=state.x+(mode==='offscreen'?5000:0);cam.y=state.y;
+   const before=this.read();if(!haigenUseRod())throw Error('real fixture cast rejected');state.biteAt=Date.now()-5;const accepted=haigenUseRod();return {before,after:this.read(),accepted};
+ },
  netCase(close){
   state.equipped='net';playerMotion.dir='left';
   const schools=draw.lakeFishSchools,count=lakeWildlifeAPI.totalFish(schools);
@@ -73,10 +78,10 @@ window.wetQA={
   await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   const read=()=>page.evaluate(()=>wetQA.read()),tap=()=>page.locator('#useBtn').tap();
   const start=await read();assert.ok(start.feet&&!start.boat&&start.grip==='rod');
-  await tap();assert.equal((await read()).water,'lake');await tap();
-  assert.equal((await read()).fish,start.fish,'a premature reel cannot create a fish');
+  await tap();const realCast=await read();assert.equal(realCast.water,'lake');assert.equal(realCast.serial,start.serial);await tap();
+  assert.equal((await read()).fish,start.fish,'a premature reel cannot create a fish');assert.equal((await read()).serial,start.serial,'premature reel must not create a landing effect');
   await page.evaluate(()=>wetQA.bite());await tap();
-  const reeled=await read(),n=reeled.fish-start.fish;
+  const reeled=await read(),n=reeled.fish-start.fish;assert.equal(reeled.serial,start.serial+1);assert.equal(reeled.slots.length,1);assert.equal(reeled.slots[0].x,realCast.line.x);assert.equal(reeled.slots[0].y,realCast.line.y);assert.equal(reeled.slots[0].water,realCast.line.water);assert.ok(reeled.slots[0].safe);await page.waitForFunction(()=>wetQA.read().frames.some(f=>f.f>.12&&f.f<.8),null,{timeout:5000});if(process.env.WADING_OUT)await page.screenshot({path:process.env.WADING_OUT+'/'+width+'-rod-wake.png'});console.log('ACCEPTED CATCH',width,JSON.stringify({before:start.serial,after:reeled.serial,slot:reeled.slots[0],fish:n,cleared:!reeled.fly,action:reeled.action}));
   assert.ok(n>=1&&n<=2&&reeled.feet&&!reeled.fly);assert.equal(reeled.rod-start.rod,n);assert.equal(start.total-reeled.total,n);
   await page.evaluate(()=>wetQA.netCase(false));await page.waitForFunction(()=>wetQA.read().grip==='net');
   await tap();const miss=await read();assert.equal(miss.fish,reeled.fish);assert.equal(miss.total,reeled.total);
@@ -86,6 +91,9 @@ window.wetQA={
   assert.deepEqual(await page.evaluate(p=>wetQA.blocked(p),fixture.deep),{rod:false,net:false,foot:true,untouched:true});
   await page.evaluate(()=>wetQA.save());await page.reload({waitUntil:'domcontentloaded'});await ready();
   const persisted=await read();assert.deepEqual([persisted.fish,persisted.total,persisted.net,persisted.rod],[scoop.fish,scoop.total,scoop.net,scoop.rod]);
+  assert.equal(persisted.slots.length,0);assert.equal(persisted.savedFX,false);
+  const off=await page.evaluate(()=>wetQA.fixtureReward('offscreen'));assert.ok(off.accepted);assert.ok(off.after.fish>off.before.fish);assert.equal(off.after.serial,off.before.serial);assert.equal(off.after.slots.length,0);
+  await page.emulateMedia({reducedMotion:'reduce'});const reduced=await page.evaluate(()=>wetQA.fixtureReward('reduced'));assert.ok(reduced.accepted);assert.ok(reduced.after.fish>reduced.before.fish);assert.equal(reduced.after.serial,reduced.before.serial);assert.equal(reduced.after.slots.length,0);
   assert.deepEqual(errors,[]);console.log('PASS rod + net while wading, dark water blocked, shorts, reach and conservation',width,height,n,scoop.total);
   await page.close();
  }}finally{await browser.close();}

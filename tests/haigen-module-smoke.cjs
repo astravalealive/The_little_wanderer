@@ -1222,6 +1222,7 @@ require('./mothlight-hideaway.cjs');
 require("./world-music.cjs");
 require("./world-effects.cjs");
 require("./indoor-footsteps.cjs");
+require("./rod-ripple.cjs");
 
 require("./building-foundations.cjs");
 require("./roof-preview.cjs");

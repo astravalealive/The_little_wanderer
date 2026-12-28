@@ -5352,6 +5352,7 @@ function queueGameFeelImpacts(drawables,inView){
  gameFeelDrawNow=performance.now();
  for(const p of gameFeelPool){
   if(p.end<=gameFeelDrawNow)continue;
+  if(p.material==='rod-landing')continue;
   if(p.material==='growth'){if(p.tier!==state.gardenTier||campFacadePreview('garden'))p.end=-Infinity;continue;}
   if(p.material==='heal'){
    const actor=healingVisualActor(p.who);
@@ -17972,7 +17973,7 @@ if(lakeWaterVisible){
 }
 drawLakeFish();
 if(lakeWaterVisible){drawFishNursery();drawLakeSurfaceLight();ctx.restore();}
-drawRebirthInletReflections(zoom);drawTwilightLakeAir(zoom);drawGreatLakeWildlife(zoom);drawLilyBeds(zoom);drawFishingFloat();drawLakeHabitat();drawFrogNursery();drawPondMist(nightMix);
+drawRebirthInletReflections(zoom);drawTwilightLakeAir(zoom);drawGreatLakeWildlife(zoom);drawGameFeelWater(zoom);drawLilyBeds(zoom);drawFishingFloat();drawLakeHabitat();drawFrogNursery();drawPondMist(nightMix);
 drawOspreyFamily();
 if(Math.abs(lakeDepthPoint.x-cam.x)<W/(2*zoom)+480&&Math.abs(lakeDepthPoint.y-cam.y)<H/(2*zoom)+480){
  const nearRaft=state.raftAfloat&&dist(state,lakeDepthPoint)<lakeDepthAPI.levels.approach+65;
@@ -28200,6 +28201,54 @@ function heldFishingLine(){
   Math.hypot(state.x-cast.originX,state.y-cast.originY)<=56&&Math.hypot(cast.x-cast.originX,cast.y-cast.originY)<=65&&
   !onJetty(cast.x,cast.y)&&fishableWaterAt(cast.x,cast.y)===cast.water?cast:null;
 }
+// A landed fish earns a brief wake at its real float, not an invented fish or
+// additional loot. Share the eight transient FX slots and keep water behind actors.
+function rodRippleRadius(line){
+ if(!line||!Number.isFinite(line.x)||!Number.isFinite(line.y)||!line.water||onJetty(line.x,line.y)||fishableWaterAt(line.x,line.y)!==line.water)return 0;
+ for(const radius of [28,20,12,8]){
+  let clear=true;
+  // Survey both rings with a small stroke margin; never extend onto a bank or deck.
+  for(const fraction of [.5,1])for(let i=0;i<16;i++){
+   const a=i*Math.PI/8,r=(radius+2)*fraction,x=line.x+Math.cos(a)*r,y=line.y+Math.sin(a)*r;
+   if(onJetty(x,y)||fishableWaterAt(x,y)!==line.water){clear=false;break;}
+  }
+  if(clear)return radius;
+ }
+ return 0;
+}
+function gameFeelRodLanding(line){
+ if(haigenReducedMotion?.matches||!line)return;
+ const z=worldZoom(),{x,y}=line;
+ if(z<.18||!Number.isFinite(x)||!Number.isFinite(y)||Math.abs(x-cam.x)>W/(2*z)+34||Math.abs(y-cam.y)>H/(2*z)+34)return;
+ const radius=rodRippleRadius(line);if(!radius)return;
+ const now=performance.now(),slot=gameFeelPool.find(p=>p.end<=now)||gameFeelPool[gameFeelCursor++%gameFeelPool.length];
+ Object.assign(slot,{material:'rod-landing',born:now,end:now+1100,x,y,radius,water:line.water,seed:++gameFeelSerial});
+}
+function drawGameFeelRodLanding(p,f){
+ const base=ctx.globalAlpha,r=p.radius;ctx.save();ctx.translate(p.x,p.y);
+ // Soft water-white crest, then three expanding elliptical wakes. No flash,
+ // camera shake or extra sound; the existing successful landing owns the audio.
+ for(let i=0;i<3;i++){
+  const age=(f-i*.14)/.72;if(age<=0||age>=1)continue;
+  const spread=r*(.16+.80*age);ctx.globalAlpha=base*Math.sin(age*Math.PI)*(.85-i*.12);
+  ctx.strokeStyle=i===1?'#96baba':'#deeee2';ctx.lineWidth=1.3-i*.18;
+  ctx.beginPath();ctx.ellipse(0,0,spread,spread*.45,0,0,Math.PI*2);ctx.stroke();
+ }
+ if(f<.49){const age=f/.49,a=Math.sin(age*Math.PI);ctx.globalAlpha=base*a*.8;ctx.fillStyle='#deeee2';
+  for(let i=0;i<6;i++){const q=i*2.399+p.seed*.31,x=Math.cos(q)*r*.58*age,y=Math.sin(q)*r*.20*age-a*r*.38;
+   ctx.beginPath();ctx.ellipse(x,y,1.1,1.7,q,0,Math.PI*2);ctx.fill();}
+ }
+ ctx.restore();
+}
+function drawGameFeelWater(z=worldZoom()){
+ const now=performance.now();
+ for(const p of gameFeelPool){
+  if(p.material!=='rod-landing'||p.end<=now)continue;
+  if(haigenReducedMotion?.matches){p.end=-Infinity;continue;}
+  if(z<.18||Math.abs(p.x-cam.x)>W/(2*z)+34||Math.abs(p.y-cam.y)>H/(2*z)+34)continue;
+  const f=(now-p.born)/(p.end-p.born);if(f>=0&&f<1)drawGameFeelRodLanding(p,f);
+ }
+}
 function drawFishingFloat(){
  const cast=state.castAt&&state.rodCast;
  if(!cast||!Number.isFinite(cast.x)||!Number.isFinite(cast.y)||
@@ -28253,7 +28302,7 @@ function haigenUseRod(){
  if(!qty){notify('🎣 The fish got away. Give the lake time to recover.');save();return false;}
  if(line.water==='lake')state.fishLifecycle.rodFish+=qty;
  state.fish+=qty;
- startHaigenAction('land',1400);soundEffect('splash',line);
+ startHaigenAction('land',1400);soundEffect('splash',line);gameFeelRodLanding(line);
  notify('🐟 Haigen landed '+qty+' fish!');save();return true;
 }
 function useTool(){if(cancelSelectedTeamOrder()||$('useBtn')?.getAttribute('aria-label')==='Cancel job')return;if(sharedRaftActorRide(controlledSibling))return;if(campDoorRoom||nikoVisit||duneBasinVisit)return;if(dunesFerryTrip)return;if(mountainInside)return;if(stockhouseVisit)return;if(alfheimVisit)return;if(emberRoom){notify('Tools stay sheathed inside the forge.');return;}if(controlledSibling==='inca')return;if(state.equipped==='hammer'&&workshopPlan().hammer){repairWorkshop();return;}if(state.skiffAtSea||collapseRemaining>0)return;if(state.autonomy)setAutonomy(false);if((state.equipped==='bow'||state.equipped==='crossbow')&&window.__gloamAddon?.useTool())return;if(window.__krakkle&&window.__krakkle.strike())return;if(window.__swampBosses&&window.__swampBosses.strike())return;if(window.__thrummaw&&window.__thrummaw.useTool&&window.__thrummaw.useTool())return;if(window.__gloamAddon&&window.__gloamAddon.useTool())return;if(state.equipped==='net'){haigenUseNet();return}if(state.equipped==='rod'){haigenUseRod();return}const beforeCombatFX=gameFeelSerial;if(hitWildlife()){if(state.equipped!=='hands')startToolSwing(state.equipped);if(gameFeelSerial!==beforeCombatFX)gameFeelCombatHold();return}if(state.equipped!=='hands'&&state.tools[state.equipped])startToolSwing(state.equipped);if(state.equipped==='pickaxe'&&state.tools.pickaxe){const rock=objects.filter(o=>o.type==='rock'&&!state.removed.includes(o.id)&&!campsiteProtected(o)&&dist(o,state)<130).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(rock){breakBoulder(rock);return}digGround('pickaxe');return}if(state.equipped==='shovel'&&state.tools.shovel){digGround('shovel');return}if(state.equipped==='axe'&&state.tools.axe){const tree=objects.filter(o=>o.type==='tree'&&!campsiteProtected(o)&&!state.removed.includes(o.id)&&near(o,145)).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(tree){residentSound('chopping',controlledSibling,tree);soundEffect('chop',tree);const hits=(state.treeHits[tree.id]||0)+1;state.treeHits[tree.id]=hits;gameFeelImpact('wood',state,tree,hits>=3,100);if(hits>=3){harvest(tree);mindEvent('gather','tree');delete state.treeHits[tree.id];if(tree.id===runeGuardianId)memory('ᚠ Haigen cleared the guardian tree and uncovered the ancient rune stone!');const base=Date.now()+'-'+tree.id;for(const [i,kind] of ['log','log','twig','leaves'].entries())state.fallen.push({id:base+'-'+i,x:clamp(tree.x+(i-1.5)*23,WORLD_MIN+50,WORLD-50),y:clamp(tree.y+20+(i%2)*25,WORLD_MIN+50,WORLD-50),kind});notify('🌲 TIMBER! Collect logs, twigs and leaves with X.')}else notify('🪓 Chop! '+hits+'/3 hits.');save()}else{soundEffect('swing');notify('🪓 Swing! Move closer to a tree.')}}else if(state.equipped==='torch'&&state.tools.torch){soundEffect('swing');notify('🔦 Haigen raises his torch.')}else notify('✋ Equip a tool using LB/RB or the hotbar.')}let gamepadXHeld=false,gamepadRTHeld=false;let gamepadStartHeld=false,gamepadBHeld=false;
