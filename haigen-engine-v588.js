@@ -25869,8 +25869,57 @@ function trollHear(t){
  if(p)trollOutcome(t,'scout','observed','unidentified-noise',p,'heardNoise');
  return p;
 }
+// Real edible fungi share the same finite regrowth ledger as player and
+// family harvests. Trolls prefer ripe berries, then local ordinary fungi,
+// before risking frogs or somebody's garden. Marked team work is respected.
+function trollFungiReady(o){
+ return o?.kind==='fungi'&&Number.isSafeInteger(o.seed)&&woodlandFungiReady(o)&&!medicinalMushroom(o)&&
+  !campsiteProtected(o)&&canPlaceScenery(o)&&walkingLakeLevel(o.x,o.y)>=1&&!campDanger(o.x,o.y)&&
+  !inspectedTeamJob({kind:'fungi',id:o.seed});
+}
+function trollFoodSites(t){
+ const berries=residentWildFoodSites(t);if(berries.length)return berries;
+ if(t.room!=='woods'||worldEditorActive)return [];
+ return woodlandDetails.filter(o=>dist(t,o)<=260&&trollFungiReady(o))
+  .map(o=>{const p=kevGroundApproach(t,o,autoStand);return p&&grandMindClear(t,p)?{...p,food:true,fungi:o.seed}:null;})
+  .filter(Boolean).sort((a,b)=>dist(t,a)-dist(t,b)).slice(0,12);
+}
+function trollEatFungi(t,g){
+ const o=woodlandDetails.find(o=>o.kind==='fungi'&&o.seed===g.fungi),id=trollMindId(t),m=trollMind(t),now=state.residentClock;
+ if(!m||t.room!=='woods'||worldEditorActive||!trollFungiReady(o)||dist(t,g)>12||dist(t,o)>65||
+    !elfVisitStand(t.x,t.y)||!haigenMayReplaceSave())return false;
+ // One real patch yields two edible mushrooms. A hungry neighbour can
+ // receive one if within reach and the finder is not starving.
+ const q=m.needs.food>=20?caveTrolls.find(q=>q!==t&&q.room==='woods'&&!q.frogMeal&&!q.headingHome&&!q.goal?.raid&&
+  (trollMind(q)?.needs.food??100)<45&&(m.relationships[trollMindId(q)]??50)>=45&&
+  dist(t,q)<=105&&elfVisitStand(q.x,q.y)&&grandMindClear(t,q)&&
+  [.2,.4,.6,.8].every(f=>elfVisitStand(t.x+(q.x-t.x)*f,t.y+(q.y-t.y)*f))):null;
+ const peer=q&&trollMindId(q),prior=structuredClone(m),peerPrior=peer&&structuredClone(trollMind(q));
+ const key='fungi:'+o.seed,had=Object.hasOwn(state.harvestedAt,key),stamp=state.harvestedAt[key],target='fungi-'+o.seed;
+ const location={x:o.x,y:o.y};
+ state.harvestedAt[key]=Date.now();
+ // The single patch debit and both actual consumed portions commit together.
+ // No player bag, stock, fake food credit or portable inventory is created.
+ const gathered=residentAI.record(residentBook,id,{now,action:'gather',outcome:'done',tag:'goodGathering',target,location});
+ const eaten=gathered&&residentAI.record(residentBook,id,{now,action:'eat',outcome:'done',target,location,gain:peer?24:48});
+ let shared=true;
+ if(eaten&&peer){
+  shared=residentAI.record(residentBook,peer,{now,action:'eat',outcome:'done',target,tag:'fungiReceived',location:{x:q.x,y:q.y},gain:24})&&
+   residentAI.record(residentBook,id,{now,action:'trade',outcome:'done',target:peer,tag:'fungiShared',location:{x:t.x,y:t.y}});
+  if(shared)residentAI.share(residentBook,id,peer,{now,inReach:true,firsthand:true,tag:'goodGathering',location});
+ }
+ if(!eaten||!shared||!writeGameSave(true)){
+  if(had)state.harvestedAt[key]=stamp;else delete state.harvestedAt[key];
+  residentBook.actors[id]=prior;if(peer)residentBook.actors[peer]=peerPrior;return false;
+ }
+ if(q){q.dir=trollFacing(t.x-q.x,t.y-q.y);q.walking=false;q.wait=Math.max(q.wait||0,2600);
+  if(q.goal?.fungi===o.seed){q.goal=null;q.leg=null;q.farmRoute=[];}
+  q.reason='My neighbour shared a real mushroom with me.';t.dir=trollFacing(q.x-t.x,q.y-t.y);}
+ return peer?'shared-fungi':'fungi';
+}
+function trollEatForage(t,g){return g.fungi!=null?trollEatFungi(t,g):residentEatWildFood(t,g);}
 function trollOutdoorSystem(){return window.HaigenTrollOutdoor({farmDimensions,gardenPlot,trollStumpHome,state,caveTrolls,farmTask,frogs,time,blockedBySolid,walkingLakeLevel,dist,atelier,artCart,nicoGround,objects,trollInterests,gardenCropRipe,notify,save,sellPainting,artForSale,trollHabitats,trollFacing,islandDepth,localClue:t=>yardClueJob('troll',t.sprite,t,true),finishLocalClue:(t,g)=>finishYardClue('troll',t.sprite,t,g),
- mind:trollMind,foodSites:t=>residentWildFoodSites(t),eatFood:(t,g)=>residentEatWildFood(t,g),
+ mind:trollMind,foodSites:trollFoodSites,eatFood:trollEatForage,
  meal:(t,target,p)=>trollMeal(t,target,p),outcome:trollOutcome,
  chooseSite:(t,sites,goal)=>residentAI.chooseSite(residentBook,trollMindId(t),sites,{now:state.residentClock,location:t,goal}),
  hear:trollHear,

@@ -80,6 +80,8 @@
   meatPreserved:Object.freeze({action:'tend',line:'I hung real surplus meat to dry at the food store.',priority:3,ttl:86400000}),
   neighbourFoodGiven:Object.freeze({action:'trade',line:'I shared real berries with a hungry neighbour.',priority:3,ttl:5400000}),
   neighbourFoodEaten:Object.freeze({action:'eat',line:'A woodland neighbour shared real berries with me.',priority:3,ttl:5400000}),
+  fungiShared:Object.freeze({action:'trade',line:'I shared an edible mushroom from a real patch with a hungry neighbour.',priority:3,ttl:5400000}),
+  fungiReceived:Object.freeze({action:'eat',line:'A neighbour shared a real edible mushroom with me.',priority:3,ttl:5400000}),
   tradeFoodEaten:Object.freeze({action:'eat',line:'I ate the real berries I received in trade.',priority:3,ttl:5400000}),
   mealShared:Object.freeze({action:'eat',line:'We had enough food to share here.',priority:3,ttl:1800000}),
   forgeStock:Object.freeze({action:'forge',line:'The smithy had materials ready to work.',priority:3,ttl:5400000}),

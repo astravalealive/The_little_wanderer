@@ -14,7 +14,7 @@ function outdoorGoal(t){
  if(t.frogMeal||t.headingHome||n&&n.energy<30&&n.food>=22){return {x:home.x,y:home.y+45,to:'home'};}
  if(n&&n.food<55){
   const sites=foodSites(t),pick=chooseSite(t,sites,'eat');
-  if(pick){t.reason='I’m hungry. I know where there are ripe berries.';return pick.site;}
+  if(pick){t.reason=pick.site.fungi!=null?'I’m hungry. I found edible fungi nearby.':'I’m hungry. I know where there are ripe berries.';return pick.site;}
   // Only locally seen frogs, with the existing ecosystem population floors.
   if(frogs.length>26&&frogs.filter(f=>f.habitat==='pond').length>18&&Date.now()>(state.nextTrollFrogHuntAt||0)&&time>(t.nextFrogHunt||0)&&!caveTrolls.some(q=>q!==t&&(q.goal?.frogId!=null||q.frogMeal))){
    const prey=frogs.filter(f=>f.id!==state.carriedFrogId&&dist(t,f)<260&&[.25,.5,.75].every(k=>!blockedBySolid(t.x+(f.x-t.x)*k,t.y+(f.y-t.y)*k))&&!blockedBySolid(f.x,f.y)&&walkingLakeLevel(f.x,f.y)>=1).sort((a,b)=>dist(t,a)-dist(t,b))[0];
@@ -76,8 +76,11 @@ function stepWoodlandResident(t,dt){
  if(!t.farmRoute?.length&&range<(goal.social?65:goal.to?24:9)){
   if(goal.food){
    t.walking=false;goal.work=(goal.work||0)+dt;if(goal.work<1800)return;
-   if(eatFood(t,goal)){outcome(t,'gather','done','wild-berries',goal,'goodGathering');meal(t,'wild-berries',goal);t.reason='I found ripe berries and ate.';}
-   else outcome(t,'gather','blocked','wild-berries',goal);
+   const eaten=eatFood(t,goal);
+   if(eaten==='shared-fungi')t.reason='I ate one mushroom and shared the other with my hungry neighbour.';
+   else if(eaten==='fungi')t.reason='I found two edible mushrooms and ate them.';
+   else if(eaten){outcome(t,'gather','done','wild-berries',goal,'goodGathering');meal(t,'wild-berries',goal);t.reason='I found ripe berries and ate.';}
+   else outcome(t,'gather','blocked',goal.fungi!=null?'woodland-fungi':'wild-berries',goal);
    t.goal=null;t.leg=null;t.wait=700;return;
   }
   if(goal.sound){outcome(t,'scout','observed','sound-area',goal,'dryPath');t.goal=null;t.leg=null;t.wait=1000;return;}
