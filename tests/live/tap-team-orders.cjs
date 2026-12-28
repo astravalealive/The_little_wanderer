@@ -209,6 +209,8 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.ht
       try{worldActionPrompt=null;draw();drawWorldActionPrompt(performance.now());}finally{ctx.fillText=saved;}
       return {drawn,verb:teamOrderVerb(),orders:this.read().orders};
      },
+     cancelProof(blocked=false){window.__haigenSaveWriteBlocked=blocked;return {read:this.read(),raw:localStorage.getItem('wandererV127PreviewSave'),route:!!incaActor.route?.length,inca:[incaActor.x,incaActor.y],kevTask:grandparents.runtime.kev.task?.ground?.kind||null,tool:state.equipped};},
+     noMarkedStep(){const a=incaActor,old={x:a.x,y:a.y};const ran=teamWalkOrder('inca',50);return {ran,moved:dist(a,old),wood:state.wood};},
      kevEnergy(n){grandBook.actors.kev.energy=n;},
      readyKev(){
       Object.assign(grandBook.actors.kev,{energy:90,food:86});
@@ -267,6 +269,19 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.ht
   await p.touchscreen.tap(l.at.x,l.at.y);await p.touchscreen.tap(l.empty.x,l.empty.y);
   assert.equal((await p.evaluate(()=>ordersQA.read())).selected,null);
   assert.deepEqual((await p.evaluate(()=>ordersQA.read())).orders,queued.orders);
+  // Explicit cancel is separate from deselection, and a failed save leaves
+  // both the exact queued order and the raw save untouched.
+  const begun=await p.evaluate(()=>ordersQA.step('log',4));assert.ok(begun.walked>4&&begun.orders.length===1&&begun.wood===0);
+  await p.touchscreen.tap(l.at.x,l.at.y);await chip('Assigned: Inca');
+  const cancel=p.getByRole('button',{name:'Cancel job',exact:true});await cancel.waitFor({timeout:5000});
+  const beforeCancel=await p.evaluate(()=>ordersQA.cancelProof(true));assert.ok(beforeCancel.route);
+  await cancel.tap();const refused=await p.evaluate(()=>ordersQA.cancelProof(false));
+  assert.deepEqual(refused.read.orders,beforeCancel.read.orders);assert.equal(refused.raw,beforeCancel.raw);assert.equal(refused.read.wood,0);assert.equal(refused.route,true);
+  await cancel.tap();const cancelled=await p.evaluate(()=>ordersQA.cancelProof());
+  assert.deepEqual(cancelled.read.orders,[]);assert.equal(cancelled.read.selected,null);assert.equal(cancelled.read.wood,0);assert.equal(cancelled.route,false);assert.equal(cancelled.tool,beforeCancel.tool);
+  assert.deepEqual(JSON.parse(cancelled.raw).teamOrders,[]);assert.deepEqual(await p.evaluate(()=>ordersQA.noMarkedStep()),{ran:false,moved:0,wood:0});
+  await p.touchscreen.tap(l.at.x,l.at.y);await p.locator('#interactBtn').tap();assert.deepEqual((await p.evaluate(()=>ordersQA.read())).orders,queued.orders);
+  console.log('Actual cancel mid-walk, failed-write rollback, no tool swing, exact reissue',width,height);
   const logMemoryBefore=await p.evaluate(()=>ordersQA.provenance());
   const collect=await p.evaluate(()=>ordersQA.step('log',1400));
   const logMemoryAfter=await p.evaluate(()=>ordersQA.provenance());
@@ -382,10 +397,25 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.ht
   const waiting=await chip('Needs pickaxe');
   assert.deepEqual(waiting.orders,unarmed.orders);
   if(process.env.ORDERS_OUT)await p.screenshot({path:process.env.ORDERS_OUT+'/waiting-'+width+'.png'});
+  // A queued no-tool job can be explicitly cancelled without changing
+  // the boulder or spending anything, then independently reissued.
+  const stopQueued=p.getByRole('button',{name:'Cancel job',exact:true});await stopQueued.waitFor({timeout:5000});await stopQueued.tap();
+  const cancelledRock=await p.evaluate(id=>ordersQA.rockState(id),rock.id);assert.deepEqual(cancelledRock.orders,[]);assert.equal(cancelledRock.cracks,0);assert.equal(cancelledRock.stone,9);
+  await p.touchscreen.tap(rock.at.x,rock.at.y);await p.locator('#interactBtn').tap();assert.deepEqual((await p.evaluate(id=>ordersQA.rockState(id),rock.id)).orders,unarmed.orders);
+
 
   const struck=await p.evaluate(id=>ordersQA.rockWork(id,800,true),rock.id);
   assert.equal(struck.cracks,1,JSON.stringify(struck));assert.ok(struck.dry&&struck.walked>50&&struck.maxStep<8,JSON.stringify(struck));
   assert.equal(struck.broken,false);assert.deepEqual(struck.pieces,[]);
+  // Cancelling active Kev after a real partial strike keeps that strike and
+  // stops the exact grounds task, without crediting a stone piece.
+  await p.touchscreen.tap(rock.at.x,rock.at.y);await chip('Assigned: Kev');
+  await p.getByRole('button',{name:'Cancel job',exact:true}).tap();
+  const interrupted=await p.evaluate(id=>ordersQA.rockState(id),rock.id);assert.deepEqual(interrupted.orders,[]);assert.equal(interrupted.cracks,1);assert.equal(interrupted.stone,9);assert.deepEqual(interrupted.pieces,[]);
+  assert.equal((await p.evaluate(()=>ordersQA.cancelProof())).kevTask,null);
+  await p.touchscreen.tap(rock.at.x,rock.at.y);await p.locator('#interactBtn').tap();
+  assert.deepEqual((await p.evaluate(id=>ordersQA.rockState(id),rock.id)).orders,[["rock",rock.id,"kev"]]);
+
   await p.reload({waitUntil:'domcontentloaded'});await ready();
   assert.deepEqual((await p.evaluate(()=>ordersQA.saved())).map(j=>[j.ref.kind,j.ref.id]),[['rock',rock.id]]);
   assert.equal(await p.evaluate(id=>ordersQA.savedCrack(id),rock.id),1);

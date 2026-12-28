@@ -44,7 +44,7 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
      return {selected:teamSelection?.id??null,verb:teamOrderVerb(),orders:state.teamOrders.map(j=>[j.ref.id,j.actor]),
       marked:gardenCropVisualStage('turnips',10),other:gardenCropVisualStage('cabbage',1),
       basket:vegetableBasket(true),villager:[incaActor.x,incaActor.y],player:[state.x,state.y],
-      seed:state.gardenSeeds.turnips,pantry:state.vegetables};
+      seed:state.gardenSeeds.turnips,pantry:state.vegetables,route:incaActor.farmApproach?.id||null};
     },
     pantryStatus(full){
      state.vegetables=full?30:2;return this.orderState();
@@ -150,6 +150,13 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
  const blocked=await p.evaluate(()=>gardenArtQA.statusFrame());assert.equal(blocked.verb,'Pantry full');assert.ok(blocked.drawn.includes('Pantry full'));assert.deepEqual(blocked.orders,queued.orders);assert.equal(blocked.basket,0);
  await p.getByRole('button',{name:'Pantry full',exact:true}).waitFor({timeout:5000});
  await p.evaluate(()=>gardenArtQA.pantryStatus(false));assert.equal((await p.evaluate(()=>gardenArtQA.orderState())).verb,'Assigned: Inca');
+ const underway=await p.evaluate(()=>gardenArtQA.orderWork(4));assert.ok(underway.route&&underway.covered>0&&underway.basket===0);
+ await p.getByRole('button',{name:'Cancel job',exact:true}).waitFor({timeout:5000});await p.getByRole('button',{name:'Cancel job',exact:true}).tap();
+ const cancelled=await p.evaluate(()=>gardenArtQA.orderState());assert.deepEqual(cancelled.orders,[]);assert.equal(cancelled.route,null);assert.equal(cancelled.marked,'ripe');assert.equal(cancelled.other,'ripe');assert.equal(cancelled.basket,0);assert.equal(cancelled.pantry,2);
+ assert.deepEqual(await p.evaluate(()=>JSON.parse(localStorage.getItem('wandererV127PreviewSave')).teamOrders),[]);
+ await p.touchscreen.tap(garden.crop.x,garden.crop.y);await p.locator('#interactBtn').tap();
+ assert.deepEqual((await p.evaluate(()=>gardenArtQA.orderState())).orders,queued.orders);
+ console.log('Actual marked crop cancellation before harvest and reissue',width,height);
  const savedMark=await p.evaluate(()=>JSON.parse(localStorage.getItem('wandererV127PreviewSave')).teamOrders[0].ref);
  assert.deepEqual(savedMark,{kind:'crop',id:garden.id});
  const beforeMemory=await p.evaluate(()=>gardenArtQA.cropMemories());
