@@ -107,9 +107,13 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   await pause(Math.max(0,3650-(Date.now()-start)));
   assert.equal((await status()).toast.word,notice);
   assert.equal((await status()).toast.shown,true,'long notice outlives the old fixed three seconds');
-  await page.waitForFunction(()=>!promptQA.status().toast.shown,null,{timeout:8500});
-  assert.ok(Date.now()-start<12500,'long notices eventually clear');
-  assert.equal((await status()).toast.word,notice,'the same real notice expired, not a replacement');
+  // The long notice keeps its own readable duration; the two genuine
+  // resident events then receive their own non-interrupting display slots.
+  await page.waitForFunction(()=>/Campfire loaded/.test(promptQA.status().toast.word)&&promptQA.status().toast.shown,null,{timeout:8500});
+  assert.ok(Date.now()-start<12500,'long notice eventually advances without being interrupted');
+  await page.waitForFunction(()=>/Campfire lit/.test(promptQA.status().toast.word)&&promptQA.status().toast.shown,null,{timeout:5500});
+  await page.waitForFunction(()=>!promptQA.status().toast.shown,null,{timeout:5500});
+  assert.match((await status()).toast.word,/Campfire lit/,'both actual queued resident events were displayed before clearing');
   const manualFire=await page.evaluate(()=>{promptQA.notify('A short note.');return promptQA.realFire(true);});
   assert.ok(manualFire.loaded&&manualFire.wood===3&&manualFire.lit&&manualFire.fuel===1200);
   assert.match(manualFire.afterLoad.word,/Campfire loaded/);assert.match(manualFire.toast.word,/Campfire lit/);assert.ok(manualFire.toast.shown);

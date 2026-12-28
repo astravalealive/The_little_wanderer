@@ -1,1 +1,1 @@
-{"build":588,"notes":"Local session-only Haigen decision evidence and weighted selection in the existing notebook; no planner, save or network changes.","revision":432,"fingerprint":"70c08ed434fbad7c016b1c9e6e600d26ca3505db677808b86265a2e683d5da6f"}
+{"build":588,"notes":"Bounded local world notice queue with immediate direct feedback, duplicate suppression, readable unique notices and quiet menus; no state or save change.","revision":433,"fingerprint":"7843570bd8cb4813c94a5dd223a6a2495bbe5e7c009bb17aa20390553a60a4ab"}
