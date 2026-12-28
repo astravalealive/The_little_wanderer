@@ -7761,11 +7761,45 @@ const haigenBlockedSteps=new window.HaigenNavigationWatchdog.BlockedStepTracker(
 const awakeningRoutes=new Map();
 let learnedJourney=null;const loopAvoid=new Map();let loopSamples=[],loopSampleAt=0,loopStrikes=0,loopLastAt=-Infinity;
 let awakeningPath=[],awakeningPathKey='',awakeningRetry=0;
+// The two surveyed river decks are narrower than the 56u route grid.
+// For nearby cross-bank trips, add an exact checked crossing segment; do
+// not widen the walking surface or bypass hazards/obstacles to make it fit.
+function southernBridgeRoute(actor,target,reach,stand,hazards){
+ if(!southernRiverTerrainReady||!actor||!target||![actor.x,actor.y,target.x,target.y,reach].every(Number.isFinite))return null;
+ const line=(a,b)=>{
+  const n=Math.max(1,Math.ceil(dist(a,b)/8));
+  if(hazards?.weight?.(a.x,a.y,b.x,b.y)>0)return false;
+  for(let i=1;i<=n;i++)if(!stand(a.x+(b.x-a.x)*i/n,a.y+(b.y-a.y)*i/n))return false;
+  return true;
+ };
+ let best=null,bestLength=Infinity;
+ for(const b of southernRiver.bridges){
+  const axes=p=>({along:(p.x-b.x)*b.ux+(p.y-b.y)*b.uy,across:-(p.x-b.x)*b.uy+(p.y-b.y)*b.ux});
+  const a=axes(actor),z=axes(target),onA=southernRiver.onBridge(actor.x,actor.y),onZ=southernRiver.onBridge(target.x,target.y);
+  if(Math.abs(a.along)>b.half+240||Math.abs(z.along)>b.half+240||Math.abs(a.across)>130||Math.abs(z.across)>130)continue;
+  if(!onA&&!onZ&&(a.along*z.along>=0||Math.abs(a.along)<b.w+7||Math.abs(z.along)<b.w+7))continue;
+  // Use the real deck's centreline and surveyed dry approach points.
+  const point=side=>({x:b.x+side*b.ux*(b.half+18),y:b.y+side*b.uy*(b.half+18)});
+  const side=a.along<0?-1:1,to=z.along<0?-1:1;
+  const via=onA?[]:[point(side)];
+  if(!onZ)via.push(point(to));
+  const last=via.at(-1)||actor,d=dist(last,target),fraction=d>reach?Math.max(0,(d-Math.max(0,reach-1))/d):0;
+  const goal={x:last.x+(target.x-last.x)*fraction,y:last.y+(target.y-last.y)*fraction};
+  if(dist(last,goal)>.2)via.push(goal);
+  if(!via.length||dist(via.at(-1),target)>reach+1e-5)continue;
+  let prev=actor,length=0,valid=true;
+  for(const p of via){if(!line(prev,p)){valid=false;break;}length+=dist(prev,p);prev=p;}
+  if(valid&&length<bestLength){best=via.filter((p,i)=>dist(i?via[i-1]:actor,p)>.2);bestLength=length;}
+ }
+ return best?.length?best:null;
+}
 // Routes are bounded and recomputed when the origin, goal or collision state changes.
 function awakeningRoute(target,reach,actor=state){
  const cell=56,origin={x:Math.round(actor.x/cell),y:Math.round(actor.y/cell)};
  const stand=actor===incaActor?incaLand:actor.residentRouteKey==='amy'?amyCanStand:actor.residentRouteKey==='grand'?grandStand:actor.residentRouteKey==='wanderer'?wandererRouteStand:actor.residentRouteKey==='blue'?bluePatrolGround:autoStand;
  const knownHazards=actor===state?siblingRouteMemory.route(fieldBook('haigen'),state.daytime,actor,target,reach):actor===incaActor?siblingRouteMemory.route(fieldBook('inca').filter(e=>e.source==='amy-diary'||e.source==='amy-conversation'),state.daytime,actor,target,reach):null;
+ const bridgePath=southernBridgeRoute(actor,target,reach,stand,knownHazards);
+ if(bridgePath)return bridgePath;
  const cacheKey=(actor.residentRouteKey?actor.residentRouteKey+':':actor===incaActor?'inca:':'haigen:')+origin.x+','+origin.y+'>'+Math.round(target.x/cell)+','+Math.round(target.y/cell)+':'+reach+(knownHazards?.signature||'');
  const cached=awakeningRoutes.get(cacheKey);
  if(cached&&time-cached.at<3000&&cached.path.length&&Math.hypot(cached.path[0].x-actor.x,cached.path[0].y-actor.y)<70)return cached.path.slice();

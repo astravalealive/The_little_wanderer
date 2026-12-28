@@ -1,5 +1,5 @@
 /* Original southern river; disposable localhost browser, never a player save. */
-const fs=require('fs'),assert=require('node:assert/strict'),{chromium}=require('playwright-core');
+const fs=require('fs'),assert=require('node:assert/strict'),{chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
 const gameURL=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8795/haigen.html');assert.equal(gameURL.hostname,'127.0.0.1');gameURL.searchParams.set('coords','1');
 const src=fs.readFileSync(require('node:path').join(__dirname,'../../haigen-engine-v588.js'),'utf8'),marker='requestAnimationFrame(frame);/* Clean Slate';
 const hooks=`window.__riverMigration=southernRiverStatus;
@@ -15,12 +15,54 @@ window.__riverWalk={
  },
  read(who,q){const a=who==='inca'?incaActor:state;return {x:a.x,y:a.y,along:(a.x-q.x)*q.ux+(a.y-q.y)*q.uy,across:-(a.x-q.x)*q.uy+(a.y-q.y)*q.ux,wet:southernRiver.depth(a.x,a.y),deck:southernRiver.onBridge(a.x,a.y)};},
  view(y){const q=southernRiver.centreAt(y);pageSuspended=true;setCameraZoom(.65);cam.x=q.x;cam.y=q.y;cameraDetached=true;chartSurvey=true;cameraLastPanAt=performance.now();draw();},
+ autoRoutes(){
+  pageSuspended=true;state.autonomy=false;state.daytime=42;
+  const rows=[];
+  for(const [i,b] of southernRiver.bridges.entries())for(const side of [-1,1])for(const bend of [-45,-20,0,20,45])for(const d of [45,85,130,200]){
+   const point=(sign,extra,offset)=>({x:b.x+sign*b.ux*(b.half+extra)-b.uy*offset,y:b.y+sign*b.uy*(b.half+extra)+b.ux*offset});
+   const a=point(side,d,bend),z=point(-side,d,-bend),entry=point(side,18,0),exit=point(-side,18,0);
+   const line=(p,q)=>{const n=Math.max(1,Math.ceil(dist(p,q)/8));return Array.from({length:n},(_,k)=>({x:p.x+(q.x-p.x)*(k+1)/n,y:p.y+(q.y-p.y)*(k+1)/n})).every(v=>autoStand(v.x,v.y));};
+   if(!autoStand(a.x,a.y)||!autoStand(z.x,z.y)||!line(a,entry)||!line(entry,exit)||!line(exit,z))continue;
+   awakeningRoutes.clear();const path=awakeningRoute(z,8,{...a,residentRouteKey:'river-audit-'+i}),end=path.at(-1)||a;
+   const valid=path.every((p,k)=>line(k?path[k-1]:a,p));
+   const hazard=southernBridgeRoute(a,z,8,autoStand,{weight:()=>1});
+   const obstruction=southernBridgeRoute(a,z,8,(x,y)=>autoStand(x,y)&&Math.hypot(x-b.x,y-b.y)>14,null);
+   rows.push({i,side,bend,d,a,z,pathCount:path.length,reaches:dist(end,z)<=8.01,valid,hazard:!!hazard,obstruction:!!obstruction});
+  }
+  const edges=[];
+  for(const i of [0,1]){
+   const q=rows.find(v=>v.i===i),b=southernRiver.bridges[i];
+   const center={x:b.x,y:b.y},exit=southernBridgeRoute(center,q.z,8,autoStand,null),
+    enter=southernBridgeRoute(q.a,center,8,autoStand,null),
+    same=southernBridgeRoute(q.a,{x:q.a.x+b.ux*3,y:q.a.y+b.uy*3},1,autoStand,null),
+    far=southernBridgeRoute(q.a,{x:1540,y:1406},8,autoStand,null);
+   edges.push({i,exit:!!exit&&dist(exit.at(-1),q.z)<=8.01,enter:!!enter&&dist(enter.at(-1),center)<=8.01,same:!!same,far:!!far});
+  }
+  return {rows,edges};
+ },
+ autoCross(who,i,rows){
+  const b=southernRiver.bridges[i],q=rows.find(q=>q.i===i&&q.side===(i===0?-1:1)&&q.d===45&&q.bend===0)||rows.find(q=>q.i===i);
+  if(!q)throw Error('No genuine collision-checked river route');
+  pageSuspended=true;releaseMovement();close();state.autonomy=who==='haigen';state.resting=false;state.health=state.energy=state.hunger=100;state.daytime=42;
+  const a=who==='inca'?incaActor:state;Object.assign(a,q.a,{ready:true,room:null,resting:false,nightRest:false,napping:false,route:null,routeKey:null,retry:0});controlledSibling=who;
+  if(who==='inca'){incaMindRestored=true;incaMind().position={...q.a,room:null};Object.assign(incaMind().needs,{energy:100,hunger:100,health:100});incaBlockedGoals.clear();incaRouteAvoid.clear();}
+  else{blockedAutoGoals.clear();autoRouteRetryAt=0;loopAvoid.clear();}
+  awakeningRoutes.clear();autoResetNav();const trace=[],before={...q.a};let done=false;
+  for(let k=0;k<500;k++){
+   time+=40;const old={x:a.x,y:a.y};
+   done=who==='inca'?incaWalkTo(q.z,40,8,true):autoTravel(q.z,40,8,.14);
+   const row={x:a.x,y:a.y,step:dist(old,a),wet:southernRiver.depth(a.x,a.y),deck:southernRiver.onBridge(a.x,a.y),stand:who==='inca'?incaLand(a.x,a.y):autoStand(a.x,a.y)};trace.push(row);
+   if(done)break;
+  }
+  focusGameSiblingCamera(a);cam.x=b.x;cam.y=b.y-40;setCameraZoom(.75);cameraDetached=true;cameraLastPanAt=performance.now();draw();
+  return {done,before,target:q.z,last:trace.at(-1),trace,arrival:dist(a,q.z)};
+ },
  map(){pageSuspended=true;showMap();}
 };`;
 (async()=>{const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});try{
 for(const [i,who,width,height] of [[0,'haigen',390,844],[1,'inca',1024,768]]){
  const p=await browser.newPage({viewport:{width,height},isMobile:true,hasTouch:true});const errors=[];p.on('pageerror',e=>{errors.push(e.message);console.log('ERROR',e.message)});
- await p.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
+ await p.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
  await p.route('**/haigen-engine-v588.js?*',r=>r.fulfill({body:src.replace(marker,hooks+'\n'+marker),contentType:'application/javascript'}));
  await p.goto(gameURL.href,{waitUntil:'domcontentloaded',timeout:45000});await p.waitForFunction(()=>window.__haigenWorldReady&&window.__riverWalk,undefined,{timeout:85000});await p.locator('#woodlandOpening').waitFor({state:'hidden',timeout:60000});
  assert(await p.evaluate(()=>window.__riverMigration.ok));
@@ -40,6 +82,15 @@ for(const [i,who,width,height] of [[0,'haigen',390,844],[1,'inca',1024,768]]){
  if(off){assert(last.along<0);assert(trace.every(p=>p.wet>=-5.1||p.deck));}
  else {assert(last.along>d.half+4);assert(trace.some(p=>p.deck&&p.wet<0));assert(trace.every(p=>p.wet>=-5.1||p.deck));}
  }
+ const audits=await p.evaluate(()=>window.__riverWalk.autoRoutes()),rows=audits.rows;
+ assert.ok(audits.edges.every(e=>e.enter&&e.exit&&!e.same&&!e.far),JSON.stringify(audits.edges));
+ assert.ok(rows.length>=35&&rows.some(q=>q.i===0)&&rows.some(q=>q.i===1),JSON.stringify(rows));
+ assert.ok(rows.every(q=>q.reaches&&q.valid&&!q.hazard&&!q.obstruction),JSON.stringify(rows.filter(q=>!q.reaches||!q.valid||q.hazard||q.obstruction)));
+ const auto=await p.evaluate(([who,i,rows])=>window.__riverWalk.autoCross(who,i,rows),[who,i,rows]);
+ assert.ok(auto.done&&auto.arrival<=8.01&&auto.trace.length>20,JSON.stringify({done:auto.done,arrival:auto.arrival,last:auto.last}));
+ assert.ok(auto.trace.every(q=>q.stand&&q.step<=5.61&&(q.wet>=-5.1||q.deck))&&auto.trace.some(q=>q.deck&&q.wet<0));
+ console.log(who,'autonomous exact bridge',JSON.stringify({routes:rows.length,distance:auto.trace.reduce((n,q)=>n+q.step,0),steps:auto.trace.length,deck:auto.trace.filter(q=>q.deck&&q.wet<0).length,arrival:auto.arrival}));
+ if(process.env.RIVER_QA_OUT){fs.writeFileSync(require('node:path').join(process.env.RIVER_QA_OUT,'river-autonomous-'+who+'.json'),JSON.stringify(auto));await p.screenshot({path:require('node:path').join(process.env.RIVER_QA_OUT,'river-autonomous-'+who+'.png')});}
  if(process.env.RIVER_QA_OUT)for(const y of (i===0?[2024,3550]:[6010,8223])){await p.evaluate(y=>window.__riverWalk.view(y),y);await p.waitForTimeout(700);await p.evaluate(y=>window.__riverWalk.view(y),y);await p.screenshot({path:require('node:path').join(process.env.RIVER_QA_OUT,'river-revised-'+y+'.png')});}
  await p.evaluate(()=>window.__riverWalk.map());if(process.env.RIVER_QA_OUT)await p.screenshot({path:require('node:path').join(process.env.RIVER_QA_OUT,'river-chart-'+width+'.png')});assert.deepEqual(errors,[]);await p.close();
 }
