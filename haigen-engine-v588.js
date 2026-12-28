@@ -30519,6 +30519,27 @@ function amyFieldRaven(dt,now){
  return false;
 }
 let amyTorchDuty=null,amyTorchRetry=0;
+const amyTorchCheckAfter=new WeakMap();
+function amyTorchClaimed(p){
+ const r=grandparents.runtime;
+ return r.kev.task?.ground?.p===p||r.nanny.task?.ground?.p===p;
+}
+const amyTorchSafe=(x,y)=>amyCanStand(x,y)&&!campDanger(x,y);
+// Reuse the real Kev post operation, including the material reserve and dawn
+// expiry. A failed save cannot leave a repaired lamp or material debit in RAM.
+function amyFinishTorch(a,j,now){
+ const p=j.p,old={...p},wood=state.wood,twigs=state.twigs,requestDay=state.kevTorchRequestDay,
+  retry=kevGroundRetry.get(j.key),mind=residentBook.actors.amy,priorMind=structuredClone(mind);
+ const result=kevDoGroundJob(a,j,now);
+ if(!result)return false;
+ amyRecord('repair','done','torch-post',j.kind==='repair'?'repairDone':'torchLit',p);
+ if(save())return true;
+ state.wood=wood;state.twigs=twigs;
+ if(requestDay===undefined)delete state.kevTorchRequestDay;else state.kevTorchRequestDay=requestDay;
+ for(const k of Object.keys(p))if(!Object.hasOwn(old,k))delete p[k];Object.assign(p,old);
+ if(retry===undefined)kevGroundRetry.delete(j.key);else kevGroundRetry.set(j.key,retry);
+ Object.assign(mind,priorMind);return false;
+}
 function tickAmyTorchDuty(a,dt,now){
  const phase=kevGroundPhase(),m=grandparents.meal,n=residentBook.actors.amy.needs;
  const near=campDistance(a.x,a.y)<=680;
@@ -30530,11 +30551,14 @@ function tickAmyTorchDuty(a,dt,now){
   amyTorchRetry=now+870;
   const r=grandparents.runtime;
   if(r.kev.task?.lampRound||r.nanny.task?.lampRound)return false;
-  const posts=state.structures.filter(p=>kevLocalLamp(p)&&!torchPostBurning(p)&&!p.damaged&&dist(a,p)<=450&&!campDanger(p.x,p.y));
+  // She covers the familiar dark local sites. Damage and available materials
+  // are assessed only at real contact; no remote repair decision or new post.
+  const posts=state.structures.filter(p=>kevLocalLamp(p)&&!torchPostBurning(p)&&(!p.damaged||p.kevPost===true)&&
+   dist(a,p)<=450&&!campDanger(p.x,p.y)&&!amyTorchClaimed(p)&&(amyTorchCheckAfter.get(p)||0)<=now);
   posts.sort((p,q)=>dist(a,p)-dist(a,q));
   for(const p of posts){
-   const goal=kevGroundApproach(a,p,amyCanStand);
-   if(!goal||!amyDryLine(a,goal))continue;
+   const goal=kevGroundApproach(a,p,(x,y)=>amyTorchSafe(x,y)&&grandMindClear({x,y},p));
+   if(!goal||!familyFordLine(a,goal,amyTorchSafe))continue;
    amyTorchDuty={job:{p,goal,kind:'light',key:'light:'+(p.id??(p.x+','+p.y))},started:now,work:0};
    endHeadSeat('amy');amyTrip.path=null;
    if(dist(nikoActor(),a)<235)notify('Amy: I’ll get those dark torch posts.');
@@ -30543,12 +30567,22 @@ function tickAmyTorchDuty(a,dt,now){
  }
  const duty=amyTorchDuty;if(!duty)return false;
  const j=duty.job,p=j.p;
- if(!state.structures.includes(p)||torchPostBurning(p)||p.damaged||campDanger(p.x,p.y)||now-duty.started>10000){amyTorchDuty=null;return false;}
- const moved=amyWalk(j.goal,dt,8);
+ if(!state.structures.includes(p)||torchPostBurning(p)||p.damaged&&p.kevPost!==true||amyTorchClaimed(p)||
+    campDanger(p.x,p.y)||!amyTorchSafe(j.goal.x,j.goal.y)||now-duty.started>10000){amyTorchDuty=null;return false;}
+ const moved=amyWalk(j.goal,dt,8,true);
  if(moved===null){amyTorchDuty=null;amyTorchRetry=now+3500;return false;}
- if(moved&&dist(a,p)<=62){
-  a.dir=trollFacing(p.x-a.x,p.y-a.y);duty.work+=dt;
-  if(duty.work>=420){const result=kevDoGroundJob(a,j,now);amyTorchDuty=null;if(result)save();}
+ if(moved&&dist(a,p)<=62&&grandMindClear(a,p)){
+  a.dir=trollFacing(p.x-a.x,p.y-a.y);
+  if(p.damaged&&!kevPostSupplies(true)){
+   // Actual local inspection can be reported to Kev without spending the
+   // last firewood. Retry later, not every frame or immediately again.
+   amyRecord('repair','observed','torch-post','repairNeeded',p);save();
+   amyTorchCheckAfter.set(p,now+12000);amyTorchDuty=null;return false;
+  }
+  const kind=p.damaged?'repair':'light';
+  if(kind!==j.kind){j.kind=kind;j.key=kind+':'+(p.id??(p.x+','+p.y));duty.work=0;}
+  duty.work+=dt;
+  if(duty.work>=420){const ok=amyFinishTorch(a,j,now);amyTorchDuty=null;if(!ok)amyTorchCheckAfter.set(p,now+12000);}
  }
  return true;
 }
@@ -34974,7 +35008,7 @@ function drawAmy(){
  const a=amyActor,frames=amyFrames.walk[a.dir],f=(a.moving&&frames?.length?frames[Math.floor(a.anim/155)%frames.length]:null)||amyFrames.idle[a.dir];if(!f)return;
  // Preserve each pose’s painted aspect ratio; side-on idle is narrower than a stride.
  const h=178,w=h*f.w/f.h,feet=siblingFrameFeet(f.c,f.x,f.y,f.w,f.h),left=siblingGroundedLeft(a.x,w,feet);
- markCampCheckIn('Amy',a.x,a.y,36,h-14,amyTorchDuty?(a.moving?'Going to light a camp torch post.':'Lighting a camp torch post.'):a.moving?'Walking.':'Standing nearby.');
+ markCampCheckIn('Amy',a.x,a.y,36,h-14,amyTorchDuty?(a.moving?'Going to check a dark camp torch post.':amyTorchDuty.job.kind==='repair'?'Replacing a worn torch fitting.':'Lighting a camp torch post.'):a.moving?'Walking.':'Standing nearby.');
  ctx.save();ctx.imageSmoothingEnabled=false;
  drawFamilyFordAdult('amy',a,f,a.dir,(sink,kit)=>{
   const y=a.y-h+sink;
