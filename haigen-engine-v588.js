@@ -35566,7 +35566,7 @@ function takeIncaBerryHarvest(o,a,m,line){
  }
  incaRemember(m,line,'foraging');return true;
 }
-function incaHelpsNanny(dt,a,m,n){
+function incaHelpsNanny(dt,a,m,n,nearbySurplusOnly=false){
  const fit=state.autonomy&&controlledSibling!=='inca'&&a.ready&&!a.room&&!a.napping&&!a.activity&&!a.target&&!a.foodPause&&
   !siblingAway('inca')&&!sharedRaftActorRide('inca')&&!incaNightCommitment(a)&&!incaOutingBusy()&&dinnerOutside(a)&&
   nightStrength()<.50&&n.hunger>=80&&n.energy>=49&&n.health>=72&&!campDanger(a.x,a.y);
@@ -35579,6 +35579,12 @@ function incaHelpsNanny(dt,a,m,n){
  if(!need){a.helpNanny=null;return false;}
  const box=nannyBoxPoint();
  if(!box||!incaLand(box.x,box.y)||campDanger(box.x,box.y)||dist(a,box)>600){a.helpNanny=null;return false;}
+ // A known family role and a visible nearby ingredient shortage can
+ // outweigh beginning a new optional study, but never an existing study
+ // or other directed/urgent activity. This path only offers carried surplus.
+ if(nearbySurplusOnly&&(incaStudy||dist(a,box)>180||!grandMindClear(a,box)||
+   !residentBook.actors.inca?.familyIdentity?.relations.some(r=>r.id==='nanny')||
+   Math.max(0,(m.inventory.berries||0)-1)<Math.min(need,3)))return false;
  let q=a.helpNanny;
  if(!q||q.slot!==meal.m.slot){
   if(time<(a.helpNannyRetry||0))return false;
@@ -35836,6 +35842,7 @@ function incaThink(dt,a){
  if(lakeRescue.seenAt===-1||!lakeRescue.target)a.petSearchAge=0;
  if(siblingTalk&&sharedEncounter(dt,a,m))return true;
  if(siblingExpeditionTick(dt,a,m,n))return true;
+ if(!incaStudy&&incaHelpsNanny(dt,a,m,n,true))return true;
  if(incaStudyTick(dt,a,m,n))return true;
  if(incaHelpsNanny(dt,a,m,n))return true;
  if(a.ready&&!a.activity&&!a.target&&(!a.moving||dinnerRoute.inca)&&!a.foodPause&&!incaNightCommitment(a)&&dinnerWalk('inca',a,dt))return true;

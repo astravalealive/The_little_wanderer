@@ -73,6 +73,7 @@ on:
       - family-resident-ai.js
       - tests/family-resident-ai.cjs
       - tests/family-resident-live.cjs
+      - tests/live/inca-family-priority.cjs
       - dunewatch-basin.js
       - dunewatch-basin-art.js
       - tests/dunewatch-basin.cjs
@@ -180,6 +181,7 @@ on:
       - family-resident-ai.js
       - tests/family-resident-ai.cjs
       - tests/family-resident-live.cjs
+      - tests/live/inca-family-priority.cjs
       - dunewatch-basin.js
       - dunewatch-basin-art.js
       - tests/dunewatch-basin.cjs
@@ -478,6 +480,7 @@ jobs:
           node tests/live/family-story.cjs
           node tests/family-resident-ai.cjs
           node tests/family-resident-live.cjs
+          node tests/live/inca-family-priority.cjs
           node tests/live/frosthold-touch-doors.cjs
           node tests/wolf-ecology.cjs
           node tests/wolf-ecology-host.cjs

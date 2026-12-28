@@ -1237,3 +1237,5 @@ require("./interior-art-loader.cjs");
 require("./cavern-camera-exit.cjs");
 
 require("./lake-query-exact.cjs");
+
+require("./inca-family-priority.cjs");
