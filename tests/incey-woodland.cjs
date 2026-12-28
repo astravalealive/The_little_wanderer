@@ -91,3 +91,17 @@ function sim(patch={}){
  const rare=sim({random:.09,birds:flock.map((b,i)=>({...b,flock:i===0?12:1}))});rare.loop(30);assert.equal(rare.api.record.catch,null);
  console.log('eligible songbird catch is visible, persistent, bounded and excludes flight/small flocks');
 }
+
+{
+ const world=sim({rain:true,dry:p=>!(p.x>=60&&p.x<=100&&Math.abs(p.y)<=110)});
+ world.loop();world.api.tuck({x:120,y:0});let last=world.api.pose(),away=false,walked=0;
+ for(let i=0;i<1000&&world.api.pose().mode!=='hide';i++)world.loop(1,q=>{const step=Math.hypot(q.x-last.x,q.y-last.y);assert.ok(step<=2.151&&world.host.dry(q));walked+=step;away||=Math.hypot(q.x,q.y)>125;assert.ok(Math.hypot(q.x,q.y)<=415);last=q;});
+ assert.equal(world.api.pose().mode,'hide');assert.ok(Math.hypot(last.x,last.y)<=.81&&away&&walked>120);assert.equal(world.s.saves,0);
+ // A completely disconnected pocket must not teleport or burn through
+ // unbounded samples; changing weather/ride clears the transient search.
+ let checks=0;const trapped=sim({rain:true,dry:p=>{checks++;return p.x<20||p.x>=100&&p.x<=140&&Math.abs(p.y)<=20;}});
+ trapped.loop();trapped.api.tuck({x:120,y:0});let maxChecks=0;for(let i=0;i<500;i++){checks=0;trapped.loop();maxChecks=Math.max(maxChecks,checks);assert.deepEqual([trapped.api.pose().x,trapped.api.pose().y],[120,0]);}
+ assert.equal(trapped.api.pose().mode,'shelter');assert.ok(maxChecks<400);assert.equal(trapped.s.saves,0);
+ trapped.s.ride=true;trapped.loop();assert.equal(trapped.api.pose(),null);trapped.s.ride=false;trapped.s.rain=false;trapped.api.tuck({x:120,y:0});trapped.loop();assert.ok(trapped.host.dry(trapped.api.pose()));
+ console.log('physical rain detour can move away first; disconnected search is bounded, no teleport or save churn.');
+}

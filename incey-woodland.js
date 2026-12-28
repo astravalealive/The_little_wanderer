@@ -6,7 +6,7 @@
 })(globalThis,function(){
 'use strict';
 const MAX_WEBS=5,SWEEP_AT=3,SWEEP_STOP=1,MIN_FLOCK=2,MIN_LOCAL=2,MIN_WORLD=10;
-const RANGE=415,STEP=.043,EPS=.8;
+const RANGE=415,STEP=.043,EPS=.8,RETURN_GRID=28,RETURN_LIMIT=180,RETURN_BATCH=4,RETURN_RETRY=1800;
 const points=Object.freeze([[1,0],[.707,.707],[0,1],[-.707,.707],[-1,0],[-.707,-.707],[0,-1],[.707,-.707]]);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const pos=p=>!!p&&Number.isFinite(p.x)&&Number.isFinite(p.y);
@@ -32,6 +32,7 @@ function create(saved,host={}){
  if(rec.lastWeb!=null&&rec.lastWeb>day0)rec.lastWeb=null;
  let p=null,goal=null,face='right',gait=0,mode='hide',age=0,nap=0,probe=0;
  let climb=null,sweep=null,cleaning=false,retrySweep=0,tucked=false,pruneAfter=0,elapsed=0;
+ let returnRoute=[],returnSearch=null,returnRetryAt=0,returnHome=null;
  const siteCache=Object.create(null),sweepBlocked=new Map();
  const nowDay=()=>dayValue(host.day?.());
  const emit=(kind,point)=>host.onEvent?.(kind,point);
@@ -118,15 +119,47 @@ function create(saved,host={}){
   rec.catch={id:birdId(bird),until:day+1};rec.lastCatch=day;
   mode='eat';nap=1200;goal=null;save();emit('eat',p);
  }
+ function clearReturn(){returnRoute=[];returnSearch=null;returnRetryAt=0;returnHome=null;}
+ function findReturn(home){
+  if(!returnSearch){
+   if(elapsed<returnRetryAt)return;
+   const origin={x:p.x,y:p.y};returnSearch={origin,queue:[{...origin,i:0,j:0,parent:null}],seen:new Set(['0,0']),read:0};
+  }
+  const s=returnSearch;
+  // The old greedy retreat could stand in the rain forever behind a house or
+  // boulder. Survey a bounded dry grid over several ticks, including detours
+  // that initially increase distance to home. Never jump to a waypoint.
+  for(let batch=0;batch<RETURN_BATCH&&s.read<s.queue.length&&s.read<RETURN_LIMIT;batch++){
+   const q=s.queue[s.read++];
+   if(line(q,home)){
+    const path=[{x:home.x,y:home.y}];for(let n=q;n.parent;n=n.parent)path.push({x:n.x,y:n.y});
+    returnRoute=path.reverse();returnSearch=null;return;
+   }
+   for(const [i,j] of [[1,0],[0,1],[-1,0],[0,-1],[1,1],[-1,1],[-1,-1],[1,-1]]){
+    const ix=q.i+i,iy=q.j+j,key=ix+','+iy;if(s.seen.has(key))continue;
+    const next={x:s.origin.x+ix*RETURN_GRID,y:s.origin.y+iy*RETURN_GRID,i:ix,j:iy,parent:q};
+    if(distance(next,home)>RANGE||!line(q,next))continue;
+    s.seen.add(key);s.queue.push(next);
+   }
+  }
+  if(s.read>=s.queue.length||s.read>=RETURN_LIMIT){returnSearch=null;returnRetryAt=elapsed+RETURN_RETRY;}
+ }
  function retreat(home,dt){
-  if(distance(p,home)<=EPS){mode='hide';return;}
-  if(line(p,home)){startGoal(home,'return');move(home,dt);return;}
+  if(!returnHome||distance(home,returnHome)>8){clearReturn();returnHome={x:home.x,y:home.y};}
+  if(distance(p,home)<=EPS){mode='hide';clearReturn();return;}
+  if(returnRoute.length){
+   const next=returnRoute[0];
+   if(line(p,next)){mode='return';goal=null;if(move(next,dt))returnRoute.shift();return;}
+   returnRoute=[];returnSearch=null;returnRetryAt=elapsed+400;
+  }
+  if(line(p,home)){returnSearch=null;startGoal(home,'return');move(home,dt);return;}
   if(mode==='return'&&goal&&line(p,goal)){if(move(goal,dt))goal=null;return;}
+  if(returnSearch){mode='shelter';goal=null;findReturn(home);return;}
   const d=distance(p,home);
   const steps=points.map(([x,y])=>({x:p.x+x*38,y:p.y+y*38}))
    .filter(q=>distance(q,home)<d-4&&line(p,q)).sort((a,b)=>distance(a,home)-distance(b,home));
   if(steps.length){startGoal(steps[0],'return');move(goal,dt);}
-  else{mode='shelter';goal=null;}
+  else{mode='shelter';goal=null;findReturn(home);}
  }
  function tick(dt){
   dt=clamp(Number(dt)||0,0,75);elapsed+=dt;
@@ -139,9 +172,9 @@ function create(saved,host={}){
     rec.webs=rec.webs.filter(w=>actual.has(w.id));save();
    }
   }
-  if(!dry(home)){p=null;goal=null;climb=null;mode='hide';return;}
-  if(!p||!dry(p)||distance(p,home)>RANGE+50){p={x:home.x,y:home.y};goal=null;climb=null;mode='hide';nap=500;}
-  if(ride()){tucked=true;mode='tucked';climb=null;goal=null;return;}
+  if(!dry(home)){p=null;goal=null;climb=null;clearReturn();mode='hide';return;}
+  if(!p||!dry(p)||distance(p,home)>RANGE+50){p={x:home.x,y:home.y};goal=null;climb=null;clearReturn();mode='hide';nap=500;}
+  if(ride()){tucked=true;mode='tucked';climb=null;goal=null;clearReturn();return;}
   if(tucked){tucked=false;p={x:home.x,y:home.y};mode='hide';nap=650;}
   if(climb){
    const s=siteList('climbingSites').find(q=>q.id===climb.id);
@@ -156,6 +189,7 @@ function create(saved,host={}){
    }
   }
   if(rain()){retreat(home,dt);return;}
+  if(returnHome)clearReturn();
   if(mode==='return'||mode==='shelter'){mode='idle';goal=null;}
   age+=dt;probe+=dt;
   if(nap>0){nap-=dt;if(mode==='eat')return;}
@@ -215,7 +249,7 @@ function create(saved,host={}){
  const tuck=point=>{
   // Called only when the ride hands back the same spider near the hide.
   if(!dry(point))return;
-  p={x:point.x,y:point.y};goal=null;climb=null;tucked=false;mode='idle';nap=700;
+  p={x:point.x,y:point.y};goal=null;climb=null;clearReturn();tucked=false;mode='idle';nap=700;
  };
  return {tick,tickSweep,pose,record:rec,tuck,webs,birdAbsent};
 }

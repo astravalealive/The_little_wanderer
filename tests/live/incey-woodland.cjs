@@ -1,6 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
+const dist2=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.html');
 assert.equal(url.hostname,'127.0.0.1','disposable fixture origins only');
 (async()=>{
@@ -61,6 +62,19 @@ assert.equal(url.hostname,'127.0.0.1','disposable fixture origins only');
        state.weather.mode='rain';state.weather.rain=1;const trace=inceyQATicks(230);
        state.weather.mode='clear';state.weather.rain=0;
        return {before,trace:trace.filter((_,i)=>!(i%8)),after:inceyEcology.pose()};
+      },
+      rainDetour(){
+       // Actual cottage/yard collision: look for a dry point with no legal
+       // decreasing 38-unit retreat step, but a connected route around it.
+       const home=inceyPetHome(),dirs=[[1,0],[.707,.707],[0,1],[-.707,.707],[-1,0],[-.707,-.707],[0,-1],[.707,-.707]];
+       const dry=inceyQADry,line=(a,b)=>{const n=Math.max(1,Math.ceil(dist(a,b)/6));return Array.from({length:n},(_,i)=>({x:a.x+(b.x-a.x)*(i+1)/n,y:a.y+(b.y-a.y)*(i+1)/n})).every(dry);};
+       const start=[365,325,285,245,205,165,125,95,65].flatMap(r=>Array.from({length:24},(_,i)=>({x:home.x+r*Math.cos(i*Math.PI/12),y:home.y+r*Math.sin(i*Math.PI/12)}))).find(p=>dry(p)&&!line(p,home)&&!dirs.some(([x,y])=>{const q={x:p.x+x*38,y:p.y+y*38};return dist(q,home)<dist(p,home)-4&&line(p,q);}));
+       if(!start)throw Error('No actual cottage detour fixture in this disposable world');
+       inceyEcology.tuck(start);state.weather.mode='rain';state.weather.rain=1;
+       let last=inceyEcology.pose(),walked=0,maxStep=0,allDry=true,maxHome=dist(last,home),away=false,after=last;
+       for(let i=0;i<1100;i++){const q=inceyQATicks(1).at(-1),step=dist(q,last);walked+=step;maxStep=Math.max(maxStep,step);allDry&&=dry(q);maxHome=Math.max(maxHome,dist(q,home));away||=dist(q,home)>dist(start,home)+2;last=after=q;if(q.mode==='hide')break;}
+       state.weather.mode='clear';state.weather.rain=0;
+       return {start,home,after,walked,maxStep,allDry,maxHome,away,remaining:dist(after,home)};
       },
       birds(){
        const home=inceyPetHome(),vectors=[[0,0],[1,0],[-1,0],[0,1],[0,-1],[.707,.707],[.707,-.707],[-.707,.707],[-.707,-.707]];
@@ -130,6 +144,8 @@ assert.equal(url.hostname,'127.0.0.1','disposable fixture origins only');
    await p.getByRole('heading',{name:'Incey Wincey',exact:true}).waitFor({timeout:4000});
    const rain=await p.evaluate(()=>inceyEcologyQA.rain());assert.ok(rain.trace.every(q=>['descend','return','shelter','hide'].includes(q.mode)),JSON.stringify(rain));
    assert.equal(rain.after.rise,0);
+   const detour=await p.evaluate(()=>inceyEcologyQA.rainDetour());
+   assert.ok(detour.after.mode==='hide'&&detour.remaining<=.81&&detour.walked>dist2(detour.start,detour.home)&&detour.maxStep<=2.151&&detour.allDry&&detour.maxHome<=415&&detour.away,JSON.stringify(detour));
    const birds=await p.evaluate(()=>inceyEcologyQA.birds());
    assert.ok(birds.record?.id===birds.expected&&birds.absent&&birds.remaining>=2&&birds.lengthUnchanged&&birds.skipped&&birds.included,JSON.stringify(birds));
    const webs=await p.evaluate(()=>inceyEcologyQA.webs());
@@ -137,7 +153,7 @@ assert.equal(url.hostname,'127.0.0.1','disposable fixture origins only');
    await p.reload({waitUntil:'domcontentloaded'});await ready();
    assert.deepEqual(await p.evaluate(()=>inceyEcologyQA.retained()),{webs:webs.ids,catch:webs.caught});
    assert.deepEqual(errors,[]);await p.close();
-   console.log(width,height,JSON.stringify({roam:dry.max,climb:climb.peak.rise,rain:rain.after.mode,songbird:birds.expected,remaining:birds.remaining,swept:webs.cleared,walked:webs.walked}));
+   console.log(width,height,JSON.stringify({roam:dry.max,climb:climb.peak.rise,rain:rain.after.mode,detour:detour.walked,maxStep:detour.maxStep,songbird:birds.expected,remaining:birds.remaining,swept:webs.cleared,walked:webs.walked}));
   }
  }finally{await b.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
