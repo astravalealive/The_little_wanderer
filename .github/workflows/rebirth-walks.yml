@@ -103,6 +103,7 @@ on:
       - 'tests/live/amy-sapling-teamwork.cjs'
       - 'tests/live/ember-camp-dave.cjs'
       - 'tests/live/nanny-dwarf-supply.cjs'
+      - 'tests/live/nanny-reserve-negotiation.cjs'
       - 'tests/live/ember-kitchen.cjs'
       - 'tests/ember-kitchen.cjs'
       - 'tests/ember-camp-trade.cjs'
@@ -185,6 +186,7 @@ jobs:
           node tests/ember-camp-trade.cjs
           node tests/live/ember-camp-dave.cjs
           node tests/live/nanny-dwarf-supply.cjs
+          node tests/live/nanny-reserve-negotiation.cjs
           node tests/ember-kitchen.cjs
           node tests/live/ember-kitchen.cjs
   woodland-motion:

@@ -97,6 +97,8 @@
   wandererTrade:Object.freeze({action:'trade',line:'I completed a real exchange on my travels.',priority:3,ttl:5400000}),
   wandererCamp:Object.freeze({action:'tend',line:'I lit my own campfire using carried wood.',priority:2,ttl:5400000}),
   marketStock:Object.freeze({action:'trade',line:'There were supplies available at market.',priority:3,ttl:3600000}),
+  campReserveProtected:Object.freeze({action:'trade',line:'I explained that our remaining food was needed by the family.',priority:3,ttl:5400000}),
+  campReserveRespected:Object.freeze({action:'trade',line:'The family had no ingredients to spare. I respected their need to keep them.',priority:3,ttl:5400000}),
   saltwickCatch:Object.freeze({action:'fish',line:'I landed a real catch from the coastal shoal.',priority:3,ttl:5400000}),
   saltwickBread:Object.freeze({action:'bake',line:'The bakehouse produced a real batch of bread.',priority:3,ttl:5400000}),
   saltwickFitting:Object.freeze({action:'craft',line:'I shaped real timber into a boat fitting.',priority:3,ttl:5400000}),

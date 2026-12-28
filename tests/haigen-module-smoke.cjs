@@ -1239,3 +1239,5 @@ require("./cavern-camera-exit.cjs");
 require("./lake-query-exact.cjs");
 
 require("./inca-family-priority.cjs");
+
+require("./nanny-reserve-negotiation.cjs");
