@@ -1648,7 +1648,7 @@ for(let n=0;n<smoothLakeShore.length;n++){
  const ex=q[0]-p[0],ey=q[1]-p[1];
  lakeShoreEdges.set([p[0],p[1],ex,ey,p[0]*ey-p[1]*ex],n*5);
 }
-function lakeRadius(a){
+function lakeRadiusExact(a){
  const base=1+.12*Math.sin(a*3+.6)+.10*Math.cos(a*5-1)+.055*Math.sin(a*9+2);
  const dx=Math.cos(a),dy=Math.sin(a);
  let outer=0;
@@ -1670,6 +1670,23 @@ function lakeRadius(a){
  const irregular=72*Math.sin(t*17.1+0.3)+44*Math.sin(t*29.7-0.9)+22*Math.sin(t*47.2+1.7);
  const radius=Math.max(base,outer);
  return radius+east*fade*irregular/pond.rx;
+}
+// Static authored shoreline geometry has no runtime mutators. Cache only
+// bit-exact finite directions; never quantize collision or depth queries.
+// A fixed 2048-slot direct-mapped table has no per-query allocations or
+// eviction churn. Hash collisions simply recompute the original result.
+// Signed zero and nonfinite arguments retain the original path.
+const lakeRadiusMemoLimit=2048,lakeRadiusMemoKeys=new Float64Array(lakeRadiusMemoLimit),
+ lakeRadiusMemoValues=new Float64Array(lakeRadiusMemoLimit),lakeRadiusMemoUsed=new Uint8Array(lakeRadiusMemoLimit),
+ lakeRadiusMemoInput=new Float64Array(1),lakeRadiusMemoWords=new Uint32Array(lakeRadiusMemoInput.buffer);
+function lakeRadius(a){
+ if(!Number.isFinite(a)||Object.is(a,-0))return lakeRadiusExact(a);
+ lakeRadiusMemoInput[0]=a;
+ const slot=Math.imul(lakeRadiusMemoWords[0]^lakeRadiusMemoWords[1],0x9e3779b1)>>>21;
+ if(lakeRadiusMemoUsed[slot]&&lakeRadiusMemoKeys[slot]===a)return lakeRadiusMemoValues[slot];
+ const value=lakeRadiusExact(a);
+ lakeRadiusMemoKeys[slot]=a;lakeRadiusMemoValues[slot]=value;lakeRadiusMemoUsed[slot]=1;
+ return value;
 }
 const lakeIsland={x:-540,y:1010,rx:104,ry:64};
 const lakeDepthAPI=window.HaigenLakeDepths;

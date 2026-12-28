@@ -1,1 +1,1 @@
-{"build":588,"notes":"Stabilizes the wood-shed construction regression by isolating unrelated optional Kev post spending; gameplay unchanged.","revision":416,"fingerprint":"1a4bb042d8e39e6313efc6322a9c7137e9660216ea183bb9d60590f8401d6a61"}
+{"build":588,"notes":"Fixed-size exact lake shoreline direction memo; no quantization or geometry changes.","revision":417,"fingerprint":"6f00bbbe717b127c3a9d6fa06e713f6ec59d4d93f8ab57d24c66474d50a9bf2a"}

@@ -3,18 +3,19 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const src=fs.readFileSync(path.join(__dirname,'../haigen-engine-v588.js'),'utf8');
 const slice=(start,end)=>{const a=src.indexOf(start),b=src.indexOf(end,a+start.length);assert.ok(a>=0&&b>a,start);return src.slice(a,b);};
 const geo=slice('const pond={x:850,y:1700,rx:330,ry:240}','const lakeIsland=');
-const start=geo.indexOf('const lakeShoreEdges='),sig=geo.indexOf('function lakeRadius(a){',start);
+const start=geo.indexOf('const lakeShoreEdges='),sig=geo.indexOf('function lakeRadiusExact(a){',start);
 assert.ok(start>=0&&sig>start);
 const loop=geo.indexOf(' for(let n=0;n<lakeShoreEdges.length;n+=5){',sig),tail=geo.indexOf(' // V278:',loop);
-assert.ok(loop>sig&&tail>loop);
-const reference=geo.slice(0,start)+geo.slice(sig,loop)+` for(let n=0;n<smoothLakeShore.length;n++){
+const memo=geo.indexOf('const lakeRadiusMemoLimit=',tail);
+assert.ok(loop>sig&&tail>loop&&memo>tail);
+const reference=geo.slice(0,start)+geo.slice(sig,loop).replace('lakeRadiusExact','lakeRadius')+` for(let n=0;n<smoothLakeShore.length;n++){
   const p=smoothLakeShore[n],q=smoothLakeShore[(n+1)%smoothLakeShore.length];
   const ex=q[0]-p[0],ey=q[1]-p[1],cross=dx*ey-dy*ex;
   if(Math.abs(cross)<1e-9)continue;
   const t=(p[0]*ey-p[1]*ex)/cross,u=(p[0]*dy-p[1]*dx)/cross;
   if(t>0&&u>=0&&u<=1&&t>outer)outer=t;
  }
-`+geo.slice(tail);
+`+geo.slice(tail,memo);
 const island=src.match(/const lakeIsland=\{[^}]+\};/)[0],onIsland=src.match(/function onLakeIsland\(x,y\)\{[^}]+\}/)[0];
 const level=src.match(/function lakeLevel\(x,y\)\{[^}]+\}/)[0];
 const geometry=body=>new Function(body+island+onIsland+level+';return {lakeRadius,lakeLevel,pond,shore:smoothLakeShore,onLakeIsland};')();
@@ -23,6 +24,20 @@ const angles=[0,-0,Math.PI,-Math.PI,Math.PI*2,-Math.PI*2,Infinity,-Infinity,NaN]
 for(let i=0;i<100000;i++)angles.push(Math.sin(i*17.239)*Math.PI*2);
 for(const [x,y] of a.shore){const t=Math.atan2(y,x);angles.push(t,t-Number.EPSILON,t+Number.EPSILON);}
 for(const theta of angles)assert.ok(Object.is(a.lakeRadius(theta),b.lakeRadius(theta)),'shore radius changed at '+theta);
+// Revisit exact keys and churn the bounded cache without changing a
+// reference value, including neighbouring representable angles and -0.
+const memoProbe=new Function(geo+';return {lakeRadius,lakeRadiusExact,used:lakeRadiusMemoUsed,keys:lakeRadiusMemoKeys,values:lakeRadiusMemoValues,limit:lakeRadiusMemoLimit};')();
+for(let pass=0;pass<3;pass++){
+ const keys=Array.from({length:3072},(_,i)=>Math.sin(i*17.239+pass)*Math.PI*2);
+ for(const t of [...keys,...keys.slice(-1024),0,-0,NaN,Infinity,-Infinity]){
+  assert.ok(Object.is(memoProbe.lakeRadius(t),memoProbe.lakeRadiusExact(t)),'memo altered exact direction');
+  assert.equal(memoProbe.keys.length,memoProbe.limit,'unbounded radius memo');
+ }
+}
+const occupied=memoProbe.used.reduce((n,v)=>n+v,0);
+assert.ok(occupied>0&&occupied<=memoProbe.limit);
+assert.equal(memoProbe.values.length,memoProbe.limit);
+
 for(let i=0;i<4096;i++){
  const theta=i*Math.PI*2/4096,r=a.lakeRadius(theta);
  for(const scale of [.44,.475,.97,1,1-Number.EPSILON,1+Number.EPSILON]){
