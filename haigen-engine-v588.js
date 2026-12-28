@@ -5428,9 +5428,23 @@ function drawStonePiece(o){drawHarvestDrop(o,'stone');}
 function fallenWorldVisible(o){return !landingClear(o)&&!campsiteProtected(o)&&islandDepth(o.x,o.y)>70;}
 function drawFallenHarvest(o){
  if(o.kind==='log'||o.kind==='twig'){drawHarvestDrop(o,o.kind);return;}
- // Leaf litter keeps its existing palette, position and collectible count.
- ellipse(o.x,o.y+5,17,8,'#385e39');
- for(let j=0;j<5;j++)ellipse(o.x+(j-2)*7,o.y+(j%2)*5,7,4,j%2?'#6da04b':'#93b85e');
+ // A collectible pile uses the existing painted woodland leaf fragments,
+ // rather than the former bright green disc shapes. Its original position,
+ // interaction footprint and resource yield remain unchanged.
+ ellipse(o.x,o.y+5,18,8,'#393a2566');
+ if(!woodlandLeafSprites.length){
+  for(let j=0;j<5;j++)ellipse(o.x+(j-2)*7,o.y+(j%2)*5,7,4,j%2?'#7d6745':'#a48654');
+  return;
+ }
+ const pattern=[[-13,3,17,-.56],[-5,-3,21,.31],[3,5,18,-.1],[11,-3,20,-.53],[15,5,15,.24]];
+ const seed=Math.round(o.x*19+o.y*7)>>>0;
+ ctx.save();ctx.translate(o.x,o.y);ctx.imageSmoothingEnabled=true;
+ for(let j=0;j<pattern.length;j++){
+  const [x,y,w,turn]=pattern[j],leaf=woodlandLeafSprites[(seed+j*7)%woodlandLeafSprites.length],
+   h=Math.min(13,w*leaf.height/leaf.width*.75);
+  ctx.save();ctx.translate(x,y);ctx.rotate(turn);ctx.drawImage(leaf,-w/2,-h/2,w,h);ctx.restore();
+ }
+ ctx.restore();
 }
 function harvest(o){if(o.type==='rock')return false;if(o.type==='bush')return pickBerries(o);if(!state.removed.includes(o.id))state.removed.push(o.id);state.harvestedAt[o.id]=Date.now();return true}function regenerate(){const now=Date.now();state.removed=state.removed.filter(id=>{const o=objects.find(x=>x.id===id)||(typeof worldEditorData!=='undefined'?worldEditorData.placed.find(x=>x.id===id):null);if(!o)return false;if(Array.isArray(state.kevCleared)&&state.kevCleared.includes(id))return true;if(o.type==='bush')return false;if(campsiteProtected(o))return true;const delay=regrowMs[o.type];if(!delay)return true;const taken=Number(state.harvestedAt[id])||0;if(!taken)return false;if(now-taken>=delay){delete state.harvestedAt[id];return false}return true})}
 const autoThought=()=>state.food<2&&state.berries<3?'We need berries for food.':state.wood<3?'We should collect wood for our camp.':state.stone<2?'I think we need more stone.':!state.structures.some(s=>s.kind==='campfire')?'I have an idea: let us build a campfire together!':'I want to explore the woods with Dylan and Skölli.';
