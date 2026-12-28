@@ -6472,18 +6472,30 @@ let buildingSurvey=null,buildingSurveyPanel=null;
 const buildingSurveyNames={
  280007:"Harbour Office",280011:"Ragnhild’s cottage",280012:"Åsa’s cottage",280004:"Torsten’s cottage",
  280013:"Runa’s cottage",24000:"Sigrid’s farmhouse",24003:"Hallvard’s cottage",24005:"Tove’s loom house",24006:"Saltwick shared barn",
- 280019:"Grandparents’ cottage",280020:"Brian’s lodge"
+ 280019:"Grandparents’ cottage",280020:"Brian’s lodge",
+ 24001:"Hamlet inn",24002:"Hamlet cottage",24004:"Hamlet market",24007:"Hamlet well",
+ 280001:"Saltwick bakehouse",280002:"Saltwick inn",280003:"Saltwick netmaker",280005:"Saltwick market",
+ 280006:"Saltwick chandlery",280008:"Saltwick well",280009:"Saltwick boat shed",280010:"Saltwick barn"
 };
 function buildingSurveySources(){
  return [grandHomeObject(),brianHomeObject(),...worldEditorBuiltinBuildings,...worldEditorData.placed]
-  .filter((o,i,list)=>o&&list.findIndex(p=>p?.id===o.id)===i&&!worldEditorHidden.has(o.id)&&saltwickArt?.homeSpec(o));
+  .filter((o,i,list)=>o&&list.findIndex(p=>p?.id===o.id)===i&&!worldEditorHidden.has(o.id)&&(saltwickArt?.homeSpec(o)||saltwickArt?.townSpec?.(o)));
 }
-function buildingSurveyBox(o){
- const g=saltwickArt.homeSpec(o)||saltwickArt.townSpec?.(o);
+// A civic facade's production spec is anchored at its authored position.
+// A disposable survey copy must keep that exact adult-sized profile as
+// it moves, not fall through to the smaller legacy editor sprite.
+function buildingSurveySpec(o,source=null){
+ return saltwickArt.homeSpec(o)||saltwickArt.townSpec?.(o)||
+  (source&&source.id===o.id?saltwickArt.townSpec?.(source):null);
+}
+function buildingSurveyBox(o,g=buildingSurveySpec(o)){
  return {left:o.x-g.wallLeft,right:o.x+g.wallRight,top:o.y-g.depth,bottom:o.y+2};
 }
-function buildingDryFoundation(o){
- let g=saltwickArt.homeSpec(o)||saltwickArt.townSpec?.(o);
+function buildingFoundationBox(o,g){
+ return {left:o.x-Math.max(g.wallLeft,g.ax-6),right:o.x+Math.max(g.wallRight,g.w-g.ax-6),top:o.y-g.depth,bottom:o.y+10};
+}
+function buildingDryFoundation(o,authoredSpec=null){
+ let g=authoredSpec||saltwickArt.homeSpec(o)||saltwickArt.townSpec?.(o);
  if(!g&&o?.type?.startsWith('hamlet-')){
   const kind=o.type.slice(7),coast=o.id>=280000&&o.id<=280013;
   const half=coast?({inn:147,barn:123,boathouse:136,market:90,well:60,bakery:117,netmaker:106,chandlery:103,harbourmaster:116}[kind]||100):({inn:93,barn:87,boathouse:87,market:75,well:50,bakery:80,shop:80,netmaker:80,chandlery:80,harbourmaster:80}[kind]||69);
@@ -6492,15 +6504,16 @@ function buildingDryFoundation(o){
  if(!g)return 'No authored foundation.';
  // The painted sill can extend beyond the collision wall. Check the full visible
  // base width with a margin; never treat a dry centre or lake-only test as adequate.
- const left=o.x-Math.max(g.wallLeft,g.ax-6),right=o.x+Math.max(g.wallRight,g.w-g.ax-6),top=o.y-g.depth,bottom=o.y+10;
+ const {left,right,top,bottom}=buildingFoundationBox(o,g);
  const nx=Math.ceil((right-left)/10),ny=Math.ceil((bottom-top)/10);
  for(let iy=0;iy<=ny;iy++)for(let ix=0;ix<=nx;ix++)if(!drySceneryGround(left+(right-left)*ix/nx,top+(bottom-top)*iy/ny,12))return 'Foundation reaches water or unsafe ground.';
  for(const dx of [-1,0,1])for(const dy of [12,26,44,64])if(!drySceneryGround(o.x+g.doorHalf*dx,o.y+dy,12))return 'Door approach reaches water or unsafe ground.';
  return '';
 }
-function buildingSurveyCheck(o){
- const g=saltwickArt.homeSpec(o),b=buildingSurveyBox(o);
- const wet=buildingDryFoundation(o);if(wet)return wet;
+function buildingSurveyCheck(o,source=null){
+ const g=buildingSurveySpec(o,source);
+ if(!g)return 'No authored foundation.';
+ const b=buildingSurveyBox(o,g),wet=buildingDryFoundation(o,g);if(wet)return wet;
  for(const other of [...buildingSurveySources(),...worldEditorBuiltinBuildings,...worldEditorData.placed]){
   if(other.id===o.id||worldEditorHidden.has(other.id)||!other.type.startsWith('hamlet-'))continue;
   const a=(saltwickArt.homeSpec(other)||saltwickArt.townSpec?.(other))?buildingSurveyBox(other):{left:other.x-82,right:other.x+82,top:other.y-62,bottom:other.y+7};
@@ -6542,7 +6555,7 @@ function stepBuildingSurvey(dx,dy){
  const d=buildingSurvey;if(!d||!state.devKitEnabled||chartIndoors())return;
  if(!dx&&!dy){d.candidate={...d.source};d.rejected='';buildingSurveyFocus();refreshBuildingSurvey();return;}
  const p={...d.candidate,x:d.candidate.x+dx,y:d.candidate.y+dy};
- d.rejected=Math.hypot(p.x-d.source.x,p.y-d.source.y)>768?'Survey limit reached (768 world units).':buildingSurveyCheck(p);
+ d.rejected=Math.hypot(p.x-d.source.x,p.y-d.source.y)>768?'Survey limit reached (768 world units).':buildingSurveyCheck(p,d.source);
  if(!d.rejected){d.candidate=p;buildingSurveyFocus();}
  refreshBuildingSurvey();
 }
@@ -6581,11 +6594,15 @@ function buildingSurveyMenu(){
 function drawBuildingSurvey(){
  if(!buildingSurvey)return;
  if(!state.devKitEnabled||chartIndoors()){stopBuildingSurvey();return;}
- const {source:o,candidate:p}=buildingSurvey,g=saltwickArt.homeSpec(p),b=buildingSurveyBox(p),z=worldZoom();
+ const {source:o,candidate:p}=buildingSurvey,g=buildingSurveySpec(p,o),z=worldZoom();
+ if(!g)return;
+ const b=buildingFoundationBox(p,g);
  if(Math.abs(cam.x-p.x)>W/z/2+g.w||Math.abs(cam.y-p.y)>H/z/2+g.h)return;
  ctx.save();ctx.translate(W/2,H/2);ctx.scale(z,z);ctx.translate(-cam.x,-cam.y);
  if(p.x!==o.x||p.y!==o.y){
-  ctx.save();ctx.globalAlpha=.65;drawHamletScenery(p);ctx.restore();
+  // Render the approved source facade translated to the ghost sill. Keep
+  // its artwork, exact proportions and no live firefly/solid side effects.
+  ctx.save();ctx.globalAlpha=.65;ctx.translate(p.x-o.x,p.y-o.y);saltwickArt.building(ctx,o,time);ctx.restore();
   ctx.strokeStyle='#ffddb2';ctx.lineWidth=2.5;ctx.setLineDash([7,7]);
   ctx.beginPath();ctx.moveTo(o.x,o.y+12);ctx.lineTo(p.x,p.y+12);ctx.stroke();
  }

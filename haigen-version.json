@@ -1,1 +1,1 @@
-{"build":588,"notes":"Stabilizes the wood-shed construction regression by isolating unrelated optional Kev post spending; gameplay unchanged.","revision":416,"fingerprint":"1a4bb042d8e39e6313efc6322a9c7137e9660216ea183bb9d60590f8401d6a61"}
+{"build":588,"notes":"Extends the disposable placement survey to all authored civic buildings with actual-sized dry foundations and unchanged production anchors.","revision":417,"fingerprint":"8ff3428b689159d45b2041c46c608b35e53e4d41c90a6fc06832c67934fde771"}
