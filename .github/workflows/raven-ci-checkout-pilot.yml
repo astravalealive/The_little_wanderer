@@ -1,0 +1,85 @@
+name: Raven isolated checkout comparison
+on:
+  push:
+    branches: [raven-ci-checkout-pilot-415]
+    paths: ['.github/workflows/raven-ci-checkout-pilot.yml']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - name: Full checkout start
+        run: echo "FULL_START=$(date +%s%3N)" >> "$GITHUB_ENV"
+      - name: Standard full checkout
+        uses: actions/checkout@v4
+        with:
+          path: full
+          persist-credentials: false
+      - name: Record full checkout
+        run: |
+          echo "RAVEN_FULL_CHECKOUT_MS=$(($(date +%s%3N)-FULL_START))"
+          git -C full count-objects -v
+          git -C full rev-parse HEAD
+          echo "SPARSE_START=$(date +%s%3N)" >> "$GITHUB_ENV"
+      - name: Sparse runtime checkout
+        uses: actions/checkout@v4
+        with:
+          path: sparse
+          persist-credentials: false
+          sparse-checkout: |
+            .cursor
+            .github
+            assets
+            brain
+            devkit
+            experiments
+            prototypes
+            raven-network
+            scripts
+            tests
+            tools
+      - name: Record sparse checkout and prove dependency scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "RAVEN_SPARSE_CHECKOUT_MS=$(($(date +%s%3N)-SPARSE_START))"
+          git -C sparse count-objects -v
+          test "$(git -C full rev-parse HEAD)" = "$(git -C sparse rev-parse HEAD)"
+          python3 - <<'PY'
+          import pathlib, subprocess
+          entries = subprocess.check_output(['git','-C','full','ls-files','-z']).decode().split('\0')
+          entries = [p for p in entries if p]
+          omitted = [p for p in entries if p.split('/')[0] in ('docs','godot-haigen')]
+          expected = sorted(set(entries)-set(omitted))
+          sparse = pathlib.Path('sparse')
+          missing = [p for p in expected if not (sparse/p).exists()]
+          unexpected = [p for p in omitted if (sparse/p).exists()]
+          assert not missing, missing
+          assert not unexpected, unexpected
+          print(f'RAVEN_FILE_SCOPE full={len(entries)} retained={len(expected)} omitted={len(omitted)} omitted_bytes={sum((pathlib.Path("full")/p).stat().st_size for p in omitted)}')
+          PY
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run unchanged interior controls in both exact checkouts
+        shell: bash
+        run: |
+          set -euo pipefail
+          for checkout in full sparse; do
+            (
+              cd "$checkout"
+              npm install --no-save playwright-core@1.56.1 jszip@3.10.1
+              python3 -m http.server 8766 --bind 127.0.0.1 >/tmp/ember-controls-${checkout}.log 2>&1 &
+              server=$!
+              trap 'kill "$server" 2>/dev/null || true; wait "$server" 2>/dev/null || true' EXIT
+              curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8766/haigen.html -o /dev/null
+              export JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")"
+              export GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html
+              node tests/live/ember-camera.cjs
+              node tests/live/ember-lamp-saves.cjs
+              node tests/live/ember-shelf-freshness.cjs
+              echo "RAVEN_INTERIOR_GATE_PASSED=$checkout"
+            )
+          done
