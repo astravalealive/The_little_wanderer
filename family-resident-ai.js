@@ -54,6 +54,7 @@
   heardNoise:Object.freeze({action:'scout',line:'I heard something nearby, but did not see what made it.',priority:2,ttl:60000}),
   dadTrail:Object.freeze({action:'scout',line:'I remember the torn strap matching Dad’s pack found inland. It is a lead, not proof of his whereabouts.',priority:5,ttl:86400000}),
   dryPath:Object.freeze({action:'scout',line:'I found a dry path here.',priority:3,ttl:7200000}),
+  trollForecourt:Object.freeze({action:'scout',line:'I reached the troll forecourt by the eastern trail.',priority:4,ttl:14400000}),
   saplingChecked:Object.freeze({action:'tend',line:'I checked on a young tree Amy had tended.',priority:2,ttl:86400000}),
   woodlandTended:Object.freeze({action:'tend',line:'I tended this part of the woodland.',priority:2,ttl:86400000}),
   goodGathering:Object.freeze({action:'gather',line:'I found useful supplies growing here.',priority:4,ttl:5400000}),

@@ -7,6 +7,8 @@
  const stops=Object.freeze({stall:point(1410,930),lane:point(1570,1050),rest:point(1305,990),
   westBend:point(1290,892),westTrail:point(860,1250),
   eastBend:point(1650,1040),eastTrail:point(2050,700),campWest:point(515,2115),campEast:point(2585,1530),campWestBackup:point(425,2205),campEastBackup:point(2585,2025)});
+ // Exact dry approach legs surveyed on the existing Midgard terrain.
+ const settlementRoute=Object.freeze([point(3100,630),point(3855.923946,646.173256),point(3100,630),stops.eastTrail]);
  const journeys=Object.freeze({
   westBend:Object.freeze({side:'west',start:55,end:70}),
   westTrail:Object.freeze({side:'west',start:55,end:70}),
@@ -79,6 +81,11 @@
   if(report.side==='east')return 'I made it to the far bend in the eastern woods today.';
   return '';
  }
+ function settlementNews(t,report){
+  if(!Number.isFinite(t)||report?.day!==day(t)||report.status!=='returned'||report.visited!==true)return '';
+  const name=({'troll-bram':'Bram','troll-pip':'Pip','troll-orla':'Orla','troll-tor':'Tor'})[report.peer];
+  return 'I walked the eastern trail to the troll forecourt and returned safely.'+(name?' I exchanged news with '+name+'.':' I found nobody in reach there.');
+ }
  const campKey=k=>['campWest','campEast','campWestBackup','campEastBackup'].includes(k);
  const cap=(v,a,b,f)=>Number.isFinite(v)?Math.min(b,Math.max(a,v)):f;
  const int=(v,a,b,f)=>Math.floor(cap(v,a,b,f));
@@ -125,5 +132,5 @@
    :m==='lane'?'I’m coming back to the woodland lane this afternoon. We traded there last time.'
    :'Try Inca’s stall in the morning or the woodland lane later. I walk the trails between stops.';
  }
- return {stops,journeys,restore,stop,record,target,line,greet,trailNews,provision,camps,campKey,activeCamp,flame,pay,earn,tend,snack};
+ return {stops,settlementRoute,journeys,restore,stop,record,target,line,greet,trailNews,settlementNews,provision,camps,campKey,activeCamp,flame,pay,earn,tend,snack};
 });

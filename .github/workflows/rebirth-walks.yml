@@ -27,6 +27,7 @@ on:
       - 'tests/live/hamlet-mind-browser.cjs'
       - 'tests/live/kev-supply-plan-browser.cjs'
       - 'tests/live/wanderer-mind-browser.cjs'
+      - 'tests/live/wanderer-settlement-visit.cjs'
       - 'tests/live/einar-mind-browser.cjs'
       - 'tests/live/amy-mind-browser.cjs'
       - 'tests/live/ironside-private-mind.cjs'
@@ -356,7 +357,8 @@ jobs:
           GAME_PROFILE_URL="$REBIRTH_QA_URL" node tests/live/brian-mind-browser.cjs
   overnight-world-polish:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Physical settlement visits, including reload, join existing resident checks.
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -382,6 +384,7 @@ jobs:
           node tests/saltwick-hamlet.cjs
           node tests/live/hamlet-mind-browser.cjs
           node tests/live/wanderer-mind-browser.cjs
+          node tests/live/wanderer-settlement-visit.cjs
           node tests/live/einar-mind-browser.cjs
           node tests/live/amy-mind-browser.cjs
           node tests/live/ironside-private-mind.cjs

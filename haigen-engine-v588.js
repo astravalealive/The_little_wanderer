@@ -24522,8 +24522,16 @@ function wandererMindPeers(){
  return peers.filter(q=>q.eligible&&Number.isFinite(q.a.x)&&Number.isFinite(q.a.y)&&dist(wanderer,q.a)<=165&&
   !campDanger(q.a.x,q.a.y)&&grandMindClear(wanderer,q.a));
 }
+function wandererSettlementPeer(){
+ // A real outdoor peer, not a known address or a remote NPC's private knowledge.
+ const opts={now:state.residentClock,inReach:true,firsthand:true};
+ return caveTrolls.filter(t=>t.room==='woods'&&!t.headingHome&&!t.frogMeal&&!t.goal?.food&&!t.goal?.raid&&
+  dist(wanderer,t)<=105&&wandererRouteStand(t.x,t.y)&&grandMindClear(wanderer,t)).map(a=>({id:trollMindId(a),a,settlement:true})).find(p=>
+  residentAI.shareable(residentBook,'wanderer',p.id,opts)||residentAI.shareable(residentBook,p.id,'wanderer',opts))||null;
+}
 function wandererMindShare(peer){
- if(!peer||!wanderer.ready||wanderer.action==='sleep'||dist(wanderer,peer.a)>105||campDanger(wanderer.x,wanderer.y)||!wandererMindPeers().some(p=>p.id===peer.id))return false;
+ if(!peer||!wanderer.ready||wanderer.action==='sleep'||dist(wanderer,peer.a)>105||campDanger(wanderer.x,wanderer.y)||
+  !(peer.settlement?state.wandererSettlementVisit?.status==='walking'&&state.wandererSettlementVisit.leg===1&&dist(wanderer,wandererMarket.settlementRoute[1])<2&&wandererSettlementPeer()?.id===peer.id:wandererMindPeers().some(p=>p.id===peer.id)))return false;
  const opts={now:state.residentClock,inReach:true,firsthand:true};
  const report=residentAI.shareable(residentBook,'wanderer',peer.id,opts);
  const one=residentAI.share(residentBook,'wanderer',peer.id,opts),two=residentAI.share(residentBook,peer.id,'wanderer',opts);
@@ -24547,9 +24555,47 @@ function wandererMindAdvance(dt){
   if(p&&wandererRouteStand(p.x,p.y)){r.noise={...p,expires:now+10000};wandererMindRecord('scout','observed','unidentified-noise','heardNoise',p);}
  }
 }
+// One knowledge-led excursion after personally reaching the existing eastern
+// trail. The surveyed dry forecourt route is traversed in real legs both ways.
+function wandererSettlementFinish(status){
+ const v=state.wandererSettlementVisit;if(!v||v.status!=='walking')return false;
+ v.status=status;v.until=0;wandererMindRun.trip=null;wandererMindRun.retry=state.residentClock+4000;
+ wanderer.target=null;wanderer.waypoints=[];save();return true;
+}
+function wandererSettlementPlan(m,r,now){
+ const day=Math.floor(state.daytime/180),phase=(state.daytime%180+180)%180,route=wandererMarket.settlementRoute;
+ let v=state.wandererSettlementVisit;
+ if(v?.status==='walking'){
+  if(v.day!==day||!Number.isSafeInteger(v.leg)||v.leg<0||v.leg>=route.length||!Number.isFinite(v.until)||v.until<now||v.until>now+60000){wandererSettlementFinish('aborted');return null;}
+  // An outbound traveller with worsening conditions turns back, rather than
+  // claiming a visit or staying at somebody else's camp.
+  if(v.leg<2&&(wandererKit.food<38||wandererKit.sleep<32||state.weather.rain>.72||phase>=136)){
+   v.leg=dist(wanderer,route[0])<dist(wanderer,route[3])?2:3;v.until=now+55000;v.shortened=true;wanderer.target=null;wanderer.waypoints=[];save();
+  }
+  const goal=route[v.leg];if(!wandererRouteStand(goal.x,goal.y)||campDanger(goal.x,goal.y)){wandererSettlementFinish('aborted');return null;}
+  return r.trip={kind:'settlement',goal,leg:v.leg,until:v.until};
+ }
+ if(r.trip||now<r.retry||wanderer.greeting>0||phase<100||phase>122||v?.day===day||
+  state.wandererTrailNews?.day!==day||state.wandererTrailNews.side!=='east'||dist(wanderer,wandererMarket.stops.eastTrail)>18||
+  wandererKit.food<70||wandererKit.sleep<64||m.needs.knowledge>=72||state.weather.rain>.65||!route.every(p=>wandererRouteStand(p.x,p.y)&&!campDanger(p.x,p.y)))return null;
+ v=state.wandererSettlementVisit={day,leg:0,status:'walking',visited:false,peer:'',until:now+55000};
+ wanderer.target=null;wanderer.waypoints=[];save();return r.trip={kind:'settlement',goal:route[0],leg:0,until:v.until};
+}
+function wandererSettlementArrive(t){
+ const v=state.wandererSettlementVisit,route=wandererMarket.settlementRoute,r=wandererMindRun;
+ if(!v||v.status!=='walking'||v.leg!==t.leg||dist(wanderer,route[v.leg])>=2||!wandererRouteStand(wanderer.x,wanderer.y)||campDanger(wanderer.x,wanderer.y))return false;
+ if(v.leg===1){
+  v.visited=true;wandererMindRecord('scout','observed','troll-forecourt','trollForecourt',wanderer);
+  const peer=wandererSettlementPeer();if(peer&&wandererMindShare(peer)){v.peer=peer.id;peer.a.wait=Math.max(peer.a.wait||0,4200);peer.a.walking=false;peer.a.dir=trollFacing(wanderer.x-peer.a.x,wanderer.y-peer.a.y);wanderer.dir=trollFacing(peer.a.x-wanderer.x,peer.a.y-wanderer.y);}
+ }
+ if(v.leg===3){wandererMindRecord('scout','done','return-east-trail','dryPath',wanderer);return wandererSettlementFinish(v.visited?'returned':'aborted');}
+ v.leg++;v.until=state.residentClock+55000;wanderer.target=null;wanderer.waypoints=[];r.trip=null;save();return true;
+}
 function wandererMindPlan(night,trading){
  const m=residentBook.actors.wanderer,r=wandererMindRun,now=state.residentClock;
- if(night||trading||campDanger(wanderer.x,wanderer.y)){r.trip=null;return null;}
+ if(night||trading||campDanger(wanderer.x,wanderer.y)){if(night||campDanger(wanderer.x,wanderer.y))wandererSettlementFinish('aborted');r.trip=null;return null;}
+ const settlement=wandererSettlementPlan(m,r,now);if(settlement)return settlement;
+ if(r.trip?.kind==='settlement')r.trip=null;
  if(r.trip){
   const t=r.trip;
   if(t.kind==='rest'&&wandererKit.sleep>=58){wandererMindRecord('rest','done','trail-rest',null);r.trip=null;r.retry=now+4000;return null;}
@@ -24586,6 +24632,7 @@ function wandererMindPlan(night,trading){
 }
 function wandererMindArrive(t){
  const r=wandererMindRun;
+ if(t.kind==='settlement'){wandererSettlementArrive(t);return;}
  if(t.kind==='gather'){
   if(wandererKit.berries<=3&&residentEatWildFood({...wanderer,room:'woods'},t.goal)){
    wandererKit.berries+=3;wandererMindRecord('gather','done','berry-patch','goodGathering',t.goal);
@@ -24874,7 +24921,7 @@ function rotatingFarmPlan(){const day=Math.max(0,Math.floor(state.daytime/180));
 function buyFarmPlan(t){if(t!==rotatingFarmPlan()||!t||!wanderer.ready||homeInside||dist(wanderer,state)>=100||atelier.purse<farmPlanPrice(t))return false;atelier.purse-=farmPlanPrice(t);wandererMarket.earn(wandererKit,farmPlanPrice(t));farmPlans()[t]=true;livingSocial('The Wanderer','blueprint','Purchased farm level '+t+' blueprint.');save();return true;}
 function upgradeFarm(){const t=state.gardenTier+1;if(t<2||t>5||!farmPlans()[t])return false;const i=t-1;if(!homesteadCost([0,10,16,24,32][i],[0,4,7,10,14][i],[0,2,4,6,8][i]))return false;state.gardenTier=t;relocateFarmStructures();state.gardenReadyAt=Math.min(state.gardenReadyAt,Date.now()+gardenGrowthMs());save();return true;}
 function wandererShop(message=''){
- const trailNews=wandererMarket.trailNews(state.daytime,state.wandererTrailNews);
+ const trailNews=wandererMarket.settlementNews(state.daytime,state.wandererSettlementVisit)||wandererMarket.trailNews(state.daytime,state.wandererTrailNews);
  const farmOffer=rotatingFarmPlan();
  const goods=[['food',1,3],['wood',5,4],['stone',3,4],['berries',5,3]], purchases=[...wandererGoods,['food',1,3],['wood',1,1]];
  const buttons=(rows,buy)=>rows.map(([f,q,p],i)=>'<button class="btn" data-wanderer="'+(buy?'b':'s')+i+'" '+((buy?((Number(atelier.purse)||0)<p||f==='food'&&wandererKit.meals<q):(Number(state[f])||0)<q||wandererKit.gold<p||!wandererGoodsFits(f,q))?'disabled':'')+'>'+ (buy?'Buy ':'Sell ')+q+' '+f+' · '+p+' gold</button>').join(' ');
@@ -25011,7 +25058,7 @@ function updateWanderer(dt){
  }
  dt=wildlifeBudget(wanderer,dt,false);
  if(!dt)return;
- if(fenrirTurnAway(wanderer,'wanderer',dt,wandererDry,(dx,dy,moving)=>{wanderer.dir=trollFacing(dx,dy);wanderer.action=moving?'walk':'idle';wanderer.target=null;wanderer.waypoints=[];state.wandererPosition={x:wanderer.x,y:wanderer.y};})){wandererMindRun.trip=null;return;}
+ if(fenrirTurnAway(wanderer,'wanderer',dt,wandererDry,(dx,dy,moving)=>{wanderer.dir=trollFacing(dx,dy);wanderer.action=moving?'walk':'idle';wanderer.target=null;wanderer.waypoints=[];state.wandererPosition={x:wanderer.x,y:wanderer.y};})){wandererSettlementFinish('aborted');wandererMindRun.trip=null;return;}
  wanderer.tradeWait=Math.max(0,wanderer.tradeWait-dt);
  wanderer.dayMealHold=Math.max(0,(wanderer.dayMealHold||0)-dt);
  wanderer.greetAgain=Math.max(0,wanderer.greetAgain-dt);
