@@ -6,9 +6,17 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8873/haigen.ht
 assert.equal(url.hostname,'127.0.0.1');assert.equal(url.pathname,'/haigen.html');
 const saveKey='wandererV127PreviewSave';
 const capture=process.env.PROPOSAL_CAPTURE;
-const fixture={worldLayout:3000,x:2310,y:1800,daytime:47,autonomy:false,campTier:2,campClearingDone:true,coopTier:1,woodStorageTier:0,woodStored:0,wood:21,stone:40,twigs:4,hunger:98,health:100,energy:99,food:15,egg:0,lastSavedAt:Date.now(),structures:[{kind:'campfire',x:1522,y:1833,lit:true,loaded:true,fuel:1200}]};
+// This disposable construction test starts with the three optional local Kev
+// torch sites already retired, exactly as after the player's real Remove
+// action. Otherwise Kev can independently spend 1 wood + 2 stone + 1 twig
+// between trusted taps and the strict shed-cost snapshots. His AI, grounds
+// duties and real torch tests are unchanged; no game function is stubbed.
+const retiredCampPosts=['kev-camp-post-0','kev-camp-post-1','kev-camp-post-2'];
+const fixture={kevRetiredTorchSites:retiredCampPosts,worldLayout:3000,x:2310,y:1800,daytime:47,autonomy:false,campTier:2,campClearingDone:true,coopTier:1,woodStorageTier:0,woodStored:0,wood:21,stone:40,twigs:4,hunger:98,health:100,energy:99,food:15,egg:0,lastSavedAt:Date.now(),structures:[{kind:'campfire',x:1522,y:1833,lit:true,loaded:true,fuel:1200}]};
 const hook=`
 window.woodProposalQA={
+ fixtureIsolation(){return {retired:state.kevRetiredTorchSites??[],
+  placed:state.structures.filter(p=>/^kev-camp-post-[0-2]$/.test(p.id||'')).map(p=>p.id)};},
  outcome(){return {record:state.residentWoodProposal,project:state.lifeProject?{...state.lifeProject}:null,
   wood:state.wood,stone:state.stone,tier:state.woodStorageTier,stored:state.woodStored,steps:state.autoSteps};},
  painted(){
@@ -114,8 +122,13 @@ function daynightFixture(){controlledSibling='haigen';state.autonomy=true;state.
     try{await p.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.woodProposalQA,null,{timeout:65000});}
     catch(e){throw Error('Canonical boot did not complete: '+JSON.stringify({errors,readiness:await p.evaluate(()=>({world:!!window.__haigenWorldReady,ui:!!window.__v127UIReady,hook:!!window.woodProposalQA,notice:document.querySelector('#bootScreen')?.innerText}))}),{cause:e});}
    };
-   const reload=async()=>{await p.reload({waitUntil:'domcontentloaded'});await ready();};
-   const values=()=>p.evaluate(()=>woodProposalQA.outcome());
+   const assertFixtureIsolation=async()=>{
+    const isolation=await p.evaluate(()=>woodProposalQA.fixtureIsolation());
+    assert.deepEqual(isolation.retired,retiredCampPosts,'The disposable save must retain all three retired camp sites');
+    assert.deepEqual(isolation.placed,[],'No unrelated Kev camp post may consume this shed fixture’s resources');
+   };
+   const reload=async()=>{await p.reload({waitUntil:'domcontentloaded'});await ready();await assertFixtureIsolation();};
+   const values=async()=>{await assertFixtureIsolation();return p.evaluate(()=>woodProposalQA.outcome());};
    const chosen=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)),saveKey);
    const tap=async phase=>{const a=await p.evaluate(phase=>woodProposalQA.drawPile(phase),phase);await p.touchscreen.tap(a.x,a.y);};
    const assertStage=async stage=>{
@@ -128,7 +141,7 @@ function daynightFixture(){controlledSibling='haigen';state.autonomy=true;state.
     console.log(width+' stage '+stage+' painted with exact approved facade anchor; legacy primitives absent.');
    };
    const note=p.getByRole('heading',{name:'Haigen’s wood shed proposal',exact:true});
-   await p.goto(url.href,{waitUntil:'domcontentloaded'});await ready();
+   await p.goto(url.href,{waitUntil:'domcontentloaded'});await ready();await assertFixtureIsolation();
    const site=await p.evaluate(()=>woodProposalQA.site());assert.equal(site.site,true,JSON.stringify(site));
    assert.equal((await p.evaluate(()=>woodProposalQA.artState())).requested,false);assert.equal(artRequests,0);
    await p.evaluate(()=>woodProposalQA.stock(13));
@@ -227,7 +240,7 @@ function daynightFixture(){controlledSibling='haigen';state.autonomy=true;state.
     assert.deepEqual([withdraw.after.wood,withdraw.after.stored],[withdraw.before.wood+withdraw.before.stored,0]);
     await reload();assert.equal((await values()).stored,0);
    }
-   assert.deepEqual(errors,[]);console.log(width+'×'+height+' '+mode+' passed');await p.close();
+   await assertFixtureIsolation();assert.deepEqual(errors,[]);console.log(width+'×'+height+' '+mode+' passed');await p.close();
   }
  }}finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
