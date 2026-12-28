@@ -12320,6 +12320,8 @@ function worldDrawHomestead(p,tier){
  const w=[0,236,300,360][tier],h=w*2/3;
  ctx.save();ctx.translate(x-w/2,y+11-h);ctx.scale(w/768,h/512);ctx.imageSmoothingEnabled=false;
  ctx.drawImage(woodShedArchived?gradedCampProp(woodShedArt,'wood'):woodShedArt,0,0,768,512);
+ // The painted roof must occlude the later moon-mask halo just like the coop.
+ coverFireflyLights(woodShedArt,x-w/2,y+11-h,w,h);
  const slots=[];
  for(const [left,right,bottom,rows] of [[516,595,405,2],[410,485,405,2],[175,245,405,1],[420,595,305,3],[175,350,326,3]]){
   for(let row=0;row<rows;row++)for(let x=left+12;x<right-8;x+=23)slots.push([x+(row%2)*3,bottom-10-row*22]);
@@ -25819,7 +25821,7 @@ function drawNico(actor=nico){
 }
 
 const trollInteriorArt=new Image();trollInteriorArt.src='./2712EEB7-35E1-4F5A-8D92-28467A5ACADC.png';
-function drawTrollStump(){const t=trollStumpHome;if(!trollStumpImage.complete||!trollStumpImage.naturalWidth)return;ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(trollStumpImage,t.x-t.width/2,t.y-t.height+24,t.width,t.height);ctx.restore();}
+function drawTrollStump(){const t=trollStumpHome;if(!trollStumpImage.complete||!trollStumpImage.naturalWidth)return;ctx.save();ctx.imageSmoothingEnabled=false;ctx.drawImage(trollStumpImage,t.x-t.width/2,t.y-t.height+24,t.width,t.height);coverFireflyLights(trollStumpImage,t.x-t.width/2,t.y-t.height+24,t.width,t.height);ctx.restore();}
 function trollStumpDoorNear(){return false;}
 // Independent, controllable room coordinates; never overwrite Haigen's outdoor position.
 const trollRoomPlayer={x:.50,y:.79,dir:'up',moving:false,steps:0};
