@@ -131,7 +131,9 @@
  const relationMap=()=>Object.create(null);
  const INSIGHT_ACTIONS=new Set(['scout','repair','tend','gather','eat','forge','trade','herd','fish','study','bake','craft']);
  const event=(o,roster)=>{
-  if(!o||!own(tags,o.tag)||stamp(o.at)===null||!own(roster,o.author)||!own(roster,o.source)||!['firsthand','conversation','diary'].includes(o.via))return null;
+  // Save entries are untrusted JSON: never coerce a malformed property into an identity.
+  if(!o||typeof o.tag!=='string'||typeof o.author!=='string'||typeof o.source!=='string'||
+   !own(tags,o.tag)||stamp(o.at)===null||!own(roster,o.author)||!own(roster,o.source)||!['firsthand','conversation','diary'].includes(o.via))return null;
   if(o.via==='firsthand'&&o.author!==o.source)return null;
   return {tag:o.tag,at:stamp(o.at),author:o.author,source:o.source,via:o.via,location:visitPoint(o.location)};
  };
