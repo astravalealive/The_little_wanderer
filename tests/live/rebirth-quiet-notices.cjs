@@ -18,6 +18,19 @@ const key='Proof: I wonder which real fish live past the reeds.';
       record(s){haigenLifeRecord(s,'idea');},
       records(s){return [state.haigenLetters.some(e=>e.text===s&&!e.read),state.diaryEntries.some(e=>e.text===s)]},
       prepare(){state.autonomy=false;state.resting=false;},
+      burst(){
+       pageSuspended=true;silenceWorldToast();
+       notify('First direct notice.');
+       const firstTimer=toastTimer;
+       notify('Unique background notice.',{passive:true});
+       for(let i=0;i<500;i++)notify('Unique background notice.',{passive:true});
+       const same=toastTimer===firstTimer;
+       notify('Latest direct notice.');
+       const currentTimer=toastTimer;
+       for(let i=0;i<500;i++)notify('Latest direct notice.');
+       return {same,duplicate:toastTimer===currentTimer,pending:pendingWorldNotices.length,current:currentWorldNotice.text};
+      },
+      queueState(){return {pending:pendingWorldNotices.length,active:currentWorldNotice?.text??null,shown:document.getElementById('toast').classList.contains('show')};},
       proveDuplicate(){
        // Earlier checks exercised the live inbox and HUD. Freeze simulation
        // for this one contract so a resident cannot replace the owned toast.
@@ -76,6 +89,24 @@ const key='Proof: I wonder which real fish live past the reeds.';
   assert.deepEqual(await p.evaluate(()=>quietQA.proveDuplicate()),{initial:true,before:true,after:true,sameTimer:true});
   await p.waitForFunction(()=>!document.querySelector('#toast.show'),null,{timeout:4200});
   assert.equal(await p.locator('#toast').textContent(),'Movement blocked.');
+  // Exact engine notifications, actual browser timers and trusted mobile
+  // menu input; the old quiet-view contracts above remain unchanged.
+  for(const [width,height] of [[390,844],[1024,768]]){
+   await p.setViewportSize({width,height});
+   assert.deepEqual(await p.evaluate(()=>quietQA.burst()),{same:true,duplicate:true,pending:2,current:'Latest direct notice.'});
+   await p.waitForFunction(()=>quietQA.queueState().active==='First direct notice.',null,{timeout:5500});
+   await p.waitForFunction(()=>quietQA.queueState().active==='Unique background notice.',null,{timeout:5500});
+   assert.equal(await p.locator('#toast').textContent(),'Unique background notice.');
+   assert.equal(await p.locator('#toast').evaluate(el=>getComputedStyle(el).pointerEvents),'none');
+   await p.locator('#v127Gear').tap();
+   assert.equal(await p.locator('#v127Settings').evaluate(el=>el.classList.contains('open')),true);
+   assert.deepEqual(await p.evaluate(()=>quietQA.queueState()),{pending:0,active:null,shown:false});
+   await p.evaluate(()=>quietQA.notify('Quiet while menu open.'));
+   assert.deepEqual(await p.evaluate(()=>quietQA.queueState()),{pending:0,active:null,shown:false});
+   await p.locator('#v127CloseSettings').tap();
+   assert.equal(await p.locator('#v127Settings').evaluate(el=>el.classList.contains('open')),false);
+   console.log('PASS '+width+'x'+height+' unique bursts, unchanged duplicate timer, real FIFO display and trusted menu input.');
+  }
   assert.deepEqual(errors,[]);
   console.log('PASS raven is still in the actual Adventure Menu inbox and diary, disconnected status hidden with coordinates, repeated toast does not extend time');
  }finally{await browser.close();}

@@ -1246,3 +1246,5 @@ require("./inca-family-priority.cjs");
 require("./nanny-reserve-negotiation.cjs");
 
 require('./decision-trace.cjs');
+
+require('./bounded-world-notices.cjs');

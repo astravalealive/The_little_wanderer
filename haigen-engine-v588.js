@@ -4783,7 +4783,13 @@ function drawBeast(b){
  ctx.restore();
 }
 let keys={},joy={x:0,y:0},last=performance.now(),cam={x:state.x,y:state.y},look={x:0,y:0},time=0,toastTimer=0,particles=[];const near=(o,r=95)=>dist(state,o)<r;function uiPanelOpen(){return !!document.querySelector('.mobile-menu[open]')||$('overlay').classList.contains('open')||!!document.querySelector('#v127Settings.open')}
-function silenceWorldToast(){const toast=$('toast');toast.classList.remove('show');clearTimeout(toastTimer)}
+// One local presentation queue; never part of world state or the save.
+const WORLD_NOTICE_LIMIT=12;
+let currentWorldNotice=null,pendingWorldNotices=[],worldNoticeOverflow=0,overflowWorldNoticeRecent=[];
+function silenceWorldToast(){
+ const toast=$('toast');toast.classList.remove('show');clearTimeout(toastTimer);
+ currentWorldNotice=null;pendingWorldNotices.length=0;worldNoticeOverflow=0;overflowWorldNoticeRecent.length=0;
+}
 function worldToastDuration(message){
  const copy=String(message).replace(/\p{Extended_Pictographic}\uFE0F?/gu,'').trim();
  const words=copy?copy.split(/\s+/).length:0;
@@ -4814,17 +4820,54 @@ function layoutWorldToast(){
  }
 }
 addEventListener('resize',layoutWorldToast);
-function notify(s,options){
- const toast=$('toast');
- // Resident background work is already visible in the world. It should not
- // interrupt a notice the player is still reading. Direct actions retain priority.
- if(options?.passive===true&&toast.classList.contains('show'))return;
- // Keep repeat notices from hiding the world for longer; do not alter their callers' effects.
- if(toast.classList.contains('show')&&toast.textContent===s&&!uiPanelOpen())return;
- toast.textContent=s;clearTimeout(toastTimer);
- if(uiPanelOpen()){toast.classList.remove('show');return}
+function rememberWorldNoticeOverflow(notice){
+ // No unbounded event history. Report overflow explicitly rather than silently
+ // dropping a burst; retain a small recent window to suppress repeat pressure.
+ if(overflowWorldNoticeRecent.includes(notice.text))return;
+ worldNoticeOverflow=Math.min(999,worldNoticeOverflow+1);
+ overflowWorldNoticeRecent.push(notice.text);
+ if(overflowWorldNoticeRecent.length>WORLD_NOTICE_LIMIT)overflowWorldNoticeRecent.shift();
+}
+function enqueueWorldNotice(notice){
+ if(pendingWorldNotices.length<WORLD_NOTICE_LIMIT){pendingWorldNotices.push(notice);return;}
+ // Direct action feedback takes precedence over queued background events.
+ if(!notice.passive){
+  for(let i=pendingWorldNotices.length-1;i>=0;i--)if(pendingWorldNotices[i].passive){
+   rememberWorldNoticeOverflow(pendingWorldNotices[i]);pendingWorldNotices.splice(i,1);pendingWorldNotices.push(notice);return;
+  }
+ }
+ rememberWorldNoticeOverflow(notice);
+}
+function showWorldNotice(notice){
+ const toast=$('toast');currentWorldNotice=notice;toast.textContent=notice.text;clearTimeout(toastTimer);
  toast.classList.add('show');layoutWorldToast();
- toastTimer=setTimeout(()=>toast.classList.remove('show'),worldToastDuration(s));
+ toastTimer=setTimeout(nextWorldNotice,worldToastDuration(notice.text));
+}
+function nextWorldNotice(){
+ currentWorldNotice=null;
+ if(uiPanelOpen()){silenceWorldToast();return;}
+ // FIFO within each priority; a passive backlog cannot hide direct feedback.
+ let i=pendingWorldNotices.findIndex(n=>!n.passive);
+ if(i<0&&pendingWorldNotices.length)i=0;
+ if(i>=0){showWorldNotice(pendingWorldNotices.splice(i,1)[0]);return;}
+ if(worldNoticeOverflow){
+  const count=worldNoticeOverflow;worldNoticeOverflow=0;overflowWorldNoticeRecent.length=0;
+  showWorldNotice({text:'More world notices ('+(count===999?'999+':count)+') occurred while the notice queue was full.',passive:true});return;
+ }
+ $('toast').classList.remove('show');
+}
+function notify(s,options){
+ const toast=$('toast'),text=String(s),passive=options?.passive===true;
+ // Menus deliberately stay quiet. This is presentation only; the underlying
+ // action or memory has already been applied by the caller.
+ if(uiPanelOpen()){silenceWorldToast();toast.textContent=text;return;}
+ if(currentWorldNotice?.text===text||pendingWorldNotices.some(n=>n.text===text)||overflowWorldNoticeRecent.includes(text))return;
+ const notice={text,passive};
+ if(!currentWorldNotice){showWorldNotice(notice);return;}
+ if(passive){enqueueWorldNotice(notice);return;}
+ // Keep direct actions immediately responsive, without losing the unique
+ // message which was still being read. Its full reading time resumes later.
+ enqueueWorldNotice(currentWorldNotice);showWorldNotice(notice);
 }function memory(s){if(!state.memories.includes(s)){state.memories.unshift(s);state.memories=state.memories.slice(0,80);notify('📖 '+s)}}const toolSlots=[{id:'hands',icon:'✋',name:'Hands'},{id:'hammer',icon:'🔨',name:'Hammer'},{id:'axe',icon:'🪓',name:'Axe'},{id:'torch',icon:'🔦',name:'Torch'},{id:'shovel',icon:'🥄',name:'Shovel'},{id:'pickaxe',icon:'⛏️',name:'Pickaxe'},{id:'rod',icon:'🎣',name:'Rod'},{id:'net',icon:'🦋',name:'Net'}];function availableTools(){return toolSlots.filter(t=>t.id==='hands'||(t.id==='hammer'?workshopPlan().hammer:t.id==='rod'?state.fishingRod:state.tools[t.id]>0))}function equipTool(id){if(!availableTools().some(t=>t.id===id))return;if(state.equipped!==id)window.__gloamAddon?.cancelArchery?.();state.equipped=id;renderHotbar();save()}function cycleTool(direction){const list=availableTools();const i=list.findIndex(t=>t.id===state.equipped);equipTool(list[(i+direction+list.length)%list.length].id)}function renderHotbar(){const bar=$('hotbar');if(!bar)return;bar.innerHTML=toolSlots.map((t,i)=>{const owned=t.id==='hands'||(t.id==='hammer'?workshopPlan().hammer:t.id==='rod'?state.fishingRod:state.tools[t.id]>0);return `<button class="slot ${state.equipped===t.id?'selected':''}" data-equip="${t.id}" ${owned?'':'disabled'} aria-label="Equip ${t.name}"><span class="rpg-index">${i+1}</span>${window.__v127ToolIcon?window.__v127ToolIcon(t.id):t.icon}<small>${t.name}</small></button>`}).join('');bar.querySelectorAll('[data-equip]').forEach(b=>{b.addEventListener('pointerdown',e=>{e.preventDefault();equipTool(b.dataset.equip)});b.addEventListener('click',()=>equipTool(b.dataset.equip))})}let shoulderLeft=false,shoulderRight=false;function checkShoulders(){const p=getGameplayPad();const left=!!(p&&p.buttons&&p.buttons[4]&&p.buttons[4].pressed),right=!!(p&&p.buttons&&p.buttons[5]&&p.buttons[5].pressed);if(left&&!shoulderLeft)cycleTool(-1);if(right&&!shoulderRight)cycleTool(1);shoulderLeft=left;shoulderRight=right}
 function beginSkiffCrossing(){
  if(skiffDeparture||!state.skiffBerth||!Number.isFinite(state.x)||!Number.isFinite(state.y))return false;
@@ -38429,7 +38472,7 @@ if(!state.duneBasinVisit&&!state.nikoVisit&&!alfheimAPI?.restore(state.alfheimVi
  gameCanvas.addEventListener('pointercancel',e=>emberTapStarts.delete(e.pointerId),true);
  restoreEmberVisit();
  window.__v127Bridge={
-  impactCameraMode:()=>impactCameraMode,cycleImpactCamera,
+  impactCameraMode:()=>impactCameraMode,cycleImpactCamera,silenceWorldToast,
   focusHaigen:()=>{cam.x=state.x;cam.y=state.y;cameraDetached=true;return true},
   snapshot:()=>{
    const t=Math.max(0,Number(state.daytime)||0);

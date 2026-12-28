@@ -165,7 +165,7 @@ renderImpactSetting();
 function setMenuOpen(open){
  $('v127Settings').classList.toggle('open',open);
  $('v127Gear').setAttribute('aria-expanded',String(open));
- if(open)el.querySelector('[data-action="modeBtn"]').textContent=$('modeBtn').textContent;
+ if(open){engine.silenceWorldToast?.();el.querySelector('[data-action="modeBtn"]').textContent=$('modeBtn').textContent;}
 }
 function dismissMenu(){setMenuOpen(false);$('v127Gear').focus()}
 $('v127Gear').onclick=()=>setMenuOpen(!$('v127Settings').classList.contains('open'));

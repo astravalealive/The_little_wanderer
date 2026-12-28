@@ -194,6 +194,7 @@ const gearClear=page=>page.evaluate(()=>{
       const critical=read();
       return {before,after,counts,textWrites,groundSlots:draw.groundPatchLayout?.length||0,critical};
      };
+     window.hudQASilenceNotices=()=>silenceWorldToast();
      window.hudQASettle=()=>{
       window.hudQAHold=true;
       silenceWorldToast(); // Measure the thought; notices have their own overlap regression.
@@ -219,7 +220,10 @@ const gearClear=page=>page.evaluate(()=>{
    // Test the actual playable HUD only after that overlay has gone away.
    const skip=page.locator('#woodlandOpeningSkip');if(await skip.isVisible())await skip.tap().catch(()=>{});
    await page.waitForFunction(()=>document.getElementById('woodlandOpening')?.hidden,undefined,{timeout:45000});
-   await page.waitForFunction(()=>!document.getElementById('toast')?.classList.contains('show'),null,{timeout:14000});
+   // HUD contrast is sampled without transient notice text; queued notice
+   // timing and overlap are covered by the separate actual notice tests.
+   await page.evaluate(()=>hudQASilenceNotices());
+   assert.equal(await page.locator('#toast').evaluate(e=>e.classList.contains('show')),false);
    assert.ok(await gearClear(page),'adventure gear does not cover either action button');
    const selectors=['#v127Day','#v127Root .v127-sibling-badge > .v127-portrait-name','.v127-sibling-gold','.v127-life span','.slot:enabled:not([disabled]) small','.slot:enabled:not([disabled]) .rpg-index','#haigenSpeech'];
    for(const [phase,t,low] of [['day',32,false],['night',140,false],['critical',140,true],['inca-night',140,false]]){
