@@ -28,7 +28,7 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8795/haigen.ht
       Object.assign(brianVoyageState(),{phase:'moored',port:inside?'home':'camp',progress:0,deck:0});
       Object.assign(brianVoyageRoute,{path:[],retry:0,mealPath:[],mealRetry:0,mealHold:0});
       brianJourney=null;brianTrail=null;brianCompanion=null;brianMindTrip=null;
-      Object.assign(brianMindRuntime,{restMs:0,probe:0,retry:0,noise:null,patrol:null});
+      Object.assign(brianMindRuntime,{restMs:0,probe:0,retry:0,noise:null,alarm:null,alarmRetry:0,dogSeenAfter:0,patrol:null});
       endHeadSeat('brian');releaseBrianEveningGuest();
       residentLoreBackoff.brian=state.residentClock+360000;delete residentLoreRuns.brian;
       grandBook.meal.phase='waiting';grandBook.meal.portions=0;grandBook.meal.served=[];
@@ -95,6 +95,58 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8795/haigen.ht
       }
       return {found:true,hit,sought,walk,dry,heard:m.memory.some(e=>e.tag==='heardNoise'&&e.via==='firsthand'),singleHit:state.boulderHits[pair.rock.id]===1};
      },
+     alarm(){
+      let pair=null;
+      search:for(let x=firstFire.x-340;x<firstFire.x+340;x+=26)for(let y=firstFire.y-300;y<firstFire.y+360;y+=26){
+       const a={x,y};
+       if(!brianAlarmGround(x,y))continue;
+       for(let i=0;i<8;i++){
+        const theta=i*Math.PI/4,at=d=>({x:x+Math.cos(theta)*d,y:y+Math.sin(theta)*d});
+        const dog=at(100),enemy=at(122),end=at(515);
+        const guess=elfInvestigate({x:Math.round(at(115).x/32)*32,y:Math.round(at(115).y/32)*32});
+        if(!guess||!brianAlarmLine(a,guess)||!brianAlarmGround(guess.x,guess.y)||!jagerLand(dog.x,dog.y)||!jagerLand(enemy.x,enemy.y)||!jagerLine(dog,enemy)||!grandMindClear(a,dog)||
+          !familyFordLine(enemy,end,(x,y)=>jagerLand(x,y))||!wildlifeLandStep(enemy,end.x,end.y)||campDanger(dog.x,dog.y))continue;
+        pair={a,dog,enemy,end,guess};break search;
+       }
+      }
+      if(!pair)return {found:false,why:'dry alarm site'};
+      this.setup(pair.a,{food:90,energy:94});
+      const m=residentBook.actors.brian;m.needs.knowledge=90;m.needs.health=95;m.needs.company=90;
+      state.residentClock+=35000;soundMode=0;
+      Object.assign(state,{x:cottage.x,y:cottage.y,resting:false});controlledSibling='haigen';
+      const hostile=regionalWildlife.find(e=>animalAlive(e)&&hostileWildlife(e));if(!hostile)return {found:false,why:'hostile'};
+      const orig={...hostile},oldDog=structuredClone(state.jager);
+      state.jager={version:1,phase:'bonded',x:pair.dog.x,y:pair.dog.y};
+      Object.assign(jager,pair.dog,{ready:true,water:false,indoors:false,moving:false,guardUntil:0,appearance:-Infinity,scan:0,enemy:null,activity:'heel',scent:null,sniffUntil:0});
+      jagerEscortRoute=[];jagerEscortRetry=0;
+      Object.assign(hostile,pair.enemy,{targetX:pair.end.x,targetY:pair.end.y,homeX:pair.end.x,homeY:pair.end.y,pause:0,windupMs:280,lungeMs:515,residentRepelledUntil:0});
+      tickJager(50);
+      const repelled=hostile.residentRepelledUntil>time&&hostile.windupMs===0&&hostile.lungeMs===0;
+      const sound=residentSenses.hear({listener:'brian',space:'midgard',...pair.a,now:state.residentClock}).find(e=>e.kind==='animalAlarm');
+      const remote=residentSenses.hear({listener:'brian',space:'midgard',x:pair.a.x-700,y:pair.a.y,now:state.residentClock}).every(e=>e.kind!=='animalAlarm');
+      const otherRealm=residentSenses.hear({listener:'brian',space:'alfheim',...pair.a,now:state.residentClock}).every(e=>e.kind!=='animalAlarm');
+      // The same real local sound is not heard from an interior.
+      const tagsBefore=m.memory.length;brianActor.inside=true;brianMindTick(brianActor,50);
+      const indoorsDenied=m.memory.length===tagsBefore&&!brianMindRuntime.alarm;
+      brianActor.inside=false;brianMindTick(brianActor,50);
+      const heard=m.memory.some(e=>e.tag==='heardAlarm'&&e.author==='brian'&&e.via==='firsthand'),seen=m.memory.some(e=>e.tag==='dogAlertSeen'&&e.author==='brian'&&e.via==='firsthand');
+      const noUnsafe=!brianMindLeisure(brianActor,50)&&!brianMindTrip;
+      let retreat=0,cleared=false;
+      for(let i=0;i<700;i++){
+       const old={x:hostile.x,y:hostile.y};time+=50;state.residentClock+=50;
+       updateRegionalWildlife(50);retreat+=dist(old,hostile);
+       if(!campDanger(pair.a.x,pair.a.y)&&brianAlarmLine(pair.a,pair.guess)){cleared=true;break;}
+      }
+      let walk=0,dry=true,sought=false,maxStep=0;
+      if(cleared)for(let i=0;i<320;i++){
+       const old={x:brianActor.x,y:brianActor.y};this.tick();const step=dist(old,brianActor);walk+=step;maxStep=Math.max(maxStep,step);
+       sought||=brianMindTrip?.kind==='alarm';dry&&=brianDry(brianActor.x,brianActor.y)&&!campDanger(brianActor.x,brianActor.y);
+       if(m.memory.some(e=>e.tag==='alarmChecked'&&e.via==='firsthand'))break;
+      }
+      const checked=m.memory.find(e=>e.tag==='alarmChecked'&&e.via==='firsthand')||null;
+      const result={found:true,repelled,heard,seen,noUnsafe,remote,otherRealm,indoorsDenied,speed:hostile.speed,anonymous:!!sound&&!sound.actor&&!('x' in sound)&&!('y' in sound),muted:soundMode===0,retreat,cleared,walk,sought,dry,maxStep,checked,goal:pair.guess,elapsed:state.residentClock,expires:brianMindRuntime.alarm?.expires,hostile:[hostile.x,hostile.y],brian:[brianActor.x,brianActor.y]};
+      Object.assign(hostile,orig);state.jager=oldDog;return result;
+     },
      social(){
       let pair=null;
       outer:for(let x=firstFire.x-290;x<firstFire.x+250;x+=25)for(let y=firstFire.y-230;y<firstFire.y+240;y+=25){
@@ -133,6 +185,7 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8795/haigen.ht
   const empty=await p.evaluate(()=>brianMindQA.empty());assert.ok(empty.food<=18&&empty.stock===2&&!empty.sought,JSON.stringify(empty));
   const forage=await p.evaluate(()=>brianMindQA.forage());assert.ok(forage.found&&forage.sought&&forage.walk>20&&forage.dry&&forage.food>45&&forage.harvest===1&&forage.memory,JSON.stringify(forage));
   const hearing=await p.evaluate(()=>brianMindQA.hearing());assert.ok(hearing.found&&hearing.hit&&hearing.sought&&hearing.walk>20&&hearing.dry&&hearing.heard&&hearing.singleHit,JSON.stringify(hearing));
+  const alarm=await p.evaluate(()=>brianMindQA.alarm());console.log('ALARM',width,JSON.stringify(alarm));assert.ok(alarm.found&&alarm.repelled&&alarm.heard&&alarm.seen&&alarm.noUnsafe&&alarm.remote&&alarm.otherRealm&&alarm.indoorsDenied&&alarm.anonymous&&alarm.muted&&alarm.retreat>300&&alarm.cleared&&alarm.walk>35&&alarm.sought&&alarm.dry&&alarm.maxStep<4.4&&alarm.checked,JSON.stringify(alarm));
   const social=await p.evaluate(()=>brianMindQA.social());assert.ok(social.found&&social.walk>5&&social.sought&&social.dry&&!social.remote&&social.learned&&social.trust>social.before,JSON.stringify(social));
   const before=await p.evaluate(()=>({ok:brianMindQA.persist(),actor:brianMindQA.snapshot()}));assert.ok(before.ok);
   await p.reload({waitUntil:'domcontentloaded'});await ready();const loaded=await p.evaluate(()=>brianMindQA.loaded());

@@ -34275,7 +34275,7 @@ const brianSpots=[[-134,198],[181,223],[228,62],[80,126],[-253,115],[-204,283],[
 const brianActor={x:0,y:0,ready:false,dir:'down',moving:false,steps:0,index:0,wait:0,path:[],inside:false,residentRouteKey:'brian'};
 const brianHomeFoot={x:BRIAN_LODGE_SITE.x,y:BRIAN_LODGE_SITE.y+38};
 let brianJourney=null,brianTrail=null,brianCompanion=null;
-let brianMindTrip=null;const brianMindRuntime={restMs:0,probe:0,retry:0,heardAfter:0,noise:null,shareAfter:0,patrol:null};
+let brianMindTrip=null;const brianMindRuntime={restMs:0,probe:0,retry:0,heardAfter:0,noise:null,alarm:null,shareAfter:0,patrol:null};
 const brianDry=(x,y)=>incaLand(x,y)&&!incaDoorAt({x,y});
 // A single resident can volunteer for one short daylight watch. The record
 // keeps only a bounded intention, never a teleport destination or a guard clone.
@@ -34404,18 +34404,36 @@ function brianMindTick(a,dt){
   r.restMs+=dt;
   if(r.restMs>=9000){r.restMs=0;if(m.needs.energy<96){brianMindRecord('rest','done',a.inside?'lodge':'hearth-seat',null,a,a.inside?34:18);save();}}
  }else r.restMs=0;
- if(now<r.probe||!brianMindOutside(a))return;r.probe=now+1200;
+ if(now<r.probe)return;
+ if(!brianMindOutside(a)){r.alarm=null;return;}r.probe=now+1200;
  const threat=[...beasts,...regionalWildlife].find(b=>animalAlive(b)&&hostileWildlife(b)&&dist(a,b)<140&&grandMindClear(a,b));
  if(threat&&now>=(r.dangerAfter||0)){r.dangerAfter=now+12000;brianMindRecord('scout','observed','woodland-threat','danger',threat);}
+ // Hearing never identifies an animal or a predator. A visible dog on
+ // guard is a separate firsthand observation, not an inference from sound.
+ const sounds=residentSenses.hear({listener:'brian',space:'midgard',x:a.x,y:a.y,now,after:r.heardAfter,obstructed:(p,q)=>!grandMindClear(p,q)});
+ if(sounds.length)r.heardAfter=Math.max(...sounds.map(x=>x.id));
+ const alarm=sounds.find(e=>e.kind==='animalAlarm');
+ if(alarm){
+  if(!alarm.muffled)r.alarm={...alarm.investigate,expires:now+28000};
+  if(brianMindRecord('scout','observed','animal-alarm','heardAlarm',a))save();
+ }
+ if(jagerOutdoors()&&jager.activity==='guard'&&time<jager.guardUntil&&dist(a,jager)<=120&&grandMindClear(a,jager)&&now>=(r.dogSeenAfter||0)){
+  r.dogSeenAfter=now+14000;
+  if(brianMindRecord('scout','observed','jager-guard','dogAlertSeen',jager))save();
+ }
  if(campDanger(a.x,a.y))return;
  if(now>=r.shareAfter){const peer=brianMindPeers(a).find(p=>dist(a,p.a)<=105);if(peer&&brianMindShare(a,peer))r.shareAfter=now+9000;}
- const sounds=residentSenses.hear({listener:'brian',space:'midgard',x:a.x,y:a.y,now,after:r.heardAfter,obstructed:(p,q)=>!grandMindClear(p,q)});
- if(sounds.length){
-  r.heardAfter=Math.max(...sounds.map(x=>x.id));const p=elfInvestigate(sounds[0].investigate);
+ const ordinary=sounds.find(e=>e.kind!=='animalAlarm');
+ if(ordinary){
+  const p=elfInvestigate(ordinary.investigate);
   if(p){r.noise={...p,expires:now+12000};brianMindRecord('scout','observed','unidentified-noise','heardNoise',p);}
  }
 }
 const brianFoodGround=(x,y)=>campDistance(x,y)<780&&brianDry(x,y)&&!campDanger(x,y);
+const brianAlarmGround=(x,y)=>brianStand(x,y)&&!campDanger(x,y);
+const brianAlarmLine=(a,p)=>familyFordLine(a,p,brianAlarmGround);
+function brianAlarmReady(n){return n.food>=55&&n.energy>=55&&n.health>=65&&kevGroundPhase()>=8&&kevGroundPhase()<84;}
+
 function brianMindLeisure(a,dt){
  const m=residentBook.actors.brian,r=brianMindRuntime,now=state.residentClock;
  if(!m||!brianMindOutside(a)||campDanger(a.x,a.y)||kevGroundPhase()>=90&&kevGroundPhase()<166){brianMindTrip=null;return false;}
@@ -34423,10 +34441,11 @@ function brianMindLeisure(a,dt){
  if(brianMindTrip){
   const t=brianMindTrip;
   if(now>=t.until||!(t.kind==='eat'?brianFoodGround(t.goal.x,t.goal.y):brianStand(t.goal.x,t.goal.y))||campDanger(t.goal.x,t.goal.y)||
-    t.kind==='socialize'&&n.food<40){
-   if(now>=t.until&&dist(a,t.goal)>10)brianMindRecord('scout','blocked','attempted-trail','blockedRoute',t.goal);
+    t.kind==='socialize'&&n.food<40||t.kind==='alarm'&&(!brianAlarmReady(n)||now>=t.checkAt&&!brianAlarmLine(a,t.goal))){
+   if(t.kind!=='alarm'&&now>=t.until&&dist(a,t.goal)>10)brianMindRecord('scout','blocked','attempted-trail','blockedRoute',t.goal);
    brianMindTrip=null;r.retry=now+7000;return false;
   }
+  if(t.kind==='alarm'&&now>=t.checkAt)t.checkAt=now+450;
   if(dist(a,t.goal)>10){brianWalkTo(a,t.goal,dt,null,.087);return true;}
   a.moving=false;
   if(t.kind==='eat'){
@@ -34439,8 +34458,22 @@ function brianMindLeisure(a,dt){
    }else brianMindRecord('eat','blocked','berry-patch','mealScarce',a);
   }else if(t.kind==='socialize'){
    const peer=brianMindPeers(a).find(p=>p.id===t.peer);if(peer)brianMindShare(a,peer);
+  }else if(t.kind==='alarm'){
+   if(brianMindRecord('scout','observed','alarm-check','alarmChecked',a))save();
   }else if(t.kind==='scout')brianMindRecord('scout','observed','dry-trail','dryPath',a);
   brianMindTrip=null;r.retry=now+3500;a.wait=900;return true;
+ }
+ // A fit Brian can investigate an alarm without requiring low curiosity.
+ // Supper, voyage, escort, sentry and home duties already run first. Never
+ // walk into danger; wait for a clear, dry direct approach to materialize.
+ if(r.alarm&&now>r.alarm.expires)r.alarm=null;
+ if(r.alarm&&brianAlarmReady(n)&&now>=(r.alarmRetry||0)){
+  r.alarmRetry=now+1200;
+  const p=elfInvestigate(r.alarm);
+  if(p&&dist(a,p)>36&&dist(a,p)<230&&brianAlarmGround(p.x,p.y)&&brianAlarmLine(a,p)){
+   r.alarm=null;brianMindRuntime.patrol=null;a.path=[];brianTrail=null;endHeadSeat('brian');
+   brianMindTrip={kind:'alarm',goal:p,until:now+12000,checkAt:now+450};return true;
+  }
  }
  if(a.path.length&&n.food<34)a.path=[];
  if(now<r.retry||a.path.length)return false;
@@ -34750,6 +34783,9 @@ function tickJager(dt){
    enemy.residentRepelledUntil=time+8500;enemy.guardRetreat=retreat||{x:enemy.x,y:enemy.y};
    enemy.attackCooldown=Math.max(enemy.attackCooldown||0,8500);enemy.windupMs=0;enemy.lungeMs=0;enemy.pause=0;
    gameFeelRepel(jager,enemy);
+   // The real guard contact emits a local alarm, independent of audio mode.
+   // A blocked contact does not broadcast a verified visible encounter.
+   if(jagerLine(jager,enemy))residentSenses.emit({kind:'animalAlarm',actor:'jager',space:'midgard',x:jager.x,y:jager.y,now:state.residentClock});
    jagerRemember('danger',enemy,4);jager.enemy=null;save();
    if(dist(chartActor(),jager)<310)notify(dayYard?'Jager drives danger away from the lodge.':'Jager stands between Brian and danger.');
   }else jager.moving=jagerMove(enemy,dt,.20,false);
@@ -34917,7 +34953,7 @@ function queueBrian(drawables,zoom){
   const row=a.moving?1+Math.floor(a.steps/16)%4:0,col=Math.max(0,brianDirs.indexOf(a.dir));
   ctx.save();ctx.imageSmoothingEnabled=false;
   const f={c:brianAtlas,x:col*176,y:row*208,w:176,h:208};
-  markCampCheckIn('Uncle Brian',a.x,a.y,39,182,brianMindTrip?.kind==='eat'?'Seeking real food.':brianMindTrip?.kind==='socialize'?'Seeking family company.':brianMindTrip?.kind==='scout'?'Investigating nearby.':brianSentryDuty()?.phase==='watch'?'Keeping watch at the sentry post.':brianSentryDuty()?.phase==='approach'?'Heading to the woodland sentry post.':brianSentryDuty()?.phase==='return'?'Returning from sentry duty.':a.moving?'Walking.':'Standing nearby.');
+  markCampCheckIn('Uncle Brian',a.x,a.y,39,182,brianMindTrip?.kind==='eat'?'Seeking real food.':brianMindTrip?.kind==='socialize'?'Seeking family company.':brianMindTrip?.kind==='alarm'?'Checking a nearby alarm.':brianMindTrip?.kind==='scout'?'Investigating nearby.':brianSentryDuty()?.phase==='watch'?'Keeping watch at the sentry post.':brianSentryDuty()?.phase==='approach'?'Heading to the woodland sentry post.':brianSentryDuty()?.phase==='return'?'Returning from sentry duty.':a.moving?'Walking.':'Standing nearby.');
   const wet=drawFamilyFordAdult('brian',a,f,a.dir,(sink,kit)=>{
    if(!sink){ctx.fillStyle='rgba(26,22,19,.23)';ctx.beginPath();ctx.ellipse(a.x,a.y+1,24,6,0,0,Math.PI*2);ctx.fill();}
    const x=Math.round(a.x-88),y=Math.round(a.y-198)+sink;

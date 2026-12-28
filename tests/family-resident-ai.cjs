@@ -144,3 +144,16 @@ console.log('PASS Amy speaking preserves firsthand source, age, and only replace
 const cellMigration=api.load({version:1,actors:{ironside:{needs:{food:31,energy:48,health:74}}}},roster).actors.ironside;
 assert.deepEqual(cellMigration.needs,{food:31,energy:48,health:74,knowledge:60,company:38});
 console.log('PASS private resident legacy health, food and energy preserved; curiosity and company defaults added.');
+
+// A dog posture is only recorded separately from anonymous hearing.
+const dogBook=api.load(null,{brian:'brian',kev:'grand-kev'});
+assert.ok(api.record(dogBook,'brian',{now:100,action:'scout',outcome:'observed',tag:'heardAlarm',location:pos,target:'animal-alarm'}));
+assert.equal(dogBook.actors.brian.memory.length,1);
+assert.ok(dogBook.actors.brian.memory.every(e=>e.tag!=='dogAlertSeen'));
+assert.ok(api.record(dogBook,'brian',{now:200,action:'scout',outcome:'observed',tag:'dogAlertSeen',location:pos,target:'jager-guard'}));
+assert.equal(api.share(dogBook,'brian','kev',{now:250,tag:'dogAlertSeen',inReach:false,firsthand:true}),false);
+assert.ok(api.share(dogBook,'brian','kev',{now:250,tag:'dogAlertSeen',inReach:true,firsthand:true}));
+assert.deepEqual(dogBook.actors.kev.memory.map(e=>[e.tag,e.author,e.source,e.via]),[['dogAlertSeen','brian','brian','conversation']]);
+assert.equal(api.share(dogBook,'brian','kev',{now:300,tag:'dogAlertSeen',inReach:true,firsthand:true}),false);
+assert.deepEqual(api.load(dogBook,{brian:'brian',kev:'grand-kev'}).actors.kev.memory,dogBook.actors.kev.memory);
+console.log('PASS separate heard alarm and witnessed dog, direct local reporting and reload.');
