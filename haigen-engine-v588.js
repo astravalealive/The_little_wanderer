@@ -9876,6 +9876,10 @@ function saltwickVillageTarget(actor){
   Math.hypot(actor.x-1805,actor.y-7692)<=62?'tally':null;
  return kind?{kind,local,near}:null;
 }
+function saltwickImportLedger(){
+ const s=state.emberSupply;if(!s||!s.fittingsBought)return '';
+ return '<p><b>Forge supply account</b> · '+s.fittingsDelivered+' iron fittings brought home · '+(s.fittingsBought*emberTrade.HINGE_PRICE)+' gold spent from fish income · '+(s.sellerGold-s.fittingsBought*emberTrade.HINGE_PRICE)+' gold remaining. '+emberTrade.supply.caption(s)+'</p>';
+}
 function inspectSaltwickVillage(actor){
  const target=saltwickVillageTarget(actor);if(!target)return false;
  const {kind,local,near}=target,s=local.stock;
@@ -9903,6 +9907,7 @@ function inspectSaltwickVillage(actor){
  open('<h2>'+(near?near.name+' · '+near.job:'Saltwick village tally')+'</h2>'+heard+saltwickHelpNote(near)+rows+
   '<p><b>Village stock</b> · Fish '+s.fish+' · Grain '+s.grain+' · Bread '+s.bread+
   ' · Timber '+s.timber+' · Boat fittings '+s.fittings+' · Hay '+s.hay+' · Milk '+s.milk+'</p>'+
+  saltwickImportLedger()+
   '<p><b>Livestock</b> · '+saltwickLife.HERDS.map(h=>h.count+' '+h.label.toLowerCase()).join(' · ')+'</p>');
  return true;
 }
@@ -19995,15 +20000,26 @@ function tickEmberSupply(dt){
  if(s.kind==='idle'&&(state.emberCampVisit.kind!=='idle'||!market.active||emberCrew.provisions>2||market.gold<emberTrade.RATION_PRICE||
   Math.floor(state.daytime/180)<s.nextDay||state.daytime%180<96||state.daytime%180>=112))return;
  advanceSaltwickNetwork();
+ // Only snapshot on a possible reciprocal transaction, not every walk tick.
+ const transactional=s.kind==='outbound'&&s.fittingWanted&&s.distance>=emberSupplyTrail.total-6||
+  s.kind==='unloading'&&s.fittingsCargo>0;
+ const old=transactional?{trip:{...s},market:{...market},stock:{...saltwickResidents.stock},provisions:emberCrew.provisions}:null;
  if(emberTrade.supply.tick(s,emberSupplyTrail,dt,state.daytime,saltwickResidents,market,emberCrew,autoStand,
-  !worldEditorHidden.has(280000),saltwickLife.CAP.fish))save();
+  !worldEditorHidden.has(280000),saltwickLife.CAP.fish,saltwickLife.CAP.fittings)){
+  if(old&&(s.fittingsBought!==old.trip.fittingsBought||s.fittingsDelivered!==old.trip.fittingsDelivered)){
+   if(!writeGameSave(true)){
+    Object.assign(s,old.trip);Object.assign(market,old.market);Object.assign(saltwickResidents.stock,old.stock);
+    emberCrew.provisions=old.provisions;
+   }
+  }else save();
+ }
 }
 function drawEmberSupply(list){
  const s=state.emberSupply;
  if(!saltwickArt||s.kind==='idle'||s.kind==='unloading')return;
  const a=emberTrade.supply.pose(s,emberSupplyTrail),z=worldZoom();
  if(a&&Math.abs(a.x-cam.x)<W/(2*z)+130&&Math.abs(a.y-cam.y)<H/(2*z)+145)
-  list.push({y:a.y,draw:()=>rebirthVillagePerson({...a,id:'ember-saltwick-trader',moving:a.walking,fishSatchel:!!a.cargo})});
+  list.push({y:a.y,draw:()=>rebirthVillagePerson({...a,id:'ember-saltwick-trader',moving:a.walking,fishSatchel:!!(a.cargo||a.fittingsCargo)})});
 }
 function emberShopOpen(){
  return !!(emberShop&&emberInteriorAPI.showroom&&!emberCrew.people.some(d=>
@@ -20233,7 +20249,7 @@ function showEmberForgeTally(donated=false){
   account.gold+'</b> gold · Hinge sets ready: <b>'+account.hinges+'</b>'+(account.reserved?' · One on the bench':'')+
   '</p><p>Player trades recorded: '+account.sold+' hinge sets sold and '+account.rationsBought+
   ' prepared meals bought. Meals served from the pantry since records began: '+emberCrew.mealsServed+
-  '.</p><p>Saltwick deliveries: '+supply.delivered+' fish portions · Paid to Saltwick: '+supply.sellerGold+' gold. '+saltwickLine+'</p><p>First Clearing: '+campVisit.delivered+' supplies brought home · '+campVisit.paid+' gold paid. '+campLine+'</p></details>';
+  '.</p><p>Saltwick deliveries: '+supply.delivered+' fish portions · Paid to Saltwick: '+supply.sellerGold+' gold. '+saltwickLine+'</p>'+saltwickImportLedger()+'<p>First Clearing: '+campVisit.delivered+' supplies brought home · '+campVisit.paid+' gold paid. '+campLine+'</p></details>';
  open('<h2>Ore Stores · Forge tally</h2><p>Iron available: <b>'+work.ore+'</b> · Finished bars: <b>'+work.bars+'</b></p>'+
   '<p>'+(foodLine||emberForge.describe(work))+'</p>'+(emberInteriorAPI.commons?'<p>Mess Hall provisions: <b>'+emberCrew.provisions+'</b></p>':'')+
   (saltwickLine?'<p id="emberSupplyLine">'+saltwickLine+'</p>':'')+accounts+(emberRoom?.guest?'':(donated?'<p>Dave added one iron to the ore bins.</p>':
@@ -33537,6 +33553,13 @@ function saltwickMindHour(q,t){
    }else if(p>=149)record(id,'eat','blocked','village-supper','mealScarce',location);
   }
   if(q.workDone[id]===t){const [action,tag]=facts[id];record(id,action,'done','village-work',tag,location);}
+  const supply=state.emberSupply;
+  // Torsten learns the actual delivery tally only while physically at his
+  // boat shed, never the instant an offscreen trade occurs at the Forge.
+  if(id==='torsten'&&!pose.inside&&!pose.moving&&dist(pose,{x:1610,y:7910})<=70&&supply&&
+     supply.fittingsDelivered>supply.fittingsSeen&&record(id,'study','observed','forge-fitting-tally','saltwickForgeImport',location)){
+   supply.fittingsSeen=supply.fittingsDelivered;
+  }
   if(id==='liv'&&p===62&&q.grazedToday>=3)record(id,'herd','observed','village-pasture','livestockSafe',location);
   if(id==='runa'&&!pose.inside&&!pose.moving&&q.stock.grain<=2&&[56,77,96].includes(p))
    record(id,'gather','observed','village-grain','saltwickGrainLow',location);

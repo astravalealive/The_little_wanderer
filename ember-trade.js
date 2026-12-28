@@ -81,10 +81,17 @@
  function restoreSupply(raw,trail){
   const r=raw?.version===1?raw:{};
   const kind=['outbound','return','unloading'].includes(r.kind)?r.kind:'idle';
-  const cargo=kind==='idle'?0:safe(r.cargo,2);
+  const cargo=kind==='idle'?0:safe(r.cargo,2),sellerGold=safe(r.sellerGold);
+  // Historical fish income is retained. Only actual completed purchases
+  // consume it; an interrupted return keeps its single purchased fitting.
+  const fittingsBought=safe(r.fittingsBought,Math.floor(sellerGold/HINGE_PRICE));
+  const fittingsDelivered=safe(r.fittingsDelivered,fittingsBought);
+  const fittingsCargo=['return','unloading'].includes(kind)?safe(r.fittingsCargo,Math.min(1,fittingsBought-fittingsDelivered)):0;
   return {version:1,kind:kind==='outbound'&&!cargo?'return':kind,
    distance:kind==='idle'||kind==='unloading'?0:Number.isFinite(r.distance)?Math.max(0,Math.min(trail.total,r.distance)):0,
-   cargo,nextDay:safe(r.nextDay,unbounded),sellerGold:safe(r.sellerGold),delivered:safe(r.delivered),
+   cargo,nextDay:safe(r.nextDay,unbounded),sellerGold,delivered:safe(r.delivered),
+   fittingWanted:kind==='outbound'&&cargo>0&&r.fittingWanted===true,
+   fittingsBought,fittingsDelivered,fittingsCargo,fittingsSeen:safe(r.fittingsSeen,fittingsDelivered),
    returned:safe(r.returned),failed:safe(r.failed),blockedMs:0};
  }
  function suppliesAt(s,trail){
@@ -94,9 +101,9 @@
   const k=(d-v.start)/v.len,dx=forward?v.dx:-v.dx,dy=forward?v.dy:-v.dy;
   return {x:v.a.x+k*v.dx,y:v.a.y+k*v.dy,
    dir:Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'down':'up',
-   walking:!s.blockedMs,gait:d,cargo:s.cargo};
+   walking:!s.blockedMs,gait:d,cargo:s.cargo,fittingsCargo:s.fittingsCargo};
  }
- function runSupply(s,trail,dt,daytime,port,market,crew,clear,offered,fishCap){
+ function runSupply(s,trail,dt,daytime,port,market,crew,clear,offered,fishCap,fittingsCap){
   if(!trail.total||!port||!market||!crew||!Number.isFinite(dt)||dt<=0||!Number.isFinite(daytime)||daytime<0)return false;
   const stock=port.stock;
   if(!int(stock.fish,fishCap)||!int(crew.provisions,PANTRY_LIMIT)||!int(market.gold))return false;
@@ -106,12 +113,22 @@
    const batch=Math.min(2,stock.fish-FISH_RESERVE,Math.floor(market.gold/FOOD_PRICE));
    if(batch<1||!clear(trail.spans[0].a.x,trail.spans[0].a.y))return false;
    stock.fish-=batch;s.kind='outbound';s.cargo=batch;s.nextDay=day+TRIP_INTERVAL;
+   // Ragnhild's existing loose-brace task consumes a spare fitting above
+   // the boat-shed reserve of one. The courier carries this local request.
+   s.fittingWanted=int(fittingsCap)&&int(stock.fittings,fittingsCap)&&stock.fittings<=1&&(port.fold?.wear??0)>=2;
+
    return true;
   }
   if(s.kind==='unloading'){
-   if(stock.fish+s.cargo>fishCap)return false;
-   stock.fish+=s.cargo;s.returned=Math.min(MAX,s.returned+s.cargo);
-   s.cargo=0;s.kind='idle';return true;
+   let changed=false;
+   if(s.cargo&&stock.fish+s.cargo<=fishCap){
+    stock.fish+=s.cargo;s.returned=Math.min(MAX,s.returned+s.cargo);s.cargo=0;changed=true;
+   }
+   if(s.fittingsCargo&&offered&&int(fittingsCap)&&int(stock.fittings,fittingsCap)&&stock.fittings+s.fittingsCargo<=fittingsCap){
+    stock.fittings+=s.fittingsCargo;s.fittingsDelivered+=s.fittingsCargo;s.fittingsCargo=0;changed=true;
+   }
+   if(!s.cargo&&!s.fittingsCargo){s.kind='idle';return true;}
+   return changed;
   }
   const outgoing=s.kind==='outbound',stride=Math.min(dt,50)*PACE;
   const current=suppliesAt(s,trail);
@@ -122,7 +139,7 @@
   const target=suppliesAt({...s,distance:nextDistance},trail);
   if(!clear(target.x,target.y)||!clear((current.x+target.x)/2,(current.y+target.y)/2)){
    s.blockedMs=Math.min(TURN_BACK_MS,s.blockedMs+Math.min(dt,50));
-   if(outgoing&&s.blockedMs>=TURN_BACK_MS){s.kind='return';s.blockedMs=0;s.failed=Math.min(MAX,s.failed+1);return true;}
+   if(outgoing&&s.blockedMs>=TURN_BACK_MS){s.kind='return';s.fittingWanted=false;s.blockedMs=0;s.failed=Math.min(MAX,s.failed+1);return true;}
    return false; // A blocked return keeps cargo and never teleports through a barrier.
   }
   s.blockedMs=0;s.distance=nextDistance;
@@ -131,18 +148,27 @@
    if(s.cargo&&market.active&&market.gold>=total&&crew.provisions+s.cargo<=PANTRY_LIMIT&&s.sellerGold<=MAX-total){
     market.gold-=total;s.sellerGold+=total;crew.provisions+=s.cargo;
     s.delivered=Math.min(MAX,s.delivered+s.cargo);s.cargo=0;
+    // Pay for one existing Forge hinge set from actually earned fish gold.
+    // Keep a set for local Forge needs; no player purse or inventory involved.
+    if(s.fittingWanted&&int(market.hinges,STOCK_LIMIT)&&market.hinges>1&&
+       int(s.fittingsBought)&&s.sellerGold-s.fittingsBought*HINGE_PRICE>=HINGE_PRICE&&
+       int(market.gold,MAX-HINGE_PRICE)&&!s.fittingsCargo){
+     market.hinges--;market.gold+=HINGE_PRICE;s.fittingsBought++;s.fittingsCargo=1;
+    }
    }else s.failed=Math.min(MAX,s.failed+1);
-   s.kind='return';return true;
+   s.kind='return';s.fittingWanted=false;return true;
   }
   if(!outgoing&&s.distance===0){
-   s.kind=s.cargo?'unloading':'idle';return true;
+   s.kind=s.cargo||s.fittingsCargo?'unloading':'idle';return true;
   }
   return false;
  }
  function supplyCaption(s){
   if(s.kind==='outbound')return 'The Saltwick trader is bringing '+s.cargo+' fish portions to the mountain.';
   if(s.kind==='return'&&s.cargo)return 'The Saltwick trader is taking the unsold fish back.';
+  if(s.kind==='return'&&s.fittingsCargo)return 'The Saltwick trader is bringing a paid iron fitting back to the boat shed.';
   if(s.kind==='return')return 'The Saltwick trader has made the delivery and is on the road home.';
+  if(s.kind==='unloading'&&s.fittingsCargo)return 'The bought iron fitting is awaiting room in the Saltwick store.';
   if(s.kind==='unloading')return 'The returned fish is waiting for room in the Saltwick store.';
   return '';
  }

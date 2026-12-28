@@ -16,7 +16,9 @@ assert.equal(url.hostname,'127.0.0.1');
     const readSupply=()=>({
      market:state.emberTrade?{...state.emberTrade}:null,pantry:emberCrew.provisions,fish:saltwickResidents.stock.fish,
      supply:{...state.emberSupply},pose:emberTrade.supply.pose(state.emberSupply,emberSupplyTrail),
-     dwarves:emberCrew.people.map(d=>d.id)
+     dwarves:emberCrew.people.map(d=>d.id),fittings:saltwickResidents.stock.fittings,fold:{...saltwickResidents.fold},
+     player:{gold:atelier.purse,fish:state.fish,hinges:state.emberHinges,wood:state.wood},
+     receipt:residentBook.actors['saltwick-torsten'].memory.filter(m=>m.tag==='saltwickForgeImport')
     });
     const loadedSupply=readSupply();
     window.emberSupplyQA={
@@ -30,6 +32,30 @@ assert.equal(url.hostname,'127.0.0.1');
       state.emberSupply=restoreEmberSupply(null);
       saltwickResidents.stock.fish=12;emberCrew.provisions=0;
      },
+     reciprocal(){
+      pageSuspended=true;state.daytime=100;state.autonomy=false;saltwickResidents.cursor=100;saltwickResidents.day=0;
+      if(hamletFarm)hamletFarm.cursor=100;
+      state.emberTrade=emberTrade.clean({version:1,active:true,hinges:2,gold:4});
+      state.emberSupply=restoreEmberSupply(null);emberCrew.provisions=0;
+      Object.assign(saltwickResidents.stock,{fish:12,fittings:1,timber:0,grain:12,bread:8});
+      Object.assign(saltwickResidents.fold,{wear:3,request:-1,outcome:null});
+      Object.assign(saltwickResidents.aid,{day:-1,going:false,agreed:false});
+      save();return readSupply();
+     },
+     interrupted(){
+      const before=readSupply(),set=Storage.prototype.setItem;
+      Storage.prototype.setItem=function(){throw Error('disposable interrupted reciprocal save')};
+      try{tickEmberSupply(50);}finally{Storage.prototype.setItem=set;}
+      return {before,after:readSupply()};
+     },
+     useRepair(){
+      const count=saltwickResidents.fold.count;
+      state.daytime=121;advanceSaltwickNetwork();const repaired=readSupply();
+      // Once genuinely at his shed on the following workday Torsten can
+      // read the delivery tally. Do not simulate a remote conversation.
+      state.daytime=180+55;advanceSaltwickNetwork();save();
+      return {count,repaired,after:readSupply()};
+     },
      legacy(){
       const {oldSpan,newLength}=emberSupplyRoute;
       const input={version:1,kind:'return',distance:oldSpan.start+oldSpan.len*.5,cargo:2,
@@ -40,17 +66,19 @@ assert.equal(url.hostname,'127.0.0.1');
       return {before,input,now,again,expected:oldSpan.start+newLength*.5,dry:autoStand(pose.x,pose.y)};
      },
      drive(n,stopAt=''){
-      let timber=false,lava=false;
+      let timber=false,lava=false,walk=0,dry=true,maxStep=0;
       for(let i=0;i<n;i++){
+       const previous=emberTrade.supply.pose(state.emberSupply,emberSupplyTrail);
        tickEmberSupply(50);
        const a=emberTrade.supply.pose(state.emberSupply,emberSupplyTrail);
        if(a){
+        dry&&=autoStand(a.x,a.y);if(previous){const step=dist(previous,a);walk+=step;maxStep=Math.max(maxStep,step);}
         timber||=Math.abs(a.x-ashenBridgeX)<9&&Math.abs(a.y-ashenBridgeY)<5;
         lava||=emberCrossingDeck(a.x,a.y)&&emberLavaAt(a.x,a.y);
        }
-       if(stopAt==='timber'&&timber||stopAt==='return'&&state.emberSupply.kind==='return')break;
+       if(stopAt==='timber'&&timber||stopAt==='return'&&state.emberSupply.kind==='return'||stopAt==='edge'&&state.emberSupply.kind==='outbound'&&state.emberSupply.distance>=emberSupplyTrail.total-5.5||stopAt==='unloading'&&state.emberSupply.kind==='unloading')break;
       }
-      return {...readSupply(),timber,lava};
+      return {...readSupply(),timber,lava,walk,dry,maxStep};
      },
      figure(){
       const a=emberTrade.supply.pose(state.emberSupply,emberSupplyTrail);if(!a)return 0;
@@ -92,6 +120,39 @@ assert.equal(url.hostname,'127.0.0.1');
   const home=await page.evaluate(()=>emberSupplyQA.drive(2700));
   assert.equal(home.lava,true);assert.equal(home.timber,true);
   assert.equal(home.supply.kind,'idle');assert.equal(home.supply.delivered,2);
+  const start=await page.evaluate(()=>emberSupplyQA.reciprocal());
+  const edge=await page.evaluate(()=>emberSupplyQA.drive(6000,'edge'));
+  assert.ok(edge.dry&&edge.walk>5000&&edge.maxStep<=5.51&&edge.timber&&edge.lava,JSON.stringify(edge));
+  assert.equal(edge.supply.fittingWanted,true);assert.equal(edge.supply.fittingsCargo,0);assert.equal(edge.market.hinges,2);
+  const rollback=await page.evaluate(()=>emberSupplyQA.interrupted());
+  for(const k of ['market','pantry','fish','fittings','supply','player'])assert.deepEqual(rollback.after[k],rollback.before[k],'interrupted reciprocal save '+k);
+  const paid=await page.evaluate(()=>emberSupplyQA.drive(10,'return'));
+  assert.equal(paid.market.hinges,1);assert.equal(paid.market.gold,4);assert.equal(paid.pantry,2);
+  assert.equal(paid.supply.sellerGold,4);assert.equal(paid.supply.fittingsBought,1);assert.equal(paid.supply.fittingsCargo,1);
+  assert.equal(paid.supply.fittingsDelivered,0);assert.equal(paid.fittings,1);assert.deepEqual(paid.player,start.player);
+  assert.equal(paid.receipt.length,start.receipt.length,'Torsten cannot learn of remote purchase');
+  const carry=await page.evaluate(()=>emberSupplyQA.pause());
+  await page.reload({waitUntil:'domcontentloaded'});await ready();
+  const carried=await page.evaluate(()=>emberSupplyQA.load());assert.deepEqual(carried.supply,carry.supply);assert.deepEqual(carried.pose,carry.pose);
+  const doorstep=await page.evaluate(()=>emberSupplyQA.drive(6000,'unloading'));
+  assert.ok(doorstep.dry&&doorstep.walk>5000&&doorstep.maxStep<=5.51&&doorstep.timber&&doorstep.lava,JSON.stringify(doorstep));
+  assert.equal(doorstep.supply.kind,'unloading');assert.equal(doorstep.supply.fittingsCargo,1);assert.equal(doorstep.fittings,1);
+  const unloadRollback=await page.evaluate(()=>emberSupplyQA.interrupted());
+  for(const k of ['market','pantry','fish','fittings','supply','player'])assert.deepEqual(unloadRollback.after[k],unloadRollback.before[k],'interrupted unloading '+k);
+  const returned=await page.evaluate(()=>emberSupplyQA.drive(1));
+  assert.equal(returned.supply.kind,'idle');assert.equal(returned.supply.fittingsCargo,0);assert.equal(returned.supply.fittingsDelivered,1);
+  assert.equal(returned.fittings,2);assert.equal(returned.fish,10);assert.deepEqual(returned.player,start.player);
+  assert.equal(returned.receipt.length,start.receipt.length,'delivery alone is not a witnessed local receipt');
+  await page.evaluate(()=>emberSupplyQA.pause());
+  await page.reload({waitUntil:'domcontentloaded'});await ready();
+  const homeReload=await page.evaluate(()=>emberSupplyQA.load());assert.equal(homeReload.supply.fittingsDelivered,1);assert.equal(homeReload.fittings,2);
+  const repair=await page.evaluate(()=>emberSupplyQA.useRepair());
+  assert.equal(repair.repaired.fold.count,repair.count+1);assert.equal(repair.repaired.fold.wear,0);assert.equal(repair.repaired.fittings,1);
+  assert.equal(repair.after.supply.fittingsSeen,1);assert.ok(repair.after.receipt.some(m=>m.author==='saltwick-torsten'&&m.source==='saltwick-torsten'&&m.via==='firsthand'),JSON.stringify(repair));
+  assert.deepEqual(repair.after.player,start.player);
+  await page.reload({waitUntil:'domcontentloaded'});await ready();
+  const observed=await page.evaluate(()=>emberSupplyQA.load());assert.equal(observed.supply.fittingsSeen,1);assert.deepEqual(observed.receipt,repair.after.receipt);
+  console.log('RECIPROCAL PASS',JSON.stringify({vp,outbound:edge.walk,return:doorstep.walk,rollback:true,unloadRollback:true,paid:{gold:paid.market.gold,hinges:paid.market.hinges,cargo:paid.supply.fittingsCargo},home:returned.fittings,repair:repair.repaired.fold,receipt:observed.receipt}));
   await page.evaluate(()=>emberSupplyQA.tally());
   await page.locator('#interactBtn').tap();await page.locator('#emberTradeLedger summary').tap();
   assert.match(await page.locator('#emberTradeLedger').innerText(),/Saltwick deliveries: 2 fish portions · Paid to Saltwick: 4 gold/);

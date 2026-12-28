@@ -95,6 +95,7 @@
   saltwickCatch:Object.freeze({action:'fish',line:'I landed a real catch from the coastal shoal.',priority:3,ttl:5400000}),
   saltwickBread:Object.freeze({action:'bake',line:'The bakehouse produced a real batch of bread.',priority:3,ttl:5400000}),
   saltwickFitting:Object.freeze({action:'craft',line:'I shaped real timber into a boat fitting.',priority:3,ttl:5400000}),
+  saltwickForgeImport:Object.freeze({action:'study',line:'I checked the boat-shed tally of iron fittings brought back from the Forge.',priority:3,ttl:5400000}),
   saltwickHay:Object.freeze({action:'herd',line:'I gathered hay from the pasture.',priority:3,ttl:5400000}),
   saltwickMilk:Object.freeze({action:'herd',line:'The herd produced milk after grazing.',priority:4,ttl:5400000}),
   saltwickGrainLow:Object.freeze({action:'gather',line:'The bakehouse grain supply was nearly empty.',priority:4,ttl:5400000}),

@@ -74,3 +74,29 @@ run(p);assert.deepEqual(stock(p),[12,0,1,0,0]);assert.equal(p.s.delivered,0);
 assert.equal(S.restore({version:1,cargo:42,kind:'nonsense',distance:Infinity},path).cargo,0);
 console.log('Saltwick→Ember: reserve, physical delivery, repeat/save, full pantry, scarce purse and blocked/returned cargo conserved.');
 }
+
+{
+const T=require('../ember-trade'),S=T.supply,path=S.route([{x:0,y:0},{x:50,y:0},{x:50,y:60}]);
+const setup=()=>({s:S.restore(null,path),port:{stock:{fish:12,fittings:1},fold:{wear:3}},market:T.clean({version:1,active:true,gold:4,hinges:2}),crew:{provisions:0}});
+const tick=(p,clear=()=>true,offered=true)=>S.tick(p.s,path,50,100,p.port,p.market,p.crew,clear,offered,18,12);
+const advance=(p,stop,clear=()=>true)=>{for(let i=0;i<120&&p.s.kind!==stop;i++)tick(p,clear);assert.equal(p.s.kind,stop);};
+let p=setup();assert.equal(tick(p),true);assert.equal(p.s.fittingWanted,true);assert.equal(p.s.fittingsCargo,0);
+assert.equal(p.market.hinges,2);assert.equal(p.port.stock.fittings,1);
+advance(p,'return');assert.equal(p.s.cargo,0);assert.equal(p.s.delivered,2);assert.equal(p.s.sellerGold,4);
+assert.equal(p.market.gold,4);assert.equal(p.market.hinges,1);assert.equal(p.crew.provisions,2);
+assert.equal(p.s.fittingsBought,1);assert.equal(p.s.fittingsCargo,1);assert.equal(p.s.fittingsDelivered,0);assert.equal(p.port.stock.fittings,1);
+const pose=S.pose(p.s,path),restored=S.restore(JSON.parse(JSON.stringify(p.s)),path);assert.deepEqual(S.pose(restored,path),pose);p.s=restored;
+advance(p,'unloading');p.port.stock.fittings=12;assert.equal(tick(p),false);assert.equal(p.s.fittingsCargo,1);
+p.s=S.restore(JSON.parse(JSON.stringify(p.s)),path);p.port.stock.fittings=1;assert.equal(tick(p,()=>true,false),false);
+assert.equal(tick(p),true);assert.equal(p.s.kind,'idle');assert.equal(p.s.fittingsDelivered,1);assert.equal(p.s.fittingsCargo,0);assert.equal(p.port.stock.fittings,2);
+assert.equal(tick(p),false,'no duplicate same-day purchase or delivery');
+for(const unavailable of ['no-need','reserve','only-one-fish','no-payment','blocked']){
+ p=setup();if(unavailable==='no-need')p.port.fold.wear=1;
+ if(unavailable==='reserve')p.market.hinges=1;
+ if(unavailable==='only-one-fish')p.port.stock.fish=9;
+ tick(p);if(unavailable==='no-payment')p.market.gold=0;
+ if(unavailable==='blocked'){advance(p,'return',()=>false);}else advance(p,'return');
+ assert.equal(p.s.fittingsCargo,0,unavailable);assert.equal(p.s.fittingsBought,0,unavailable);
+}
+console.log('Saltwick reciprocal fitting: actual local repair demand, earned gold, Forge reserve, physical cargo and store capacity, reload; no purchase for absent demand, insufficient payment or blocked route.');
+}
