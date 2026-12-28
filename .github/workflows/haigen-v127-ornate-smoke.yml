@@ -89,6 +89,7 @@ on:
       - assets/uncle-brian-camp-*.png
       - tests/live/offscreen-wildlife.cjs
       - tests/live/rebirth-bird-pixel.cjs
+      - tests/live/rebirth-detail-pixel.cjs
       - tests/live/rebirth-squirrel-pixel.cjs
       - tests/live/rebirth-east-reed-wind.cjs
       - tests/live/rebirth-lake-contour-pixel.cjs
@@ -195,6 +196,7 @@ on:
       - assets/uncle-brian-camp-*.png
       - tests/live/offscreen-wildlife.cjs
       - tests/live/rebirth-bird-pixel.cjs
+      - tests/live/rebirth-detail-pixel.cjs
       - tests/live/rebirth-squirrel-pixel.cjs
       - tests/live/rebirth-east-reed-wind.cjs
       - tests/live/rebirth-lake-contour-pixel.cjs
@@ -374,6 +376,7 @@ jobs:
           node tests/live/fresh-ironside-opening.cjs
           node tests/live/offscreen-wildlife.cjs
           REBIRTH_QA_URL=http://127.0.0.1:8766/haigen.html node tests/live/rebirth-bird-pixel.cjs
+          REBIRTH_QA_URL=http://127.0.0.1:8766/haigen.html node tests/live/rebirth-detail-pixel.cjs
           REBIRTH_QA_URL=http://127.0.0.1:8766/haigen.html node tests/live/rebirth-squirrel-pixel.cjs
           REBIRTH_QA_URL=http://127.0.0.1:8766/haigen.html node tests/live/rebirth-east-reed-wind.cjs
           REBIRTH_QA_URL=http://127.0.0.1:8766/haigen.html node tests/live/rebirth-lake-contour-pixel.cjs

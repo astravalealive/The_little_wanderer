@@ -1223,6 +1223,7 @@ require("./world-music.cjs");
 require("./world-effects.cjs");
 require("./indoor-footsteps.cjs");
 require("./rod-ripple.cjs");
+require("./rebirth-detail-culling.cjs");
 
 require("./building-foundations.cjs");
 require("./roof-preview.cjs");
