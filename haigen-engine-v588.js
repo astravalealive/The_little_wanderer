@@ -2929,6 +2929,7 @@ state.lifeProject=state.lifeProject&&typeof state.lifeProject==='object'&&['coop
 if(state.lifeProject){state.lifeProject.stage=clamp(Math.floor(Number(state.lifeProject.stage)||0),0,2);state.lifeProject.work=clamp(Number(state.lifeProject.work)||0,0,2500)}
 // A single reviewed resident proposal; old saves and old commissioned projects remain valid.
 if(!['offered','declined','approved','built'].includes(state.residentWoodProposal))state.residentWoodProposal=null;
+if(!['offered','declined','approved','built'].includes(state.residentCoopProposal))state.residentCoopProposal=null;
 state.lifeProjectsDone=Array.isArray(state.lifeProjectsDone)?state.lifeProjectsDone.filter(k=>['coop','woodstore'].includes(k)).slice(0,3):[];
 // V306: independent harvest cycles and four named crops, migrated from legacy garden timer.
 const gardenCrops=['turnips','cabbage','onions','leeks','peas','parsnips'];
@@ -8250,6 +8251,10 @@ function drawResidentWoodPile(){
  const p=residentWoodPile();
  if(Math.abs(p.x-cam.x)>950||Math.abs(p.y-cam.y)>750)return;
  const supplies=residentWoodSupplies();if(!supplies)return;
+ drawResidentSupplyStack(p,supplies);
+ offerWorldAction(p,50,residentWoodProgress()?'Wood shed · '+(residentWoodProgress().stage+1)+'/3':'Preview Haigen’s wood shed',85);
+}
+function drawResidentSupplyStack(p,supplies){
  ctx.save();ctx.translate(p.x,p.y);
  ellipse(0,1,31,10,'#221b1654');
  const logs=[[-18,-8],[-6,-8],[7,-8],[-15,-17],[-2,-17],[-12,-25],[1,-25]];
@@ -8260,27 +8265,82 @@ function drawResidentWoodPile(){
   poly([[x-w/2,y],[x-w/2-2,y-4],[x,y-9],[x+w/2,y-6],[x+w/2+2,y]],'#68665a','#3b3d36');
   ctx.strokeStyle='#a6a397';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x-3,y-5);ctx.lineTo(x,y-7);ctx.stroke();
  }
+ for(let i=0;i<(supplies.twigs||0);i++){ctx.strokeStyle='#806447';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(2+i*5,-12-i*4);ctx.lineTo(15+i*4,-22-i*2);ctx.stroke();}
  ctx.restore();
- offerWorldAction(p,50,residentWoodProgress()?'Wood shed · '+(residentWoodProgress().stage+1)+'/3':'Preview Haigen’s wood shed',85);
 }
-function lifeChoose(){
- if(state.lifeProject)return state.lifeProject;
- const kind=!state.coopTier?'coop':null;
- if(!kind)return null;
- state.lifeProject={kind,stage:0,work:0};const b=lifeBlueprints[kind];
- mindWrite('I have decided to build a '+b.name.toLowerCase()+'. I will work out what I need and do it myself.','idea');save();
- return state.lifeProject;
+const residentCoopCost=Object.freeze({wood:6,stone:3,twigs:2});
+function residentCoopPile(){return {x:coopPlot.x+108,y:coopPlot.y+45,id:'resident-coop-pile'};}
+function residentCoopSiteSafe(){
+ if(state.coopTier||!state.campClearingDone||campDanger(coopPlot.x,coopPlot.y))return false;
+ const p=residentCoopPile();if(!incaLand(p.x,p.y)||campDanger(p.x,p.y))return false;
+ for(const dx of [-90,-45,0,45,90])for(const dy of [-65,-32,12]){
+  const x=coopPlot.x+dx,y=coopPlot.y+dy;if(!incaLand(x,y)||campDanger(x,y))return false;
+ }
+ return campDoorDryLine(p,{x:coopPlot.x,y:coopPlot.y+35});
 }
+function residentCoopNeed(){return !state.coopTier&&state.wood>=13&&state.stone>=3&&state.twigs>=3;}
+function residentCoopTryOffer(dt){
+ if(state.lifeProject||state.residentCoopProposal!==null||state.coopTier||!residentWoodWorker()||dist(state,coopPlot)>1050)return false;
+ // Preserve the opening campsite chore, but never start a new building without approval.
+ const debris=remainingCampDebris();if(debris.length){
+  autoPlan('clear the first campsite','project-clear');const target=debris.slice().sort((a,b)=>dist(a,state)-dist(b,state))[0];
+  if(dist(state,target)>88)autoTravel(target,dt,88,.13);else{collectCampDebris(target);state.autoSteps++;}return true;
+ }
+ if(!residentCoopSiteSafe())return false;
+ if(!residentCoopNeed()){
+  // Gather only real missing materials before proposing; none are reserved or
+  // spent on construction until the owner sees and approves the design.
+  const missing=state.wood<13?'wood':state.stone<3?'stone':'twigs';lifeGather(missing,dt);return true;
+ }
+ const p=residentCoopPile();if(dist(state,p)>42){autoPlan('survey a dry place for hens and their eggs','coop-proposal-survey');autoTravel(p,dt,42,.12);return true;}
+ state.residentCoopProposal='offered';if(!save()){state.residentCoopProposal=null;return false;}
+ notify('Haigen planned a safe coop for fresh eggs. Tap the supplies to see it.');autoPause=650;return true;
+}
+function residentCoopProgress(){const p=state.lifeProject;return !state.coopTier&&state.residentCoopProposal==='approved'&&p?.kind==='coop'&&p.residentProposal===true?p:null;}
+function residentCoopSupplies(){
+ if(state.coopTier)return null;const p=residentCoopProgress();if(!p)return state.residentCoopProposal==='offered'?residentCoopCost:null;
+ return lifeBlueprints.coop.stages.slice(p.stage).reduce((n,c)=>({wood:n.wood+c.wood,stone:n.stone+c.stone,twigs:n.twigs+c.twigs}),{wood:0,stone:0,twigs:0});
+}
+function residentCoopPileInReach(){
+ if(state.coopTier||chartIndoors()||campDoorRoom||!companionOutside())return false;
+ const a=nikoActor(),p=residentCoopPile();return !!a&&!a.room&&dist(a,p)<=84&&campDoorDryLine(a,p);
+}
+function residentCoopInReach(){return state.residentCoopProposal==='offered'&&residentCoopPileInReach();}
+function residentCoopProgressLine(){const p=residentCoopProgress();if(!p)return '';const left=residentCoopSupplies();return (p.stage+1)+' of 3 · '+lifeBlueprints.coop.stages[p.stage].label+'<br>'+left.wood+' wood, '+left.stone+' stone and '+left.twigs+' twigs remaining in the approved supplies.';}
+function openResidentCoopProgress(){
+ if(!residentCoopProgress()||!residentCoopPileInReach())return false;
+ open('<section aria-label="Haigen’s approved chicken coop"><h2>Haigen’s chicken coop · approved work</h2><img alt="Finished First Clearing chicken coop" style="display:block;max-width:100%;width:190px;margin:8px auto" src="'+woodlandCoopSource+'"><p>'+residentCoopProgressLine()+'</p><p>These materials are already paid for. Haigen will return when free to work.</p><button type="button" class="btn" id="residentCoopProgressClose">Close progress</button></section>');
+ $('residentCoopProgressClose').onclick=close;$('residentCoopProgressClose').focus({preventScroll:true});return true;
+}
+function openResidentCoopProposal(){
+ if(!residentCoopInReach())return false;
+ open('<section aria-label="Haigen’s chicken coop proposal"><h2>Haigen’s chicken coop proposal</h2><p>Haigen wants a safe home for hens, so the family can collect fresh eggs.</p><img id="residentCoopDesign" alt="Finished First Clearing chicken coop" style="display:block;max-width:100%;width:230px;margin:8px auto" src="'+woodlandCoopSource+'"><p><b>Build cost: 6 carried wood, 3 stone and 2 twigs.</b> Nothing is spent until you approve. 7 wood and 1 twig stay free for camp. Haigen will physically build it in three stages.</p><p id="residentCoopMessage" role="status"></p><p><button type="button" class="btn" id="residentCoopApprove" disabled>Approve build</button> <button type="button" class="btn" id="residentCoopDecline">Decline</button></p><button type="button" class="btn" id="residentCoopDismiss">Close preview</button></section>');
+ const finish=approved=>{
+  const failed=line=>{const n=$('residentCoopMessage');if(n)n.textContent=line;};
+  if(!residentCoopInReach())return failed('This proposal is no longer available here.');
+  if(approved&&(!$('residentCoopDesign')?.naturalWidth||!residentCoopSiteSafe()||state.lifeProject||!residentCoopNeed()||![state.wood,state.stone,state.twigs].every(Number.isSafeInteger)))return failed('Haigen needs a clear site, 6 wood, 3 stone and 2 twigs, plus 7 wood and 1 twig left for camp.');
+  const before={residentCoopProposal:state.residentCoopProposal,lifeProject:state.lifeProject,wood:state.wood,stone:state.stone,twigs:state.twigs};
+  state.residentCoopProposal=approved?'approved':'declined';if(approved){state.wood-=residentCoopCost.wood;state.stone-=residentCoopCost.stone;state.twigs-=residentCoopCost.twigs;state.lifeProject={kind:'coop',stage:0,work:0,residentProposal:true};}
+  if(!writeGameSave(true)){Object.assign(state,before);return failed('Could not save this decision. No materials were spent.');}
+  if(approved){independentAgenda.kind='build';independentAgenda.remaining=29000;autoResetNav();}
+  close();notify(approved?'Approved. Haigen will build the coop.':'Proposal declined. Nothing was spent.');
+ };
+ const art=$('residentCoopDesign'),approve=$('residentCoopApprove'),artReady=()=>{approve.disabled=!art.complete||!art.naturalWidth;};
+ art.onload=artReady;art.onerror=()=>{artReady();const n=$('residentCoopMessage');if(n)n.textContent='The design did not load. Close the preview and try again.';};artReady();approve.onclick=()=>finish(true);
+ $('residentCoopDecline').onclick=()=>finish(false);$('residentCoopDismiss').onclick=close;$('residentCoopDismiss').focus({preventScroll:true});return true;
+}
+function tapResidentCoopPile(wx,wy){const p=residentCoopPile();if(Math.abs(wx-p.x)>30||wy<p.y-38||wy>p.y+12)return false;return residentCoopProgress()?openResidentCoopProgress():openResidentCoopProposal();}
+function drawResidentCoopPile(){const p=residentCoopPile(),supplies=residentCoopSupplies();if(!supplies||Math.abs(p.x-cam.x)>950||Math.abs(p.y-cam.y)>750)return;drawResidentSupplyStack(p,supplies);offerWorldAction(p,50,residentCoopProgress()?'Chicken coop · '+(residentCoopProgress().stage+1)+'/3':'Preview Haigen’s chicken coop',85);}
 function lifeFinish(){
  const p=state.lifeProject,b=lifeBlueprint();if(!p||!b)return;
  const beforeTier=state[b.tier];
- if(p.kind==='coop'&&!state.coopTier){state.coopTier=1;state.henCount=Math.max(2,state.henCount||0);state.lastEggAt=Date.now();syncChickens()}
+ if(p.kind==='coop'&&!state.coopTier){state.coopTier=1;state.henCount=Math.max(2,state.henCount||0);state.lastEggAt=Date.now();if(p.residentProposal===true)state.residentCoopProposal='built';syncChickens()}
  if(p.kind==='woodstore'&&!state.woodStorageTier){
   state.woodStorageTier=1;
   if(p.residentProposal===true)state.residentWoodProposal='built';
  }
  if(!state.lifeProjectsDone.includes(p.kind))state.lifeProjectsDone.push(p.kind);
- mindEvent('build',b.name);mindWrite('I completed my '+b.name.toLowerCase()+'. I gathered the supplies and made a place of my own.','growth');
+ mindEvent('build',b.name);mindWrite('I completed my '+b.name.toLowerCase()+(p.kind==='coop'&&p.residentProposal===true?' using the approved supplies. The hens now have a safe home.':'. I gathered the supplies and made a place of my own.'),'growth');
  memory('🏡 Haigen independently built '+b.name+'!');think('I built that '+b.name.toLowerCase()+' myself!',5000,true);
  if(!beforeTier&&state[b.tier])gameFeelBuildReward(b.plot.x,b.plot.y+22,180,b.plot.y+24);
  state.lifeProject=null;lifeBuilderBusy=false;autoDestination=null;autoWaypoint=null;autoResetNav();autoPause=1600;save();
@@ -8301,12 +8361,16 @@ function lifeGather(need,dt){
 function lifeProjectTick(dt){
  if(!state.autonomy||state.playerInstruction)return false;
  if(state.hunger<55&&state.food<1&&state.eggs<2&&state.vegetables<2&&state.berries<3)return false;
- if(!state.lifeProject&&state.coopTier)return residentWoodTryOffer(dt);
- const p=lifeChoose(),b=lifeBlueprint();if(!p||!b)return false;
- const prepaid=p.residentProposal===true;
- if(prepaid&&(state.residentWoodProposal!=='approved'||p.kind!=='woodstore'||!residentWoodWorker()))return false;
- if(state[b.tier]){if(prepaid)state.residentWoodProposal='built';state.lifeProject=null;save();return false}
- if(prepaid&&!residentWoodSiteSafe()){lifeBuilderBusy=false;return false;}
+ if(!state.lifeProject){
+  if(!state.coopTier&&state.residentCoopProposal===null)return residentCoopTryOffer(dt);
+  if(!state.coopTier&&['offered','approved'].includes(state.residentCoopProposal))return false;
+  return residentWoodTryOffer(dt);
+ }
+ const p=state.lifeProject,b=lifeBlueprint();if(!p||!b)return false;
+ const prepaid=p.residentProposal===true,record=p.kind==='coop'?'residentCoopProposal':'residentWoodProposal';
+ if(prepaid&&(state[record]!=='approved'||!residentWoodWorker()))return false;
+ if(state[b.tier]){if(prepaid)state[record]='built';state.lifeProject=null;save();return false}
+ if(prepaid&&!(p.kind==='coop'?residentCoopSiteSafe():residentWoodSiteSafe())){lifeBuilderBusy=false;return false;}
  const debris=remainingCampDebris();
  if(debris.length){
   autoPlan('clear the first campsite','project-clear');
@@ -8319,7 +8383,7 @@ function lifeProjectTick(dt){
  const wood=state.wood+(state.woodStorageTier?state.woodStored:0);
  const missing=prepaid?null:wood<cost.wood?'wood':state.stone<cost.stone?'stone':state.twigs<cost.twigs?'twigs':null;
  if(missing){lifeBuilderBusy=false;lifeGather(missing,dt);return true}
- const site=prepaid?residentWoodPile():{id:'build-'+p.kind,x:b.plot.x+88,y:b.plot.y+40};
+ const site=prepaid?(p.kind==='coop'?residentCoopPile():residentWoodPile()):{id:'build-'+p.kind,x:b.plot.x+88,y:b.plot.y+40};
  autoPlan('build '+b.name+': '+cost.label,'project-build:'+p.kind+':'+p.stage);
  if(dist(state,site)>65){lifeBuilderBusy=false;autoTravel(site,dt,65,.12);return true}
  lifeBuilderBusy=true;p.work=Math.min(2500,p.work+dt);
@@ -8869,7 +8933,7 @@ function independentChoiceTick(dt){
    state.coopTier&&state.nestEggs>=2&&haigenCampWorkNearby('eggs')||
    inCamp&&(state.gardenTier&&gardenRipe()||
    state.food<2&&(state.rawMeat||state.vegetables>=3||state.eggs>=2||state.fish||state.mushrooms>=3||state.berries>=6)));
-  const unbuilt=!!state.lifeProject||!state.coopTier||state.residentWoodProposal===null&&residentWoodNeed();
+  const unbuilt=!!state.lifeProject||!state.coopTier&&state.residentCoopProposal===null||((state.coopTier||state.residentCoopProposal==='declined')&&state.residentWoodProposal===null&&residentWoodNeed());
   const weights=[
    ['build',unbuilt?1.5+haigenMind.patience/75:0],
    ['chores',chores?1.7+(state.hunger<75?0.5:0)+(morning||evening?3:0):0],
@@ -12482,8 +12546,9 @@ function homesteadMenu(kind){
  if(kind==='coop'){
   if(!state.coopTier){
    info='Build a safe home for two hens. Until the coop is built, there are no chickens wandering around the camp.';
-   items.push(['Build coop · 6 wood, 3 stone, 2 twigs',()=>{
-    if(!homesteadCost(6,3,2))return;state.coopTier=1;state.henCount=2;state.lastEggAt=Date.now();syncChickens();
+   if(residentCoopProgress())info='Haigen has the approved supplies and will build this coop when he can work independently.<br>'+residentCoopProgressLine();
+   else items.push(['Build coop · 6 wood, 3 stone, 2 twigs',()=>{
+    if(residentCoopProgress()||!homesteadCost(6,3,2))return;state.coopTier=1;state.residentCoopProposal='built';state.henCount=2;state.lastEggAt=Date.now();syncChickens();
     notify('🐔 Your first two hens have arrived!');save();homesteadMenu(kind)
    }]);
   }else{
@@ -18189,6 +18254,7 @@ const visible=sceneryInView(cam.x,cam.y,W/zoom/2+150,H/zoom/2+150,true).filter(o
  const depth=familyWadeDepth(state.x,state.y);if(sharedRaftAfloat('haigen')){}else if(state.raftAfloat){drawRaft()}else if(state.skiffAtSea){drawSkiff();character(state.x,state.y,'boy')}else if(dunesFerryTrip){drawDunesFerry(true)}else if(depth>0){drawHaigenWading(state.x,state.y,depth);}else if(state.resting||collapseRemaining>0){drawSleepingHaigen(state.x,state.y);drawRebirthRainCrown(state,40,0);}else if(paintingNow){paintHaigen();drawRebirthRainCrown(state,105+haigenHeightLift,0);}else {character(state.x,state.y,'boy');const sitting=!playerMotion.moving&&haigenLeisure?.seat&&dist(state,haigenLeisure.seat)<=8;drawRebirthRainCrown(sitting?haigenLeisure.seat:state,sitting?73:105+haigenHeightLift,0);}ctx.restore()}},...chickens.map(h=>({y:h.y,draw:()=>{drawHen(h);rebirthMobileTrack(h,true,rebirthGroundBird);}})),...companions.filter(c=>c!==rescuePassenger()||!state.raftAfloat).map(c=>({y:c.y,draw:()=>{if(c===rescuePassenger()){drawIllustratedCompanion(c.x+32,c.y+8,c.kind,c);return}const depth=onLakeIsland(c.x,c.y)?1.1:lakeLevel(c.x,c.y);if(depth<1){ctx.save();ctx.beginPath();ctx.rect(c.x-48,c.y-85,96,87);ctx.clip();ctx.translate(0,depth<.65?21:10);character(c.x,c.y,c.kind,c);ctx.restore();ellipse(c.x,c.y+3,23,6,'#b3e4dc99');ctx.strokeStyle='#e4f7e8a9';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(c.x,c.y+3,28,9,0,0,Math.PI*2);ctx.stroke()}else {character(c.x,c.y,c.kind,c);rebirthMobileTrack(c,c.mode!=='pouncing',rebirthWildTrackSpec(c.kind));}}}))];drawables.push(...state.pondFamilies.filter(f=>f.stage!=='gather'||f.twigs>=2).map(f=>({y:f.nestY,draw:()=>drawDuckNest(f)})));
 drawables.push(...state.pondFamilies.flatMap(f=>f.chicks).filter(ch=>Math.abs(ch.x-cam.x)<1100&&Math.abs(ch.y-cam.y)<900).map(ch=>({y:ch.y,draw:()=>drawDuckling(ch,faunaAtlasView)})));drawables.push(...ducks.filter(d=>Math.abs(d.x-cam.x)<1100&&Math.abs(d.y-cam.y)<900).map(d=>({y:d.y,draw:()=>{drawDuck(d,faunaAtlasView);rebirthMobileTrack(d,!d.flight&&!d.air&&lakeLevel(d.x,d.y)>=1,rebirthWebbed);}})));drawables.push(...birds.filter(b=>islandDepth(b.x,b.y)>50&&Math.abs(b.x-cam.x)<1100&&Math.abs(b.y-cam.y)<900).map(b=>({y:b.y,draw:()=>drawBird(b,faunaAtlasView)})));if(state.coopTier){drawables.push({y:chickenNest.y,draw:drawChickenNest});if(state.rooster)drawables.push({y:coopPlot.y+52,draw:drawRooster})}// Queue deer and regional wildlife by ground position alongside rocks and the troll stump.
 if(!state.woodStorageTier&&(state.residentWoodProposal==='offered'||residentWoodProgress()))drawables.push({y:woodPlot.y+45,draw:drawResidentWoodPile});
+if(!state.coopTier&&(state.residentCoopProposal==='offered'||residentCoopProgress()))drawables.push({y:coopPlot.y+45,draw:drawResidentCoopPile});
 drawIronsideTrailClue(zoom,drawables);drawDunesFerrySlips(drawables,zoom);if(!dunesFerryTrip)drawDunesFerry(false);
 drawables.push(...woodlandDeer.filter(a=>a.placed&&Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>{worldFaunaDraw('stag',a.x,a.y,a.face<0?'left':'right',a.walking,a.gait*150,2.1,time<a.scaredUntil?'flee':time<a.alertUntil?'alert':a.walking?'walk':'forage');rebirthMobileTrack(a,a.walking,rebirthHoof);}})));
 drawables.push(...regionalWildlife.filter(a=>animalAlive(a)&&Math.abs(a.x-cam.x)<=1050&&Math.abs(a.y-cam.y)<=800).map(a=>({y:a.y,draw:()=>{drawWildAnimal(a);rebirthMobileTrack(a,a.walking,rebirthWildTrackSpec(a.type));}})));
@@ -27749,6 +27815,8 @@ function actionButtonState(){
  if(amyDiaryNear()&&!(amyActor.ready&&dist(nikoActor(),amyActor)<46&&!state.familyAmyMeet?.[controlledSibling]))return {verb:'Read Amy’s diary',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  if(residentWoodInReach())return {verb:'Preview wood shed',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  if(residentWoodProgress()&&residentWoodPileInReach())return {verb:'Wood shed progress',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
+ if(residentCoopInReach())return {verb:'Preview chicken coop',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
+ if(residentCoopProgress()&&residentCoopPileInReach())return {verb:'Chicken coop progress',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  if(foodStoreReach(nikoActor())&&companionOutside())return {verb:'Food store',cue:'pack',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  if(controlledSibling==='inca'&&gardenMenuNear())return {verb:'Viking farm',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
  if(amyFollowUpAvailable())return {verb:'Talk to Amy',cue:'hands',tool,secondary:'Put tools away',toolDisabled:true,toolReady:false};
@@ -27780,7 +27848,7 @@ function actionButtonState(){
  else if(office)verb=office.verb;else if(artStallNear())verb='View paintings';else if(verb==='Interact')verb=dunesFerryAction()||saltwickActionVerb()||(jagerPetNear()?'Pet Jager':brianInviteAvailable()?'Ask Brian':incaNearbyInvite()?'Ask Inca':verb);
  return {verb,cue,tool,secondary,toolDisabled,toolReady};
 }
-function interact(){if(issueTeamOrder())return;if(openResidentWoodProposal()||openResidentWoodProgress())return;if(openSharedRaft())return;if(workshopSurvey){workshopLeave();return;}if(campDoorRoom){if(campDoorCanExit())finishCampDoor();else if(campDoorRoom.kind==='hall')incaStudioUse(incaStudioNearest());else if(!(longshipRepairNear()&&openLongshipRepair())&&!campDoorUseHearth())notify('Walk back to the doorway.');return;}const guardAction=guardSentryDoorAction();if(guardAction){
+function interact(){if(issueTeamOrder())return;if(openResidentWoodProposal()||openResidentWoodProgress()||openResidentCoopProposal()||openResidentCoopProgress())return;if(openSharedRaft())return;if(workshopSurvey){workshopLeave();return;}if(campDoorRoom){if(campDoorCanExit())finishCampDoor();else if(campDoorRoom.kind==='hall')incaStudioUse(incaStudioNearest());else if(!(longshipRepairNear()&&openLongshipRepair())&&!campDoorUseHearth())notify('Walk back to the doorway.');return;}const guardAction=guardSentryDoorAction();if(guardAction){
  const door=campDoorAdapters().find(d=>d.id===guardAction);
  if(guardAction==='guardhouse'&&!requestGuardInterior().naturalWidth){notify('The guardhouse interior is loading. Try again shortly.');return;}
  if(!door||!startCampDoorWalk(door))notify('Walk closer to the watch station.');return;
@@ -29467,7 +29535,7 @@ gameCanvas.addEventListener('pointerup',e=>{
  const chair=[headSeatPoint(),...campGuestSeats()].filter(Boolean).find(p=>
   Math.abs(wx-p.x)<(p.kind==='log'?61:53)&&wy>=p.y-(p.kind==='log'?44:p.kind==='chair'?111:158)&&wy<=p.y+9);
  if(chair&&(tapCampCheckIn(wx,wy,true)||useHeadSeat(chair)))return;
- if(fieldRavenTap(wx,wy)||tapResidentWoodPile(wx,wy))return;
+ if(fieldRavenTap(wx,wy)||tapResidentWoodPile(wx,wy)||tapResidentCoopPile(wx,wy))return;
  if(tapLandingFacadePreview(wx,wy)||campFacadeTap(wx,wy))return;
  const hall=landingSite();
  if(hall?.restored&&Math.abs(wx-hall.x)<320&&wy>=hall.y-180&&wy<=hall.y+208){artGallery(null,true);return;}
