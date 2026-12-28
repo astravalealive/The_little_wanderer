@@ -1,0 +1,15 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const engine=fs.readFileSync(path.join(__dirname,'../haigen-engine-v588.js'),'utf8');
+const from=engine.indexOf(' function previewHaigenBackup(raw){'),to=engine.indexOf(' function bindHaigenBackupPreview(){',from);assert(from>=0&&to>from);
+const preview=vm.runInNewContext(engine.slice(from,to)+';previewHaigenBackup');
+const fixture={format:'haigen-save-backup',version:1,progress:{x:1500,y:1406,daytime:61125,wood:74,stone:17,campTier:3,structures:[{kind:'shelter',x:1540,y:1406}],memories:['Inca found a dry trail.']},saved:{wandererV127PreviewSave:'{}',wandererV127CorruptBackup:'not-json'}};
+const raw=JSON.stringify(fixture),result=JSON.parse(JSON.stringify(preview(raw)));assert.deepEqual(result,{ok:true,day:340,campTier:3,wood:74,stone:17,structures:1,memories:1,hasRawSave:true,hasRetainedDamage:true});
+const tests=[null,'','{','[]','{"format":"haigen-save-backup","version":1,"progress":{}}',JSON.stringify({...fixture,version:2}),JSON.stringify({...fixture,format:'other'}),JSON.stringify({...fixture,progress:null}),JSON.stringify({...fixture,saved:[]}),JSON.stringify({...fixture,saved:{wandererV127PreviewSave:5}})];
+for(const [k,v] of [['x','45'],['y',null],['daytime',-1],['daytime',1e20],['wood',-1],['stone',1.5],['structures',{}],['structures',[null]],['structures',[{}]],['memories',[{}]],['campTier',6],['campTier','3']])tests.push(JSON.stringify({...fixture,progress:{...fixture.progress,[k]:v}}));
+for(const t of tests)assert.equal(preview(t).ok,false);
+assert.equal(preview(' '.repeat(24*1024*1024+1)).ok,false);
+const legacy=JSON.parse(raw);delete legacy.progress.campTier;assert.equal(preview(JSON.stringify(legacy)).campTier,1);
+const dangerous=JSON.parse(raw);dangerous.progress.memories=['<img src=x onerror=alert(1)>'];assert.equal(preview(JSON.stringify(dangerous)).ok,true);assert(!JSON.stringify(preview(JSON.stringify(dangerous))).includes('<img'));
+assert.equal(JSON.stringify(fixture),raw);
+console.log('PASS valid v1 core summary, '+(tests.length+1)+' malformed/unsupported/oversized cases, legacy tier and no imported dynamic text; pure parser, no restore or persistence.');

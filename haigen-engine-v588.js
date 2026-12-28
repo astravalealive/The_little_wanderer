@@ -28801,7 +28801,12 @@ function build(i){let r=recipes[i];if(!r)return;if(r.kind==='fishMeal'){const f=
 <p><b>Use a tool:</b> Pick a tool in the hotbar, then tap Use tool or press Xbox RT. Pick up fallen timber with Collect; use an axe on trees and a pickaxe on rock.</p>
 <p><b>Settle in:</b> Clear the debris in the First Clearing. Use Build for a campfire or shelter. Tap the garden or coop plot to see what it costs.</p>
 <p><b>Share the work:</b> Play by hand, or choose Let Haigen play in the Adventure menu to let him decide what to do. Select Take control to play by hand again. Inca tends some camp chores independently.</p>
-<p class="small">Progress is stored in this browser, not synced between devices.</p><button class="btn" id="resetBtn">Reset saved world</button>`);$('resetBtn').onclick=()=>{if(confirm('Start a new world? This deletes your local progress.')){removeHaigenSaveAndReload()}}}function joyMove(e){const rect=$('joy').getBoundingClientRect(),cx=rect.left+rect.width/2,cy=rect.top+rect.height/2;let x=(e.clientX-cx)/43,y=(e.clientY-cy)/43,m=Math.hypot(x,y);joy={x:x/Math.max(1,m),y:y/Math.max(1,m)};$('stick').style.transform=`translate(${joy.x*32}px,${joy.y*32}px)`}const j=$('joy');
+<p class="small">Progress is stored in this browser, not synced between devices.</p><h3>Save backups</h3>
+<p class="small">Download a copy of your progress, or inspect a local backup without loading it.</p>
+<button class="btn" id="haigenHelpDownloadBackup" type="button">Download save backup</button>
+<button class="btn" id="haigenBackupChoose" type="button">Preview backup file</button><input id="haigenBackupFile" type="file" accept=".json,application/json" hidden>
+<p id="haigenBackupPreviewStatus" role="status" aria-live="polite" class="small">Files stay on this device. Preview does not import or restore.</p>
+<hr><button class="btn" id="resetBtn">Reset saved world</button>`);$('haigenHelpDownloadBackup').onclick=()=>{try{downloadHaigenBackup(haigenBackup());}catch(_){notify('Could not download your backup. Keep this tab open.');}};bindHaigenBackupPreview();$('resetBtn').onclick=()=>{if(confirm('Start a new world? This deletes your local progress.')){removeHaigenSaveAndReload()}}}function joyMove(e){const rect=$('joy').getBoundingClientRect(),cx=rect.left+rect.width/2,cy=rect.top+rect.height/2;let x=(e.clientX-cx)/43,y=(e.clientY-cy)/43,m=Math.hypot(x,y);joy={x:x/Math.max(1,m),y:y/Math.max(1,m)};$('stick').style.transform=`translate(${joy.x*32}px,${joy.y*32}px)`}const j=$('joy');
 let joyPointer=null;
 function preventSurfaceScroll(e){if(e.cancelable)e.preventDefault()}
 function stickPointerDown(e){
@@ -37942,6 +37947,51 @@ window.__haigenAssetReport=()=>{const x=window.__haigenArtAudit();x.missing=Obje
     $('updateBanner').classList.add('show');
    }
   }catch(e){/* Offline play remains available. */}
+ }
+ // Read-only inspection of an exported local file. Never pass its contents
+ // to a migration or save writer; this is not a restore/compatibility guarantee.
+ function previewHaigenBackup(raw){
+  const bad=message=>({ok:false,message});
+  const record=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+  const whole=v=>Number.isSafeInteger(v)&&v>=0;
+  if(typeof raw!=='string'||raw.length>24*1024*1024)return bad('This backup is too large to preview.');
+  let data;
+  try{data=JSON.parse(raw)}catch(_){return bad('This is not valid JSON.');}
+  if(!record(data)||data.format!=='haigen-save-backup'||data.version!==1)
+   return bad('This is not a supported Haigen’s World backup (version 1).');
+  const p=data.progress;
+  if(!record(p)||!record(data.saved)||!Object.values(data.saved).every(v=>typeof v==='string')||
+    !Number.isFinite(p.x)||!Number.isFinite(p.y)||!Number.isFinite(p.daytime)||p.daytime<0||
+    !Number.isSafeInteger(Math.floor(p.daytime/180)+1)||!whole(p.wood)||!whole(p.stone)||
+    !Array.isArray(p.structures)||!p.structures.every(v=>record(v)&&typeof v.kind==='string')||
+    !Array.isArray(p.memories)||!p.memories.every(v=>typeof v==='string')||
+    ('campTier' in p&&(!Number.isInteger(p.campTier)||p.campTier<0||p.campTier>5)))
+   return bad('The backup is missing or has invalid core world progress.');
+  return {ok:true,day:Math.floor(p.daytime/180)+1,campTier:p.campTier??1,wood:p.wood,stone:p.stone,
+   structures:p.structures.length,memories:p.memories.length,hasRawSave:typeof data.saved.wandererV127PreviewSave==='string',
+   hasRetainedDamage:typeof data.saved.wandererV127CorruptBackup==='string'};
+ }
+ function bindHaigenBackupPreview(){
+  const input=$('haigenBackupFile'),status=$('haigenBackupPreviewStatus'),choose=$('haigenBackupChoose');
+  if(!input||!status||!choose)return;
+  let ticket=0;
+  choose.onclick=()=>input.click();
+  input.onchange=async()=>{
+   const current=++ticket,file=input.files?.[0];input.value='';
+   if(!file){status.textContent='No file selected. Your current world is unchanged.';return;}
+   if(file.size>24*1024*1024){status.textContent='This backup is too large to preview (24 MiB maximum). Your current world is unchanged.';return;}
+   status.textContent='Reading backup locally…';
+   let result;
+   try{result=previewHaigenBackup(await file.text());}
+   catch(_){result={ok:false,message:'Could not read this file.'};}
+   if(current!==ticket||!status.isConnected)return;
+   status.textContent=result.ok
+    ?'Recognized backup · Day '+result.day+' · Camp tier '+result.campTier+' · Wood '+result.wood+' · Stone '+result.stone+
+      ' · '+result.structures+' structures · '+result.memories+' journal memories.'+
+      (result.hasRetainedDamage?' A retained damaged copy is included.':'')+
+      ' Preview only: no restore was attempted; deeper compatibility has not been tested. Your current world is unchanged.'
+    :result.message+' Your current world is unchanged.';
+  };
  }
  function haigenBackup(){
   const progress=nikoValeSaveProtected()?JSON.parse(haigenSaveBaseline):gameSaveSnapshot();

@@ -1,1 +1,1 @@
-{"build":588,"notes":"Reject individually malformed resident memory and diary identities; retain valid experiences, needs, trust and gameplay inventory.","revision":429,"fingerprint":"ae3c6e3ce3b949c552fbe4f2025bdb20641ad839286657867d25e982a702d3c6"}
+{"build":588,"notes":"Read-only local JSON backup preview with core progress summary and invalid-file rejection; never load or replace active saves.","revision":430,"fingerprint":"7ca48ffe5af7e81a3f01d23b88ea4f2c7a9ed96667a760b2648095ec6fa709f1"}
