@@ -38098,6 +38098,15 @@ function campSteps(dt){
  const inc=controlledSibling==='inca',actor=inc?incaActor:state,id=inc?'inca':'haigen';
  const ready=!!soundMode&&soundCtx?.state==='running'&&!document.hidden&&!pageSuspended&&
   !worldEditorActive&&collapseRemaining<=0;
+ // Shared family interiors move their own collision-checked room coordinates,
+ // not the sibling's outdoor anchor. Survey/preview rooms never emit contacts.
+ const room=campDoorRoom;
+ if(room){
+  const physical=ready&&!room.preview&&room.who===id&&['home','hall','ship','family-cottage','brian-lodge'].includes(room.kind);
+  if(campActionAudio.step(room.x*640,room.y*640,dt,physical,'room:'+room.kind+':'+id))
+   campActionAudio.play(soundCtx,soundMaster,'plank');
+  return;
+ }
  const indoor=visitorRoom==='saltwick'&&visitorBuilding?.id===saltwickArt?.office?.id?
   (inc?incaVisit:stockhouseVisit):null;
  if(indoor){

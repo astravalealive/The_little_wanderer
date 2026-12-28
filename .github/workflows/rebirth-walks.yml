@@ -12,6 +12,7 @@ on:
       - 'tests/live/woodland-stag-gait.cjs'
       - 'incey-woodland.js'
       - 'tests/live/incey-woodland.cjs'
+      - 'tests/live/indoor-footsteps.cjs'
       - 'tests/live/incey-wincey.cjs'
       - 'tests/live/camp-character-check-in.cjs'
       - 'tests/live/woodland-harvest-drops.cjs'
@@ -350,6 +351,7 @@ jobs:
           curl -fsS --retry 5 --retry-connrefused "$REBIRTH_QA_URL" -o /dev/null
           node tests/live/nanny-defence.cjs
           node tests/live/grandparents-evening.cjs
+          GAME_PROFILE_URL="$REBIRTH_QA_URL" node tests/live/indoor-footsteps.cjs
           GAME_PROFILE_URL="$REBIRTH_QA_URL" node tests/live/grand-minds-browser.cjs
           GAME_PROFILE_URL="$REBIRTH_QA_URL" node tests/live/kev-supply-plan-browser.cjs
           GAME_PROFILE_URL="$REBIRTH_QA_URL" node tests/live/kev-pantry-protection.cjs
