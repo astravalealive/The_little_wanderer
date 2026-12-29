@@ -7,6 +7,7 @@ require('./firsthand-field-refinement.cjs');
 require('./sibling-successful-route.cjs');
 require('./sibling-temporary-route-recovery.cjs');
 require('./sibling-resource-sightings.cjs');
+require('./sibling-practical-proficiency.cjs');
 require('./ember-kitchen-recall.cjs');
 require('./optional-navigation-fallback.cjs');
 const fs=require('node:fs'), vm=require('node:vm'), assert=require('node:assert/strict');
@@ -126,10 +127,10 @@ const woodSrc=source.slice(source.indexOf('function looseWoodReady(o)'),source.i
 const log={kind:'log',seed:10};
 const wc=vm.createContext({woodCarryLimit:10,state:{wood:9,looseWoodTaken:{}}});
 wc.gainWood=n=>{const added=Math.min(n,10-wc.state.wood);wc.state.wood+=added;return added;};
-vm.runInContext(woodSrc,wc);
+vm.runInContext(source.slice(source.indexOf('const siblingPracticalKinds='),source.indexOf('function takeRipeBerries(o)'))+'\n'+woodSrc,wc);
 assert.equal(wc.claimFallenTimber(log),false);
 assert.equal(wc.state.wood,9);assert.equal(wc.state.looseWoodTaken[log.seed],undefined);
-wc.state.wood=8;assert.equal(wc.claimFallenTimber(log),true);
+wc.state.wood=8;assert.equal(wc.claimFallenTimber(log,'haigen'),true);assert.equal(wc.siblingPracticalSkills('haigen').woodcraft,1);
 assert.equal(wc.state.wood,10);assert.equal(wc.claimFallenTimber(log),false);
 const mealSrc=source.slice(source.indexOf('const sharedCampMeals'),source.indexOf('function autoCampChores(dt)'));
 const mc=vm.createContext({state:{food:0,eggs:2,fish:1,berries:0}});
@@ -781,7 +782,20 @@ console.log('Ironside stance checks passed: front/back boots set wider around un
  dv.updateEmberDwarf(free,[free],50,()=>true,()=>[],()=>0);
  assert.ok(free.moving&&free.gait===free.x&&free.x>0);assert.equal(free.dir,'right');
 }
-console.log('Dwarf checks passed: authored directions and spacing, blocked gait stops rather than looping.');
+{
+ const vc=vm.createContext({dist:(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),autoStand:(x,y)=>x>=-120&&x<=120&&y>=-120&&y<=120,emberCrewTime:1000,emberCrewTrail:[{x:0,y:0},{x:0,y:-48}]});
+ vm.runInContext(sourceRange('function dwarfForgeStepOpen(','const dwarfMindId=')+'\n'+sourceRange('function emberDwarfWalk(','function walkEmberDuty('),vc);
+ const guest={id:2,mode:'yard',x:0,y:0},watch={id:3,mode:'approach',leg:1,x:.26,y:.05},other={id:0,mode:'yard',x:90,y:90},group=[guest,watch,other];let walked=0;
+ assert.equal(vc.dwarfForgeStepOpen(guest,{x:.1,y:0},group),false,'cannot deepen existing overlap');
+ assert.equal(vc.dwarfForgeStepOpen(guest,{x:-2,y:0},group),true,'escape existing overlap despite distant peer');
+ assert.equal(vc.dwarfForgeStepOpen(guest,{x:89,y:89},group),false,'cannot create a new overlap');
+ for(let n=0;n<100&&Math.hypot(guest.x-watch.x,guest.y-watch.y)<70;n++){const x=guest.x,y=guest.y;assert(vc.emberYardYield(guest,group,50));const step=Math.hypot(x-guest.x,y-guest.y);assert(step<=2.751&&step>0);walked+=step;}
+ assert(walked>65&&Math.hypot(guest.x-watch.x,guest.y-watch.y)>=70);
+ assert.equal(vc.emberYardYield(guest,group,50),false,'no continuous diversion once clear');
+ assert(vc.emberDwarfWalk(watch,{x:0,y:-48},50,group)===false&&watch.y<0,'real stair movement resumes');
+ const blocked={id:1,mode:'yard',x:watch.x,y:watch.y};vc.autoStand=()=>false;assert.equal(vc.emberYardYield(blocked,[blocked,watch],50),false,'no wet or solid step');
+}
+console.log('Dwarf checks passed: authored directions and spacing, blocked gait stops rather than looping, real incremental overlap escape and gate yield.');
 
 const elfTrade=ctx.HaigenElfSeedExchange, elfCrops=['turnips','cabbage','onions','leeks','peas','parsnips'];
 const seeds=Object.fromEntries(elfCrops.map(c=>[c,0]));

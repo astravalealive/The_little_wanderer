@@ -8,7 +8,7 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.ht
   p.on('pageerror',e=>errors.push(e.message));
   await p.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
   await p.route('**/haigen-engine-v588.js?*',async r=>{
-   const res=await r.fetch(),src=await res.text(),at=' window.__v127Bridge={';assert.equal(src.split(at).length,2);
+   const res=await r.fetch(),raw=await res.text(),marker=' // Assess the Vale before any startup migration or autosave';assert.equal(raw.split(marker).length,2);const src=raw.replace(marker,' window.__qaPracticalAtLoad=structuredClone(state.siblingPracticalSkills??null);\n'+marker),at=' window.__v127Bridge={';assert.equal(src.split(at).length,2);
    await r.fulfill({response:res,body:src.replace(at,`
     let picked=null,tree=null;
     const openedOrders=structuredClone(state.teamOrders),openedCracks=structuredClone(state.boulderHits);
@@ -138,7 +138,7 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.ht
       return {remote,proposed,opener,interrupted,spoken,transferred,received,sourceBefore,sourceAfter,duplicate,noRepeat,pending};
      },
      provenance(){
-      return {actions:haigenMind.actions,books:structuredClone(state.fieldKnowledge||{}),memories:incaMind().memories.filter(m=>m.kind==='marked-work'),berries:state.berries,mushrooms:state.mushrooms,medicinal:state.medicinalMushrooms,herbs:{...state.herbs},journal:[...state.memories],player:[state.x,state.y]};
+      return {practical:[siblingPracticalSkills('haigen'),siblingPracticalSkills('inca')],actions:haigenMind.actions,books:structuredClone(state.fieldKnowledge||{}),memories:incaMind().memories.filter(m=>m.kind==='marked-work'),berries:state.berries,mushrooms:state.mushrooms,medicinal:state.medicinalMushrooms,herbs:{...state.herbs},journal:[...state.memories],player:[state.x,state.y]};
      },
      initRock(id=null){
       pageSuspended=true;state.daytime=15;state.autonomy=false;state.resting=false;state.campClearingDone=true;
@@ -301,7 +301,7 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.ht
   const collect=await p.evaluate(()=>ordersQA.step('log',1400));
   const logMemoryAfter=await p.evaluate(()=>ordersQA.provenance());
   assert.equal(logMemoryAfter.memories.length,logMemoryBefore.memories.length+1);
-  assert.match(logMemoryAfter.memories.at(-1).thought,/marked fallen log/);
+  assert.match(logMemoryAfter.memories.at(-1).thought,/marked fallen log/);assert.deepEqual(logMemoryAfter.practical[0],logMemoryBefore.practical[0]);assert.equal(logMemoryAfter.practical[1].woodcraft,logMemoryBefore.practical[1].woodcraft+1);
 
   assert.equal(collect.orders.length,0,JSON.stringify(collect));assert.equal(collect.wood,2);assert.ok(collect.walked>50&&collect.max<12,JSON.stringify(collect));
   assert.deepEqual(collect.player,[1540,1406]);
@@ -328,7 +328,7 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.ht
   const cleared=await p.evaluate(()=>ordersQA.inspectFrame());
   assert.equal(cleared.verb,'');assert.deepEqual(cleared.drawn,[]);assert.deepEqual(cleared.orders,assigned.orders);
 
-  const chopped=await p.evaluate(()=>ordersQA.step('tree',1400));
+  const adultBefore=await p.evaluate(()=>ordersQA.provenance());const chopped=await p.evaluate(()=>ordersQA.step('tree',1400));assert.deepEqual((await p.evaluate(()=>ordersQA.provenance())).practical,adultBefore.practical,'Kev cannot increase sibling skill');
   assert.equal(chopped.tree,true,JSON.stringify(chopped));assert.equal(chopped.wood,4);assert.ok(chopped.walked>40&&chopped.max<12,JSON.stringify(chopped));
   assert.deepEqual(chopped.player,[1540,1406]);
   await p.reload({waitUntil:'domcontentloaded'});await ready();
@@ -381,7 +381,7 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.ht
    }
    const work=await p.evaluate(()=>ordersQA.step('log',600));assert.ok(work.walked>40&&work.max<8&&work.orders.length===0,JSON.stringify(work));
    experienced=await p.evaluate(()=>ordersQA.provenance());assert.equal(experienced.actions,target.before.actions,'Haigen does not get personal activity credit for remote Inca');
-   assert.deepEqual(experienced.books.haigen,target.before.books.haigen,'no distant firsthand Haigen field lesson');
+   assert.deepEqual(experienced.books.haigen,target.before.books.haigen,'no distant firsthand Haigen field lesson');assert.deepEqual(experienced.practical[0],target.before.practical[0]);assert.equal(experienced.practical[1].foraging,target.before.practical[1].foraging+1);
    const actual=experienced.books.inca.filter(e=>e.kind===lesson&&e.x===target.point.x&&e.y===target.point.y&&e.source==='experience');
    assert.equal(actual.length,1,JSON.stringify({target,experienced}));assert.equal(experienced.memories.length,target.before.memories.length+1);
    if(kind!=='bush'){assert.equal(experienced.books.inca.filter(e=>e.key===actual[0].key).length,1);assert.ok(actual[0].at>1);assert.equal(experienced.books.inca.length,target.before.books.inca.length,'refine rather than append duplicate cell');}
@@ -397,12 +397,12 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.ht
     assert.deepEqual(talk.received,{...talk.sourceBefore,source:'inca',detail:'Inca told me where she found berries.'});
     assert.equal(talk.received.x,target.point.x);assert.equal(talk.received.y,target.point.y);
     console.log('Actual marked berry knowledge spoken after opener',width,JSON.stringify(talk));
-    experienced=await p.evaluate(()=>ordersQA.provenance());
+    const afterTalk=await p.evaluate(()=>ordersQA.provenance());assert.deepEqual(afterTalk.practical,experienced.practical,'shared knowledge is not practical experience');experienced=afterTalk;
    }
   }
   await p.reload({waitUntil:'domcontentloaded'});await ready();
   const restored=await p.evaluate(()=>ordersQA.provenance());
-  assert.deepEqual(restored.books.inca,experienced.books.inca);assert.deepEqual(restored.memories,experienced.memories);
+  assert.deepEqual(restored.books.inca,experienced.books.inca);assert.deepEqual(restored.memories,experienced.memories);const startupPractical=await p.evaluate(()=>window.__qaPracticalAtLoad);assert.deepEqual([startupPractical.haigen,startupPractical.inca],experienced.practical,'exact state restored before autonomous work resumes');
   const rock=await p.evaluate(()=>ordersQA.initRock());assert.ok(rock);
   await p.touchscreen.tap(rock.at.x,rock.at.y);
   assert.equal((await p.evaluate(()=>ordersQA.read())).selected,'rock:'+rock.id);
@@ -460,7 +460,7 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.ht
   const stoneBefore=await p.evaluate(()=>ordersQA.provenance());
   await p.evaluate(()=>ordersQA.step('log',450));
   const stoneAfter=await p.evaluate(()=>ordersQA.provenance());
-  assert.equal(stoneAfter.memories.length,stoneBefore.memories.length+1);assert.match(stoneAfter.memories.at(-1).thought,/marked stone piece/);
+  assert.deepEqual(stoneAfter.practical[0],stoneBefore.practical[0]);assert.equal(stoneAfter.practical[1].stonework,stoneBefore.practical[1].stonework+1);assert.equal(stoneAfter.memories.length,stoneBefore.memories.length+1);assert.match(stoneAfter.memories.at(-1).thought,/marked stone piece/);
   assert.deepEqual(stoneAfter.books.inca,stoneBefore.books.inca,'loose transient stones must not turn into a renewable field lesson');
 
   const collected=await p.evaluate(id=>ordersQA.rockState(id),rock.id);
