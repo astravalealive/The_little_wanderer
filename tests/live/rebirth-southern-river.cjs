@@ -3,6 +3,12 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium}=require(p
 const gameURL=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8795/haigen.html');assert.equal(gameURL.hostname,'127.0.0.1');gameURL.searchParams.set('coords','1');
 const src=fs.readFileSync(require('node:path').join(__dirname,'../../haigen-engine-v588.js'),'utf8'),marker='requestAnimationFrame(frame);/* Clean Slate';
 const hooks=`window.__riverMigration=southernRiverStatus;
+// The other sibling is independently autonomous after a normal page load.
+// Stop the disposable reload fixture before its first frame, and after
+// the game's own pageshow handler, so actual unrelated journeys cannot
+// produce new evidence while we are comparing persisted counts.
+function holdRouteMemoryReload(){if(sessionStorage.getItem('riverRouteMemoryReload')==='1'){pageSuspended=true;state.autonomy=false;}}
+holdRouteMemoryReload();addEventListener('pageshow',holdRouteMemoryReload);
 window.__riverWalk={
  stage(who,i,off=false){
   releaseMovement();state.autonomy=false;state.resting=false;state.health=100;state.energy=100;state.hunger=100;state.daytime=42;close();
@@ -42,7 +48,7 @@ window.__riverWalk={
  },
  routeMemory(who){const mine=who==='inca'?incaMind():haigenMind,other=who==='inca'?haigenMind:incaMind();return {mine:structuredClone(mine.routeMemory||{}),other:structuredClone(other.routeMemory||{})};},
  clearRouteMemory(){haigenMind.routeMemory={};incaMind().routeMemory={};learnedJourney=null;incaActor.journeyCells=null;incaActor.routeJourney=null;},
- freezeMemory(who){pageSuspended=true;state.autonomy=false;save();return this.routeMemory(who);},
+ freezeMemory(who){pageSuspended=true;state.autonomy=false;sessionStorage.setItem('riverRouteMemoryReload','1');if(!save())throw Error('Could not persist fixture route memory');return this.routeMemory(who);},
  autoCross(who,i,rows,interrupt=false){
   const b=southernRiver.bridges[i],q=rows.find(q=>q.i===i&&q.side===(i===0?-1:1)&&q.d===45&&q.bend===0)||rows.find(q=>q.i===i);
   if(!q)throw Error('No genuine collision-checked river route');
