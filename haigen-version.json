@@ -1,1 +1,1 @@
-{"build":588,"notes":"Sibling movement has exclusive input, autonomous, recoil, seating and transport control; switching siblings clears held input.","revision":461,"fingerprint":"a8848b95d80f9e3f3320b6a088f94cd8b2bc376d909a2ef55f0eb51ad0b2c8d8"}
+{"build":588,"notes":"Optional nearby walking routes use the selected sibling’s existing movement; steering or actions cancel, unsafe routes end, and map scouting stays camera-only.","revision":462,"fingerprint":"2c7acc8a514092e41ba063dee36470518b766e32ab69977b541ca7d6da80b9d9"}
