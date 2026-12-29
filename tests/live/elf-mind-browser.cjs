@@ -17,7 +17,7 @@ function fullResidentWildFoodSites(e,home=null){
   if(row.type!=='bush'||dist(row,e)>260||(home&&dist(row,home)>870)||!berryReady(row)||state.removed.includes(row.id)||worldEditorHidden.has(row.id)||!canPlaceScenery(row)||campDanger(row.x,row.y))continue;
   for(const [dx,dy] of [[0,32],[32,0],[-32,0],[0,-32]]){
    const p={x:row.x+dx,y:row.y+dy};
-   if(autoStand(p.x,p.y)&&walkingLakeLevel(p.x,p.y)>=1&&!campDanger(p.x,p.y)){out.push({...p,food:true,foodId:row.id});break;}
+   if(autoStand(p.x,p.y)&&walkingLakeLevel(p.x,p.y)>=1&&!campDanger(p.x,p.y)){out.push({...p,food:true,foodId:row.id,plantAt:{x:row.x,y:row.y}});break;}
   }
  }
  return out.sort((p,q)=>dist(e,p)-dist(e,q)).slice(0,12);
