@@ -13087,13 +13087,33 @@ function ravenActorId(message){
  const actor=message.actorId??String(message.sender||message.recipient||'Haigen').toLowerCase();
  return actor==='haigen'||actor==='inca'?actor:null;
 }
-function beginRavenPrayer(data,actorId,text,action,at){
+const ravenConcernNeeds=[
+ {kind:'healing',key:'health',limit:65,label:'Health',prayer:'I am hurt and need guidance on recovering safely.'},
+ {kind:'food',key:'hunger',limit:55,label:'Food',prayer:'I am hungry and need guidance on finding food.'},
+ {kind:'rest',key:'energy',limit:45,label:'Sleep',prayer:'I am weary and need guidance on finding a safe place to rest.'}
+];
+function currentRavenConcern(needs){
+ let best=null,urgency=Infinity;
+ for(const rule of ravenConcernNeeds){
+  const value=needs?.[rule.key];
+  if(!Number.isFinite(value)||value<0||value>=rule.limit)continue;
+  const ratio=value/rule.limit;
+  if(ratio<urgency){best={kind:rule.kind,value:Math.floor(value)};urgency=ratio;}
+ }
+ return best;
+}
+function validRavenConcern(concern){
+ const rule=ravenConcernNeeds.find(r=>r.kind===concern?.kind);
+ return rule&&Number.isInteger(concern.value)&&concern.value>=0&&concern.value<rule.limit?rule:null;
+}
+function beginRavenPrayer(data,actorId,text,action,at,concern){
  if(actorId!=='haigen'&&actorId!=='inca')return null;
  if(data.outbox.some(m=>ravenActorId(m)===actorId&&(m.status==='pending'||m.status==='in-flight')))return null;
  let serial=Number.isSafeInteger(data.requestSerial)&&data.requestSerial>=0&&data.requestSerial<Number.MAX_SAFE_INTEGER?data.requestSerial:0,id;
  do{id='prayer-'+actorId+'-'+(++serial);}while(data.outbox.some(m=>m.id===id));
  data.requestSerial=serial;
  const prayer={id,actorId,sender:ravenActors[actorId],text,action,at,status:'in-flight'};
+ if(action==='guidance'&&validRavenConcern(concern))prayer.concern={kind:concern.kind,value:concern.value};
  data.outbox.push(prayer);return prayer;
 }
 function decideRavenPrayer(data,id,verdict,extra,now){
@@ -13147,7 +13167,8 @@ function ravenTick(){
  for(const actorId of ['haigen','inca']){
   const who=ravenActors[actorId],isInca=actorId==='inca',actor=isInca?a:state,n=isInca?m.needs:state;
   if(isInca&&(!a.ready||a.room||incaVisit)||!isInca&&(homeInside||visitorRoom||mountainInside||frostholdRoom||trollStumpInside))continue;
-  if(dist(actor,ravenPerch)>150)continue;
+  if(fieldRavenActor(actorId)!==actor||!Number.isFinite(actor.x)||!Number.isFinite(actor.y)||dist(actor,ravenPerch)>150||
+     (isInca?actor.napping||actor.resting:state.resting))continue;
   const waiting=takeRavenReply(d,actorId,now);
   if(waiting){
    if(waiting.verdict==='approved'&&waiting.action&&waiting.action!=='guidance'){
@@ -13159,13 +13180,14 @@ function ravenTick(){
    save();continue;
   }
   if(now-(d.lastBy[who]||0)<180000||d.outbox.some(v=>ravenActorId(v)===actorId&&v.status==='pending'))continue;
-  const thought=String(isInca?m.thought:autoThought()||'').trim();
-  if(!thought||thought===d.lastPrayer[who]||thought.startsWith('The gods answered:'))continue;
-  const need=n.hunger<55?'food':n.energy<45?'rest':n.health<65?'healing':null;
-  const wish=isInca?(loreKnown(loreBook('inca'),'berries')?['forage','May I venture out to find more berries?']:['study','May I study the wisdom of our ancestors?']):mindWish();
-  const action=need?'guidance':wish[0];
-  const prayer=need?'Gods of our ancestors, grant me guidance in finding '+need+'.':'Gods of our ancestors, '+(wish[1]||thought);
-  const request=beginRavenPrayer(d,actorId,prayer,action,now);if(!request)continue;
+  const concern=currentRavenConcern(n),rule=validRavenConcern(concern);
+  const thought=String((isInca?m.thought:autoThought())||'').trim();
+  if(!rule&&(!thought||thought===d.lastPrayer[who]||thought.startsWith('The gods answered:')))continue;
+  // A present measured need is independent of the actor's last unrelated thought.
+  const wish=rule?null:isInca?(loreKnown(loreBook('inca'),'berries')?['forage','May I venture out to find more berries?']:['study','May I study the wisdom of our ancestors?']):mindWish();
+  const action=rule?'guidance':wish[0];
+  const prayer='Gods of our ancestors, '+(rule?rule.prayer:wish[1]||thought);
+  const request=beginRavenPrayer(d,actorId,prayer,action,now,concern);if(!request)continue;
   d.lastBy[who]=now;d.lastPrayer[who]=thought;
   ravenFlight={kind:'outbound',id:request.id,start:now};save();return;
  }
@@ -13481,8 +13503,10 @@ function ravenPanel(name){
  if(name==='muninn'){open('<h2>Muninn · Memory</h2><h3>Haigen</h3><p>'+safe(haigenFamily.relationship('haigen'))+'</p>'+lived('haigen')+((state.memories||[]).slice(-30).reverse().map(m=>'<p>'+safe(m)+'</p>').join('')||'<p>No other entries yet.</p>')+'<h3>Inca</h3><p>'+safe(haigenFamily.relationship('inca'))+'</p>'+lived('inca')+incaMind().memories.slice(-30).reverse().map(m=>'<p>'+safe(m.thought)+'</p>').join(''));return;}
  const cards=d.outbox.filter(m=>m.status!=='in-flight').slice(-40).reverse().map((m,i)=>{
   const label={pending:'Awaiting your answer',approved:'Granted',denied:'Declined'}[m.status]||'Thought';
+  const concern=validRavenConcern(m.concern);
   return '<section style="border:1px solid #a78c55;border-radius:10px;padding:12px;margin:10px 0;background:#172c29;color:#f4e7c8">'+
    '<small><b>'+safe(ravenActors[ravenActorId(m)]||'Unknown sender')+'</b> · '+label+' · '+new Date(m.deliveredAt||m.at).toLocaleString()+'</small><p>'+safe(m.text)+'</p>'+
+   (concern?'<p>Present concern: '+safe(concern.label)+' '+safe(m.concern.value)+'% at sending.</p>':'')+
    (m.status==='pending'?'<textarea id="prayerReply'+i+'" maxlength="500" rows="2" style="width:100%;box-sizing:border-box;touch-action:auto;user-select:text" placeholder="Optional guidance"></textarea>'+
     '<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-prayer="'+safe(m.id)+'" data-reply-index="'+i+'" data-verdict="approved">Grant</button>'+
     '<button class="btn" data-prayer="'+safe(m.id)+'" data-reply-index="'+i+'" data-verdict="denied">Decline</button></div>':m.reply?'<p>Answer: '+safe(m.reply)+'</p>':'')+'</section>';

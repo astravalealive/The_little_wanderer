@@ -1010,6 +1010,40 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
  console.log('Raven requests: actor-owned stable IDs, persisted flight/answers, stale click rejection, one delivery and legacy saves passed.');
 }
 
+// Huginn uses an actor's actual present need, independent of unrelated stale thought.
+{
+ let now=180001,live=true,thought='We should collect wood.',saves=0,notices=[];
+ const d={inbox:[],outbox:[],lastBy:{},lastPrayer:{Haigen:thought,Inca:thought}};
+ const h={autonomy:true,x:2019,y:1663,hunger:28,energy:95,health:100};
+ const i={x:2019,y:1663,ready:true},m={needs:{hunger:100,energy:100,health:100},thought};
+ const c=vm.createContext({ravenData:()=>d,state:h,incaMind:()=>m,incaActor:i,homeInside:false,visitorRoom:false,mountainInside:false,frostholdRoom:false,trollStumpInside:false,incaVisit:false,ravenPerch:{x:2019,y:1663},dist:(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),fieldRavenActor:id=>live?(id==='haigen'?h:i):null,autoThought:()=>thought,mindWish:()=>['wood','May I build a wood store?'],loreKnown:()=>false,loreBook:()=>({}),notify:t=>notices.push(t),save(){saves++;},Date:{now:()=>now},siblingMemoryAnswer:()=>null,incaRemember(){},mindWrite(){},livingAdvice(){},think(){}});
+ vm.runInContext(source.slice(source.indexOf('const ravenActors='),source.indexOf('// Field notes are separate from Huginn'))+'\nthis.r={ravenTick,currentRavenConcern,beginRavenPrayer,decideRavenPrayer,validRavenConcern};',c);
+ const {ravenTick:tick,currentRavenConcern:concern,beginRavenPrayer:begin,decideRavenPrayer:decide,validRavenConcern:valid}=c.r;
+ const plain=v=>JSON.parse(JSON.stringify(v));
+ assert.deepEqual(plain(concern(h)),{kind:'food',value:28});
+ assert.equal(concern({health:65,energy:45,hunger:55}),null);
+ assert.equal(concern({health:NaN,energy:-1,hunger:'0'}),null);
+ assert.deepEqual(plain(concern({health:5,hunger:40,energy:20})),{kind:'healing',value:5});
+ assert.equal(valid({kind:'food',value:55}),null);
+ tick();assert.equal(d.outbox.length,1);const first=d.outbox[0];
+ assert.equal(first.action,'guidance');assert.equal(first.actorId,'haigen');assert.deepEqual(plain(first.concern),{kind:'food',value:28});assert.match(first.text,/hungry/);
+ h.hunger=100;now+=13001;tick();assert.equal(first.status,'pending');assert.equal(d.outbox.length,1);assert.match(notices.at(-1),/Haigen/);
+ h.hunger=20;now+=180001;tick();assert.equal(d.outbox.length,1,'one outstanding concern per actor');
+ h.hunger=100;m.needs.energy=21;m.thought='The gods answered: Be safe.';i.x+=400;tick();assert.equal(d.outbox.length,1,'out-of-range cannot send');
+ i.x-=400;i.napping=true;tick();assert.equal(d.outbox.length,1,'asleep cannot send');
+ i.napping=false;live=false;tick();assert.equal(d.outbox.length,1,'actors outside the shared realm cannot send');
+ live=true;tick();const second=d.outbox[1];assert.equal(second.actorId,'inca');assert.deepEqual(plain(second.concern),{kind:'rest',value:21});assert.match(second.text,/weary/);
+ now+=13001;tick();assert.equal(second.status,'pending');assert.equal(decide(d,second.id,'denied','Rest at home.',now),true);
+ now+=13001;tick();now+=13001;tick();assert.equal(d.outbox.length,2,'cooldown remains in effect after the response');
+ assert.equal(d.inbox.at(-1).status,'read');assert.equal(h.divineGoals,undefined);
+ m.needs.energy=100;h.hunger=100;h.health=100;assert.equal(decide(d,first.id,'approved','Eat at camp.',now),true);tick();now+=13001;tick();
+ assert.equal(h.divineGoals,undefined,'guidance does not create or grant a material goal');
+ assert.equal(d.outbox[0].concern.value,28,'historical value stays fixed after recovery');
+ thought='I would like to build.';now+=180001;tick();const third=d.outbox[2];assert.equal(third.actorId,'haigen');assert.equal(third.action,'wood');assert.equal(third.concern,undefined);
+ assert.equal(begin({inbox:[],outbox:[]},'haigen','forged concern','guidance',now,{kind:'food',value:'0'}).concern,undefined);
+ console.log('Huginn current needs: stale and answered thoughts, both actors, actual food/rest/healing urgency, dry-world reach/awake gates, cooldown, one outstanding prayer, truthful immutable history and existing healthy wish passed.');
+}
+
 // Einar's keepsake handover and staged repair are recoverable from legacy saves.
 {
  const workshopState={x:2649,y:2123,stone:15};

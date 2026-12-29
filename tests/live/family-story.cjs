@@ -6,6 +6,8 @@ const url=process.env.GAME_PROFILE_URL||'http://127.0.0.1:8777/haigen.html';
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXE,args:['--no-sandbox']});
  try{
   const page=await browser.newPage({viewport:{width:393,height:740},deviceScaleFactor:1,hasTouch:true,isMobile:true});
+  // Cold asset decode on a constrained runner can exceed the default 30-second navigation budget.
+  page.setDefaultNavigationTimeout(90000);
   const bad=[];page.on('pageerror',e=>bad.push(e.message));let gatewayCalls=0;
   if(process.env.JSZIP_FILE)await page.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE,contentType:'application/javascript'}));
   await page.route(/\/haigen-engine-v588\.js\?/,async r=>{
@@ -27,12 +29,31 @@ const url=process.env.GAME_PROFILE_URL||'http://127.0.0.1:8777/haigen.html';
      berryCount(){return state.berries;},
      jumpDelivery(){ravenTick();if(ravenFlight?.kind==='inbound')ravenFlight.start=Date.now()-13000;ravenTick();},
      data:()=>({inbox:ravenData().inbox,met:state.familyAmyMeet,saved:state.haigenConversations}),
+     stageConcern(who,near=true,awake=true){
+      state.autonomy=false;state.resting=false;
+      const m=incaMind();Object.assign(m.needs,{health:100,hunger:100,energy:100});
+      Object.assign(state,{x:ravenPerch.x+450,y:ravenPerch.y,health:100,hunger:100,energy:100});
+      Object.assign(incaActor,{ready:true,room:null,x:ravenPerch.x+450,y:ravenPerch.y,napping:false,resting:false});
+      const a=who==='haigen'?state:incaActor;
+      a.x=ravenPerch.x+(near?0:400);a.y=ravenPerch.y;
+      if(who==='haigen'){state.hunger=28;state.resting=!awake;}else{m.needs.energy=21;incaActor.napping=!awake;}
+      state.ravenMessages={inbox:[],outbox:[],lastBy:{},lastPrayer:{Haigen:autoThought(),Inca:'The gods answered: Be safe.'}};
+      m.thought='The gods answered: Be safe.';ravenFlight=null;
+      focusGameSiblingCamera(state);
+      const physical=fieldRavenActor(who)===a,range=dist(a,ravenPerch),stock=familyQA.prayerStock();
+      state.autonomy=true;ravenTick();state.autonomy=false;save();
+      return {physical,range,stock,outbox:ravenData().outbox};
+     },
+     jumpPrayer(){if(ravenFlight?.kind==='outbound')ravenFlight.start=Date.now()-13000;ravenTick();save();},
+     repeatPrayer(){state.autonomy=true;ravenTick();state.autonomy=false;save();},
+     prayerData(){return {outbox:ravenData().outbox,inbox:ravenData().inbox,goals:state.divineGoals??null};},
+     prayerStock(){return {wood:state.wood,food:state.food,berries:state.berries,stone:state.stone,coins:state.coins,incaCoins:incaMind().coins,incaBerries:incaMind().inventory.berries};},
      stageAmy(){state.autonomy=false;state.resting=false;amyActor.ready=true;amyActor.x=state.x+23;amyActor.y=state.y;amyActor.wait=15000;}
     };
    `+mark)});
   });
   await page.route('https://example.invalid/brain',r=>{gatewayCalls++;return r.abort()});
-  const ready=()=>page.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.familyQA,undefined,{timeout:45000});
+  const ready=()=>page.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.familyQA,undefined,{timeout:90000});
   await page.goto(url,{waitUntil:'domcontentloaded'});await ready();
   await page.evaluate(()=>{familyQA.old();familyQA.setBrain()});
   const talk=async()=>{
@@ -96,6 +117,30 @@ const url=process.env.GAME_PROFILE_URL||'http://127.0.0.1:8777/haigen.html';
   await page.locator('#ravenLetter').fill('Did you gather any berries?');await page.locator('#ravenSend').tap();
   await page.evaluate(()=>familyQA.jumpDelivery());
   assert.match((await page.evaluate(()=>familyQA.data())).inbox.at(-1).answer,/don’t remember gathering berries/);
+  await page.locator('#closeBtn').tap();
+  for(const [layout,who,kind,value,width,height] of [['portrait','haigen','food',28,393,740],['tablet','inca','rest',21,1024,768]]){
+   await page.setViewportSize({width,height});
+   const remote=await page.evaluate(w=>familyQA.stageConcern(w,false),who);
+   assert.equal(remote.physical,true);assert.equal(remote.range,400);assert.equal(remote.outbox.length,0);
+   const sleeping=await page.evaluate(w=>familyQA.stageConcern(w,true,false),who);
+   assert.equal(sleeping.outbox.length,0);
+   const local=await page.evaluate(w=>familyQA.stageConcern(w),who);
+   assert.equal(local.physical,true);assert.equal(local.range,0);assert.equal(local.outbox.length,1);
+   const request=local.outbox[0];assert.equal(request.actorId,who);assert.equal(request.action,'guidance');assert.deepEqual(request.concern,{kind,value});assert.equal(request.status,'in-flight');
+   await page.evaluate(()=>familyQA.jumpPrayer());await page.evaluate(()=>familyQA.repeatPrayer());
+   const pending=await page.evaluate(()=>familyQA.prayerData());assert.equal(pending.outbox.length,1);assert.equal(pending.outbox[0].status,'pending');
+   await archive();const card=page.locator('[data-prayer="'+request.id+'"]').first().locator('xpath=ancestor::section[1]');
+   assert.match(await card.textContent(),kind==='food'?/Haigen.*hungry.*Present concern: Food 28% at sending/s:/Inca.*weary.*Present concern: Sleep 21% at sending/s);
+   await card.getByRole('button',{name:who==='haigen'?'Grant':'Decline',exact:true}).tap();
+   const decided=await page.evaluate(()=>familyQA.prayerData());assert.equal(decided.outbox[0].status,who==='haigen'?'approved':'denied');
+   assert.equal(decided.inbox.length,1);assert.equal(decided.inbox[0].actorId,who);assert.equal(decided.inbox[0].action,'guidance');
+   assert.deepEqual(await page.evaluate(()=>familyQA.prayerStock()),local.stock);assert.deepEqual(decided.goals,pending.goals);
+   await page.locator('#closeBtn').tap();await page.reload({waitUntil:'domcontentloaded'});await ready();
+   const reloaded=await page.evaluate(()=>familyQA.prayerData());assert.equal(reloaded.outbox[0].id,request.id);assert.deepEqual(reloaded.outbox[0].concern,{kind,value});assert.equal(reloaded.outbox[0].status,decided.outbox[0].status);
+   await archive();assert.match(await page.locator('#modalBody').textContent(),new RegExp('Present concern: '+(kind==='food'?'Food':'Sleep')+' '+value+'% at sending'));
+   await page.locator('#closeBtn').tap();
+   console.log('PASS Huginn '+layout+': '+who+' '+kind+' '+value+'%, physical perch, remote/asleep rejected, one prayer, real response, unchanged stock/coin and normal reload.');
+  }
   assert.deepEqual(bad,[]);
   console.log('PASS: Haigen chat, canonical answers without a gateway, Inca’s actual Huginn reply, Amy’s first conversation, and persistence after reload.');
  }finally{await browser.close();}
