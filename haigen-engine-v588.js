@@ -7701,7 +7701,7 @@ function cooksetJourneyTick(goal,dt){
  const target={...p,id:'cookset-journey'};
  const key=target.id+':'+Math.round(p.x/56)+':'+Math.round(p.y/56);
  const end=(message)=>{if(goal.family)finishFamilyCookset(goal,message);else{setAutonomy(false,true);finishInstruction(message);}};
- if((blockedAutoGoals.get(key)||0)>time){end('I could not find a safe path. Take over here, or ask me to try from a clear trail.');return true;}
+ if(window.HaigenRouteRecovery.goalBlocked(state,key,time,autoStand,blockedAutoGoals,awakeningRoutes,'haigen:')){end('I could not find a safe path. Take over here, or ask me to try from a clear trail.');return true;}
  autoPlan(goal.returning?'carry the iron pot back to First Clearing':'follow the road to the Ember dwarves','cookset-journey');
  if(!autoTravel(target,dt,reach,.15))return true;
  if(i< trail.length-1){goal.leg=i+1;save();return true;}
@@ -7883,11 +7883,23 @@ function awakeningRoute(target,reach,actor=state){
  const cell=56,origin={x:Math.round(actor.x/cell),y:Math.round(actor.y/cell)};
  const stand=actor===incaActor?incaLand:actor.residentRouteKey==='amy'?amyCanStand:actor.residentRouteKey==='grand'?grandStand:actor.residentRouteKey==='wanderer'?wandererRouteStand:actor.residentRouteKey==='blue'?bluePatrolGround:autoStand;
  const knownHazards=actor===state?siblingRouteMemory.route(fieldBook('haigen'),state.daytime,actor,target,reach):actor===incaActor?siblingRouteMemory.route(fieldBook('inca').filter(e=>e.source==='amy-diary'||e.source==='amy-conversation'),state.daytime,actor,target,reach):null;
+ const routePrefix=actor.residentRouteKey?actor.residentRouteKey+':':actor===incaActor?'inca:':'haigen:',recovery=window.HaigenRouteRecovery;
+ if(!actor.residentRouteKey)recovery.refresh(actor,time,stand,awakeningRoutes,routePrefix,true);
  const bridgePath=southernBridgeRoute(actor,target,reach,stand,knownHazards);
  if(bridgePath)return bridgePath;
- const cacheKey=(actor.residentRouteKey?actor.residentRouteKey+':':actor===incaActor?'inca:':'haigen:')+origin.x+','+origin.y+'>'+Math.round(target.x/cell)+','+Math.round(target.y/cell)+':'+reach+(knownHazards?.signature||'');
+ const cacheKey=routePrefix+origin.x+','+origin.y+'>'+Math.round(target.x/cell)+','+Math.round(target.y/cell)+':'+reach+(knownHazards?.signature||'');
+ const samples=new Map(),id=(x,y)=>x+','+y;
+ function clearSegment(ax,ay,bx,by){
+  const steps=Math.max(1,Math.ceil(Math.hypot(bx-ax,by-ay)/14));
+  for(let i=1;i<=steps;i++){const x=ax+(bx-ax)*i/steps,y=ay+(by-ay)*i/steps,k=id(x,y);if(!samples.has(k))samples.set(k,stand(x,y));if(!samples.get(k))return false;}
+  return true;
+ }
  const cached=awakeningRoutes.get(cacheKey);
- if(cached&&time-cached.at<3000&&cached.path.length&&Math.hypot(cached.path[0].x-actor.x,cached.path[0].y-actor.y)<70)return cached.path.slice();
+ if(cached&&time-cached.at<3000&&cached.path.length&&Math.hypot(cached.path[0].x-actor.x,cached.path[0].y-actor.y)<70){
+  let last=actor,valid=true;for(const p of cached.path){if(!clearSegment(last.x,last.y,p.x,p.y)){valid=false;break;}last=p;}
+  if(valid)return cached.path.slice();
+  awakeningRoutes.delete(cacheKey);
+ }
  const open=[],best=new Map(),closed=new Set();
  let order=0;
  const before=(a,b)=>a.g+a.h<b.g+b.h||(a.g+a.h===b.g+b.h&&a.order<b.order);
@@ -7901,19 +7913,7 @@ function awakeningRoute(target,reach,actor=state){
   while(i*2+1<open.length){let c=i*2+1;if(c+1<open.length&&before(open[c+1],open[c]))c++;if(!before(open[c],last))break;open[i]=open[c];i=c;}open[i]=last;return first;
  }
  pushOpen({x:origin.x,y:origin.y,g:0,h:0});
- const id=(x,y)=>x+','+y;
  best.set(id(origin.x,origin.y),0);
- // Check the actual walking segment as trunks can sit between grid centres.
- const samples=new Map();
- function clearSegment(ax,ay,bx,by){
-  const steps=Math.max(1,Math.ceil(Math.hypot(bx-ax,by-ay)/14));
-  for(let i=1;i<=steps;i++){
-   const x=ax+(bx-ax)*i/steps,y=ay+(by-ay)*i/steps,k=id(x,y);
-   if(!samples.has(k))samples.set(k,stand(x,y));
-   if(!samples.get(k))return false;
-  }
-  return true;
- }
  let found=null,finish=null,iterations=0;
  const initialDistance=Math.hypot(target.x-actor.x,target.y-actor.y);
  while(open.length&&iterations++<380){
@@ -7948,7 +7948,7 @@ function awakeningRoute(target,reach,actor=state){
    if(dx&&dy&&(!stand((cur.x+dx)*cell,cur.y*cell)||!stand(cur.x*cell,(cur.y+dy)*cell)))continue;
    const mem=actor.residentRouteKey?null:actor===incaActor?incaMind().routeMemory:haigenMind.routeMemory;
    const familiarity=window.HaigenRouteLearning.preference(mem,nk);
-   const g=cur.g+Math.hypot(dx,dy)*(1-familiarity+(knownHazards?.weight(px,py,x*cell,y*cell)||0))+(!actor.residentRouteKey&&((actor===incaActor?incaRouteAvoid:loopAvoid).get(nk)||0)>time?12:0);
+   const g=cur.g+Math.hypot(dx,dy)*(1-familiarity+(knownHazards?.weight(px,py,x*cell,y*cell)||0))+(!actor.residentRouteKey&&((actor===incaActor?incaRouteAvoid:loopAvoid).get(nk)||0)>time?12:0)+(!actor.residentRouteKey?recovery.penalty(actor,nk,time):0);
    if(g>=(best.get(nk)??Infinity))continue;
    if(!clearSegment(px,py,x*cell,y*cell))continue;
    best.set(nk,g);
@@ -7962,17 +7962,18 @@ function awakeningRoute(target,reach,actor=state){
  return path;
 }
 function autoTravel(target,dt,reach=80,speed=.14){
- const d=dist(state,target),learning=window.HaigenRouteLearning;
+ const d=dist(state,target),learning=window.HaigenRouteLearning,recovery=window.HaigenRouteRecovery;
  const key=(target.id===undefined?'place':target.id)+':'+Math.round(target.x/56)+':'+Math.round(target.y/56);
- const finish=()=>{learning.finish(haigenMind,learnedJourney,key,target,state,awakeningRoutes,'haigen:');learnedJourney=null;autoResetNav();return true;};
+ const finish=()=>{learning.finish(haigenMind,learnedJourney,key,target,state,awakeningRoutes,'haigen:');recovery.arrived(state,key,blockedAutoGoals,awakeningRoutes,'haigen:');learnedJourney=null;autoResetNav();return true;};
  if(d<=reach)return finish();
  if(!learning.matches(learnedJourney,key,target,state))learnedJourney=learning.begin(key,target,state);
- if((blockedAutoGoals.get(key)||0)>time){learnedJourney=null;autoDestination=null;autoWaypoint=null;if(state.autoFreeJob){state.autoFreeJob=null;independentAgenda.remaining=0;}autoPause=Math.max(autoPause,350);return false;}
- if(time<autoRouteRetryAt)return false;
+ recovery.refresh(state,time,autoStand,awakeningRoutes,'haigen:');
+ if(recovery.goalBlocked(state,key,time,autoStand,blockedAutoGoals,awakeningRoutes,'haigen:')){learnedJourney=null;autoDestination=null;autoWaypoint=null;if(state.autoFreeJob){state.autoFreeJob=null;independentAgenda.remaining=0;}autoPause=Math.max(autoPause,350);return false;}
+ if(time<autoRouteRetryAt&&autoNav.key===key)return false;
  if(autoNav.key!==key){
   haigenBlockedSteps.reset();
   // Keep the exploration goal while starting its route.
-  autoResetNav(target===autoWaypoint ? target : null);autoNav.key=key;navProgressStart={x:state.x,y:state.y,d};
+  autoResetNav(target===autoWaypoint ? target : null);autoRouteRetryAt=0;autoNav.key=key;navProgressStart={x:state.x,y:state.y,d};
  }
  // Use a persistent waypoint path, not a fresh local steering decision every frame.
  // Replanning on every grid-cell boundary was making Haigen pace between two cells.
@@ -7994,7 +7995,7 @@ function autoTravel(target,dt,reach=80,speed=.14){
  if(!activeWaypoint){
   // No safe route: never fall back to direct steering into an obstacle.
   navProgressWindow+=dt;
-  if(navProgressWindow>1200){navProgressWindow=0;autoNav.failures++;awakeningRoutes.clear()}
+  if(navProgressWindow>1200){navProgressWindow=0;autoNav.failures++;recovery.invalidate(awakeningRoutes,'haigen:')}
  }else{
   const remaining=Math.hypot(activeWaypoint.x-state.x,activeWaypoint.y-state.y);
   const step=Math.min(remaining,Math.min(dt,50)*speed);
@@ -8005,7 +8006,8 @@ function autoTravel(target,dt,reach=80,speed=.14){
   if(remaining>0.01&&autoStand(nx,ny)&&autoStand(state.x+ux*Math.min(18,remaining),state.y+uy*Math.min(18,remaining))){
    const before={x:state.x,y:state.y};state.x=nx;state.y=ny;learning.step(learnedJourney,before,state);haigenBlockedSteps.reset();
   }else{
-   awakeningPath=[];awakeningRoutes.clear();autoRouteRetryAt=time+70;
+   for(const p of [{x:nx,y:ny},{x:state.x+ux*Math.min(18,remaining),y:state.y+uy*Math.min(18,remaining)}])if(recovery.remember(state,p,time,autoStand,awakeningRoutes,'haigen:',key))break;
+   awakeningPath=[];recovery.invalidate(awakeningRoutes,'haigen:');autoRouteRetryAt=time+70;
    if(haigenBlockedSteps.bump(key,time)){
     const best=optionalAutoNav.detour(state,Math.atan2(uy,ux),target,autoStand);
     if(best){awakeningPath=[best];autoNav.failures=0;navProgressWindow=0;autoRouteRetryAt=0;return false;}
@@ -8016,7 +8018,7 @@ function autoTravel(target,dt,reach=80,speed=.14){
   if(navProgressWindow>2200){
    const progressed=navProgressStart&&Math.hypot(state.x-navProgressStart.x,state.y-navProgressStart.y)>8;
    if(progressed)autoNav.failures=Math.max(0,autoNav.failures-1);
-   else{autoNav.failures++;awakeningPath=[];awakeningRoutes.clear()}
+   else{autoNav.failures++;awakeningPath=[];recovery.invalidate(awakeningRoutes,'haigen:')}
    navProgressStart={x:state.x,y:state.y,d};navProgressWindow=0;
   }
  }
@@ -8025,19 +8027,19 @@ function autoTravel(target,dt,reach=80,speed=.14){
  if(autoWatchdog){
   const decision=autoWatchdog.update({position:{x:state.x,y:state.y},target:{x:target.x,y:target.y},now:time,autonomous:!!state.autonomy,moving:true});
   if(decision.action==='repath'){
-   awakeningPath=[];awakeningRoutes.clear();navProgressWindow=0;
+   awakeningPath=[];recovery.invalidate(awakeningRoutes,'haigen:');navProgressWindow=0;
    navProgressStart={x:state.x,y:state.y,d:dist(state,target)};
   }else if(decision.action==='abandon-target'){
    autoNav.failures=3;
   }
  }
  if(autoNav.failures>=3){
-  if(blockedAutoGoals.size>256)blockedAutoGoals.clear();blockedAutoGoals.set(key,time+90000);autoRouteRetryAt=time+1200;
-  if(target.id!==undefined)autoIgnore.set(target.id,Date.now()+90000);
+  recovery.blockGoal(state,key,time,blockedAutoGoals,awakeningRoutes,'haigen:');autoRouteRetryAt=time+1200;
+  if(target.id!==undefined)autoIgnore.set(target.id,Date.now()+15000);
   if(state.autoFreeJob){
    const failed=state.autoFreeJob.kind;
    haigenMind.failedJobs=haigenMind.failedJobs||{};
-   haigenMind.failedJobs[failed]=Date.now()+90000;
+   haigenMind.failedJobs[failed]=Date.now()+15000;
    haigenMind.lastFailure={job:failed,reason:'blocked route',at:Date.now()};
    state.autoFreeJob=null;independentAgenda.remaining=0;
   }
@@ -9473,7 +9475,7 @@ function autonomousTick(dt){
   livingHomeAge=0;livingHomeRetry=time+90000;autoResetNav();
  }
  if(dist(state,cottage)<460||(!darkBedtime&&state.energy>=40))livingHomeAge=0;
- if(allowSleep&&!homeInside&&state.energy<34&&state.health>=58&&state.hunger>35&&!campDanger(state.x,state.y)&&dist(state,cottage)>460){const f=campsiteFire();if(f?.lit&&dist(state,f)<500&&state.energy>15){const p={x:f.x,y:f.y+105};if(autoStand(p.x,p.y)&&dist(state,p)>30&&!(blockedAutoGoals.get('place:'+Math.round(p.x/56)+':'+Math.round(p.y/56))>time)){autoPlan('find warmth for a nap','nap-fire');autoTravel(p,dt,30);return;}}state.resting=true;autoResetNav();autoDestination=null;mindEvent('rest');autoPlan('take a nap somewhere safe','nap');return;}
+ if(allowSleep&&!homeInside&&state.energy<34&&state.health>=58&&state.hunger>35&&!campDanger(state.x,state.y)&&dist(state,cottage)>460){const f=campsiteFire();if(f?.lit&&dist(state,f)<500&&state.energy>15){const p={x:f.x,y:f.y+105};if(autoStand(p.x,p.y)&&dist(state,p)>30&&!window.HaigenRouteRecovery.goalBlocked(state,'place:'+Math.round(p.x/56)+':'+Math.round(p.y/56),time,autoStand,blockedAutoGoals,awakeningRoutes,'haigen:')){autoPlan('find warmth for a nap','nap-fire');autoTravel(p,dt,30);return;}}state.resting=true;autoResetNav();autoDestination=null;mindEvent('rest');autoPlan('take a nap somewhere safe','nap');return;}
  if(allowSleep&&(darkBedtime||state.health<58||state.energy<32)){
   // V344: a tired Haigen goes to his bed when near home; he never sleeps in the coop.
   if(!darkBedtime&&state.campTier>0&&!homeInside&&dist(state,cottage)>=460){
@@ -21183,7 +21185,7 @@ function resolveSolidMovement(startX,startY,endX,endY,haigenWading=false){
 // V171: autonomous navigation recovery. Never teleport during manual play.
 let autoStuckMs=0,autoStuckNoticeAt=0,autoRecoveryUntil=0,autoRecoveryGoal=null,autoRecoveryOrigin=null,autoRecoveryElapsed=0;
 function recoverAutonomousHaigen(dt,oldX,oldY){
- if(!state.autonomy||state.resting||paintingNow||homeInside){loopSamples=[];loopStrikes=0;}else if(time>=loopSampleAt){loopSampleAt=time+250;loopSamples.push({x:state.x,y:state.y});if(loopSamples.length>32)loopSamples.shift();if(loopSamples.length>=24&&time-loopLastAt>8000){let travel=0;for(let i=1;i<loopSamples.length;i++)travel+=dist(loopSamples[i],loopSamples[i-1]);const start=loopSamples[0],end=loopSamples[loopSamples.length-1],span=Math.max(...loopSamples.map(p=>dist(p,start)));if(travel>45&&dist(start,end)<Math.max(18,travel*.22)&&span<125){loopLastAt=time;loopStrikes++;learnedJourney=null;for(const p of loopSamples)loopAvoid.set(Math.round(p.x/56)+','+Math.round(p.y/56),time+90000);for(const [k,v] of loopAvoid)if(v<=time)loopAvoid.delete(k);awakeningRoutes.clear();awakeningPath=[];autoRouteRetryAt=0;haigenBlockedSteps.reset();navProgressWindow=0;if(loopStrikes>=2){if(autoNav.key)blockedAutoGoals.set(autoNav.key,time+90000);if(autoJobId==='farm-bed'){farmRouteCooldown=time+90000;farmRouteAttempt=null;}state.autoFreeJob=null;independentAgenda.remaining=0;autoDestination=null;autoResetNav();autoRecoveryGoal=null;for(const r of [140,220,320]){for(let k=0;k<12;k++){const a=k*Math.PI/6,p={x:state.x+Math.cos(a)*r,y:state.y+Math.sin(a)*r};if(autoStand(p.x,p.y)&&awakeningRoute(p,12).length){autoRecoveryGoal=p;break;}}if(autoRecoveryGoal)break;}if(autoRecoveryGoal){autoRecoveryUntil=time+5000;autoPause=0;}loopStrikes=0;}loopSamples=[];}else if(span>125)loopStrikes=0;}}
+ if(!state.autonomy||state.resting||paintingNow||homeInside){loopSamples=[];loopStrikes=0;}else if(time>=loopSampleAt){loopSampleAt=time+250;loopSamples.push({x:state.x,y:state.y});if(loopSamples.length>32)loopSamples.shift();if(loopSamples.length>=24&&time-loopLastAt>8000){let travel=0;for(let i=1;i<loopSamples.length;i++)travel+=dist(loopSamples[i],loopSamples[i-1]);const start=loopSamples[0],end=loopSamples[loopSamples.length-1],span=Math.max(...loopSamples.map(p=>dist(p,start)));if(travel>45&&dist(start,end)<Math.max(18,travel*.22)&&span<125){loopLastAt=time;loopStrikes++;learnedJourney=null;for(const p of loopSamples)loopAvoid.set(Math.round(p.x/56)+','+Math.round(p.y/56),time+15000);for(const [k,v] of loopAvoid)if(v<=time)loopAvoid.delete(k);awakeningRoutes.clear();awakeningPath=[];autoRouteRetryAt=0;haigenBlockedSteps.reset();navProgressWindow=0;if(loopStrikes>=2){if(autoNav.key)window.HaigenRouteRecovery.blockGoal(state,autoNav.key,time,blockedAutoGoals,awakeningRoutes,'haigen:');if(autoJobId==='farm-bed'){farmRouteCooldown=time+90000;farmRouteAttempt=null;}state.autoFreeJob=null;independentAgenda.remaining=0;autoDestination=null;autoResetNav();autoRecoveryGoal=null;for(const r of [140,220,320]){for(let k=0;k<12;k++){const a=k*Math.PI/6,p={x:state.x+Math.cos(a)*r,y:state.y+Math.sin(a)*r};if(autoStand(p.x,p.y)&&awakeningRoute(p,12).length){autoRecoveryGoal=p;break;}}if(autoRecoveryGoal)break;}if(autoRecoveryGoal){autoRecoveryUntil=time+5000;autoPause=0;}loopStrikes=0;}loopSamples=[];}else if(span>125)loopStrikes=0;}}
 
  if(!state.autonomy||state.resting||paintingNow||homeInside||autoPause>0){autoStuckMs=0;autoRecoveryOrigin=null;autoRecoveryElapsed=0;return}
  if(!autoRecoveryOrigin)autoRecoveryOrigin={x:state.x,y:state.y};
