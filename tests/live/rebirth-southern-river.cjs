@@ -73,6 +73,43 @@ window.__riverWalk={
   focusGameSiblingCamera(a);cam.x=b.x;cam.y=b.y-40;setCameraZoom(.75);cameraDetached=true;cameraLastPanAt=performance.now();draw();
   return {done,before,target:q.z,last:trace.at(-1),trace,arrival:dist(a,q.z),cells:[...cells].sort(),memory:this.routeMemory(who)};
  },
+ temporaryBlock(who,i,rows){
+  const q=rows.find(q=>q.i===i&&q.side===(i===0?-1:1)&&q.d===45&&q.bend===0)||rows.find(q=>q.i===i);if(!q)throw Error('Missing genuine route');
+  pageSuspended=true;releaseMovement();close();state.autonomy=who==='haigen';state.resting=false;state.health=state.energy=state.hunger=100;state.daytime=42;
+  const a=who==='inca'?incaActor:state,other=who==='inca'?state:incaActor,stand=who==='inca'?incaLand:autoStand;
+  Object.assign(a,q.a,{ready:true,room:null,resting:false,nightRest:false,napping:false,route:null,routeKey:null,retry:0,navSamples:[],navFailures:0,routePlanFailures:0,navSampleAt:0});controlledSibling=who;
+  if(who==='inca'){incaMindRestored=true;incaMind().position={...q.a,room:null};Object.assign(incaMind().needs,{energy:100,hunger:100,health:100});incaBlockedGoals.clear();incaRouteAvoid.clear();}
+  else{blockedAutoGoals.clear();autoRouteRetryAt=0;loopAvoid.clear();}
+  awakeningRoutes.clear();autoResetNav();learnedJourney=null;incaActor.journeyCells=null;incaActor.routeJourney=null;
+  const R=window.HaigenRouteRecovery,otherBefore=R.inspect(other),ownBefore=this.routeMemory(who),step=()=>{time+=40;const old={x:a.x,y:a.y};const done=who==='inca'?incaWalkTo(q.z,40,8,true):autoTravel(q.z,40,8,.14);return {done,step:dist(old,a),stand:stand(a.x,a.y),x:a.x,y:a.y};};
+  let first=null,waypoint=null;
+  // Wait only until a genuine persistent route and enough dry forward space.
+  for(let k=0;k<20;k++){first=step();waypoint=who==='inca'?a.route?.[0]:awakeningPath[0];if(waypoint&&dist(a,waypoint)>25)break;}
+  if(!waypoint||dist(a,waypoint)<=20||!first.stand)throw Error('No viable forward segment for real obstacle');
+  const d=dist(a,waypoint),ux=(waypoint.x-a.x)/d,uy=(waypoint.y-a.y)/d,rock={id:900001+i,x:0,y:0,type:'rock',size:.20};
+  // Put the production rock footprint just beyond the current sole, yet
+  // inside the very next intended step. This guarantees a real blocked
+  // component (including an axis-separated slide), not a path it can bypass.
+  const ahead=(solidRadius(rock)+10+1.15)/Math.hypot(ux,uy*.92);
+  Object.assign(rock,{x:a.x+ux*ahead,y:a.y+uy*ahead});
+  const bucket=Math.floor(rock.x/solidCellSize)+','+Math.floor(rock.y/solidCellSize),previous=solidCells.get(bucket);
+  // Insert a disposable row directly into the actual production collision
+  // index, with the same rock footprint used by real scenery. Never save it.
+  if(!stand(rock.x,rock.y))throw Error('Blocker location already impassable');
+  solidCells.set(bucket,[...(previous||[]),rock]);
+  const blockedTrace=[];let observed=null,activeBlocked=false;const nearRock=p=>Math.hypot(p.x-rock.x,(p.y-rock.y)*.92)<solidRadius(rock)+10;
+  try{
+   if(stand(rock.x,rock.y)||!stand(a.x,a.y))throw Error('Temporary solid does not block the future step safely');
+   for(let k=0;k<60;k++){const row=step();blockedTrace.push(row);if(!row.stand)throw Error('Crossed actual temporary solid');const cells=R.inspect(a).cells.filter(([key,p])=>nearRock(p)&&!stand(p.x,p.y));if(cells.length){observed=cells;break;}if(row.done)break;}
+   if(!observed)throw Error('Actual blocked step did not record firsthand evidence '+JSON.stringify({who,rock,trace:blockedTrace.slice(0,15),last:blockedTrace.at(-1),route:who==='inca'?a.route:awakeningPath,cells:R.inspect(a).cells}));
+   activeBlocked=observed.some(([k,p])=>!stand(p.x,p.y));if(!activeBlocked)throw Error('False blocker report');
+   if(JSON.stringify(this.routeMemory(who))!==JSON.stringify(ownBefore))throw Error('Blocked journey learned before completion');
+  }finally{if(previous)solidCells.set(bucket,previous);else solidCells.delete(bucket);}
+  if(!stand(rock.x,rock.y))throw Error('Temporary rock removal did not restore real collision');
+  let done=false,walked=0,allSafe=true,clearedAt=null;
+  for(let k=0;k<750;k++){const r=step();done=r.done;walked+=r.step;allSafe=allSafe&&r.stand;if(clearedAt===null&&!R.inspect(a).cells.some(([key,p])=>nearRock(p)))clearedAt=k;if(done)break;}
+  return {blockedTrace,activeBlocked,observed:observed.length,clearedAt,done,walked,allSafe,arrival:dist(a,q.z),otherUnchanged:JSON.stringify(R.inspect(other))===JSON.stringify(otherBefore)};
+ },
  map(){pageSuspended=true;showMap();}
 };
 if(captureRiverRouteReload){
@@ -125,6 +162,7 @@ for(const [i,who,width,height] of [[0,'haigen',390,844],[1,'inca',1024,768]]){
  if(process.env.RIVER_QA_OUT)for(const y of (i===0?[2024,3550]:[6010,8223])){await p.evaluate(y=>window.__riverWalk.view(y),y);await p.waitForTimeout(700);await p.evaluate(y=>window.__riverWalk.view(y),y);await p.screenshot({path:require('node:path').join(process.env.RIVER_QA_OUT,'river-revised-'+y+'.png')});}
  await p.evaluate(()=>window.__riverWalk.map());if(process.env.RIVER_QA_OUT)await p.screenshot({path:require('node:path').join(process.env.RIVER_QA_OUT,'river-chart-'+width+'.png')});
  await p.reload({waitUntil:'domcontentloaded',timeout:45000});await p.waitForFunction(()=>window.__haigenWorldReady&&window.__riverWalk,undefined,{timeout:85000});
- const restored=await p.evaluate(who=>window.__riverReloadMemory?.[who],who);assert.ok(restored,'startup did not capture real reloaded route books');assert.deepEqual(restored,saved,'actual route counts changed across reload before simulation resumed');console.log(who,'startup route memory restored',JSON.stringify({mine:Object.keys(restored.mine).length,other:Object.keys(restored.other).length}));assert.deepEqual(errors,[]);await p.close();
+ const restored=await p.evaluate(who=>window.__riverReloadMemory?.[who],who);assert.ok(restored,'startup did not capture real reloaded route books');assert.deepEqual(restored,saved,'actual route counts changed across reload before simulation resumed');console.log(who,'startup route memory restored',JSON.stringify({mine:Object.keys(restored.mine).length,other:Object.keys(restored.other).length}));
+ const recovery=await p.evaluate(([who,i,rows])=>window.__riverWalk.temporaryBlock(who,i,rows),[who,i,rows]);assert.ok(recovery.activeBlocked&&recovery.observed>0&&recovery.clearedAt!==null&&recovery.clearedAt<=6&&recovery.done&&recovery.walked>40&&recovery.allSafe&&recovery.arrival<=8.01&&recovery.otherUnchanged,JSON.stringify(recovery));console.log(who,'actual temporary solid recovery',JSON.stringify({blockedTrace:recovery.blockedTrace.length,observed:recovery.observed,clearedAt:recovery.clearedAt,walked:recovery.walked,arrival:recovery.arrival,otherUnchanged:recovery.otherUnchanged}));assert.deepEqual(errors,[]);await p.close();
 }
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
