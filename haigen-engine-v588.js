@@ -5571,7 +5571,7 @@ haigenMind.storyStage=clamp(Number(haigenMind.storyStage)||0,0,3);
 haigenMind.visited=Array.isArray(haigenMind.visited)?[...new Set(haigenMind.visited.filter(v=>typeof v==='string'))].slice(0,7):[];
 haigenMind.notes=Array.isArray(haigenMind.notes)?haigenMind.notes.filter(n=>n&&typeof n.text==='string').slice(0,120):[];
 state.mind=haigenMind;
-haigenMind.routeMemory=haigenMind.routeMemory&&typeof haigenMind.routeMemory==='object'&&!Array.isArray(haigenMind.routeMemory)?haigenMind.routeMemory:{};
+haigenMind.routeMemory=window.HaigenRouteLearning.normalize(haigenMind.routeMemory);
 haigenMind.placeVisits=haigenMind.placeVisits&&typeof haigenMind.placeVisits==='object'&&!Array.isArray(haigenMind.placeVisits)?haigenMind.placeVisits:{};
 
 // V109: additive, save-compatible experiences give the local mind lasting habits.
@@ -7947,7 +7947,7 @@ function awakeningRoute(target,reach,actor=state){
    
    if(dx&&dy&&(!stand((cur.x+dx)*cell,cur.y*cell)||!stand(cur.x*cell,(cur.y+dy)*cell)))continue;
    const mem=actor.residentRouteKey?null:actor===incaActor?incaMind().routeMemory:haigenMind.routeMemory;
-   const familiarity=Math.min(.22,(mem?.[nk]?.success||0)*.035);
+   const familiarity=window.HaigenRouteLearning.preference(mem,nk);
    const g=cur.g+Math.hypot(dx,dy)*(1-familiarity+(knownHazards?.weight(px,py,x*cell,y*cell)||0))+(!actor.residentRouteKey&&((actor===incaActor?incaRouteAvoid:loopAvoid).get(nk)||0)>time?12:0);
    if(g>=(best.get(nk)??Infinity))continue;
    if(!clearSegment(px,py,x*cell,y*cell))continue;
@@ -7962,11 +7962,12 @@ function awakeningRoute(target,reach,actor=state){
  return path;
 }
 function autoTravel(target,dt,reach=80,speed=.14){
- const d=dist(state,target);
- if(d<=reach){if(learnedJourney&&dist(learnedJourney.target,target)<30){const mem=haigenMind.routeMemory;for(const k of learnedJourney.cells){const r=mem[k]||{success:0};mem[k]={success:Math.min(20,r.success+1),at:Date.now()};}const keys=Object.keys(mem);if(keys.length>1200)keys.sort((a,b)=>mem[a].at-mem[b].at).slice(0,keys.length-1200).forEach(k=>delete mem[k]);learnedJourney=null;}autoResetNav();return true}
+ const d=dist(state,target),learning=window.HaigenRouteLearning;
  const key=(target.id===undefined?'place':target.id)+':'+Math.round(target.x/56)+':'+Math.round(target.y/56);
- if(!learnedJourney||learnedJourney.key!==key)learnedJourney={key,target:{x:target.x,y:target.y},cells:new Set()};if(learnedJourney.cells.size<240)learnedJourney.cells.add(Math.round(state.x/56)+','+Math.round(state.y/56));
- if((blockedAutoGoals.get(key)||0)>time){autoDestination=null;autoWaypoint=null;if(state.autoFreeJob){state.autoFreeJob=null;independentAgenda.remaining=0;}autoPause=Math.max(autoPause,350);return false;}
+ const finish=()=>{learning.finish(haigenMind,learnedJourney,key,target,state,awakeningRoutes,'haigen:');learnedJourney=null;autoResetNav();return true;};
+ if(d<=reach)return finish();
+ if(!learning.matches(learnedJourney,key,target,state))learnedJourney=learning.begin(key,target,state);
+ if((blockedAutoGoals.get(key)||0)>time){learnedJourney=null;autoDestination=null;autoWaypoint=null;if(state.autoFreeJob){state.autoFreeJob=null;independentAgenda.remaining=0;}autoPause=Math.max(autoPause,350);return false;}
  if(time<autoRouteRetryAt)return false;
  if(autoNav.key!==key){
   haigenBlockedSteps.reset();
@@ -7985,7 +7986,7 @@ function autoTravel(target,dt,reach=80,speed=.14){
  // A terminal waypoint inside the arrival radius must finish, not oscillate on a tiny step.
  if(waypoint&&Math.hypot(state.x-waypoint.x,state.y-waypoint.y)<0.5){
   if(awakeningPath.length>1)awakeningPath.shift();
-  else if(dist(state,target)<=reach+1){autoResetNav();return true}
+  else if(dist(state,target)<=reach+1)return finish();
   else awakeningPath.shift(); // Finished an intermediate leg.
  }
 
@@ -8002,7 +8003,7 @@ function autoTravel(target,dt,reach=80,speed=.14){
   // Exact collision checks on each step. If blocked, invalidate this route;
   // do not bounce left/right or switch sides every frame.
   if(remaining>0.01&&autoStand(nx,ny)&&autoStand(state.x+ux*Math.min(18,remaining),state.y+uy*Math.min(18,remaining))){
-   state.x=nx;state.y=ny;haigenBlockedSteps.reset();
+   const before={x:state.x,y:state.y};state.x=nx;state.y=ny;learning.step(learnedJourney,before,state);haigenBlockedSteps.reset();
   }else{
    awakeningPath=[];awakeningRoutes.clear();autoRouteRetryAt=time+70;
    if(haigenBlockedSteps.bump(key,time)){
@@ -8040,7 +8041,7 @@ function autoTravel(target,dt,reach=80,speed=.14){
    haigenMind.lastFailure={job:failed,reason:'blocked route',at:Date.now()};
    state.autoFreeJob=null;independentAgenda.remaining=0;
   }
-  autoJobId='';autoResetNav();autoDestination=null;autoPause=1700;
+  autoJobId='';learnedJourney=null;autoResetNav();autoDestination=null;autoPause=1700;
   mindWrite('That route is blocked. I will choose somewhere else.','memory');
   return false;
  }
@@ -9628,7 +9629,7 @@ function setAutonomy(enabled,keepInstruction=false,announce=true){
   if(enabled&&!keepInstruction)state.playerInstruction=null;
   if(!enabled||!keepInstruction){haigenNightVentureUntil=0;haigenNightCampUntil=0;}
   if(!enabled)finishHaigenSpareSeat();
-  state.autonomy=enabled;haigenMind.controlSwitches++;independentAgenda.remaining=0;autoDestination=null;autoWaypoint=null;autoResetNav();autoJobId='';autoPause=enabled?700:0;if(enabled){nextThoughtAt=0;think('I am Haigen, exploring Haigen\'s World. Alfather made this game, and I can learn its paths, but I cannot change its rules.',4700,true);if(!haigenMind.awakeningIntroduced){haigenMind.awakeningIntroduced=true;mindWrite('I know I am a character in Haigen\'s World. Alfather created this game. I can explore, remember and choose what to do, but I cannot change the game itself.','memory')}}else {autoBubbleTimer=0;idleTime=0;}
+  state.autonomy=enabled;learnedJourney=null;haigenMind.controlSwitches++;independentAgenda.remaining=0;autoDestination=null;autoWaypoint=null;autoResetNav();autoJobId='';autoPause=enabled?700:0;if(enabled){nextThoughtAt=0;think('I am Haigen, exploring Haigen\'s World. Alfather made this game, and I can learn its paths, but I cannot change its rules.',4700,true);if(!haigenMind.awakeningIntroduced){haigenMind.awakeningIntroduced=true;mindWrite('I know I am a character in Haigen\'s World. Alfather created this game. I can explore, remember and choose what to do, but I cannot change the game itself.','memory')}}else {autoBubbleTimer=0;idleTime=0;}
   $('modeBtn').textContent=enabled?'🎮 Take control':'🤖 Let Haigen play';$('autoTouchBtn').textContent=enabled?'🎮 Take control':'🤖 Let Haigen play';
   if(announce)notify(enabled?'🌲 Haigen is exploring on his own.':'🎮 You are in control!');
   save();

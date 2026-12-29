@@ -40,22 +40,33 @@ window.__riverWalk={
   }
   return {rows,edges};
  },
- autoCross(who,i,rows){
+ routeMemory(who){const mine=who==='inca'?incaMind():haigenMind,other=who==='inca'?haigenMind:incaMind();return {mine:structuredClone(mine.routeMemory||{}),other:structuredClone(other.routeMemory||{})};},
+ clearRouteMemory(){haigenMind.routeMemory={};incaMind().routeMemory={};learnedJourney=null;incaActor.journeyCells=null;incaActor.routeJourney=null;},
+ freezeMemory(who){pageSuspended=true;state.autonomy=false;save();return this.routeMemory(who);},
+ autoCross(who,i,rows,interrupt=false){
   const b=southernRiver.bridges[i],q=rows.find(q=>q.i===i&&q.side===(i===0?-1:1)&&q.d===45&&q.bend===0)||rows.find(q=>q.i===i);
   if(!q)throw Error('No genuine collision-checked river route');
   pageSuspended=true;releaseMovement();close();state.autonomy=who==='haigen';state.resting=false;state.health=state.energy=state.hunger=100;state.daytime=42;
   const a=who==='inca'?incaActor:state;Object.assign(a,q.a,{ready:true,room:null,resting:false,nightRest:false,napping:false,route:null,routeKey:null,retry:0});controlledSibling=who;
   if(who==='inca'){incaMindRestored=true;incaMind().position={...q.a,room:null};Object.assign(incaMind().needs,{energy:100,hunger:100,health:100});incaBlockedGoals.clear();incaRouteAvoid.clear();}
   else{blockedAutoGoals.clear();autoRouteRetryAt=0;loopAvoid.clear();}
-  awakeningRoutes.clear();autoResetNav();const trace=[],before={...q.a};let done=false;
+  awakeningRoutes.clear();autoResetNav();learnedJourney=null;incaActor.journeyCells=null;incaActor.routeJourney=null;const trace=[],before={...q.a},cells=new Set();let done=false;
   for(let k=0;k<500;k++){
    time+=40;const old={x:a.x,y:a.y};
    done=who==='inca'?incaWalkTo(q.z,40,8,true):autoTravel(q.z,40,8,.14);
    const row={x:a.x,y:a.y,step:dist(old,a),wet:southernRiver.depth(a.x,a.y),deck:southernRiver.onBridge(a.x,a.y),stand:who==='inca'?incaLand(a.x,a.y):autoStand(a.x,a.y)};trace.push(row);
+   if(row.step>.001)for(const v of [old,a])cells.add(Math.round(v.x/56)+','+Math.round(v.y/56));
+   if(interrupt&&trace.length>=5){
+    if(!trace.some(v=>v.step>.001))throw Error('Interrupted route never walked');
+    // Disposable test relocation must never turn the unfinished physical
+    // segment into successful route knowledge, even if the destination matches.
+    Object.assign(a,q.z);done=who==='inca'?incaWalkTo(q.z,0,8,true):autoTravel(q.z,0,8,.14);
+    break;
+   }
    if(done)break;
   }
   focusGameSiblingCamera(a);cam.x=b.x;cam.y=b.y-40;setCameraZoom(.75);cameraDetached=true;cameraLastPanAt=performance.now();draw();
-  return {done,before,target:q.z,last:trace.at(-1),trace,arrival:dist(a,q.z)};
+  return {done,before,target:q.z,last:trace.at(-1),trace,arrival:dist(a,q.z),cells:[...cells].sort(),memory:this.routeMemory(who)};
  },
  map(){pageSuspended=true;showMap();}
 };`;
@@ -86,12 +97,25 @@ for(const [i,who,width,height] of [[0,'haigen',390,844],[1,'inca',1024,768]]){
  assert.ok(audits.edges.every(e=>e.enter&&e.exit&&!e.same&&!e.far),JSON.stringify(audits.edges));
  assert.ok(rows.length>=35&&rows.some(q=>q.i===0)&&rows.some(q=>q.i===1),JSON.stringify(rows));
  assert.ok(rows.every(q=>q.reaches&&q.valid&&!q.hazard&&!q.obstruction),JSON.stringify(rows.filter(q=>!q.reaches||!q.valid||q.hazard||q.obstruction)));
+ await p.evaluate(()=>window.__riverWalk.clearRouteMemory());
  const auto=await p.evaluate(([who,i,rows])=>window.__riverWalk.autoCross(who,i,rows),[who,i,rows]);
  assert.ok(auto.done&&auto.arrival<=8.01&&auto.trace.length>20,JSON.stringify({done:auto.done,arrival:auto.arrival,last:auto.last}));
  assert.ok(auto.trace.every(q=>q.stand&&q.step<=5.61&&(q.wet>=-5.1||q.deck))&&auto.trace.some(q=>q.deck&&q.wet<0));
  console.log(who,'autonomous exact bridge',JSON.stringify({routes:rows.length,distance:auto.trace.reduce((n,q)=>n+q.step,0),steps:auto.trace.length,deck:auto.trace.filter(q=>q.deck&&q.wet<0).length,arrival:auto.arrival}));
+ assert.deepEqual(Object.keys(auto.memory.mine).sort(),auto.cells);assert.ok(auto.cells.length>=3);
+ assert.ok(Object.values(auto.memory.mine).every(v=>v.success===1));assert.deepEqual(auto.memory.other,{});
+ const repeat=await p.evaluate(([who,i,rows])=>window.__riverWalk.autoCross(who,i,rows),[who,i,rows]);
+ assert.ok(repeat.done&&repeat.arrival<=8.01&&repeat.trace.every(q=>q.stand&&q.step<=5.61&&(q.wet>=-5.1||q.deck)));
+ assert.deepEqual(repeat.cells,auto.cells);assert.ok(Object.values(repeat.memory.mine).every(v=>v.success===2));assert.deepEqual(repeat.memory.other,{});
+ const interrupted=await p.evaluate(([who,i,rows])=>window.__riverWalk.autoCross(who,i,rows,true),[who,i,rows]);
+ assert.ok(interrupted.done&&interrupted.trace.some(q=>q.step>.001));assert.deepEqual(interrupted.memory,repeat.memory);
+ const saved=await p.evaluate(who=>window.__riverWalk.freezeMemory(who),who);assert.deepEqual(saved,repeat.memory);
+ console.log(who,'earned route cells',JSON.stringify({actualCells:auto.cells.length,repeatCounts:Object.values(repeat.memory.mine).map(v=>v.success),interruptedDidNotCredit:true}));
+
  if(process.env.RIVER_QA_OUT){fs.writeFileSync(require('node:path').join(process.env.RIVER_QA_OUT,'river-autonomous-'+who+'.json'),JSON.stringify(auto));await p.screenshot({path:require('node:path').join(process.env.RIVER_QA_OUT,'river-autonomous-'+who+'.png')});}
  if(process.env.RIVER_QA_OUT)for(const y of (i===0?[2024,3550]:[6010,8223])){await p.evaluate(y=>window.__riverWalk.view(y),y);await p.waitForTimeout(700);await p.evaluate(y=>window.__riverWalk.view(y),y);await p.screenshot({path:require('node:path').join(process.env.RIVER_QA_OUT,'river-revised-'+y+'.png')});}
- await p.evaluate(()=>window.__riverWalk.map());if(process.env.RIVER_QA_OUT)await p.screenshot({path:require('node:path').join(process.env.RIVER_QA_OUT,'river-chart-'+width+'.png')});assert.deepEqual(errors,[]);await p.close();
+ await p.evaluate(()=>window.__riverWalk.map());if(process.env.RIVER_QA_OUT)await p.screenshot({path:require('node:path').join(process.env.RIVER_QA_OUT,'river-chart-'+width+'.png')});
+ await p.reload({waitUntil:'domcontentloaded',timeout:45000});await p.waitForFunction(()=>window.__haigenWorldReady&&window.__riverWalk,undefined,{timeout:85000});
+ assert.deepEqual(await p.evaluate(who=>window.__riverWalk.routeMemory(who),who),saved,'actual route counts changed across reload');assert.deepEqual(errors,[]);await p.close();
 }
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
