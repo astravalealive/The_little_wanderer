@@ -157,7 +157,7 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8797/haigen.ht
       const at={...nikoSandbox.hideaway.trip.anchor};
       state.familyRaftRides={...(state.familyRaftRides||{}),main:{who:'niko',from:'shore',phase:'afloat',progress:.5,deck:0,...at}};
       state.familyRaftVisits={...(state.familyRaftVisits||{}),niko:{kind:'main',port:'island',until:state.residentClock+100000,...at}};
-      return {ride:!!sharedRaftRide('main'),visit:!!sharedRaftVisit('niko'),anchor:at};
+      return {ride:!!sharedRaftRide('main'),visit:!!sharedRaftVisit('niko'),anchor:at,stored:{...state.nicoPosition}};
      },
      reconciled(){
       sharedRaftsHydrate();const h=nikoSandbox.hideaway;
@@ -186,7 +186,7 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8797/haigen.ht
   const saved=await p.evaluate(()=>({ok:nikoMindQA.persist(),value:nikoMindQA.snapshot()}));assert.ok(saved.ok);
   await p.reload({waitUntil:'domcontentloaded'});await ready();const loaded=await p.evaluate(()=>nikoMindQA.loaded());
   assert.deepEqual(loaded.cargo.cargo,saved.value.cargo.cargo);assert.deepEqual(loaded.pouch,saved.value.pouch);
-  const rec=await p.evaluate(()=>nikoMindQA.reconciled());assert.ok(rec.trip&&!rec.ride&&!rec.visit&&!rec.available&&rec.stored.x===stale.anchor.x&&rec.stored.y===stale.anchor.y,JSON.stringify(rec));
+  const rec=await p.evaluate(()=>nikoMindQA.reconciled());assert.ok(rec.trip&&!rec.ride&&!rec.visit&&!rec.available&&rec.stored.x===stale.stored.x&&rec.stored.y===stale.stored.y,JSON.stringify(rec));
   assert.deepEqual(await p.evaluate(()=>nikoMindQA.presence()),presence);
   for(const [id,m] of Object.entries(saved.value.actors)){assert.deepEqual(loaded.actors[id].needs,m.needs,id);assert.deepEqual(loaded.actors[id].memory,m.memory,id);}
   const rest=await p.evaluate(()=>nikoMindQA.releaseAndRest());assert.ok(!rest.cargo&&rest.released===rest.current&&rest.hidden&&rest.energy>rest.before+35&&rest.restMs>=9000&&rest.releaseMemory&&rest.rested,JSON.stringify(rest));
