@@ -170,6 +170,22 @@
   const ms=Object.fromEntries(Object.entries(paths).map(([id,path])=>[id,Math.ceil(length(path)/.095)]));
   return byDwarf[i]={meal,bed,paths,ms};
  }
+ // A real delivered ingredient creates a kitchen duty even when the metal
+ // forge is cold. Only one eligible cook should return from the yard; a
+ // current customer, camp supply visitor, or cook already travelling owns
+ // their task. No synthetic stock, new actor or instant room transfer.
+ function kitchenDuty(crew,commons,needed,watchBusy=false,supplyVisitor=null){
+  const empty={lead:null,recall:null};
+  if(!needed||crew.provisions>3||crew.people.some(d=>['toCook','cook','fromCook'].includes(d.mode)))return empty;
+  const eligible=[0,1,3].map(id=>crew.people[id]).filter(d=>d&&d.id!==supplyVisitor&&d.fatigue<58&&
+   !(d.id===3&&watchBusy)&&quartersPaths(commons,d.id)?.paths.toCook);
+  const inside=eligible.find(d=>d.mode==='work');
+  if(inside)return {lead:inside.id,recall:null};
+  if(eligible.some(d=>['approach','arriving','fromBed','fromMeal'].includes(d.mode)))return empty;
+  // Prefer a smith, keeping the watch's usual independent patrol intact.
+  const outside=eligible.find(d=>d.id!==3&&d.mode==='yard');
+  return outside?{lead:null,recall:outside.id}:empty;
+ }
  function needsPantryBreak(crew){
   return crew.provisions===0&&crew.people.some(d=>d.id<3&&d.hunger>=68+d.id*4);
  }
@@ -220,7 +236,7 @@
    if(d.mode==='yard'){
     if(d.id===supplyVisitor)continue; // The outside route owns the same roster actor.
     // The fourth dwarf patrols even when the forge is cold.
-    if(((wants&&!watch&&d.elapsed>=yardDelay[id])||(watch&&(showroomCall||d.elapsed>=17000)))&&
+    if((((wants||kitchen?.recall===id)&&!watch&&d.elapsed>=yardDelay[id])||(watch&&(showroomCall||d.elapsed>=17000)))&&
      !crew.people.some(other=>other.mode==='leaving'||other.mode==='descending'))change('approach');
     else{d.hunger=Math.min(100,d.hunger+dt*.00021);outdoors(d,'yard',dt);}
    }else if(d.mode==='approach'){
@@ -295,5 +311,5 @@
   });
  }
  return {ORE_LIMIT,BAR_LIMIT,phases,paths,clean,tick,donate,describe,poses,
-  crewHomes,crewIndoorPaths,watchPath,commonsFor,quartersPaths,cleanCrew,snapshotCrew,crewReady,duty,inRoom,insideCrew,needsPantryBreak,pantryLine,HUNGER_BREAK_MS};
+  crewHomes,crewIndoorPaths,watchPath,commonsFor,quartersPaths,cleanCrew,snapshotCrew,crewReady,duty,kitchenDuty,inRoom,insideCrew,needsPantryBreak,pantryLine,HUNGER_BREAK_MS};
 });

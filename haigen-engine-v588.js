@@ -5509,6 +5509,64 @@ const autoIgnore=new Map();
 // happened to stand. A small familiarity preference never overrides safety,
 // depletion, the actual visible scenery, or a failed-route cooldown.
 const haigenForageKinds=Object.freeze({bush:'berries',mushroom:'mushrooms',flower:'flowers'});
+// Sightings are personal evidence, not completed harvests or shared rumours.
+// A small bounded preference is applied only after current resource validation.
+const resourceSightingKind='resource-sighting',resourceSightingLimit=18;
+const resourceSightingKey=o=>resourceSightingKind+':'+o.type+':'+o.id;
+// Keep observations separate from earned harvest lessons, spoken knowledge,
+// and route memories. Seeing a new nearby patch on reload must not alter
+// the pre-existing personal lesson book or consume its 100-entry budget.
+function resourceSightingBook(who){
+ if(!['haigen','inca'].includes(who))return [];
+ const b=state.resourceSightings;
+ return b&&typeof b==='object'&&!Array.isArray(b)&&Array.isArray(b[who])?b[who].slice(-resourceSightingLimit):[];
+}
+function resourceSightingBias(who,o){
+ const e=resourceSightingBook(who).find(v=>v?.key===resourceSightingKey(o)&&v.source==='observation'&&v.resourceId===o.id&&v.resourceKind===o.type&&v.x===o.x&&v.y===o.y);
+ return e?.status==='productive'?45:0;
+}
+function rememberResourceSighting(who,o,status){
+ if(!haigenForageKinds[o?.type]||!['haigen','inca'].includes(who)||
+    !Number.isFinite(o.x)||!Number.isFinite(o.y)||o.id==null||
+    !['productive','depleted'].includes(status))return false;
+ const book=resourceSightingBook(who),key=resourceSightingKey(o),prior=book.find(v=>v?.key===key);
+ if(prior?.source==='observation'&&prior.status===status&&prior.x===o.x&&prior.y===o.y&&prior.resourceId===o.id&&prior.resourceKind===o.type)return false;
+ const entry={kind:resourceSightingKind,key,resourceKind:o.type,resourceId:o.id,x:o.x,y:o.y,
+  source:'observation',status,detail:(status==='productive'?'I saw available ':'I saw a depleted patch of ')+haigenForageKinds[o.type]+'.',at:Date.now()};
+ const next=book.filter(v=>v&&v.kind===resourceSightingKind&&v.key!==key);
+ if(next.length>=resourceSightingLimit){
+  const oldest=next.reduce((a,b)=>(Number(a.at)||0)<=(Number(b.at)||0)?a:b);
+  next.splice(next.indexOf(oldest),1);
+ }
+ if(!state.resourceSightings||typeof state.resourceSightings!=='object'||Array.isArray(state.resourceSightings))state.resourceSightings={};
+ state.resourceSightings[who]=[...next,entry];
+ return true;
+}
+const resourceSightingScanAt={haigen:-Infinity,inca:-Infinity};
+function observeSiblingResources(who){
+ const a=siblingSenseActor(who);
+ if(!a||!siblingSenseOutside(who)||(who==='haigen'?state.resting:a.napping)||
+    state.residentClock<resourceSightingScanAt[who]+2000)return false;
+ resourceSightingScanAt[who]=state.residentClock;
+ const sight=woodlandSightFrom(a),book=resourceSightingBook(who);
+ const seen=sight.scenery.filter(o=>haigenForageKinds[o.type]&&teamSceneryOK(o)&&flowerHasHabitat(o)&&sight.sees(o));
+ // A known removed mushroom/flower is a depletion only on a real return
+ // within sight of its exact old position, not when another worker harvests far away.
+ for(const e of book.filter(v=>v?.kind===resourceSightingKind&&v.source==='observation'&&v.status==='productive'&&v.resourceKind!=='bush')){
+  if(!state.removed.includes(e.resourceId)||worldEditorHidden.has(e.resourceId))continue;
+  const o={id:e.resourceId,type:e.resourceKind,x:e.x,y:e.y};
+  if(sight.sees(o))seen.push({...o,observedMissing:true});
+ }
+ seen.sort((a1,b1)=>dist(a,a1)-dist(a,b1));
+ // Closest three visible resources: bounded work and no churn from dense patches.
+ let changed=false;
+ for(const o of seen.slice(0,3)){
+  const status=o.observedMissing||(o.type==='bush'&&!berryReady(o))?'depleted':'productive';
+  changed=rememberResourceSighting(who,o,status)||changed;
+ }
+ return changed;
+}
+
 function haigenForageValid(o,edibleOnly=false,checkDanger=true){
  return !!o&&!!haigenForageKinds[o.type]&&teamSceneryOK(o)&&flowerHasHabitat(o)&&!landingClear(o)&&
   (o.type!=='bush'||berryReady(o))&&(!edibleOnly||o.type!=='mushroom'||!medicinalMushroom(o))&&
@@ -5526,7 +5584,7 @@ function haigenForageTarget(kind,edibleOnly=false){
  let best=null,rank=Infinity;
  for(const {o} of nearby.slice(0,65)){
   if(campDanger(o.x,o.y))continue;
-  const score=mindTargetScore(o)-(known.has(o.x+','+o.y)?80:0);
+  const score=mindTargetScore(o)-(known.has(o.x+','+o.y)?80:0)-resourceSightingBias('haigen',o);
   if(score<rank){rank=score;best=o;}
  }
  return best;
@@ -19949,12 +20007,9 @@ emberKitchen.animal=Math.min(emberKitchen.animal,emberCrew.provisions);
 const emberCookHearth=emberInteriorAPI.housing?.props.find(o=>o.type==='cookHearth');
 let emberKitchenSpeech=[],emberKitchenSpeakerUntil=0;
 const emberKitchenRooms=()=>emberForge.commonsFor(emberInteriorAPI);
-function emberKitchenLead(){
- if(!emberCookHearth||emberKitchen.batch||!emberKitchenAPI.raw(emberKitchen)||emberCrew.provisions>3||
-    emberCrew.people.some(d=>['toCook','cook','fromCook'].includes(d.mode)))return null;
- return [0,1,3].find(id=>{
-  const d=emberCrew.people[id];return d.mode==='work'&&d.fatigue<58&&!(id===3&&(emberClerk||emberShopCalled()));
- })??null;
+function emberKitchenPlan(){
+ return emberForge.kitchenDuty(emberCrew,emberKitchenRooms(),!!emberCookHearth&&!emberKitchen.batch&&
+  emberKitchenAPI.raw(emberKitchen)>0,!!(emberClerk||emberShopCalled()),state.emberCampVisit.kind==='assemble'?state.emberCampVisit.id:null);
 }
 function emberKitchenBegin(type,id){
  if(!emberCookHearth||!emberKitchenAPI.begin(emberKitchen,type,id))return false;
@@ -20406,7 +20461,7 @@ function tickEmberCrew(dt){
  tickEmberCampVisitor(dt);
  const work=state.emberForgeWork,trade=state.emberTrade,workedBefore=work?.completed??0,phaseBefore=work?.phase;
  const before=emberCrew.people.map(d=>({id:d.id,mode:d.mode,hunger:d.hunger,fatigue:d.fatigue}));
- const kitchen={lead:emberKitchenLead(),animal:()=>Math.min(emberCrew.provisions,emberKitchen.animal),
+ const kitchen={...emberKitchenPlan(),animal:()=>Math.min(emberCrew.provisions,emberKitchen.animal),
   takeAnimal:()=>{if(emberKitchen.animal>0)emberKitchen.animal--;},
   active:id=>emberKitchen.batch?.cook===id,
   observe:id=>id===2&&emberKitchen.protest<emberKitchen.serial&&
@@ -30192,7 +30247,11 @@ function siblingSenseSync(dt){
    b.company=Math.min(100,b.company+sample*.00018);
   if(r.goal&&((who==='haigen'?!state.autonomy:controlledSibling==='inca'||a.napping)||state.residentClock-r.lastStep>650))r.goal=null;
  }
- if(sample)reportFamilyTrail();
+ if(sample){
+  const h=observeSiblingResources('haigen'),i=observeSiblingResources('inca');
+  if(h||i)save();
+  reportFamilyTrail();
+ }
 }
 // The original per-sibling flag is authoritative evidence of a firsthand
 // observation, including legacy saves. Recalling it never marks another
@@ -35687,7 +35746,7 @@ function chooseIncaBerryGoal(a,m){
  for(const o of sceneryInView(a.x,a.y,700,700)){
   if(o.type!=='bush')continue;
   const d=dist(a,o);if(d>=700||!incaBerryUsable(o,m))continue;
-  const score=d-(known.has(o.x+','+o.y)?80:0);
+  const score=d-(known.has(o.x+','+o.y)?80:0)-resourceSightingBias('inca',o);
   if(score<rank){rank=score;best=o;}
  }
  return best;
