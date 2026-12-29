@@ -3,6 +3,7 @@ require('./scenery-chunk-relocation.cjs');
 require('./resident-memory-entry-replay.cjs');
 require('./save-backup-preview.cjs');
 require('./save-migration-matrix.cjs');
+require('./firsthand-field-refinement.cjs');
 require('./optional-navigation-fallback.cjs');
 const fs=require('node:fs'), vm=require('node:vm'), assert=require('node:assert/strict');
 const html=fs.readFileSync('haigen.html','utf8');

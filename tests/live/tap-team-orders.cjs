@@ -95,7 +95,22 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.ht
       Object.assign(cam,{x:picked.x,y:picked.y-38});cameraDetached=true;cameraZoom=.86;cameraLastPanAt=performance.now();draw();
       const flower=kind==='flower'?flowerKind(picked).name:null;
       if(flower)state.discoveries=state.discoveries.filter(n=>n!==flower); // disposable first-discovery fixture
+      // Seed only this isolated fixture with a previously heard/legacy same-cell
+      // note. Actual successful marked work must replace it, not duplicate it.
+      if(kind==='mushroom'||kind==='flower'){
+       const lesson=kind==='flower'?'flowers':'mushrooms',cx=Math.round(picked.x/120),cy=Math.round(picked.y/120),key=lesson+':'+cx+':'+cy;
+       const x=cx*120+(picked.x===cx*120+5?-5:5),y=cy*120+(picked.y===cy*120+5?-5:5);
+       const note={key,kind:lesson,x,y,detail:kind==='flower'?'Haigen told me about this nearby cell.':'Older standing-point note.',source:kind==='flower'?'haigen':'legacy',at:1};
+       state.fieldKnowledge.inca=fieldBook('inca').filter(e=>e?.key!==key);fieldBook('inca').push(note);
+       if(kind==='flower'){state.fieldKnowledge.haigen=fieldBook('haigen').filter(e=>e?.key!==key);fieldBook('haigen').push({...note,source:'experience',detail:'Haigen’s prior fixture lesson.'});}
+      }
       return {id:picked.id,point:{x:picked.x,y:picked.y},at:this.mapTap(picked,7),flower,medicinal:kind==='mushroom'&&medicinalMushroom(picked),before:this.provenance()};
+     },
+     tooFarMarkedProof(){
+      const j=state.teamOrders.find(j=>j.actor==='inca'&&j.ref.id===picked.id),before=this.provenance();
+      if(!j)throw Error('Missing actual assigned job');
+      const distance=dist(incaActor,picked),ran=teamFinish(j,picked,'inca');
+      return {distance,ran,before,after:this.provenance()};
      },
      fieldTalkProbe(){
       // The selected berry lesson was earned by the real marked job just
@@ -359,11 +374,17 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.ht
    assert.equal(await p.evaluate(({x,y})=>document.elementFromPoint(x,y)?.id,target.at),'game','Exposed resource tap is on the canvas');
    await p.touchscreen.tap(target.at.x,target.at.y);assert.equal((await p.evaluate(()=>ordersQA.read())).selected,kind+':'+target.id,JSON.stringify({target,kind}));
    await p.locator('#interactBtn').tap();assert.deepEqual((await p.evaluate(()=>ordersQA.read())).orders,[[kind,target.id,'inca']]);
+   if(kind!=='bush'){
+    const key=lesson+':'+Math.round(target.point.x/120)+':'+Math.round(target.point.y/120),prior=target.before.books.inca.find(e=>e.key===key);
+    assert.ok(prior&&prior.source!=='experience'&&(prior.x!==target.point.x||prior.y!==target.point.y));
+    const missed=await p.evaluate(()=>ordersQA.tooFarMarkedProof());assert.ok(missed.distance>81&&!missed.ran);assert.deepEqual(missed.after,missed.before,'uncompleted remote job cannot learn or credit stock');
+   }
    const work=await p.evaluate(()=>ordersQA.step('log',600));assert.ok(work.walked>40&&work.max<8&&work.orders.length===0,JSON.stringify(work));
    experienced=await p.evaluate(()=>ordersQA.provenance());assert.equal(experienced.actions,target.before.actions,'Haigen does not get personal activity credit for remote Inca');
    assert.deepEqual(experienced.books.haigen,target.before.books.haigen,'no distant firsthand Haigen field lesson');
    const actual=experienced.books.inca.filter(e=>e.kind===lesson&&e.x===target.point.x&&e.y===target.point.y&&e.source==='experience');
    assert.equal(actual.length,1,JSON.stringify({target,experienced}));assert.equal(experienced.memories.length,target.before.memories.length+1);
+   if(kind!=='bush'){assert.equal(experienced.books.inca.filter(e=>e.key===actual[0].key).length,1);assert.ok(actual[0].at>1);assert.equal(experienced.books.inca.length,target.before.books.inca.length,'refine rather than append duplicate cell');}
    assert.deepEqual(experienced.player,target.before.player);
    if(kind==='bush')assert.equal(experienced.berries,target.before.berries+3);
    if(kind==='mushroom')assert.equal(experienced[target.medicinal?'medicinal':'mushrooms'],target.before[target.medicinal?'medicinal':'mushrooms']+(target.medicinal?1:2));

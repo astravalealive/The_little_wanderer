@@ -6034,6 +6034,15 @@ function recordFieldLesson(who,kind,p,detail){
  const entry={key,kind,x:p.x,y:p.y,detail,source:'experience',at:Date.now()};
  book.push(entry);if(book.length>100)book.shift();return entry;
 }
+// A successful worker experience may refine an already heard/legacy cell.
+// This is called only by actual completed work, not on load or hearsay.
+function recordOrRefineFieldExperience(who,kind,p,detail){
+ if(!['haigen','inca'].includes(who)||!p||!Number.isFinite(p.x)||!Number.isFinite(p.y))return null;
+ const key=kind+':'+Math.round(p.x/120)+':'+Math.round(p.y/120),prior=fieldBook(who).find(e=>e?.key===key);
+ if(!prior)return recordFieldLesson(who,kind,p,detail);
+ if(prior.x===p.x&&prior.y===p.y&&prior.source==='experience')return null;
+ return Object.assign(prior,{kind,x:p.x,y:p.y,detail,source:'experience',at:Date.now()});
+}
 function recordSharedBerryDiscovery(resource){
  const h=recordFieldLesson('haigen','berries',resource,'Shared harvest');
  const i=recordFieldLesson('inca','berries',resource,'Shared harvest');
@@ -22028,7 +22037,7 @@ function rememberIncaMarkedWork(kind,o){
   kind==='fungi'||kind==='mushroom'?'I collected '+(medicinalMushroom(o)?'medicinal':'edible')+' mushrooms from the marked spot.':
   kind==='fallen'?'I collected the marked '+(o.kind==='log'?'log':o.kind==='twig'?'twigs':'leaves')+'.':
   'I collected the marked '+teamOrderLabels[kind]+'.';
- if(renewable)recordFieldLesson('inca',renewable,o,line);
+ if(renewable)recordOrRefineFieldExperience('inca',renewable,o,line);
  incaRemember(m,line,'marked-work');
 }
 function teamFinish(j,o,who){
