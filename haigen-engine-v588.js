@@ -8736,7 +8736,7 @@ function livingSocialTick(dt){
  const b=livingInner();
  if(!livingSocialTarget){
   const candidates=[];
-  if(nico.ready&&dist(nico,state)<700&&Date.now()>=((b.nicoVisitTime||0)+90000))candidates.push({key:'nico',score:(!state.metNico?4:1)+b.emotions.loneliness/50-dist(nico,state)/700});
+  if(nikoInMidgard()&&dist(nico,state)<700&&Date.now()>=((b.nicoVisitTime||0)+90000))candidates.push({key:'nico',score:(!state.metNico?4:1)+b.emotions.loneliness/50-dist(nico,state)/700});
   if(wanderer.ready&&dist(wanderer,state)<700&&Date.now()>=((b.traderVisitTime||0)+90000)){
    const surplus=wandererGoods.some(([f,q,p,reserve])=>(Number(state[f])||0)>=q+reserve);
    if(surplus||state.food<2&&atelier.purse>=3)candidates.push({key:'trader',score:2-dist(wanderer,state)/700});
@@ -8748,6 +8748,7 @@ function livingSocialTick(dt){
  livingSocialAge+=dt;
  if(livingSocialAge>18000){livingSocialTarget='';livingSocialAge=0;livingSocialRetry=time+45000;autoResetNav();return false}
  const key=livingSocialTarget,person=key==='nico'?nico:wanderer;
+ if(key==='nico'&&!nikoInMidgard()){livingSocialTarget='';livingSocialAge=0;autoResetNav();return false}
  if(!person.ready){livingSocialTarget='';return false}
  autoPlan(key==='nico'?'visit Nico the Mothkeeper':'visit the travelling merchant','living-social-'+key);
  if(dist(state,person)>78){autoTravel(person,dt,76,.12);return true}
@@ -9943,7 +9944,7 @@ function campTalkRoster(){
   ['brian','Brian',brianActor,159,brianActor.ready&&!brianActor.inside&&(!state.brianLakeVoyage?.phase||state.brianLakeVoyage.phase==='moored')&&!sharedRaftActorRide('brian')&&!brianActor.resting],
   ['inca','Inca',incaActor,132,incaActor.ready&&!siblingAway('inca')&&!incaActor.room&&!incaVisit&&!incaActor.resting],
   ['haigen','Haigen',state,120,!state.resting&&!state.skiffAtSea&&!state.raftAfloat&&!siblingAway('haigen')],
-  ['niko','Niko',nico,143,state.metNico&&nico.ready&&nikoOutside()&&!nikoOrder]
+  ['niko','Niko',nico,143,state.metNico&&nikoInMidgard()&&nikoOutside()&&!nikoOrder]
  ];
  return list.map(([id,name,actor,head,ok])=>({id,name,head,actor:ready(actor,ok)})).filter(x=>x.actor);
 }
@@ -10589,7 +10590,7 @@ function foliageVisibility(o,paintW=0,paintH=0){
  for(const companion of companions){
   if(companion.y<=o.y)distance=Math.min(distance,distanceToCanopy(companion,companion.kind==='fox'?24:32));
  }
- if(nico.ready&&nicoArt.naturalWidth&&!homeInside&&nico.y<=o.y){
+ if(nikoInMidgard()&&nicoArt.naturalWidth&&!homeInside&&nico.y<=o.y){
   distance=Math.min(distance,distanceToCanopy(nico,46*nikoVisualScale));
  }
  let incaFade=0;
@@ -17822,7 +17823,7 @@ function campRequestOffer(id){
   return state.structures.some(p=>kevRequestTorchTarget(a,p))?'Ask Kev to light the torches':'';
  }
  if(incey.run?.phase==='ride'&&!incey.run.dismountRequested)return 'Ask Nanny to get down';
- if(incey.run||campRequestPending(id)||phase<20||phase>=78||inceyWetWeather()||!nico.ready||
+ if(incey.run||campRequestPending(id)||phase<20||phase>=78||inceyWetWeather()||!nikoInMidgard()||
     dist(a,nico)>=840||dist(nico,firstFire)>=970||dist(a,firstFire)>=425)return '';
  return 'Ask Nanny to ride';
 }
@@ -23116,6 +23117,9 @@ function nikoCritterTransferred(c){
  return !!row&&row.id===nikoWildId(c);
 }
 function nikoAtHideaway(){return !!nikoSandbox?.hideaway?.trip;}
+// The exterior anchor is not an available actor while the Vale owns Niko.
+// This differs from nikoOutside(), which describes the player's scene.
+function nikoInMidgard(){return nico.ready&&!nikoAtHideaway();}
 function nikoHideGate(){
  return nikoHideArch&&time<nikoHideArch.until?nikoHideArch.gate:null;
 }
@@ -25654,9 +25658,9 @@ function nicoThink(dt){
  return false;
 }
 function updateNico(dt){
+ if(nikoAtHideaway())return;
  if(sharedRaftActorRide('niko')||tickSharedRaftVisit('niko',dt)){if(nico.ready){nikoMindAdvance(dt);nikoMindOutsideAdvanced=true;}return;}
 
- if(nikoAtHideaway())return;
  if(!nico.ready&&!placeNico())return;
  nikoMindAdvance(dt);nikoMindOutsideAdvanced=true;
  if(nikoEmergence){
@@ -33384,7 +33388,7 @@ function inceyFindLoop(a){
  return fallback;
 }
 function inceyMagicSafe(){
- return nico.ready&&!nikoOrder&&!sharedRaftActorRide('niko')&&!residentLoreRuns.niko&&
+ return nikoInMidgard()&&!nikoOrder&&!sharedRaftActorRide('niko')&&!residentLoreRuns.niko&&
   nicoGround(nico.x,nico.y)&&!campDanger(nico.x,nico.y)&&
   (!nico.magic||nico.magic.incey===true);
 }
@@ -34312,7 +34316,7 @@ function sharedRaftActor(id){
 }
 function sharedRaftRide(kind){
  const q=state.familyRaftRides?.[kind];
- return q&&Object.hasOwn(sharedRaftCrew,q.who)&&Number.isFinite(q.x)&&Number.isFinite(q.y)&&
+ return q&&Object.hasOwn(sharedRaftCrew,q.who)&&!(q.who==='niko'&&nikoAtHideaway())&&Number.isFinite(q.x)&&Number.isFinite(q.y)&&
   Number.isFinite(q.progress)&&q.progress>=0&&q.progress<=1&&Number.isFinite(q.deck)&&q.deck>=0&&q.deck<=1&&
   ['approach','board','afloat','land','retreat'].includes(q.phase)&&
   (kind==='brian'?['home','camp']:['shore','island']).includes(q.from)?q:null;
@@ -34358,7 +34362,7 @@ function sharedRaftEligible(who,p,player){
  if(!a||a.ready===false||!Number.isFinite(a.x)||!Number.isFinite(a.y)||a.room||a.inside||a.napping||
   dist(a,player)>200||dist(a,p.a)>200||!sharedRaftSafe(a)||!sharedRaftSafe(p.a)||!sharedRaftSafe(p.b)||
   familyFordWalk?.id===who)return false;
- if(who==='niko'&&nikoOrder||who==='brian'&&brianVoyageState().phase!=='moored'||
+ if(who==='niko'&&(!nikoInMidgard()||nikoOrder)||who==='brian'&&brianVoyageState().phase!=='moored'||
     (who==='kev'||who==='nanny')&&grandIsIndoors(who))return false;
  return true;
 }
@@ -34444,7 +34448,7 @@ const sharedRaftMix=(a,b,t)=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
 const sharedVisitSteps={};
 function sharedRaftVisit(who){
  const v=state.familyRaftVisits?.[who];
- return v&&Number.isFinite(v.x)&&Number.isFinite(v.y)&&Number.isFinite(v.until)&&
+ return v&&!(who==='niko'&&nikoAtHideaway())&&Number.isFinite(v.x)&&Number.isFinite(v.y)&&Number.isFinite(v.until)&&
   sharedRaftKinds.includes(v.kind)&&['home','camp','shore','island'].includes(v.port)?v:null;
 }
 function sharedRaftAway(who,p){
@@ -34499,7 +34503,7 @@ function storedSharedRaftPosition(who){
 }
 function recoverSharedRaft(kind,raw,seen){
  const who=raw?.who;
- if(Object.hasOwn(sharedRaftCrew,who)&&!seen.has(who)&&
+ if(Object.hasOwn(sharedRaftCrew,who)&&!seen.has(who)&&!(who==='niko'&&nikoAtHideaway())&&
     !(who==='haigen'&&(state.raftAfloat||state.raftResume))&&
     !(who==='brian'&&brianVoyageState().phase!=='moored')){
   const pos=storedSharedRaftPosition(who);
@@ -34517,10 +34521,16 @@ function recoverSharedRaft(kind,raw,seen){
 function sharedRaftsHydrate(){
  if(sharedRaftsHydrated)return;
  sharedRaftsHydrated=true;
+ // A valid Vale trip is the actor's current custody. An interrupted or
+ // stale exterior raft/visit record must not walk the same mage back ashore.
+ let changed=false;
+ if(nikoAtHideaway()&&state.familyRaftVisits&&Object.hasOwn(state.familyRaftVisits,'niko')){
+  delete state.familyRaftVisits.niko;changed=true;
+ }
  const data=state.familyRaftRides;
- if(data==null)return;
+ if(data==null){if(changed)save();return;}
  if(typeof data!=='object'||Array.isArray(data)){state.familyRaftRides={};save();return;}
- const seen=new Set();let changed=false;
+ const seen=new Set();
  for(const kind of sharedRaftKinds){
   if(!Object.hasOwn(data,kind))continue;
   const raw=data[kind],q=sharedRaftRide(kind),ports=q&&sharedRaftPorts(kind,q.from);

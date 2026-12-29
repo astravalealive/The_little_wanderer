@@ -131,13 +131,37 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8797/haigen.ht
      fatigueReturn(){
       const h=nikoSandbox.hideaway,m=residentBook.actors.niko;state.daytime+=180;
       for(let i=0;i<900&&h.trip;i++){time+=50;state.residentClock+=50;tickNikoHideaway(50);}
-      const dryReturn=!h.trip&&nicoGround(nico.x,nico.y);
+      const dryReturn=!h.trip&&nicoGround(nico.x,nico.y),returnPresence=nikoInMidgard();
       for(let i=0;i<80&&nikoEmergence;i++){time+=50;state.residentClock+=50;updateNico(50);tickNikoHideaway(50);}
       if(!dryReturn||h.trip)return {dryReturn,why:'not out'};
       m.needs.energy=20;h.nextDay=nikoHideDay()+99;nikoHideProbe=0;nicoAction('idle');
       const start={x:nico.x,y:nico.y};
       for(let i=0;i<240&&!h.trip;i++){time+=50;state.residentClock+=50;nikoHideOutside(50);}
-      return {dryReturn,trip:!!h.trip,noCargo:!h.cargo,walk:dist(start,nico),released:Object.keys(h.released).length};
+      return {dryReturn,returnPresence,trip:!!h.trip,secondAway:!nikoInMidgard(),noCargo:!h.cargo,walk:dist(start,nico),released:Object.keys(h.released).length};
+     },
+     presence(){
+      const h=nikoSandbox.hideaway,original={x:nico.x,y:nico.y},p={x:state.x,y:state.y,health:state.health,hunger:state.hunger,energy:state.energy,resting:state.resting,playerInstruction:state.playerInstruction};
+      const prior={target:livingSocialTarget,age:livingSocialAge,retry:livingSocialRetry,pause:autoPause,merchant:wanderer.ready};
+      const before=JSON.stringify(livingInner().relationships);
+      const safe=[[36,0],[-36,0],[0,36],[0,-36]].map(([x,y])=>({x:firstFire.x+x,y:firstFire.y+y})).find(q=>nikoGateUsable(q));
+      if(!safe)throw Error('No dry camp presence fixture');
+      try{
+       Object.assign(nico,safe);Object.assign(state,safe,{health:95,hunger:85,energy:90,resting:false,playerInstruction:null});
+       livingSocialTarget='nico';livingSocialAge=200;livingSocialRetry=0;autoPause=0;wanderer.ready=false;
+       const social=livingSocialTick(50),staleCleared=livingSocialTarget===''&&livingSocialAge===0;
+       const fresh=livingSocialTick(50);
+       return {away:!!h.trip,outdoor:nikoInMidgard(),roster:campTalkRoster().filter(r=>r.id==='niko').length,magic:inceyMagicSafe(),social,staleCleared,fresh,unchanged:before===JSON.stringify(livingInner().relationships),raft:sharedRaftEligible('niko',{a:safe,b:safe},safe)};
+      }finally{Object.assign(nico,original);Object.assign(state,p);livingSocialTarget=prior.target;livingSocialAge=prior.age;livingSocialRetry=prior.retry;autoPause=prior.pause;wanderer.ready=prior.merchant;}
+     },
+     staleRaft(){
+      const at={...nikoSandbox.hideaway.trip.anchor};
+      state.familyRaftRides={...(state.familyRaftRides||{}),main:{who:'niko',from:'shore',phase:'afloat',progress:.5,deck:0,...at}};
+      state.familyRaftVisits={...(state.familyRaftVisits||{}),niko:{kind:'main',port:'island',until:state.residentClock+100000,...at}};
+      return {ride:!!sharedRaftRide('main'),visit:!!sharedRaftVisit('niko'),anchor:at};
+     },
+     reconciled(){
+      sharedRaftsHydrate();const h=nikoSandbox.hideaway;
+      return {trip:!!h.trip,anchor:h.trip?.anchor,ride:state.familyRaftRides?.main?.who==='niko',visit:!!state.familyRaftVisits?.niko,available:nikoInMidgard(),stored:state.nicoPosition};
      },
      persist(){return writeGameSave(true);},snapshot(){return {actors:structuredClone(residentBook.actors),cargo:structuredClone(nikoSandbox.hideaway),pouch:{...nikoProvisions}};},loaded(){return {actors:loadedNikoRoster,cargo:structuredClone(nikoSandbox.hideaway),pouch:{...nikoProvisions}};}
     };
@@ -156,12 +180,17 @@ const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8797/haigen.ht
   const hearing=await p.evaluate(()=>nikoMindQA.hearing());assert.ok(hearing.found&&hearing.hit&&hearing.sought&&hearing.walk>20&&hearing.dry&&hearing.heard&&hearing.singleHit,JSON.stringify(hearing));
   const social=await p.evaluate(()=>nikoMindQA.social());assert.ok(social.found&&social.sought&&social.walk>5&&social.dry&&!social.remote&&social.learned&&social.trust>social.before,JSON.stringify(social));
   const cargo=await p.evaluate(()=>nikoMindQA.cargo());assert.ok(cargo.found&&cargo.trip&&cargo.cargo&&cargo.hidden&&cargo.walk>24&&cargo.studied&&cargo.crossed,JSON.stringify(cargo));
+  const presence=await p.evaluate(()=>nikoMindQA.presence());
+  assert.deepEqual(presence,{away:true,outdoor:false,roster:0,magic:false,social:false,staleCleared:true,fresh:false,unchanged:true,raft:false});
+  const stale=await p.evaluate(()=>nikoMindQA.staleRaft());assert.equal(stale.ride,false);assert.equal(stale.visit,false);
   const saved=await p.evaluate(()=>({ok:nikoMindQA.persist(),value:nikoMindQA.snapshot()}));assert.ok(saved.ok);
   await p.reload({waitUntil:'domcontentloaded'});await ready();const loaded=await p.evaluate(()=>nikoMindQA.loaded());
   assert.deepEqual(loaded.cargo.cargo,saved.value.cargo.cargo);assert.deepEqual(loaded.pouch,saved.value.pouch);
+  const rec=await p.evaluate(()=>nikoMindQA.reconciled());assert.ok(rec.trip&&!rec.ride&&!rec.visit&&!rec.available&&rec.stored.x===stale.anchor.x&&rec.stored.y===stale.anchor.y,JSON.stringify(rec));
+  assert.deepEqual(await p.evaluate(()=>nikoMindQA.presence()),presence);
   for(const [id,m] of Object.entries(saved.value.actors)){assert.deepEqual(loaded.actors[id].needs,m.needs,id);assert.deepEqual(loaded.actors[id].memory,m.memory,id);}
   const rest=await p.evaluate(()=>nikoMindQA.releaseAndRest());assert.ok(!rest.cargo&&rest.released===rest.current&&rest.hidden&&rest.energy>rest.before+35&&rest.restMs>=9000&&rest.releaseMemory&&rest.rested,JSON.stringify(rest));
-  const fatigue=await p.evaluate(()=>nikoMindQA.fatigueReturn());assert.ok(fatigue.dryReturn&&fatigue.trip&&fatigue.noCargo&&fatigue.walk>24&&fatigue.released===1,JSON.stringify(fatigue));
+  const fatigue=await p.evaluate(()=>nikoMindQA.fatigueReturn());assert.ok(fatigue.dryReturn&&fatigue.returnPresence&&fatigue.trip&&fatigue.secondAway&&fatigue.noCargo&&fatigue.walk>24&&fatigue.released===1,JSON.stringify(fatigue));
   assert.deepEqual(errors,[]);console.log('PASS',width,height,JSON.stringify({init,trade,eat,heal,empty,forage,hearing,social,cargo,rest,fatigue}));await p.close();
  }}finally{await b.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -1248,3 +1248,5 @@ require("./nanny-reserve-negotiation.cjs");
 require('./decision-trace.cjs');
 
 require('./bounded-world-notices.cjs');
+
+require('./niko-region-custody.cjs');
