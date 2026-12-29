@@ -101,6 +101,7 @@
   marketStock:Object.freeze({action:'trade',line:'There were supplies available at market.',priority:3,ttl:3600000}),
   campReserveProtected:Object.freeze({action:'trade',line:'I explained that our remaining food was needed by the family.',priority:3,ttl:5400000}),
   campReserveRespected:Object.freeze({action:'trade',line:'The family had no ingredients to spare. I respected their need to keep them.',priority:3,ttl:5400000}),
+  reserveRespectWitness:Object.freeze({action:'trade',line:'I saw a visitor respect a family food reserve.',priority:4,ttl:5400000}),
   saltwickCatch:Object.freeze({action:'fish',line:'I landed a real catch from the coastal shoal.',priority:3,ttl:5400000}),
   saltwickBread:Object.freeze({action:'bake',line:'The bakehouse produced a real batch of bread.',priority:3,ttl:5400000}),
   saltwickFitting:Object.freeze({action:'craft',line:'I shaped real timber into a boat fitting.',priority:3,ttl:5400000}),
@@ -137,9 +138,11 @@
   if(!o||typeof o.tag!=='string'||typeof o.author!=='string'||typeof o.source!=='string'||
    !own(tags,o.tag)||stamp(o.at)===null||!own(roster,o.author)||!own(roster,o.source)||!['firsthand','conversation','diary'].includes(o.via))return null;
   if(o.via==='firsthand'&&o.author!==o.source)return null;
-  return {tag:o.tag,at:stamp(o.at),author:o.author,source:o.source,via:o.via,location:visitPoint(o.location)};
+  const reputation=o.tag==='reserveRespectWitness';
+  if(reputation&&(typeof o.subject!=='string'||!own(roster,o.subject)||o.subject===o.author||o.subject===o.source||o.author!==o.source||!o.subject.startsWith('dwarf-')||o.via==='diary'||!visitPoint(o.location)))return null;
+  return {tag:o.tag,at:stamp(o.at),author:o.author,source:o.source,via:o.via,location:visitPoint(o.location),...(reputation?{subject:o.subject}:{})};
  };
- function sameFact(a,b){return a.tag===b.tag&&a.author===b.author&&locKey(a.location)===locKey(b.location);}
+ function sameFact(a,b){return a.tag===b.tag&&a.author===b.author&&a.subject===b.subject&&locKey(a.location)===locKey(b.location);}
  // Keep at most four already witnessed historical facts within the existing
  // book size. A landmark visit is history, never evidence that its route
  // remains safe today. Ordinary observations still age and are evicted.
@@ -152,6 +155,12 @@
    eligible.sort((a,b)=>(b.e.via==='firsthand')-(a.e.via==='firsthand')||b.e.at-a.e.at||b.i-a.i);
    const authors=new Set();let n=0;
    for(const {e,i} of eligible){if(authors.has(e.author))continue;keep.add(i);authors.add(e.author);if(++n>=count)break;}
+  }
+  // A still-retained reputation observation cannot be farmed by flooding other memories.
+  const subjects=new Set();
+  for(let i=entries.length-1;i>=0&&keep.size<limit;i--){
+   const e=entries[i];if(e.tag!=='reserveRespectWitness'||subjects.has(e.subject))continue;
+   subjects.add(e.subject);keep.add(i);
   }
   for(let i=entries.length-1;i>=0&&keep.size<limit;i--)keep.add(i);
   return entries.filter((_,i)=>keep.has(i));
@@ -243,7 +252,7 @@
      if(k==='shelter'||k==='repair')score+=9*weight;
     }else if(e.tag==='mealScarce'&&k==='eat'&&n.food>=22)score-=10*weight;
     else if(e.tag==='repairNeeded'&&k==='repair')score+=21*weight;
-    else if(!['woodlandTended','repairDone','livestockSafe'].includes(e.tag)&&tags[e.tag].action===k)score+=11*weight;
+    else if(!['woodlandTended','repairDone','livestockSafe','reserveRespectWitness'].includes(e.tag)&&tags[e.tag].action===k)score+=11*weight;
    }
    if(a.lastAction===k&&a.lastOutcome==='done'&&a.lastOutcomeAt!==null&&now>=a.lastOutcomeAt&&now-a.lastOutcomeAt<6500)score-=8;
    if(score>high){high=score;best=k;}
@@ -319,7 +328,7 @@
   }
   Object.assign(a,{lastAction:o.action,lastOutcome:o.outcome,lastOutcomeAt:now,lastTarget:target,decisionAt:null});
   const tag=o.tag,location=visitPoint(o.location);
-  if(location&&own(tags,tag)&&INSIGHT_ACTIONS.has(o.action)&&tags[tag].action===o.action&&
+  if(location&&tag!=='reserveRespectWitness'&&own(tags,tag)&&INSIGHT_ACTIONS.has(o.action)&&tags[tag].action===o.action&&
    (o.outcome!=='blocked'||tag==='blockedRoute'||tag==='mealScarce')){
    const newFact=!a.memory.some(e=>e.tag===tag&&e.author===id&&locKey(e.location)===locKey(location));
    if(addMemory(a,{tag,location,at:now,author:id,source:id,via:'firsthand'})&&newFact&&own(a.needs,'knowledge'))a.needs.knowledge=Math.min(100,a.needs.knowledge+16);
@@ -330,6 +339,20 @@
   if(!own(a.relationships,id)&&Object.keys(a.relationships).length>=TRUST_LIMIT)return;
   a.relationships[id]=Math.min(100,(a.relationships[id]??50)+delta);
  }
+ // Only an actual host-observed completed encounter may create reputation.
+ // Witness identity, distinct subject, location and original timestamp survive saves.
+ function observeReputation(book,witness,subject,{now,location,inReach=false,actual=false}={}){
+  const a=actor(book,witness),b=actor(book,subject),time=stamp(now),p=visitPoint(location);
+  if(!a||!b||typeof subject!=='string'||witness===subject||!subject.startsWith('dwarf-')||time===null||!p||inReach!==true||actual!==true)return false;
+  if(a.memory.some(e=>e.tag==='reserveRespectWitness'&&e.subject===subject&&recent(time,e)))return false;
+  if(!addMemory(a,{tag:'reserveRespectWitness',at:time,author:witness,source:witness,via:'firsthand',location:p,subject}))return false;
+  improveTrust(a,subject,4);a.decisionAt=null;return true;
+ }
+ function factLine(e){
+  const n={'dwarf-brokkr':'Brokkr','dwarf-sindri':'Sindri','dwarf-dave':'Dave','dwarf-watch':'the Forge watch'};
+  if(e?.tag==='reserveRespectWitness'&&own(n,e.subject))return 'I saw '+n[e.subject]+' respect a family food reserve.';
+  return tags[e?.tag]?.line||'';
+ }
  function shareable(book,from,to,{now,tag,inReach=false,firsthand=false,location=null}={}){
   const a=actor(book,from),b=actor(book,to),time=stamp(now);
   if(!a||!b||from===to||time===null||inReach!==true||tag!=null&&!own(tags,tag))return null;
@@ -338,6 +361,7 @@
   const seen=a.memory.slice().reverse().find(e=>(!tag||e.tag===tag)&&(recent(time,e)||tag==='dadTrail'&&e.tag==='dadTrail'&&time>=e.at)&&e.author!==to&&
    (!point||e.location?.x===point.x&&e.location?.y===point.y)&&
    (!firsthand||e.author===from&&e.source===from&&e.via==='firsthand')&&
+   (e.tag!=='reserveRespectWitness'||e.via==='firsthand'&&e.author===from&&e.source===from&&e.subject!==to&&(b.relationships[from]??50)>=53&&!b.memory.some(m=>m.tag===e.tag&&m.subject===e.subject&&recent(time,m)))&&
    !b.memory.some(m=>sameFact(m,e)&&(!firsthand||m.via==='firsthand'||!(replacesExpiredWolf(m,e,time)||e.tag==='pantryWear'&&e.at>m.at))));
   return seen?{...seen,location:visitPoint(seen.location)}:null;
  }
@@ -346,7 +370,7 @@
   if(!chosen)return false;
   const a=actor(book,from),b=actor(book,to);
   if(!addMemory(b,{...chosen,source:from,via:'conversation'}))return false;
-  improveTrust(b,from,3);improveTrust(a,to,1);b.decisionAt=null;
+  improveTrust(b,from,3);improveTrust(a,to,1);if(chosen.tag==='reserveRespectWitness')improveTrust(b,chosen.subject,2);b.decisionAt=null;
   if(own(b.needs,'knowledge'))b.needs.knowledge=Math.min(100,b.needs.knowledge+9);
   for(const person of [a,b])if(own(person.needs,'company'))person.needs.company=Math.min(100,person.needs.company+18);
   return true;
@@ -357,7 +381,7 @@
   return seen.tag==='wolfTrail'&&old.at<seen.at&&now-old.at>tags.wolfTrail.ttl;
  }
  function unfiledDiaryNote(a,author,time){
-  return a.memory.slice().reverse().find(e=>e.author===author&&e.via==='firsthand'&&recent(time,e)&&
+  return a.memory.slice().reverse().find(e=>e.author===author&&e.via==='firsthand'&&e.tag!=='reserveRespectWitness'&&recent(time,e)&&
    !a.diary.some(d=>sameFact(d,e)&&!replacesExpiredWolf(d,e,time)));
  }
  function hasDiaryNote(book,author,now){
@@ -420,5 +444,5 @@
   search(origin,carried,[],new Set(),0);
   return best?{...best,nodes:Math.min(nodes,128)}:null;
  }
- return Object.freeze({VERSION,THINK_MS,MEMORY_LIMIT,DIARY_LIMIT,TRUST_LIMIT,ROSTER_LIMIT,ACTIONS,profiles,tags,load,advance,advanceSocial,decide,feeling,chooseSite,craftTimberKnown,planSupply,record,share,shareable,hasDiaryNote,writeDiary,readDiary,learnDiary});
+ return Object.freeze({VERSION,THINK_MS,MEMORY_LIMIT,DIARY_LIMIT,TRUST_LIMIT,ROSTER_LIMIT,ACTIONS,profiles,tags,load,advance,advanceSocial,decide,feeling,chooseSite,craftTimberKnown,planSupply,record,observeReputation,factLine,share,shareable,hasDiaryNote,writeDiary,readDiary,learnDiary});
 });

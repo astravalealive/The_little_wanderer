@@ -25059,7 +25059,7 @@ function wandererMindShare(peer){
  const send=craft?{...opts,tag:'craftTimberSource',location:craft.location}:opts;
  const report=craft||residentAI.shareable(residentBook,'wanderer',peer.id,opts);
  const one=residentAI.share(residentBook,'wanderer',peer.id,send),two=residentAI.share(residentBook,peer.id,'wanderer',opts);
- if(one||two){wandererMindRun.talkLine=one&&report?residentAI.tags[report.tag].line:'Thank you. That is worth remembering.';wandererMindRun.talkUntil=state.residentClock+6000;save();}
+ if(one||two){wandererMindRun.talkLine=one&&report?residentAI.factLine(report):'Thank you. That is worth remembering.';wandererMindRun.talkUntil=state.residentClock+6000;save();}
  return one||two;
 }
 function wandererMindAdvance(dt){
@@ -30717,7 +30717,7 @@ function amyMindExchange(a,peer){
  if(one||two){
   // This is an actual exchange, not a generic sibling warning. Preserve
   // Amy's existing spoken-wolf and reader/diary provenance for both children.
-  const line=one?residentAI.tags[said.tag].line:'Thank you. I’ll remember that.';
+  const line=one?residentAI.factLine(said):'Thank you. I’ll remember that.';
   amyMindRun.voice={line,until:state.residentClock+dialogueReadDuration(line),peer:peer.id};amyMindRun.voicePeer=peer.a;
   a.dir=trollFacing(peer.a.x-a.x,peer.a.y-a.y);save();return true;
  }
@@ -32362,6 +32362,20 @@ function nannyDryMushrooms(a,t){
 }
 // Nanny only offers her own shared cooking surplus, never Haigen's backpack.
 // One local, paid, age-preserving sale per day, between the family meals.
+function familyWitnessReserve(a,d,now){
+ // Only awake outdoor people who can actually see both sides of the completed encounter.
+ const people=[
+  {id:'kev',a:grandBook.actors.kev,ok:grandMindOutside('kev',grandBook.actors.kev)},
+  {id:'amy',a:amyActor,ok:amyActor.ready&&!amyActor.room&&!amyActor.resting&&!sharedRaftActorRide('amy')&&amyCanStand(amyActor.x,amyActor.y)},
+  {id:'brian',a:brianActor,ok:brianMindOutside(brianActor)},
+  {id:'niko',a:nico,ok:nico.ready&&state.metNico&&nikoInMidgard()&&nikoOutside()&&!nikoAtHideaway()&&!nikoOrder},
+  {id:'haigen',a:state,ok:controlledSibling==='haigen'&&!siblingAway('haigen')&&dinnerOutside(state)&&!state.resting&&!state.raftAfloat&&!state.skiffAtSea},
+  {id:'inca',a:incaActor,ok:incaActor.ready&&!incaActor.room&&!incaActor.resting&&!incaActor.napping&&!siblingAway('inca')&&!incaVisit}
+ ];
+ for(const w of people)if(w.ok&&Number.isFinite(w.a.x)&&Number.isFinite(w.a.y)&&dist(w.a,a)<=105&&dist(w.a,d)<=105&&
+   grandStand(w.a.x,w.a.y)&&!campDanger(w.a.x,w.a.y)&&grandMindClear(w.a,a)&&grandMindClear(w.a,d))
+  residentAI.observeReputation(residentBook,w.id,dwarfMindId(d),{now,location:d,inReach:true,actual:true});
+}
 function nannyTradeJob(a,includeReserve=false){
  const phase=kevGroundPhase(),day=Math.floor(state.daytime/180),c=state.emberCampVisit,l=state.emberTrade;
  if(a!==grandBook.actors.nanny||!state.campClearingDone||!grandMindOutside('nanny',a)||campDanger(a.x,a.y)||
@@ -32398,6 +32412,7 @@ function sellNannyGoods(a,t){
   const witnessed=grandMindRecord('nanny',a,'trade','observed','family-reserve','campReserveProtected',place);
   const accepted=dwarfRecord(d,'trade','observed','camp-reserve','campReserveRespected',{x:d.x,y:d.y});
   if(witnessed&&accepted){
+   familyWitnessReserve(a,d,now);
    residentAI.share(residentBook,'nanny',peer,{now,inReach:true,firsthand:true,tag:'campReserveProtected',location:place});
    if(campDistance(state.x,state.y)<650)notify('Mam explained to '+d.name+' that the family needs its remaining food. They accepted her answer.',{passive:true});
    save();

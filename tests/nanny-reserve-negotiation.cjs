@@ -8,21 +8,21 @@ function fixture(id=2){
  const stash={vegetables:5,rawMeat:0,fish:5},entry={container:stash,view:{},book:{}},c={kind:'visiting',id,wait:0,cargo:0,packed:[],bought:0,paid:0};
  if(id===0)Object.assign(stash,{vegetables:3,rawMeat:3,fish:3});
  const trade={...emberTrade.clean(null),active:true,gold:8},wallet={purse:4},book=residentAI.load(null,{nanny:'grand-nanny',[peer]:peer});
- const flags={phase:45,safe:true,clear:true,outside:true,stand:true,save:true,provisions:0,risk:0,notices:0,saves:0},state={daytime:45,residentClock:1000,campClearingDone:true,emberCampVisit:c,emberTrade:trade,x:0,y:0};
- const ctx=vm.createContext({state,grandBook:{actors:{nanny:a}},grandparents:{meal:{m:{stash}}},emberCrew:{people:Array.from({length:4},(_,i)=>i===id?d:null)},emberCampAPI:emberTrade.campVisit,emberKitchenAPI:{count:()=>flags.provisions},emberKitchen:{},atelier:wallet,kevGroundPhase:()=>flags.phase,grandMindOutside:()=>flags.outside,campDanger:()=>!flags.safe,dist:(u,v)=>Math.hypot(u.x-v.x,u.y-v.y),auxPantry:k=>k==='nannyStash'?entry:null,pantryEcology:{sync(){},status:()=>({atRisk:flags.risk})},grandStand:()=>flags.stand,grandMindClear:()=>flags.clear,dwarfMind:()=>book.actors[peer],dwarfMindId:()=>peer,haigenMayReplaceSave:()=>flags.save,residentBook:book,residentAI,grandMindRecord:(id,a,action,outcome,target,tag,location)=>residentAI.record(book,id,{now:state.residentClock,action,outcome,target,tag,location,gain:0}),dwarfRecord:(d,action,outcome,target,tag,location)=>residentAI.record(book,peer,{now:state.residentClock,action,outcome,target,tag,location,gain:0}),campDistance:()=>0,notify(){flags.notices++;},save(){flags.saves++;}});
+ const flags={phase:45,safe:true,clear:true,outside:true,stand:true,save:true,provisions:0,risk:0,notices:0,saves:0,witnessCalls:0},state={daytime:45,residentClock:1000,campClearingDone:true,emberCampVisit:c,emberTrade:trade,x:0,y:0};
+ const ctx=vm.createContext({state,grandBook:{actors:{nanny:a}},grandparents:{meal:{m:{stash}}},emberCrew:{people:Array.from({length:4},(_,i)=>i===id?d:null)},emberCampAPI:emberTrade.campVisit,emberKitchenAPI:{count:()=>flags.provisions},emberKitchen:{},atelier:wallet,kevGroundPhase:()=>flags.phase,grandMindOutside:()=>flags.outside,campDanger:()=>!flags.safe,dist:(u,v)=>Math.hypot(u.x-v.x,u.y-v.y),auxPantry:k=>k==='nannyStash'?entry:null,pantryEcology:{sync(){},status:()=>({atRisk:flags.risk})},grandStand:()=>flags.stand,grandMindClear:()=>flags.clear,dwarfMind:()=>book.actors[peer],dwarfMindId:()=>peer,haigenMayReplaceSave:()=>flags.save,residentBook:book,residentAI,grandMindRecord:(id,a,action,outcome,target,tag,location)=>residentAI.record(book,id,{now:state.residentClock,action,outcome,target,tag,location,gain:0}),dwarfRecord:(d,action,outcome,target,tag,location)=>residentAI.record(book,peer,{now:state.residentClock,action,outcome,target,tag,location,gain:0}),familyWitnessReserve(){flags.witnessCalls++;},campDistance:()=>0,notify(){flags.notices++;},save(){flags.saves++;}});
  vm.runInContext(source.slice(start,end),ctx);
  return {a,d,ctx,flags,book,peer,stash,c,trade,wallet,state,job:(reserve=true)=>ctx.nannyTradeJob(a,reserve),meet:t=>ctx.sellNannyGoods(a,t)};
 }
 for(const id of [0,2]){
  const f=fixture(id);assert.equal(f.job(false),null);const job=f.job();assert.equal(job.resource,'reserve');const snapshot=JSON.stringify([f.stash,f.c,f.trade,f.wallet]);
- assert.equal(f.meet(job),false,'cannot talk from a distance');assert.equal(f.book.actors.nanny.memory.length,0);
+ assert.equal(f.meet(job),false,'cannot talk from a distance');assert.equal(f.book.actors.nanny.memory.length,0);assert.equal(f.flags.witnessCalls,0);
  Object.assign(f.a,job.goal);assert.equal(f.meet(job),false,'no fake sale result');assert.equal(JSON.stringify([f.stash,f.c,f.trade,f.wallet]),snapshot);
- assert.equal(f.flags.notices,1);assert.equal(f.flags.saves,1);
+ assert.equal(f.flags.notices,1);assert.equal(f.flags.saves,1);assert.equal(f.flags.witnessCalls,1);
  assert.ok(f.book.actors.nanny.memory.some(e=>e.tag==='campReserveProtected'&&e.via==='firsthand'));
  assert.ok(f.book.actors[f.peer].memory.some(e=>e.tag==='campReserveRespected'&&e.via==='firsthand'));
  assert.ok(f.book.actors[f.peer].memory.some(e=>e.tag==='campReserveProtected'&&e.via==='conversation'&&e.source==='nanny'));
  assert.equal(f.book.actors.nanny.relationships[f.peer],51);assert.equal(f.book.actors[f.peer].relationships.nanny,53);
- assert.equal(f.job(),null,'one explanation per visitor cooldown');assert.equal(f.meet(job),false);assert.equal(f.flags.notices,1);
+ assert.equal(f.job(),null,'one explanation per visitor cooldown');assert.equal(f.meet(job),false);assert.equal(f.flags.notices,1);assert.equal(f.flags.witnessCalls,1);
  const restored=residentAI.load(JSON.parse(JSON.stringify(f.book)),{nanny:'grand-nanny',[f.peer]:f.peer});assert.ok(restored.actors[f.peer].memory.some(e=>e.tag==='campReserveRespected'));
  f.stash.vegetables=6;assert.equal(f.job().resource,'vegetables','genuine sale takes priority despite refusal memory');assert.equal(f.job(false).resource,'vegetables');
 }
