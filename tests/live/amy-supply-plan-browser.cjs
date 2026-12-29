@@ -13,6 +13,10 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
  p.on('pageerror',e=>errors.push(e.message));await p.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
  await p.route('**/haigen-engine-v588.js?*',async r=>{const a=await r.fetch(),s=await a.text(),k=' window.__v127Bridge={';assert.equal(s.split(k).length,2);await r.fulfill({response:a,body:s.replace(k,`
  const planLoaded=structuredClone(state.amyLodging.supplyPlan),bagLoaded=state.amyLodging.berries;
+ // Preserve this synthetic safe-route fixture through reload, before real
+ // animation frames can change the test's demand or trigger unrelated NPC
+ // work. The manually stepped actual Amy tick below remains unmodified.
+ if(planLoaded){pageSuspended=true;for(const beast of [...beasts,...regionalWildlife])if(hostileWildlife(beast))beast.residentRepelledUntil=time+600000;}
  let bootTravel=0,bootDry=true,bootDelivery=null;
  const originalAmyTick=tickAmy;
  tickAmy=function(dt){
@@ -69,7 +73,7 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
    if(!writeGameSave(true))throw Error('write');return {before,setup,plan,first,replan,afterContention,firstWalk,mid,midStock};
   },
   resume(){
-   pageSuspended=true;amyTrip.greetAfter=state.residentClock+100000;amyTrip.observeAt=state.residentClock+100000;
+   pageSuspended=true;for(const beast of [...beasts,...regionalWildlife])if(hostileWildlife(beast))beast.residentRepelledUntil=time+600000;amyTrip.greetAfter=state.residentClock+100000;amyTrip.observeAt=state.residentClock+100000;
    const loaded=structuredClone(state.amyLodging.supplyPlan),before=this.stock(),pre=bootTravel;
    if(bootDelivery)return {loaded,before,walked:{distance:bootDelivery.distance,dry:bootDelivery.dry},after:bootDelivery.stock,contributions:bootDelivery.contributions.filter(c=>c.id==='amy'&&c.key==='berries'),canCook:bootDelivery.canCook,remaining:null,picked:bootDelivery.picked};
    const walked=this.run(2000,()=>grandparents.meal.m.stash.berries===6);
@@ -97,6 +101,7 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
  await p.reload({waitUntil:'domcontentloaded'});await ready();
  const loaded=await p.evaluate(()=>amyPlanQA.loaded());assert.deepEqual(loaded,{plan:r.mid,bag:r.midStock.bag});
  const result=await p.evaluate(()=>amyPlanQA.resume());console.log('RESUME',width,height,JSON.stringify(result));
+ assert.deepEqual(result.loaded,r.mid,'resume the actual saved plan before independent startup work');assert.deepEqual(result.before,r.midStock,'same restored stock at the start of the real walk');
  assert.ok(result.walked.distance>30&&result.walked.dry&&result.after.bag===2&&result.after.stash===6&&result.canCook&&!result.remaining);
  assert.deepEqual(result.contributions,[{id:'amy',key:'berries',count:6}]);
  for(const key of ['food','berries','rawMeat','fish'])assert.equal(result.after[key],r.before[key]);
