@@ -3,6 +3,11 @@ const fs=require('fs'),assert=require('node:assert/strict'),{chromium}=require(p
 const gameURL=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8795/haigen.html');assert.equal(gameURL.hostname,'127.0.0.1');gameURL.searchParams.set('coords','1');
 const src=fs.readFileSync(require('node:path').join(__dirname,'../../haigen-engine-v588.js'),'utf8'),marker='requestAnimationFrame(frame);/* Clean Slate';
 const hooks=`window.__riverMigration=southernRiverStatus;
+// Snapshot the real deserialized route books synchronously at the end of
+// engine initialization, immediately before its first animation frame. This
+// observes the actual reload without pausing the world or suppressing normal
+// startup. Independent characters may legitimately learn new cells afterward.
+const captureRiverRouteReload=sessionStorage.getItem('riverRouteMemoryReload')==='1';
 window.__riverWalk={
  stage(who,i,off=false){
   releaseMovement();state.autonomy=false;state.resting=false;state.health=100;state.energy=100;state.hunger=100;state.daytime=42;close();
@@ -42,7 +47,7 @@ window.__riverWalk={
  },
  routeMemory(who){const mine=who==='inca'?incaMind():haigenMind,other=who==='inca'?haigenMind:incaMind();return {mine:structuredClone(mine.routeMemory||{}),other:structuredClone(other.routeMemory||{})};},
  clearRouteMemory(){haigenMind.routeMemory={};incaMind().routeMemory={};learnedJourney=null;incaActor.journeyCells=null;incaActor.routeJourney=null;},
- freezeMemory(who){pageSuspended=true;state.autonomy=false;save();return this.routeMemory(who);},
+ freezeMemory(who){pageSuspended=true;state.autonomy=false;sessionStorage.setItem('riverRouteMemoryReload','1');if(!save())throw Error('Could not persist fixture route memory');return this.routeMemory(who);},
  autoCross(who,i,rows,interrupt=false){
   const b=southernRiver.bridges[i],q=rows.find(q=>q.i===i&&q.side===(i===0?-1:1)&&q.d===45&&q.bend===0)||rows.find(q=>q.i===i);
   if(!q)throw Error('No genuine collision-checked river route');
@@ -69,7 +74,11 @@ window.__riverWalk={
   return {done,before,target:q.z,last:trace.at(-1),trace,arrival:dist(a,q.z),cells:[...cells].sort(),memory:this.routeMemory(who)};
  },
  map(){pageSuspended=true;showMap();}
-};`;
+};
+if(captureRiverRouteReload){
+ window.__riverReloadMemory={haigen:window.__riverWalk.routeMemory('haigen'),inca:window.__riverWalk.routeMemory('inca')};
+ sessionStorage.removeItem('riverRouteMemoryReload');
+}`;
 (async()=>{const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});try{
 for(const [i,who,width,height] of [[0,'haigen',390,844],[1,'inca',1024,768]]){
  const p=await browser.newPage({viewport:{width,height},isMobile:true,hasTouch:true});const errors=[];p.on('pageerror',e=>{errors.push(e.message);console.log('ERROR',e.message)});
@@ -116,6 +125,6 @@ for(const [i,who,width,height] of [[0,'haigen',390,844],[1,'inca',1024,768]]){
  if(process.env.RIVER_QA_OUT)for(const y of (i===0?[2024,3550]:[6010,8223])){await p.evaluate(y=>window.__riverWalk.view(y),y);await p.waitForTimeout(700);await p.evaluate(y=>window.__riverWalk.view(y),y);await p.screenshot({path:require('node:path').join(process.env.RIVER_QA_OUT,'river-revised-'+y+'.png')});}
  await p.evaluate(()=>window.__riverWalk.map());if(process.env.RIVER_QA_OUT)await p.screenshot({path:require('node:path').join(process.env.RIVER_QA_OUT,'river-chart-'+width+'.png')});
  await p.reload({waitUntil:'domcontentloaded',timeout:45000});await p.waitForFunction(()=>window.__haigenWorldReady&&window.__riverWalk,undefined,{timeout:85000});
- assert.deepEqual(await p.evaluate(who=>window.__riverWalk.routeMemory(who),who),saved,'actual route counts changed across reload');assert.deepEqual(errors,[]);await p.close();
+ const restored=await p.evaluate(who=>window.__riverReloadMemory?.[who],who);assert.ok(restored,'startup did not capture real reloaded route books');assert.deepEqual(restored,saved,'actual route counts changed across reload before simulation resumed');console.log(who,'startup route memory restored',JSON.stringify({mine:Object.keys(restored.mine).length,other:Object.keys(restored.other).length}));assert.deepEqual(errors,[]);await p.close();
 }
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
