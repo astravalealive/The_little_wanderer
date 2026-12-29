@@ -45,6 +45,45 @@ window.__riverWalk={
   }
   return {rows,edges};
  },
+ resourceSightings(who){
+  pageSuspended=true;releaseMovement();close();state.autonomy=false;state.resting=false;state.daytime=42;
+  const a=who==='inca'?incaActor:state,peer=who==='inca'?'haigen':'inca';
+  const old={x:a.x,y:a.y,dir:a.dir},oldFacing=playerMotion.dir,oldBook=structuredClone(state.fieldKnowledge||{}),oldClock=state.residentClock;
+  Object.assign(a,{ready:true,room:null,napping:false});controlledSibling=who;
+  let bush=null;
+  for(const o of objects){
+   if(o.type!=='bush'||!teamSceneryOK(o)||!berryReady(o))continue;
+   for(const [dx,dy,dir] of [[0,36,'up'],[36,0,'left'],[0,-36,'down'],[-36,0,'right']]){
+    const x=o.x+dx,y=o.y+dy;if(!autoStand(x,y))continue;
+    Object.assign(a,{x,y,dir});if(who==='haigen')playerMotion.dir=dir;
+    if(!siblingSenseOutside(who))continue;
+    const sight=woodlandSightFrom(a);
+    if(!sight.scenery.includes(o)||!sight.sees(o))continue;
+    const near=sight.scenery.filter(v=>haigenForageKinds[v.type]&&teamSceneryOK(v)&&flowerHasHabitat(v)&&sight.sees(v)).sort((u,v)=>dist(a,u)-dist(a,v)).slice(0,3);
+    if(near.includes(o)){bush=o;break;}
+   }
+   if(bush)break;
+  }
+  if(!bush)throw Error('No genuine visible berry source found');
+  const spot={x:a.x,y:a.y},peerBefore=JSON.stringify(fieldBook(peer)),id=bush.id,oldAt=state.harvestedAt[id],hadAt=Object.hasOwn(state.harvestedAt,id);
+  const own=()=>fieldBook(who).find(e=>e?.key===resourceSightingKey(bush));
+  const tick=()=>{state.residentClock+=2100;return observeSiblingResources(who);};
+  try{
+   tick();const first=structuredClone(own());if(first?.status!=='productive')throw Error('Actual visible ripe bush not remembered');
+   state.harvestedAt[id]=Date.now();
+   if(berryReady(bush))throw Error('Fixture did not deplete real bush');
+   // Departure: the resource must be outside real sight, not mocked invisible.
+   Object.assign(a,{x:spot.x+1200,y:spot.y+1200});tick();
+   const unseen=own()?.status;
+   Object.assign(a,spot);tick();const depleted=own()?.status,deadBias=resourceSightingBias(who,bush);
+   delete state.harvestedAt[id];tick();const regrown=own()?.status,readyBias=resourceSightingBias(who,bush);
+   return {id,spot,first,unseen,depleted,regrown,deadBias,readyBias,peerUnchanged:JSON.stringify(fieldBook(peer))===peerBefore};
+  }finally{
+   if(hadAt)state.harvestedAt[id]=oldAt;else delete state.harvestedAt[id];
+   state.fieldKnowledge=oldBook;state.residentClock=oldClock;resourceSightingScanAt[who]=-Infinity;
+   Object.assign(a,old);playerMotion.dir=oldFacing;
+  }
+ },
  routeMemory(who){const mine=who==='inca'?incaMind():haigenMind,other=who==='inca'?haigenMind:incaMind();return {mine:structuredClone(mine.routeMemory||{}),other:structuredClone(other.routeMemory||{})};},
  clearRouteMemory(){haigenMind.routeMemory={};incaMind().routeMemory={};learnedJourney=null;incaActor.journeyCells=null;incaActor.routeJourney=null;},
  freezeMemory(who){pageSuspended=true;state.autonomy=false;sessionStorage.setItem('riverRouteMemoryReload','1');if(!save())throw Error('Could not persist fixture route memory');return this.routeMemory(who);},
@@ -123,6 +162,11 @@ for(const [i,who,width,height] of [[0,'haigen',390,844],[1,'inca',1024,768]]){
  await p.route('**/haigen-engine-v588.js?*',r=>r.fulfill({body:src.replace(marker,hooks+'\n'+marker),contentType:'application/javascript'}));
  await p.goto(gameURL.href,{waitUntil:'domcontentloaded',timeout:45000});await p.waitForFunction(()=>window.__haigenWorldReady&&window.__riverWalk,undefined,{timeout:85000});await p.locator('#woodlandOpening').waitFor({state:'hidden',timeout:60000});
  assert(await p.evaluate(()=>window.__riverMigration.ok));
+ const sightings=await p.evaluate(who=>window.__riverWalk.resourceSightings(who),who);
+ assert.equal(sightings.first.status,'productive');assert.equal(sightings.unseen,'productive');
+ assert.equal(sightings.depleted,'depleted');assert.equal(sightings.regrown,'productive');
+ assert.equal(sightings.deadBias,0);assert.equal(sightings.readyBias,45);assert(sightings.peerUnchanged);
+ console.log('Real local resource observation',who,JSON.stringify(sightings));
  const joy=await p.locator('#joy').boundingBox(),cx=joy.x+joy.width/2,cy=joy.y+joy.height/2,cdp=await p.context().newCDPSession(p);
  const input=async (type,points)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:points});
  for(const off of [false,true]){
