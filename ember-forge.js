@@ -240,7 +240,12 @@
      !crew.people.some(other=>other.mode==='leaving'||other.mode==='descending'))change('approach');
     else{d.hunger=Math.min(100,d.hunger+dt*.00021);outdoors(d,'yard',dt);}
    }else if(d.mode==='approach'){
-    if(outdoors(d,'approach',dt))change('arriving');
+    // Old saves can contain opposing walkers on the same narrow stairs.
+    // Give already-descending traffic priority; the incoming dwarf turns
+    // back on the same physical path, not through the other actor or a wall.
+    if(crew.people.some(other=>other!==d&&(other.mode==='leaving'||other.mode==='descending'))){
+     const leg=d.leg;if(leg<0)change('yard');else{change('descending');d.leg=Math.max(0,leg-1);}
+    }else if(outdoors(d,'approach',dt))change('arriving');
    }else if(d.mode==='arriving'&&d.elapsed>=indoorMs[id]){
     change('work');
    }else if(d.mode==='work'){
@@ -255,9 +260,9 @@
     if(!underway&&q?.paths.toCook&&d.id===kitchen?.lead&&d.id!==supplyVisitor)change('toCook');
     else if(!underway&&q&&(d.hunger>=hungry&&edible(d)>0&&(!seats||seats.includes(d))||kitchen?.observe?.(d.id)))change('toMeal');
     else if(!underway&&q&&d.fatigue>=tired)change('toBed');
-    else if(!underway&&d.id===supplyVisitor&&!showroomCall&&!crew.people.some(other=>other.mode==='leaving'||other.mode==='descending'))change('leaving');
+    else if(!underway&&d.id===supplyVisitor&&!showroomCall&&!crew.people.some(other=>other!==d&&['approach','arriving','leaving','descending'].includes(other.mode)))change('leaving');
     else if((watch?!showroomCall&&d.elapsed>=44000:!wants&&d.elapsed>=breakDelay[id])&&
-     !crew.people.some(other=>other.mode==='approach'||other.mode==='arriving'||other.mode==='leaving'))change('leaving');
+     !crew.people.some(other=>other!==d&&['approach','arriving','leaving','descending'].includes(other.mode)))change('leaving');
    }else if(d.mode==='toCook'){
     if(!q.paths.toCook)change('work');
     else if(d.elapsed>=q.ms.toCook)change(kitchen?.start(d.id)?'cook':'fromCook');

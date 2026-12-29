@@ -20166,9 +20166,41 @@ function emberYardYield(d,group,dt){
  d.target=null;d.path=[];d.stalledMs=0;d.waitUntil=emberCrewTime+1200;d.lastTick=emberCrewTime;
  emberDwarfWalk(d,best,dt,group);return true;
 }
+// A parked yard resident can be trapped against the cliff. Keep the
+// actual traveller on the authored stair, but allow a verified lateral
+// lane around the obstruction instead of waiting forever at its centre.
+function emberStairDetour(d,leg,inwards,group){
+ const target=emberCrewTrail[leg],from=emberCrewTrail[leg+(inwards?-1:1)];
+ if(!target||!from)return null;
+ const dx=target.x-from.x,dy=target.y-from.y,len=Math.hypot(dx,dy);
+ if(len<1)return null;
+ const nx=-dy/len,ny=dx/len,others=group.filter(q=>q!==d),safe=p=>autoStand(p.x,p.y)&&emberDoorApron(p.x,p.y)&&others.every(q=>dist(q,p)>=54-1e-6);
+ const line=(a,b)=>{const steps=Math.max(1,Math.ceil(dist(a,b)/4));for(let i=1;i<=steps;i++)if(!safe({x:a.x+(b.x-a.x)*i/steps,y:a.y+(b.y-a.y)*i/steps}))return false;return true;};
+ const goals=[0,18,-18,32,-32,46,-46].map(offset=>({x:target.x+nx*offset,y:target.y+ny*offset})).filter(safe);
+ for(const p of goals)if(line(d,p))return [p];
+ if(!goals.length)return null;
+ // Bounded local search, only on dry authored stair footing. The centre
+ // waypoint may be occupied, so any legal lateral point across its
+ // cross-section is equivalent. Each real stride is checked again.
+ const step=10,nodes=[{x:d.x,y:d.y,ix:0,iy:0,parent:-1}],seen=new Set(['0:0']);
+ for(let i=0;i<nodes.length&&i<360;i++){
+  const a=nodes[i];
+  for(const g of goals)if(dist(a,g)<=step*1.6&&line(a,g)){
+   const path=[g];for(let j=i;j>0;j=nodes[j].parent)path.unshift({x:nodes[j].x,y:nodes[j].y});return path;
+  }
+  for(const [u,v] of [[1,0],[0,1],[-1,0],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){
+   const ix=a.ix+u,iy=a.iy+v,k=ix+':'+iy;if(seen.has(k))continue;seen.add(k);
+   const b={x:d.x+ix*step,y:d.y+iy*step,ix,iy,parent:i};
+   if(dist(b,d)>Math.max(100,dist(d,target)+60)||!line(a,b))continue;
+   nodes.push(b);if(nodes.length>=360)break;
+  }
+ }
+ return null;
+}
 function walkEmberDuty(d,mode,dt){
  const group=emberCrew.people.filter(p=>!emberForge.inRoom(p));
  if(mode==='yard'){
+  d.stairDetour=null;d.stairDetourKey=null;
   if(!autoStand(d.x,d.y)&&autoStand(d.home.x,d.home.y)){d.x=d.home.x;d.y=d.home.y;d.target=null;d.path=[];}
   if(!emberYardYield(d,group,dt)&&!dwarfYardClue(d,dt,group))updateEmberDwarf(d,group,emberCrewTime,autoStand,awakeningRoute,Math.random);return false;
  }
@@ -20197,7 +20229,16 @@ function walkEmberDuty(d,mode,dt){
  if(d.leg<0)return true;
  const p=emberCrewTrail[d.leg];
  if(!p)return true;
- if(emberDwarfWalk(d,p,dt,group))d.leg+=inwards?1:-1;
+ const key=mode+':'+d.leg;
+ if(d.stairDetourKey!==key){d.stairDetourKey=key;d.stairDetour=null;d.stairDetourRetry=0;}
+ if(d.stairDetour?.length){
+  const arrived=emberDwarfWalk(d,d.stairDetour[0],dt,group);
+  if(arrived){d.stairDetour.shift();if(!d.stairDetour.length){d.stairDetour=null;d.leg+=inwards?1:-1;}}
+  else if(!d.moving){d.stairDetour=null;d.stairDetourRetry=emberCrewTime+350;}
+ }else if(emberDwarfWalk(d,p,dt,group))d.leg+=inwards?1:-1;
+ else if(!d.moving&&emberCrewTime>=(d.stairDetourRetry||0)){
+  d.stairDetour=emberStairDetour(d,d.leg,inwards,group);d.stairDetourRetry=emberCrewTime+500;
+ }
  return inwards?d.leg>=emberCrewTrail.length:d.leg<0;
 }
 const emberSupplyRoute=(()=>{

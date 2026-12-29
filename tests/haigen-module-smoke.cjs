@@ -12,6 +12,7 @@ require('./sibling-temporary-route-recovery.cjs');
 require('./sibling-resource-sightings.cjs');
 require('./sibling-practical-proficiency.cjs');
 require('./ember-kitchen-recall.cjs');
+require('./ember-stair-traffic.cjs');
 require('./optional-navigation-fallback.cjs');
 const fs=require('node:fs'), vm=require('node:vm'), assert=require('node:assert/strict');
 const html=fs.readFileSync('haigen.html','utf8');
