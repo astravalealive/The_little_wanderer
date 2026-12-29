@@ -11,7 +11,7 @@ window.harvestQA={
   state.fieldKnowledge={haigen:[],inca:[]};autoIgnore.clear();autoDestination=null;autoPause=0;autoRouteRetryAt=0;autoResetNav();
   incaActor.ready=false;amyActor.ready=false;siblingTalk=null;siblingExpedition=null;haigenLeisure=null;incaLeisure=null;
  },
- read(){const q=chosen;return {chosen:q?.o?.id??q?.o?.seed,point:q?{x:q.o.x,y:q.o.y}:null,berries:state.berries,mushrooms:state.mushrooms,medicinal:state.medicinalMushrooms,flowerFinds:state.flowerFinds,herbs:{...state.herbs},field:structuredClone(fieldBook('haigen')),inca:structuredClone(fieldBook('inca')),player:{x:state.x,y:state.y},orders:state.teamOrders.map(j=>[j.ref.kind,j.ref.id,j.actor]),selected:teamSelection?.id??null,
+ read(){const q=chosen;return {chosen:q?.o?.id??q?.o?.seed,point:q?{x:q.o.x,y:q.o.y}:null,berries:state.berries,mushrooms:state.mushrooms,medicinal:state.medicinalMushrooms,flowerFinds:state.flowerFinds,herbs:{...state.herbs},field:structuredClone(fieldBook('haigen')),inca:structuredClone(fieldBook('inca')),practical:typeof siblingPracticalSkills==='function'?[siblingPracticalSkills('haigen'),siblingPracticalSkills('inca')]:null,player:{x:state.x,y:state.y},orders:state.teamOrders.map(j=>[j.ref.kind,j.ref.id,j.actor]),selected:teamSelection?.id??null,
  stamp:q?state.harvestedAt[q.kind==='fungi'?'fungi:'+q.o.seed:q.o.id]||0:0};},
  manual(kind){
   this.prep();
@@ -83,16 +83,16 @@ for(const [width,height] of [[390,844],[1024,768]].filter(([w])=>!process.env.PR
   const before=await p.evaluate(k=>harvestQA.manual(k),kind);
   await p.locator('#interactBtn').tap();const after=await p.evaluate(()=>harvestQA.read());console.log('MANUAL',width,kind,JSON.stringify({before,after}));
   assert.ok(after.stamp>before.stamp);const f=kind==='bush'?'berries':'mushrooms';
-  assert.equal(fact(after,f).length,baseline?0:1);assert.deepEqual(after.inca,[]);
+  assert.equal(fact(after,f).length,baseline?0:1);assert.deepEqual(after.inca,[]);if(!baseline){assert.equal(after.practical[0].foraging,before.practical[0].foraging+1);assert.deepEqual(after.practical[1],before.practical[1]);}
   if(kind==='bush')assert.equal(after.berries,before.berries+3);else assert.ok(after.mushrooms===before.mushrooms+2||after.medicinal===before.medicinal+1);
-  await p.locator('#interactBtn').tap();const second=await p.evaluate(()=>harvestQA.read());assert.equal(second.stamp,after.stamp);assert.equal(fact(second,f).length,baseline?0:1);
+  await p.locator('#interactBtn').tap();const second=await p.evaluate(()=>harvestQA.read());assert.equal(second.stamp,after.stamp);assert.equal(fact(second,f).length,baseline?0:1);if(!baseline)assert.deepEqual(second.practical,after.practical,'depleted repeat cannot earn experience');
  }
  const mark=await p.evaluate(()=>harvestQA.mark());assert.equal(await p.evaluate(({x,y})=>document.elementFromPoint(x,y)?.id,mark.at),'game');
  await p.touchscreen.tap(mark.at.x,mark.at.y);assert.equal((await p.evaluate(()=>harvestQA.read())).selected,mark.before.chosen);
  await p.locator('#interactBtn').tap();const assigned=await p.evaluate(()=>harvestQA.read());assert.deepEqual(assigned.orders,[['flower',mark.before.chosen,'haigen']]);
- const done=await p.evaluate(()=>harvestQA.stepMarked());console.log('MARK',width,JSON.stringify(done));assert.equal(done.orders.length,0);assert.ok(done.walked>40);assert.equal(done.dry,true);assert.equal(done.herbs[mark.flower],(mark.before.herbs[mark.flower]||0)+1);assert.equal(fact(done,'flowers').length,baseline?0:1);assert.deepEqual(done.inca,[]);
- const directed=await p.evaluate(()=>harvestQA.directed());console.log('DIRECTED',width,JSON.stringify(directed));assert.equal(directed.berries,3);assert.ok(directed.walked>15);assert.equal(directed.dry,true);if(baseline)assert.ok(directed.hiddenStamp>0);else{assert.equal(directed.hiddenStamp,0);assert.ok(directed.stamp>0);assert.equal(fact(directed,'berries').length,1);}
- if(!baseline){const final=await p.evaluate(()=>harvestQA.save());await load(true);const restored=await p.evaluate(()=>harvestQA.read());assert.deepEqual([restored.berries,restored.field],[final.berries,final.field]);assert.equal(restored.inca.some(e=>e.kind==='berries'&&e.x===final.point.x&&e.y===final.point.y),false);console.log('RESTORED',width,JSON.stringify({berries:restored.berries,field:restored.field}));}
+ const done=await p.evaluate(()=>harvestQA.stepMarked());console.log('MARK',width,JSON.stringify(done));assert.equal(done.orders.length,0);assert.ok(done.walked>40);assert.equal(done.dry,true);assert.equal(done.herbs[mark.flower],(mark.before.herbs[mark.flower]||0)+1);assert.equal(fact(done,'flowers').length,baseline?0:1);assert.deepEqual(done.inca,[]);if(!baseline){assert.deepEqual(assigned.practical,mark.before.practical,'assignment alone cannot earn experience');assert.equal(done.practical[0].foraging,mark.before.practical[0].foraging+1);assert.deepEqual(done.practical[1],mark.before.practical[1]);}
+ const directed=await p.evaluate(()=>harvestQA.directed());console.log('DIRECTED',width,JSON.stringify(directed));assert.equal(directed.berries,3);assert.ok(directed.walked>15);assert.equal(directed.dry,true);if(baseline)assert.ok(directed.hiddenStamp>0);else{assert.equal(directed.hiddenStamp,0);assert.ok(directed.stamp>0);assert.equal(fact(directed,'berries').length,1);assert.equal(directed.practical[0].foraging,done.practical[0].foraging+1);assert.deepEqual(directed.practical[1],done.practical[1]);}
+ if(!baseline){const final=await p.evaluate(()=>harvestQA.save());await load(true);const restored=await p.evaluate(()=>harvestQA.read());assert.deepEqual([restored.berries,restored.field,restored.practical],[final.berries,final.field,final.practical]);assert.equal(restored.inca.some(e=>e.kind==='berries'&&e.x===final.point.x&&e.y===final.point.y),false);console.log('RESTORED',width,JSON.stringify({berries:restored.berries,field:restored.field}));}
  assert.deepEqual(errors,[]);await p.close();
 }
 }finally{await b.close()}})().catch(e=>{console.error(e);process.exit(1)});
