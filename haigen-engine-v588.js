@@ -5620,7 +5620,7 @@ function learnHaigenForage(o){
  if(!prior)recordFieldLesson('haigen',kind,o,line);
  else if(prior.x!==o.x||prior.y!==o.y||prior.source!=='experience'){
   // Refine a legacy/imparted cell only after this genuine harvest.
-  Object.assign(prior,{kind,x:o.x,y:o.y,detail:line,source:'experience',at:Date.now()});
+  Object.assign(prior,{kind,x:o.x,y:o.y,detail:line,source:'experience',at:Date.now(),gameDay:1+Math.floor(state.daytime/180)});
  }
 }
 const autoTarget=(requested=mindChooseResource())=>{
@@ -6140,7 +6140,7 @@ function recordFieldLesson(who,kind,p,detail){
  if(!Number.isFinite(p.x)||!Number.isFinite(p.y))return null;
  const book=fieldBook(who),key=kind+':'+Math.round(p.x/120)+':'+Math.round(p.y/120);
  if(book.some(e=>e?.key===key))return null;
- const entry={key,kind,x:p.x,y:p.y,detail,source:'experience',at:Date.now()};
+ const entry={key,kind,x:p.x,y:p.y,detail,source:'experience',at:Date.now(),gameDay:1+Math.floor(state.daytime/180)};
  book.push(entry);if(book.length>100)book.shift();return entry;
 }
 // A successful worker experience may refine an already heard/legacy cell.
@@ -6150,7 +6150,7 @@ function recordOrRefineFieldExperience(who,kind,p,detail){
  const key=kind+':'+Math.round(p.x/120)+':'+Math.round(p.y/120),prior=fieldBook(who).find(e=>e?.key===key);
  if(!prior)return recordFieldLesson(who,kind,p,detail);
  if(prior.x===p.x&&prior.y===p.y&&prior.source==='experience')return null;
- return Object.assign(prior,{kind,x:p.x,y:p.y,detail,source:'experience',at:Date.now()});
+ return Object.assign(prior,{kind,x:p.x,y:p.y,detail,source:'experience',at:Date.now(),gameDay:1+Math.floor(state.daytime/180)});
 }
 function recordSharedBerryDiscovery(resource){
  const h=recordFieldLesson('haigen','berries',resource,'Shared harvest');
@@ -6265,7 +6265,7 @@ function ironsideTrailJournal(){
 }
 const haigenFamily=window.HaigenFamilyStory;
 function siblingFamilyKnown(actor){
- return {metAmy:state.familyAmyMeet?.[actor]===true,lightleaf:state.alfheimLightleaf?.[actor]===true,leaflet:window.HaigenAlfheim?.leaflet,field:state.fieldKnowledge?.[actor]};
+ return {metAmy:state.familyAmyMeet?.[actor]===true,lightleaf:state.alfheimLightleaf?.[actor]===true,leaflet:window.HaigenAlfheim?.leaflet,field:state.fieldKnowledge?.[actor],now:Date.now(),gameDay:1+Math.floor(state.daytime/180)};
 }
 function siblingMemoryAnswer(actor,message,previousQuestion=''){
  if(/\b(?:ledger|salvage)\b/i.test(String(message||''))&&/\?|^(?:tell me|what|did|do|where|have|is|was)\b/i.test(String(message||''))){
@@ -13500,7 +13500,13 @@ function ravenPanel(name){
  const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const d=ravenData();
  const lived=actor=>siblingLivedMemories(actor).map(e=>'<p>'+safe(haigenFamily.recallText(e))+'</p>').join('');
- if(name==='muninn'){open('<h2>Muninn · Memory</h2><h3>Haigen</h3><p>'+safe(haigenFamily.relationship('haigen'))+'</p>'+lived('haigen')+((state.memories||[]).slice(-30).reverse().map(m=>'<p>'+safe(m)+'</p>').join('')||'<p>No other entries yet.</p>')+'<h3>Inca</h3><p>'+safe(haigenFamily.relationship('inca'))+'</p>'+lived('inca')+incaMind().memories.slice(-30).reverse().map(m=>'<p>'+safe(m.thought)+'</p>').join(''));return;}
+ const relevant=actor=>{
+  const needs=actor==='haigen'?state:incaMind().needs,concern=currentRavenConcern(needs);
+  if(!concern)return '';
+  const rule=validRavenConcern(concern),memory=haigenFamily.recallConcern(actor,siblingFamilyKnown(actor),concern);
+  return '<p><b>Present concern: '+safe(rule.label)+' '+safe(concern.value)+'%</b><br>'+safe(memory?memory.text:'No matching recorded event yet.')+'</p>';
+ };
+ if(name==='muninn'){open('<h2>Muninn · Memory</h2><h3>Haigen</h3><p>'+safe(haigenFamily.relationship('haigen'))+'</p>'+relevant('haigen')+lived('haigen')+((state.memories||[]).slice(-30).reverse().map(m=>'<p>'+safe(m)+'</p>').join('')||'<p>No other entries yet.</p>')+'<h3>Inca</h3><p>'+safe(haigenFamily.relationship('inca'))+'</p>'+relevant('inca')+lived('inca')+incaMind().memories.slice(-30).reverse().map(m=>'<p>'+safe(m.thought)+'</p>').join(''));return;}
  const cards=d.outbox.filter(m=>m.status!=='in-flight').slice(-40).reverse().map((m,i)=>{
   const label={pending:'Awaiting your answer',approved:'Granted',denied:'Declined'}[m.status]||'Thought';
   const concern=validRavenConcern(m.concern);
@@ -35952,7 +35958,7 @@ function takeIncaBerryHarvest(o,a,m,line){
  const prior=book.find(e=>e?.key===key);
  if(!prior)recordFieldLesson('inca','berries',o,line);
  else if(prior.x!==o.x||prior.y!==o.y||prior.source!=='experience'){
-  Object.assign(prior,{kind:'berries',x:o.x,y:o.y,detail:line,source:'experience',at:Date.now()});
+  Object.assign(prior,{kind:'berries',x:o.x,y:o.y,detail:line,source:'experience',at:Date.now(),gameDay:1+Math.floor(state.daytime/180)});
  }
  incaRemember(m,line,'foraging');return true;
 }

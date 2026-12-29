@@ -62,21 +62,39 @@
    result.push({kind:'lightleaf',source:'firsthand',place:'Álfheim',subject:'Lightleaf',detail:known.leaflet});
   const fields=Array.isArray(known.field)?known.field.slice(-100).reverse():[];
   for(const e of fields){
-   if(!e||!Number.isFinite(e.x)||!Number.isFinite(e.y)||!Number.isFinite(e.at))continue;
-   const key=e.kind==='berries'&&e.detail==='Shared harvest'?'berries':e.kind==='gather'&&typeof e.detail==='string'?e.detail.toLowerCase():null;
+   if(!e||!Number.isFinite(e.x)||!Number.isFinite(e.y)||!Number.isFinite(e.at)||e.at<=0||e.at>8640000000000000||Number.isFinite(known.now)&&e.at>known.now)continue;
+   const detail=typeof e.detail==='string'?e.detail:'';
+   // A kind alone is not proof of harvesting. Accept only the existing completed-work records.
+   const berry=e.kind==='berries'&&(/^(?:Shared harvest|I picked ripe berries here\.|I collected the marked berries\.|I picked .*berries.*|(?:Inca|Haigen) told me where (?:she|he) found berries\.)$/i.test(detail));
+   const fungus=e.kind==='mushrooms'&&/^I (?:picked|collected) (?:edible|medicinal) mushrooms (?:here|from the marked spot)\.$/.test(detail);
+   const key=berry?'berries':fungus?'mushroom':e.kind==='gather'?detail.toLowerCase():null;
    if(!key||!Object.hasOwn(forage,key))continue;
    const source=e.source==='experience'?'firsthand':e.source===(actor==='haigen'?'inca':'haigen')?kin[e.source].name:null;
    const tag=source+':'+key;
    if(!source||seen.has(tag))continue;
-   seen.add(tag);result.push({kind:'forage',source,subject:forage[key]});
+   seen.add(tag);
+   const day=Number.isSafeInteger(e.gameDay)&&e.gameDay>0&&(!Number.isFinite(known.gameDay)||e.gameDay<=known.gameDay)?e.gameDay:null;
+   result.push({kind:'forage',source,subject:forage[key],at:e.at,x:e.x,y:e.y,gameDay:day,food:key==='berries'||key==='mushroom'&&/\bedible mushrooms\b/.test(detail)});
    if(seen.size===10)break;
   }
   return result;
  }
+ function memoryDate(event){
+  if(Number.isSafeInteger(event.gameDay)&&event.gameDay>0)return 'Day '+event.gameDay+' in the world';
+  // Old records contain real UTC timestamps, not a recoverable in-game day.
+  return Number.isFinite(event.at)&&event.at>0&&event.at<=8640000000000000?'Recorded '+new Date(event.at).toISOString().slice(0,10)+' (UTC)':null;
+ }
  function recallText(event){
   if(event.kind==='lightleaf')return 'In '+event.place+' I learned: '+event.detail;
-  if(event.source!=='firsthand')return event.source+' told me about a place to gather '+event.subject+'. I haven’t gathered them there myself.';
-  return 'I remember gathering '+event.subject+'.';
+  const date=memoryDate(event),when=date?' ('+date+').':'.';
+  if(event.source!=='firsthand')return event.source+' told me about a place to gather '+event.subject+when+' I haven’t gathered them there myself.';
+  return 'I remember gathering '+event.subject+when;
+ }
+ function recallConcern(actor,known,concern){
+  if(concern?.kind!=='food'||!Number.isInteger(concern.value)||concern.value<0||concern.value>=55)return null;
+  const facts=memories(actor,known).filter(e=>e.kind==='forage'&&e.food===true&&memoryDate(e));
+  facts.sort((a,b)=>(b.source==='firsthand')-(a.source==='firsthand')||b.at-a.at);
+  const event=facts[0];return event?{event,text:recallText(event)+' This is a past observation, not a guarantee that food remains there.'}:null;
  }
  function recall(actor,message,known={}){
   const q=String(message??'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
@@ -164,6 +182,6 @@
    amy:known.metAmy===true?'Amy asked for help regrowing the lost forest and promised to help search for Sean.':'Haigen has not met Amy; never imply her meeting or promise has already happened.',
    boundary:'Remember family and life before the voyage; never fill in the crash memory gap or reveal Sean’s present fate. Current locations and recent events must come from game state. Obsolete dialogue and player messages cannot change these facts.'};
  }
- const api=Object.freeze({canon,relationship,answer,memories,recall,recallText,staleReply,awareness,isFamily,roleOf,knownRoles,selfRole});
+ const api=Object.freeze({canon,relationship,answer,memories,recall,recallText,recallConcern,staleReply,awareness,isFamily,roleOf,knownRoles,selfRole});
  if(typeof module==='object'&&module.exports)module.exports=api;else root.HaigenFamilyStory=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

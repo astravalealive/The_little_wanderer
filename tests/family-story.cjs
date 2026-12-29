@@ -49,6 +49,23 @@ assert.match(s.recall('haigen','Where does it grow?',{previousQuestion:'What do 
 assert.equal(s.recall('haigen','Where does it grow?',{previousQuestion:'What is that oak?',lightleaf:true,leaflet}),null);
 assert.match(s.recall('haigen','Did you pick any berries?',{field:[experience,{...experience,source:'inca',at:2}]}),/^I remember gathering/);
 assert.equal(s.recall(null,'Did you pick berries?',{field:[experience]}),null);
+// Only dated real food experience is relevant; historical evidence is not present stock.
+const now=Date.UTC(2026,11,29,19),past=Date.UTC(2026,11,28,12),food={...experience,at:past,gameDay:12};
+const known={field:[food],now,gameDay:13};
+const before=JSON.stringify(known),concern={kind:'food',value:28};
+assert.match(s.recallConcern('haigen',known,concern).text,/I remember gathering berries.*Day 12 in the world.*past observation.*not a guarantee/);
+assert.equal(JSON.stringify(known),before);
+assert.deepEqual(s.recallConcern('haigen',known,concern).event,{kind:'forage',source:'firsthand',subject:'berries',at:past,x:120,y:320,gameDay:12,food:true});
+assert.match(s.recallConcern('inca',{...known,field:[{...food,source:'haigen'}]},concern).text,/Haigen told me.*Day 12.*haven’t gathered/);
+assert.match(s.recallConcern('haigen',{...known,field:[{...food,gameDay:undefined}]},concern).text,/Recorded 2026-12-28 \(UTC\)/);
+assert.equal(s.recallConcern('haigen',{...known,field:[{...food,at:now+1}]},concern),null);
+assert.equal(s.recallConcern('haigen',{...known,field:[{...food,source:'player'}]},concern),null);
+assert.equal(s.recallConcern('haigen',{...known,field:[{...food,kind:'mushrooms',detail:'I picked medicinal mushrooms here.'}]},concern),null);
+assert.match(s.recallConcern('haigen',{...known,field:[{...food,kind:'mushrooms',detail:'I picked edible mushrooms here.'}]},concern).text,/gathering mushrooms/);
+assert.equal(s.recallConcern('haigen',known,{kind:'rest',value:20}),null);
+assert.equal(s.recallConcern('haigen',known,{kind:'food',value:70}),null);
+assert.match(s.recallConcern('haigen',{...known,field:[food,{...food,source:'inca',at:past+1}]},concern).text,/^I remember/);
+
 assert.equal(s.roleOf('haigen','inca'),'older sister');
 assert.equal(s.roleOf('inca','haigen'),'younger brother');
 assert.equal(s.roleOf('ironside','haigen'),'son');

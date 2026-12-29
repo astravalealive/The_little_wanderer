@@ -27,6 +27,15 @@ const url=process.env.GAME_PROFILE_URL||'http://127.0.0.1:8777/haigen.html';
       return state.berries;
      },
      berryCount(){return state.berries;},
+     readMemoryConcerns(){return {haigen:currentRavenConcern(state),inca:currentRavenConcern(incaMind().needs)};},
+     stageMemoryNeed(){
+      state.autonomy=false;state.resting=false;
+      state.hunger=28;state.health=100;state.energy=100;
+      Object.assign(incaMind().needs,{hunger:100,health:100,energy:21});
+      const memory=siblingLivedMemories('haigen').find(e=>e.source==='firsthand'&&e.subject==='berries');
+      save();return {memory,stock:familyQA.prayerStock(),prayers:familyQA.prayerData()};
+     },
+
      jumpDelivery(){ravenTick();if(ravenFlight?.kind==='inbound')ravenFlight.start=Date.now()-13000;ravenTick();},
      data:()=>({inbox:ravenData().inbox,met:state.familyAmyMeet,saved:state.haigenConversations}),
      stageConcern(who,near=true,awake=true){
@@ -112,7 +121,33 @@ const url=process.env.GAME_PROFILE_URL||'http://127.0.0.1:8777/haigen.html';
   await page.locator('#closeBtn').tap();
   await page.getByRole('button',{name:'Muninn memories'}).tap();
   assert.match(await page.locator('#modalBody').textContent(),/I remember gathering berries/);
-  await page.locator('#closeBtn').tap();await archive();
+  await page.locator('#closeBtn').tap();
+  const memoryNeed=await page.evaluate(()=>familyQA.stageMemoryNeed());
+  assert.ok(Number.isSafeInteger(memoryNeed.memory.gameDay)&&memoryNeed.memory.gameDay>0);
+  assert.ok(memoryNeed.memory.at>0&&memoryNeed.memory.at<=Date.now());
+  const currentBefore=await page.evaluate(()=>familyQA.readMemoryConcerns());
+  await page.getByRole('button',{name:'Muninn memories'}).tap();
+  const memoryPanel=await page.locator('#modalBody').textContent();
+  const currentAfter=await page.evaluate(()=>familyQA.readMemoryConcerns());
+  const food=memoryPanel.match(/Present concern: Food (\d+)%.*I remember gathering berries.*past observation.*not a guarantee/s);
+  const sleep=memoryPanel.match(/Present concern: Sleep (\d+)%.*No matching recorded event yet/s);
+  assert.ok(food&&sleep,memoryPanel);
+  // Needs continue to drift in the living world, including while tapping a menu.
+  // Read before and after rather than assert a stale fixture percentage.
+  for(const [who,kind,v] of [['haigen','food',Number(food[1])],['inca','rest',Number(sleep[1])]]){
+   assert.equal(currentBefore[who].kind,kind);assert.equal(currentAfter[who].kind,kind);
+   const low=Math.min(currentBefore[who].value,currentAfter[who].value),high=Math.max(currentBefore[who].value,currentAfter[who].value);
+   assert.ok(v>=low&&v<=high,who+' displayed '+v+' outside actual '+low+'–'+high);
+  }
+  assert.ok(memoryPanel.includes('Day '+memoryNeed.memory.gameDay+' in the world'));
+  assert.deepEqual(await page.evaluate(()=>familyQA.prayerStock()),memoryNeed.stock);
+  assert.deepEqual(await page.evaluate(()=>familyQA.prayerData()),memoryNeed.prayers);
+  await page.locator('#closeBtn').tap();await page.reload({waitUntil:'domcontentloaded'});await ready();
+  await page.getByRole('button',{name:'Muninn memories'}).tap();
+  assert.ok((await page.locator('#modalBody').textContent()).includes('Day '+memoryNeed.memory.gameDay+' in the world'));
+  await page.locator('#closeBtn').tap();
+  console.log('PASS Muninn: actual dated harvest Day '+memoryNeed.memory.gameDay+', relevant food memory, no matching rest evidence, no resource/request mutation, normal reload.');
+  await archive();
   await page.locator('#ravenRecipient').selectOption('Inca');
   await page.locator('#ravenLetter').fill('Did you gather any berries?');await page.locator('#ravenSend').tap();
   await page.evaluate(()=>familyQA.jumpDelivery());
