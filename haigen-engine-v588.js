@@ -4911,6 +4911,11 @@ function portalSwitchSafe(){
  return companionOutside()&&!duneBasinVisit&&!campDoorRoom&&!campDoorWalk&&!emberDoorWalk&&
   !stockhouseVisit&&!dunesFerryTrip&&!autonomousHomeVisit&&!sharedRaftActorRide(controlledSibling);
 }
+function releaseSiblingMovementAuthority(){
+ // Movement held for one actor never crosses a successful handoff.
+ if(headSeatSession?.who===controlledSibling&&headSeatSession.manual)endHeadSeat(controlledSibling);
+ releaseMovement();padNeedsNeutral=true;
+}
 function switchPortalSibling(who){
  const active=nikoVisit||alfheimVisit||alfheimStumpVisit;
  if(active?.who===who)return true;
@@ -4938,7 +4943,7 @@ function switchPortalSibling(who){
    if(next.stump)enterAlfheimStump(next.stump);
   }
  }
- stopNikoOrder();release();for(const key of Object.keys(keys))keys[key]=false;padNeedsNeutral=true;
+ stopNikoOrder();releaseSiblingMovementAuthority();
  controlledSibling=who;
  focusGameSiblingCamera(nikoActor(who));
  save();return true;
@@ -9755,6 +9760,7 @@ function setAutonomy(enabled,keepInstruction=false,announce=true){
   if(enabled&&alfheimVisit){notify('Return to Midgard before handing back control.');return;}
   if(enabled&&emberRoom){notify('Leave the mountain before handing back control.');return;}
   if(enabled&&(state.skiffAtSea||state.raftAfloat||dunesFerryTrip)){notify('Moor the boat before autonomous exploration.');return}
+  if(enabled&&headSeatSession?.who==='haigen'&&headSeatSession.manual)endHeadSeat('haigen');
   if(enabled&&!keepInstruction)state.playerInstruction=null;
   if(!enabled||!keepInstruction){haigenNightVentureUntil=0;haigenNightCampUntil=0;}
   if(!enabled)finishHaigenSpareSeat();
@@ -21601,9 +21607,34 @@ function update(dt){
  if(state.autonomy&&state.resting&&!homeInside&&state.campTier>1&&homeExteriorBlocked(state.x,state.y,true)){
   interruptHaigenRest();
  }
- const prevPlayerX=state.x,prevPlayerY=state.y;time+=dt;stepHaigenKnock(dt);state.daytime+=dt*.00015;const pad=controllerMove();checkShoulders();checkActions();if(dunesFerryTrip)return;const pads=navigator.getGamepads?Array.from(navigator.getGamepads()||[]):[];const connected=pads.filter(p=>p&&p.connected);const debug=$('padDebug');if(debug){const active=connected[0];debug.textContent=active?'🎮 Connected · stick '+pad.x.toFixed(2)+', '+pad.y.toFixed(2)+' · AI '+(state.autonomy?'ON':'OFF'):'🎮 No controller detected · AI '+(state.autonomy?'ON':'OFF')}const playerInput=controlledSibling!=='inca'&&(Math.hypot(pad.x,pad.y)>0.38||Math.hypot(joy.x,joy.y)>0.12||!!(keys.d||keys.a||keys.w||keys.s||keys.ArrowRight||keys.ArrowLeft||keys.ArrowUp||keys.ArrowDown));if(playerInput||isHeadSeated('haigen')||seatedGuest('haigen')){idleTime=0}else if(!state.skiffAtSea&&!state.raftAfloat&&!sharedRaftActorRide('haigen')&&!state.autonomy&&!state.resting){idleTime+=dt;if(idleTime>15000&&!nikoOrder){idleTime=0;setAutonomy(true,false,false)}}if(state.resting&&playerInput){state.resting=false;notify('🌤️ Haigen wakes up!')}if(playerInput)endHeadSeat('haigen');
- if(headSeatSession?.who==='haigen'&&headSeatSession.manual)tickHeadSeat('haigen',state,dt,false);
- if(state.autonomy&&playerInput){setAutonomy(false);idleTime=0;}tickLakeRescuePassenger();const rescueMotion=!(haigenKnock&&haigenKnock.remaining>0)&&lakeRescueAuto(dt,playerInput);if(!rescueMotion&&!sharedRaftActorRide('haigen')&&!state.raftAfloat&&state.autonomy&&!(haigenKnock&&haigenKnock.remaining>0)){autonomousTick(dt)}let dx=joy.x+pad.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0),dy=joy.y+pad.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);if(controlledSibling==='inca'){dx=0;dy=0;}else [dx,dy]=nikoGuideVector('haigen',dx,dy);let mag=Math.hypot(dx,dy);if(rescueMotion||sharedRaftActorRide('haigen')){}else if(state.raftAfloat){raftMove(dt,dx,dy)}else if(raftWalkBoard(dx,dy)){}else if(state.skiffAtSea){skiffMove(dt,dx,dy)}else if(!state.autonomy&&!state.resting&&!(haigenKnock&&haigenKnock.remaining>0)&&mag>.05){state.activity=Math.min(100,state.activity+dt*.002);state.fun=Math.min(100,state.fun+dt*.0005);dx/=Math.max(1,mag);dy/=Math.max(1,mag);const swim=walkingLakeLevel(state.x,state.y)<.82,sea=islandDepth(state.x,state.y);
+ const prevPlayerX=state.x,prevPlayerY=state.y;time+=dt;
+ // Keep recoil's ownership for the entire tick, including its final step.
+ // A carried actor's boat owns position; a hurt animation need not move its feet.
+ const carried=!!(sharedRaftActorRide('haigen')||state.raftAfloat||state.skiffAtSea);
+ const recoilMotion=!carried&&!!(haigenKnock&&haigenKnock.remaining>0);
+ if(carried)haigenKnock=null;else if(recoilMotion)stepHaigenKnock(dt);
+ state.daytime+=dt*.00015;const pad=controllerMove();checkShoulders();checkActions();if(dunesFerryTrip)return;const pads=navigator.getGamepads?Array.from(navigator.getGamepads()||[]):[];const connected=pads.filter(p=>p&&p.connected);const debug=$('padDebug');if(debug){const active=connected[0];debug.textContent=active?'🎮 Connected · stick '+pad.x.toFixed(2)+', '+pad.y.toFixed(2)+' · AI '+(state.autonomy?'ON':'OFF'):'🎮 No controller detected · AI '+(state.autonomy?'ON':'OFF')}const playerInput=controlledSibling!=='inca'&&(Math.hypot(pad.x,pad.y)>0.38||Math.hypot(joy.x,joy.y)>0.12||!!(keys.d||keys.a||keys.w||keys.s||keys.ArrowRight||keys.ArrowLeft||keys.ArrowUp||keys.ArrowDown));if(playerInput||isHeadSeated('haigen')||seatedGuest('haigen')){idleTime=0}else if(!state.skiffAtSea&&!state.raftAfloat&&!sharedRaftActorRide('haigen')&&!state.autonomy&&!state.resting){idleTime+=dt;if(idleTime>15000&&!nikoOrder){idleTime=0;setAutonomy(true,false,false)}}if(state.resting&&playerInput){state.resting=false;notify('🌤️ Haigen wakes up!')}if(playerInput)endHeadSeat('haigen');
+ // Each movement tick belongs to exactly one source. A planner cannot
+ // hand the remainder of this same tick to another mover by changing a mode.
+ if(state.autonomy&&playerInput){setAutonomy(false);idleTime=0;}
+ tickLakeRescuePassenger();
+ let motionOwner=sharedRaftActorRide('haigen')?'shared-raft':recoilMotion||(!carried&&haigenKnock?.remaining>0)?'recoil':null;
+ const rescueMotion=!motionOwner&&lakeRescueAuto(dt,playerInput);
+ if(rescueMotion)motionOwner='rescue';
+ if(!motionOwner&&!state.autonomy&&controlledSibling==='haigen'&&!state.raftAfloat&&!state.skiffAtSea&&headSeatSession?.who==='haigen'&&headSeatSession.manual&&tickHeadSeat('haigen',state,dt,false))motionOwner='chair';
+ if(!motionOwner&&!state.raftAfloat&&!state.skiffAtSea&&state.autonomy){motionOwner='autonomous';autonomousTick(dt);}
+ let dx=0,dy=0;
+ if(!motionOwner&&controlledSibling==='haigen'){
+  dx=joy.x+pad.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0);
+  dy=joy.y+pad.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);
+  [dx,dy]=nikoGuideVector('haigen',dx,dy);
+ }
+ let mag=Math.hypot(dx,dy);
+ if(motionOwner||sharedRaftActorRide('haigen')){}
+ else if(state.raftAfloat){motionOwner='manual-raft';raftMove(dt,dx,dy);}
+ else if(raftWalkBoard(dx,dy)){motionOwner='manual-board';}
+ else if(state.skiffAtSea){motionOwner='manual-skiff';skiffMove(dt,dx,dy);}
+ else if(!state.autonomy&&!state.resting&&mag>.05){motionOwner='manual';state.activity=Math.min(100,state.activity+dt*.002);state.fun=Math.min(100,state.fun+dt*.0005);dx/=Math.max(1,mag);dy/=Math.max(1,mag);const swim=walkingLakeLevel(state.x,state.y)<.82,sea=islandDepth(state.x,state.y);
 const pace=swim?.115:sea<0?.145-.040*clamp(sea/haigenSeaWadeFloor,0,1):.19*(1-familyWadeDepth(state.x,state.y)*.45);
 state.x=clamp(state.x+dx*dt*pace,WORLD_MIN+50,WORLD-50);state.y=clamp(state.y+dy*dt*pace,WORLD_MIN+50,WORLD-50);state.steps+=dt*.19}if(!rescueMotion&&!sharedRaftActorRide('haigen')&&!homeInside&&!state.skiffAtSea&&!state.raftAfloat){const safePos=resolveSolidMovement(prevPlayerX,prevPlayerY,state.x,state.y,controlledSibling==='haigen');state.x=safePos.x;state.y=safePos.y;}
  if(!visitorRoom&&!stockhouseExitWait&&dy<-.1&&!state.autonomy&&controlledSibling==='haigen'){
@@ -36586,7 +36617,8 @@ function tickInca(dt){
  if(a.nightRest&&(!sleepCycle.holdAtNight(dark,{directed:incaNightCommitment(a),safe:!campDanger(a.x,a.y)})||controlledSibling==='inca')){
   a.nightRest=false;a.napping=false;a.wait=0;
  }
- if(controlledSibling==='inca'&&a.ready){tickChosenCompanion(dt);const p=controllerMove();let dx=joy.x+p.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0),dy=joy.y+p.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);[dx,dy]=nikoGuideVector('inca',dx,dy);const mag=Math.hypot(dx,dy);a.moving=false;
+ const motionOwner=controlledSibling==='inca'&&a.ready?'manual':'autonomous';
+ if(motionOwner==='manual'){tickChosenCompanion(dt);const p=controllerMove();let dx=joy.x+p.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0),dy=joy.y+p.y+(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);[dx,dy]=nikoGuideVector('inca',dx,dy);const mag=Math.hypot(dx,dy);a.moving=false;
  if(incaVisit){endHeadSeat('inca');if(visitorRoom)tickIncaVisit(dx,dy,dt);return;}
  if(mag>.08)endHeadSeat('inca');
  else if(headSeatSession?.who==='inca'&&headSeatSession.manual)tickHeadSeat('inca',a,dt,false);
@@ -37155,6 +37187,7 @@ function updateIncaHud(){
     if(!incaActor.ready||emberRoom||homeInside||workshopInside||mountainInside||trollStumpInside||frostholdRoom||visitorRoom||state.raftAfloat||state.skiffAtSea||dunesFerryTrip){notify('Switch characters outdoors on land.');return;}
     if(!state.autonomy)setAutonomy(true);
    }else if(controlledSibling==='inca')finishIncaVisit();
+   if(who!==controlledSibling)releaseSiblingMovementAuthority();
    controlledSibling=who;
    if(who!=='inca'||!incaStudioTakeover())focusGameSiblingCamera(who==='inca'?incaActor:state);
    const isInca=who==='inca';hp.setAttribute('aria-pressed',String(!isInca));head.setAttribute('aria-pressed',String(isInca));
