@@ -63,6 +63,7 @@
   saplingChecked:Object.freeze({action:'tend',line:'I checked on a young tree Amy had tended.',priority:2,ttl:86400000}),
   woodlandTended:Object.freeze({action:'tend',line:'I tended this part of the woodland.',priority:2,ttl:86400000}),
   goodGathering:Object.freeze({action:'gather',line:'I found useful supplies growing here.',priority:4,ttl:5400000}),
+  berryPatch:Object.freeze({action:'gather',line:'I found a bush that bears edible berries here. It may need time to grow again.',priority:4,ttl:86400000}),
   repairNeeded:Object.freeze({action:'repair',line:'There is something here in need of repair.',priority:5,ttl:7200000}),
   repairDone:Object.freeze({action:'repair',line:'I finished a repair here.',priority:2,ttl:86400000}),
   groveListening:Object.freeze({action:'study',line:'I spent time listening at the stones of my grove.',priority:2,ttl:5400000}),
@@ -274,14 +275,17 @@
    if(danger)continue;
    const blocked=near.some(e=>e.tag==='blockedRoute'&&Math.hypot(e.location.x-p.x,e.location.y-p.y)<28&&time-e.at<30000);
    const heard=near.some(e=>e.tag==='goodGathering'&&e.author!==id);
+   const plant=goal==='eat'&&raw.food===true&&Number.isSafeInteger(raw.foodId)&&visitPoint(raw.plantAt);
+   const learnedPlant=plant&&a.memory.some(e=>e.tag==='berryPatch'&&e.via==='conversation'&&e.author===e.source&&e.author.startsWith('elf-')&&e.location?.x===plant.x&&e.location?.y===plant.y&&recent(time,e));
    const visited=near.some(e=>e.author===id&&(e.tag==='goodGathering'||goal==='scout'&&e.tag==='dryPath'));
    let score=100-Math.hypot(p.x-origin.x,p.y-origin.y)*.028-clamp(raw.rank,0,23)*4;
    if(raw.checked)score-=65;
    if(blocked)score-=30;
    if(heard)score-=goal==='eat'?0:27;
+   if(learnedPlant)score+=24;
    if(visited)score-=goal==='scout'?34:8;
    if(goal==='scout'&&!visited&&!heard)score+=18;
-   if(!best||score>best.score)best={site:raw,score,reason:blocked?'Last route was blocked':goal==='scout'&&!visited&&!heard?'I want to learn about this patch':heard?'A neighbour already checked nearby':goal==='eat'?'I need food':'I can reach this patch'};
+   if(!best||score>best.score)best={site:raw,score,reason:blocked?'Last route was blocked':learnedPlant?'An elf taught me where these berries grow.':goal==='scout'&&!visited&&!heard?'I want to learn about this patch':heard?'A neighbour already checked nearby':goal==='eat'?'I need food':'I can reach this patch'};
   }
   return best;
  }

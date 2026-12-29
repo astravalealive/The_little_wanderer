@@ -22740,12 +22740,19 @@ function residentWildFoodSites(e,home=null){
   if(row.type!=='bush'||dist(row,e)>260||(home&&dist(row,home)>870)||!berryReady(row)||state.removed.includes(row.id)||worldEditorHidden.has(row.id)||!canPlaceScenery(row)||campDanger(row.x,row.y))continue;
   for(const [dx,dy] of [[0,32],[32,0],[-32,0],[0,-32]]){
    const p={x:row.x+dx,y:row.y+dy};
-   if(autoStand(p.x,p.y)&&walkingLakeLevel(p.x,p.y)>=1&&!campDanger(p.x,p.y)){out.push({...p,food:true,foodId:row.id});break;}
+   if(autoStand(p.x,p.y)&&walkingLakeLevel(p.x,p.y)>=1&&!campDanger(p.x,p.y)){out.push({...p,food:true,foodId:row.id,plantAt:{x:row.x,y:row.y}});break;}
   }
  }
  return out.sort((p,q)=>dist(e,p)-dist(e,q)).slice(0,12);
 }
-function elfEatFood(e,g){return residentEatWildFood(e,g);}
+function elfEatFood(e,g){
+ const row=objects.find(o=>o.id===g.foodId);
+ if(!residentEatWildFood(e,g))return false;
+ // The same real bush harvest provides one specific, attributed plant fact.
+ // It never asserts that the plant is currently ripe after consumption.
+ if(row&&elfResidents.includes(e))residentAI.record(residentBook,'elf-'+e.name,{now:state.residentClock,action:'gather',outcome:'done',target:'berry-patch-'+row.id,tag:'berryPatch',location:row});
+ return true;
+}
 function residentEatWildFood(e,g){
  const row=objects.find(o=>o.id===g.foodId);
  if(!row||row.type!=='bush'||e.room!=='woods'||dist(e,g)>12||dist(e,row)>48||!berryReady(row)||state.removed.includes(row.id)||worldEditorHidden.has(row.id)||!canPlaceScenery(row)||campDanger(e.x,e.y)||!autoStand(e.x,e.y))return false;
@@ -22782,7 +22789,8 @@ function elfVisitShare(e){
   [.2,.4,.6,.8].every(f=>elfVisitStand(e.x+(t.x-e.x)*f,e.y+(t.y-e.y)*f))&&
   (residentAI.shareable(residentBook,id,trollMindId(t),opts)||residentAI.shareable(residentBook,trollMindId(t),id,opts)||elfVisitGiftCount(e,t)));
  if(!q)return false;
- const sent=residentAI.share(residentBook,id,trollMindId(q),opts),heard=residentAI.share(residentBook,trollMindId(q),id,opts);
+ const plant=residentAI.shareable(residentBook,id,trollMindId(q),{...opts,tag:'berryPatch'});
+ const sent=residentAI.share(residentBook,id,trollMindId(q),plant?{...opts,tag:'berryPatch',location:plant.location}:opts),heard=residentAI.share(residentBook,trollMindId(q),id,opts);
  const n=elfVisitGiftCount(e,q),recipient=trollMindId(q),location={x:q.x,y:q.y};
  let gifted=false;
  // A successful local meal and the exact FIFO debit are synchronous; the

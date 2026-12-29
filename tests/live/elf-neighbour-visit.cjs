@@ -11,6 +11,26 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
  window.elfVisitQA={
   scout:elfResidents[0],
   read(){const e=this.scout,v=state.elfIntercampVisit||null;return {x:e.x,y:e.y,room:e.room,activity:e.activity,reason:e.reason,worked:e.worked,satchel:e.satchel,visit:v,ledger:state.elfStumpLedger,needs:residentBook.actors['elf-male'].needs,memory:residentBook.actors['elf-male'].memory,bram:residentBook.actors['troll-bram'].memory,stock:state.elfTradeFood?.male?.berries??0,playerBerries:state.berries,bramFood:residentBook.actors['troll-bram'].needs.food,age:auxPantry('elfFood-male')?pantryEcology.status(auxPantry('elfFood-male').book,'berries'):null,trust:[residentBook.actors['elf-male'].relationships['troll-bram'],residentBook.actors['troll-bram'].relationships['elf-male']],safe:e.room!=='woods'||elfVisitStand(e.x,e.y)};},
+  plantLesson(){
+   pageSuspended=true;state.autonomy=false;state.daytime=524*180+20;state.weather.rain=0;const e=this.scout,t=caveTrolls.find(q=>q.sprite===2),teacher=residentBook.actors['elf-male'],learner=residentBook.actors['troll-bram'];
+   for(const q of caveTrolls)q.room=q.homeVault?'vault':'home';teacher.memory=[];teacher.relationships={};learner.memory=[];learner.relationships={};Object.assign(teacher.needs,{food:95,energy:90});Object.assign(learner.needs,{food:50,energy:90});
+   const options=objects.filter(o=>o.type==='bush'&&berryReady(o)&&dist(o,abandonedTrollStump)<720&&!campsiteProtected(o)&&!campDanger(o.x,o.y)).slice(0,100);let chosen=null;
+   for(const bush of options){for(let k=0;k<16&&!chosen;k++){const a=k*Math.PI/8,p={x:bush.x+90*Math.cos(a),y:bush.y+90*Math.sin(a)};if(!elfVisitStand(p.x,p.y)||dist(p,bush)<45)continue;
+    const fake={...p,room:'woods'},sites=residentWildFoodSites(fake);if(sites.length<2)continue;
+    const base=residentAI.chooseSite(residentBook,'troll-bram',sites,{now:state.residentClock,location:p,goal:'eat'});if(!base)continue;
+    const known=sites.find(g=>g.foodId!==base.site.foodId&&dist(g,p)>=50&&dist(g,p)<=108&&dist(g,abandonedTrollStump)<840&&grandMindClear(p,g)&&[.15,.3,.45,.6,.75,.9].every(f=>elfVisitStand(p.x+(g.x-p.x)*f,p.y+(g.y-p.y)*f)));
+    if(known)chosen={p,known,base:base.site.foodId};
+   }if(chosen)break;}
+   if(!chosen)return {blocked:true};const {p,known,base}=chosen;const resource=objects.find(o=>o.id===known.foodId),stock=state.berries;
+   Object.assign(e,known,{room:'woods',activity:'finding food',goal:null,route:null,wait:0});Object.assign(t,p,{room:'woods',goal:null,leg:null,farmRoute:[],frogMeal:false,headingHome:false,walking:false,wait:0});
+   const before=berryReady(resource),harvest=elfEatFood(e,known),source=teacher.memory.find(m=>m.tag==='berryPatch');
+   Object.assign(t,{x:p.x+800,y:p.y});const remote=!elfVisitShare(e);Object.assign(t,p);const share=elfVisitShare(e),heard=learner.memory.find(m=>m.tag==='berryPatch');
+   const depleted=!trollFoodSites(t).some(g=>g.foodId===known.foodId);state.harvestedAt[known.foodId]=Date.now()-regrowMs.bush-1;
+   const ready=berryReady(resource),old=learner.memory;learner.memory=[];const unknownChoice=outdoorGoal(t);learner.memory=old;const learnedChoice=outdoorGoal(t),reason=t.reason;
+   t.goal=null;t.leg=null;t.farmRoute=[];t.wait=0;const initialFood=learner.needs.food;let dry=true,walk=0,max=0,steps=0;
+   while(berryReady(resource)&&steps++<500){const prior={x:t.x,y:t.y};time+=50;state.residentClock+=50;stepWoodlandResident(t,50);const d=dist(t,prior);walk+=d;max=Math.max(max,d);if(d>.01)dry&&=autoStand(t.x,t.y);}
+   const ate=!berryReady(resource),afterFood=learner.needs.food;save();return {before,harvest,source,remote,share,heard,depleted,ready,base,known:known.foodId,without:unknownChoice?.foodId,with:learnedChoice?.foodId,reason,ate,walk,max,dry,steps,initialFood,afterFood,stockUnchanged:stock===state.berries,learnerFacts:structuredClone(learner.memory)};
+  },
   setup(day=520,reset=true){
    pageSuspended=true;state.autonomy=false;state.daytime=day*180+10;state.weather.rain=0;controlledSibling='haigen';
    if(reset)state.elfIntercampVisit=null;state.elfStumpLedger={day,bundles:{female:1,elder:1,blonde:1}};
@@ -87,6 +107,10 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
  assert.ok(absent.start.read.visit.stage==='out'&&absent.end.read.visit.stage==='done'&&absent.end.dry&&absent.end.total>2200);
  assert.equal(absent.end.read.room,'stump');assert.equal(absent.end.read.stock,4,'no absent troll gift');assert.equal(absent.end.read.ledger.bundles.male,absent.start.read.satchel);
  assert.ok(absent.end.read.memory.every(v=>v.via!=='conversation'));assert.equal(absent.end.read.trust[0]??null,null);assert.equal(absent.end.read.trust[1],absent.start.read.trust[1]);
+ const plant=await p.evaluate(()=>elfVisitQA.plantLesson());console.log('ELF PLANT LESSON',width,JSON.stringify(plant));
+ assert.ok(!plant.blocked&&plant.before&&plant.harvest&&plant.remote&&plant.share&&plant.depleted&&plant.ready&&plant.stockUnchanged,JSON.stringify(plant));assert.equal(plant.source.tag,'berryPatch');assert.equal(plant.source.via,'firsthand');assert.equal(plant.source.author,'elf-male');assert.deepEqual(plant.heard,{...plant.source,source:'elf-male',via:'conversation'});
+ assert.equal(plant.without,plant.base);assert.notEqual(plant.without,plant.known);assert.equal(plant.with,plant.known);assert.match(plant.reason,/elf taught me/);assert.ok(plant.ate&&plant.dry&&plant.walk>=40&&plant.max<9&&plant.afterFood>plant.initialFood,JSON.stringify(plant));
+ await p.reload({waitUntil:'domcontentloaded'});await ready();const retained=await p.evaluate(()=>elfVisitQA.freeze());assert.ok(retained.bram.some(m=>m.tag==='berryPatch'&&m.via==='conversation'&&m.author==='elf-male'&&m.location.x===plant.heard.location.x&&m.location.y===plant.heard.location.y&&m.at===plant.heard.at));
  assert.deepEqual(errors,[]);
  await p.close();
  console.log('PASS',width,'actual gather, depart, save/reload, local knowledge/real meal/return');
