@@ -1,0 +1,18 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const R=require('../sibling-route-memory.js'),E=fs.readFileSync('haigen-engine-v588.js','utf8');
+const take=(a,b)=>{const i=E.indexOf(a),j=E.indexOf(b,i);assert(i>=0&&j>i);return E.slice(i,j)};
+const prior={x:142,y:0,animal:'wolf',place:'woodland'},his=[],hers=[];R.observe(hers,prior,20);R.teach(hers,his,hers[0].key,22);
+const state={x:0,y:0,health:100,resting:false,daytime:300,residentClock:1000,removed:[]},wolf={id:2,type:'wolf',x:145,y:0,alive:true,hostile:true};let outside=true,scenery=[],lines=[],clears=0,night=0;
+const c=vm.createContext({state,playerMotion:{dir:'right'},worldEditorHidden:new Set(),landingClear:()=>false,campsiteProtected:()=>false,canPlaceScenery:()=>true,sceneryInView:()=>scenery,solidRadius:o=>o.r,landingSite:()=>null,cottage:null,foodStore:null,homeExteriorBlocked:()=>false,landingBlocked:()=>false,foodStoreBlocked:()=>false,nightStrength:()=>night,siblingRouteMemory:R,fieldBook:w=>w==='haigen'?his:hers,siblingSenseOutside:()=>outside,beasts:[],regionalWildlife:[wolf],northWildView:{walkers:[]},hostileWildlife:a=>a.hostile,animalAlive:a=>a.alive,dist:(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),easternBridges:[],walkingLakeLevel:()=>2,ruins:{x:9999,y:9999},expandedRegion:()=>({name:'Woodland'}),mindWrite:(line,kind)=>lines.push({line,kind}),awakeningRoutes:{clear(){clears++}},awakeningPath:[{}],autoRouteRetryAt:123});
+vm.runInContext(take('function woodlandSightFrom(actor','function haigenPerception(')+'\n'+take('let haigenTrailChecked=-Infinity;','function pendingIncaWarning('),c);
+const others=JSON.stringify(hers),before=JSON.stringify(his),tryOnce=()=>{state.residentClock+=1000;return c.haigenNoticeTrailHazard()};
+state.resting=true;assert.equal(tryOnce(),false);state.resting=false;outside=false;assert.equal(tryOnce(),false);outside=true;
+state.x=-1000;assert.equal(tryOnce(),false);state.x=0;
+c.playerMotion.dir='left';assert.equal(tryOnce(),false);c.playerMotion.dir='right';
+scenery=[{id:12,type:'tree',x:70,y:0,r:27}];assert.equal(tryOnce(),false);scenery=[];
+wolf.alive=false;assert.equal(tryOnce(),false);wolf.alive=true;wolf.hostile=false;assert.equal(tryOnce(),false);wolf.hostile=true;
+wolf.x=400;assert.equal(tryOnce(),false);wolf.x=145;
+assert.equal(JSON.stringify(his),before);assert.equal(tryOnce(),true);assert.equal(his.length,1);assert.equal(his[0].source,'experience');assert.equal(his[0].x,145);assert.equal(his[0].observed,300);assert.equal(JSON.stringify(hers),others);assert.equal(clears,1);assert.match(lines[0].line,/recognised the reported danger myself/);
+assert.equal(tryOnce(),false);assert.equal(clears,1);
+console.log('PASS source-extracted actual sight and direct warning refinement: resting/realm/range/facing/tree occlusion/dead/ally/mismatched cell rejected; own old report replaced, other book unchanged, routes invalidated once.');

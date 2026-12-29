@@ -26,9 +26,18 @@
   while(book.filter(v=>v?.kind===kind).length>12)book.splice(book.findIndex(v=>v?.kind===kind),1);
   if(book.length>100)book.splice(0,book.length-100);
  }
+ // A real sighting refines an existing attributed cell, including an
+ // expired warning. The caller must supply its own current visible animal.
+ function refineReportedSighting(book,sighting,day){
+  if(!Array.isArray(book)||!point(sighting)||!species.has(sighting.animal)||!clock(day))return null;
+  const k=key({...sighting,x:Math.round(sighting.x),y:Math.round(sighting.y)});
+  if(!book.some(v=>valid(v)&&v.key===k&&v.source!=='experience'))return null;
+  return observe(book,sighting,day);
+ }
  function unheard(e,listener,day){
   return recent(e,day)&&e.source==='experience'&&!listener.some(v=>
-   recent(v,day)&&v.animal===e.animal&&distance(v,e)<160&&v.observed>=e.observed-refresh);
+   recent(v,day)&&v.animal===e.animal&&((v.key===e.key&&v.source==='experience')||
+    distance(v,e)<160&&v.observed>=e.observed-refresh));
  }
  function pending(speaker,listener,day){
   return speaker.slice(-100).filter(e=>unheard(e,listener,day)).sort((a,b)=>b.observed-a.observed)[0]||null;
@@ -64,11 +73,11 @@
  function learnAmy(book,sighting,day,source){
   if(!Array.isArray(book)||!point(sighting)||!species.has(sighting.animal)||!clock(day)||sighting.source!==source)return null;
   const e={kind,x:Math.round(sighting.x),y:Math.round(sighting.y),animal:sighting.animal,place:place(sighting),observed:day,source};
-  e.key=key(e);if(book.some(v=>valid(v)&&v.key===e.key&&v.observed>=day-1e-7))return null;
+  e.key=key(e);if(book.some(v=>valid(v)&&v.key===e.key&&(v.observed>=day-1e-7||v.source==='experience'&&recent(v,day))))return null;
   put(book,e);return e;
  }
  const learnDiary=(book,sighting,day)=>learnAmy(book,sighting,day,'amy-diary');
  const learnAmyConversation=(book,sighting,day)=>learnAmy(book,sighting,day,'amy-conversation');
- const api=Object.freeze({kind,radius,lifetime,observe,pending,teach,tell,recall,route,learnDiary,learnAmyConversation});
+ const api=Object.freeze({kind,radius,lifetime,observe,refineReportedSighting,pending,teach,tell,recall,route,learnDiary,learnAmyConversation});
  if(typeof module==='object'&&module.exports)module.exports=api;else root.HaigenSiblingRouteMemory=api;
 })(typeof globalThis==='undefined'?this:globalThis);

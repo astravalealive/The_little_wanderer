@@ -126,6 +126,24 @@ assert.equal(url.hostname,'127.0.0.1');
       return autoStand(p.x,p.y);
      },
      journal(){storyJournal();},
+     refine(f){
+      this.quiet();state.daytime=296;
+      const before=this.note(),other=JSON.stringify(before.hers),stock=[state.wood,state.stone,state.food];
+      const old=before.his.find(e=>e.source==='inca');if(!old)throw Error('Expected attributed warning');
+      const wolf={id:900003,type:'wolf',x:old.x,y:old.y};regionalWildlife.push(wolf);
+      try{
+       state.x=cottage.x;state.y=cottage.y+220;haigenTrailChecked=-Infinity;
+       const distant=haigenNoticeTrailHazard();
+       const points=[{x:old.x-22,y:old.y},{x:old.x+22,y:old.y},{x:old.x,y:old.y-22},{x:old.x,y:old.y+22}];
+       const p=points.find(q=>autoStand(q.x,q.y));if(!p)throw Error('No actual dry near sight point');
+       Object.assign(state,p);state.resting=true;haigenTrailChecked=-Infinity;
+       const sleeping=haigenNoticeTrailHazard();state.resting=false;
+       haigenTrailChecked=-Infinity;const visible=woodlandSightFrom(state,{day:210,night:155}).sees(wolf);
+       const observed=haigenNoticeTrailHazard();const after=this.note();
+       save();return {distant,sleeping,visible,observed,after,otherUnchanged:JSON.stringify(after.hers)===other,
+        stockUnchanged:JSON.stringify([state.wood,state.stone,state.food])===JSON.stringify(stock),position:{x:state.x,y:state.y}};
+      }finally{regionalWildlife.pop();}
+     },
      travel(f,day){
       this.quiet();state.daytime=day;
       autoResetNav();autoRouteRetryAt=0;loopAvoid.clear();blockedAutoGoals.clear();awakeningRoutes.clear();
@@ -214,6 +232,13 @@ assert.equal(url.hostname,'127.0.0.1');
   assert.ok(!manual.autonomy&&manual.distance<55,JSON.stringify(manual));
   const stale=await page.evaluate(f=>warningQA.travel(f,295),f);
   assert.ok(stale.arrived&&stale.min<detour.min-30,JSON.stringify({detour,stale}));
+  const refined=await page.evaluate(f=>warningQA.refine(f),f);
+  console.log('Actual firsthand warning refinement',refined);
+  assert.equal(refined.distant,false);assert.equal(refined.sleeping,false);
+  assert.equal(refined.visible,true);assert.equal(refined.observed,true);
+  assert.ok(refined.otherUnchanged&&refined.stockUnchanged);
+  assert.ok(refined.after.his.some(e=>e.source==='experience'&&e.observed===296));
+  await reload();assert.ok((await page.evaluate(()=>warningQA.note())).his.some(e=>e.source==='experience'&&e.observed===296));
   assert.deepEqual(errors,[]);
   console.log('PASS: real wolf observation, private book, interrupted talk, attributed camp warning, reload, next-day movement detour and stale warning recovery.');
  }finally{await browser.close();}

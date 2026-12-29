@@ -36,3 +36,16 @@ assert.equal(m.learnAmyConversation(amySpeech,{...p,source:'amy-conversation'},3
 assert.match(m.recall(amySpeech,90),/^Amy told me she saw a wolf/);
 assert.ok(m.route(amySpeech,100,{x:200,y:560},{x:950,y:560},26).signature);
 assert.equal(m.recall(amySpeech,250),null);
+
+// Direct personal evidence replaces only a matching attributed hazard;
+// a fresh firsthand record cannot be downgraded by a repeated report.
+const believed=[];m.learnAmyConversation(believed,{...p,source:'amy-conversation'},20);
+assert.equal(m.refineReportedSighting(believed,{...p,x:1100},300),null);
+const own=m.refineReportedSighting(believed,{...p,x:563,y:568},300);
+assert.equal(own.source,'experience');assert.equal(own.observed,300);
+assert.equal(believed.length,1);assert.equal(own.x,563);assert.match(m.recall(believed,310),/^I saw/);
+assert.equal(m.learnDiary(believed,{...p,source:'amy-diary'},315),null);
+assert.equal(m.refineReportedSighting(believed,p,320),null);
+const updated=[];m.observe(updated,p,330);assert.equal(m.teach(updated,believed,updated[0].key,330),null);
+assert.equal(believed[0].source,'experience');assert.equal(believed[0].observed,300);
+console.log('Firsthand reported-warning refinement, expired evidence, no unrelated or downgraded provenance passed.');

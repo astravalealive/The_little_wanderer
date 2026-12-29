@@ -6095,6 +6095,35 @@ function incaNoticeTrailHazard(a){
  const e=siblingRouteMemory.observe(fieldBook('inca'),{x,y,place,animal:seen.kind||seen.type},state.daytime);
  if(e){incaRemember(incaMind(),siblingRouteMemory.tell(e),'trail-warning');save();}
 }
+// Haigen can revise a warning he heard earlier only by actually seeing
+// its local animal himself. Never infer absence from a camera pan, another
+// resident's position, a hidden/dead/friendly animal, or an indoor visit.
+let haigenTrailChecked=-Infinity;
+function haigenNoticeTrailHazard(){
+ if(state.residentClock<haigenTrailChecked+900||state.resting||state.health<=0||!siblingSenseOutside('haigen'))return false;
+ const book=fieldBook('haigen');
+ if(!book.some(e=>e?.kind===siblingRouteMemory.kind&&e.source!=='experience'))return false;
+ haigenTrailChecked=state.residentClock;
+ const sight=woodlandSightFrom(state,{day:210,night:155}),candidates=[];
+ for(const group of [beasts,regionalWildlife])for(const animal of group){
+  const kind=animal.kind||animal.type;
+  if(!['wolf','boar'].includes(kind)||!hostileWildlife(animal)||!animalAlive(animal)||dist(animal,state)>sight.radius||!sight.sees(animal))continue;
+  candidates.push({animal,kind});
+ }
+ for(const wolf of northWildView?.walkers||[])if(dist(wolf,state)<=sight.radius&&sight.sees(wolf))candidates.push({animal:wolf,kind:'wolf'});
+ candidates.sort((a,b)=>dist(a.animal,state)-dist(b.animal,state));
+ for(const {animal,kind} of candidates){
+  const {x,y}=animal,crossing=easternBridges.find(b=>Math.hypot(x-easternRiverX(b.y),y-b.y)<390);
+  const place=crossing?.name||((walkingLakeLevel(x,y)<1.24)?'the Great Lake shore':
+   dist(animal,ruins)<360?'the Knowledge Stone':expandedRegion(x,y)?.name||'the woodland trail');
+  const e=siblingRouteMemory.refineReportedSighting(book,{x,y,place,animal:kind},state.daytime);
+  if(!e)continue;
+  mindWrite('I recognised the reported danger myself. '+siblingRouteMemory.tell(e),'knowledge');
+  awakeningRoutes.clear();awakeningPath=[];autoRouteRetryAt=0;
+  return true;
+ }
+ return false;
+}
 function pendingIncaWarning(a){
  if(dist(a,cottage)>460||dist(state,cottage)>460)return null;
  const note=siblingRouteMemory.pending(fieldBook('inca'),fieldBook('haigen'),state.daytime);
@@ -30298,8 +30327,8 @@ function siblingSenseSync(dt){
   if(r.goal&&((who==='haigen'?!state.autonomy:controlledSibling==='inca'||a.napping)||state.residentClock-r.lastStep>650))r.goal=null;
  }
  if(sample){
-  const h=observeSiblingResources('haigen'),i=observeSiblingResources('inca');
-  if(h||i)save();
+  const h=observeSiblingResources('haigen'),i=observeSiblingResources('inca'),warning=haigenNoticeTrailHazard();
+  if(h||i||warning)save();
   reportFamilyTrail();
  }
 }

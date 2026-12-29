@@ -4,6 +4,7 @@ require('./resident-memory-entry-replay.cjs');
 require('./save-backup-preview.cjs');
 require('./save-migration-matrix.cjs');
 require('./firsthand-field-refinement.cjs');
+require('./firsthand-route-warning.cjs');
 require('./sibling-successful-route.cjs');
 require('./sibling-temporary-route-recovery.cjs');
 require('./sibling-resource-sightings.cjs');
