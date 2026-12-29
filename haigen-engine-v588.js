@@ -4913,6 +4913,44 @@ function portalSwitchSafe(){
 }
 let fieldRouteAssist=null; // session-local, never a saved order or a second mover
 let observedSibling=null; // camera-only session; never serialized or a second controller
+// Optional, expiring advice; only the existing decision planners may act on it.
+// It is not a directed order, resource reservation, saved instruction or mover.
+const foodAdvice={haigen:null,inca:null};
+function foodAdvicePending(who){return !!(foodAdvice[who]&&time<foodAdvice[who].until);}
+function clearFoodAdvice(who){
+ const q=foodAdvice[who];foodAdvice[who]=null;
+ if(who==='haigen'&&q?.goal&&independentAgenda.kind==='forage'){independentAgenda.remaining=0;autoResetNav();}
+}
+function foodAdviceSafe(who){
+ if(!observedSibling||!foodAdvicePending(who)||!state.autonomy||!observationSceneAllowed()||nightStrength()>=.45||siblingAway(who))return false;
+ const a=fieldRouteActor(who),n=who==='haigen'?state:incaMind().needs;
+ if(!a||!n||n.health<75||n.energy<55||n.hunger<65||!incaLand(a.x,a.y)||familyWadeDepth(a.x,a.y)>.000001||campDanger(a.x,a.y))return false;
+ if(who==='haigen')return controlledSibling==='haigen'&&!homeInside&&!state.resting&&!state.playerInstruction&&!state.poisonMs&&!state.autoFreeJob&&!siblingExpedition&&!paintingNow&&state.berries<12;
+ return controlledSibling!=='inca'&&a.ready&&!a.room&&!a.napping&&!a.activity&&!a.target&&!a.foodPause&&!incaStudy&&!incaOutingBusy()&&!siblingExpedition&&(incaMind().inventory.berries||0)<4;
+}
+function toggleFoodAdvice(){
+ const who=observedSibling;if(!who||!observationSceneAllowed())return false;
+ if(foodAdvicePending(who)){clearFoodAdvice(who);syncObservationHud();notify('Food suggestion withdrawn.');return true;}
+ clearFoodAdvice(who);foodAdvice[who]={until:time+60000,goal:null};
+ syncObservationHud();notify((who==='inca'?'Inca':'Haigen')+' may consider gathering food when safe.');return true;
+}
+function foodAdviceHaigenTarget(){
+ if(!foodAdviceSafe('haigen'))return null;
+ for(const kind of ['bush','mushroom']){const target=haigenForageTarget(kind,true);if(target&&dist(state,target)<700&&haigenForageValid(target,true))return target;}
+ return null;
+}
+function foodAdviceHaigenTick(dt){
+ const q=foodAdvice.haigen;
+ if(!foodAdviceSafe('haigen')||!q?.goal||!haigenForageValid(q.goal,true)||dist(state,q.goal)>700){
+  if(q?.goal){q.goal=null;autoResetNav();}
+  independentAgenda.remaining=0;return false;
+ }
+ const target=q.goal;
+ autoPlan('consider gathering food for camp','advice-forage:'+target.id);
+ if(dist(state,target)>74){autoTravel(target,dt,74);return true;}
+ if(haigenForageValid(target,true)&&harvest(target)){if(target.type==='mushroom')gatherMushroom(target);state.autoSteps++;clearFoodAdvice('haigen');autoPause=800;save();return true;}
+ clearFoodAdvice('haigen');return false;
+}
 function observationSceneAllowed(){
  return !duneBasinVisit&&!nikoVisit&&!alfheimVisit&&!alfheimStumpVisit&&!awayPortal&&!emberRoom&&!frostholdRoom&&
   !visitorRoom&&!workshopInside&&!mountainInside&&!trollStumpInside&&!worldEditorActive&&!campDoorRoom&&!campDoorWalk&&
@@ -4934,6 +4972,7 @@ function syncObservationHud(){
    const name=observedSibling==='inca'?'Inca':'Haigen',inside=observedSibling==='inca'?!!(incaActor.room||incaStudioVisit):homeInside;
    const label='Watching '+name+(inside?' · indoors; exterior view':' · both act freely');
    if($('passiveObservationLabel').textContent!==label)$('passiveObservationLabel').textContent=label;
+   const suggestion=$('passiveObservationSuggest');if(suggestion){const pending=foodAdvicePending(observedSibling),text=pending?'Cancel food idea':'Suggest food';if(suggestion.textContent!==text)suggestion.textContent=text;if(suggestion.getAttribute('aria-pressed')!==String(pending))suggestion.setAttribute('aria-pressed',String(pending));}
   }
  }
  const hp=document.querySelector('#v127Root .v127-sibling-badge:first-child .v127-portrait'),ip=document.querySelector('#v127Root .v127-sibling-badge:nth-child(2) .v127-portrait');
@@ -4957,7 +4996,7 @@ function startPassiveObservation(who){
 }
 function stopPassiveObservation(focus=true){
  if(!observedSibling)return;
- observedSibling=null;cancelPageInput();syncObservationHud();
+ observedSibling=null;clearFoodAdvice('haigen');clearFoodAdvice('inca');cancelPageInput();syncObservationHud();
  if(focus&&observationSceneAllowed())focusGameSiblingCamera(fieldRouteActor(controlledSibling));
 }
 function observationPanel(){
@@ -4971,7 +5010,7 @@ function observationViewControl(target){
  const b=target?.closest?.('button,[role="button"],summary,a');
  if(!b)return false;
  if(b.matches('.v127-sibling-badge .v127-portrait,[data-action="mapBtn"],.v127-mini-overview'))return true;
- return ['passiveObservationStop','mapBtn','mapReturnBtn','mapEmberView','mapFrostholdView','mapSoundMode','mapGrandHome','mapBrianHome','mapObserve','watchHaigen','watchInca','closeBtn','v127Gear','v127CloseSettings','v127Sound','soundBtn','v127ZoomIn','v127ZoomOut','v127ToggleCoords','v127ImpactCamera','v127SteeringHand','v127QuestToggle'].includes(b.id);
+ return ['passiveObservationStop','passiveObservationSuggest','mapBtn','mapReturnBtn','mapEmberView','mapFrostholdView','mapSoundMode','mapGrandHome','mapBrianHome','mapObserve','watchHaigen','watchInca','closeBtn','v127Gear','v127CloseSettings','v127Sound','soundBtn','v127ZoomIn','v127ZoomOut','v127ToggleCoords','v127ImpactCamera','v127SteeringHand','v127QuestToggle'].includes(b.id);
 }
 function blockObservationAction(e){
  if(!observedSibling||observationViewControl(e.target)||e.target===gameCanvas||e.target===$('worldMap'))return;
@@ -9297,6 +9336,9 @@ function independentChoiceTick(dt){
    ['chores',chores?1.7+(state.hunger<75?0.5:0)+(morning||evening?3:0):0],
    ['adventure',(2.3+haigenMind.curiosity/38+(state.energy>65?.8:0))*(inCamp&&chores&&(morning||evening)?.45:1)]
   ].map(([kind,weight])=>({kind,weight:Math.max(0,weight)*(independentAgenda.recent.includes(kind)?0.45:1)}));
+  const adviceTarget=foodAdviceHaigenTarget();
+  // An extra bounded candidate, never a forced selection or a second draw.
+  if(adviceTarget)weights.push({kind:'forage',weight:3.2*(independentAgenda.recent.includes('forage')?.45:1)});
   // Needs-aware planner: don't choose another adventure when survival or camp work needs attention.
   const intent=mindChooseIntent();
   const canPrepareFood=state.food<2&&(state.rawMeat||state.vegetables>=3||state.eggs>=2||state.fish||state.mushrooms>=3||state.berries>=6);
@@ -9305,12 +9347,14 @@ function independentChoiceTick(dt){
   const drawn=chosen;
   let decisionReason='weighted';
   if(intent.kind==='eat'&&inCamp&&canPrepareFood){chosen='chores';decisionReason='food';}
+  else if((intent.kind==='recover'||intent.kind==='rest'||intent.kind==='heal'||intent.kind==='eat')&&chosen==='forage'){chosen=inCamp&&chores?'chores':'adventure';decisionReason='survival';}
   else if((intent.kind==='recover'||intent.kind==='rest'||intent.kind==='heal')&&chosen==='adventure'){chosen=inCamp&&chores?'chores':'build';decisionReason='survival';}
+  if(chosen==='forage'&&foodAdvice.haigen)foodAdvice.haigen.goal=adviceTarget;
   window.HaigenDecisionTrace?.plan(intent.kind,intent.region,state,weights,drawn,chosen,decisionReason);
   independentAgenda.kind=chosen;
   independentAgenda.remaining=chosen==='build'?29000:chosen==='adventure'?24000:14000;
   independentAgenda.recent=[chosen,...independentAgenda.recent].slice(0,2);
-  const motivations={build:'work on the homestead',chores:'look after camp',adventure:'follow my curiosity'};
+  const motivations={build:'work on the homestead',chores:'look after camp',adventure:'follow my curiosity',forage:'gather food for camp'};
   haigenMind.lastDecision={kind:chosen,need:intent.kind,region:intent.region,at:Date.now()};
   haigenMind.lastGoal=motivations[chosen];
   if(time>(haigenMind.lastIndependentNoteAt||0)+13000){
@@ -9321,7 +9365,7 @@ function independentChoiceTick(dt){
  }
  if(state.lifeProject?.residentProposal===true&&lifeProjectTick(dt))return true;
  const kind=independentAgenda.kind;
- const acted=kind==='build'?lifeProjectTick(dt):kind==='chores'?autoCampChores(dt):autoFreedomTick(dt);
+ const acted=kind==='build'?lifeProjectTick(dt):kind==='chores'?autoCampChores(dt):kind==='forage'?foodAdviceHaigenTick(dt):autoFreedomTick(dt);
  if(acted)return true;
  independentAgenda.remaining=0;
  return autoFreedomTick(dt);
@@ -36506,7 +36550,7 @@ function incaThink(dt,a){
  if(incaNightWatchTick(dt,a,m,n))return true;
  if(incaRecoverDamp(dt,a,m))return true;
  if(siblingSenseCuriosity('inca',dt))return true;
- return window.HaigenIncaSurvival(dt,a,m,n,{siblingTalk,sharedEncounter,campDanger,campsiteFire,dist,incaLand,incaWalkTo,incaRemember,save,incaBerryUsable,chooseIncaBerryGoal,takeIncaBerryHarvest,state,gatheringPose,gardenPlot,farmWork,siblingLeisureTick,incaChooseActivity,nightStrength,campMealRecipe,cookCampMeal,incaArtTick,nightForage:time<incaNightForageUntil,finishNightForage:()=>{incaNightForageUntil=0},sleepCycle});
+ return window.HaigenIncaSurvival(dt,a,m,n,{siblingTalk,sharedEncounter,campDanger,campsiteFire,dist,incaLand,incaWalkTo,incaRemember,save,incaBerryUsable,chooseIncaBerryGoal,takeIncaBerryHarvest,state,gatheringPose,gardenPlot,farmWork,siblingLeisureTick,incaChooseActivity,nightStrength,campMealRecipe,cookCampMeal,incaArtTick,nightForage:time<incaNightForageUntil,finishNightForage:()=>{incaNightForageUntil=0},foodAdvice:foodAdviceSafe('inca'),finishFoodAdvice:()=>clearFoodAdvice('inca'),sleepCycle});
 }
 
 /* Álfheim uses the Niko-cast woodland arch. Preserve legacy stump-return saves. */
@@ -37321,9 +37365,10 @@ function focusGameSiblingCamera(actor){
 let incaHudLast=0;
 const passiveObservationBar=document.createElement('div');
 passiveObservationBar.id='passiveObservationBar';passiveObservationBar.hidden=true;
-passiveObservationBar.innerHTML='<span id="passiveObservationLabel" role="status" aria-live="polite"></span><button type="button" id="passiveObservationStop">Stop watching</button>';
+passiveObservationBar.innerHTML='<span id="passiveObservationLabel" role="status" aria-live="polite"></span><button type="button" id="passiveObservationSuggest" aria-pressed="false">Suggest food</button><button type="button" id="passiveObservationStop">Stop watching</button>';
 document.body.appendChild(passiveObservationBar);
 $('passiveObservationStop').onclick=()=>stopPassiveObservation();
+$('passiveObservationSuggest').onclick=toggleFoodAdvice;
 function updateIncaHud(){
  const m=state.incaMind;if(!m)return;
  if(!$('incaHud')){

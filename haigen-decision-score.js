@@ -27,7 +27,7 @@ const b=livingBrain(),k=choice.kind,skill=b.skills[k]||{},experience=(skill.succ
 window.HaigenDecisionTrace=(()=>{
  let current=null,last=null;
  const needNames={recover:'Recover',rest:'Rest',eat:'Eat',heal:'Heal',explore:'Explore',observe:'Observe'};
- const planNames={build:'Build',chores:'Camp chores',adventure:'Adventure'};
+ const planNames={build:'Build',chores:'Camp chores',adventure:'Adventure',forage:'Gather food for camp'};
  const modes={weighted:'Weighted choice',food:'Food preparation takes priority',survival:'Survival takes priority over adventure',directed:'Player request'};
  const finitePercent=n=>typeof n==='number'&&Number.isFinite(n)?Math.max(0,Math.min(100,n)):null;
  const evidence=s=>({health:finitePercent(s.health),energy:finitePercent(s.energy),food:finitePercent(s.hunger),poisoned:Number.isFinite(s.poisonMs)&&s.poisonMs>0});
@@ -36,7 +36,7 @@ window.HaigenDecisionTrace=(()=>{
  function observe(kind,region,s){if(!Object.hasOwn(needNames,kind))return;if(!current||current.kind!==kind||current.region!==regionName(region))current=need(kind,region,s);}
  function plan(kind,region,s,weights,drawn,chosen,reason){
   if(!Object.hasOwn(needNames,kind)||!Object.hasOwn(planNames,drawn)||!Object.hasOwn(planNames,chosen)||!Object.hasOwn(modes,reason))return;
-  const candidates=Array.isArray(weights)?weights.slice(0,3).filter(w=>w&&Object.hasOwn(planNames,w.kind)&&typeof w.weight==='number'&&Number.isFinite(w.weight)&&w.weight>=0).map(w=>({kind:w.kind,weight:w.weight})):[];
+  const candidates=Array.isArray(weights)?weights.slice(0,weights[3]?.kind==='forage'?4:3).filter(w=>w&&Object.hasOwn(planNames,w.kind)&&typeof w.weight==='number'&&Number.isFinite(w.weight)&&w.weight>=0).map(w=>({kind:w.kind,weight:w.weight})):[];
   last={need:need(kind,region,s),candidates,drawn,chosen,reason};
  }
  function directed(chosen){if(Object.hasOwn(planNames,chosen))last={need:null,candidates:[],drawn:null,chosen,reason:'directed'};}

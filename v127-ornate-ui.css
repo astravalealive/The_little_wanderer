@@ -863,9 +863,11 @@ body.v127-rpg.haigen-diagnostics.v127-vale #coordinateReadout{right:auto!importa
 /* Passive sibling observation is a camera view, not a gameplay authority. */
 #passiveObservationBar[hidden]{display:none!important;}
 #passiveObservationBar{display:flex;position:fixed;bottom:max(12px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:10040;align-items:center;gap:10px;max-width:calc(100vw - 24px);width:max-content;padding:8px 10px;border:1px solid #c5a772;border-radius:9px;background:#203a32ed;color:#fff2d2;box-shadow:0 3px 12px #0008;font:600 14px/1.25 system-ui;text-align:center;pointer-events:auto;}
-#passiveObservationStop{flex:none;min-height:42px;padding:5px 11px;border:1px solid #c5a772;border-radius:7px;background:#493e2c;color:#fff2d2;font:600 13px system-ui;touch-action:manipulation;}
+#passiveObservationStop,#passiveObservationSuggest{flex:none;min-height:42px;padding:5px 11px;border:1px solid #c5a772;border-radius:7px;background:#493e2c;color:#fff2d2;font:600 13px system-ui;touch-action:manipulation;}
 body.passive-observation :is(#joy,#interactBtn,#useBtn,#hotbar,#frogPassengerHud){display:none!important;}
 body.passive-observation #v127Root .v127-utility:not([data-action="mapBtn"]),
 body.passive-observation #v127Settings [data-action]:not([data-action="mapBtn"]){display:none!important;}
-@media(max-width:480px){#passiveObservationBar{font-size:12px;gap:6px;padding:6px 8px;}#passiveObservationStop{font-size:12px;padding-inline:8px;}}
+@media(max-width:480px){#passiveObservationBar{font-size:12px;gap:6px;padding:6px 8px;flex-wrap:wrap;justify-content:center;}#passiveObservationStop,#passiveObservationSuggest{font-size:12px;padding-inline:8px;}#passiveObservationLabel{flex-basis:100%;text-align:center;}}
 body.passive-observation:has(#overlay.open) #passiveObservationBar{display:none!important;}
+
+#passiveObservationSuggest[aria-pressed='true']{background:#305849;}

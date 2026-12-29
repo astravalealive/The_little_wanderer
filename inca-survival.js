@@ -1,5 +1,5 @@
 /* Inca survival priorities and daily needs decisions. */
-window.HaigenIncaSurvival=function(dt,a,m,n,{siblingTalk,sharedEncounter,campDanger,campsiteFire,dist,incaLand,incaWalkTo,incaRemember,save,incaBerryUsable,chooseIncaBerryGoal,takeIncaBerryHarvest,state,gatheringPose,gardenPlot,farmWork,siblingLeisureTick,incaChooseActivity,nightStrength,campMealRecipe,cookCampMeal,incaArtTick,nightForage=false,finishNightForage=()=>{},sleepCycle}){
+window.HaigenIncaSurvival=function(dt,a,m,n,{siblingTalk,sharedEncounter,campDanger,campsiteFire,dist,incaLand,incaWalkTo,incaRemember,save,incaBerryUsable,chooseIncaBerryGoal,takeIncaBerryHarvest,state,gatheringPose,gardenPlot,farmWork,siblingLeisureTick,incaChooseActivity,nightStrength,campMealRecipe,cookCampMeal,incaArtTick,nightForage=false,finishNightForage=()=>{},foodAdvice=false,finishFoodAdvice=()=>{},sleepCycle}){
 const dark=nightStrength(),directed=!!a.activity?.directed||nightForage;
  if(a.room||!a.ready)return false;
  if(dark>.60&&(!directed||!sleepCycle.canContinue(n.energy,n.health,n.hunger))){
@@ -15,7 +15,7 @@ const dark=nightStrength(),directed=!!a.activity?.directed||nightForage;
  if(n.hunger<65&&!campDanger(a.x,a.y)&&dist(a,gardenPlot)<450){const meals=[['food',1,42],['eggs',2,24],['vegetables',2,22],['berries',3,16]];const meal=meals.find(([k,c])=>Number.isFinite(state[k])&&state[k]>=c);if(meal){const [k,c,gain]=meal;state[k]-=c;n.hunger=Math.min(100,n.hunger+gain);incaRemember(m,'Had something to eat from our camp supplies.','food');a.foodPause=1200;a.moving=false;save();return true;}}
  if(n.energy>40&&n.hunger>65&&state.food<3&&!campDanger(a.x,a.y)){const fire=campsiteFire();const recipe=campMealRecipe(true);if(fire?.lit&&recipe&&dist(a,fire)<650&&performance.now()>=(a.nextCookAttempt||0)){if(dist(a,fire)>105){a.cookTravel=(a.cookTravel||0)+dt;if(a.cookTravel<15000){m.thought='I should prepare a meal for camp.';incaWalkTo(fire,dt,95);return true;}a.cookTravel=0;a.nextCookAttempt=performance.now()+30000;}else{const label=cookCampMeal(true);a.cookTravel=0;if(!label)return false;a.nextCookAttempt=performance.now()+15000;a.foodPause=1500;a.moving=false;gatheringPose(true,1200);incaRemember(m,'I cooked '+label+' for our camp.','food');save();return true;}}else a.cookTravel=0;}
  if(n.energy>40&&n.hunger>65&&!campDanger(a.x,a.y)&&dist(a,gardenPlot)<1800&&farmWork(a,dt,true))return true;
- if(n.hunger<80||m.inventory.berries<2||nightForage){
+ if(n.hunger<80||m.inventory.berries<2||nightForage||foodAdvice){
   if(!incaBerryUsable(a.berryGoal,m)){
    a.berryGoal=null;a.berryTime=0;
    const now=performance.now();
@@ -28,7 +28,7 @@ const dark=nightStrength(),directed=!!a.activity?.directed||nightForage;
    const reached=incaWalkTo(o,dt,65);
    if(reached){a.berryGoal=null;a.berryTime=0;
     if(!takeIncaBerryHarvest(o,a,m,'Found a lovely patch of berries.'))return true;
-    gatheringPose(true);a.foodPause=1600;if(nightForage)finishNightForage();save();
+    gatheringPose(true);a.foodPause=1600;if(nightForage)finishNightForage();if(foodAdvice)finishFoodAdvice();save();
    }
    else {a.berryTime=(a.berryTime||0)+dt;if(reached===null||a.berryTime>18000){m.harvested[o.id]=state.daytime+10;a.berryGoal=null;a.berryTime=0;}}
    return true;
