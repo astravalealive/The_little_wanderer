@@ -64,6 +64,7 @@
   woodlandTended:Object.freeze({action:'tend',line:'I tended this part of the woodland.',priority:2,ttl:86400000}),
   goodGathering:Object.freeze({action:'gather',line:'I found useful supplies growing here.',priority:4,ttl:5400000}),
   berryPatch:Object.freeze({action:'gather',line:'I found a bush that bears edible berries here. It may need time to grow again.',priority:4,ttl:86400000}),
+  craftTimberSource:Object.freeze({action:'gather',line:'I gathered fallen timber here. Fresh fallen wood makes useful material for tools; give it time to replenish.',priority:4,ttl:86400000}),
   repairNeeded:Object.freeze({action:'repair',line:'There is something here in need of repair.',priority:5,ttl:7200000}),
   repairDone:Object.freeze({action:'repair',line:'I finished a repair here.',priority:2,ttl:86400000}),
   groveListening:Object.freeze({action:'study',line:'I spent time listening at the stones of my grove.',priority:2,ttl:5400000}),
@@ -264,6 +265,12 @@
   if(own(n,'knowledge')&&n.knowledge<65)return 'Curious';
   return 'Settled';
  }
+ // A local craft lesson is historical source knowledge, not a current stock
+ // report. The host must separately validate the present resource and route.
+ function craftTimberKnown(book,id,point,now){
+  const a=actor(book,id),p=visitPoint(point),time=stamp(now);
+  return !!(a&&p&&time!==null&&a.memory.some(e=>e.tag==='craftTimberSource'&&e.author==='wanderer'&&e.source==='wanderer'&&e.via==='conversation'&&e.location?.x===p.x&&e.location?.y===p.y&&recent(time,e)));
+ }
  function chooseSite(book,id,candidates,{now,location,goal='gather'}={}){
   const a=actor(book,id),time=stamp(now),origin=visitPoint(location);
   if(!a||time===null||!origin||!Array.isArray(candidates))return null;
@@ -413,5 +420,5 @@
   search(origin,carried,[],new Set(),0);
   return best?{...best,nodes:Math.min(nodes,128)}:null;
  }
- return Object.freeze({VERSION,THINK_MS,MEMORY_LIMIT,DIARY_LIMIT,TRUST_LIMIT,ROSTER_LIMIT,ACTIONS,profiles,tags,load,advance,advanceSocial,decide,feeling,chooseSite,planSupply,record,share,shareable,hasDiaryNote,writeDiary,readDiary,learnDiary});
+ return Object.freeze({VERSION,THINK_MS,MEMORY_LIMIT,DIARY_LIMIT,TRUST_LIMIT,ROSTER_LIMIT,ACTIONS,profiles,tags,load,advance,advanceSocial,decide,feeling,chooseSite,craftTimberKnown,planSupply,record,share,shareable,hasDiaryNote,writeDiary,readDiary,learnDiary});
 });

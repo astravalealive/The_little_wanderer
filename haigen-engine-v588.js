@@ -8677,13 +8677,31 @@ function collectLooseWood(o){
  if(!state.autonomy)notify('🪵 Picked up fallen timber and a twig.');
  save();return true;
 }
+// A trader's actual remembered pickup can inform a later material choice,
+ // only within sight/reach of currently available timber. The regular
+ // movement, carry limit, depletion and tool/proficiency rules still apply.
+ function autoLearnedTimberReach(o){
+  const d=dist(o,state);
+  if(d>230||landingClear(o)||worldEditorHidden.has(o.id)||campDanger(state.x,state.y)||campDanger(o.x,o.y)||
+     !autoStand(state.x,state.y)||!grandMindClear(state,o))return false;
+  if(d<=83)return true;
+  const f=(d-75)/d,p={x:state.x+(o.x-state.x)*f,y:state.y+(o.y-state.y)*f};
+  return siblingSenseLine(state,p)&&grandMindClear(p,o);
+ }
+ function autoTimberTarget(){
+  const logs=woodlandDetails.filter(o=>looseWoodReady(o)&&canPlaceScenery(o)&&!campsiteProtected(o)&&dist(o,state)<1700)
+   .sort((a,b)=>dist(a,state)-dist(b,state)),nearest=logs[0];
+  if(!nearest)return null;
+  const now=state.residentClock,known=logs.find(o=>dist(o,state)<=Math.min(230,dist(nearest,state)+90)&&
+   residentAI.craftTimberKnown(residentBook,'haigen',o,now)&&autoLearnedTimberReach(o));
+  return {log:known||nearest,learned:!!known};
+ }
 function autoGatherWood(dt){
  if(state.twigs<3&&state.wood>=5){state.wood--;state.twigs+=2;startHaigenAction('craft',500);save();return true}
  if(state.wood>=woodCarryLimit-1)return false;
- const logs=woodlandDetails.filter(o=>looseWoodReady(o)&&canPlaceScenery(o)&&!campsiteProtected(o)&&dist(o,state)<1700)
-  .sort((a,b)=>dist(a,state)-dist(b,state));
- if(logs.length){
-  const log=logs[0];autoPlan('collect fallen wood without cutting living trees','fallen:'+log.seed);
+ const timber=autoTimberTarget();
+ if(timber){
+  const {log,learned}=timber;autoPlan(learned?'collect fresh fallen timber at the place the Wanderer taught me':'collect fallen wood without cutting living trees','fallen:'+log.seed);
   if(dist(state,log)>83)autoTravel(log,dt,83,.12);
   else{collectLooseWood(log);autoPause=420}
   return true;
@@ -25037,8 +25055,10 @@ function wandererMindShare(peer){
  if(!peer||!wanderer.ready||wanderer.action==='sleep'||dist(wanderer,peer.a)>105||campDanger(wanderer.x,wanderer.y)||
   !(peer.settlement?state.wandererSettlementVisit?.status==='walking'&&state.wandererSettlementVisit.leg===1&&dist(wanderer,wandererMarket.settlementRoute[1])<2&&wandererSettlementPeer()?.id===peer.id:wandererMindPeers().some(p=>p.id===peer.id)))return false;
  const opts={now:state.residentClock,inReach:true,firsthand:true};
- const report=residentAI.shareable(residentBook,'wanderer',peer.id,opts);
- const one=residentAI.share(residentBook,'wanderer',peer.id,opts),two=residentAI.share(residentBook,peer.id,'wanderer',opts);
+ const craft=peer.id==='haigen'&&residentAI.shareable(residentBook,'wanderer',peer.id,{...opts,tag:'craftTimberSource'});
+ const send=craft?{...opts,tag:'craftTimberSource',location:craft.location}:opts;
+ const report=craft||residentAI.shareable(residentBook,'wanderer',peer.id,opts);
+ const one=residentAI.share(residentBook,'wanderer',peer.id,send),two=residentAI.share(residentBook,peer.id,'wanderer',opts);
  if(one||two){wandererMindRun.talkLine=one&&report?residentAI.tags[report.tag].line:'Thank you. That is worth remembering.';wandererMindRun.talkUntil=state.residentClock+6000;save();}
  return one||two;
 }
@@ -25157,7 +25177,11 @@ function wandererForage(){
  }
  if(wandererKit.wood<=2){
   const o=woodlandDetails.find(o=>o.kind==='log'&&dist(o,wanderer)<59&&looseWoodReady(o)&&canPlaceScenery(o)&&!landingClear(o)&&!campsiteProtected(o));
-  if(o){state.looseWoodTaken[o.seed]=Date.now();wandererKit.wood+=2;save();}
+  if(o){state.looseWoodTaken[o.seed]=Date.now();wandererKit.wood+=2;
+   // Teach only from a completed, safely witnessed local pickup.
+   if(wandererRouteStand(wanderer.x,wanderer.y)&&!campDanger(wanderer.x,wanderer.y)&&!campDanger(o.x,o.y)&&grandMindClear(wanderer,o))
+    wandererMindRecord('gather','done','fallen-timber-'+o.seed,'craftTimberSource',o);
+   save();}
  }
  if(wandererMarket.snack(wandererKit)){wandererMindRecord('eat','done','wild-berries',null);save();}
 }

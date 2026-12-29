@@ -3,6 +3,7 @@ require('./scenery-chunk-relocation.cjs');
 require('./resident-memory-entry-replay.cjs');
 require('./resident-historical-memory.cjs');
 require('./elf-plant-lesson.cjs');
+require('./trader-timber-lesson.cjs');
 require('./save-backup-preview.cjs');
 require('./save-migration-matrix.cjs');
 require('./firsthand-field-refinement.cjs');

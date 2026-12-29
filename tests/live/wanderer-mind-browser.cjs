@@ -7,7 +7,7 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
  p.on('pageerror',e=>errors.push(e.message));
  await p.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
  await p.route('**/haigen-engine-v588.js?*',async r=>{const a=await r.fetch(),s=await a.text(),k=' window.__v127Bridge={';assert.equal(s.split(k).length,2);await r.fulfill({response:a,body:s.replace(k,`
- const loadedTraveler={mind:structuredClone(residentBook.actors.wanderer),kit:structuredClone(wandererKit),position:structuredClone(state.wandererPosition)};
+ const loadedTraveler={mind:structuredClone(residentBook.actors.wanderer),kit:structuredClone(wandererKit),position:structuredClone(state.wandererPosition),learner:structuredClone(residentBook.actors.haigen.memory)};
  window.travelerQA={
   m:residentBook.actors.wanderer,
   setup(phase,pos,kit={}){
@@ -116,12 +116,68 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
    Object.assign(state,{x:wanderer.x+600,y:wanderer.y+600});
    const remote=wandererMindShare({id:'haigen',a:state});return {result,fact,remote};
   },
-  saveProof(){wandererMindSync();save();return {mind:structuredClone(this.m),kit:structuredClone(wandererKit),position:structuredClone(state.wandererPosition)};},loaded:()=>loadedTraveler
+  craftLesson(){
+   const learner=residentBook.actors.haigen,tag='craftTimberSource',clock=state.residentClock;
+   learner.memory=learner.memory.filter(e=>e.tag!==tag);this.m.memory=this.m.memory.filter(e=>e.tag!==tag);
+   const logs=woodlandDetails.filter(o=>looseWoodReady(o)&&canPlaceScenery(o)&&!landingClear(o)&&!campsiteProtected(o)&&!campDanger(o.x,o.y));
+   let fixture=null;
+   const opts=[[40,0],[-40,0],[0,40],[0,-40],[28,28],[-28,28],[28,-28],[-28,-28]];
+   for(const o of logs.filter(o=>dist(o,wandererMarket.stops.stall)<1800)){
+    const at=opts.map(([x,y])=>({x:o.x+x,y:o.y+y})).find(q=>wandererRouteStand(q.x,q.y)&&!campDanger(q.x,q.y)&&grandMindClear(q,o)&&
+     woodlandDetails.find(v=>v.kind==='log'&&dist(v,q)<59&&looseWoodReady(v)&&canPlaceScenery(v)&&!landingClear(v)&&!campsiteProtected(v))===o);
+    if(!at)continue;
+    const meet=opts.map(([x,y])=>({x:at.x+x,y:at.y+y})).find(q=>autoStand(q.x,q.y)&&!campDanger(q.x,q.y)&&grandMindClear(at,q));
+    if(!meet)continue;
+    for(const radius of [115,145,175,205])for(let i=0;i<8;i++){
+     const a=i*Math.PI/4,start={x:o.x+Math.cos(a)*radius,y:o.y+Math.sin(a)*radius};
+     if(!autoStand(start.x,start.y)||campDanger(start.x,start.y))continue;
+     Object.assign(state,start);
+     const base=autoTimberTarget()?.log;
+     if(!base||base===o||dist(start,o)>dist(start,base)+90||!autoLearnedTimberReach(o))continue;
+     fixture={o,at,meet,start,base:base.seed};break;
+    }if(fixture)break;
+   }
+   if(!fixture)return {missing:true,logs:logs.length};
+   const {o,at,meet,start}=fixture;
+   this.setup(48,at,{food:90,sleep:90,berries:4,wood:0});
+   Object.assign(state,meet,{wood:0,twigs:3});
+   const oldWood=state.wood,oldTwigs=state.twigs,oldGold=atelier.purse,teacherBefore=wandererKit.wood;
+   const before=looseWoodReady(o);state.residentClock+=1200;wandererForage();
+   const truth=this.m.memory.find(e=>e.tag===tag&&e.location?.x===Math.round(o.x)&&e.location?.y===Math.round(o.y));
+   const harvested=before&&!looseWoodReady(o),teacherAfter=wandererKit.wood;
+   Object.assign(state,{x:at.x+600,y:at.y+600});
+   const remote=!wandererMindShare({id:'haigen',a:state})&&!residentAI.craftTimberKnown(residentBook,'haigen',o,state.residentClock);
+   Object.assign(state,meet);const shared=wandererMindShare({id:'haigen',a:state});
+   const fact=learner.memory.find(e=>e.tag===tag);
+   Object.assign(state,start);
+   const depleted=autoTimberTarget()?.log!==o;
+   state.looseWoodTaken[o.seed]=Date.now()-21*60000;state.residentClock+=21*60000;
+   const ready=looseWoodReady(o),saved=learner.memory.slice();
+   learner.memory=learner.memory.filter(e=>e.tag!==tag);const baseline=autoTimberTarget()?.log?.seed;learner.memory=saved;
+   const chosen=autoTimberTarget(),now=state.residentClock;
+   state.residentClock=(fact?.at||now)+residentAI.tags[tag].ttl+1;const expired=autoTimberTarget()?.log?.seed;
+   state.residentClock=now;
+   Object.assign(state,{x:o.x+450,y:o.y+450});const distant=!autoLearnedTimberReach(o);Object.assign(state,start);
+   const enemy=[...beasts,...regionalWildlife].find(a=>animalAlive(a)&&hostileWildlife(a));
+   let dangerRejected=false;
+   if(enemy){const prior={x:enemy.x,y:enemy.y};Object.assign(enemy,{x:o.x,y:o.y});
+    dangerRejected=campDanger(o.x,o.y)&&!autoLearnedTimberReach(o)&&autoTimberTarget()?.learned===false;Object.assign(enemy,prior);}
+   state.autonomy=true;autoPause=0;autoResetNav();let walked=0,max=0,dry=true,steps=0,prior={...start},selected=true;
+   for(;steps<260&&looseWoodReady(o);steps++){
+    state.residentClock+=50;time+=50;selected&&=autoTimberTarget()?.log===o;
+    autoGatherWood(50);const next={x:state.x,y:state.y},stride=dist(prior,next);walked+=stride;max=Math.max(max,stride);dry&&=autoStand(next.x,next.y);prior=next;
+    if(state.wood>oldWood)break;
+   }
+   state.autonomy=false;
+   return {fixture:{seed:o.seed,x:o.x,y:o.y,baseline:fixture.base,start,teacher:at},truth,harvested,teacherBefore,teacherAfter,shared,fact,remote,depleted,ready,baseline,known:chosen?.log?.seed,learned:chosen?.learned,expired,distant,dangerRejected,walked,max,dry,steps,selected,picked:!looseWoodReady(o),
+    wood:state.wood-oldWood,twigs:state.twigs-oldTwigs,stockConserved:atelier.purse===oldGold&&wandererKit.wood===teacherAfter,clock};
+  },
+  saveProof(){wandererMindSync();save();return {mind:structuredClone(this.m),kit:structuredClone(wandererKit),position:structuredClone(state.wandererPosition),learner:structuredClone(residentBook.actors.haigen.memory)};},loaded:()=>loadedTraveler
  };
  `+k)});});
  const ready=()=>p.waitForFunction(()=>window.__haigenWorldReady&&window.__haigenTrailsReady&&window.__v127UIReady&&window.travelerQA,null,{timeout:65000});
  await p.goto(url.href,{waitUntil:'domcontentloaded'});await ready();await p.waitForFunction(()=>travelerQA.artReady(),null,{timeout:35000});
- const r=await p.evaluate(()=>{const a=travelerQA;return {trail:a.trail(),trade:a.trade(),hunger:a.hunger(),scarce:a.scarce(),meal:a.meal(),rest:a.rest(),night:a.night(),hear:a.hear(),share:a.share(),saved:a.saveProof()};});
+ const r=await p.evaluate(()=>{const a=travelerQA;return {trail:a.trail(),trade:a.trade(),hunger:a.hunger(),scarce:a.scarce(),meal:a.meal(),rest:a.rest(),night:a.night(),hear:a.hear(),share:a.share(),craftLesson:a.craftLesson(),saved:a.saveProof()};});
  console.log('PROOF',width,height,JSON.stringify({...r,saved:undefined}));
  assert.ok(r.trail.length>350&&r.trail.far>440&&r.trail.news?.side==='west'&&r.trail.dry&&r.trail.fact);
  assert.deepEqual(r.trade.before,[10,24,0,1]);assert.deepEqual(r.trade.after,[7,27,1,0]);assert.ok(r.trade.bought&&!r.trade.again&&r.trade.noReplay&&r.trade.sold&&r.trade.fact);assert.deepEqual(r.trade.final,r.trade.before);
@@ -135,8 +191,14 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
  assert.ok(r.night.departed>440&&r.night.dawnDry&&r.night.returned<3&&r.night.left>440);
  assert.ok(r.hear.hit&&r.hear.after===1&&r.hear.soundMode===0&&r.hear.oneHit&&r.hear.heard?.tag==='heardNoise'&&r.hear.distance>70&&r.hear.trip==='scout'&&r.hear.length>10&&r.hear.found);
  assert.ok(r.share.result&&r.share.fact&&!r.share.remote);
- await p.reload({waitUntil:'domcontentloaded'});await ready();const loaded=await p.evaluate(()=>travelerQA.loaded());
- const stable=({decision,decisionAt,...m})=>m;assert.deepEqual(stable(loaded.mind),stable(r.saved.mind));assert.deepEqual(loaded.kit,r.saved.kit);assert.deepEqual(loaded.position,r.saved.position);assert.deepEqual(errors,[]);
+ const c=r.craftLesson;console.log('TRADER TIMBER LESSON',width,JSON.stringify(c));
+ assert.ok(!c.missing&&c.truth?.author==='wanderer'&&c.truth?.via==='firsthand'&&c.harvested&&c.teacherAfter-c.teacherBefore===2);
+ assert.ok(c.shared&&c.fact?.source==='wanderer'&&c.fact?.via==='conversation'&&c.fact.at===c.truth.at&&c.remote&&c.depleted&&c.ready);
+ assert.equal(c.baseline,c.fixture.baseline);assert.notEqual(c.baseline,c.fixture.seed);assert.equal(c.known,c.fixture.seed);assert.ok(c.learned&&c.distant&&c.dangerRejected);assert.equal(c.expired,c.baseline);
+ assert.ok(c.selected&&c.picked&&c.walked>10&&c.max<=6.1&&c.dry&&c.steps>1&&c.wood===2&&c.twigs===1&&c.stockConserved);
+
+ await p.reload({waitUntil:'domcontentloaded',timeout:120000});await ready();const loaded=await p.evaluate(()=>travelerQA.loaded());
+ const stable=({decision,decisionAt,...m})=>m;assert.deepEqual(stable(loaded.mind),stable(r.saved.mind));assert.deepEqual(loaded.kit,r.saved.kit);assert.deepEqual(loaded.position,r.saved.position);assert.deepEqual(loaded.learner,r.saved.learner);assert.deepEqual(errors,[]);
  if(process.env.WANDERER_PREVIEW){await p.evaluate(()=>travelerQA.preview());await p.screenshot({path:process.env.WANDERER_PREVIEW+'-'+width+'.png'});}
  console.log('PASS',width,height,'traveller physical route, personal kit, food trade, local hearing, sharing, reload');await p.close();
  }}finally{await browser.close();}})().catch(e=>{console.error(e);process.exit(1);});
