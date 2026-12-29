@@ -1,0 +1,18 @@
+'use strict';const assert=require('node:assert/strict'),ai=require('../family-resident-ai.js');
+const roster={'elf-male':'elf-scout','troll-bram':'troll-bram','troll-pip':'troll-pip',amy:'amy'},book=ai.load(null,roster),teacher='elf-male',learner='troll-bram',origin={x:1000,y:1000},plant={x:1140.3,y:1000.7},near={x:1030,y:1000};
+const nearSite={x:1030,y:1032,food:true,foodId:10,plantAt:near},knownSite={x:1140,y:1032,food:true,foodId:11,plantAt:plant};const opts={now:1000,location:origin,goal:'eat'};
+assert.equal(ai.chooseSite(book,learner,[nearSite,knownSite],opts).site.foodId,10);
+assert(ai.record(book,teacher,{now:1100,action:'gather',outcome:'done',tag:'berryPatch',target:'berry-patch-11',location:plant}));
+assert(!ai.share(book,teacher,learner,{now:1200,tag:'berryPatch',firsthand:true,inReach:false}));
+assert(ai.share(book,teacher,learner,{now:1300,tag:'berryPatch',firsthand:true,inReach:true}));
+assert.equal(ai.chooseSite(book,learner,[nearSite,knownSite],{...opts,now:1400}).site.foodId,11);
+assert.equal(ai.chooseSite(book,learner,[nearSite,knownSite],{...opts,now:1400}).reason,'An elf taught me where these berries grow.');
+assert.equal(ai.chooseSite(book,'troll-pip',[nearSite,knownSite],{...opts,now:1400}).site.foodId,10,'distant peer does not know');
+assert.equal(ai.chooseSite(book,learner,[nearSite,{...knownSite,available:false}],{...opts,now:1400}).site.foodId,10,'unavailable bush not invented');
+assert.equal(ai.chooseSite(book,learner,[nearSite,{...knownSite,plantAt:{x:1141,y:1001}}],{...opts,now:1400}).site.foodId,10,'truthful specific location, not nearby kind guess');
+assert(!ai.share(book,teacher,learner,{now:1400,tag:'berryPatch',firsthand:true,inReach:true}),'repeat does not mint trust');
+const restored=ai.load(JSON.parse(JSON.stringify(book)),roster);assert.deepEqual(restored.actors[learner].memory,[{tag:'berryPatch',location:{x:1140,y:1001},at:1100,author:teacher,source:teacher,via:'conversation'}]);
+assert.equal(ai.chooseSite(restored,learner,[nearSite,knownSite],{...opts,now:1500}).site.foodId,11);
+assert.equal(ai.chooseSite(restored,learner,[nearSite,knownSite],{...opts,now:1100+ai.tags.berryPatch.ttl+1}).site.foodId,10,'old report expires as a current preference');
+assert(ai.record(restored,learner,{now:1600,action:'scout',outcome:'observed',tag:'danger',target:'danger',location:knownSite}));assert.equal(ai.chooseSite(restored,learner,[nearSite,knownSite],{...opts,now:1600}).site.foodId,10,'safety overrides lesson');
+console.log('PASS exact local elf plant attribution, physical candidate selection, unavailable/wrong/depleted/remote/expired and danger guards, no duplicate trust, save/reload.');

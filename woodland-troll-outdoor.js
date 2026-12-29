@@ -14,7 +14,7 @@ function outdoorGoal(t){
  if(t.frogMeal||t.headingHome||n&&n.energy<30&&n.food>=22){return {x:home.x,y:home.y+45,to:'home'};}
  if(n&&n.food<55){
   const sites=foodSites(t),pick=chooseSite(t,sites,'eat');
-  if(pick){t.reason=pick.site.fungi!=null?'I’m hungry. I found edible fungi nearby.':'I’m hungry. I know where there are ripe berries.';return pick.site;}
+  if(pick){t.reason=pick.site.fungi!=null?'I’m hungry. I found edible fungi nearby.':pick.reason==='An elf taught me where these berries grow.'?pick.reason:'I’m hungry. I know where there are ripe berries.';return pick.site;}
   // Only locally seen frogs, with the existing ecosystem population floors.
   if(frogs.length>26&&frogs.filter(f=>f.habitat==='pond').length>18&&Date.now()>(state.nextTrollFrogHuntAt||0)&&time>(t.nextFrogHunt||0)&&!caveTrolls.some(q=>q!==t&&(q.goal?.frogId!=null||q.frogMeal))){
    const prey=frogs.filter(f=>f.id!==state.carriedFrogId&&dist(t,f)<260&&[.25,.5,.75].every(k=>!blockedBySolid(t.x+(f.x-t.x)*k,t.y+(f.y-t.y)*k))&&!blockedBySolid(f.x,f.y)&&walkingLakeLevel(f.x,f.y)>=1).sort((a,b)=>dist(t,a)-dist(t,b))[0];
