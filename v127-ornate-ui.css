@@ -474,8 +474,7 @@ body:has(#controllerIndicator:not([hidden])) #chartPadHelp{display:block;color:#
  .modal:has(.world-chart){width:min(100%,700px);}
  .world-chart{grid-template-columns:minmax(150px,1.6fr) minmax(144px,1fr);grid-template-rows:auto 1fr;align-items:center;}
  .world-chart header{grid-area:1 / 2;}
- .world-chart .chart-map-frame{grid-area:1 / 1 / 3 / 2;width:min(100%,calc(100dvh - 55px));}
- body:has(#controllerIndicator:not([hidden])) .world-chart .chart-map-frame{align-self:start}
+ .world-chart .chart-map-frame{grid-area:1 / 1 / 3 / 2;width:min(100%,calc(100dvh - 55px));align-self:start;}
  .chart-controls{grid-area:2 / 2;align-self:start;}
 }
 

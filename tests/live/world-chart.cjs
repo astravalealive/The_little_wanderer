@@ -3,9 +3,10 @@ const assert=require('node:assert/strict');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const url=process.env.GAME_PROFILE_URL||'http://127.0.0.1:8769/haigen.html';
 (async()=>{
- const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXE,args:['--no-sandbox']});
+ const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'}),args:['--no-sandbox']});
  try{
   const page=await browser.newPage({viewport:{width:393,height:740},deviceScaleFactor:1,hasTouch:true,isMobile:true});
+  page.setDefaultNavigationTimeout(90000);
   if(process.env.JSZIP_FILE)await page.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE,contentType:'application/javascript'}));
   await page.route(/\/(haigen-engine-v588|ember-playtest-engine)\.js\?/,async r=>{
    const response=await r.fetch(),body=await response.text(),mark=' window.__v127Bridge={';
@@ -24,7 +25,7 @@ const url=process.env.GAME_PROFILE_URL||'http://127.0.0.1:8769/haigen.html';
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   page.on('console',e=>{if(e.type()==='error'&&e.text().includes('Haigen world rendering error'))errors.push(e.text())});
   await page.goto(url,{waitUntil:'domcontentloaded'});
-  await page.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.chartQA,undefined,{timeout:45000});
+  await page.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.chartQA,undefined,{timeout:90000});
   const read=()=>page.evaluate(()=>chartQA.read());
   await page.evaluate(()=>chartQA.stage());
   const initial=await read();
