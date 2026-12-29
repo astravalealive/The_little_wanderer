@@ -138,6 +138,22 @@
   return {tag:o.tag,at:stamp(o.at),author:o.author,source:o.source,via:o.via,location:visitPoint(o.location)};
  };
  function sameFact(a,b){return a.tag===b.tag&&a.author===b.author&&locKey(a.location)===locKey(b.location);}
+ // Keep at most four already witnessed historical facts within the existing
+ // book size. A landmark visit is history, never evidence that its route
+ // remains safe today. Ordinary observations still age and are evicted.
+ const historicalLimits=Object.freeze({dadTrail:2,trollForecourt:1,valeCrossing:1});
+ function boundedMemory(entries,limit){
+  if(entries.length<=limit)return entries;
+  const keep=new Set();
+  for(const [tag,count] of Object.entries(historicalLimits)){
+   const eligible=entries.map((e,i)=>({e,i})).filter(({e})=>e.tag===tag&&visitPoint(e.location));
+   eligible.sort((a,b)=>(b.e.via==='firsthand')-(a.e.via==='firsthand')||b.e.at-a.e.at||b.i-a.i);
+   const authors=new Set();let n=0;
+   for(const {e,i} of eligible){if(authors.has(e.author))continue;keep.add(i);authors.add(e.author);if(++n>=count)break;}
+  }
+  for(let i=entries.length-1;i>=0&&keep.size<limit;i--)keep.add(i);
+  return entries.filter((_,i)=>keep.has(i));
+ }
  function cleanMemory(raw,roster){
   const out=[];
   if(Array.isArray(raw))for(const candidate of raw.slice(-MEMORY_LIMIT*2)){
@@ -145,7 +161,7 @@
    const i=out.findIndex(x=>sameFact(x,e));if(i>=0)out.splice(i,1);
    out.push(e);
   }
-  return out.slice(-MEMORY_LIMIT);
+  return boundedMemory(out,MEMORY_LIMIT);
  }
  function cleanDiary(raw,id,roster){
   const out=[];
@@ -154,7 +170,7 @@
    if(!e||e.author!==id||e.via!=='firsthand'||!isId(candidate.home)||stamp(candidate.writtenAt)===null||candidate.writtenAt<e.at||!loc)continue;
    if(!out.some(x=>sameFact(x,e)&&x.home===candidate.home))out.push({...e,home:candidate.home,homeLocation:loc,writtenAt:stamp(candidate.writtenAt)});
   }
-  return out.slice(-DIARY_LIMIT);
+  return boundedMemory(out,DIARY_LIMIT);
  }
  function load(raw,roster={amy:'amy',ironside:'ironside'}){
   const known=relationMap();
@@ -276,7 +292,7 @@
    if(e.at<=a.memory[i].at)return false;
    a.memory.splice(i,1);
   }
-  a.memory.push(e);if(a.memory.length>MEMORY_LIMIT)a.memory.shift();return true;
+  a.memory.push(e);if(a.memory.length>MEMORY_LIMIT)a.memory.splice(0,a.memory.length,...boundedMemory(a.memory,MEMORY_LIMIT));return a.memory.includes(e);
  }
  function record(book,id,o={}){
   const a=actor(book,id),now=stamp(o.now);
@@ -308,7 +324,7 @@
   if(!a||!b||from===to||time===null||inReach!==true||tag!=null&&!own(tags,tag))return null;
   const point=visitPoint(location);
   if(location&&!point)return null;
-  const seen=a.memory.slice().reverse().find(e=>(!tag||e.tag===tag)&&recent(time,e)&&e.author!==to&&
+  const seen=a.memory.slice().reverse().find(e=>(!tag||e.tag===tag)&&(recent(time,e)||tag==='dadTrail'&&e.tag==='dadTrail'&&time>=e.at)&&e.author!==to&&
    (!point||e.location?.x===point.x&&e.location?.y===point.y)&&
    (!firsthand||e.author===from&&e.source===from&&e.via==='firsthand')&&
    !b.memory.some(m=>sameFact(m,e)&&(!firsthand||m.via==='firsthand'||!(replacesExpiredWolf(m,e,time)||e.tag==='pantryWear'&&e.at>m.at))));
@@ -345,7 +361,7 @@
   const old=a.diary.findIndex(d=>sameFact(d,note));
   if(old>=0)a.diary.splice(old,1);
   a.diary.push({...note,location:visitPoint(note.location),home,homeLocation:loc,writtenAt:time});
-  if(a.diary.length>DIARY_LIMIT)a.diary.shift();return true;
+  if(a.diary.length>DIARY_LIMIT)a.diary.splice(0,a.diary.length,...boundedMemory(a.diary,DIARY_LIMIT));return true;
  }
  function readDiary(book,author,{nearHome=false,home}={}){
   const a=actor(book,author);
@@ -355,7 +371,7 @@
  function learnDiary(book,author,learner,{now,nearHome=false,home}={}){
   const b=actor(book,learner),time=stamp(now);
   if(!b||time===null||learner===author)return false;
-  const found=readDiary(book,author,{nearHome,home}).filter(e=>recent(time,e)&&time>=e.writtenAt&&!b.memory.some(m=>sameFact(m,e)&&(m.via==='firsthand'||!replacesExpiredWolf(m,e,time))))
+  const found=readDiary(book,author,{nearHome,home}).filter(e=>(recent(time,e)||e.tag==='dadTrail'&&time>=e.at)&&time>=e.writtenAt&&!b.memory.some(m=>sameFact(m,e)&&(m.via==='firsthand'||!replacesExpiredWolf(m,e,time))))
    .sort((a,b)=>tags[b.tag].priority-tags[a.tag].priority||b.writtenAt-a.writtenAt)[0];
   if(!found)return false;
   const {tag,at,location}=found;
