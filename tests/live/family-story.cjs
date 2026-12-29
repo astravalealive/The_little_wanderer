@@ -57,6 +57,23 @@ const url=process.env.GAME_PROFILE_URL||'http://127.0.0.1:8777/haigen.html';
      repeatPrayer(){state.autonomy=true;ravenTick();state.autonomy=false;save();},
      prayerData(){return {outbox:ravenData().outbox,inbox:ravenData().inbox,goals:state.divineGoals??null};},
      prayerStock(){return {wood:state.wood,food:state.food,berries:state.berries,stone:state.stone,coins:state.coins,incaCoins:incaMind().coins,incaBerries:incaMind().inventory.berries};},
+     stageArchiveRead(){
+      state.autonomy=false;state.resting=false;ravenFlight=null;
+      const im=incaMind();im.thought='I wonder about tomorrow’s painting.';
+      haigenMind.lastThought='I wonder about the woods.';
+      state.memories.push('Journal recollection: camp was quiet.');
+      const now=Date.now(),d={inbox:[],outbox:[],lastBy:{},lastPrayer:{}};
+      const request=beginRavenPrayer(d,'haigen','May I seek guidance?','guidance',now);
+      if(!request)throw Error('Fixture could not produce valid request.');request.status='pending';request.deliveredAt=now;
+      d.outbox.push({id:'read-only-thought',sender:'Haigen',status:'thought',text:'A legacy thought, not a prayer.',at:now},
+       {id:'broken',actorId:'haigen',status:'pending',action:'nonsense',text:'Invalid request',at:now},
+       {id:'duplicate',actorId:'inca',status:'pending',action:'study',text:'Duplicate A',at:now},
+       {id:'duplicate',actorId:'inca',status:'pending',action:'study',text:'Duplicate B',at:now},
+       {id:'ambiguous',status:'pending',action:'food',text:'No sender',at:now},
+       {id:'answered-history',actorId:'inca',sender:'Inca',status:'denied',action:'study',text:'Earlier valid prayer',reply:'Declined before',at:now});
+      state.ravenMessages=d;save();
+      return {id:request.id,prayers:familyQA.prayerData(),stock:familyQA.prayerStock()};
+     },
      stageAmy(){state.autonomy=false;state.resting=false;amyActor.ready=true;amyActor.x=state.x+23;amyActor.y=state.y;amyActor.wait=15000;}
     };
    `+mark)});
@@ -176,6 +193,30 @@ const url=process.env.GAME_PROFILE_URL||'http://127.0.0.1:8777/haigen.html';
    await page.locator('#closeBtn').tap();
    console.log('PASS Huginn '+layout+': '+who+' '+kind+' '+value+'%, physical perch, remote/asleep rejected, one prayer, real response, unchanged stock/coin and normal reload.');
   }
+  // Separate reading of actual archive partitions; deliberately malformed legacy rows never offer a decision.
+  const a=await page.evaluate(()=>familyQA.stageArchiveRead());
+  await page.getByRole('button',{name:'Muninn memories'}).tap();
+  assert.equal(await page.locator('#modalBody [aria-label="Current thoughts"]').count(),1);
+  assert.equal(await page.locator('#modalBody [aria-label="Recorded memories"]').count(),1);
+  assert.match(await page.locator('#modalBody').textContent(),/Journal recollection: camp was quiet/);
+  assert.equal(await page.locator('#modalBody [data-prayer]').count(),0);
+  await page.locator('#closeBtn').tap();await archive();
+  assert.match(await page.locator('#modalBody [aria-label="Current thoughts"]').textContent(),/Thoughts are not requests or instructions/);
+  const pendingSection=page.locator('#modalBody [aria-label="Pending requests"]');
+  assert.match(await pendingSection.textContent(),/Prayers awaiting your guidance: 1/);
+  assert.equal(await pendingSection.locator('[data-prayer="'+a.id+'"]').count(),2);
+  assert.equal(await page.locator('#modalBody [data-prayer]').count(),2);
+  assert.match(await page.locator('#modalBody [aria-label="Answered requests"]').textContent(),/Earlier valid prayer.*Declined before/s);
+  const legacyText=await page.locator('#modalBody [aria-label="Other recorded messages"]').textContent();
+  assert.match(legacyText,/legacy thought.*not a prayer/i);assert.match(legacyText,/Duplicate A/);assert.match(legacyText,/Invalid request/);assert.match(legacyText,/No sender/);
+  assert.deepEqual(await page.evaluate(()=>familyQA.prayerData()),a.prayers);
+  assert.deepEqual(await page.evaluate(()=>familyQA.prayerStock()),a.stock);
+  await page.locator('#closeBtn').tap();await page.reload({waitUntil:'domcontentloaded'});await ready();await archive();
+  assert.equal(await page.locator('#modalBody [data-prayer]').count(),2);
+  assert.deepEqual(await page.evaluate(()=>familyQA.prayerData()),a.prayers);
+  assert.deepEqual(await page.evaluate(()=>familyQA.prayerStock()),a.stock);
+  await page.locator('#closeBtn').tap();
+  console.log('PASS Raven archive: current thoughts, observed memories and real requests separated; duplicate/invalid/ambiguous rows read-only; no resource or approval change after opening and reload.');
   assert.deepEqual(bad,[]);
   console.log('PASS: Haigen chat, canonical answers without a gateway, Inca’s actual Huginn reply, Amy’s first conversation, and persistence after reload.');
  }finally{await browser.close();}

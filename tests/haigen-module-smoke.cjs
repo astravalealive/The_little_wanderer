@@ -983,8 +983,8 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
 {
  const rc=vm.createContext({});
  vm.runInContext(source.slice(source.indexOf('const ravenActors='),source.indexOf('let ravenFlight=null;'))+
-  '\nthis.raven={beginRavenPrayer,decideRavenPrayer,takeRavenReply};',rc);
- const {beginRavenPrayer:begin,decideRavenPrayer:decide,takeRavenReply:take}=rc.raven;
+  '\nthis.raven={beginRavenPrayer,decideRavenPrayer,takeRavenReply,classifyRavenArchive,readRavenArchive};',rc);
+ const {beginRavenPrayer:begin,decideRavenPrayer:decide,takeRavenReply:take,classifyRavenArchive:classify,readRavenArchive:read}=rc.raven;
  let d={inbox:[],outbox:[]};
  const h=begin(d,'haigen','Shall I look after our wood?', 'wood',1),i=begin(d,'inca','May I study?', 'study',1);
  assert.notEqual(h.id,i.id);assert.equal(h.sender,'Haigen');assert.equal(i.sender,'Inca');
@@ -1007,6 +1007,28 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
  d.outbox.push({id:'obsolete-1',sender:'Inca',status:'pending',action:'study'});
  assert.equal(decide(d,'obsolete-1','approved','',8),true);
  assert.equal(d.inbox.at(-1).actorId,'inca');
+ const archive={inbox:[],outbox:[
+  {id:'valid',actorId:'haigen',sender:'Haigen',status:'pending',action:'guidance'},
+  {id:'old',sender:'Inca',status:'pending',action:'study'},
+  {id:'dup',actorId:'haigen',status:'pending',action:'food'},
+  {id:'dup',actorId:'haigen',status:'pending',action:'food'},
+  {id:'not-request',sender:'Haigen',status:'thought',text:'I wonder...'},
+  {id:'invalid',actorId:'haigen',status:'pending',action:'unknown'},
+  {id:'missing',status:'pending',action:'food'},
+  {id:'conflict',actorId:'inca',sender:'Haigen',status:'pending',action:'study'},
+  {id:'closed',actorId:'inca',status:'denied',action:'study'},
+  null
+ ]};
+ const saved=JSON.stringify(archive),snapshot=classify(archive);
+ assert.equal(JSON.stringify(archive),saved);
+ assert.deepEqual(Array.from(snapshot.pending,m=>m.id),['valid','old']);
+ assert.deepEqual(Array.from(snapshot.decided,m=>m.id),['closed']);
+ assert.equal(snapshot.other.length,6);
+ assert.deepEqual(JSON.parse(JSON.stringify(read(null))),{inbox:[],outbox:[]});
+ for(const id of ['dup','not-request','invalid','missing','conflict','closed'])assert.equal(decide(archive,id,'approved','',9),false,id);
+ assert.equal(JSON.stringify(archive),saved);
+ assert.equal(decide(archive,'old','approved','',10),true,'identifiable legacy request retained');
+ console.log('Raven archive separation: read-only classification, duplicate/invalid/ambiguous rows cannot be approved, valid legacy preserved.');
  console.log('Raven requests: actor-owned stable IDs, persisted flight/answers, stale click rejection, one delivery and legacy saves passed.');
 }
 
