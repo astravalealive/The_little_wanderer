@@ -21,6 +21,18 @@ const fixture={x:994,y:13,daytime:61125,worldLayout:3000,wood:74,stone:17,health
   const result=await p.evaluate(({key,badkey})=>({raw:JSON.parse(localStorage.getItem(key)),retained:localStorage.getItem(badkey),writes:__previewWrites}),{key,badkey});assert.equal(result.raw.wood,74);assert.equal(result.raw.stone,17);assert.equal(result.retained,damaged);
   assert(result.writes.every(w=>w.k===key&&!w.removed&&JSON.parse(w.v).wood===74&&JSON.parse(w.v).stone===17),'only ordinary current-world autosaves, no import or backup mutation');
   assert.equal(await p.locator('#worldError').isVisible(),false);assert.deepEqual(errors,[]);console.log('PASS actual '+width+' touch Help download, local genuine preview, foreign 4321/876 summary, four rejections, original 74/17 and retained damaged bytes unchanged.');
+  // Same genuine saved world, not a real user's account. An old recovery URL
+  // with no usable legacy slots must not replace current progression with defaults.
+  const legacy=['wandererV126PreviewSave','wandererV125PreviewSave','wandererV121PreviewSave','wandererTestSave'];
+  await p.evaluate(({legacy,broken})=>{for(const k of legacy){if(broken)localStorage.setItem(k,'{damaged legacy');else localStorage.removeItem(k);}},{legacy,broken:width>600});
+  const recover=new URL(base.href);recover.searchParams.set('restore','1');await p.goto(recover.href,{waitUntil:'domcontentloaded'});
+  await p.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.__haigenTrailsReady,{},{timeout:90000});
+  assert.equal(await p.evaluate(()=>__v127Bridge.snapshot().wood),74,'recovery without readable older slot retains current wood');
+  await p.waitForFunction(k=>window.__previewWrites.some(w=>w.k===k&&!w.removed),key,{timeout:15000}); // actual post-startup save, not a fixed timer assumption.
+  const after=await p.evaluate(({key,badkey,legacy})=>({raw:JSON.parse(localStorage.getItem(key)),retained:localStorage.getItem(badkey),old:legacy.map(k=>localStorage.getItem(k)),writes:__previewWrites}),{key,badkey,legacy});
+  assert.equal(after.raw.wood,74);assert.equal(after.raw.stone,17);assert.equal(after.retained,damaged);assert.deepEqual(after.old,legacy.map(()=>width>600?'{damaged legacy':null));
+  assert(after.writes.some(w=>w.k===key&&!w.removed),'verified an actual post-recovery autosave');assert(after.writes.every(w=>w.k===key&&!w.removed&&JSON.parse(w.v).wood===74&&JSON.parse(w.v).stone===17));
+  assert.equal(await p.locator('#worldError').isVisible(),false);assert.deepEqual(errors,[]);console.log('PASS actual '+width+' recovery URL with '+(width>600?'damaged':'missing')+' legacy slots; original progress and retained backup survived startup/autosave.');
   await ctx.close();
  }
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1});

@@ -51,12 +51,8 @@ window.__haigenGameBoot=(async()=>{'use strict';
   // (or bytes this same tab subsequently wrote), never another tab's save.
   let primary;
   try{primary=storage.getItem(previewKey);if(observe)observe(primary)}catch(_){}
-  const keys=restore?[]:[previewKey];
-  keys.push('wandererV126PreviewSave','wandererV125PreviewSave','wandererV121PreviewSave','wandererTestSave');
-  for(const key of keys){
-   let raw;
-   try{raw=key===previewKey?primary:storage.getItem(key)}catch(_){continue}
-   if(!raw)continue;
+  const decode=raw=>{
+   if(typeof raw!=='string'||!raw)return null;
    try{
     const data=JSON.parse(raw);
     if(data&&typeof data==='object'&&!Array.isArray(data)&&
@@ -67,14 +63,29 @@ window.__haigenGameBoot=(async()=>{'use strict';
      return data;
     }
    }catch(_){}
-   if(key===previewKey&&!window.__haigenSaveOwnerBlocked){
-    // Retain the damaged original before a subsequent autosave replaces it.
-    try{
-     // Never overwrite an earlier damaged save that the user may need.
-     if(storage.getItem('wandererV127CorruptBackup'))window.__haigenSaveWriteBlocked=true;
-     else storage.setItem('wandererV127CorruptBackup',raw);
-    }catch(_){window.__haigenSaveWriteBlocked=true}
-   }
+   return null;
+  };
+  const primaryData=decode(primary);
+  // Protect damaged current bytes before choosing either a normal or explicit
+  // legacy restore. A silent/failed backup must not authorize later autosaves.
+  if(typeof primary==='string'&&!primaryData&&!window.__haigenSaveOwnerBlocked){
+   const backupKey='wandererV127CorruptBackup';
+   try{
+    if(storage.getItem(backupKey)!==null)window.__haigenSaveWriteBlocked=true;
+    else{
+     storage.setItem(backupKey,primary);
+     if(storage.getItem(backupKey)!==primary)window.__haigenSaveWriteBlocked=true;
+    }
+   }catch(_){window.__haigenSaveWriteBlocked=true}
+  }
+  const legacy=['wandererV126PreviewSave','wandererV125PreviewSave','wandererV121PreviewSave','wandererTestSave'];
+  // A restore URL prefers older valid slots but cannot turn a valid current
+  // adventure into a new world merely because no legacy save is readable.
+  const keys=restore?[...legacy,previewKey]:[previewKey,...legacy];
+  for(const key of keys){
+   let data;
+   try{data=key===previewKey?primaryData:decode(storage.getItem(key))}catch(_){continue}
+   if(data)return data;
   }
   return {};
  }
