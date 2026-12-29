@@ -1184,7 +1184,7 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
  const capture=new Set(),signals={},stick={style:{}};
  const surface={addEventListener(name,on,opts){signals[name]={on,opts};},
   setPointerCapture(id){capture.add(id);},hasPointerCapture(id){return capture.has(id);},releasePointerCapture(id){capture.delete(id);}};
- const M=vm.createContext({$:k=>k==='joy'?surface:stick,joy:{x:0,y:0},joyMove:e=>{M.joy={x:e.x,y:0};}});
+ const M=vm.createContext({observedSibling:null,$:k=>k==='joy'?surface:stick,joy:{x:0,y:0},joyMove:e=>{M.joy={x:e.x,y:0};}});
  vm.runInContext(source.slice(source.indexOf("const j=$('joy');"),source.indexOf('function typingInField'))+'\nthis.releaseStick=release;',M);
  let prevented=0;const evt=(pointerId,x)=>({pointerId,x,button:0,cancelable:true,preventDefault(){prevented++;}});
  assert.equal(signals.touchstart.opts.passive,false);assert.equal(signals.touchmove.opts.passive,false);
@@ -1195,6 +1195,7 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
  signals.pointermove.on(evt(1,.5));assert.equal(M.joy.x,.5);
  signals.pointercancel.on(evt(1,0));assert.equal(M.joy.x,0);assert.equal(capture.size,0);
  signals.pointerdown.on(evt(3,.4));M.releaseStick();assert.equal(M.joy.x,0);assert.equal(capture.size,0);
+ M.observedSibling='inca';signals.pointerdown.on(evt(4,.9));assert.equal(M.joy.x,0);assert.equal(capture.size,0);
  assert.match(source,/gameCanvas.addEventListener\('touchmove',preventSurfaceScroll,\{passive:false\}\)/);
  assert.doesNotMatch(html,/html,body\{[^}]*touch-action:none/);
  console.log('Touch surfaces: canvas/joystick capture without page gestures, second finger ignored, cancel and blur release.');
@@ -1205,7 +1206,7 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
  const pad={connected:true,mapping:'standard',buttons:Array.from({length:17},()=>({pressed:false,value:0})),axes:[0,0,0,0]};
  let showing=false,maps=0,closed=0,collects=0,swings=0,looks=0,dismisses=0,clueNear=true;
  const clue={style:{display:'none'}};
- const C=vm.createContext({navigator:{getGamepads:()=>[pad]},performance:{now:()=>0},
+ const C=vm.createContext({observedSibling:null,navigator:{getGamepads:()=>[pad]},performance:{now:()=>0},
   menuOpen:()=>showing,showMap(){showing=true;maps++;},close(){showing=false;closed++;},
   $:()=>null,navigateMenu(){},focusChoice(){},viewSince:null,viewOpened:false,menuDirection:0,gamepadStartHeld:false,gamepadBHeld:false,menuAHeld:false,journalYHeld:false,
   gamepadXHeld:false,gamepadRTHeld:false,state:{autonomy:false},controlledSibling:'haigen',emberRoom:null,mountainInside:false,
@@ -1238,6 +1239,7 @@ console.log('Elf checks passed: daylight outing, blocked-route retry, safe retur
  pad.buttons[7].value=.8;key(2,true);
  assert.equal(swings,1,'inside the troll cave triggers cannot swing world tools');
  assert.equal(collects,2,'Interact still reaches the cave gameplay handler');
+ C.observedSibling='inca';C.mountainInside=false;pad.buttons[7].value=0;key(2,false);pad.buttons[7].value=.8;key(2,true);assert.equal(collects,2);assert.equal(swings,1);
  assert.match(source,/menuWasOpen\|\|menuOpen\(\)\)checkActions\(true\)/);
  console.log('Xbox-standard input: Start, B, X and RT edges, trigger threshold, and no world actions on menu close.');
 }

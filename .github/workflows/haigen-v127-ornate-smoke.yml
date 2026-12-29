@@ -13,6 +13,7 @@ on:
       - tests/live/sibling-control-authority.cjs
       - tests/live/assisted-walking-route.cjs
       - tests/live/world-chart.cjs
+      - tests/live/passive-sibling-observation.cjs
       - assets/inca-control-portrait.webp
       - tests/live/readable-prompt.cjs
       - tests/live/hud-contrast.cjs
@@ -124,6 +125,7 @@ on:
       - tests/live/sibling-control-authority.cjs
       - tests/live/assisted-walking-route.cjs
       - tests/live/world-chart.cjs
+      - tests/live/passive-sibling-observation.cjs
       - assets/inca-control-portrait.webp
       - tests/live/readable-prompt.cjs
       - tests/live/hud-contrast.cjs
@@ -339,6 +341,7 @@ jobs:
           node tests/live/inca-control-portrait.cjs
           node tests/live/sibling-control-authority.cjs
           node tests/live/assisted-walking-route.cjs
+          node tests/live/passive-sibling-observation.cjs
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" GAME_PROFILE_URL=http://127.0.0.1:8765/haigen.html PLAYWRIGHT_MODULE=playwright-core node tests/live/world-chart.cjs
       - name: Gameplay prompts, crossings and story at tablet zoom
         shell: bash
