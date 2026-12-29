@@ -2984,7 +2984,7 @@ function harvestGarden(crop,k,inca=false){
  crop=crop||gardenCrops.find(c=>gardenCropRipe(c));if(!gardenCrops.includes(crop))return false;
  if(k===undefined)k=Array.from({length:gardenCapacity()},(_,i)=>i).find(i=>gardenCropRipe(crop,i));
  if(!gardenCropRipe(crop,k)||vegetableBasket(inca)>=vegetableBasketLimit)return false;
- const seeds=Number(state.gardenSeeds[crop]);state.gardenSlots[crop][k]={ready:0,picked:Date.now()};setVegetableBasket(inca,vegetableBasket(inca)+1);state.gardenSeeds[crop]=(Number.isFinite(seeds)?Math.max(0,Math.floor(seeds)):0)+1;gatheringPose(inca);soundEffect('gather',inca?incaActor:state);save();return true;
+ const seeds=Number(state.gardenSeeds[crop]);state.gardenSlots[crop][k]={ready:0,picked:Date.now()};setVegetableBasket(inca,vegetableBasket(inca)+1);state.gardenSeeds[crop]=(Number.isFinite(seeds)?Math.max(0,Math.floor(seeds)):0)+1;earnSiblingProficiency(inca?'inca':'haigen','gardening');gatheringPose(inca);soundEffect('gather',inca?incaActor:state);save();return true;
 }
 function gardenCropVisualStage(crop,k=0){const s=gardenSlot(crop,k);if(gardenCropRipe(crop,k))return 'ripe';if(s?.ready)return gardenCropProgress(crop,k)<.28?'planted':'growing';return s?.picked&&Date.now()-s.picked<900?'picked':'empty'}
 // Approved painted ground aspect is geometric data, not an image load event.
@@ -5084,15 +5084,37 @@ setInterval(save,5000);addEventListener('pagehide',save);
 const regrowMs={bush:45000,flower:70000,mushroom:55000,tree:48*60*60000,rock:35*60000};const flowerKinds=[{name:'Sunpetal',icon:'🌼',color:'#f4d45a',use:'Healing salves'},{name:'Moonbell',icon:'🪻',color:'#a6a1f7',use:'Night-time remedies'},{name:'Emberbloom',icon:'🌺',color:'#ef7358',use:'Warmth and dyes'},{name:'Frostleaf',icon:'❄️',color:'#a9e6ef',use:'Cooling medicine'},{name:'Honeyheart',icon:'🌸',color:'#f6a9c6',use:'Sweet teas'},{name:'Starwort',icon:'✨',color:'#f8f1b0',use:'Rare restorative potions'}];function flowerKind(o){return flowerKinds[Math.floor(seeded(o.id*9+17)*flowerKinds.length)]}function gatherFlower(o,inca=false){const f=flowerKind(o);state.herbs[f.name]=(state.herbs[f.name]||0)+1;state.flowerFinds++;if(!inca){mindEvent('gather',f.name);learnHaigenForage(o);}notify(f.icon+' '+f.name+' collected! '+f.use);if(!state.discoveries.includes(f.name)){state.discoveries.push(f.name);gameFeelDiscovery(o.x,o.y,f.color);memory((inca?'Inca':'Haigen')+' discovered '+f.name+', a flower used for '+f.use.toLowerCase()+'.')}}// A berry harvest takes only fruit: the living bush stays visible between harvests.
 // Existing saves that removed the whole bush are migrated by regenerate().
 function berryReady(o){const at=Number(state.harvestedAt[o.id])||0;return !at||Date.now()-at>=regrowMs.bush}
+// Practical proficiency is earned by the worker at a real resource transaction.
+// This separate optional save ledger leaves historical skill and preferences intact.
+const siblingPracticalKinds=Object.freeze(['foraging','gardening','woodcraft','stonework']);
+function siblingPracticalSkills(who){
+ if(who!=='haigen'&&who!=='inca')return {};
+ const row=state.siblingPracticalSkills?.[who],result={};
+ for(const k of siblingPracticalKinds){
+  const value=row?.[k];result[k]=Number.isSafeInteger(value)?Math.max(0,Math.min(999,value)):0;
+ }
+ return result;
+}
+function earnSiblingProficiency(who,kind){
+ if((who!=='haigen'&&who!=='inca')||!siblingPracticalKinds.includes(kind))return false;
+ const row=siblingPracticalSkills(who);if(row[kind]>=999)return false;
+ row[kind]++;
+ state.siblingPracticalSkills={haigen:siblingPracticalSkills('haigen'),inca:siblingPracticalSkills('inca'),[who]:row};
+ return true;
+}
+function siblingPracticalPanel(who){
+ const row=siblingPracticalSkills(who);
+ return '<h3>Practical experience</h3><p class="small">Successful work, learned personally</p><p>'+siblingPracticalKinds.map(k=>k[0].toUpperCase()+k.slice(1)+': '+row[k]).join(' · ')+'</p>';
+}
 function takeRipeBerries(o){
  if(!berryReady(o))return false;
  state.harvestedAt[o.id]=Date.now();
  state.removed=state.removed.filter(id=>id!==o.id);
  return true;
 }
-function pickBerries(o,inca=false){
+function pickBerries(o,inca=false,worker=inca?'inca':'haigen'){
  if(!takeRipeBerries(o)){notify('🫐 This bush needs time to grow more berries.');return false}
- gatheringPose(inca);state.berries+=3;if(!inca){mindEvent('gather','berries');learnHaigenForage(o);}soundEffect('gather',o);notify('🫐 Picked 3 berries! The bush stays growing.');
+ gatheringPose(inca);state.berries+=3;earnSiblingProficiency(worker,'foraging');if(!inca){mindEvent('gather','berries');learnHaigenForage(o);}soundEffect('gather',o);notify('🫐 Picked 3 berries! The bush stays growing.');
  return true;
 }
 // Forest-floor mushroom clusters are no longer just decorative.
@@ -5108,10 +5130,10 @@ function gatherMushroom(o,inca=false){
  if(!inca)learnHaigenForage(o);
 }
 function woodlandFungiReady(o){const at=Number(state.harvestedAt['fungi:'+o.seed])||0;return !at||Date.now()-at>=regrowMs.mushroom}
-function pickWoodlandFungi(o,inca=false){
+function pickWoodlandFungi(o,inca=false,worker=inca?'inca':'haigen'){
  if(!woodlandFungiReady(o))return false;
  state.harvestedAt['fungi:'+o.seed]=Date.now();
- gatherMushroom(o,inca);soundEffect('gather',o);
+ gatherMushroom(o,inca);earnSiblingProficiency(worker,'foraging');soundEffect('gather',o);
  return true;
 }
 // Physical mining: only pickaxe impacts create collectable small stone. Legacy
@@ -5436,7 +5458,7 @@ function breakBoulder(o,worker='haigen'){
   const px=clamp(o.x+Math.cos(a)*r,WORLD_MIN+55,WORLD-55),py=clamp(o.y+Math.sin(a)*r,WORLD_MIN+55,WORLD-55);
   state.stoneDrops.push({id:'boulder-'+o.id+'-'+Date.now()+'-'+i,x:px,y:py,amount:1,source:o.id});
  }
- state.stoneDrops=state.stoneDrops.slice(-300);
+ state.stoneDrops=state.stoneDrops.slice(-300);earnSiblingProficiency(worker,'stonework');
  if(worker==='haigen'){
   mindEvent('gather','mining');
   if(!state.autonomy)notify('💥 Boulder shattered! Collect '+count+' small rock pieces with X.');
@@ -5444,12 +5466,12 @@ function breakBoulder(o,worker='haigen'){
  }
  save();return true;
 }
-function collectStonePiece(o,inca=false){
+function collectStonePiece(o,inca=false,worker=inca?'inca':'haigen'){
  if(!o)return false;
  const i=state.stoneDrops.findIndex(d=>d.id===o.id);
  if(i<0)return false;
  gatheringPose(inca);const piece=state.stoneDrops[i];state.stone+=Math.max(1,Number(piece.amount)||1);
- state.stoneDrops.splice(i,1);soundEffect('gather',piece);
+ state.stoneDrops.splice(i,1);earnSiblingProficiency(worker,'stonework');soundEffect('gather',piece);
  if(!state.autonomy)notify('🪨 Collected a small stone piece.');
  save();return true;
 }
@@ -5501,7 +5523,7 @@ function drawFallenHarvest(o){
  }
  ctx.restore();
 }
-function harvest(o){if(o.type==='rock')return false;if(o.type==='bush')return pickBerries(o);if(!state.removed.includes(o.id))state.removed.push(o.id);state.harvestedAt[o.id]=Date.now();return true}function regenerate(){const now=Date.now();state.removed=state.removed.filter(id=>{const o=objects.find(x=>x.id===id)||(typeof worldEditorData!=='undefined'?worldEditorData.placed.find(x=>x.id===id):null);if(!o)return false;if(Array.isArray(state.kevCleared)&&state.kevCleared.includes(id))return true;if(o.type==='bush')return false;if(campsiteProtected(o))return true;const delay=regrowMs[o.type];if(!delay)return true;const taken=Number(state.harvestedAt[id])||0;if(!taken)return false;if(now-taken>=delay){delete state.harvestedAt[id];return false}return true})}
+function harvest(o,worker='haigen'){if(o.type==='rock')return false;if(o.type==='bush')return pickBerries(o,worker==='inca',worker);if(!state.removed.includes(o.id)){state.removed.push(o.id);if(o.type==='tree')earnSiblingProficiency(worker,'woodcraft');else if(o.type==='flower'||o.type==='mushroom')earnSiblingProficiency(worker,'foraging');}state.harvestedAt[o.id]=Date.now();return true}function regenerate(){const now=Date.now();state.removed=state.removed.filter(id=>{const o=objects.find(x=>x.id===id)||(typeof worldEditorData!=='undefined'?worldEditorData.placed.find(x=>x.id===id):null);if(!o)return false;if(Array.isArray(state.kevCleared)&&state.kevCleared.includes(id))return true;if(o.type==='bush')return false;if(campsiteProtected(o))return true;const delay=regrowMs[o.type];if(!delay)return true;const taken=Number(state.harvestedAt[id])||0;if(!taken)return false;if(now-taken>=delay){delete state.harvestedAt[id];return false}return true})}
 const autoThought=()=>state.food<2&&state.berries<3?'We need berries for food.':state.wood<3?'We should collect wood for our camp.':state.stone<2?'I think we need more stone.':!state.structures.some(s=>s.kind==='campfire')?'I have an idea: let us build a campfire together!':'I want to explore the woods with Dylan and Skölli.';
 
 const autoIgnore=new Map();
@@ -8614,13 +8636,13 @@ function lifeProjectTick(dt){
 // Mining is a real, tool-gated journey. A boulder is never collected by hand.
 // Accessible progression: pick up fallen logs first, then craft axes and picks.
 function looseWoodReady(o){const at=Number(state.looseWoodTaken[o.seed])||0;return o.kind==='log'&&(!at||Date.now()-at>20*60000)}
-function claimFallenTimber(o){
+function claimFallenTimber(o,worker){
  if(!o||!looseWoodReady(o)||!Number.isFinite(state.wood)||state.wood>woodCarryLimit-2)return false;
  if(gainWood(2)!==2)return false;
- state.looseWoodTaken[o.seed]=Date.now();return true;
+ state.looseWoodTaken[o.seed]=Date.now();earnSiblingProficiency(worker,'woodcraft');return true;
 }
 function collectLooseWood(o){
- if(!claimFallenTimber(o))return false;
+ if(!claimFallenTimber(o,'haigen'))return false;
  state.twigs++;state.autoSteps++;
  soundEffect('gather',o);startHaigenAction('gather',550);
  if(!state.autonomy)notify('🪵 Picked up fallen timber and a twig.');
@@ -19846,6 +19868,15 @@ function dwarfForgeSpotOpen(a,p,group,reserve){
  return group.every(b=>b===a||(Math.hypot(p.x-b.x,p.y-b.y)>=(reserve?105:54)&&
   (!reserve||!b.target||Math.hypot(p.x-b.target.x,p.y-b.target.y)>=125)));
 }
+// Recovered travellers may save at the same gate foot as a duty walker.
+ // Permit only increasing separation from existing overlaps, never a new one.
+function dwarfForgeStepOpen(a,p,group){
+ return group.every(b=>{
+  if(b===a)return true;
+  const next=Math.hypot(p.x-b.x,p.y-b.y);
+  return next>=54||next>Math.hypot(a.x-b.x,a.y-b.y)+1e-6;
+ });
+}
 const dwarfMindId=d=>['dwarf-brokkr','dwarf-sindri','dwarf-dave','dwarf-watch'][d.id];
 const dwarfMind=d=>residentBook.actors[dwarfMindId(d)];
 function dwarfMindSync(d,dt=0){
@@ -19947,7 +19978,7 @@ function updateEmberDwarf(d,group,now,stand,route,roll){
  const dx=p.x-d.x,dy=p.y-d.y,len=Math.hypot(dx,dy),step=Math.min(len,dt*.055);
  if(!step)return;
  const n={x:d.x+dx/len*step,y:d.y+dy/len*step};
- if(!stand(n.x,n.y)||!dwarfForgeSpotOpen(d,n,group,false)){
+ if(!stand(n.x,n.y)||!dwarfForgeStepOpen(d,n,group)){
   d.stalledMs=(d.stalledMs||0)+dt;
   if(d.stalledMs>=560){d.lastStop=d.target;park(1800+roll()*4100);}
   return;
@@ -20081,17 +20112,36 @@ function emberDwarfWalk(d,p,dt,group){
  const dx=p.x-d.x,dy=p.y-d.y,h=Math.hypot(dx,dy);
  if(h<.1)return true;
  const step=Math.min(h,dt*.11),x=d.x+dx/h*step,y=d.y+dy/h*step;
- if(!autoStand(x,y)||(!dwarfForgeSpotOpen(d,{x,y},group,false)&&
-    !group.every(b=>b===d||Math.hypot(x-b.x,y-b.y)>=Math.hypot(d.x-b.x,d.y-b.y))))return false;
+ if(!autoStand(x,y)||!dwarfForgeStepOpen(d,{x,y},group))return false;
  d.x=x;d.y=y;d.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'front':'back');
  d.moving=true;d.gait=(d.gait||0)+step;
  return step===h;
+}
+// A yard resident gives way to a nearby stair traveller instead of parking
+ // across the single authored trail. Every step is ground/spacing checked.
+function emberYardYield(d,group,dt){
+ const walker=group.filter(q=>q!==d&&(q.mode==='approach'||q.mode==='descending')&&dist(q,d)<70)
+  .sort((a,b)=>dist(a,d)-dist(b,d)||a.id-b.id)[0];
+ if(!walker||!(dt>0))return false;
+ const stride=Math.min(2.75,dt*.055),prior=dist(d,walker);
+ let best=null,score=-Infinity;
+ for(let i=0;i<16;i++){
+  const a=i*Math.PI/8,p={x:d.x+Math.cos(a)*stride,y:d.y+Math.sin(a)*stride};
+  if(!autoStand(p.x,p.y)||!dwarfForgeStepOpen(d,p,group)||dist(p,walker)<=prior+1e-6)continue;
+  // Prefer clearance from the next stair point as well as its walker.
+  const next=emberCrewTrail[walker.leg]||emberCrewTrail[0];
+  const rank=dist(p,walker)+dist(p,next)*.30;
+  if(rank>score){best=p;score=rank;}
+ }
+ if(!best)return false;
+ d.target=null;d.path=[];d.stalledMs=0;d.waitUntil=emberCrewTime+1200;d.lastTick=emberCrewTime;
+ emberDwarfWalk(d,best,dt,group);return true;
 }
 function walkEmberDuty(d,mode,dt){
  const group=emberCrew.people.filter(p=>!emberForge.inRoom(p));
  if(mode==='yard'){
   if(!autoStand(d.x,d.y)&&autoStand(d.home.x,d.home.y)){d.x=d.home.x;d.y=d.home.y;d.target=null;d.path=[];}
-  if(!dwarfYardClue(d,dt,group))updateEmberDwarf(d,group,emberCrewTime,autoStand,awakeningRoute,Math.random);return false;
+  if(!emberYardYield(d,group,dt)&&!dwarfYardClue(d,dt,group))updateEmberDwarf(d,group,emberCrewTime,autoStand,awakeningRoute,Math.random);return false;
  }
  d.moving=false;d.lastTick=emberCrewTime;d.clueLeg=null;d.clueWork=0;
  if(mode==='exit'){
@@ -22103,18 +22153,18 @@ function teamFinish(j,o,who){
  const p=who==='inca'?incaActor:who==='kev'?grandBook.actors.kev:who==='amy'?amyActor:state;
  if(dist(p,o)>81)return false;
  const key=j.ref.kind;
- if(key==='tree'){if(!harvest(o))return false;gainWood(4);state.twigs+=2;gameFeelImpact('wood',who==='kev'?grandBook.actors.kev:who==='inca'?incaActor:state,o,true);residentSound('chopping',who,o);soundEffect('chop',o);}
- else if(key==='log'){if(!claimFallenTimber(o))return false;state.twigs++;}
+ if(key==='tree'){if(!harvest(o,who))return false;gainWood(4);state.twigs+=2;gameFeelImpact('wood',who==='kev'?grandBook.actors.kev:who==='inca'?incaActor:state,o,true);residentSound('chopping',who,o);soundEffect('chop',o);}
+ else if(key==='log'){if(!claimFallenTimber(o,who))return false;state.twigs++;}
  else if(key==='bush'){
   if(who==='amy'){
    if(!takeRipeBerries(o))return false;
    state.berries+=3;amyRecord('gather','done','berries','goodGathering',o);soundEffect('gather',o);
-  }else if(!pickBerries(o,who==='inca'))return false;
+  }else if(!pickBerries(o,who==='inca',who))return false;
  }
- else if(key==='fungi'){if(!pickWoodlandFungi(o,who==='inca'))return false;}
- else if(key==='mushroom'){if(!harvest(o))return false;gatherMushroom(o,who==='inca');}
- else if(key==='flower'){if(!harvest(o))return false;gatherFlower(o,who==='inca');}
- else if(key==='stone'){if(!collectStonePiece(o,who==='inca'))return false;}
+ else if(key==='fungi'){if(!pickWoodlandFungi(o,who==='inca',who))return false;}
+ else if(key==='mushroom'){if(!harvest(o,who))return false;gatherMushroom(o,who==='inca');}
+ else if(key==='flower'){if(!harvest(o,who))return false;gatherFlower(o,who==='inca');}
+ else if(key==='stone'){if(!collectStonePiece(o,who==='inca',who))return false;}
  else if(key==='debris')collectCampDebris(o);
  else if(key==='meat'){state.rawMeat+=o.amount;state.meatDrops=state.meatDrops.filter(x=>x!==o);}
  else if(key==='fallen'){if(!collectFallenMaterial(o))return false;}
@@ -28925,7 +28975,7 @@ function haigenNotes(){
  const icons={thought:'💭 Thought',idea:'🔧 Idea',plan:'🗺️ Plan',memory:'📖 Memory',discovery:'🌍 Discovery',mystery:'✨ Mystery',growth:'🌱 Growth',reflection:'🔍 Reflection'};
  const entries=haigenMind.notes.length?haigenMind.notes.map(n=>'<div class="item"><div><b>'+safeText(icons[n.type]||'💭 Thought')+' · Day '+n.day+'</b><p>'+safeText(n.text)+'</p></div></div>').join(''):'<p>Haigen is still exploring. His notes will appear as he notices things.</p>';
  const legacy=state.requests.length?'<details><summary>Older messages (preserved)</summary>'+state.requests.slice(-12).map(q=>'<p>✉️ '+safeText(q.text)+'</p>').join('')+'</details>':'';
- open('<h2>🧠 Haigen’s Notebook</h2><p>His own simulated memories, observations and development ideas.</p><p><b>Curiosity</b> '+Math.round(haigenMind.curiosity)+' · <b>Courage</b> '+Math.round(haigenMind.courage)+' · <b>Trust</b> '+Math.round(haigenMind.trust)+'</p><p><b>Personality:</b> '+safeText(mindTemperament())+' · <b>Mood:</b> '+safeText(mindMood())+'</p><p><b>Patience:</b> '+Math.round(haigenMind.patience)+' · <b>Kindness:</b> '+Math.round(haigenMind.kindness)+'</p><p><b>Learned from:</b> '+haigenMind.habits.injury+' injuries · '+haigenMind.habits.rescues+' rescues · '+haigenMind.habits.craft+' builds · '+haigenMind.habits.companionship+' friendly moments</p><p><b>Favourite activity:</b> '+safeText(mindFavourite()||'Still exploring')+'</p><p><b>Completed jobs:</b> '+state.autoSteps+'</p><p><b>Next idea:</b> '+safeText(autoJobLabel||haigenMind.lastGoal||mindWish()[1])+'</p>'+haigenDecisionTracePanel()+'<p><b>Explored:</b> '+safeText(haigenMind.visited.map(k=>expandedRegions.find(r=>r.id===k)?.name||'Haigen’s Woodlands').join(', ')||'Still looking around')+'</p><h3>🏡 My building project</h3><p>'+safeText(lifeProjectSummary())+'</p><p class="small">Completed: '+safeText(state.lifeProjectsDone.map(k=>lifeBlueprints[k]?.name).filter(Boolean).join(', ')||'No finished projects yet')+'</p><h3>What experience taught me</h3>'+haigenMind.experiences.slice(0,5).map(e=>'<p class="small">Day '+e.day+': '+safeText(e.text)+'</p>').join('')+'<h3>My notes to the builders</h3>'+entries+legacy);
+ open('<h2>🧠 Haigen’s Notebook</h2><p>His own simulated memories, observations and development ideas.</p><p><b>Curiosity</b> '+Math.round(haigenMind.curiosity)+' · <b>Courage</b> '+Math.round(haigenMind.courage)+' · <b>Trust</b> '+Math.round(haigenMind.trust)+'</p><p><b>Personality:</b> '+safeText(mindTemperament())+' · <b>Mood:</b> '+safeText(mindMood())+'</p><p><b>Patience:</b> '+Math.round(haigenMind.patience)+' · <b>Kindness:</b> '+Math.round(haigenMind.kindness)+'</p><p><b>Learned from:</b> '+haigenMind.habits.injury+' injuries · '+haigenMind.habits.rescues+' rescues · '+haigenMind.habits.craft+' builds · '+haigenMind.habits.companionship+' friendly moments</p><p><b>Favourite activity:</b> '+safeText(mindFavourite()||'Still exploring')+'</p><p><b>Completed jobs:</b> '+state.autoSteps+'</p>'+siblingPracticalPanel('haigen')+'<p><b>Next idea:</b> '+safeText(autoJobLabel||haigenMind.lastGoal||mindWish()[1])+'</p>'+haigenDecisionTracePanel()+'<p><b>Explored:</b> '+safeText(haigenMind.visited.map(k=>expandedRegions.find(r=>r.id===k)?.name||'Haigen’s Woodlands').join(', ')||'Still looking around')+'</p><h3>🏡 My building project</h3><p>'+safeText(lifeProjectSummary())+'</p><p class="small">Completed: '+safeText(state.lifeProjectsDone.map(k=>lifeBlueprints[k]?.name).filter(Boolean).join(', ')||'No finished projects yet')+'</p><h3>What experience taught me</h3>'+haigenMind.experiences.slice(0,5).map(e=>'<p class="small">Day '+e.day+': '+safeText(e.text)+'</p>').join('')+'<h3>My notes to the builders</h3>'+entries+legacy);
  const loreButton=document.createElement('button');loreButton.className='btn';loreButton.textContent='ᚠ Read Norse lorebook';loreButton.onclick=haigenNorseCodex;$('modalBody').append(loreButton);
 }
 function open(html){$('modalBody').innerHTML=html;$('overlay').classList.add('open');silenceWorldToast()}function close(){$('overlay').classList.remove('open');save()}// Job 207: display-only Boatwright milestones, derived from existing progress.
@@ -35753,7 +35803,7 @@ function chooseIncaBerryGoal(a,m){
 }
 function takeIncaBerryHarvest(o,a,m,line){
  if(!incaBerryUsable(o,m)||dist(a,o)>65||!takeRipeBerries(o))return false;
- m.inventory.berries=(m.inventory.berries||0)+2;m.harvested[o.id]=state.daytime+30;
+ m.inventory.berries=(m.inventory.berries||0)+2;m.harvested[o.id]=state.daytime+30;earnSiblingProficiency('inca','foraging');
  // Existing legacy notes may identify the worker's previous standing point
  // within the same bounded cell. A new actual harvest refines that cell;
  // nothing is rewritten merely by loading an old save.
@@ -36054,7 +36104,7 @@ function incaThink(dt,a){
  if(goal&&claimCampChore('fire','inca')){const key=log?'log:'+log.seed:'fire';if(a.fireJob!==key){a.fireJob=key;a.fireStarted=time;}
  if(time-a.fireStarted>18000){a.fireRetry=time+30000;a.fireJob=null;releaseCampChore('fire','inca');}
  else{m.thought=log?'I should gather fallen wood.':'I should get the campfire going.';if(dist(a,goal)>(log?83:105)){incaWalkTo(goal,dt,log?75:95);return true;}
- if(log&&claimFallenTimber(log)){gatheringPose(true,900);incaRemember(m,'Gathered fallen timber for camp.','gathering');save();}else if(!log&&tendFire(fire,a)){finishCampChore('fire','inca',fire.lit?'lit':'loaded');incaRemember(m,fire.lit?'Lit our campfire.':'Loaded our campfire with timber.','camp');save();}else a.fireRetry=time+30000;
+ if(log&&claimFallenTimber(log,'inca')){gatheringPose(true,900);incaRemember(m,'Gathered fallen timber for camp.','gathering');save();}else if(!log&&tendFire(fire,a)){finishCampChore('fire','inca',fire.lit?'lit':'loaded');incaRemember(m,fire.lit?'Lit our campfire.':'Loaded our campfire with timber.','camp');save();}else a.fireRetry=time+30000;
  releaseCampChore('fire','inca');a.fireJob=null;a.foodPause=1000;a.moving=false;a.choreRestUntil=time+12000;return true;}}
   else{a.fireJob=null;if(!goal)a.fireRetry=time+30000;}
  }else a.fireJob=null;
@@ -36895,7 +36945,7 @@ function updateIncaHud(){
   const name=document.createElement('button');name.type='button';name.className='v127-portrait-name';name.textContent='Inca';name.setAttribute('aria-label','Open Inca’s journal');
   name.onclick=()=>{
    const q=incaMind();
-   open('<h2>Inca’s Journal</h2><p>'+safeText(q.thought)+'</p><h3>Inventory</h3><p>Berries: '+(q.inventory.berries||0)+' · Coins: '+q.coins+'</p><h3>Skills</h3>'+Object.entries(q.skills).map(([k,v])=>'<p>'+safeText(k)+': '+Math.round(v)+'</p>').join('')+'<h3>Memories</h3>'+q.memories.slice(-20).reverse().map(v=>'<p>'+safeText(v.thought)+'</p>').join(''));
+   open('<h2>Inca’s Journal</h2><p>'+safeText(q.thought)+'</p><h3>Inventory</h3><p>Berries: '+(q.inventory.berries||0)+' · Coins: '+q.coins+'</p><h3>Skills</h3>'+Object.entries(q.skills).map(([k,v])=>'<p>'+safeText(k)+': '+Math.round(v)+'</p>').join('')+siblingPracticalPanel('inca')+'<h3>Memories</h3>'+q.memories.slice(-20).reverse().map(v=>'<p>'+safeText(v.thought)+'</p>').join(''));
   };
   const vit=document.createElement('div');vit.id='incaHud';vit.className='v127-vitals';vit.hidden=true;
   vit.setAttribute('aria-label','Inca’s needs');hv.setAttribute('aria-label','Haigen’s needs');
