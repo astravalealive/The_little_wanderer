@@ -1376,12 +1376,28 @@ function drawRiverwatchLighthouse(x=6100,y=6600){
  for(let xx=-30;xx<=30;xx+=15){ctx.fillStyle='#484a51';ctx.fillRect(xx,-258,4,31)}
  ctx.fillStyle='#fff7c0';ctx.fillRect(-8,-255,16,23);
  for(let xx=-43;xx<=43;xx+=15){ctx.fillStyle='#484a51';ctx.fillRect(xx,-230,4,10)}
+ // A small brace is visible only after the real Saltwick fitting arrives.
+ // Leave the existing lantern/light, silhouette and collision unchanged.
+ if(x===6100&&y===6600&&saltwickLife?.lighthouseWork?.read(state.coastalBeaconWork).phase==='complete'){
+  ctx.fillStyle='#32373b';ctx.fillRect(-39,-227,19,7);
+  ctx.fillStyle='#aaa7a0';ctx.fillRect(-37,-226,15,2);
+  ctx.fillStyle='#777e80';ctx.fillRect(-38,-223,3,2);ctx.fillRect(-23,-223,3,2);
+ }
+
  ctx.fillStyle='#474750';ctx.fillRect(-50,-268,100,10);
  ctx.fillStyle='#948785';ctx.beginPath();ctx.moveTo(-55,-269);ctx.lineTo(0,-300);ctx.lineTo(55,-269);ctx.closePath();ctx.fill();
  ctx.fillStyle='#484a51';ctx.fillRect(-5,-311,10,14);
  const pulse=.5+.5*Math.sin(time*.003);
  ctx.save();ctx.globalCompositeOperation='screen';ctx.fillStyle='rgba(255,226,147,'+(.13+pulse*.23)+')';
  ctx.beginPath();ctx.moveTo(0,-245);ctx.lineTo(300,-313+pulse*40);ctx.lineTo(300,-205+pulse*40);ctx.closePath();ctx.fill();ctx.restore();
+ // Weathered work shelf at the surveyed dry stand; the carried
+ // fitting itself remains in the single ledger, never a duplicate pickup.
+ if(x===6100&&y===6600&&saltwickLife?.lighthouseWork?.read(state.coastalBeaconWork).phase!=='complete'){
+  ellipse(59,15,14,5,'#26394172');ctx.fillStyle='#725b43';ctx.fillRect(47,3,24,10);
+  ctx.fillStyle='#ab9678';ctx.fillRect(45,0,28,5);ctx.fillStyle='#493c31';
+  ctx.fillRect(48,8,3,9);ctx.fillRect(68,8,3,9);ctx.strokeStyle='#746d62';ctx.lineWidth=2;
+  ctx.beginPath();ctx.arc(58,1,4,0,Math.PI*2);ctx.stroke();
+ }
  ctx.restore();
 }
 function drawCoastalFoam(left,right,top,bottom,night){
@@ -28213,6 +28229,69 @@ function skiffWorkshopNear(){
  const civic=saltwickArt?.townSpec?.(house);
  return dist(state,house)<=135||!!civic&&dist(state,{x:1610,y:7875})<=135;
 }
+// The existing physical route owns all movement. Cargo is one ledger entry,
+// not a second inventory or a teleport. The dry repair stand was surveyed
+// on both mature touch layouts and is outside the existing boarding radius.
+const riverwatchRepairStand=Object.freeze({x:6159.088465180733,y:6610.418890660016});
+function lighthouseWorkOutdoor(){
+ return controlledSibling==='haigen'&&!observedSibling&&companionOutside()&&!chartIndoors()&&!dunesFerryTrip&&!state.skiffAtSea&&
+  islandDepth(state.x,state.y)>=10&&!blockedBySolid(state.x,state.y);
+}
+function lighthouseWorkAtBoatyard(){
+ if(state.skiffBerth!=='saltwick'||!skiffWorkshopNear()||!saltwickResidents||!saltwickLife?.lighthouseWork||!lighthouseWorkOutdoor())return false;
+ const a=saltwickView()?.people.find(p=>p.id==='torsten');
+ return !!(a&&!a.inside&&!a.moving&&dist(a,{x:1610,y:7910})<=75&&dist(a,state)<=85&&grandMindClear(state,a));
+}
+function lighthouseWorkAtTower(){
+ return state.skiffBerth==='island'&&dist(state,riverwatchRepairStand)<=36&&lighthouseWorkOutdoor();
+}
+function lighthouseWorkDay(){return Math.floor(state.daytime/saltwickLife.DAY);}
+function lighthouseWorkRead(){return saltwickLife?.lighthouseWork?.read(state.coastalBeaconWork)||{phase:'invalid'};}
+function lighthouseWorkOffer(){
+ return lighthouseWorkAtBoatyard()&&saltwickLife.lighthouseWork.issue(state.coastalBeaconWork,saltwickResidents.stock.fittings,lighthouseWorkDay()).ok;
+}
+function lighthouseWorkChange(kind){
+ if(!saltwickLife?.lighthouseWork||(kind==='issue'?!lighthouseWorkAtBoatyard():kind==='fit'?!lighthouseWorkAtTower():true))return false;
+ const old=state.coastalBeaconWork,oldVillage=state.saltwickLife,had=Object.hasOwn(state,'coastalBeaconWork'),hadVillage=Object.hasOwn(state,'saltwickLife');
+ const oldStock=saltwickResidents?.stock.fittings;
+ const result=kind==='issue'?saltwickLife.lighthouseWork.issue(old,oldStock,lighthouseWorkDay()):saltwickLife.lighthouseWork.fit(old,lighthouseWorkDay());
+ if(!result.ok)return false;
+ if(kind==='issue'){saltwickResidents.stock.fittings=result.stock;saltwickViewTime=-1;}
+ state.coastalBeaconWork=result.ledger;
+ if(!writeGameSave(true)){
+  if(had)state.coastalBeaconWork=old;else delete state.coastalBeaconWork;
+  if(kind==='issue'){
+   saltwickResidents.stock.fittings=oldStock;saltwickViewTime=-1;
+   if(hadVillage)state.saltwickLife=oldVillage;else delete state.saltwickLife;
+  }
+  return false;
+ }
+ return true;
+}
+function lighthouseWorkStatus(){
+ const q=lighthouseWorkRead();
+ if(q.phase==='carried')return '<p><b>Riverwatch fitting:</b> one iron fitting carried. Row to the lighthouse and walk east from the existing mooring to the dry repair stand.</p>';
+ if(q.phase==='complete')return '<p><b>Riverwatch repair:</b> the fitting from Saltwick is installed on the lighthouse rail.</p>';
+ if(q.phase==='invalid')return '<p>The old repair record could not be read. No fitting has been taken.</p>';
+ return '';
+}
+function lighthouseWorkTower(){
+ if(!lighthouseWorkAtTower())return false;
+ const q=lighthouseWorkRead(),status=lighthouseWorkStatus();
+ open('<h2>Riverwatch Lighthouse</h2><p>The old beacon still marks the safe passage.</p>'+status+
+  (q.phase==='carried'?'<button class="btn" id="fitRiverwatchRail">Fit Saltwick’s iron brace</button>':
+   q.phase==='unissued'?'<p>The rail needs an iron brace. Ask Torsten while he is working at Saltwick’s boathouse.</p>':''));
+ const b=$('fitRiverwatchRail');if(b)b.onclick=()=>{
+  if(!lighthouseWorkChange('fit')){notify('The repair was not saved. The fitting is still carried.');return;}
+  close();notify('The Saltwick fitting is now installed on Riverwatch’s rail.');
+ };
+ return true;
+}
+function lighthouseWorkJournal(){
+ if(controlledSibling!=='haigen')return '';
+ const q=lighthouseWorkRead();
+ return q.phase==='carried'||q.phase==='complete'?'<section id="riverwatchWorkJournal"><h3>Riverwatch coastal work</h3>'+lighthouseWorkStatus()+'</section>':'';
+}
 function skiffWorkshop(){
  const house=skiffBoathouse;
  if(!skiffWorkshopNear())return false;
@@ -28222,7 +28301,16 @@ function skiffWorkshop(){
   return true;
  }
  if(state.skiffBerth){
-  notify('Your skiff is at the southeast slipway. Look for SKIFF on the map.');
+  const q=lighthouseWorkRead(),offer=lighthouseWorkOffer(),onSite=lighthouseWorkAtBoatyard();
+  if(offer||q.phase!=='unissued'||onSite){
+   open('<h2>Saltwick boathouse</h2><p>Your skiff is at the southeast slipway. Look for SKIFF on the map.</p>'+
+    lighthouseWorkStatus()+(offer?'<p>Torsten has a spare fitting for Riverwatch. One stays in the village for the fold.</p><button class="btn" id="takeRiverwatchFitting">Carry one fitting to Riverwatch</button>':
+     q.phase==='unissued'?'<p>Torsten needs to keep a fitting for the village fold. Come back after more are made.</p>':''));
+   const b=$('takeRiverwatchFitting');if(b)b.onclick=()=>{
+    if(!lighthouseWorkChange('issue')){notify('No fitting was taken. Check Torsten and the village stock again.');return;}
+    close();notify('One real Saltwick fitting is carried. Row to Riverwatch when ready.');
+   };
+  }else notify('Your skiff is at the southeast slipway. Look for SKIFF on the map.');
   return true;
  }
  const ready=state.wood>=8&&state.skiffLashing;
@@ -28946,6 +29034,7 @@ function saltwickActionVerb(){
     frostholdRoom||worldEditorActive||collapseRemaining>0||state.raftAfloat)return null;
  if(!inc&&state.skiffAtSea)
   return skiffMooring()&&skiffLanding(skiffMooring())?'Step ashore':null;
+ if(!inc&&lighthouseWorkAtTower())return lighthouseWorkRead().phase==='carried'?'Fit beacon rail':'Check lighthouse';
  if(!inc&&(Math.abs(a.x-1880)<1800&&a.y>6850||state.skiffBerth==='island'&&Math.abs(a.x-5940)<180&&Math.abs(a.y-6630)<180)){
   const berth=skiffShoreApproach();
   if(berth&&islandDepth(a.x,a.y)>=5&&!blockedBySolid(a.x,a.y))return 'Board skiff';
@@ -29038,7 +29127,7 @@ function interact(){if(observedSibling)return;idleTime=0;stopFieldRoute();if(rea
   if(!campsiteFire()&&dist(state,firstFire)<=112){notify('Open Build to make a campfire in this fire pit.');return}
  }
  if(!homeInside&&!visitorRoom&&!worldEditorActive&&!state.skiffAtSea&&window.__gloamAddon?.disturbBloom?.())return;
- if(dunesFerryInteract()||lakeDepths.interact())return;if(!homeInside&&!visitorRoom&&!worldEditorActive&&(raftInteract()||skiffInteract()||skiffWorkshop()||gatherSkiffLashing()))return;if(!homeInside&&!visitorRoom&&(inspectSaltwickVillage(state)||inspectSaltwickHamlet(state)))return;if(speakToWanderer()||speakToNico()||speakToSeedElf())return;if(Math.hypot(state.x-ruins.x,state.y-ruins.y)<175){runeResearchPanel();return}if(collectMeat())return;const stone=state.stoneDrops.filter(o=>dist(state,o)<99).sort((a,b)=>dist(state,a)-dist(state,b))[0];if(stone){collectStonePiece(stone);return}const debris=remainingCampDebris().filter(d=>dist(d,state)<93).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(debris){collectCampDebris(debris);return}if(interactHomestead())return;const foraging=[
+ if(dunesFerryInteract()||lakeDepths.interact())return;if(!homeInside&&!visitorRoom&&!worldEditorActive&&(raftInteract()||skiffInteract()||lighthouseWorkTower()||skiffWorkshop()||gatherSkiffLashing()))return;if(!homeInside&&!visitorRoom&&(inspectSaltwickVillage(state)||inspectSaltwickHamlet(state)))return;if(speakToWanderer()||speakToNico()||speakToSeedElf())return;if(Math.hypot(state.x-ruins.x,state.y-ruins.y)<175){runeResearchPanel();return}if(collectMeat())return;const stone=state.stoneDrops.filter(o=>dist(state,o)<99).sort((a,b)=>dist(state,a)-dist(state,b))[0];if(stone){collectStonePiece(stone);return}const debris=remainingCampDebris().filter(d=>dist(d,state)<93).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(debris){collectCampDebris(debris);return}if(interactHomestead())return;const foraging=[
  ...objects.concat(worldEditorData.placed).filter(o=>!worldEditorHidden.has(o.id)&&(o.type==='mushroom'||o.type==='bush'&&berryReady(o))&&canPlaceScenery(o)&&!campsiteProtected(o)&&!state.removed.includes(o.id)&&dist(o,state)<94).map(o=>({o,d:dist(o,state),kind:o.type})),
  ...woodlandDetails.filter(o=>o.kind==='fungi'&&woodlandFungiReady(o)&&!campsiteProtected(o)&&dist(o,state)<94).map(o=>({o,d:dist(o,state),kind:'fungi'}))
  ].sort((a,b)=>a.d-b.d)[0];
@@ -29979,7 +30068,7 @@ function lakeCensusJournal(){
   ' free-swimming fish</b> · '+life.clutches.filter(c=>!c.recruited).length+' nursery clutches</p><p>Since records began: '+
   life.hatchedFish+' fish matured · '+life.otterFish+' caught by the otter · '+life.ospreyFish+' caught by the ospreys · '+(life.rodFish+life.netFish)+' caught by Haigen ('+life.netFish+' with the net).</p></details>';
 }
-function journal(){open(`<section id="discoveryJournal"><h2>📖 The Discovery Journal</h2><p id="journalPadHelp">D-pad: scroll · B or Y: close</p>${chapterJournalBlurb()}${ironsideTrailJournal()}${landingTracksJournal()}${frostholdWaymarksJournal()}${rainforestCanopyJournal()}${basinShelterJournal()}${quietFamilyBeatJournal()}${familyAdviceJournal()}<p>Every woodland adventure becomes part of your story.</p><p><b>🐇 Dylan friendship:</b> ${state.friends.heri}/100<br><b>🦊 Skölli${amyActor.ready?' (Amy’s pet)':''} friendship:</b> ${state.friends.skolli}/100</p><h3>Region: ${expandedRegion(state.x,state.y)?.name||'Haigen’s Woodlands'}</h3><p>Explore the new roads to discover six surrounding landscapes.</p>${boatwrightJournal()}${lakeCensusJournal()}${northernPackJournal()}<h3>Family at First Clearing</h3><p>Grandad Kev and Big Nanny live beside the main woodland campfire, southwest of the cottage. They walk around the hearth and rest nearby. Kev carries a crossbow; his ordinary camp tools are separate.</p>${familyRoleStatus(controlledSibling)}<h3>Haigen's thoughts and plans</h3>${siblingSenseStatus('haigen')}${siblingSenseStatus('inca')}<p>${autoThought()}</p><p><b>Mode:</b> ${state.autonomy?'Haigen is adventuring independently':'You are in control'}</p>${trollHabitats.some(t=>state.discoveries.includes(t.name))?'<h3>Troll sightings</h3><p>'+trollHabitats.filter(t=>state.discoveries.includes(t.name)).map(t=>t.name).join(' · ')+'</p>':''}<h3>Botanical discoveries</h3><p>${state.discoveries.filter(n=>flowerKinds.some(f=>f.name===n)).map(n=>{const f=flowerKinds.find(x=>x.name===n);return f.icon+' '+n+' ('+(state.herbs[n]||0)+') · '+f.use}).join('<br>')||'Explore the woods and collect flowers with X!'}</p><h3>My diary</h3><p>Haigen writes automatically as he discovers and wonders. Open 🐦‍⬛ Raven Post for his letters.</p><p>Mood: ${mood()} · Fun: ${Math.ceil(state.fun)}/100 · Activity: ${Math.ceil(state.activity)}/100</p><textarea id="diaryText" maxlength="800" rows="3" style="width:100%;box-sizing:border-box" placeholder="Today I felt..."></textarea><button class="btn" id="diarySave">📖 Add diary entry</button>${state.diaryEntries.slice(-100).reverse().map(e=>`<p>📝 ${safeText(e.text)}</p>`).join('')}<h3>Memories</h3>${state.memories.map(m=>`<p style="border-bottom:1px solid #ffffff33;padding-bottom:9px">${safeText(m)}</p>`).join('')}</section>`);$('diarySave').onclick=()=>{const v=$('diaryText').value.trim();if(!v)return;state.diaryEntries.push({text:v.slice(0,800),at:Date.now(),mood:mood()});save();journal()}}const recipes=[{kind:'vegetableMeal',name:'🥕 Garden vegetable stew',wood:0,stone:0,vegetables:3,desc:'Cook your vegetable harvest into a filling meal'},{kind:'meatMeal',name:'🍖 Campfire roast',wood:0,stone:0,rawMeat:1,desc:'Cook collected meat into a hearty meal'},{kind:'antidote',name:'🧪 Woodland antidote',wood:0,stone:0,medicinalMushrooms:1,herbs:1,desc:'Combine one blue medicinal mushroom and a flower to cure poison'},{kind:'eggMeal',name:'🍳 Fried eggs',wood:0,stone:0,eggs:2,desc:'Turn two eggs into one hearty meal'},{kind:'fishMeal',name:'🐟 Grilled fish',wood:0,stone:0,fish:1,desc:'Cook a fresh fish caught from the jetty'},{kind:'salve',name:'🌿 Woodland salve',wood:0,stone:0,herbs:2,mushrooms:1,desc:'A healing remedy made from wildflowers and mushrooms'},{kind:'tea',name:'🍵 Forest tea',wood:0,stone:0,herbs:1,berries:2,desc:'A restorative woodland brew'},{kind:'mushroomMeal',name:'🍄 Mushroom stew',wood:0,stone:0,mushrooms:3,desc:'A nourishing meal from gathered fungi'},{kind:'shovel',name:'🥄 Digging shovel',wood:4,stone:0,twigs:2,desc:'Dig soft earth for clay, flint and buried finds'},{kind:'pickaxe',name:'⛏️ Rough flint pickaxe',wood:5,stone:0,twigs:3,desc:'Break large boulders into small stone pieces you can collect'},{kind:'axe',name:'🪓 Stone axe',wood:2,stone:2,desc:'Collect twice as much wood'},{kind:'torch',name:'🔦 Torch',wood:2,stone:1,desc:'A useful tool for future dark adventures'},{kind:'net',name:'🦋 Catch-and-release net',wood:2,stone:0,twigs:3,leaves:2,desc:'Catch butterflies and carry a frog back to its pond before releasing it'},{kind:'meal',name:'🍲 Berry meal',wood:0,stone:0,berries:3,desc:'Prepare food from gathered berries'},{kind:'campfire',name:'🔥 Stone-ring campfire',wood:2,stone:2,twigs:2,desc:'Build a fire circle in the First Clearing'},{kind:'shelter',name:'🏕️ Leaf-and-log lean-to',wood:6,stone:0,twigs:2,leaves:3,desc:'Your first home: a woodland shelter of timber, twigs and leaves'}];recipes.push(...campStages.slice(1));function availableRecipes(){return recipes.map((r,i)=>({r,i})).filter(({r})=>!campStages.some(t=>t.kind===r.kind)||campStages[state.campTier]?.kind===r.kind)}
+function journal(){open(`<section id="discoveryJournal"><h2>📖 The Discovery Journal</h2><p id="journalPadHelp">D-pad: scroll · B or Y: close</p>${chapterJournalBlurb()}${ironsideTrailJournal()}${landingTracksJournal()}${frostholdWaymarksJournal()}${rainforestCanopyJournal()}${basinShelterJournal()}${quietFamilyBeatJournal()}${familyAdviceJournal()}<p>Every woodland adventure becomes part of your story.</p><p><b>🐇 Dylan friendship:</b> ${state.friends.heri}/100<br><b>🦊 Skölli${amyActor.ready?' (Amy’s pet)':''} friendship:</b> ${state.friends.skolli}/100</p><h3>Region: ${expandedRegion(state.x,state.y)?.name||'Haigen’s Woodlands'}</h3><p>Explore the new roads to discover six surrounding landscapes.</p>${boatwrightJournal()}${lighthouseWorkJournal()}${lakeCensusJournal()}${northernPackJournal()}<h3>Family at First Clearing</h3><p>Grandad Kev and Big Nanny live beside the main woodland campfire, southwest of the cottage. They walk around the hearth and rest nearby. Kev carries a crossbow; his ordinary camp tools are separate.</p>${familyRoleStatus(controlledSibling)}<h3>Haigen's thoughts and plans</h3>${siblingSenseStatus('haigen')}${siblingSenseStatus('inca')}<p>${autoThought()}</p><p><b>Mode:</b> ${state.autonomy?'Haigen is adventuring independently':'You are in control'}</p>${trollHabitats.some(t=>state.discoveries.includes(t.name))?'<h3>Troll sightings</h3><p>'+trollHabitats.filter(t=>state.discoveries.includes(t.name)).map(t=>t.name).join(' · ')+'</p>':''}<h3>Botanical discoveries</h3><p>${state.discoveries.filter(n=>flowerKinds.some(f=>f.name===n)).map(n=>{const f=flowerKinds.find(x=>x.name===n);return f.icon+' '+n+' ('+(state.herbs[n]||0)+') · '+f.use}).join('<br>')||'Explore the woods and collect flowers with X!'}</p><h3>My diary</h3><p>Haigen writes automatically as he discovers and wonders. Open 🐦‍⬛ Raven Post for his letters.</p><p>Mood: ${mood()} · Fun: ${Math.ceil(state.fun)}/100 · Activity: ${Math.ceil(state.activity)}/100</p><textarea id="diaryText" maxlength="800" rows="3" style="width:100%;box-sizing:border-box" placeholder="Today I felt..."></textarea><button class="btn" id="diarySave">📖 Add diary entry</button>${state.diaryEntries.slice(-100).reverse().map(e=>`<p>📝 ${safeText(e.text)}</p>`).join('')}<h3>Memories</h3>${state.memories.map(m=>`<p style="border-bottom:1px solid #ffffff33;padding-bottom:9px">${safeText(m)}</p>`).join('')}</section>`);$('diarySave').onclick=()=>{const v=$('diaryText').value.trim();if(!v)return;state.diaryEntries.push({text:v.slice(0,800),at:Date.now(),mood:mood()});save();journal()}}const recipes=[{kind:'vegetableMeal',name:'🥕 Garden vegetable stew',wood:0,stone:0,vegetables:3,desc:'Cook your vegetable harvest into a filling meal'},{kind:'meatMeal',name:'🍖 Campfire roast',wood:0,stone:0,rawMeat:1,desc:'Cook collected meat into a hearty meal'},{kind:'antidote',name:'🧪 Woodland antidote',wood:0,stone:0,medicinalMushrooms:1,herbs:1,desc:'Combine one blue medicinal mushroom and a flower to cure poison'},{kind:'eggMeal',name:'🍳 Fried eggs',wood:0,stone:0,eggs:2,desc:'Turn two eggs into one hearty meal'},{kind:'fishMeal',name:'🐟 Grilled fish',wood:0,stone:0,fish:1,desc:'Cook a fresh fish caught from the jetty'},{kind:'salve',name:'🌿 Woodland salve',wood:0,stone:0,herbs:2,mushrooms:1,desc:'A healing remedy made from wildflowers and mushrooms'},{kind:'tea',name:'🍵 Forest tea',wood:0,stone:0,herbs:1,berries:2,desc:'A restorative woodland brew'},{kind:'mushroomMeal',name:'🍄 Mushroom stew',wood:0,stone:0,mushrooms:3,desc:'A nourishing meal from gathered fungi'},{kind:'shovel',name:'🥄 Digging shovel',wood:4,stone:0,twigs:2,desc:'Dig soft earth for clay, flint and buried finds'},{kind:'pickaxe',name:'⛏️ Rough flint pickaxe',wood:5,stone:0,twigs:3,desc:'Break large boulders into small stone pieces you can collect'},{kind:'axe',name:'🪓 Stone axe',wood:2,stone:2,desc:'Collect twice as much wood'},{kind:'torch',name:'🔦 Torch',wood:2,stone:1,desc:'A useful tool for future dark adventures'},{kind:'net',name:'🦋 Catch-and-release net',wood:2,stone:0,twigs:3,leaves:2,desc:'Catch butterflies and carry a frog back to its pond before releasing it'},{kind:'meal',name:'🍲 Berry meal',wood:0,stone:0,berries:3,desc:'Prepare food from gathered berries'},{kind:'campfire',name:'🔥 Stone-ring campfire',wood:2,stone:2,twigs:2,desc:'Build a fire circle in the First Clearing'},{kind:'shelter',name:'🏕️ Leaf-and-log lean-to',wood:6,stone:0,twigs:2,leaves:3,desc:'Your first home: a woodland shelter of timber, twigs and leaves'}];recipes.push(...campStages.slice(1));function availableRecipes(){return recipes.map((r,i)=>({r,i})).filter(({r})=>!campStages.some(t=>t.kind===r.kind)||campStages[state.campTier]?.kind===r.kind)}
 function recipeCard({r,i},attr){return `<div class="item"><div><b>${r.name}</b><div class="small">${r.desc}<br>🪵 ${r.wood} · 🪨 ${r.stone} · 🌿 ${r.twigs||0} · 🍃 ${r.leaves||0}${r.berries?' · 🍓 '+r.berries:''}${r.mushrooms?' · 🍄 '+r.mushrooms:''}${r.herbs?' · 🌼 '+r.herbs:''}${r.eggs?' · 🥚 '+r.eggs:''}${r.fish?' · 🐟 '+r.fish:''}${r.rawMeat?' · 🥩 '+r.rawMeat:''}${r.vegetables?' · 🥕 '+r.vegetables:''}${r.medicinalMushrooms?' · 🩵 '+r.medicinalMushrooms:''}</div></div><button class="btn" data-${attr}="${i}">Build</button></div>`}
 function campBuild(){const choices=availableRecipes().filter(({r})=>campStages.some(t=>t.kind===r.kind)||r.kind==='campfire');open(`<h2>🏕️ Upgrade First Clearing</h2><p><b>Earned home: Level ${state.campTier} of 5</b> · Viewing Level ${housePreviewTier||state.campTier}</p><div class="item"><div><b>🏡 House artwork preview</b><div class="small">Switch between all five designs without losing upgrades or materials.</div></div><button class="btn" id="housePrev">◀</button><button class="btn" id="houseNext">▶</button><button class="btn" id="houseEarned">Earned</button></div><p>${state.campTier>=5?'All home upgrades completed.':'Each upgrade advances to the next level once, provided you have the materials.'}</p><p class="small">You have 🪵 ${state.wood} carried · 📦 ${state.woodStored} stored · 🪨 ${state.stone} stone · 🌿 ${state.twigs} twigs · 🍃 ${state.leaves} leaves</p>${choices.map(v=>recipeCard(v,'camp-recipe')).join('')}<p class="small">Press B to return to the woodland.</p>`);document.querySelectorAll('[data-camp-recipe]').forEach(b=>b.onclick=()=>build(+b.dataset.campRecipe));$('housePrev').onclick=()=>{housePreviewTier=Math.max(1,(housePreviewTier||state.campTier)-1);campBuild()};$('houseNext').onclick=()=>{housePreviewTier=Math.min(5,(housePreviewTier||state.campTier)+1);campBuild()};$('houseEarned').onclick=()=>{housePreviewTier=0;campBuild()}}
 const craftCategories=[

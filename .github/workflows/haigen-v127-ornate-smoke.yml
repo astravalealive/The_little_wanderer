@@ -102,6 +102,8 @@ on:
       - dunewatch-basin-art.js
       - tests/dunewatch-basin.cjs
       - tests/dunewatch-live.cjs
+      - tests/riverwatch-work.cjs
+      - tests/riverwatch-live.cjs
       - wolf-ecology.js
       - wolf-ecology-host.js
       - northern-prey.js
@@ -234,6 +236,8 @@ on:
       - dunewatch-basin-art.js
       - tests/dunewatch-basin.cjs
       - tests/dunewatch-live.cjs
+      - tests/riverwatch-work.cjs
+      - tests/riverwatch-live.cjs
       - wolf-ecology.js
       - wolf-ecology-host.js
       - northern-prey.js
@@ -475,6 +479,8 @@ jobs:
           node tests/live/dune-pass-foot-route.cjs
           node tests/dunewatch-basin.cjs
           node tests/dunewatch-live.cjs
+          node tests/riverwatch-work.cjs
+          node tests/riverwatch-live.cjs
           node tests/live/haigen-wading.cjs
           node tests/live/haigen-sprite-anchors.cjs
           node tests/live/haigen-walk-motion.cjs

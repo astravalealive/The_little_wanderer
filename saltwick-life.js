@@ -70,6 +70,28 @@
   return s.bread>0?'breadSupper':null;
  }
  const FOLD=Object.freeze({depart:113,ask:116,part:118,repair:120,finish:121,back:125,reserve:1});
+ // Riverwatch receives an actual single surplus fitting from the existing
+ // boatwright stock. Unknown/corrupt ledgers are retained and refuse work.
+ const beaconDay=n=>Number.isInteger(n)&&n>=0&&n<=LIMIT;
+ function beaconRead(raw){
+  if(raw===undefined||raw===null)return {phase:'unissued'};
+  if(!raw||typeof raw!=='object'||Array.isArray(raw)||raw.version!==1||!beaconDay(raw.issuedDay))return {phase:'invalid'};
+  if(raw.phase==='carried'&&raw.completedDay===null)return {phase:'carried',issuedDay:raw.issuedDay};
+  if(raw.phase==='complete'&&beaconDay(raw.completedDay)&&raw.completedDay>=raw.issuedDay)return {phase:'complete',issuedDay:raw.issuedDay,completedDay:raw.completedDay};
+  return {phase:'invalid'};
+ }
+ const lighthouseWork=Object.freeze({
+  read:beaconRead,
+  issue(raw,stock,day){
+   if(beaconRead(raw).phase!=='unissued'||!beaconDay(day)||!Number.isInteger(stock)||stock>CAP.fittings||stock<=FOLD.reserve)return {ok:false};
+   return {ok:true,stock:stock-1,ledger:{version:1,phase:'carried',issuedDay:day,completedDay:null}};
+  },
+  fit(raw,day){
+   const old=beaconRead(raw);
+   if(old.phase!=='carried'||!beaconDay(day)||day<old.issuedDay)return {ok:false};
+   return {ok:true,ledger:{version:1,phase:'complete',issuedDay:old.issuedDay,completedDay:day}};
+  }
+ });
  const FOLD_REPLIES=Object.freeze({
   help:'I can spare a strap. Show me where.',
   wait:'The boat needs my last strap. Can it wait?',
@@ -780,5 +802,5 @@
  }
  const hamlet=Object.freeze({create:hamletCreate,advance:hamletAdvance,meal:hamletMeal,snapshot:q=>({...q,supply:{...q.supply},mealPot:{...q.mealPot},meals:Object.fromEntries(Object.entries(q.meals).map(([id,m])=>[id,{...m}])),fleece:[...q.fleece]}),view:hamletView,
   homes:hamletHomes,barleyPath,layout:defaultHamletLayout,farmhouseLayout,paths:hamletPaths,loom:loomPlace,field:hamletField,barn:hamletPlace,wool:woolPlace,fold:hamletFold,fenceBlocked:hamletFenceBlocked,cap:hamletCap});
- return Object.freeze({DAY,PEOPLE,HERDS,CAP,create,advance,advanceNetwork,snapshot,view,hamlet});
+ return Object.freeze({DAY,PEOPLE,HERDS,CAP,create,advance,advanceNetwork,snapshot,view,hamlet,lighthouseWork});
 });
