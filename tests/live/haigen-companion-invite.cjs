@@ -23,6 +23,11 @@ assert.equal(url.hostname,'127.0.0.1');
        if(!best.length||Math.hypot(ix,iy)<best[0].r)best[0]={p,q,r:Math.hypot(ix,iy)};
       }
       const {p,q}=best[0];
+      // Isolate the sibling invitation from another genuine resident's
+      // higher-priority Ask Brian prompt as he moves across camp.
+      // Exact P466 also intermittently opened Brian's real invitation.
+      if(dist(p,brianHomeFoot)<300)throw Error('Brian fixture not far enough');
+      Object.assign(brianActor,{...brianHomeFoot,inside:true,ready:true,wait:90000,path:[],moving:false});
       Object.assign(state,{...p,autonomy:false,daytime:30,resting:false,health:100,energy:95,hunger:95,playerInstruction:null,divineGoals:{}});
       Object.assign(incaActor,{...q,ready:true,room:null,napping:false,nightRest:false,activity:null,route:null,target:null,petSearchAge:0,foodPause:100000});
       Object.assign(incaMind().needs,{energy:95,hunger:95,health:100});

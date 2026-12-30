@@ -70,6 +70,7 @@ on:
       - tests/live/family-story.cjs
       - tests/live/haigen-talk-scroll.cjs
       - tests/live/haigen-companion-invite.cjs
+      - tests/live/companion-field-roles.cjs
       - prototypes/niko-sandbox/**
       - mothlight-vale.js
       - tests/mothlight-vale.cjs
@@ -185,6 +186,7 @@ on:
       - tests/live/family-story.cjs
       - tests/live/haigen-talk-scroll.cjs
       - tests/live/haigen-companion-invite.cjs
+      - tests/live/companion-field-roles.cjs
       - prototypes/niko-sandbox/**
       - mothlight-vale.js
       - tests/mothlight-vale.cjs
@@ -475,6 +477,7 @@ jobs:
           node tests/live/haigen-brain-fallback.cjs
           node tests/live/haigen-talk-scroll.cjs
           node tests/live/haigen-companion-invite.cjs
+          node tests/live/companion-field-roles.cjs
 
   save-and-family-browser:
     runs-on: ubuntu-latest

@@ -49,6 +49,8 @@ window.HaigenCampCompanion=function(){
    }
   }else{
    if(f.walkable(p)&&distance(p,trail.at(-1))>=28){trail.push(point(p));if(trail.length>24)trail.shift();}
+   // A bounded field detour is subordinate to the outing’s safety and trail.
+   if(move.fieldWork?.()){target=null;progress=point(a);lastProgress=f.now;return true;}
    // Leave room for players to turn around or reach a door.
    if(distance(a,p)<112){target=null;progress=point(a);lastProgress=f.now;move.stop();return true;}
    if(target&&(distance(a,target)<=25||distance(target,p)<75))target=null;

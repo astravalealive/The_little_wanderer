@@ -36073,7 +36073,7 @@ function incaNearbyInvite(){
 }
 function openIncaInvitation(){
  if(!incaNearbyInvite())return false;
- open('<h2>Inca</h2>'+companionChoices()+ '<p class="small">Walk together on land or through safe shallows. Inca will make her own way back if she needs to.</p>');
+ open('<h2>Inca</h2>'+companionChoices()+ '<p class="small">Walk together on land or through safe shallows. Inca may gather nearby berries without taking your patch, and will make her own way back if she needs to.</p>');
  bindCompanionChoices(openIncaInvitation);
  return true;
 }
@@ -36097,6 +36097,55 @@ function companionCampSpot(){
 function nearSiblingsDoor(p){
  return Math.abs(p.x-cottage.x)<75&&Math.abs(p.y-cottage.y)<158;
 }
+// An invited companion may notice and gather real nearby private supplies,
+// never a resource the player is approaching, marking or already targeting.
+let companionFieldGoal=null,companionFieldProbe=0;
+function resetCompanionRoute(){
+ const a=incaActor;a.route=null;a.routeKey=null;a.retry=0;a.journeyCells=null;a.navSamples=[];a.navFailures=0;a.blockedSteps?.reset();a.moving=false;
+}
+function clearCompanionField(cooldown=1500){
+ if(companionFieldGoal)resetCompanionRoute();
+ companionFieldGoal=null;companionFieldProbe=time+cooldown;
+}
+function companionFieldAvailable(o){
+ const a=incaActor,m=incaMind(),d=dist(state,o);
+ return incaBerryUsable(o,m)&&d>120&&d<=235&&dist(a,o)<=165&&
+  ![autoDestination,hungerTarget,livingTarget,foodAdvice.haigen?.goal].some(t=>t?.id===o.id)&&
+  !(teamSelection?.kind==='bush'&&teamSelection.id===o.id)&&
+  !state.teamOrders.some(j=>j.ref.kind==='bush'&&j.ref.id===o.id);
+}
+function companionFieldWork(dt){
+ const a=incaActor,m=incaMind(),n=m.needs,gap=dist(a,state);
+ if(state.autonomy||state.playerInstruction||nightStrength()>.45||n.hunger<75||n.energy<55||n.health<75||
+    (m.inventory.berries||0)>=6||gap>190||!incaLand(a.x,a.y)||!incaLand(state.x,state.y)){
+  if(companionFieldGoal)clearCompanionField();return false;
+ }
+ if(!companionFieldGoal){
+  if(gap>=112||time<companionFieldProbe||menuOpen())return false;
+  companionFieldProbe=time+1500;
+  const sight=woodlandSightFrom(a,{day:180,night:100});
+  for(const o of sight.scenery.filter(o=>dist(a,o)>65&&dist(a,o)<=145&&companionFieldAvailable(o)&&sight.sees(o)).sort((u,v)=>dist(a,u)-dist(a,v)).slice(0,4)){
+   const d=dist(a,o),f=(d-42)/d,spot={x:a.x+(o.x-a.x)*f,y:a.y+(o.y-a.y)*f};
+   if(!incaLand(spot.x,spot.y)||!siblingSenseLine(a,spot)||dist(state,spot)>190)continue;
+   resetCompanionRoute();companionFieldGoal={o,spot,expires:time+7000,check:time+500};m.thought='I spotted a separate ripe berry bush nearby.';break;
+  }
+  if(!companionFieldGoal)return false;
+ }
+ const q=companionFieldGoal;
+ if(time>q.expires||!companionFieldAvailable(q.o)||!incaLand(q.spot.x,q.spot.y)||campDanger(q.spot.x,q.spot.y)){
+  clearCompanionField();return false;
+ }
+ if(time>=q.check){
+  if(!siblingSenseLine(a,q.spot)){clearCompanionField();return false;}
+  q.check=time+500;
+ }
+ if(dist(a,q.o)<=63){
+  const ok=takeIncaBerryHarvest(q.o,a,m,'I gathered ripe berries on our outing without taking Haigen’s patch.');
+  clearCompanionField(5000);if(ok){m.position={x:a.x,y:a.y,room:null};gatheringPose(true,900);save();return true;}return false;
+ }
+ if(incaWalkTo(q.spot,dt,16,true,.12)===null){clearCompanionField();return false;}
+ return true;
+}
 function companionMovement(dt=0){
  return {
   walk:(goal,reach)=>{
@@ -36109,7 +36158,8 @@ function companionMovement(dt=0){
    return incaWalkTo(goal,dt,reach,true,chosenCampCompanion.phase==='following'?.17:.11);
   },
   stop:()=>{incaActor.moving=false;},
-  reset:()=>{incaActor.route=null;incaActor.routeKey=null;incaActor.retry=0;incaActor.journeyCells=null;incaActor.navSamples=[];incaActor.navFailures=0;incaActor.blockedSteps?.reset();incaActor.moving=false;},
+  fieldWork:()=>companionFieldWork(dt),
+  reset:()=>{clearCompanionField(0);resetCompanionRoute();},
   say:line=>{incaMind().thought=line;notify(line);}
  };
 }
