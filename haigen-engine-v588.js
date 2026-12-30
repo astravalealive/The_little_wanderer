@@ -5639,7 +5639,9 @@ function drawFallenHarvest(o){
  }
  ctx.restore();
 }
-function harvest(o,worker='haigen'){if(o.type==='rock')return false;if(o.type==='bush')return pickBerries(o,worker==='inca',worker);if(!state.removed.includes(o.id)){state.removed.push(o.id);if(o.type==='tree')earnSiblingProficiency(worker,'woodcraft');else if(o.type==='flower'||o.type==='mushroom')earnSiblingProficiency(worker,'foraging');}state.harvestedAt[o.id]=Date.now();return true}function regenerate(){const now=Date.now();state.removed=state.removed.filter(id=>{const o=objects.find(x=>x.id===id)||(typeof worldEditorData!=='undefined'?worldEditorData.placed.find(x=>x.id===id):null);if(!o)return false;if(Array.isArray(state.kevCleared)&&state.kevCleared.includes(id))return true;if(o.type==='bush')return false;if(campsiteProtected(o))return true;const delay=regrowMs[o.type];if(!delay)return true;const taken=Number(state.harvestedAt[id])||0;if(!taken)return false;if(now-taken>=delay){delete state.harvestedAt[id];return false}return true})}
+// A completed physical depletion has one owner, even if a retained target
+// is replayed after manual takeover. A failed claim must never award loot.
+function harvest(o,worker='haigen'){if(!o||o.type==='rock')return false;if(o.type==='bush')return pickBerries(o,worker==='inca',worker);if(state.removed.includes(o.id))return false;state.removed.push(o.id);if(o.type==='tree')earnSiblingProficiency(worker,'woodcraft');else if(o.type==='flower'||o.type==='mushroom')earnSiblingProficiency(worker,'foraging');state.harvestedAt[o.id]=Date.now();return true}function regenerate(){const now=Date.now();state.removed=state.removed.filter(id=>{const o=objects.find(x=>x.id===id)||(typeof worldEditorData!=='undefined'?worldEditorData.placed.find(x=>x.id===id):null);if(!o)return false;if(Array.isArray(state.kevCleared)&&state.kevCleared.includes(id))return true;if(o.type==='bush')return false;if(campsiteProtected(o))return true;const delay=regrowMs[o.type];if(!delay)return true;const taken=Number(state.harvestedAt[id])||0;if(!taken)return false;if(now-taken>=delay){delete state.harvestedAt[id];return false}return true})}
 const autoThought=()=>state.food<2&&state.berries<3?'We need berries for food.':state.wood<3?'We should collect wood for our camp.':state.stone<2?'I think we need more stone.':!state.structures.some(s=>s.kind==='campfire')?'I have an idea: let us build a campfire together!':'I want to explore the woods with Dylan and Skölli.';
 
 const autoIgnore=new Map();
@@ -7968,7 +7970,7 @@ function instructionTick(dt){
    const d=dist(state,autoDestination);
    if(d>76){autoTravel(autoDestination,dt,76,.12);
    }else{
-    const item=autoDestination;autoDestination=null;harvest(item);
+    const item=autoDestination;autoDestination=null;if(!harvest(item)){autoIgnore.set(item.id,Date.now()+30000);autoResetNav();return true}
     if(item.type==='tree')gainWood(state.tools.axe?4:2);
     if(item.type==='rock'){autoMineStone(dt);return true}
     think('Found something useful for the pond!',3600,true);save();storyTick();
@@ -8827,7 +8829,7 @@ function autoGatherWood(dt){
   if(tree){autoPlan('chop timber with my axe','axe-tree:'+tree.id);
    if(dist(state,tree)>115)autoTravel(tree,dt,115,.12);
    else{const n=(Number(state.treeHits[tree.id])||0)+1;state.treeHits[tree.id]=n;startToolSwing('axe');gameFeelImpact('wood',state,tree,n>=3,100);autoPause=470;
-    if(n>=3){delete state.treeHits[tree.id];harvest(tree);gainWood(4);state.twigs+=2;state.autoSteps++;save()}}
+    if(n>=3){delete state.treeHits[tree.id];if(harvest(tree)){gainWood(4);state.twigs+=2;state.autoSteps++;save()}}}
    return true;
   }
  }
@@ -9267,7 +9269,7 @@ function autoFreedomTick(dt){
   if(!state.tools.axe){return finish()}
   const hit=(Number(state.treeHits[tree.id])||0)+1;state.treeHits[tree.id]=hit;
   startToolSwing('axe');autoPause=410;
-  if(hit>=3){delete state.treeHits[tree.id];harvest(tree);gainWood(4);state.twigs+=2;state.autoSteps++;save()}
+  if(hit>=3){delete state.treeHits[tree.id];if(harvest(tree)){gainWood(4);state.twigs+=2;state.autoSteps++;save()}}
   return true;
  }
  if(job.kind==='build'){
@@ -25689,19 +25691,31 @@ function farmPlanPrice(t){return [0,0,8,15,24,36][t]||0;}
 function rotatingFarmPlan(){const day=Math.max(0,Math.floor(state.daytime/180));const t=2+Math.floor(day/2)%4;return day>=2*(t-2)&&!farmPlans()[t]&&state.gardenTier<t?t:0;}
 function buyFarmPlan(t){if(t!==rotatingFarmPlan()||!t||!wanderer.ready||homeInside||dist(wanderer,state)>=100||atelier.purse<farmPlanPrice(t))return false;atelier.purse-=farmPlanPrice(t);wandererMarket.earn(wandererKit,farmPlanPrice(t));farmPlans()[t]=true;livingSocial('The Wanderer','blueprint','Purchased farm level '+t+' blueprint.');save();return true;}
 function upgradeFarm(){const t=state.gardenTier+1;if(t<2||t>5||!farmPlans()[t])return false;const i=t-1;if(!homesteadCost([0,10,16,24,32][i],[0,4,7,10,14][i],[0,2,4,6,8][i]))return false;state.gardenTier=t;relocateFarmStructures();state.gardenReadyAt=Math.min(state.gardenReadyAt,Date.now()+gardenGrowthMs());save();return true;}
+function canUseWandererShop(){
+ return controlledSibling==='haigen'&&!observedSibling&&companionOutside()&&!nikoVisit&&!duneBasinVisit&&!alfheimVisit&&
+  !dunesFerryTrip&&!campDoorRoom&&!campDoorWalk&&!siblingAway('haigen')&&!sharedRaftActorRide('haigen')&&
+  wanderer.ready&&wanderer.action!=='sleep'&&dist(wanderer,state)<100;
+}
 function wandererShop(message=''){
+ if(!canUseWandererShop())return;
  const trailNews=wandererMarket.settlementNews(state.daytime,state.wandererSettlementVisit)||wandererMarket.trailNews(state.daytime,state.wandererTrailNews);
  const farmOffer=rotatingFarmPlan();
  const goods=[['food',1,3],['wood',5,4],['stone',3,4],['berries',5,3]], purchases=[...wandererGoods,['food',1,3],['wood',1,1]];
  const buttons=(rows,buy)=>rows.map(([f,q,p],i)=>'<button class="btn" data-wanderer="'+(buy?'b':'s')+i+'" '+((buy?((Number(atelier.purse)||0)<p||f==='food'&&wandererKit.meals<q):(Number(state[f])||0)<q||wandererKit.gold<p||!wandererGoodsFits(f,q))?'disabled':'')+'>'+ (buy?'Buy ':'Sell ')+q+' '+f+' · '+p+' gold</button>').join(' ');
  open('<h2>The Wanderer</h2><p>'+wandererMarket.line(wandererReceipt,state.daytime)+'</p>'+(trailNews?'<p>'+trailNews+'</p>':'')+wandererMindStatus()+'<p>Your purse: '+atelier.purse+' gold · Wanderer: '+wandererKit.gold+' gold</p><h3>Buy supplies</h3>'+buttons(goods,true)+'<h3>Seeds · 2 gold each</h3>'+gardenCrops.map(c=>'<button class="btn" data-wseed="'+c+'" '+(atelier.purse<2?'disabled':'')+'>Buy '+c+' seed</button>').join(' ')+'<h3>Rotating blueprints</h3>'+(farmOffer?'<button class="btn" id="buyFarmPlan">Farm level '+farmOffer+' blueprint · '+farmPlanPrice(farmOffer)+' gold</button>':'<p>No new farm plans in this shipment.</p>')+'<h3>Sell produce</h3>'+buttons(purchases,false)+'<p>'+message+'</p>');
- const farmButton=$('buyFarmPlan');if(farmButton)farmButton.onclick=()=>{if(buyFarmPlan(farmOffer))wandererShop('Farm blueprint purchased.');};
- const planButton=$('modalBody').querySelector('[data-workshop-plan]');if(planButton)planButton.onclick=()=>{if(buyWorkshopPlan())wandererShop('Every great builder starts somewhere, lad. Take this hammer too!');};
- $('modalBody').querySelectorAll('[data-wseed]').forEach(b=>b.onclick=()=>{if(wandererBuySeed(b.dataset.wseed))wandererShop('Seed purchased.')});
+ // Each displayed receipt can settle once. Reopening/rerendering creates
+ // fresh controls; detached or closed old callbacks cannot spend again.
+ let settled=false;
+ const take=(button,action,text)=>{
+  if(settled||!button?.isConnected||button.disabled||!menuOpen()||!$('modalBody').contains(button)||!canUseWandererShop()||!action())return;
+  settled=true;wandererShop(text);
+ };
+ const farmButton=$('buyFarmPlan');if(farmButton)farmButton.onclick=()=>take(farmButton,()=>buyFarmPlan(farmOffer),'Farm blueprint purchased.');
+ const planButton=$('modalBody').querySelector('[data-workshop-plan]');if(planButton)planButton.onclick=()=>take(planButton,buyWorkshopPlan,'Every great builder starts somewhere, lad. Take this hammer too!');
+ $('modalBody').querySelectorAll('[data-wseed]').forEach(b=>b.onclick=()=>take(b,()=>wandererBuySeed(b.dataset.wseed),'Seed purchased.'));
  $('modalBody').querySelectorAll('[data-wanderer]').forEach(b=>b.onclick=()=>{
-  if(!wanderer.ready||dist(wanderer,state)>=100||homeInside)return;
   const id=b.dataset.wanderer,buy=id[0]==='b',row=(buy?goods:purchases)[Number(id.slice(1))];
-  if(row&&wandererTrade(row[0],row[1],row[2],buy))wandererShop('Trade complete.');
+  if(row)take(b,()=>wandererTrade(row[0],row[1],row[2],buy),'Trade complete.');
  });
 }
 function canMeetSeedElf(elf){
@@ -25764,7 +25778,7 @@ function speakToSeedElf(elf=nearbySeedElf()){
 function speakToWanderer(){
  if(!wanderer.ready||homeInside||dist(wanderer,state)>=85)return false;
  if(wanderer.action==='sleep'){notify('The Wanderer is asleep. Try again at dawn.');return true;}
- wandererShop();return true;
+ if(!canUseWandererShop())return false;wandererShop();return true;
 }
 
 function wandererWalkingPath(stop){
@@ -28858,7 +28872,7 @@ function haigenUseRod(){
  startHaigenAction('land',1400);soundEffect('splash',line);gameFeelRodLanding(line);
  notify('🐟 Haigen landed '+qty+' fish!');save();return true;
 }
-function useTool(){if(observedSibling)return;idleTime=0;stopFieldRoute();if(cancelSelectedTeamOrder()||$('useBtn')?.getAttribute('aria-label')==='Cancel job')return;if(sharedRaftActorRide(controlledSibling))return;if(campDoorRoom||nikoVisit||duneBasinVisit)return;if(dunesFerryTrip)return;if(mountainInside)return;if(stockhouseVisit)return;if(alfheimVisit)return;if(emberRoom){notify('Tools stay sheathed inside the forge.');return;}if(controlledSibling==='inca')return;if(state.equipped==='hammer'&&workshopPlan().hammer){repairWorkshop();return;}if(state.skiffAtSea||collapseRemaining>0)return;if(state.autonomy)setAutonomy(false);if((state.equipped==='bow'||state.equipped==='crossbow')&&window.__gloamAddon?.useTool())return;if(window.__krakkle&&window.__krakkle.strike())return;if(window.__swampBosses&&window.__swampBosses.strike())return;if(window.__thrummaw&&window.__thrummaw.useTool&&window.__thrummaw.useTool())return;if(window.__gloamAddon&&window.__gloamAddon.useTool())return;if(state.equipped==='net'){haigenUseNet();return}if(state.equipped==='rod'){haigenUseRod();return}const beforeCombatFX=gameFeelSerial;if(hitWildlife()){if(state.equipped!=='hands')startToolSwing(state.equipped);if(gameFeelSerial!==beforeCombatFX)gameFeelCombatHold();return}if(state.equipped!=='hands'&&state.tools[state.equipped])startToolSwing(state.equipped);if(state.equipped==='pickaxe'&&state.tools.pickaxe){const rock=objects.filter(o=>o.type==='rock'&&!state.removed.includes(o.id)&&!campsiteProtected(o)&&dist(o,state)<130).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(rock){breakBoulder(rock);return}digGround('pickaxe');return}if(state.equipped==='shovel'&&state.tools.shovel){digGround('shovel');return}if(state.equipped==='axe'&&state.tools.axe){const tree=objects.filter(o=>o.type==='tree'&&!campsiteProtected(o)&&!state.removed.includes(o.id)&&near(o,145)).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(tree){residentSound('chopping',controlledSibling,tree);soundEffect('chop',tree);const hits=(state.treeHits[tree.id]||0)+1;state.treeHits[tree.id]=hits;gameFeelImpact('wood',state,tree,hits>=3,100);if(hits>=3){harvest(tree);mindEvent('gather','tree');delete state.treeHits[tree.id];if(tree.id===runeGuardianId)memory('ᚠ Haigen cleared the guardian tree and uncovered the ancient rune stone!');const base=Date.now()+'-'+tree.id;for(const [i,kind] of ['log','log','twig','leaves'].entries())state.fallen.push({id:base+'-'+i,x:clamp(tree.x+(i-1.5)*23,WORLD_MIN+50,WORLD-50),y:clamp(tree.y+20+(i%2)*25,WORLD_MIN+50,WORLD-50),kind});notify('🌲 TIMBER! Collect logs, twigs and leaves with X.')}else notify('🪓 Chop! '+hits+'/3 hits.');save()}else{soundEffect('swing');notify('🪓 Swing! Move closer to a tree.')}}else if(state.equipped==='torch'&&state.tools.torch){soundEffect('swing');notify('🔦 Haigen raises his torch.')}else notify('✋ Equip a tool using LB/RB or the hotbar.')}let gamepadXHeld=false,gamepadRTHeld=false;let gamepadStartHeld=false,gamepadBHeld=false;
+function useTool(){if(observedSibling)return;idleTime=0;stopFieldRoute();if(cancelSelectedTeamOrder()||$('useBtn')?.getAttribute('aria-label')==='Cancel job')return;if(sharedRaftActorRide(controlledSibling))return;if(campDoorRoom||nikoVisit||duneBasinVisit)return;if(dunesFerryTrip)return;if(mountainInside)return;if(stockhouseVisit)return;if(alfheimVisit)return;if(emberRoom){notify('Tools stay sheathed inside the forge.');return;}if(controlledSibling==='inca')return;if(state.equipped==='hammer'&&workshopPlan().hammer){repairWorkshop();return;}if(state.skiffAtSea||collapseRemaining>0)return;if(state.autonomy)setAutonomy(false);if((state.equipped==='bow'||state.equipped==='crossbow')&&window.__gloamAddon?.useTool())return;if(window.__krakkle&&window.__krakkle.strike())return;if(window.__swampBosses&&window.__swampBosses.strike())return;if(window.__thrummaw&&window.__thrummaw.useTool&&window.__thrummaw.useTool())return;if(window.__gloamAddon&&window.__gloamAddon.useTool())return;if(state.equipped==='net'){haigenUseNet();return}if(state.equipped==='rod'){haigenUseRod();return}const beforeCombatFX=gameFeelSerial;if(hitWildlife()){if(state.equipped!=='hands')startToolSwing(state.equipped);if(gameFeelSerial!==beforeCombatFX)gameFeelCombatHold();return}if(state.equipped!=='hands'&&state.tools[state.equipped])startToolSwing(state.equipped);if(state.equipped==='pickaxe'&&state.tools.pickaxe){const rock=objects.filter(o=>o.type==='rock'&&!state.removed.includes(o.id)&&!campsiteProtected(o)&&dist(o,state)<130).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(rock){breakBoulder(rock);return}digGround('pickaxe');return}if(state.equipped==='shovel'&&state.tools.shovel){digGround('shovel');return}if(state.equipped==='axe'&&state.tools.axe){const tree=objects.filter(o=>o.type==='tree'&&!campsiteProtected(o)&&!state.removed.includes(o.id)&&near(o,145)).sort((a,b)=>dist(a,state)-dist(b,state))[0];if(tree){residentSound('chopping',controlledSibling,tree);soundEffect('chop',tree);const hits=(state.treeHits[tree.id]||0)+1;state.treeHits[tree.id]=hits;gameFeelImpact('wood',state,tree,hits>=3,100);if(hits>=3){delete state.treeHits[tree.id];if(!harvest(tree))return;mindEvent('gather','tree');if(tree.id===runeGuardianId)memory('ᚠ Haigen cleared the guardian tree and uncovered the ancient rune stone!');const base=Date.now()+'-'+tree.id;for(const [i,kind] of ['log','log','twig','leaves'].entries())state.fallen.push({id:base+'-'+i,x:clamp(tree.x+(i-1.5)*23,WORLD_MIN+50,WORLD-50),y:clamp(tree.y+20+(i%2)*25,WORLD_MIN+50,WORLD-50),kind});notify('🌲 TIMBER! Collect logs, twigs and leaves with X.')}else notify('🪓 Chop! '+hits+'/3 hits.');save()}else{soundEffect('swing');notify('🪓 Swing! Move closer to a tree.')}}else if(state.equipped==='torch'&&state.tools.torch){soundEffect('swing');notify('🔦 Haigen raises his torch.')}else notify('✋ Equip a tool using LB/RB or the hotbar.')}let gamepadXHeld=false,gamepadRTHeld=false;let gamepadStartHeld=false,gamepadBHeld=false;
 let menuAHeld=false, journalYHeld=false, menuDirection=0, menuRepeatAt=0, menuChoice=null;
 let viewSince=null, viewOpened=false;
 const menuOpen=()=>$('overlay').classList.contains('open');

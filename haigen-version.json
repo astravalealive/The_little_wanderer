@@ -1,1 +1,1 @@
-{"build":588,"notes":"Safe idle autonomy handback only when Haigen has legal scene custody; held controller input, direct actions and unsafe water/room contexts preserve control.","revision":465,"fingerprint":"398e7416343ad4e588eae3696204a7a346a9ba434c4f5352360b07e1d54604dd"}
+{"build":588,"notes":"Idempotent physical harvest claims and Wanderer receipt custody prevent stale payments after manual takeover, while allowing fresh legitimate trades.","revision":466,"fingerprint":"5c72e48a7be9f4e89660afbfa75c4434b753d9f497563c4540c93711a531e7d0"}
