@@ -20378,8 +20378,15 @@ function emberDwarfWalk(d,p,dt,group){
 // A yard resident gives way to a nearby stair traveller instead of parking
  // across the single authored trail. Every step is ground/spacing checked.
 function emberYardYield(d,group,dt){
- const walker=group.filter(q=>q!==d&&(q.mode==='approach'||q.mode==='descending')&&dist(q,d)<70)
-  .sort((a,b)=>dist(a,d)-dist(b,d)||a.id-b.id)[0];
+ // A yard resident can stand just outside the walker's body radius while
+ // still blocking the next authored stair bend. Give the upcoming footfall
+ // room as well; the real yield steps below still require dry footing and
+ // strictly increasing separation, and distant residents resume their jobs.
+ const walker=group.filter(q=>{
+  if(q===d||!['approach','descending'].includes(q.mode))return false;
+  const gap=dist(q,d),next=emberCrewTrail[q.leg]||emberCrewTrail[0];
+  return gap<70||(gap<140&&dist(d,next)<72);
+ }).sort((a,b)=>dist(a,d)-dist(b,d)||a.id-b.id)[0];
  if(!walker||!(dt>0))return false;
  const stride=Math.min(2.75,dt*.055),prior=dist(d,walker);
  let best=null,score=-Infinity;
