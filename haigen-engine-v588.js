@@ -6421,6 +6421,7 @@ function tickIronsideTrailClue(){
   save();
  }
  tryIncaStrapSketch();
+ tryHaigenLandingTrace();
 }
 function drawIronsideTrailClue(zoom,drawables){
  const p=firstIronsideClue.anchor;
@@ -7259,10 +7260,12 @@ function bakeRebirthSalvage(p){
   g.globalAlpha=(wetness<1?.17:.46)*(.45+seeded(k+4)*.55);
   g.fillStyle=tones[j%tones.length];g.beginPath();g.ellipse(x,sy,scale,scale*.58,seeded(k+3)*2,0,Math.PI*2);g.fill();
  }
+ const rollers=[];
  for(const [t,offset,d] of [[.52,11,0],[.70,-9,3]]){
   const q=curve(t),v=curve(t+.04),a=Math.atan2(v.y-q.y,v.x-q.x)+Math.PI*.47;
   q.x+=Math.cos(a)*offset;q.y+=Math.sin(a)*offset;
   if(lakeLevel(q.x,q.y)<1.005||onJetty(q.x,q.y))continue;
+  rollers.push({x:q.x,y:q.y});
   g.save();g.translate(q.x,q.y);g.rotate(a);
   g.globalAlpha=.26;g.fillStyle='#343b2b';g.beginPath();g.ellipse(0,3,15-d,3.5,0,0,Math.PI*2);g.fill();
   g.globalAlpha=.73;g.strokeStyle='#625640';g.lineWidth=4.2;g.lineCap='round';
@@ -7272,7 +7275,7 @@ function bakeRebirthSalvage(p){
   g.globalAlpha=.52;g.fillStyle='#b4a079';g.beginPath();g.ellipse(12,-1,1.3,1.7,0,0,Math.PI*2);g.fill();
   g.restore();
  }
- return {c,x0,y0,w,h,shore,end};
+ return {c,x0,y0,w,h,shore,end,rollers};
 }
 function drawRebirthSalvage(zoom){
  if(!rebirthWoodlandMode)return;
@@ -7332,13 +7335,50 @@ function recordLandingTracks(who){
  rememberLandingTracks(who,'I saw deep drag marks leading out of the water at Forgotten Landing.');
  save();return true;
 }
+// Optional second firsthand field observation, distinct from Inca's study
+// and from the salvage ledger. No new inference about Dad's fate.
+let haigenTracePause=null;
+function haigenLandingTraceKnown(){
+ const v=state.haigenLandingTrace,p=state.forgottenLanding;
+ return !!landingTracksStage('haigen')&&p?.layout===2&&v?.source==='forgotten-landing-dry-end'&&
+  Number.isFinite(v.at)&&v.at>0&&Number.isFinite(v.x)&&Number.isFinite(v.y)&&
+  Math.hypot(v.x-(p.x-166),v.y-(p.y+174))<=65&&Number.isSafeInteger(v.rollers)&&v.rollers>=0&&v.rollers<=2;
+}
+function haigenLandingTraceText(rollers){
+ const detail=rollers===2?' I saw two discarded rollers beside the drag line.':rollers===1?' I saw a discarded roller beside the drag line.':'';
+ return 'I followed the marks until they fade near the dry side of the old hull.'+detail+' Something was dragged ashore, but I still cannot tell who moved it or where Dad is.';
+}
+function tryHaigenLandingTrace(){
+ const p=state.forgottenLanding,now=performance.now();
+ if(haigenLandingTraceKnown()||!rebirthWoodlandMode||!landingTracksStage('haigen')||p?.layout!==2||
+  !Number.isFinite(p.x)||!Number.isFinite(p.y)||state.resting||landingClueLook||!Number.isFinite(state.x)||!Number.isFinite(state.y)||
+  Math.hypot(state.x-(p.x-166),state.y-(p.y+174))>65||!siblingSenseOutside('haigen')||familyWadeDepth(state.x,state.y)>.000001||campDanger(state.x,state.y)){
+  haigenTracePause=null;return false;
+ }
+ // When the camera follows Inca, a real Haigen observation must not depend
+ // on viewport culling. Reuse the exact same bounded ground-art cache.
+ const key=p.x+':'+p.y;
+ if(rebirthSalvageArt?.key!==key)rebirthSalvageArt={key,art:bakeRebirthSalvage(p)};
+ const a=rebirthSalvageArt.art;
+ if(!a||!Array.isArray(a.rollers)||Math.hypot(state.x-a.end.x,state.y-a.end.y)>65){haigenTracePause=null;return false;}
+ if(!haigenTracePause||Math.hypot(state.x-haigenTracePause.x,state.y-haigenTracePause.y)>1.5){
+  haigenTracePause={x:state.x,y:state.y,at:now};return false;
+ }
+ if(now-haigenTracePause.at<550)return false;
+ const rollers=a.rollers.filter(q=>Math.hypot(q.x-state.x,q.y-state.y)<=125).length;
+ state.haigenLandingTrace={source:'forgotten-landing-dry-end',x:state.x,y:state.y,at:Date.now(),rollers};
+ haigenTracePause=null;rememberLandingTracks('haigen',haigenLandingTraceText(rollers));
+ if(controlledSibling==='haigen')notify('📓 Haigen followed the drag marks to the dry hull.');
+ save();return true;
+}
 function landingTracksJournal(){
  const stage=landingTracksStage(controlledSibling);
  if(!stage)return '';
  const next=stage==='told'
   ?'Amy suggested looking where the marks leave the mud. We still don’t know what was dragged ashore.'
   :'I saw deep drag marks leading out of the water. Tell Amy what I saw.';
- return '<p id="landingTracksNote"><b>Tracks at Forgotten Landing:</b> '+next+'</p>';
+ return '<p id="landingTracksNote"><b>Tracks at Forgotten Landing:</b> '+next+'</p>'+
+  (controlledSibling==='haigen'&&haigenLandingTraceKnown()?'<p id="haigenLandingDryEnd"><b>My dry-side survey:</b> '+safeText(haigenLandingTraceText(state.haigenLandingTrace.rollers))+'</p>':'');
 }
 function openLandingClueLook(){
  const clue=landingClueContext();
