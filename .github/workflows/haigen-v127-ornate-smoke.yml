@@ -47,6 +47,7 @@ on:
       - tests/live/grandad-carving-memorial.cjs
       - tests/live/inca-strap-sketch.cjs
       - tests/live/haigen-landing-dry-end.cjs
+      - tests/live/frosthold-waymarks.cjs
       - tests/live/amy-promise-independence.cjs
       - tests/live/saltwick-land-route.cjs
       - tests/live/lake-action-polish.cjs
@@ -171,6 +172,7 @@ on:
       - tests/live/grandad-carving-memorial.cjs
       - tests/live/inca-strap-sketch.cjs
       - tests/live/haigen-landing-dry-end.cjs
+      - tests/live/frosthold-waymarks.cjs
       - tests/live/amy-promise-independence.cjs
       - tests/live/saltwick-land-route.cjs
       - tests/live/lake-action-polish.cjs
@@ -532,6 +534,7 @@ jobs:
           FROST_WIDTH=390 node tests/live/grandad-carving-memorial.cjs
           FROST_WIDTH=390 node tests/live/inca-strap-sketch.cjs
           FROST_WIDTH=390 node tests/live/haigen-landing-dry-end.cjs
+          FROST_WIDTH=390 node tests/live/frosthold-waymarks.cjs
           node tests/wolf-ecology.cjs
           node tests/wolf-ecology-host.cjs
           node tests/northern-prey.cjs
@@ -566,6 +569,7 @@ jobs:
           FROST_WIDTH=1024 node tests/live/grandad-carving-memorial.cjs
           FROST_WIDTH=1024 node tests/live/inca-strap-sketch.cjs
           FROST_WIDTH=1024 node tests/live/haigen-landing-dry-end.cjs
+          FROST_WIDTH=1024 node tests/live/frosthold-waymarks.cjs
       - name: World magic and discovery regression shard
         shell: bash
         run: |

@@ -1,0 +1,7 @@
+# Two independently readable ways toward Frosthold
+
+Two small waymarks on the actual authored Frosthold road: a weathered North Pass board that names Frosthold and a carved South Gate stone that points along the lantern road. The props use muted timber, grey stone, snow and a small north arrow, remain y-sorted and do not introduce a wall or new destination. The actual P475 dry survey confirmed both positions, both lateral approaches and 49 centreline samples.
+
+A sibling can stop safely in the real place or explicitly read the nearby waymark. The record names only that genuinely observed sign, its actual position and time. It appears in that sibling's own journal and may be reread without duplicating the memory. Neither sign reveals who travelled the road, the missing father's whereabouts or future plot. No other sibling gains knowledge, no new story or door gate is introduced, and missing either sign does not block the original physical Frosthold entrance. Existing save data is retained; old saves do not gain fabricated past observations.
+
+The actual candidate tests passed both orders on the two touch layouts, remote refusal, real dry trusted joystick movement, physical gatehouse entry with only one sign observed and actual exit, both personal journal views and ordinary reload. All four actual Chromium journeys passed: 390×844 Haigen and 1024×768 Inca, each in both orders. The read-only exact P475 geometry baseline passed independently. Native Apple testing and the user’s personal save are not claimed.
