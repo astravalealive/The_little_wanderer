@@ -258,6 +258,19 @@ function create(book,host){const runtime=Object.fromEntries(ids.map(id=>[id,{id,
   }
  }
  if(r.task?.kind==='grounds'){host.groundRetry?.(r.task.ground,now);r.task=null;r.pose='idle';}
+ // Written tasks can interrupt only optional daylight activities. Existing
+ // meals, cooking, rest, torch cover, hazards and local needs still win.
+ if(id==='nanny'){
+  const own=r.task?.kind==='familyInstruction',free=!r.task||['sit','story','roam','carve'].includes(r.task.kind),
+   can=safe&&!night&&!duskRound&&r.pose!=='rest'&&r.pose!=='stir'&&a.food>=62&&a.energy>=58&&!meal?.canCook()&&!meal?.needsIngredients()&&!(meal?.available(id)&&a.food<94)&&(warm||!host.canFire?.());
+  if(own&&(!can||host.familyInstructionValid?.(a,r.task.instruction)!==true)){r.task=null;r.pose='idle';r.retry=now+900;}
+  if(can&&(own||free)&&!r.task?.instruction&&now>=r.retry){const j=host.familyInstructionJob?.(a,now);if(j&&host.familyInstructionValid?.(a,j)){r.task={kind:'familyInstruction',instruction:j,goal:j.goal,elapsed:0,started:now};r.pose='idle';}}
+  const t=r.task?.kind==='familyInstruction'?r.task:null;
+  if(t){if(now-t.started>60000){r.task=null;r.pose='idle';r.retry=now+3000;}
+   else if(dist(a,t.goal)>9){const p=host.step(a,t.goal,dt);if(p){const dx=p.x-a.x,dy=p.y-a.y;if(Math.hypot(dx,dy)>.04)r.dir=Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'down':'up';Object.assign(a,p);r.pose='walk';r.anim+=dt;continue;}r.task=null;r.pose='idle';r.retry=now+3000;}
+   else{r.pose='idle';t.elapsed+=dt;if(t.elapsed<1400)continue;const result=host.familyInstructionDo?.(a,t.instruction);if(result)host.mindOutcome?.(id,a,'familyInstruction',t.instruction);r.task=null;r.pose='idle';r.retry=now+900;continue;}
+  }
+ }
  if(id==='nanny'&&safe&&!night&&r.pose!=='rest')host.requestCookset?.(a);
  const offer=typeof host.eveningHearth==='function'?hearth:host.gathering?.(id,a)===true;
  const social=night&&safe&&warm&&a.food>=36&&a.energy>32&&(r.pose!=='rest'||r.task?.kind==='social')&&!!offer;

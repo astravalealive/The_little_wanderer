@@ -99,6 +99,7 @@ on:
       - 'tests/live/haigen-kev-torch-requests.cjs'
       - 'tests/live/family-instruction-board.cjs'
       - 'tests/live/family-instruction-board-unit.cjs'
+      - 'tests/live/nanny-instruction-board.cjs'
       - 'tests/live/rebirth-camp-conversations.cjs'
       - 'tests/live/amy-standing-profile.cjs'
       - 'tests/live/family-sprite-proportions.cjs'
@@ -154,6 +155,7 @@ jobs:
           GAME_PROFILE_URL="$REBIRTH_QA_URL" TORCH_WIDTH=390 node tests/live/haigen-kev-torch-requests.cjs
           node tests/live/family-instruction-board-unit.cjs
           GAME_PROFILE_URL="$REBIRTH_QA_URL" BOARD_WIDTH=390 node tests/live/family-instruction-board.cjs
+          GAME_PROFILE_URL="$REBIRTH_QA_URL" BOARD_WIDTH=390 node tests/live/nanny-instruction-board.cjs
   family-homes:
     runs-on: ubuntu-latest
     # Full family, profile, and settlement travel regressions can take over ten minutes.
@@ -444,4 +446,5 @@ jobs:
           node tests/live/camp-mound-walker.cjs
           TORCH_WIDTH=1024 node tests/live/haigen-kev-torch-requests.cjs
           BOARD_WIDTH=1024 node tests/live/family-instruction-board.cjs
+          BOARD_WIDTH=1024 node tests/live/nanny-instruction-board.cjs
 
