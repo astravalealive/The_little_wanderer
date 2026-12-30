@@ -1,0 +1,5 @@
+## P482 route admission and trail collision readiness
+
+The existing painted trail callback runs scenery relocation and rebuilds the collision grid. An assisted route could be accepted on the temporary pre-trail grid and correctly cancel when a relocated real rock obstructed it. In a disposable P481 browser, a real route to rock 222's final center began dry; releasing the actual delayed 2600×2600 trail asset changed the target to blocked, and the route safely stopped 35.6 units short. This establishes a real admission race, not proof of the exact earlier family-advice cancellation cause.
+
+Only assisted walking route admission and family-advice path eligibility now wait for the settled grid. Manual movement, dynamic danger checks, collision refusal and ordinary autonomy handback remain unchanged. An actual failed or invalid trail image settles to the existing fallback geometry; route admission is not permanently disabled. No save fields, actors, resources, terrain or world layouts changed.
