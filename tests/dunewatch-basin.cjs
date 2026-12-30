@@ -110,3 +110,25 @@ assert.equal(art.stats().activeChunks,art.stats().cap);
 art.clear();assert.equal(art.stats().activeChunks,0);
 assert.equal(art.stats().queuedRows,0);
 console.log('PASS Dunewatch art: cold sliced drawing, progressively cached real ground, props/actor depth split, atmosphere, and bounded cache.');
+// P483 finite local exchange. No ledger is revived by malformed data or reload.
+{
+ const door=d.BUILDINGS.find(b=>b.id==='exchange').door,raw=undefined,by=(who,p=door)=>({version:d.VERSION,scene:d.SCENE,who,...p});
+ let ledger=raw;const loose=d.stock(null,20),before=JSON.stringify(loose);
+ assert.equal(d.exchangeOffer(ledger,by('haigen',d.ENTRY),3,0).ok,false);
+ assert.equal(d.exchangeOffer(ledger,by('haigen'),0,0).ok,false);
+ assert.equal(d.exchangeOffer(null,by('haigen'),3,0).ok,false);
+ assert.equal(d.exchangeOffer({version:1,haigen:4,inca:1},by('haigen'),3,0).ok,false);
+ assert.equal(d.exchangeOffer(ledger,by('traveller'),3,0).ok,false);
+ assert.equal(d.exchangeOffer(ledger,by('inca'),3,-1).ok,false);
+ assert.equal(d.exchangeKnowledge(ledger,'haigen'),false);
+ let a=d.exchangeOffer(ledger,by('haigen'),1,2);assert.ok(a.ok);assert.equal(a.salt,0);assert.equal(a.reeds,3);ledger=a.state;
+ assert.equal(d.exchangeKnowledge(ledger,'haigen'),true);assert.equal(d.exchangeKnowledge(ledger,'inca'),false);
+ assert.equal(d.exchangeOffer(ledger,by('haigen'),0,3).ok,false,'cannot spend same salt twice');
+ let b=d.exchangeOffer(JSON.parse(JSON.stringify(ledger)),by('inca'),2,0);assert.ok(b.ok);assert.equal(b.salt,1);assert.equal(b.reeds,1);ledger=b.state;
+ assert.equal(d.exchangeKnowledge(ledger,'inca'),true);
+ for(let i=0;i<2;i++){const q=d.exchangeOffer(ledger,by('haigen'),1,0);assert.ok(q.ok);ledger=q.state;}
+ assert.deepEqual(ledger,{version:1,haigen:3,inca:1});assert.equal(d.exchangeOffer(JSON.parse(JSON.stringify(ledger)),by('inca'),1,1).ok,false);
+ assert.equal(JSON.stringify(loose),before);assert.equal(d.exchangeState(raw).haigen,0);
+ assert.ok(d.route(door,d.BUILDINGS.find(b=>b.id==='resthouse').door).length>0);assert.ok(d.route(d.BUILDINGS.find(b=>b.id==='resthouse').door,d.LANDMARKS.south).length>0);
+ console.log('PASS P483 finite exchange, correct custody, empty/remote/malformed and exhausted refusals, independent learned sheltered route');
+}

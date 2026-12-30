@@ -234,5 +234,23 @@
   const gained=Math.min(2,requested,state.counts[id]);state.counts[id]-=gained;
   return {state,gained};
  }
- return Object.freeze({VERSION,SCENE,WIDTH,HEIGHT,CELL,PASS,ENTRY,ARCH,LANDMARKS,ROADS,BUILDINGS,WATER,NODES,PALETTE,paintGround,terrain,tile,walkable,footline,move,nearestLand,route,nearExit,enter,restore,exit,stock,gather});
+ // Finite local exchange stock is a separate ledger, not a resource node.
+ const EXCHANGE_CAP=4;
+ function exchangeState(raw){
+  if(raw===undefined)return {version:VERSION,haigen:0,inca:0};
+  if(!raw||raw.version!==VERSION||!Number.isSafeInteger(raw.haigen)||!Number.isSafeInteger(raw.inca)||raw.haigen<0||raw.inca<0||raw.haigen+raw.inca>EXCHANGE_CAP)return null;
+  return {version:VERSION,haigen:raw.haigen,inca:raw.inca};
+ }
+ function exchangeOffer(raw,visit,salt,reeds){
+  const state=exchangeState(raw),door=BUILDINGS.find(b=>b.id==='exchange').door;
+  if(!state)return {ok:false,reason:'The exchange ledger cannot be read safely.'};
+  const stock=EXCHANGE_CAP-state.haigen-state.inca;
+  if(!visit||visit.version!==VERSION||visit.scene!==SCENE||!whoOk(visit.who)||!near(visit,door,45)||!walkable(visit.x,visit.y))return {ok:false,stock,reason:'Visit the Salt and Rope Exchange on dry ground.'};
+  if(!Number.isSafeInteger(salt)||salt<1)return {ok:false,stock,reason:'Gather salt from the salt pan first.'};
+  if(!Number.isSafeInteger(reeds)||reeds<0||reeds>=Number.MAX_SAFE_INTEGER)return {ok:false,stock,reason:'The carried reed count cannot be read safely.'};
+  if(stock<1)return {ok:false,stock,reason:'The exchange has no reed provisions left.'};
+  return {ok:true,stock,state:{...state,[visit.who]:state[visit.who]+1},salt:salt-1,reeds:reeds+1};
+ }
+ function exchangeKnowledge(raw,who){const s=exchangeState(raw);return !!(s&&whoOk(who)&&s[who]>0);}
+ return Object.freeze({VERSION,SCENE,WIDTH,HEIGHT,CELL,PASS,ENTRY,ARCH,LANDMARKS,ROADS,BUILDINGS,WATER,NODES,PALETTE,paintGround,terrain,tile,walkable,footline,move,nearestLand,route,nearExit,enter,restore,exit,stock,gather,EXCHANGE_CAP,exchangeState,exchangeOffer,exchangeKnowledge});
 });
