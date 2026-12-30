@@ -1,0 +1,5 @@
+# P481: The living roof
+
+A seed-derived dry glade in the Western Rainforest is physically flanked by the existing broadleaf tree IDs 9394 and 13410. The two real tree anchors must remain present, eligible and local. Understory dapple and hanging leaf/vine details are render-only; no new trees, colliders, terrain, resources, map markers or story prerequisites. If either original tree is cut or hidden, the canopy encounter is no longer visible or discoverable. A memory recorded while both lived remains a truthful prior observation.
+
+Haigen and Inca can each independently observe this dry rainforest canopy, unlike the low wet swamp vegetation. Actual local, grounded, awake presence and a stationary pause or deliberate Interact are required. Remote camera, swamp and missing-tree checks refuse a discovery. The optional journal note is bounded to a validated source and coordinate; it is not a clue about Dad or a shared memory. Existing saves remain compatible, no stored progress is replaced. Both actual layouts and normal reload will be checked before release. Native Apple untested.
