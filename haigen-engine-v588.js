@@ -6018,6 +6018,27 @@ const memorialLines={
  brian:'I stopped at the stone to remember him.',
  ironside:'I stopped at the stone to remember him.'
 };
+// The carved tree and facing ravens are visible on the approved Stone artwork.
+// This is each sibling's interpretation of a real quiet moment, not a translation
+// of the runes, an invented crash memory, or evidence of Dad's whereabouts.
+const memorialCarvingThoughts=Object.freeze({
+ haigen:'The roots make me think of Grandad. The branches make me think of our family still growing, carrying him with us.',
+ inca:'The two ravens make me think of Haigen and me, carrying Grandad’s memory together.'
+});
+function memorialCarvingKnown(who){
+ const memo=state.stoneMemorial?.[who];
+ return Object.hasOwn(memorialCarvingThoughts,who)&&Number.isSafeInteger(memo?.day)&&memo.day>=0&&memo.day<=memorialDay()&&Number.isFinite(memo.at)&&memo.at>0;
+}
+function memorialPhysicalReach(who,a){
+ return !!(a&&Object.hasOwn(memorialCarvingThoughts,who)&&stoneWithinReach(who)&&siblingSenseOutside(who)&&
+  (who==='haigen'?!state.resting:!incaActor.napping));
+}
+function memorialCarvingPanel(who){
+ const known=memorialCarvingKnown(who);
+ return '<section id="stoneMemorialCarving"><h3>The carved tree and ravens</h3>'+
+ '<div style="display:flex;gap:10px;align-items:center"><img src="'+safeText(approvedRunestoneURL)+'" alt="A carved tree, facing ravens and glowing runes" style="width:62px;height:auto;flex:none"><p class="small">A tree within a circle and two facing ravens are carved into the stone.</p></div>'+
+ (known?'<div id="stoneMemorialMeaning" style="border-left:2px solid #bba66c;padding-left:9px"><p><b>A quiet moment</b></p><p>When we woke among the wreckage, Grandad was already gone. We laid him beneath this stone. Niko’s magic helped it glow.</p><p>“'+safeText(memorialCarvingThoughts[who])+'”</p></div>':'<p class="small">Take a quiet moment to remember Grandad.</p>')+'</section>';
+}
 function memorialDay(){return Math.floor(state.daytime/180);}
 function reflectedToday(id){return state.stoneMemorial?.[id]?.day===memorialDay();}
 function wantsQuietMoment(id){
@@ -6026,8 +6047,9 @@ function wantsQuietMoment(id){
   (!state.stoneMemorial?.[id]||(memorialDay()+offset)%4===0);
 }
 function reflectGrandad(id,a){
- const text=memorialLines[id];if(!text)return false;
- if(id==='haigen'||id==='inca'){if(!stoneWithinReach(id))return false;}
+ const line=memorialLines[id];if(!line)return false;
+ const text=Object.hasOwn(memorialCarvingThoughts,id)?line+' '+memorialCarvingThoughts[id]:line;
+ if(id==='haigen'||id==='inca'){if(!memorialPhysicalReach(id,a))return false;}
  else if(!a?.ready||a.inside||a.room||!Number.isFinite(a.x)||!Number.isFinite(a.y)||dist(a,ruins)>165||!companionOutside())return false;
  if(!a||campDanger(a.x,a.y))return false;
  if(reflectedToday(id))return true;
@@ -6143,6 +6165,7 @@ function runeResearchPanel(){
  const who=controlledSibling==='inca'?'inca':'haigen';
  if(!stoneWithinReach(who))return;
  const teachings=stoneTeachings(who),hasMore=teachings.length<ancestralLore.length,meal=wolfFangMealOffer(who);
+ const memorialInReach=memorialPhysicalReach(who,who==='inca'?incaActor:state);
  const studies=Object.entries(residentLoreProfiles).map(([id,p])=>{
   const latest=stoneTeachings(id)[0];return latest?'<p>'+safeText(p.name)+' studied '+safeText(latest.topic)+'.</p>':'';
  }).join('');
@@ -6150,7 +6173,7 @@ function runeResearchPanel(){
   '<p>'+safeText(stoneNotice)+'</p>'+
   '<p>Fenrir is Grandad’s wolf. He guards the Knowledge Stone and admits only the family.</p>'+
   (meal?'<button class="btn" id="offerWolfFangMeat">Feed Fenrir · 1 raw meat'+(meal.source!==who?' from Haigen’s pack':'')+'</button>':'')+
-  '<button class="btn" id="reflectGrandad">Pay respects to Grandad</button>'+ (reflectedToday(who)?'<p>I took some time to remember him today.</p>':'')+
+  (memorialInReach?memorialCarvingPanel(who)+'<button class="btn" id="reflectGrandad">Pay respects to Grandad</button>'+(reflectedToday(who)?'<p>I took some time to remember him today.</p>':''):'')+
   (hasMore?'<button class="btn" id="runeCurious">Study the old wisdom</button>':'<p>You know every teaching carved here.</p>')+
   '<details><summary>Ask about the Nine Realms</summary>'+ancestralLore.filter(e=>e[3]==='realm lore'&&!loreKnown(loreBook(who),e[0])).map(e=>'<button class="btn" data-realm-study="'+e[0]+'">'+safeText(e[1])+'</button>').join(' ')+'</details>'+
   '<h3>Teachings for Mothlight Vale</h3>'+nikoTopics.filter(id=>!nikoStoneLesson(who,id)).map(id=>
@@ -6173,7 +6196,8 @@ function runeResearchPanel(){
  });
  const feed=$('offerWolfFangMeat');
  if(feed)feed.onclick=()=>{if(!offerWolfFangMeat(who,meal.source))notify('Fenrir isn’t ready to eat right now.');};
- $('reflectGrandad').onclick=()=>{const a=who==='inca'?incaActor:state;if(controlledSibling!==who)return;if(reflectGrandad(who,a))runeResearchPanel();};
+ const reflect=$('reflectGrandad');
+ if(reflect)reflect.onclick=()=>{const a=who==='inca'?incaActor:state;if(controlledSibling!==who)return;if(reflectGrandad(who,a))runeResearchPanel();};
  if(hasMore)$('runeCurious').onclick=()=>{if((controlledSibling==='inca'?'inca':'haigen')!==who)return;if(studyStone(who))runeResearchPanel();};
 }
 let incaStudy=null,incaStudyNext=0,knowledgeTalkNext=0;
