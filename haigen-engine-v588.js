@@ -36080,7 +36080,7 @@ function openIncaInvitation(){
 function companionFrame(){
  const n=incaMind().needs;
  return {leader:state,follower:incaActor,camp:cottage,now:time,outside:companionOutside(),manualInca:controlledSibling!=='haigen',
-  fit:n.hunger>48&&n.energy>40&&n.health>62,canReturn:n.energy>18&&n.health>35,
+  needs:{hunger:n.hunger,energy:n.energy,health:n.health},fit:n.hunger>48&&n.energy>40&&n.health>62,canReturn:n.energy>18&&n.health>35,
   busy:incaOutingBusy(),
   safe:companionSafe,walkable:p=>incaLand(p.x,p.y)||familyWadeDepth(p.x,p.y)>.05&&incaWadeStand(p.x,p.y),campSpot:companionCampSpot};
 }
@@ -36166,22 +36166,39 @@ function companionMovement(dt=0){
 function companionChoices(){
  if(chosenCampCompanion.phase==='following'){
   const f=companionFrame(),cue=chosenCampCompanion.cue;
-  return '<h3>Camp companions</h3><p>'+(cue==='wait'?'Inca is waiting nearby.':cue==='regroup'?'Inca is regrouping with Haigen.':'Inca is travelling with Haigen.')+'</p>'+
+  return '<h3 id="companionCueHeading">Camp companions</h3><p>'+(cue==='wait'?'Inca is waiting nearby.':cue==='regroup'?'Inca is regrouping with Haigen.':'Inca is travelling with Haigen.')+'</p>'+
    (chosenCampCompanion.cueAvailable(f,'wait')&&cue!=='wait'?'<button type="button" class="btn" id="companionWait">Wait here</button>':'')+
    (chosenCampCompanion.cueAvailable(f,'regroup')&&cue!=='regroup'?'<button type="button" class="btn" id="companionRegroup">Regroup with Haigen</button>':'')+
    '<button type="button" class="btn" id="companionDismiss">Retreat to camp</button>';
  }
- if(chosenCampCompanion.phase==='returning')return '<h3>Camp companions</h3><p>Inca is heading back to camp.</p>';
+ if(chosenCampCompanion.phase==='returning')return '<h3 id="companionCueHeading">Camp companions</h3><p>Inca is heading back to camp.</p>';
  const reason=chosenCampCompanion.unavailable(companionFrame());
- return '<h3>Camp companions</h3><p>'+(reason||'Ask Inca to come with Haigen. She can make her own way home.')+'</p>'+
+ return '<h3 id="companionCueHeading">Camp companions</h3><p>'+(reason||'Ask Inca to come with Haigen. She can make her own way home.')+'</p>'+
   (reason?'':'<button type="button" class="btn" id="companionInvite">Invite Inca</button>');
+}
+function showCompanionRefusal(reason,refresh){
+ // Refresh choices against current facts; an inline note is deliberately
+ // scoped to this one open panel, rather than a queued HUD toast or thought.
+ const ok=refresh(),heading=$('companionCueHeading');
+ if(!$('overlay').classList.contains('open')||!heading)return;
+ if(ok===false){
+  for(const id of ['companionInvite','companionWait','companionRegroup','companionDismiss']){
+   const stale=$(id);if(stale)stale.disabled=true;
+  }
+ }
+ let note=$('companionRefusal');
+ if(!note){note=document.createElement('p');note.id='companionRefusal';note.className='small';note.setAttribute('role','status');heading.insertAdjacentElement('afterend',note);}
+ if(note.textContent!==reason)note.textContent=reason;
 }
 function bindCompanionChoices(refresh=()=>ravenPanel('huginn')){
  const invite=$('companionInvite');
  if(invite)invite.onclick=()=>{
   if(!invite.isConnected||!$('overlay').classList.contains('open'))return;
-  const m=incaMind();
-  if(!chosenCampCompanion.invite(companionFrame(),companionMovement())){refresh();return;}
+  const m=incaMind(),frame=companionFrame();
+  if(!chosenCampCompanion.invite(frame,companionMovement())){
+   const reason=chosenCampCompanion.unavailable(frame)||(chosenCampCompanion.phase==='following'?'Inca is already travelling with Haigen.':'Inca cannot join this outing right now.');
+   showCompanionRefusal(reason,refresh);return;
+  }
   if(siblingExpedition)endSiblingParty(m,false);
   for(const job of ['fire','eggs','store'])releaseCampChore(job,'inca');
   incaLeisure=null;incaActor.activity=null;incaActor.target=null;incaActor.fireJob=null;
@@ -36192,7 +36209,9 @@ function bindCompanionChoices(refresh=()=>ravenPanel('huginn')){
   const button=$(id);if(!button)continue;
   button.onclick=()=>{
    if(!button.isConnected||!$('overlay').classList.contains('open'))return;
-   if(chosenCampCompanion.command(companionFrame(),companionMovement(),kind))close();else refresh();
+   const frame=companionFrame(),why=chosenCampCompanion.cueRefusal(frame,kind);
+   if(why){showCompanionRefusal(why,refresh);return;}
+   if(chosenCampCompanion.command(frame,companionMovement(),kind))close();
   };
  }
 }

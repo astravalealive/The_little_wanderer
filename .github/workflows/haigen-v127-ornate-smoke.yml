@@ -72,6 +72,7 @@ on:
       - tests/live/haigen-companion-invite.cjs
       - tests/live/companion-field-roles.cjs
       - tests/live/companion-regroup-cues.cjs
+      - tests/live/companion-refusals.cjs
       - tests/live/companion-cues-unit.cjs
       - prototypes/niko-sandbox/**
       - mothlight-vale.js
@@ -190,6 +191,7 @@ on:
       - tests/live/haigen-companion-invite.cjs
       - tests/live/companion-field-roles.cjs
       - tests/live/companion-regroup-cues.cjs
+      - tests/live/companion-refusals.cjs
       - tests/live/companion-cues-unit.cjs
       - prototypes/niko-sandbox/**
       - mothlight-vale.js
@@ -484,6 +486,7 @@ jobs:
           node tests/live/companion-field-roles.cjs
           node tests/live/companion-cues-unit.cjs
           node tests/live/companion-regroup-cues.cjs
+          node tests/live/companion-refusals.cjs
 
   save-and-family-browser:
     runs-on: ubuntu-latest

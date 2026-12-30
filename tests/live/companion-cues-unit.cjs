@@ -22,3 +22,30 @@ for(const [label,change] of [['danger',f=>f.safe=()=>false],['low needs',f=>f.fi
  const a=run();assert.ok(a.c.command(a.f,a.move,'wait'));assert.ok(a.c.command(a.f,a.move,'retreat'));assert.equal(a.c.cue,null);assert.equal(a.c.phase,'returning');for(let i=0;i<30&&a.c.phase!=='idle';i++)a.tick();assert.equal(a.c.phase,'idle');assert.equal(a.c.command(a.f,a.move,'wait'),false);
 }
 console.log('PASS 13 scenarios: wait/expiry, regroup movement, danger, needs, work, room, control, outside, nap, far, bounded separation, invalid terrain, retreat');
+
+// The same observed facts gate both availability and explanation; refusals
+// never mutate the current cue or emit a world notice.
+const refusals=[
+ ['health','Inca needs healing first.',f=>{f.fit=false;f.needs={health:50,energy:90,hunger:90}}],
+ ['energy','Inca needs rest first.',f=>{f.fit=false;f.needs={health:90,energy:15,hunger:90}}],
+ ['food','Inca needs food first.',f=>{f.fit=false;f.needs={health:90,energy:90,hunger:30}}],
+ ['unknown need','Inca needs food, rest or healing first.',f=>{f.fit=false}],
+ ['busy','Inca is busy with another request.',f=>f.busy=true],
+ ['danger','It is not safe for Inca to do that right now.',f=>f.safe=()=>false],
+ ['realm','Meet Inca outdoors on land first.',f=>f.outside=false],
+ ['nap','Inca is resting.',f=>f.follower.napping=true],
+ ['room','Inca is indoors.',f=>f.follower.room='home'],
+ ['not ready','Inca is not ready yet.',f=>f.follower.ready=false],
+ ['manual','You are controlling Inca now.',f=>f.manualInca=true],
+ ['wait far','Come closer to Inca before asking her to wait.',f=>f.leader.x=-150],
+ ['wait blocked','Inca needs a safe place to wait.',f=>f.walkable=()=>false],
+ ['regroup far','Inca is too far away to regroup.',f=>f.leader.x=-300,'regroup'],
+ ['regroup blocked','Haigen needs a walkable spot to regroup.',f=>f.walkable=()=>false,'regroup']
+];
+for(const [name,text,change,kind='wait'] of refusals){
+ const a=run(),before=a.out.say.length;change(a.f);
+ assert.equal(a.c.cueRefusal(a.f,kind),text,name);assert.equal(a.c.cueAvailable(a.f,kind),false,name);assert.equal(a.c.command(a.f,a.move,kind),false,name);
+ assert.equal(a.c.phase,'following',name);assert.equal(a.c.cue,null,name);assert.equal(a.out.say.length,before,name);
+}
+{const a=run();assert.equal(a.c.cueRefusal(a.f,'wait'),'');assert.ok(a.c.command(a.f,a.move,'retreat'));assert.equal(a.c.cueRefusal(a.f,'wait'),'Inca is already heading back to camp.');}
+console.log('PASS 16 concise known refusal reasons without notification/state mutation');

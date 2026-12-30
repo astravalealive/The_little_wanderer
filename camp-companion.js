@@ -29,15 +29,42 @@ window.HaigenCampCompanion=function(){
   if(!cue)return;
   cue=null;cueUntil=0;target=null;progress=point(f.follower);lastProgress=f.now;move.reset();if(message)move.say(message);
  }
- function cueAvailable(f,kind){
-  if(phase!=='following'||!f.outside||f.manualInca||!f.follower.ready||f.follower.room||f.follower.napping||
-     !f.fit||f.busy||!f.safe(f.follower)||!f.safe(f.leader))return false;
+ // Explain only facts already known to this exact cue validator.
+ // No notification, thought, memory or save is written by the refusal itself.
+ function cueRefusal(f,kind){
+  if(phase!=='following')return phase==='returning'?'Inca is already heading back to camp.':'Inca is not travelling with Haigen.';
+  if(f.manualInca)return 'You are controlling Inca now.';
+  if(!f.follower.ready)return 'Inca is not ready yet.';
+  if(f.follower.room)return 'Inca is indoors.';
+  // Retreat keeps its existing safe-return semantics; the returning tick
+  // decides whether current danger or needs require Inca to seek safety.
+  if(kind==='retreat')return '';
+  if(kind!=='wait'&&kind!=='regroup')return 'That cue is not available.';
+  if(!f.outside)return 'Meet Inca outdoors on land first.';
+  if(f.follower.napping)return 'Inca is resting.';
+  if(!f.fit){
+   const n=f.needs;
+   if(n?.health<=62)return 'Inca needs healing first.';
+   if(n?.energy<=40)return 'Inca needs rest first.';
+   if(n?.hunger<=48)return 'Inca needs food first.';
+   return 'Inca needs food, rest or healing first.';
+  }
+  if(f.busy)return 'Inca is busy with another request.';
+  if(!f.safe(f.follower)||!f.safe(f.leader))return 'It is not safe for Inca to do that right now.';
   const gap=distance(f.follower,f.leader);
-  return kind==='wait'?gap<=140&&f.walkable(f.follower):kind==='regroup'?gap<=320&&f.walkable(f.leader):false;
+  if(kind==='wait'){
+   if(gap>140)return 'Come closer to Inca before asking her to wait.';
+   if(!f.walkable(f.follower))return 'Inca needs a safe place to wait.';
+  }else{
+   if(gap>320)return 'Inca is too far away to regroup.';
+   if(!f.walkable(f.leader))return 'Haigen needs a walkable spot to regroup.';
+  }
+  return '';
  }
+ function cueAvailable(f,kind){return !cueRefusal(f,kind);}
  function command(f,move,kind){
-  if(kind==='retreat')return !f.manualInca&&f.follower.ready&&!f.follower.room&&dismiss(f,move,'Inca is retreating to camp.');
-  if(!cueAvailable(f,kind))return false;
+  if(cueRefusal(f,kind))return false;
+  if(kind==='retreat')return dismiss(f,move,'Inca is retreating to camp.');
   if(cue)clearCue(f,move);else move.reset();target=null;progress=point(f.follower);lastProgress=f.now;
   cue=kind;cueUntil=f.now+(kind==='wait'?15000:10000);
   move.say(kind==='wait'?'Inca will wait here for a moment.':'Inca is regrouping with Haigen.');return true;
@@ -99,5 +126,5 @@ window.HaigenCampCompanion=function(){
   if(!progress||distance(a,progress)>=16){progress=point(a);lastProgress=f.now;}
   return true;
  }
- return {get phase(){return phase;},get cue(){return cue;},cueAvailable,command,unavailable,invite,dismiss,tick};
+ return {get phase(){return phase;},get cue(){return cue;},cueAvailable,cueRefusal,command,unavailable,invite,dismiss,tick};
 };
