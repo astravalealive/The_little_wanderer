@@ -6359,6 +6359,51 @@ state.haigenConversations=Array.isArray(state.haigenConversations)?state.haigenC
  if(beforeTalk!==state.haigenConversations.length)save();
 
 const firstIronsideClue=window.HaigenFirstIronsideClue;
+// Inca's own observed detail, not another clue token or a saleable work.
+// Existing saves without a real sketch can earn it on a later visit.
+let incaStrapSketchPause=null;
+function incaStrapSketchKnown(){
+ const v=state.incaStrapSketch,p=firstIronsideClue.anchor;
+ return firstIronsideClue.has(state.ironsideTrailClue,'inca')&&v?.source==='ironside-strap'&&
+  Number.isFinite(v.at)&&v.at>0&&Number.isFinite(v.x)&&Number.isFinite(v.y)&&
+  Math.hypot(v.x-p.x,v.y-p.y)<=firstIronsideClue.radius;
+}
+function tryIncaStrapSketch(){
+ const a=incaActor,p=firstIronsideClue.anchor,now=performance.now();
+ if(incaStrapSketchKnown()||!firstIronsideClue.has(state.ironsideTrailClue,'inca')||
+  !a.ready||a.napping||a.moving||!Number.isFinite(a.x)||!Number.isFinite(a.y)||
+  Math.hypot(a.x-p.x,a.y-p.y)>firstIronsideClue.radius||!siblingSenseOutside('inca')||campDanger(a.x,a.y)){
+  incaStrapSketchPause=null;return false;
+ }
+ if(!incaStrapSketchPause||Math.hypot(a.x-incaStrapSketchPause.x,a.y-incaStrapSketchPause.y)>1.5){
+  incaStrapSketchPause={x:a.x,y:a.y,at:now};return false;
+ }
+ if(now-incaStrapSketchPause.at<550)return false;
+ state.incaStrapSketch={source:'ironside-strap',x:a.x,y:a.y,at:Date.now()};
+ incaStrapSketchPause=null;
+ incaRemember(incaMind(),'I sketched the two copper stitches and the broken buckle so I can recognise Dad’s pack details later.','strap-sketch');
+ if(controlledSibling==='inca')notify('📓 Inca sketched the torn pack strap.');
+ save();return true;
+}
+function incaStrapSketchPanel(who=controlledSibling){
+ if(who!=='inca'||!incaStrapSketchKnown())return '';
+ // The shape, buckle and two stitches follow the actual visible prop's geometry.
+ // Hand-drawn journal treatment, not a new saleable canvas or fabricated rune.
+ return '<figure style="margin:7px 0 12px;max-width:250px">'+
+ '<svg id="incaStrapSketch" role="img" aria-label="Inca’s sketch of two copper stitches and the broken buckle" viewBox="0 0 152 106" style="width:100%;height:auto;border:1px solid #a78c5b;border-radius:4px;background:#e5d4ad">'+
+ '<rect x="2" y="2" width="148" height="102" rx="3" fill="#e6d5ae"/><g transform="translate(64 83) scale(1.4)" stroke-linecap="round" stroke-linejoin="round">'+
+ '<path d="M-22 3 L-15 -11 -2 -19 7 -30 15 -51 M-12 -9 L-14 -24 -24 -35 M3 -25 L22 -27 32 -39 M20 -27 L20 -38 24 -43" fill="none" stroke="#72654c" stroke-width="1.05"/>'+
+ '<path d="M-21.2 3 L-14.4 -10.4 -1.3 -18.1 7.8 -29.8 15.5 -50.2 M-11.5 -9.2 L-13.3 -23.5 -23.7 -34.2 M3.4 -24.5 L22.7 -26.3 32.4 -38.3" fill="none" stroke="#917b58" stroke-width=".4" opacity=".72"/>'+
+ '<path d="M4 -38 L16 -35 21 -21 29 -12 26 -5 18 -8 13 -13 11 -23 Z" fill="#bc9673" stroke="#534535" stroke-width="1.2"/>'+
+ '<path d="M6 -36 L14 -32 18 -23 24 -16 M14 -13 L20 -9" fill="none" stroke="#816145" stroke-width=".65"/>'+
+ '<path d="M8 -34 l3 2 M9 -31 l4 2 M10 -28 l4 2 M11.5 -25 l3.2 2 M12.7 -22 l4 2 M14 -19 l5 2 M15.5 -16 l4.5 2 M19 -13 l4 2" fill="none" stroke="#8c6847" stroke-width=".42" opacity=".78"/>'+
+ '<path data-copper-stitch="1" d="M12 -27 L17 -29" stroke="#ad673a" stroke-width="2" fill="none"/>'+
+ '<path data-copper-stitch="2" d="M14 -23 L19 -25" stroke="#ad673a" stroke-width="2" fill="none"/>'+
+ '<path data-broken-buckle="true" d="M21 -13 L30 -13 33 -7 28 -3 22 -5 21 -13 M28 -11 L26 -7" fill="none" stroke="#6a5134" stroke-width="1.7"/>'+
+ '</g><path d="M96 24 L89 40 M98 72 L105 72" stroke="#806e50" stroke-width=".9" stroke-dasharray="2 2" fill="none"/></svg>'+
+ '<figcaption class="small">I sketched the two copper stitches and the broken buckle. They match Dad’s pack, but they cannot tell me who carried it or where he is.</figcaption></figure>';
+}
+
 function tickIronsideTrailClue(){
  if(alfheimVisit||!companionOutside()||menuOpen())return;
  const watched=controlledSibling==='inca'?'inca':'haigen';
@@ -6375,6 +6420,7 @@ function tickIronsideTrailClue(){
   if(who===watched)notify('📓 '+firstIronsideClue.title+' noted in the journal.');
   save();
  }
+ tryIncaStrapSketch();
 }
 function drawIronsideTrailClue(zoom,drawables){
  const p=firstIronsideClue.anchor;
@@ -6403,7 +6449,7 @@ function ironsideTrailJournal(){
  const lead=strap?'<p><b>'+safeText(firstIronsideClue.title)+'</b><br>'+safeText(firstIronsideClue.journal)+'</p>':'';
  const ledger=reading?'<p><b>'+safeText(frostholdLedgerTitle)+'</b><br>'+safeText(frostholdLedgerEntry)+
   (strap?'<br>'+safeText(reading):'')+'</p>':'';
- return (strap?'<h3>Clues about Dad</h3>':'<h3>Frosthold discoveries</h3>')+lead+ledger;
+ return (strap?'<h3>Clues about Dad</h3>':'<h3>Frosthold discoveries</h3>')+lead+incaStrapSketchPanel()+ledger;
 }
 const haigenFamily=window.HaigenFamilyStory;
 function siblingFamilyKnown(actor){
@@ -37525,7 +37571,7 @@ function updateIncaHud(){
   const name=document.createElement('button');name.type='button';name.className='v127-portrait-name';name.textContent='Inca';name.setAttribute('aria-label','Open Inca’s journal');
   name.onclick=()=>{
    const q=incaMind();
-   open('<h2>Inca’s Journal</h2><p>'+safeText(q.thought)+'</p><h3>Inventory</h3><p>Berries: '+(q.inventory.berries||0)+' · Coins: '+q.coins+'</p><h3>Skills</h3>'+Object.entries(q.skills).map(([k,v])=>'<p>'+safeText(k)+': '+Math.round(v)+'</p>').join('')+siblingPracticalPanel('inca')+'<h3>Memories</h3>'+q.memories.slice(-20).reverse().map(v=>'<p>'+safeText(v.thought)+'</p>').join(''));
+   open('<h2>Inca’s Journal</h2><p>'+safeText(q.thought)+'</p><h3>Inventory</h3><p>Berries: '+(q.inventory.berries||0)+' · Coins: '+q.coins+'</p><h3>Skills</h3>'+Object.entries(q.skills).map(([k,v])=>'<p>'+safeText(k)+': '+Math.round(v)+'</p>').join('')+siblingPracticalPanel('inca')+(incaStrapSketchKnown()?'<h3>My field sketch</h3>'+incaStrapSketchPanel('inca'):'')+'<h3>Memories</h3>'+q.memories.slice(-20).reverse().map(v=>'<p>'+safeText(v.thought)+'</p>').join(''));
   };
   const vit=document.createElement('div');vit.id='incaHud';vit.className='v127-vitals';vit.hidden=true;
   vit.setAttribute('aria-label','Inca’s needs');hv.setAttribute('aria-label','Haigen’s needs');

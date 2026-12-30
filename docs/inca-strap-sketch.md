@@ -1,0 +1,7 @@
+# Inca's private sketch of the torn pack strap
+
+The real woodland prop has waxed leather, two crooked copper stitches and a broken buckle. Inca can add a small illustrated study to her own discovery journal after first seeing the strap and physically pausing near it on safe dry ground. The sketch uses the visible prop's actual shapes, not another object or a fabricated clue about Dad's fate.
+
+Her own firsthand strap observation is required; the salvage ledger, Amy's promise, Haigen's knowledge and a remote camera are not substitutes. The optional small save record identifies the observed strap and the position and time of that real sketch. An older save that already knows the strap may return to make a study; no fictional earlier act is automatically added. The player can inspect her recorded drawing from her name’s personal journal even when taking control is unavailable; Haigen’s own discovery journal does not acquire it. The record is idempotent, and the art is personal, not a painting shop item or extra evidence/quest unlock.
+
+The actual browser check uses both clue orders with Inca on phone and tablet: physical dry joystick approach, the genuine Frosthold keep ledger interaction, actual journal controls, exact two copper stitch marks and broken buckle, persistence after ordinary reload, no peer knowledge or change to Dad's whereabouts, and Haigen's actual journal cannot display Inca's private drawing. Existing clue defaults remain independent and unchanged.
