@@ -45,7 +45,7 @@ for(const [width,height] of [[390,844],[1024,768]].filter(([w])=>!process.env.FA
   peerAway(w,away){const a=this.actor(familyAdvicePeer(w));if(away){this.oldPeer={x:a.x,y:a.y};Object.assign(a,{x:500,y:740});}else Object.assign(a,this.oldPeer);return this.read(w);},
   mapPixel(q){const cv=$('worldMap'),g=cv.getContext('2d'),x=(q.x-WORLD_MIN)*cv.width/WORLD_SPAN,y=(q.y-WORLD_MIN)*cv.height/WORLD_SPAN,r=cv.getBoundingClientRect();const ring=[];for(let yy=-12;yy<=12;yy++)for(let xx=-12;xx<=12;xx++)if(Math.abs(Math.hypot(xx,yy)-10)<1.25)ring.push([...g.getImageData(Math.round(x)+xx,Math.round(y)+yy,1,1).data]);return {pixel:[...g.getImageData(Math.round(x),Math.round(y),1,1).data],ringGold:ring.filter(c=>c[0]===229&&c[1]===184&&c[2]===94&&c[3]===255).length,point:[r.left+x/cv.width*r.width,r.top+y/cv.height*r.height],source:{x,y}};}
  };`+mark)});});
- await p.goto(url.href,{waitUntil:'domcontentloaded'});await p.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.familyAdviceQA,null,{timeout:90000});
+ await p.goto(url.href,{waitUntil:'domcontentloaded'});await p.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.familyAdviceQA&&window.__haigenTrailsReady!==undefined,null,{timeout:90000});
  const read=()=>p.evaluate(w=>familyAdviceQA.read(w),who);
  if(legacy){const old=await read();assert.equal(old.record,null);assert.deepEqual(old.quiet,JSON.parse(legacy).quietFamilyBeat);assert.deepEqual(old.waymarks,JSON.parse(legacy).frostholdWaymarkNotes||null);}
  const fixture=await p.evaluate(w=>familyAdviceQA.setup(w),who),before=await read();
@@ -83,7 +83,7 @@ for(const [width,height] of [[390,844],[1024,768]].filter(([w])=>!process.env.FA
  assert.ok(Math.hypot(target.x-chosen.record.target.x,target.y-chosen.record.target.y)<(outcome==='trusted'?.001:28),'Actual map-selected route differs from touched point '+JSON.stringify({target,chosen:chosen.record.target}));
  try{await p.waitForFunction(({w,target})=>{const q=familyAdviceQA.read(w);return !q.route&&Math.hypot(q.x-target.x,q.y-target.y)<=14;},{w:who,target},{timeout:90000});}catch(e){console.error('Actual route diagnostic '+JSON.stringify({width,outcome,start,target,after:await read()}));throw e;}
  const arrived=await read();assert.ok(arrived.dry&&Math.hypot(arrived.x-start.x,arrived.y-start.y)>100);assert.deepEqual(arrived.record,chosen.record);
- await p.reload({waitUntil:'domcontentloaded'});await p.waitForFunction(()=>window.__haigenWorldReady&&window.familyAdviceQA,null,{timeout:90000});
+ await p.reload({waitUntil:'domcontentloaded'});await p.waitForFunction(()=>window.__haigenWorldReady&&window.familyAdviceQA&&window.__haigenTrailsReady!==undefined,null,{timeout:90000});
  const after=await read();assert.deepEqual(after.record,chosen.record);assert.equal(after.other,null);assert.equal(after.route,null);assert.equal(after.journal,chosen.journal);assert.deepEqual(after.quiet,before.quiet);assert.deepEqual(after.waymarks,before.waymarks);
  if(who==='inca')await p.getByRole('button',{name:'Control Inca',exact:true}).tap();
  await p.getByRole('button',{name:'Map',exact:true}).tap();await p.locator('#worldMap').waitFor({state:'visible'});assert.equal(await p.locator('#mapFamilyAdvice').count(),outcome==='trusted'?1:0);const savedPixel=await p.evaluate(q=>familyAdviceQA.mapPixel(q),chosen.record.target);if(outcome==='trusted')assert.ok(savedPixel.ringGold>=12,'Family mark halo must remain visible under player pin');await p.locator('#closeBtn').tap();

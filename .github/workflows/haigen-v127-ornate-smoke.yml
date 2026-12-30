@@ -61,6 +61,7 @@ on:
       - tests/live/frost-transition.cjs
       - tests/live/fen-raised-trail.cjs
       - tests/live/rainforest-canopy.cjs
+      - tests/live/route-ground-readiness.cjs
       - assets/frosthold-snow-*-479.png
       - tests/live/eastern-dunes-ferry.cjs
       - tests/live/dune-pass-foot-route.cjs
@@ -192,6 +193,7 @@ on:
       - tests/live/frost-transition.cjs
       - tests/live/fen-raised-trail.cjs
       - tests/live/rainforest-canopy.cjs
+      - tests/live/route-ground-readiness.cjs
       - assets/frosthold-snow-*-479.png
       - tests/live/eastern-dunes-ferry.cjs
       - tests/live/dune-pass-foot-route.cjs
@@ -432,6 +434,7 @@ jobs:
           node tests/live/frost-transition.cjs
           node tests/live/fen-raised-trail.cjs
           node tests/live/rainforest-canopy.cjs
+          node tests/live/route-ground-readiness.cjs
           node tests/live/offscreen-wildlife.cjs
           REBIRTH_QA_URL=http://127.0.0.1:8766/haigen.html node tests/live/rebirth-bird-pixel.cjs
           REBIRTH_QA_URL=http://127.0.0.1:8766/haigen.html node tests/live/rebirth-detail-pixel.cjs

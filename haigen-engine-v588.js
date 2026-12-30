@@ -10559,17 +10559,18 @@ function familyAdviceProofs(who){
  return book.slice().reverse().filter(e=>e?.kind==='berries'&&e.source==='experience'&&Number.isFinite(e.x)&&Number.isFinite(e.y)&&
   Number.isFinite(e.at)&&e.at>0&&e.key==='berries:'+Math.round(e.x/120)+':'+Math.round(e.y/120)&&dist(a,e)>=150&&dist(a,e)<=650);
 }
-function familyAdviceHint(who=controlledSibling){return familyAdviceReach(who)&&familyAdviceProofs(who).length>0;}
+function familyAdviceHint(who=controlledSibling){return fieldRouteGroundSettled()&&familyAdviceReach(who)&&familyAdviceProofs(who).length>0;}
 function familyAdviceBush(e){
  return sceneryInView(e.x,e.y,100,100).find(o=>o.type==='bush'&&o.x===e.x&&o.y===e.y&&teamSceneryOK(o))||null;
 }
 function familyAdvicePath(a,target){
+ if(!fieldRouteGroundSettled())return false;
  if(!fieldRouteStand(a.x,a.y)||!fieldRouteStand(target.x,target.y)||!fieldRouteLine(a,target))return false;
  const path=awakeningRoute(target,8,a);if(!path.length||dist(path.at(-1),target)>8.01)return false;
  let prev=a;for(const p of path){if(!fieldRouteLine(prev,p))return false;prev=p;}return true;
 }
 function familyAdviceCandidate(who){
- if(!familyAdviceReach(who))return null;
+ if(!fieldRouteGroundSettled()||!familyAdviceReach(who))return null;
  const a=siblingSenseActor(who);
  // No route search during normal frames. Check at the actual open action.
  for(const e of familyAdviceProofs(who).slice(0,3)){
@@ -29471,6 +29472,13 @@ function chartViewActor(){return observedSibling?observationPoint():chartActor()
 function chartIndoors(){return duneBasinVisit||nikoVisit||alfheimVisit||emberRoom||frostholdRoom||visitorRoom||homeInside||trollStumpInside||mountainInside||workshopInside||autonomousHomeVisit||worldEditorActive}
 // An explicit local chart route feeds the existing selected actor's manual
 // movement vector. It never invokes an autonomous mover, teleports, or saves an order.
+// P482: the painted trail callback can relocate generated scenery and rebuild
+// collision. An assisted walking route must not be promised against a temporary
+// grid. A failed artwork load settles on the existing fallback geometry; manual
+// steering stays available during the request, and ordinary danger checks remain.
+function fieldRouteGroundSettled(){
+ return window.__haigenTrailsReady===false||(window.__haigenTrailsReady===true&&sceneryTidied);
+}
 function stopFieldRoute(message=''){
  if(!fieldRouteAssist)return false;
  fieldRouteAssist=null;if(message)notify(message);return true;
@@ -29502,6 +29510,7 @@ function checkFieldRouteInput(){
  if(!fieldRouteContext(who,true)||!fieldRouteStand(a.x,a.y))stopFieldRoute('Walking route ended. Choose a safe place.');
 }
 function beginFieldRoute(target){
+ if(!fieldRouteGroundSettled())return {ok:false,reason:'The trail map is still settling. You can steer manually meanwhile.'};
  const who=controlledSibling,a=fieldRouteActor(who);
  if(!fieldRouteContext(who)||!fieldRouteStand(a.x,a.y))return {ok:false,reason:'Choose a route while awake, safely outdoors on dry land.'};
  if(!target||![target.x,target.y].every(Number.isFinite)||dist(a,target)<20||dist(a,target)>1100)return {ok:false,reason:'Choose a nearby point a little farther away.'};
