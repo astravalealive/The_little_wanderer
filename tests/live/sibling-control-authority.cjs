@@ -42,12 +42,13 @@ try{for(const [width,height] of [[390,844],[1024,768]]){
  assert.equal(a.selected,'inca');assert.ok(a.haigenAuto);
  assert.deepEqual(a.keys,[],'old selection must release held keys');
  await p.keyboard.up('ArrowRight');
- await p.evaluate(()=>setHandoffPad(.9));await p.waitForTimeout(120);
+ await p.waitForFunction(()=>!handoffQA.snapshot().padNeedsNeutral,null,{timeout:30000});
+ await p.evaluate(()=>setHandoffPad(.9));await p.waitForFunction(()=>handoffQA.snapshot().pad.x>.8,null,{timeout:30000});
  assert.ok((await snap()).pad.x>.8,'pad actually held');
  await h.tap();const c=await snap();assert.equal(c.selected,'haigen');
  assert.equal(c.pad.x,0,'old selection must ignore held pad until neutral');
- await p.evaluate(()=>setHandoffPad(0));await p.waitForTimeout(150);
- await p.evaluate(()=>setHandoffPad(-.9));await p.waitForTimeout(150);
+ await p.evaluate(()=>setHandoffPad(0));await p.waitForFunction(()=>!handoffQA.snapshot().padNeedsNeutral,null,{timeout:30000});
+ await p.evaluate(()=>setHandoffPad(-.9));await p.waitForFunction(()=>handoffQA.snapshot().pad.x<-.8,null,{timeout:30000});
  assert.ok((await snap()).pad.x<-.8,'fresh input after neutral is accepted');
  await p.evaluate(()=>setHandoffPad(0));await p.waitForTimeout(100);
  const start=await p.evaluate(()=>handoffQA.motionPrep('haigen'));

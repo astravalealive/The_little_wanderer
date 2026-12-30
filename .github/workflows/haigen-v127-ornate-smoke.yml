@@ -58,6 +58,8 @@ on:
       - assets/saltwick-*.webp
       - tests/live/sibling-route-warning.cjs
       - tests/live/fresh-ironside-opening.cjs
+      - tests/live/frost-transition.cjs
+      - assets/frosthold-snow-*-479.png
       - tests/live/eastern-dunes-ferry.cjs
       - tests/live/dune-pass-foot-route.cjs
       - tests/live/eastern-river-mouth.cjs
@@ -185,6 +187,8 @@ on:
       - assets/saltwick-*.webp
       - tests/live/sibling-route-warning.cjs
       - tests/live/fresh-ironside-opening.cjs
+      - tests/live/frost-transition.cjs
+      - assets/frosthold-snow-*-479.png
       - tests/live/eastern-dunes-ferry.cjs
       - tests/live/dune-pass-foot-route.cjs
       - tests/live/eastern-river-mouth.cjs
@@ -421,6 +425,7 @@ jobs:
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/lake-action-polish.cjs
           node tests/live/sibling-route-warning.cjs
           node tests/live/fresh-ironside-opening.cjs
+          node tests/live/frost-transition.cjs
           node tests/live/offscreen-wildlife.cjs
           REBIRTH_QA_URL=http://127.0.0.1:8766/haigen.html node tests/live/rebirth-bird-pixel.cjs
           REBIRTH_QA_URL=http://127.0.0.1:8766/haigen.html node tests/live/rebirth-detail-pixel.cjs

@@ -19958,7 +19958,33 @@ const frostholdArt=new Image();
 frostholdArt.addEventListener('error',()=>{frostholdArt.src='./frosthold-exterior.png'},{once:true});
 frostholdArt.src='./frosthold-exterior-rebirth.webp?v=sha-f4462ed1cfff';
 let frostholdSnowJob=null,frostholdSnowArt=null;
-const frostholdSnowPad=104;
+const frostholdSnowPad=104,frostholdSnowPrewarm=1200;
+// These are the exact existing half-resolution procedural mask and snow apron,
+// exported from the original compositor. Keep the original algorithm as a
+// local/offline fallback; never change the registered source or geometry.
+const frostholdSnowMasks={state:'idle',started:0,mask:null,snow:null};
+let frostholdSnowMode=null;
+function requestFrostholdSnowMasks(){
+ if(frostholdSnowMasks.state!=='idle'||!frostholdArt.src.includes('frosthold-exterior-rebirth.webp'))return;
+ frostholdSnowMasks.state='loading';frostholdSnowMasks.started=performance.now();
+ const load=(key,src)=>{
+  const i=new Image();i.decoding='async';i.onload=()=>{
+   if(frostholdSnowArt||frostholdSnowMode==='procedural')return;
+   if(i.naturalWidth!==872||i.naturalHeight!==616){frostholdSnowMasks.state='failed';return;}
+   frostholdSnowMasks[key]=i;
+   if(frostholdSnowMasks.state==='loading'&&frostholdSnowMasks.mask&&frostholdSnowMasks.snow)frostholdSnowMasks.state='ready';
+  };i.onerror=()=>{frostholdSnowMasks.state='failed';};i.src=src;
+ };
+ load('mask','./assets/frosthold-snow-mask-479.png?v=sha-5ce814fe4bbf');
+ load('snow','./assets/frosthold-snow-apron-479.png?v=sha-b0ba3de240f7');
+}
+function scheduleFrostholdMaskPreload(){
+ if(!frostholdArt.src.includes('frosthold-exterior-rebirth.webp'))return;
+ if(typeof requestIdleCallback==='function')requestIdleCallback(requestFrostholdSnowMasks,{timeout:1800});
+ else setTimeout(requestFrostholdSnowMasks,1500);
+}
+frostholdArt.addEventListener('load',scheduleFrostholdMaskPreload,{once:true});
+if(frostholdArt.complete&&frostholdArt.naturalWidth)scheduleFrostholdMaskPreload();
 // Registered source-pixel silhouettes from complete objects in the same
 // painting. Sample the texture separately so the ground mask never cuts it.
 const frostholdFirShape=[
@@ -20079,20 +20105,35 @@ function* bakeFrostholdSnowArt(){
   if(j%17===16)yield;
  }
  mg.putImageData(silhouette,0,0);sg.putImageData(apron,0,0);
- const g=c.getContext('2d');g.imageSmoothingEnabled=true;
- g.drawImage(frostholdArt,pad,pad);eraseFrostholdOldFittings(g);
- g.globalCompositeOperation='destination-in';g.drawImage(mask,0,0,c.width,c.height);
- g.globalCompositeOperation='destination-over';g.drawImage(snow,0,0,c.width,c.height);
- g.globalCompositeOperation='source-over';paintFrostholdFittings(g);
- return c;
+ return yield* composeFrostholdSnowArt(c,mask,snow);
+}
+function* composeFrostholdSnowArt(c,mask,snow){
+ const pad=frostholdSnowPad,g=c.getContext('2d');g.imageSmoothingEnabled=true;
+ // Preserve the exact native composition and registration. Spread bounded
+ // canvas work across frames, not a full-size image operation at one instant.
+ g.drawImage(frostholdArt,pad,pad);yield;
+ eraseFrostholdOldFittings(g);yield;
+ g.globalCompositeOperation='destination-in';g.drawImage(mask,0,0,c.width,c.height);yield;
+ g.globalCompositeOperation='destination-over';g.drawImage(snow,0,0,c.width,c.height);yield;
+ g.globalCompositeOperation='source-over';paintFrostholdFittings(g);return c;
+}
+function stepFrostholdSnowArt(){
+ if(frostholdSnowArt||!frostholdArtReady()||!frostholdArt.src.includes('frosthold-exterior-rebirth.webp'))return;
+ requestFrostholdSnowMasks();
+ if(!frostholdSnowJob){
+  if(frostholdSnowMasks.state==='ready'){
+   const c=document.createElement('canvas');c.width=1536+2*frostholdSnowPad;c.height=1024+2*frostholdSnowPad;
+   frostholdSnowMode='precomputed';frostholdSnowJob=composeFrostholdSnowArt(c,frostholdSnowMasks.mask,frostholdSnowMasks.snow);
+  }else if(frostholdSnowMasks.state==='failed'||performance.now()-frostholdSnowMasks.started>8000){
+   frostholdSnowMasks.state='failed';frostholdSnowMasks.mask=frostholdSnowMasks.snow=null;
+   frostholdSnowMode='procedural';frostholdSnowJob=bakeFrostholdSnowArt();
+  }else return;
+ }
+ const next=frostholdSnowJob.next();
+ if(next.done){frostholdSnowArt=next.value;frostholdSnowJob=null;frostholdSnowMasks.mask=frostholdSnowMasks.snow=null;}
 }
 function paintFrostholdExterior(b,foreground=false){
  const repainted=frostholdArt.src.includes('frosthold-exterior-rebirth.webp');
- if(repainted&&!frostholdSnowArt&&!foreground){
-  frostholdSnowJob??=bakeFrostholdSnowArt();
-  const next=frostholdSnowJob.next();
-  if(next.done){frostholdSnowArt=next.value;frostholdSnowJob=null;}
- }
  ctx.save();ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
  if(repainted&&frostholdSnowArt&&!foreground){
   const px=b.w/1536,py=b.h/1024,pad=frostholdSnowPad;
@@ -21758,7 +21799,12 @@ function drawFrostholdLanterns(){
 function drawFrosthold(){if(frostholdArtReady()){
  const b=frostholdBounds(),z=worldZoom(),hw=W/(2*z),hh=H/(2*z);
  const overscan=frostholdArt.src.includes('frosthold-exterior-rebirth.webp')?frostholdSnowPad*b.w/1536:60;
- if(cam.x+hw<b.x-overscan||cam.x-hw>b.x+b.w+overscan||cam.y+hh<b.y-overscan||cam.y-hh>frostholdWorld(768,frostholdRoadLimit()).y+120)return;
+ const south=frostholdWorld(768,frostholdRoadLimit()).y+120,pre=frostholdSnowPrewarm;
+ // Prepare the feathered perimeter before a normal walker reaches the
+ // approach. Do no canvas work in distant regions or during ordinary camp play.
+ const near=cam.x+hw>=b.x-overscan-pre&&cam.x-hw<=b.x+b.w+overscan+pre&&cam.y+hh>=b.y-overscan-pre&&cam.y-hh<=south+pre;
+ if(near)stepFrostholdSnowArt();
+ if(cam.x+hw<b.x-overscan||cam.x-hw>b.x+b.w+overscan||cam.y+hh<b.y-overscan||cam.y-hh>south)return;
  const p=frostholdWorld(635,1004);
  if(!frostholdApproachArt)frostholdApproachArt=paintFrostholdApproach();
  ctx.save();ctx.imageSmoothingEnabled=true;
