@@ -10,6 +10,8 @@ on:
       - 'tests/live/ember-vault-review.cjs'
       - 'tests/live/ember-exterior-crossing.cjs'
       - 'tests/live/ember-waymarks.cjs'
+      - 'tests/live/ember-ore-custody.cjs'
+      - 'tests/ember-ore-custody.cjs'
       - 'tests/live/door-sibling-parity.cjs'
       - 'ember-commons-review.js'
       - 'ember-rooms-fittings.webp'
@@ -147,6 +149,8 @@ jobs:
           export GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html
           node tests/live/ember-vault-live.cjs
           EMBER_WIDTH=1024 node tests/live/ember-waymarks.cjs
+          node tests/ember-ore-custody.cjs
+          ORE_WIDTH=1024 node tests/live/ember-ore-custody.cjs
   live-lower-crossing:
     runs-on: ubuntu-latest
     timeout-minutes: 9
@@ -168,6 +172,7 @@ jobs:
           export GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html
           node tests/live/ember-storage-live.cjs
           EMBER_WIDTH=390 node tests/live/ember-waymarks.cjs
+          ORE_WIDTH=390 node tests/live/ember-ore-custody.cjs
   live-east-quarters:
     runs-on: ubuntu-latest
     timeout-minutes: 9

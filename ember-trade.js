@@ -4,7 +4,7 @@
  else root.HaigenEmberTrade=api;
 })(typeof window!=='undefined'?window:globalThis,()=>{
  'use strict';
- const COOKSET_PRICE=4,HINGE_PRICE=4,RATION_PRICE=2,STOCK_LIMIT=3,PANTRY_LIMIT=24,CRAFT_MS=7600,MAX=1000000000;
+ const COOKSET_PRICE=4,HINGE_PRICE=4,RATION_PRICE=2,ORE_PRICE=2,ORE_TARGET=3,STOCK_LIMIT=3,PANTRY_LIMIT=24,CRAFT_MS=7600,MAX=1000000000;
  const int=(n,cap=MAX)=>Number.isSafeInteger(n)&&n>=0&&n<=cap;
  const safe=(n,cap=MAX)=>Number.isFinite(n)?Math.max(0,Math.min(cap,Math.floor(n))):0;
  function clean(raw){
@@ -12,7 +12,7 @@
   const job=r.active===true&&r.reserved===true;
   return {version:1,active:r.active===true,gold:safe(r.gold),hinges:safe(r.hinges,job?STOCK_LIMIT-1:STOCK_LIMIT),
    reserved:job,elapsed:job?safe(r.elapsed,CRAFT_MS-1):0,
-   crafted:safe(r.crafted),sold:safe(r.sold),rationsBought:safe(r.rationsBought),cooksetSold:r.cooksetSold===true};
+   crafted:safe(r.crafted),sold:safe(r.sold),rationsBought:safe(r.rationsBought),oreBought:safe(r.oreBought),cooksetSold:r.cooksetSold===true};
  }
  function wants(l,work){
   return !!(l?.active&&work&&(l.reserved||(l.hinges<STOCK_LIMIT&&work.bars>0)));
@@ -63,6 +63,19 @@
   if(!canSell(l,player,wallet,crew))return false;
   player.food--;l.gold-=RATION_PRICE;crew.provisions++;wallet.purse+=RATION_PRICE;
   l.rationsBought=Math.min(MAX,l.rationsBought+1);return true;
+ }
+ // The tally purchases real carried ore only while the raw bins are scarce.
+ // At low pantry stock keep enough existing dwarf coin to buy one meal.
+ function oreReserve(crew){return crew?.provisions<=2?RATION_PRICE:0;}
+ function canSellOre(l,work,player,wallet,crew){
+  return !!(l?.active&&int(l.gold)&&int(crew?.provisions,PANTRY_LIMIT)&&l.gold>=ORE_PRICE+oreReserve(crew)&&
+   int(work?.ore,ORE_TARGET-1)&&int(player?.minerals?.iron)&&player.minerals.iron>0&&
+   int(wallet?.purse,MAX-ORE_PRICE)&&int(l.oreBought??0,MAX-1));
+ }
+ function sellOre(l,work,player,wallet,crew){
+  if(!canSellOre(l,work,player,wallet,crew))return false;
+  player.minerals.iron--;work.ore++;l.gold-=ORE_PRICE;wallet.purse+=ORE_PRICE;
+  l.oreBought=(l.oreBought??0)+1;return true;
  }
  // A single Saltwick trader, never an extra dwarf. Stock rides with the trader and
  // the mountain pays on handover, not when someone merely starts the journey.
@@ -302,5 +315,5 @@
  }
  const kitchen=Object.freeze({clean:cleanKitchen,stock:stockKitchen,begin:beginKitchen,tick:tickKitchen,
   count:kitchenCount,raw:rawKitchen,names:cookNames});
- return {supply,campVisit,kitchen,COOKSET_PRICE,canBuyCookset,buyCookset,installCookset,HINGE_PRICE,RATION_PRICE,STOCK_LIMIT,PANTRY_LIMIT,CRAFT_MS,clean,wants,beforeNextCharge,tick,canBuy,canSell,buy,sell,playerHinges};
+ return {supply,campVisit,kitchen,COOKSET_PRICE,canBuyCookset,buyCookset,installCookset,HINGE_PRICE,RATION_PRICE,ORE_PRICE,ORE_TARGET,oreReserve,canSellOre,sellOre,STOCK_LIMIT,PANTRY_LIMIT,CRAFT_MS,clean,wants,beforeNextCharge,tick,canBuy,canSell,buy,sell,playerHinges};
 });

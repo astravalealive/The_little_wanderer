@@ -1,0 +1,12 @@
+'use strict';
+const assert=require('node:assert/strict'),forge=require('../ember-forge.js'),trade=require('../ember-trade.js');
+const work=forge.clean({version:1,ore:0,bars:0,phase:'idle'}),ledger=trade.clean({version:1,active:true,gold:6,hinges:trade.STOCK_LIMIT}),player={minerals:{iron:3}},wallet={purse:3},crew={provisions:0};
+assert.equal(ledger.oreBought,0);assert(trade.canSellOre(ledger,work,player,wallet,crew));assert(trade.sellOre(ledger,work,player,wallet,crew));
+assert.deepEqual([work.ore,player.minerals.iron,ledger.gold,wallet.purse,ledger.oreBought],[1,2,4,5,1]);
+assert(trade.sellOre(ledger,work,player,wallet,crew));assert.deepEqual([work.ore,player.minerals.iron,ledger.gold,wallet.purse,ledger.oreBought],[2,1,2,7,2]);assert(!trade.sellOre(ledger,work,player,wallet,crew),'reserve one real meal purchase');
+crew.provisions=5;assert(trade.sellOre(ledger,work,player,wallet,crew));assert.deepEqual([work.ore,player.minerals.iron,ledger.gold,wallet.purse,ledger.oreBought],[3,0,0,9,3]);
+ledger.gold=10;player.minerals.iron=1;assert(!trade.sellOre(ledger,work,player,wallet,crew),'scarce stock threshold');assert(forge.donate(work,player.minerals));assert.equal(work.ore,4);assert.equal(player.minerals.iron,0);
+assert(!forge.donate(work,{iron:.5}));assert(!forge.donate({ore:-1},{iron:1}));assert(!forge.donate({ore:12},{iron:1}));assert(!trade.sellOre(ledger,{ore:-1},player,wallet,crew));
+let restored=trade.clean(JSON.parse(JSON.stringify(ledger)));assert.equal(restored.oreBought,3);assert.equal(trade.clean({version:1,active:true,oreBought:-2}).oreBought,0);
+const actual=forge.clean({version:1,ore:1,bars:0,phase:'idle'});forge.tick(actual,2000);assert.equal(actual.ore,0);assert.equal(actual.bars,0);const saved=forge.clean(JSON.parse(JSON.stringify(actual)));forge.tick(saved,120000);assert.equal(saved.completed,1);assert.equal(saved.bars,1);forge.tick(saved,120000);assert.equal(saved.completed,1);
+console.log('PASS finite ore custody: actual integer carried input, scarcity, meal reserve, real coin, bounded ledger, one saved charge and no infinite output');

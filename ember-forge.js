@@ -56,7 +56,7 @@
   return changed;
  }
  function donate(work,inventory){
-  if(!work||!inventory||!Number.isFinite(inventory.iron)||inventory.iron<1||work.ore>=ORE_LIMIT)return false;
+  if(!work||!inventory||!Number.isSafeInteger(inventory.iron)||inventory.iron<1||!Number.isSafeInteger(work.ore)||work.ore<0||work.ore>=ORE_LIMIT)return false;
   inventory.iron--;work.ore++;return true;
  }
  function describe(work){

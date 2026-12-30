@@ -21399,9 +21399,10 @@ function showEmberTrade(message=''){
  $('emberSellRation').onclick=()=>take(()=>emberTrade.sell(l,state,atelier,emberCrew),'The dwarves paid for your meal and put it in their pantry.');
  $('emberTradeBack').onclick=()=>showEmberForgeTally();
 }
-function showEmberForgeTally(donated=false){
- const work=emberForgeWork(),iron=Math.max(0,Number(state.minerals?.iron)||0),can=!emberRoom?.guest&&iron>=1&&work.ore<emberForge.ORE_LIMIT;
- const account=state.emberTrade||emberTrade.clean(null);
+function canUseEmberOreTally(){return canUseEmberTrade()&&emberRoom.who==='haigen';}
+function showEmberForgeTally(donated=false,message=''){
+ const work=emberForgeWork(),iron=Math.max(0,Number(state.minerals?.iron)||0),local=canUseEmberOreTally(),can=local&&Number.isSafeInteger(iron)&&iron>=1&&work.ore<emberForge.ORE_LIMIT;
+ const account=state.emberTrade||emberTrade.clean(null),canSellOre=local&&emberTrade.canSellOre(account,work,state,atelier,emberCrew);
  const foodLine=emberForge.pantryLine(emberCrew,work,account,emberTrade.beforeNextCharge(account,work,emberCrew));
  const supply=state.emberSupply;
  const saltwickLine=emberTrade.supply.caption(supply);
@@ -21412,19 +21413,33 @@ function showEmberForgeTally(donated=false){
  const accounts='<details id="emberTradeLedger"><summary>Ember trade ledger</summary><p>Dwarf purse: <b>'+
   account.gold+'</b> gold · Hinge sets ready: <b>'+account.hinges+'</b>'+(account.reserved?' · One on the bench':'')+
   '</p><p>Player trades recorded: '+account.sold+' hinge sets sold and '+account.rationsBought+
-  ' prepared meals bought. Meals served from the pantry since records began: '+emberCrew.mealsServed+
+  ' prepared meals bought, '+(account.oreBought||0)+' carried iron bought. Meals served from the pantry since records began: '+emberCrew.mealsServed+
   '.</p><p>Saltwick deliveries: '+supply.delivered+' fish portions · Paid to Saltwick: '+supply.sellerGold+' gold. '+saltwickLine+'</p>'+saltwickImportLedger()+'<p>First Clearing: '+campVisit.delivered+' supplies brought home · '+campVisit.paid+' gold paid. '+campLine+'</p></details>';
  open('<h2>Ore Stores · Forge tally</h2><p>Iron available: <b>'+work.ore+'</b> · Finished bars: <b>'+work.bars+'</b></p>'+
   '<p>'+(foodLine||emberForge.describe(work))+'</p>'+(emberInteriorAPI.commons?'<p>Mess Hall provisions: <b>'+emberCrew.provisions+'</b></p>':'')+
-  (saltwickLine?'<p id="emberSupplyLine">'+saltwickLine+'</p>':'')+accounts+(emberRoom?.guest?'':(donated?'<p>Dave added one iron to the ore bins.</p>':
-   '<p>Haigen carries '+iron+' iron.</p><button class="btn" id="emberDonate" '+(can?'':'disabled')+'>Offer 1 iron to the forge</button>')+
-   ' <button class="btn" id="emberOpenTrade">Trade at the forge</button>'));
- if($('emberOpenTrade'))$('emberOpenTrade').onclick=()=>showEmberTrade();
- if(!donated&&can)$('emberDonate').onclick=()=>{
-  const spot=emberRoom&&emberInteriorAPI.target(emberRoom.x,emberRoom.y);
-  if(spot?.label!=='Ore tally'||!emberForge.donate(work,state.minerals))return;
-  save();showEmberForgeTally(true);
+  (saltwickLine?'<p id="emberSupplyLine">'+saltwickLine+'</p>':'')+accounts+'<p id="emberOreStatus" role="status">'+safeText(message)+'</p>'+
+  (emberRoom?.guest?'':!local?'<p class="small">The tally is read-only for this sibling. Haigen’s carried ore stays with him.</p>':
+   (donated?'<p>Dave added one iron to the ore bins.</p>':'<p>Haigen carries '+iron+' iron.</p><button class="btn" id="emberDonate" '+(can?'':'disabled')+'>Offer 1 iron to the forge</button>')+
+   '<p class="small">'+(work.ore>=emberTrade.ORE_TARGET?'The ore bins have enough for now.':!account.active?'Open the forge trade to start an exchange.':account.gold<emberTrade.ORE_PRICE+emberTrade.oreReserve(emberCrew)?'The dwarves are saving coin for provisions.':iron<1?'Bring some carried iron to sell.':'They can buy one carried iron when the bins are low.')+'</p>'+
+   '<button class="btn" id="emberSellOre" '+(canSellOre?'':'disabled')+'>Sell 1 iron · '+emberTrade.ORE_PRICE+' gold</button> <button class="btn" id="emberOpenTrade">Trade at the forge</button>'));
+ if($('emberOpenTrade'))$('emberOpenTrade').onclick=()=>{if(canUseEmberOreTally())showEmberTrade();};
+ let settled=false;const donateButton=$('emberDonate'),saleButton=$('emberSellOre');
+ const moveOre=(kind,button)=>{
+  if(settled||!button?.isConnected||$((kind==='donate'?'emberDonate':'emberSellOre'))!==button||!$('overlay').classList.contains('open')||!canUseEmberOreTally()||work!==state.emberForgeWork)return;
+  if(!haigenMayReplaceSave()){$('emberOreStatus').textContent='The ore exchange could not be saved. Nothing changed.';return;}
+  const l=state.emberTrade,inventory=state.minerals;if(!inventory||!Number.isSafeInteger(inventory.iron))return;
+  const old={iron:inventory.iron,ore:work.ore,gold:l?.gold,oreBought:l?.oreBought,purse:atelier.purse};
+  const ok=kind==='donate'?emberForge.donate(work,inventory):emberTrade.sellOre(l,work,state,atelier,emberCrew);
+  if(!ok)return;
+  if(!writeGameSave(true)){
+   inventory.iron=old.iron;work.ore=old.ore;atelier.purse=old.purse;
+   if(l){l.gold=old.gold;if(old.oreBought===undefined)delete l.oreBought;else l.oreBought=old.oreBought;}
+   $('emberOreStatus').textContent='The ore exchange could not be saved. Nothing changed.';return;
+  }
+  settled=true;showEmberForgeTally(kind==='donate',kind==='sale'?'The dwarves paid '+emberTrade.ORE_PRICE+' gold and put one real iron in their bins.':'');
  };
+ if(donateButton)donateButton.onclick=()=>moveOre('donate',donateButton);
+ if(saleButton)saleButton.onclick=()=>moveOre('sale',saleButton);
 }
 function drawForgeGoods(work){
  for(let i=0;i<work.ore;i++){
