@@ -386,6 +386,7 @@ jobs:
           NODE
           node tests/live/inca-control-portrait.cjs
           node tests/live/sibling-control-authority.cjs
+          node tests/live/field-route-footprints.cjs
           node tests/live/assisted-walking-route.cjs
           node tests/live/passive-sibling-observation.cjs
           node tests/live/sibling-food-advice.cjs

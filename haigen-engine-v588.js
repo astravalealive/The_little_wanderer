@@ -29676,9 +29676,16 @@ function fieldRouteContext(who,active=false){
 function fieldRouteStand(x,y){
  return incaLand(x,y)&&familyWadeDepth(x,y)<=.000001&&!campDanger(x,y);
 }
+// Inca's actual land movement uses axis-separated steps of at most 3 units.
+// Validate the same small corner footprints, rather than a sparse diagonal or
+// the oversized bounding rectangle of an entire rendered frame.
 function fieldRouteLine(a,b){
- const n=Math.max(1,Math.ceil(dist(a,b)/12));
- for(let i=1;i<=n;i++)if(!fieldRouteStand(a.x+(b.x-a.x)*i/n,a.y+(b.y-a.y)*i/n))return false;
+ const n=Math.max(1,Math.ceil(dist(a,b)/3));let prev=a;
+ for(let i=1;i<=n;i++){
+  const p={x:a.x+(b.x-a.x)*i/n,y:a.y+(b.y-a.y)*i/n};
+  if(!fieldRouteStand(p.x,p.y)||!fieldRouteStand(p.x,prev.y)||!fieldRouteStand(prev.x,p.y))return false;
+  prev=p;
+ }
  return true;
 }
 function fieldRouteRawInput(){
@@ -29715,15 +29722,18 @@ function fieldRouteVector(who,dx,dy,dt){
  const a=fieldRouteActor(who);
  if(!fieldRouteContext(who,true)||!fieldRouteStand(a.x,a.y)){stopFieldRoute('Walking route ended. Choose a safe place.');return [0,0];}
  if(dist(a,q.target)<=12){stopFieldRoute('Arrived at the marked point.');return [0,0];}
- while(q.leg<q.path.length&&dist(a,q.path[q.leg])<=4)q.leg++;
+ while(q.leg<q.path.length&&dist(a,q.path[q.leg])<=1.5)q.leg++;
  if(q.leg>=q.path.length){stopFieldRoute('Walking route ended.');return [0,0];}
  if(!(dt>0))return [0,0];
- const p=q.path[q.leg],d=dist(a,p),step=Math.min(Math.min(50,dt)*.19,d),x=(p.x-a.x)/d,y=(p.y-a.y)/d;
- const next={x:a.x+x*step,y:a.y+y*step};
- if(!fieldRouteStand(next.x,next.y)||!fieldRouteStand(next.x,a.y)||!fieldRouteStand(a.x,next.y)){
+ const p=q.path[q.leg],d=dist(a,p),pace=Math.min(50,dt)*.19,x=(p.x-a.x)/d,y=(p.y-a.y)/d;
+ const step=Math.min(pace,d);
+ // A frame's full-size rectangular corner may graze a trunk even when its
+ // true axis-separated footsteps are clear. Match the actual discrete motion.
+ // If terrain changes, stop rather than slide through water or an obstruction.
+ if(!fieldRouteLine(a,{x:a.x+x*step,y:a.y+y*step})){
   stopFieldRoute('Walking route blocked. You can steer around it.');return [0,0];
  }
- const amount=step/(Math.min(50,dt)*.19);
+ const amount=step/pace;
  return [x*amount,y*amount];
 }
 function chartCamera(x,y,follow=false){
