@@ -10472,6 +10472,85 @@ function openQuietFamilyBeat(){
  $('quietFamilySkip').onclick=()=>resolve('skipped');
  return true;
 }
+// A practical once-only decision about genuine firsthand family advice.
+// No relationship score, plot gate, guaranteed ripe food, or forced route.
+function familyAdvicePeer(who){return who==='haigen'?'inca':'haigen';}
+function familyAdviceName(who){return who==='inca'?'Inca':'Haigen';}
+function familyAdviceRecord(who){
+ if(!['haigen','inca'].includes(who))return null;
+ const q=state.familyAdviceChoices?.[who],point=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=WORLD_MIN&&p.x<=WORLD&&p.y>=WORLD_MIN&&p.y<=WORLD;
+ return q&&q.peer===familyAdvicePeer(who)&&['trusted','own'].includes(q.outcome)&&point(q.resource)&&point(q.target)&&
+  dist(q.resource,q.target)>=40&&dist(q.resource,q.target)<=80&&Number.isFinite(q.at)&&q.at>0&&Number.isFinite(q.sourceAt)&&q.sourceAt>0&&
+  q.key==='berries:'+Math.round(q.resource.x/120)+':'+Math.round(q.resource.y/120)?q:null;
+}
+function familyAdviceReach(who=controlledSibling){
+ if(!['haigen','inca'].includes(who)||who!==controlledSibling||familyAdviceRecord(who)||!state.campClearingDone||
+    cameraDetached||chartSurvey||observedSibling||state.resting||incaActor.resting||incaActor.napping||siblingTalk)return false;
+ const a=state,b=incaActor;
+ if(!(dist(a,firstFire)<=155&&dist(b,firstFire)<=155&&dist(a,b)<=105))return false;
+ return siblingSenseOutside('haigen')&&siblingSenseOutside('inca')&&grandMindClear(a,b)&&
+   familyWadeDepth(a.x,a.y)<=.000001&&familyWadeDepth(b.x,b.y)<=.000001&&!campDanger(a.x,a.y)&&!campDanger(b.x,b.y);
+}
+function familyAdviceProofs(who){
+ const a=siblingSenseActor(who),book=state.fieldKnowledge?.[familyAdvicePeer(who)];
+ if(!Array.isArray(book))return [];
+ return book.slice().reverse().filter(e=>e?.kind==='berries'&&e.source==='experience'&&Number.isFinite(e.x)&&Number.isFinite(e.y)&&
+  Number.isFinite(e.at)&&e.at>0&&e.key==='berries:'+Math.round(e.x/120)+':'+Math.round(e.y/120)&&dist(a,e)>=150&&dist(a,e)<=650);
+}
+function familyAdviceHint(who=controlledSibling){return familyAdviceReach(who)&&familyAdviceProofs(who).length>0;}
+function familyAdviceBush(e){
+ return sceneryInView(e.x,e.y,100,100).find(o=>o.type==='bush'&&o.x===e.x&&o.y===e.y&&teamSceneryOK(o))||null;
+}
+function familyAdvicePath(a,target){
+ if(!fieldRouteStand(a.x,a.y)||!fieldRouteStand(target.x,target.y)||!fieldRouteLine(a,target))return false;
+ const path=awakeningRoute(target,8,a);if(!path.length||dist(path.at(-1),target)>8.01)return false;
+ let prev=a;for(const p of path){if(!fieldRouteLine(prev,p))return false;prev=p;}return true;
+}
+function familyAdviceCandidate(who){
+ if(!familyAdviceReach(who))return null;
+ const a=siblingSenseActor(who);
+ // No route search during normal frames. Check at the actual open action.
+ for(const e of familyAdviceProofs(who).slice(0,3)){
+  const o=familyAdviceBush(e);if(!o)continue;
+  const face=Math.atan2(a.y-o.y,a.x-o.x);
+  for(let k=0;k<24;k++){
+   const turn=k===0?0:(k%2?-1:1)*Math.ceil(k/2),angle=face+turn*Math.PI/12,target={x:o.x+Math.cos(angle)*55,y:o.y+Math.sin(angle)*55};
+   if(familyAdvicePath(a,target))return {peer:familyAdvicePeer(who),key:e.key,sourceAt:e.at,resource:{id:o.id,x:o.x,y:o.y},target};
+  }
+ }
+ return null;
+}
+function familyAdviceStillValid(who,q){
+ if(!q||!familyAdviceReach(who)||q.peer!==familyAdvicePeer(who))return false;
+ const e=familyAdviceProofs(who).find(v=>v.key===q.key&&v.at===q.sourceAt&&v.x===q.resource.x&&v.y===q.resource.y);
+ const o=e&&familyAdviceBush(e),a=siblingSenseActor(who);
+ return !!(o&&o.id===q.resource.id&&familyAdvicePath(a,q.target));
+}
+function familyAdviceJournal(who=controlledSibling){
+ const q=familyAdviceRecord(who);if(!q)return '';
+ const peer=familyAdviceName(q.peer);
+ return '<section id="familyAdviceJournal"><h3>Choosing a trail</h3><p>'+safeText(q.outcome==='trusted'?
+   'I trusted '+peer+'’s firsthand berry advice and marked the place on my own map. The bush may need time to regrow.':
+   'I chose my own route instead of '+peer+'’s berry suggestion. I can still explore freely.')+'</p></section>';
+}
+function openFamilyAdvice(){
+ const who=controlledSibling;if(!familyAdviceReach(who))return false;
+ const peer=familyAdviceName(familyAdvicePeer(who)),q=familyAdviceCandidate(who);
+ if(!q){open('<h2>A berry trail</h2><p>'+safeText(peer)+': I remember a berry patch, but there is no clear nearby trail I can suggest right now.</p>');return true;}
+ open('<h2>A berry trail</h2><p><b>'+safeText(peer)+':</b> I picked berries at a place nearby. I can mark where I went. They may need time to regrow.</p><button class="btn" id="familyAdviceTrust">Mark their advice</button><button class="btn" id="familyAdviceOwn">Choose my own trail</button>');
+ const resolve=outcome=>{
+  if(!menuOpen()||!$('familyAdviceTrust')?.isConnected)return;
+  if(!familyAdviceStillValid(who,q)){close();notify('The advice is no longer available. You can still explore.');return;}
+  const previous=state.familyAdviceChoices,next={};
+  for(const id of ['haigen','inca']){const v=familyAdviceRecord(id);if(v)next[id]=v;}
+  next[who]={...q,outcome,at:Date.now()};state.familyAdviceChoices=next;
+  if(!writeGameSave(true)){if(previous===undefined)delete state.familyAdviceChoices;else state.familyAdviceChoices=previous;notify('Could not save the choice. Try again.');return;}
+  if(outcome==='own'){open('<h2>Your own trail</h2><p>You can explore freely. No route was marked.</p>');return;}
+  open('<h2>A marked trail</h2><p>The suggestion is on your own map. Look or walk there whenever you choose; it is not an order.</p><button class="btn" id="viewFamilyAdvice">View my map</button>');
+  $('viewFamilyAdvice').onclick=showMap;
+ };
+ $('familyAdviceTrust').onclick=()=>resolve('trusted');$('familyAdviceOwn').onclick=()=>resolve('own');return true;
+}
 function campTalkBlocked(){
  return !state.campClearingDone||emberRoom||frostholdRoom||homeInside||workshopInside||trollStumpInside||mountainInside||
   visitorRoom||campDoorRoom||nikoVisit||alfheimVisit||duneBasinVisit||worldEditorActive||menuOpen()||collapseRemaining>0||siblingTalk;
@@ -28742,10 +28821,11 @@ function actionButtonState(){
  else if(emberCampGuestNear())verb='Trade for provisions';
  else if(office)verb=office.verb;else if(artStallNear())verb='View paintings';else if(verb==='Interact')verb=dunesFerryAction()||saltwickActionVerb()||(jagerPetNear()?'Pet Jager':brianInviteAvailable()?'Ask Brian':incaNearbyInvite()?'Ask Inca':verb);
  if(verb==='Interact'){const who=controlledSibling==='inca'?'inca':'haigen',a=who==='inca'?incaActor:state;if(frostholdWaymarkNear(who,a,true))verb='Read waymark';
-  else if(who==='inca'&&quietFamilyBeatAvailable(who))verb='Quiet moment';}
+  else if(who==='inca'&&quietFamilyBeatAvailable(who))verb='Quiet moment';
+  else if(who==='inca'&&familyAdviceHint(who))verb='Ask Haigen';}
  return {verb,cue,tool,secondary,toolDisabled,toolReady};
 }
-function interact(){if(observedSibling)return;idleTime=0;stopFieldRoute();if(readNearbyFrostholdWaymark())return;if(controlledSibling==='inca'&&quietFamilyBeatAvailable()&&actionButtonState().verb==='Quiet moment'&&openQuietFamilyBeat())return;if(issueTeamOrder())return;if(openResidentWoodProposal()||openResidentWoodProgress()||openResidentCoopProposal()||openResidentCoopProgress())return;if(openSharedRaft())return;if(workshopSurvey){workshopLeave();return;}if(campDoorRoom){if(campDoorCanExit())finishCampDoor();else if(campDoorRoom.kind==='hall')incaStudioUse(incaStudioNearest());else if(!(longshipRepairNear()&&openLongshipRepair())&&!campDoorUseHearth())notify('Walk back to the doorway.');return;}const guardAction=guardSentryDoorAction();if(guardAction){
+function interact(){if(observedSibling)return;idleTime=0;stopFieldRoute();if(readNearbyFrostholdWaymark())return;if(controlledSibling==='inca'&&quietFamilyBeatAvailable()&&actionButtonState().verb==='Quiet moment'&&openQuietFamilyBeat())return;if(controlledSibling==='inca'&&familyAdviceHint()&&actionButtonState().verb==='Ask Haigen'&&openFamilyAdvice())return;if(issueTeamOrder())return;if(openResidentWoodProposal()||openResidentWoodProgress()||openResidentCoopProposal()||openResidentCoopProgress())return;if(openSharedRaft())return;if(workshopSurvey){workshopLeave();return;}if(campDoorRoom){if(campDoorCanExit())finishCampDoor();else if(campDoorRoom.kind==='hall')incaStudioUse(incaStudioNearest());else if(!(longshipRepairNear()&&openLongshipRepair())&&!campDoorUseHearth())notify('Walk back to the doorway.');return;}const guardAction=guardSentryDoorAction();if(guardAction){
  const door=campDoorAdapters().find(d=>d.id===guardAction);
  if(guardAction==='guardhouse'&&!requestGuardInterior().naturalWidth){notify('The guardhouse interior is loading. Try again shortly.');return;}
  if(!door||!startCampDoorWalk(door))notify('Walk closer to the watch station.');return;
@@ -29372,7 +29452,7 @@ function grandCottageMapStatus(){
 }
 function showMap(){if(duneBasinVisit){basinMap();return;}
  if(nikoVisit){notify('The Midgard chart opens back through the arch.');return;}
- const name=(observedSibling||controlledSibling)==='inca'?'Inca':'Haigen',grand=grandCottageMapStatus();
+ const name=(observedSibling||controlledSibling)==='inca'?'Inca':'Haigen',grand=grandCottageMapStatus(),advice=!observedSibling&&familyAdviceRecord(controlledSibling);
  open('<section class="world-chart"><header><h2>Midgard</h2></header><div class="chart-map-frame"><canvas id="worldMap" width="560" height="560" aria-label="Midgard overview. Tap a location to look closer."></canvas></div><div class="chart-controls"><p id="chartHint">Tap anywhere to look closer. Your character stays put.</p><p id="chartPadHelp">D-pad: choose · A: select · B: close · Right stick: zoom</p><button class="btn" id="mapReturnBtn" type="button">Back to '+name+'</button><button class="btn" id="mapEmberView" type="button">View Ember Mountain</button><button class="btn" id="mapFrostholdView" type="button">View Frosthold South Gate</button><button class="btn" id="mapSoundMode" type="button">Sound: Off</button><button class="btn" id="mapAssistRoute" type="button" aria-pressed="false">Choose a walking route</button><button class="btn" id="mapObserve" type="button">Watch siblings</button><div class="item"><b>'+grand.label+'</b><p>'+safeText(grand.detail)+'</p>'+(grand.point?'<button class="btn" id="mapGrandHome" type="button">View cottage</button>':'')+'</div><div class="item"><b>Brian’s lodge</b><p>Western shore</p><button class="btn" id="mapBrianHome" type="button">View lodge</button></div></div></section>');
  $('mapReturnBtn').onclick=()=>chartCamera(0,0,true);
  $('mapEmberView').onclick=()=>chartCamera(W<H?7100:7285,1900);
@@ -29381,6 +29461,10 @@ function showMap(){if(duneBasinVisit){basinMap();return;}
  let routePick=false;const routeButton=$('mapAssistRoute'),hint=$('chartHint');
  const routeLabel=()=>{routeButton.textContent=fieldRouteAssist?.who===controlledSibling?'Cancel walking route':routePick?'Cancel route selection':'Choose a walking route';routeButton.setAttribute('aria-pressed',String(routePick));};
  routeLabel();routeButton.disabled=!!observedSibling;
+ if(advice?.outcome==='trusted'){
+  routeButton.insertAdjacentHTML('afterend','<button class="btn" id="mapFamilyAdvice" type="button">Walk to the family mark</button>');
+  $('mapFamilyAdvice').onclick=()=>{const q=familyAdviceRecord(controlledSibling);if(observedSibling||q?.outcome!=='trusted')return;const r=beginFieldRoute(q.target);if(!r.ok)hint.textContent=r.reason;};
+ }
  $('mapObserve').onclick=observationPanel;
  routeButton.onclick=()=>{
   if(observedSibling)return;
@@ -29413,10 +29497,19 @@ g.save();g.lineCap='round';g.lineJoin='round';g.beginPath();mountainRiverPoints.
  for(const [name,x,y,lift] of sites)labels.push({name,x:mx(x),y:my(y)+lift});
  for(const r of expandedRegions)labels.push({name:r.name,x:mx(r.x+r.w*.5),y:my(r.y+r.h*.5),center:true});
  g.restore();
+ if(advice?.outcome==='trusted'){
+  const x=mx(advice.target.x),y=my(advice.target.y);g.beginPath();g.arc(x,y,4.5,0,Math.PI*2);g.fillStyle='#e5b85e';g.strokeStyle='#243a33';g.lineWidth=1.5;g.fill();g.stroke();pin(x,y,5);
+  labels.push({name:familyAdviceName(advice.peer).toUpperCase()+'’S BERRY MARK',x:x+8,y:y-9,small:true});
+ }
  const actor=chartViewActor(),px=(actor.x-WORLD_MIN)*sc,py=(actor.y-WORLD_MIN)*sc;
  canvas.style.transformOrigin=(clamp(px/canvas.width,0,1)*100)+'% '+(clamp(py/canvas.height,0,1)*100)+'%';
  g.beginPath();g.arc(px,py,6,0,Math.PI*2);g.fillStyle='#ffe487';g.strokeStyle='#172d27';g.lineWidth=2;g.fill();g.stroke();
  pin(px,py,7);
+ // When standing on the family mark, keep it visible around the player pin.
+ if(advice?.outcome==='trusted'){
+  const x=mx(advice.target.x),y=my(advice.target.y);
+  if(Math.hypot(x-px,y-py)<12){g.beginPath();g.arc(x,y,10,0,Math.PI*2);g.strokeStyle='#243a33';g.lineWidth=4;g.stroke();g.strokeStyle='#e5b85e';g.lineWidth=2;g.stroke();pin(x,y,12);}
+ }
  labels.unshift({name:(observedSibling||controlledSibling)==='inca'?'Inca':'Haigen',x:px+11,y:py-10,player:true});
  drawChartLabels(g,labels,occupied);
 
@@ -29688,7 +29781,7 @@ function lakeCensusJournal(){
   ' free-swimming fish</b> · '+life.clutches.filter(c=>!c.recruited).length+' nursery clutches</p><p>Since records began: '+
   life.hatchedFish+' fish matured · '+life.otterFish+' caught by the otter · '+life.ospreyFish+' caught by the ospreys · '+(life.rodFish+life.netFish)+' caught by Haigen ('+life.netFish+' with the net).</p></details>';
 }
-function journal(){open(`<section id="discoveryJournal"><h2>📖 The Discovery Journal</h2><p id="journalPadHelp">D-pad: scroll · B or Y: close</p>${chapterJournalBlurb()}${ironsideTrailJournal()}${landingTracksJournal()}${frostholdWaymarksJournal()}${quietFamilyBeatJournal()}<p>Every woodland adventure becomes part of your story.</p><p><b>🐇 Dylan friendship:</b> ${state.friends.heri}/100<br><b>🦊 Skölli${amyActor.ready?' (Amy’s pet)':''} friendship:</b> ${state.friends.skolli}/100</p><h3>Region: ${expandedRegion(state.x,state.y)?.name||'Haigen’s Woodlands'}</h3><p>Explore the new roads to discover six surrounding landscapes.</p>${boatwrightJournal()}${lakeCensusJournal()}${northernPackJournal()}<h3>Family at First Clearing</h3><p>Grandad Kev and Big Nanny live beside the main woodland campfire, southwest of the cottage. They walk around the hearth and rest nearby. Kev carries a crossbow; his ordinary camp tools are separate.</p>${familyRoleStatus(controlledSibling)}<h3>Haigen's thoughts and plans</h3>${siblingSenseStatus('haigen')}${siblingSenseStatus('inca')}<p>${autoThought()}</p><p><b>Mode:</b> ${state.autonomy?'Haigen is adventuring independently':'You are in control'}</p>${trollHabitats.some(t=>state.discoveries.includes(t.name))?'<h3>Troll sightings</h3><p>'+trollHabitats.filter(t=>state.discoveries.includes(t.name)).map(t=>t.name).join(' · ')+'</p>':''}<h3>Botanical discoveries</h3><p>${state.discoveries.filter(n=>flowerKinds.some(f=>f.name===n)).map(n=>{const f=flowerKinds.find(x=>x.name===n);return f.icon+' '+n+' ('+(state.herbs[n]||0)+') · '+f.use}).join('<br>')||'Explore the woods and collect flowers with X!'}</p><h3>My diary</h3><p>Haigen writes automatically as he discovers and wonders. Open 🐦‍⬛ Raven Post for his letters.</p><p>Mood: ${mood()} · Fun: ${Math.ceil(state.fun)}/100 · Activity: ${Math.ceil(state.activity)}/100</p><textarea id="diaryText" maxlength="800" rows="3" style="width:100%;box-sizing:border-box" placeholder="Today I felt..."></textarea><button class="btn" id="diarySave">📖 Add diary entry</button>${state.diaryEntries.slice(-100).reverse().map(e=>`<p>📝 ${safeText(e.text)}</p>`).join('')}<h3>Memories</h3>${state.memories.map(m=>`<p style="border-bottom:1px solid #ffffff33;padding-bottom:9px">${safeText(m)}</p>`).join('')}</section>`);$('diarySave').onclick=()=>{const v=$('diaryText').value.trim();if(!v)return;state.diaryEntries.push({text:v.slice(0,800),at:Date.now(),mood:mood()});save();journal()}}const recipes=[{kind:'vegetableMeal',name:'🥕 Garden vegetable stew',wood:0,stone:0,vegetables:3,desc:'Cook your vegetable harvest into a filling meal'},{kind:'meatMeal',name:'🍖 Campfire roast',wood:0,stone:0,rawMeat:1,desc:'Cook collected meat into a hearty meal'},{kind:'antidote',name:'🧪 Woodland antidote',wood:0,stone:0,medicinalMushrooms:1,herbs:1,desc:'Combine one blue medicinal mushroom and a flower to cure poison'},{kind:'eggMeal',name:'🍳 Fried eggs',wood:0,stone:0,eggs:2,desc:'Turn two eggs into one hearty meal'},{kind:'fishMeal',name:'🐟 Grilled fish',wood:0,stone:0,fish:1,desc:'Cook a fresh fish caught from the jetty'},{kind:'salve',name:'🌿 Woodland salve',wood:0,stone:0,herbs:2,mushrooms:1,desc:'A healing remedy made from wildflowers and mushrooms'},{kind:'tea',name:'🍵 Forest tea',wood:0,stone:0,herbs:1,berries:2,desc:'A restorative woodland brew'},{kind:'mushroomMeal',name:'🍄 Mushroom stew',wood:0,stone:0,mushrooms:3,desc:'A nourishing meal from gathered fungi'},{kind:'shovel',name:'🥄 Digging shovel',wood:4,stone:0,twigs:2,desc:'Dig soft earth for clay, flint and buried finds'},{kind:'pickaxe',name:'⛏️ Rough flint pickaxe',wood:5,stone:0,twigs:3,desc:'Break large boulders into small stone pieces you can collect'},{kind:'axe',name:'🪓 Stone axe',wood:2,stone:2,desc:'Collect twice as much wood'},{kind:'torch',name:'🔦 Torch',wood:2,stone:1,desc:'A useful tool for future dark adventures'},{kind:'net',name:'🦋 Catch-and-release net',wood:2,stone:0,twigs:3,leaves:2,desc:'Catch butterflies and carry a frog back to its pond before releasing it'},{kind:'meal',name:'🍲 Berry meal',wood:0,stone:0,berries:3,desc:'Prepare food from gathered berries'},{kind:'campfire',name:'🔥 Stone-ring campfire',wood:2,stone:2,twigs:2,desc:'Build a fire circle in the First Clearing'},{kind:'shelter',name:'🏕️ Leaf-and-log lean-to',wood:6,stone:0,twigs:2,leaves:3,desc:'Your first home: a woodland shelter of timber, twigs and leaves'}];recipes.push(...campStages.slice(1));function availableRecipes(){return recipes.map((r,i)=>({r,i})).filter(({r})=>!campStages.some(t=>t.kind===r.kind)||campStages[state.campTier]?.kind===r.kind)}
+function journal(){open(`<section id="discoveryJournal"><h2>📖 The Discovery Journal</h2><p id="journalPadHelp">D-pad: scroll · B or Y: close</p>${chapterJournalBlurb()}${ironsideTrailJournal()}${landingTracksJournal()}${frostholdWaymarksJournal()}${quietFamilyBeatJournal()}${familyAdviceJournal()}<p>Every woodland adventure becomes part of your story.</p><p><b>🐇 Dylan friendship:</b> ${state.friends.heri}/100<br><b>🦊 Skölli${amyActor.ready?' (Amy’s pet)':''} friendship:</b> ${state.friends.skolli}/100</p><h3>Region: ${expandedRegion(state.x,state.y)?.name||'Haigen’s Woodlands'}</h3><p>Explore the new roads to discover six surrounding landscapes.</p>${boatwrightJournal()}${lakeCensusJournal()}${northernPackJournal()}<h3>Family at First Clearing</h3><p>Grandad Kev and Big Nanny live beside the main woodland campfire, southwest of the cottage. They walk around the hearth and rest nearby. Kev carries a crossbow; his ordinary camp tools are separate.</p>${familyRoleStatus(controlledSibling)}<h3>Haigen's thoughts and plans</h3>${siblingSenseStatus('haigen')}${siblingSenseStatus('inca')}<p>${autoThought()}</p><p><b>Mode:</b> ${state.autonomy?'Haigen is adventuring independently':'You are in control'}</p>${trollHabitats.some(t=>state.discoveries.includes(t.name))?'<h3>Troll sightings</h3><p>'+trollHabitats.filter(t=>state.discoveries.includes(t.name)).map(t=>t.name).join(' · ')+'</p>':''}<h3>Botanical discoveries</h3><p>${state.discoveries.filter(n=>flowerKinds.some(f=>f.name===n)).map(n=>{const f=flowerKinds.find(x=>x.name===n);return f.icon+' '+n+' ('+(state.herbs[n]||0)+') · '+f.use}).join('<br>')||'Explore the woods and collect flowers with X!'}</p><h3>My diary</h3><p>Haigen writes automatically as he discovers and wonders. Open 🐦‍⬛ Raven Post for his letters.</p><p>Mood: ${mood()} · Fun: ${Math.ceil(state.fun)}/100 · Activity: ${Math.ceil(state.activity)}/100</p><textarea id="diaryText" maxlength="800" rows="3" style="width:100%;box-sizing:border-box" placeholder="Today I felt..."></textarea><button class="btn" id="diarySave">📖 Add diary entry</button>${state.diaryEntries.slice(-100).reverse().map(e=>`<p>📝 ${safeText(e.text)}</p>`).join('')}<h3>Memories</h3>${state.memories.map(m=>`<p style="border-bottom:1px solid #ffffff33;padding-bottom:9px">${safeText(m)}</p>`).join('')}</section>`);$('diarySave').onclick=()=>{const v=$('diaryText').value.trim();if(!v)return;state.diaryEntries.push({text:v.slice(0,800),at:Date.now(),mood:mood()});save();journal()}}const recipes=[{kind:'vegetableMeal',name:'🥕 Garden vegetable stew',wood:0,stone:0,vegetables:3,desc:'Cook your vegetable harvest into a filling meal'},{kind:'meatMeal',name:'🍖 Campfire roast',wood:0,stone:0,rawMeat:1,desc:'Cook collected meat into a hearty meal'},{kind:'antidote',name:'🧪 Woodland antidote',wood:0,stone:0,medicinalMushrooms:1,herbs:1,desc:'Combine one blue medicinal mushroom and a flower to cure poison'},{kind:'eggMeal',name:'🍳 Fried eggs',wood:0,stone:0,eggs:2,desc:'Turn two eggs into one hearty meal'},{kind:'fishMeal',name:'🐟 Grilled fish',wood:0,stone:0,fish:1,desc:'Cook a fresh fish caught from the jetty'},{kind:'salve',name:'🌿 Woodland salve',wood:0,stone:0,herbs:2,mushrooms:1,desc:'A healing remedy made from wildflowers and mushrooms'},{kind:'tea',name:'🍵 Forest tea',wood:0,stone:0,herbs:1,berries:2,desc:'A restorative woodland brew'},{kind:'mushroomMeal',name:'🍄 Mushroom stew',wood:0,stone:0,mushrooms:3,desc:'A nourishing meal from gathered fungi'},{kind:'shovel',name:'🥄 Digging shovel',wood:4,stone:0,twigs:2,desc:'Dig soft earth for clay, flint and buried finds'},{kind:'pickaxe',name:'⛏️ Rough flint pickaxe',wood:5,stone:0,twigs:3,desc:'Break large boulders into small stone pieces you can collect'},{kind:'axe',name:'🪓 Stone axe',wood:2,stone:2,desc:'Collect twice as much wood'},{kind:'torch',name:'🔦 Torch',wood:2,stone:1,desc:'A useful tool for future dark adventures'},{kind:'net',name:'🦋 Catch-and-release net',wood:2,stone:0,twigs:3,leaves:2,desc:'Catch butterflies and carry a frog back to its pond before releasing it'},{kind:'meal',name:'🍲 Berry meal',wood:0,stone:0,berries:3,desc:'Prepare food from gathered berries'},{kind:'campfire',name:'🔥 Stone-ring campfire',wood:2,stone:2,twigs:2,desc:'Build a fire circle in the First Clearing'},{kind:'shelter',name:'🏕️ Leaf-and-log lean-to',wood:6,stone:0,twigs:2,leaves:3,desc:'Your first home: a woodland shelter of timber, twigs and leaves'}];recipes.push(...campStages.slice(1));function availableRecipes(){return recipes.map((r,i)=>({r,i})).filter(({r})=>!campStages.some(t=>t.kind===r.kind)||campStages[state.campTier]?.kind===r.kind)}
 function recipeCard({r,i},attr){return `<div class="item"><div><b>${r.name}</b><div class="small">${r.desc}<br>🪵 ${r.wood} · 🪨 ${r.stone} · 🌿 ${r.twigs||0} · 🍃 ${r.leaves||0}${r.berries?' · 🍓 '+r.berries:''}${r.mushrooms?' · 🍄 '+r.mushrooms:''}${r.herbs?' · 🌼 '+r.herbs:''}${r.eggs?' · 🥚 '+r.eggs:''}${r.fish?' · 🐟 '+r.fish:''}${r.rawMeat?' · 🥩 '+r.rawMeat:''}${r.vegetables?' · 🥕 '+r.vegetables:''}${r.medicinalMushrooms?' · 🩵 '+r.medicinalMushrooms:''}</div></div><button class="btn" data-${attr}="${i}">Build</button></div>`}
 function campBuild(){const choices=availableRecipes().filter(({r})=>campStages.some(t=>t.kind===r.kind)||r.kind==='campfire');open(`<h2>🏕️ Upgrade First Clearing</h2><p><b>Earned home: Level ${state.campTier} of 5</b> · Viewing Level ${housePreviewTier||state.campTier}</p><div class="item"><div><b>🏡 House artwork preview</b><div class="small">Switch between all five designs without losing upgrades or materials.</div></div><button class="btn" id="housePrev">◀</button><button class="btn" id="houseNext">▶</button><button class="btn" id="houseEarned">Earned</button></div><p>${state.campTier>=5?'All home upgrades completed.':'Each upgrade advances to the next level once, provided you have the materials.'}</p><p class="small">You have 🪵 ${state.wood} carried · 📦 ${state.woodStored} stored · 🪨 ${state.stone} stone · 🌿 ${state.twigs} twigs · 🍃 ${state.leaves} leaves</p>${choices.map(v=>recipeCard(v,'camp-recipe')).join('')}<p class="small">Press B to return to the woodland.</p>`);document.querySelectorAll('[data-camp-recipe]').forEach(b=>b.onclick=()=>build(+b.dataset.campRecipe));$('housePrev').onclick=()=>{housePreviewTier=Math.max(1,(housePreviewTier||state.campTier)-1);campBuild()};$('houseNext').onclick=()=>{housePreviewTier=Math.min(5,(housePreviewTier||state.campTier)+1);campBuild()};$('houseEarned').onclick=()=>{housePreviewTier=0;campBuild()}}
 const craftCategories=[
@@ -36331,9 +36424,11 @@ function incaNearbyInvite(){
 function openIncaInvitation(){
  if(!incaNearbyInvite())return false;
  const moment=quietFamilyBeatAvailable()?'<button class="btn" id="quietFamilyOffer">Share a quiet moment</button>':'';
- open('<h2>Inca</h2>'+companionChoices()+moment+'<p class="small">Walk together on land or through safe shallows. Inca may gather nearby berries without taking your patch, and will make her own way back if she needs to.</p>');
+ const advice=familyAdviceHint()?'<button class="btn" id="familyAdviceOffer">Ask about a berry trail</button>':'';
+ open('<h2>Inca</h2>'+companionChoices()+moment+advice+'<p class="small">Walk together on land or through safe shallows. Inca may gather nearby berries without taking your patch, and will make her own way back if she needs to.</p>');
  bindCompanionChoices(openIncaInvitation);
  if($('quietFamilyOffer'))$('quietFamilyOffer').onclick=()=>{if(!openQuietFamilyBeat()){close();notify('The moment has passed.');}};
+ if($('familyAdviceOffer'))$('familyAdviceOffer').onclick=()=>{if(!openFamilyAdvice()){close();notify('The advice is no longer available.');}};
  return true;
 }
 function companionFrame(){
@@ -37753,7 +37848,7 @@ function updateIncaHud(){
   const name=document.createElement('button');name.type='button';name.className='v127-portrait-name';name.textContent='Inca';name.setAttribute('aria-label','Open Inca’s journal');
   name.onclick=()=>{
    const q=incaMind();
-   open('<h2>Inca’s Journal</h2><p>'+safeText(q.thought)+'</p><h3>Inventory</h3><p>Berries: '+(q.inventory.berries||0)+' · Coins: '+q.coins+'</p><h3>Skills</h3>'+Object.entries(q.skills).map(([k,v])=>'<p>'+safeText(k)+': '+Math.round(v)+'</p>').join('')+siblingPracticalPanel('inca')+(incaStrapSketchKnown()?'<h3>My field sketch</h3>'+incaStrapSketchPanel('inca'):'')+frostholdWaymarksJournal('inca')+quietFamilyBeatJournal()+'<h3>Memories</h3>'+q.memories.slice(-20).reverse().map(v=>'<p>'+safeText(v.thought)+'</p>').join(''));
+   open('<h2>Inca’s Journal</h2><p>'+safeText(q.thought)+'</p><h3>Inventory</h3><p>Berries: '+(q.inventory.berries||0)+' · Coins: '+q.coins+'</p><h3>Skills</h3>'+Object.entries(q.skills).map(([k,v])=>'<p>'+safeText(k)+': '+Math.round(v)+'</p>').join('')+siblingPracticalPanel('inca')+(incaStrapSketchKnown()?'<h3>My field sketch</h3>'+incaStrapSketchPanel('inca'):'')+frostholdWaymarksJournal('inca')+quietFamilyBeatJournal()+familyAdviceJournal('inca')+'<h3>Memories</h3>'+q.memories.slice(-20).reverse().map(v=>'<p>'+safeText(v.thought)+'</p>').join(''));
   };
   const vit=document.createElement('div');vit.id='incaHud';vit.className='v127-vitals';vit.hidden=true;
   vit.setAttribute('aria-label','Inca’s needs');hv.setAttribute('aria-label','Haigen’s needs');
