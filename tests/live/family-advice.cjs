@@ -8,7 +8,17 @@ for(const [width,height] of [[390,844],[1024,768]].filter(([w])=>!process.env.FA
  const legacy=process.env.FAMILY_ADVICE_LEGACY?fs.readFileSync(process.env.FAMILY_ADVICE_LEGACY,'utf8'):null;
  if(legacy){const q=JSON.parse(legacy);assert.ok(q.quietFamilyBeat&&!q.familyAdviceChoices);await p.addInitScript(raw=>{if(!localStorage.getItem('wandererV127PreviewSave'))localStorage.setItem('wandererV127PreviewSave',raw)},legacy);}
  await p.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'application/javascript'}));
- await p.route('**/haigen-engine-v588.js?*',async r=>{const response=await r.fetch(),raw=await response.text(),mark=' window.__v127Bridge={';assert.ok(raw.includes(mark));await r.fulfill({response,body:raw.replace(mark,`
+ await p.route('**/haigen-engine-v588.js?*',async r=>{const response=await r.fetch(),raw=await response.text(),mark=' window.__v127Bridge={';assert.ok(raw.includes(mark));const drawSite="const actor=chartViewActor(),px=(actor.x-WORLD_MIN)*sc,py=(actor.y-WORLD_MIN)*sc;";
+ assert.equal(raw.split(drawSite).length,2,'Expected one chart player pin draw site');
+ const traced=raw.replace(drawSite,drawSite+`
+  // Record the actual render pass. The live actor can move before pixels are sampled.
+  canvas.__familyPinQA={
+   selected:controlledSibling,observed:observedSibling||null,
+   actor:actor===incaActor?'inca':actor===state?'haigen':'other',
+   world:[actor.x,actor.y],pin:[px,py],scale:sc,
+   mark:advice?.outcome==='trusted'?[mx(advice.target.x),my(advice.target.y)]:null
+  };`);
+ await r.fulfill({response,body:traced.replace(mark,`
  window.familyAdviceQA={
   actor(w){return w==='haigen'?state:incaActor;},
   setup(w){
@@ -43,7 +53,7 @@ for(const [width,height] of [[390,844],[1024,768]].filter(([w])=>!process.env.FA
   remote(w){const old={cameraDetached,chartSurvey};cameraDetached=true;chartSurvey=true;const v=familyAdviceHint(w);cameraDetached=old.cameraDetached;chartSurvey=old.chartSurvey;return v;},
   hearsay(w,q){const e=familyAdviceProofs(w).find(v=>v.key===q.key&&v.at===q.sourceAt),old=e.source;try{e.source=w;return familyAdviceStillValid(w,q);}finally{e.source=old;}},
   peerAway(w,away){const a=this.actor(familyAdvicePeer(w));if(away){this.oldPeer={x:a.x,y:a.y};Object.assign(a,{x:500,y:740});}else Object.assign(a,this.oldPeer);return this.read(w);},
-  mapPixel(q){const cv=$('worldMap'),g=cv.getContext('2d'),x=(q.x-WORLD_MIN)*cv.width/WORLD_SPAN,y=(q.y-WORLD_MIN)*cv.height/WORLD_SPAN,r=cv.getBoundingClientRect();const ring=[];for(let yy=-12;yy<=12;yy++)for(let xx=-12;xx<=12;xx++)if(Math.abs(Math.hypot(xx,yy)-10)<1.25)ring.push([...g.getImageData(Math.round(x)+xx,Math.round(y)+yy,1,1).data]);return {pixel:[...g.getImageData(Math.round(x),Math.round(y),1,1).data],ringGold:ring.filter(c=>c[0]===229&&c[1]===184&&c[2]===94&&c[3]===255).length,point:[r.left+x/cv.width*r.width,r.top+y/cv.height*r.height],source:{x,y}};}
+  mapPixel(q){const cv=$('worldMap'),g=cv.getContext('2d'),x=(q.x-WORLD_MIN)*cv.width/WORLD_SPAN,y=(q.y-WORLD_MIN)*cv.height/WORLD_SPAN,r=cv.getBoundingClientRect();const ring=[];for(let yy=-12;yy<=12;yy++)for(let xx=-12;xx<=12;xx++)if(Math.abs(Math.hypot(xx,yy)-10)<1.25)ring.push([...g.getImageData(Math.round(x)+xx,Math.round(y)+yy,1,1).data]);return {draw:cv.__familyPinQA,pixel:[...g.getImageData(Math.round(x),Math.round(y),1,1).data],ringGold:ring.filter(c=>c[0]===229&&c[1]===184&&c[2]===94&&c[3]===255).length,point:[r.left+x/cv.width*r.width,r.top+y/cv.height*r.height],source:{x,y}};}
  };`+mark)});});
  await p.goto(url.href,{waitUntil:'domcontentloaded'});await p.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.familyAdviceQA&&window.__haigenTrailsReady!==undefined,null,{timeout:90000});
  const read=()=>p.evaluate(w=>familyAdviceQA.read(w),who);
@@ -86,7 +96,22 @@ for(const [width,height] of [[390,844],[1024,768]].filter(([w])=>!process.env.FA
  await p.reload({waitUntil:'domcontentloaded'});await p.waitForFunction(()=>window.__haigenWorldReady&&window.familyAdviceQA&&window.__haigenTrailsReady!==undefined,null,{timeout:90000});
  const after=await read();assert.deepEqual(after.record,chosen.record);assert.equal(after.other,null);assert.equal(after.route,null);assert.equal(after.journal,chosen.journal);assert.deepEqual(after.quiet,before.quiet);assert.deepEqual(after.waymarks,before.waymarks);
  if(who==='inca')await p.getByRole('button',{name:'Control Inca',exact:true}).tap();
- await p.getByRole('button',{name:'Map',exact:true}).tap();await p.locator('#worldMap').waitFor({state:'visible'});assert.equal(await p.locator('#mapFamilyAdvice').count(),outcome==='trusted'?1:0);const savedPixel=await p.evaluate(q=>familyAdviceQA.mapPixel(q),chosen.record.target);if(outcome==='trusted')assert.ok(savedPixel.ringGold>=12,'Family mark halo must remain visible under player pin');await p.locator('#closeBtn').tap();
+ await p.getByRole('button',{name:'Map',exact:true}).tap();
+ await p.locator('#worldMap').waitFor({state:'visible'});
+ assert.equal(await p.locator('#mapFamilyAdvice').count(),outcome==='trusted'?1:0);
+ const savedPixel=await p.evaluate(q=>familyAdviceQA.mapPixel(q),chosen.record.target);
+ if(outcome==='trusted'){
+  const {draw,source,ringGold,pixel}=savedPixel;
+  const gap=draw?Math.hypot(draw.pin[0]-source.x,draw.pin[1]-source.y):null;
+  const evidence=JSON.stringify({width,height,who,arrived:[arrived.x,arrived.y],
+   restored:[after.x,after.y],draw,source,gap,ringGold,pixel});
+  console.log('Family map after reload '+evidence);
+  assert.ok(draw&&draw.selected===who&&!draw.observed&&draw.actor===who,'Wrong chart actor '+evidence);
+  assert.ok(draw.mark&&Math.hypot(draw.mark[0]-source.x,draw.mark[1]-source.y)<.001,'Wrong family mark '+evidence);
+  assert.ok(gap<12,'Player pin no longer overlaps family mark after reload '+evidence);
+  assert.ok(savedPixel.ringGold>=12,'Family mark halo must remain visible under player pin '+evidence);
+ }
+ await p.locator('#closeBtn').tap();
  await p.locator('[data-action=journalBtn]').tap();await p.locator('#familyAdviceJournal').waitFor({state:'visible'});assert.match(await p.locator('#familyAdviceJournal').innerText(),outcome==='trusted'?/trusted/:/my own route/);await p.locator('#closeBtn').tap();
  assert.deepEqual(errors,[]);console.log('PASS actual family trust route '+width+'x'+height+' '+who+' '+outcome+' '+JSON.stringify({fixture,before,approached,chosen,pixelBefore,pixelAfter,start,arrived,after,savedPixel,blockedSaveRollback}));await p.close();
 }
