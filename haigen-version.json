@@ -1,1 +1,1 @@
-{"build":588,"notes":"Restore Inca only after terrain settles, retaining exact valid saved points or a bounded dry correction; retain camp and road torch requests.","revision":488,"fingerprint":"bcb7c8ab74bdce94e22092096c9e0b271d6a8130005c404f7a0b098f134387dc"}
+{"build":588,"notes":"Align assisted walking safety with actual small collision footprints; preserve settled Inca save and finite torch requests.","revision":489,"fingerprint":"f79db340f1676062565d26b87de5edaf6b8c2f65945af3c39678b9686d545564"}
