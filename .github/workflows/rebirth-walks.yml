@@ -97,6 +97,8 @@ on:
       - 'tests/live/rebirth-torch-seating.cjs'
       - 'tests/live/kev-torch-removal.cjs'
       - 'tests/live/haigen-kev-torch-requests.cjs'
+      - 'tests/live/family-instruction-board.cjs'
+      - 'tests/live/family-instruction-board-unit.cjs'
       - 'tests/live/rebirth-camp-conversations.cjs'
       - 'tests/live/amy-standing-profile.cjs'
       - 'tests/live/family-sprite-proportions.cjs'
@@ -121,7 +123,7 @@ permissions:
 jobs:
   grandparent-walks:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -150,6 +152,8 @@ jobs:
           node tests/live/rebirth-kev-whittle.cjs
           GAME_PROFILE_URL="$REBIRTH_QA_URL" node tests/live/local-decision-trace.cjs
           GAME_PROFILE_URL="$REBIRTH_QA_URL" TORCH_WIDTH=390 node tests/live/haigen-kev-torch-requests.cjs
+          node tests/live/family-instruction-board-unit.cjs
+          GAME_PROFILE_URL="$REBIRTH_QA_URL" BOARD_WIDTH=390 node tests/live/family-instruction-board.cjs
   family-homes:
     runs-on: ubuntu-latest
     # Full family, profile, and settlement travel regressions can take over ten minutes.
@@ -418,7 +422,7 @@ jobs:
           node tests/live/inca-night-watch.cjs
   camp-night-encounters:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -439,4 +443,5 @@ jobs:
           node tests/live/mossfen-lygtemand.cjs
           node tests/live/camp-mound-walker.cjs
           TORCH_WIDTH=1024 node tests/live/haigen-kev-torch-requests.cjs
+          BOARD_WIDTH=1024 node tests/live/family-instruction-board.cjs
 

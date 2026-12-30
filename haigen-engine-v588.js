@@ -5941,9 +5941,9 @@ function haigenRavenBadge(){
 }
 function haigenRavenPost(){
  const letters=state.haigenLetters.slice().reverse();
- open('<h2>🐦‍⬛ Raven Post</h2>'+fieldRavenPanelSection()+'<h3>Haigen’s letters</h3><p>Every note Haigen sends is kept here. You can reply, and he will remember.</p>'+
+ open('<h2>🐦‍⬛ Raven Post</h2>'+familyBoardPanelSection()+fieldRavenPanelSection()+'<h3>Haigen’s letters</h3><p>Every note Haigen sends is kept here. You can reply, and he will remember.</p>'+
  (letters.length?letters.map((e,i)=>'<div class="item" style="display:block;margin:8px 0;padding:10px"><small>'+new Date(e.at).toLocaleString()+' · '+safeText(e.type||'thought')+'</small><p>'+safeText(e.text)+'</p>'+(e.reply?'<p><b>Your reply:</b> '+safeText(e.reply)+'</p>':'<textarea id="ravenReply'+i+'" rows="2" style="width:100%;box-sizing:border-box" placeholder="Write back to Haigen..."></textarea><button class="btn" data-raven-reply="'+i+'">Send reply</button>')+'</div>').join(''):'<p>No ravens yet. Haigen will write as his experiences inspire him.</p>'));
- bindFieldRavenPanel();
+ bindFamilyBoardPanel();bindFieldRavenPanel();
  for(const e of state.haigenLetters)e.read=true;
  haigenRavenBadge();save();
  document.querySelectorAll('[data-raven-reply]').forEach(btn=>btn.onclick=()=>{
@@ -33033,6 +33033,131 @@ function kevLampInstruction(){
     new Set(r.built).size!==r.built.length||!r.built.every(x=>kevRouteSites.some(s=>s.id===x&&r.scope.includes(s.request))))return null;
  return r;
 }
+// Written family instructions use the existing physical Raven Post and Kev's
+// existing finite camp/road torch planner. A written note is not remote work.
+const familyBoardLimit=24,familyBoardActiveLimit=6;
+const familyBoardTerminal=new Set(['complete','blocked','unknown','cancelled']);
+function familyBoardRead(){
+ const raw=state.familyInstructionBoard,rows=[],ids=new Set();
+ for(const n of (Array.isArray(raw?.rows)?raw.rows:[]).slice(-familyBoardLimit)){
+  if(!n||!Number.isSafeInteger(n.id)||n.id<1||ids.has(n.id)||n.to!=='kev'||typeof n.text!=='string'||!n.text.trim()||n.text.length>240||
+    !['queued','working','complete','blocked','unknown','cancelled'].includes(n.status)||!Number.isSafeInteger(n.day)||n.day<0)continue;
+  const point=n.point&&Number.isFinite(n.point.x)&&Number.isFinite(n.point.y)&&dist(n.point,ravenPerch)<=fieldRavenReach?{x:n.point.x,y:n.point.y}:null;
+  const scope=Array.isArray(n.scope)?[...new Set(n.scope.filter(q=>q==='camp'||q==='road'))]:[];
+  const built=Array.isArray(n.built)?[...new Set(n.built.filter(q=>kevRouteSites.some(s=>s.id===q&&scope.includes(s.request))))].slice(0,2):[];
+  ids.add(n.id);rows.push({id:n.id,to:'kev',text:n.text,status:n.status,day:n.day,scope,built,point,
+   received:Number.isSafeInteger(n.received)&&n.received>=n.day?n.received:null,
+   reason:['unsupported','no-sites','partial','expired'].includes(n.reason)?n.reason:''});
+ }
+ rows.sort((a,b)=>a.id-b.id);
+ return {version:1,last:Math.max(Number.isSafeInteger(raw?.last)&&raw.last>=0?raw.last:0,...rows.map(n=>n.id)),rows};
+}
+function familyBoardIntent(text){
+ // This first adapter understands one bounded kind of work. Unknown text is
+ // still delivered as a note rather than guessed, executed, or sent outside.
+ let q=String(text||'').trim().toLowerCase().replace(/[’]/g,"'").replace(/[.!]+$/,'').trim();
+ q=q.replace(/^(?:please\s+)?(?:ask|tell|get|have|request)\s+(?:grandad\s+)?kev\s+(?:to\s+)?/,'').replace(/^please\s+/,'');
+ const m=q.match(/^(?:put up|set up|build|install|erect|place|add|make)\s+(?:(?:more|some|additional|new|a few)\s+)?(?:torch posts?|torch(?:es)?|lanterns?)(.*)$/);
+ if(!m)return null;
+ const tail=m[1].trim();
+ if(tail&&!tail.replace(/,/g,' , ').split(/\s+/).every(v=>/^(?:around|along|beside|near|at|on|in|for|to|by|the|our|camp|clearing|home|roads?|paths?|trails?|pathways?|and|,)$/.test(v)))return null;
+ const intent=parseKevLampRequest('Ask Kev to '+q.replace(/\btorch\b(?!\s+posts?)/,'torch post'));return intent?.kind==='build'?intent:null;
+}
+function familyBoardReplace(board){
+ const previous=state.familyInstructionBoard;state.familyInstructionBoard=board;
+ if(writeGameSave(true))return true;
+ if(previous===undefined)delete state.familyInstructionBoard;else state.familyInstructionBoard=previous;
+ return false;
+}
+function leaveFamilyInstruction(text,to='kev'){
+ if(to!=='kev'||!state.campClearingDone)return {ok:false,message:'Establish the camp first. Kev is the first supported recipient.'};
+ const line=String(text||'').trim();if(!line||line.length>240)return {ok:false,message:'Write a note of up to 240 characters.'};
+ const b=familyBoardRead(),active=b.rows.filter(n=>!familyBoardTerminal.has(n.status));
+ if(active.some(n=>n.text.toLowerCase().replace(/\s+/g,' ')===line.toLowerCase().replace(/\s+/g,' ')))return {ok:false,message:'That instruction is already waiting or being worked on.'};
+ if(active.length>=familyBoardActiveLimit||b.last>=Number.MAX_SAFE_INTEGER-1)return {ok:false,message:'The instruction board is full. Let Kev finish or cancel a waiting note.'};
+ while(b.rows.length>=familyBoardLimit){const i=b.rows.findIndex(n=>familyBoardTerminal.has(n.status));if(i<0)return {ok:false,message:'The instruction board is full.'};b.rows.splice(i,1);}
+ const id=++b.last;b.rows.push({id,to:'kev',text:line,status:'queued',day:campRequestDay(),scope:[],built:[],point:null,received:null,reason:''});
+ if(!familyBoardReplace(b))return {ok:false,message:'Could not save the note. Nothing was posted.'};
+ kevGroundScanAt=0;return {ok:true,id,message:'Note left at the Raven Post. Kev will collect it when he can safely visit.'};
+}
+function cancelFamilyInstruction(id){
+ const b=familyBoardRead(),n=b.rows.find(q=>q.id===id&&q.status==='queued');if(!n)return false;
+ n.status='cancelled';return familyBoardReplace(b);
+}
+function familyBoardExpire(){
+ const b=familyBoardRead(),active=b.rows.filter(n=>n.status==='working'),r=kevLampInstruction();
+ let changed=false;
+ for(const n of active)if(!r||r.boardId!==n.id){n.status='blocked';n.reason='expired';changed=true;}
+ if(changed)familyBoardReplace(b);
+}
+function familyBoardPickupValid(a,j){
+ const n=familyBoardRead().rows.find(q=>q.id===j.noteId&&q.status==='queued'),r=kevLampInstruction();
+ return !!(n&&a===grandBook.actors.kev&&state.campClearingDone&&fieldRouteGroundSettled()&&kevGroundPhase()<kevLampEarly&&a.food>=48&&a.energy>27&&
+  grandMindOutside('kev',a)&&!campDanger(a.x,a.y)&&!campDanger(ravenPerch.x,ravenPerch.y)&&grandStand(j.goal.x,j.goal.y)&&
+  familyWadeDepth(j.goal.x,j.goal.y)<=.000001&&dist(j.goal,ravenPerch)<=96&&grandMindClear(j.goal,ravenPerch)&&(!r||r.status==='complete'));
+}
+function familyBoardPickupJob(a,now){
+ const n=familyBoardRead().rows.find(q=>q.status==='queued'),r=kevLampInstruction();
+ if(!n||r&&r.status!=='complete'||!fieldRouteGroundSettled()||!grandMindOutside('kev',a)||a.food<48||a.energy<=27||campDanger(a.x,a.y)||campDanger(ravenPerch.x,ravenPerch.y))return null;
+ const key='instructionPickup:'+n.id;if((kevGroundRetry.get(key)||0)>now)return null;
+ const points=[];for(const radius of [60,75,90,95])for(let i=0;i<24;i++){
+  const t=i*Math.PI/12,goal={x:ravenPerch.x+radius*Math.cos(t),y:ravenPerch.y+radius*Math.sin(t)};
+  if(grandStand(goal.x,goal.y)&&familyWadeDepth(goal.x,goal.y)<=.000001&&!campDanger(goal.x,goal.y)&&grandMindClear(goal,ravenPerch))points.push(goal);
+ }
+ points.sort((u,v)=>dist(a,u)-dist(a,v));
+ for(const goal of points.slice(0,8)){
+  const j={kind:'instructionPickup',key,p:ravenPerch,goal,noteId:n.id,planned:true};if(familyBoardPickupValid(a,j))return j;
+ }
+ return null;
+}
+function familyBoardCollect(a,j){
+ if(!familyBoardPickupValid(a,j)||dist(a,j.goal)>10||dist(a,ravenPerch)>fieldRavenReach||familyWadeDepth(a.x,a.y)>.000001||!grandMindClear(a,ravenPerch))return '';
+ const b=familyBoardRead(),n=b.rows.find(q=>q.id===j.noteId&&q.status==='queued');if(!n)return '';
+ const oldBoard=state.familyInstructionBoard,oldOrder=state.kevLampInstruction,oldMemory=a.memories,intent=familyBoardIntent(n.text);
+ n.received=campRequestDay();n.point={x:a.x,y:a.y};let reply;
+ if(!intent){n.status='unknown';n.reason='unsupported';reply='I collected your instruction, but I do not know how to carry out that work yet.';}
+ else{
+  n.scope=intent.scope.slice();const eligible=n.scope.filter(kevExtraAvailable);
+  if(!eligible.length){n.status='blocked';n.reason='no-sites';reply='I read your note, but no additional safe marked torch sites remain.';}
+  else{n.status='working';n.reason=eligible.length<n.scope.length?'partial':'';state.kevLampInstruction={version:1,kind:'build',scope:eligible,status:'received',day:campRequestDay(),built:[],boardId:n.id};reply='I collected your torch instruction and will survey the marked paths when it is safe and we have supplies.';}
+ }
+ a.memories=[...(Array.isArray(a.memories)?a.memories:[]),'I collected note '+n.id+': '+n.text].slice(-16);state.familyInstructionBoard=b;
+ if(!writeGameSave(true)){
+  if(oldBoard===undefined)delete state.familyInstructionBoard;else state.familyInstructionBoard=oldBoard;
+  if(oldOrder===undefined)delete state.kevLampInstruction;else state.kevLampInstruction=oldOrder;
+  a.memories=oldMemory;return '';
+ }
+ kevGroundScanAt=0;return reply;
+}
+function familyBoardBuilt(r){
+ if(!Number.isSafeInteger(r?.boardId))return;
+ const b=familyBoardRead(),n=b.rows.find(q=>q.id===r.boardId&&q.status==='working');if(!n)return;
+ n.built=r.built.slice();
+ if(r.status==='complete'){
+  const all=n.scope.every(scope=>n.built.some(id=>kevRouteSites.some(s=>s.id===id&&s.request===scope)));
+  n.status=all?'complete':'blocked';n.reason=all?'':'partial';
+ }
+ state.familyInstructionBoard=b;
+}
+function familyBoardLabel(n){
+ if(n.status==='queued')return 'Waiting at the Raven Post';
+ if(n.status==='working')return kevPostSupplies(false)?'Collected · planning or building':'Collected · waiting for materials';
+ if(n.status==='complete')return 'Completed · '+n.built.length+' post'+(n.built.length===1?'':'s')+' built';
+ if(n.status==='unknown')return 'Collected · Kev does not understand this task yet';
+ if(n.status==='cancelled')return 'Cancelled before collection';
+ return n.reason==='no-sites'?'Collected · no additional safe sites remain':n.reason==='partial'?'Blocked · '+n.built.length+' post(s) built, no more marked sites': 'Blocked · the collected work expired';
+}
+function familyBoardPanelSection(){
+ const b=familyBoardRead();
+ return '<section id="familyInstructionBoard"><h3>Leave instructions at the Raven Post</h3><p>Address a note to Kev. He will physically collect it when free and safe. He currently understands requests to build additional camp or road torches. Other notes can be read but may not be understood.</p>'+
+ (state.campClearingDone?'<label for="familyBoardText">Instruction for Kev</label><textarea id="familyBoardText" rows="3" maxlength="240" style="width:100%;box-sizing:border-box;touch-action:auto;user-select:text" placeholder="Put up more torches around camp and the roads"></textarea><button class="btn" id="familyBoardPost" type="button">Leave instruction</button><p id="familyBoardFeedback" role="status"></p>':'<p>Establish the camp to leave instructions.</p>')+
+ b.rows.slice().reverse().map(n=>'<div class="item" data-family-note="'+n.id+'" style="display:block;margin:8px 0;padding:10px"><b>Kev · #'+n.id+'</b><p>'+safeText(n.text)+'</p><p>'+safeText(familyBoardLabel(n))+'</p>'+(n.status==='queued'?'<button type="button" class="btn" data-family-cancel="'+n.id+'">Cancel note</button>':'')+'</div>').join('')+'</section>';
+}
+function bindFamilyBoardPanel(){
+ const post=$('familyBoardPost');if(post)post.onclick=()=>{const r=leaveFamilyInstruction($('familyBoardText')?.value);if(r.ok){haigenRavenPost();const box=$('familyBoardFeedback');if(box)box.textContent=r.message;}else{const box=$('familyBoardFeedback');if(box)box.textContent=r.message;}};
+ document.querySelectorAll('[data-family-cancel]').forEach(btn=>btn.onclick=()=>{if(cancelFamilyInstruction(Number(btn.dataset.familyCancel)))haigenRavenPost();else notify('This note could not be cancelled safely.');});
+}
+
 function kevExtraAvailable(scope){
  return kevRouteSites.some(s=>s.request===scope&&!kevTorchRetired(s.id)&&!state.structures.some(p=>p.id===s.id));
 }
@@ -33315,6 +33440,7 @@ function kevGroundJob(a,now,id='kev',excluded=null){
  const phase=kevGroundPhase(),round=kevLampRound(phase),daylight=phase<65;
  if(!round&&!daylight)return null;
  if(now<kevGroundScanAt)return null;kevGroundScanAt=now+950;
+ if(id==='kev')familyBoardExpire();
  // A real pickup leaves a saved return intent. Do not spend the gathered
  // timber on an optional new post before finishing the known repair, even
  // after reload. An urgent lamp round or basic needs still take precedence.
@@ -33335,6 +33461,7 @@ function kevGroundJob(a,now,id='kev',excluded=null){
   if(kevPostSupplies(true))for(const p of posts.filter(p=>p.damaged).sort(byNear)){const job=add('repair',p);if(job)return job;}
   // A delivered instruction outranks optional chores, never dusk/safety/needs.
   if(id==='kev'&&phase<kevLampEarly&&kevPostSupplies(false)){const requested=kevRouteBuild(a,add,true);if(requested)return requested;}
+  if(id==='kev'&&phase<kevLampEarly){const note=familyBoardPickupJob(a,now);if(note)return note;}
   if(posts.filter(kevLocalLamp).length<3&&kevPostSupplies(false))for(let i=0;i<kevLampSpots.length;i++){
    if(kevTorchRetired('kev-camp-post-'+i)||posts.some(p=>p.id==='kev-camp-post-'+i||dist(p,{x:kevLampSpots[i][0][0],y:kevLampSpots[i][0][1]})<175))continue;
    for(const [x,y] of kevLampSpots[i]){
@@ -33356,6 +33483,7 @@ function kevGroundJob(a,now,id='kev',excluded=null){
 }
 function kevDoGroundJob(a,j,now){
  const p=j.p,phase=kevGroundPhase();kevGroundRetry.set(j.key,now+12000);
+ if(j.kind==='instructionPickup')return familyBoardCollect(a,j);
  if(dist(a,p)>(j.kind==='markedRock'?98:62)||campDanger(a.x,a.y)||campDanger(p.x,p.y))return '';
  if(j.kind==='pantryFetch'){
   if(a!==grandBook.actors.kev||!grandMindOutside('kev',a)||dist(a,woodPlot)>112||dist(a,j.goal)>14||!kevPantryJobValid(j))return '';
@@ -33415,9 +33543,10 @@ function kevDoGroundJob(a,j,now){
   if(!site||kevTorchRetired(site.id)||phase>=kevLampEarly||!kevPostSupplies(false)||!kevRoutePostFits(site,p)||site.request&&!kevInstructionNeeds(site))return '';
   const before=[state.wood,state.stone,state.twigs],post={...p,kind:'trailLantern',lit:false,kevPost:true,kevBurns:0};
   state.wood--;state.stone-=2;state.twigs--;state.structures.push(post);
-  if(site.request){const r=kevLampInstruction(),oldBuilt=r.built.slice(),oldStatus=r.status;r.built.push(site.id);
+  if(site.request){const r=kevLampInstruction(),oldBuilt=r.built.slice(),oldStatus=r.status,oldBoard=state.familyInstructionBoard;r.built.push(site.id);
    if(r.scope.every(scope=>r.built.some(id=>kevRouteSites.some(s=>s.id===id&&s.request===scope))||!kevExtraAvailable(scope)))r.status='complete';
-   if(!writeGameSave(true)){state.wood=before[0];state.stone=before[1];state.twigs=before[2];state.structures.splice(state.structures.indexOf(post),1);r.built=oldBuilt;r.status=oldStatus;return '';}
+   familyBoardBuilt(r);
+   if(!writeGameSave(true)){state.wood=before[0];state.stone=before[1];state.twigs=before[2];state.structures.splice(state.structures.indexOf(post),1);r.built=oldBuilt;r.status=oldStatus;if(oldBoard===undefined)delete state.familyInstructionBoard;else state.familyInstructionBoard=oldBoard;return '';}
   }
   return 'I put up a torch to mark '+site.label+'.';
  }
@@ -33708,7 +33837,7 @@ const grandHost={
  groundSelfCover:a=>kevGroundPhase()>=76&&kevLampRound(kevGroundPhase())&&campDistance(a.x,a.y)<680,
  groundStillValid:j=>state.structures.includes(j.p)&&kevCampLamp(j.p)&&!torchPostBurning(j.p)&&!campDanger(j.p.x,j.p.y),
  groundCoverNoticed:helper=>{if(dist(nikoActor(),helper)<275)notify('Mam: The torch posts are still dark. I’ll take the round.');},
- groundOrderValid:j=>kevForageGroundValid(j)&&(j.kind!=='placeRoute'||!kevRouteSites.find(s=>s.id===j.p.id)?.request||kevGroundPhase()<kevLampEarly&&kevInstructionNeeds(kevRouteSites.find(s=>s.id===j.p.id)))&&(typeof kevPantryJobValid!=='function'||kevPantryJobValid(j))&&(!['markedRock','markedTree'].includes(j.kind)||(j.j.actor==='kev'&&state.teamOrders.includes(j.j)&&teamCollectible(j.j.ref)===j.p&&teamOrderReady('kev',j.j,j.p))),
+ groundOrderValid:j=>(j.kind!=='instructionPickup'||familyBoardPickupValid(grandBook.actors.kev,j))&&kevForageGroundValid(j)&&(j.kind!=='placeRoute'||!kevRouteSites.find(s=>s.id===j.p.id)?.request||kevGroundPhase()<kevLampEarly&&kevInstructionNeeds(kevRouteSites.find(s=>s.id===j.p.id)))&&(typeof kevPantryJobValid!=='function'||kevPantryJobValid(j))&&(!['markedRock','markedTree'].includes(j.kind)||(j.j.actor==='kev'&&state.teamOrders.includes(j.j)&&teamCollectible(j.j.ref)===j.p&&teamOrderReady('kev',j.j,j.p))),
  repeatGroundWork:j=>j.kind==='markedRock'&&j.j.actor==='kev'&&state.teamOrders.includes(j.j)&&
   !!state.boulderHits[j.p.id]&&!state.removed.includes(j.p.id),
  groundDusk:()=>kevLampRound(kevGroundPhase()),groundBeforeBed:()=>kevGroundPhase()>=72&&kevGroundPhase()<119,doGrounds:kevDoGroundJob,groundRetry:(j,now)=>{
