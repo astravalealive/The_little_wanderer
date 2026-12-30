@@ -752,6 +752,15 @@ function fenWaterField(x,y){
 function fenTrailX(y){return -2750+265*Math.sin(y*.0017)+110*Math.sin(y*.0041)}
 function fenTrailDistance(x,y){return Math.abs(x-fenTrailX(y))}
 function fenArenaDistance(x,y){return Math.min(Math.hypot(x+3150,y-450),Math.hypot(x+2200,y-2150))}
+// P480: the existing raised fen trail and real reed sites are the guide.
+// These are render-only local landmarks, never world objects or save entries.
+const fenGuideCrossings=Object.freeze([-1300,-560,180,920,1660,2400]);
+const fenGuideReedCells=Object.freeze([[-27,-13],[-23,7],[-29,24]]);
+function fenGuideReedSite(ix,iy){
+ const x=fenPlantX(ix,iy),y=fenPlantY(ix,iy),trailX=fenTrailX(y);
+ return fenReedEligible(ix,iy)?{ix,iy,x,y,trailX,side:Math.sign(x-trailX)}:null;
+}
+
 function fenGroundColour(x,y,coverage){
  // Only the painted silt samples beyond the gameplay gate; its wet accent
  // drops away before the grass. The rules above still read fenWater().
@@ -17477,6 +17486,41 @@ function drawWoodlandFloorV391(nightMix){
 }
 
 
+// Weathered local posts. Their pale cuts face the dry path; reeds mark only
+// real, existing gatherable plants. No torch light, safety effect or collision.
+function paintFenGuidePost(x,y,kind,side=1){
+ ctx.save();ctx.translate(x,y);ctx.lineCap='round';ctx.lineJoin='round';
+ ctx.fillStyle='#27372b66';ctx.beginPath();ctx.ellipse(2,5,16,6,0,0,Math.PI*2);ctx.fill();
+ if(kind==='crossing'){
+  ctx.fillStyle='#4c5140';ctx.beginPath();ctx.moveTo(-11,1);ctx.lineTo(-9,-35);ctx.lineTo(-2,-44);ctx.lineTo(10,-40);ctx.lineTo(11,1);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#777966';ctx.beginPath();ctx.moveTo(-8,-1);ctx.lineTo(-7,-35);ctx.lineTo(-1,-40);ctx.lineTo(6,-36);ctx.lineTo(7,-1);ctx.closePath();ctx.fill();
+  ctx.strokeStyle='#b7b18d';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-5,-23);ctx.lineTo(0,-28);ctx.lineTo(5,-23);ctx.moveTo(-5,-15);ctx.lineTo(0,-20);ctx.lineTo(5,-15);ctx.stroke();
+  ctx.strokeStyle='#3f5740';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-8,-4);ctx.lineTo(0,-7);ctx.lineTo(6,-5);ctx.stroke();
+ }else{
+  ctx.fillStyle='#5b4a35';ctx.fillRect(-4,-43,8,44);ctx.fillStyle='#8b7954';ctx.fillRect(-3,-42,3,41);
+  // The carved bundle and inward-pointing arrow are environmental signage.
+  ctx.fillStyle='#6d583f';ctx.beginPath();ctx.moveTo(-24,-40);ctx.lineTo(24,-40);ctx.lineTo(26*side,-28);ctx.lineTo(24,-17);ctx.lineTo(-24,-17);ctx.closePath();ctx.fill();
+  ctx.strokeStyle='#a99a6e';ctx.lineWidth=1.5;ctx.strokeRect(-21,-38,42,19);
+  ctx.strokeStyle='#c5ba84';ctx.lineWidth=2;ctx.beginPath();for(let k=-1;k<=1;k++){ctx.moveTo(-13*side+k*4,-22);ctx.lineTo(-14*side+k*5,-34);}ctx.moveTo(-18*side,-27);ctx.lineTo(-7*side,-27);ctx.moveTo(2*side,-28);ctx.lineTo(15*side,-28);ctx.lineTo(10*side,-33);ctx.moveTo(15*side,-28);ctx.lineTo(10*side,-23);ctx.stroke();
+  ctx.fillStyle='#d4c69d';ctx.font='600 9px Georgia';ctx.textAlign='center';ctx.fillText('REEDS',0,-44);
+ }
+ ctx.restore();
+}
+function drawFenGuide(left,right,top,bottom){
+ // Roots already bridge the raised track. Only the six confirmed fen crossings
+ // get paired posts; the southern boundary is not mislabeled as safe.
+ for(const y of fenGuideCrossings){const x=fenTrailX(y);if(y<top-80||y>bottom+80||x<left-100||x>right+100||expandedRegion(x,y)?.id!=='fen')continue;
+  paintFenGuidePost(x-82,y+42,'crossing');paintFenGuidePost(x+82,y+42,'crossing');
+ }
+ for(const [ix,iy] of fenGuideReedCells){const q=fenGuideReedSite(ix,iy);if(!q||q.x<left-160||q.x>right+160||q.y<top-80||q.y>bottom+80)continue;
+  // A short worn spur ends at the same actual plant used by Collect/Interact.
+  // It is presentation only and cannot replace or extend ground collision.
+  ctx.save();ctx.lineCap='round';ctx.beginPath();ctx.moveTo(q.trailX+q.side*68,q.y);ctx.quadraticCurveTo((q.trailX+q.x)/2,q.y+9,q.x,q.y);
+  ctx.strokeStyle='#7b7755';ctx.globalAlpha*=.58;ctx.lineWidth=29;ctx.stroke();ctx.strokeStyle='#aa9c74';ctx.globalAlpha*=.74;ctx.lineWidth=16;ctx.stroke();ctx.restore();
+  paintFenGuidePost(q.trailX+q.side*74,q.y+24,'reeds',q.side);
+ }
+}
+
 // V424: coherent, zoom-aware marsh dressing. Decorative art never blocks movement.
 const fenDetailRegion=expandedRegions.find(r=>r.id==='fen');
 function drawFenDetail(night){
@@ -17564,6 +17608,7 @@ function drawFenDetail(night){
   for(let k=-4;k<=4;k++){ctx.fillStyle=k%2?'#77654b':'#89765a';ctx.fillRect(k*20-8,-18,17,36)}
   ctx.strokeStyle='#292f28';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(-95,-24);ctx.lineTo(95,-24);ctx.moveTo(-95,24);ctx.lineTo(95,24);ctx.stroke();ctx.restore();
  }
+ drawFenGuide(left,right,top,bottom);
  ctx.restore();
 }
 
@@ -28046,14 +28091,16 @@ function drawDunesFerryChart(g,sc){
 // The fen renderer and the gathering action use the same planted reed locations.
 function fenPlantX(ix,iy){return (ix+.2+seeded(ix*103+iy*311)*.6)*105}
 function fenPlantY(ix,iy){return (iy+.2+seeded(ix*71-iy*107)*.6)*105}
+function fenReedEligible(ix,iy){
+ const x=fenPlantX(ix,iy),y=fenPlantY(ix,iy);
+ return expandedRegion(x,y)?.id==='fen'&&fenTrailDistance(x,y)>=90&&fenArenaDistance(x,y)>=220&&fenWater(x,y)<=.35&&seeded(ix*293+iy*499+9021)<.65;
+}
 function gatherSkiffLashing(){
  if(state.skiffBerth||state.skiffLashing||expandedRegion(state.x,state.y)?.id!=='fen')return false;
  const col=Math.floor(state.x/105),row=Math.floor(state.y/105);
  for(let iy=row-1;iy<=row+1;iy++)for(let ix=col-1;ix<=col+1;ix++){
   const x=fenPlantX(ix,iy),y=fenPlantY(ix,iy);
-  if(Math.hypot(x-state.x,y-state.y)>75||expandedRegion(x,y)?.id!=='fen'||
-     fenTrailDistance(x,y)<90||fenArenaDistance(x,y)<220||fenWater(x,y)>.35||
-     seeded(ix*293+iy*499+9021)>=.65)continue;
+  if(Math.hypot(x-state.x,y-state.y)>75||!fenReedEligible(ix,iy))continue;
   state.skiffLashing=true;
   save();notify('Haigen twists the swamp reeds into a lashing. Bring it to the Saltwick boathouse with 8 wood.');
   return true;
