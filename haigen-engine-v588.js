@@ -36164,14 +36164,20 @@ function companionMovement(dt=0){
  };
 }
 function companionChoices(){
- if(chosenCampCompanion.phase==='following')return '<h3>Camp companions</h3><p>Inca is travelling with Haigen.</p><button type="button" class="btn" id="companionDismiss">Send Inca back to camp</button>';
+ if(chosenCampCompanion.phase==='following'){
+  const f=companionFrame(),cue=chosenCampCompanion.cue;
+  return '<h3>Camp companions</h3><p>'+(cue==='wait'?'Inca is waiting nearby.':cue==='regroup'?'Inca is regrouping with Haigen.':'Inca is travelling with Haigen.')+'</p>'+
+   (chosenCampCompanion.cueAvailable(f,'wait')&&cue!=='wait'?'<button type="button" class="btn" id="companionWait">Wait here</button>':'')+
+   (chosenCampCompanion.cueAvailable(f,'regroup')&&cue!=='regroup'?'<button type="button" class="btn" id="companionRegroup">Regroup with Haigen</button>':'')+
+   '<button type="button" class="btn" id="companionDismiss">Retreat to camp</button>';
+ }
  if(chosenCampCompanion.phase==='returning')return '<h3>Camp companions</h3><p>Inca is heading back to camp.</p>';
  const reason=chosenCampCompanion.unavailable(companionFrame());
  return '<h3>Camp companions</h3><p>'+(reason||'Ask Inca to come with Haigen. She can make her own way home.')+'</p>'+
   (reason?'':'<button type="button" class="btn" id="companionInvite">Invite Inca</button>');
 }
 function bindCompanionChoices(refresh=()=>ravenPanel('huginn')){
- const invite=$('companionInvite'),dismiss=$('companionDismiss');
+ const invite=$('companionInvite');
  if(invite)invite.onclick=()=>{
   if(!invite.isConnected||!$('overlay').classList.contains('open'))return;
   const m=incaMind();
@@ -36182,10 +36188,13 @@ function bindCompanionChoices(refresh=()=>ravenPanel('huginn')){
   incaActor.eggTravel=0;incaActor.storeTravel=0;incaActor.wait=0;
   close();companionMovement().say('Inca is coming with Haigen.');
  };
- if(dismiss)dismiss.onclick=()=>{
-  if(!dismiss.isConnected||!$('overlay').classList.contains('open'))return;
-  if(chosenCampCompanion.dismiss(companionFrame(),companionMovement()))close();
- };
+ for(const [id,kind] of [['companionWait','wait'],['companionRegroup','regroup'],['companionDismiss','retreat']]){
+  const button=$(id);if(!button)continue;
+  button.onclick=()=>{
+   if(!button.isConnected||!$('overlay').classList.contains('open'))return;
+   if(chosenCampCompanion.command(companionFrame(),companionMovement(),kind))close();else refresh();
+  };
+ }
 }
 function tickChosenCompanion(dt){
  return chosenCampCompanion.phase!=='idle'&&chosenCampCompanion.tick(companionFrame(),companionMovement(dt));

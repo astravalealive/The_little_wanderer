@@ -1,9 +1,9 @@
 /* Player-directed camp companion. Deliberately transient; saves hold only real actor positions. */
 window.HaigenCampCompanion=function(){
  const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y), point=a=>({x:a.x,y:a.y});
- let phase='idle', trail=[], target=null, progress=null, lastProgress=0, started=0;
+ let phase='idle', cue=null, cueUntil=0, trail=[], target=null, progress=null, lastProgress=0, started=0;
  function reset(move){
-  trail=[];target=null;progress=null;started=0;lastProgress=0;phase='idle';move.reset();
+  trail=[];target=null;progress=null;started=0;lastProgress=0;cue=null;cueUntil=0;phase='idle';move.reset();
  }
  function unavailable(f){
   if(!f.outside||f.manualInca)return 'Choose a companion while controlling Haigen outdoors on land.';
@@ -25,11 +25,28 @@ window.HaigenCampCompanion=function(){
   reset(move);phase='returning';started=f.now;progress=point(f.follower);lastProgress=f.now;
   move.say(message);return true;
  }
+ function clearCue(f,move,message=''){
+  if(!cue)return;
+  cue=null;cueUntil=0;target=null;progress=point(f.follower);lastProgress=f.now;move.reset();if(message)move.say(message);
+ }
+ function cueAvailable(f,kind){
+  if(phase!=='following'||!f.outside||f.manualInca||!f.follower.ready||f.follower.room||f.follower.napping||
+     !f.fit||f.busy||!f.safe(f.follower)||!f.safe(f.leader))return false;
+  const gap=distance(f.follower,f.leader);
+  return kind==='wait'?gap<=140&&f.walkable(f.follower):kind==='regroup'?gap<=320&&f.walkable(f.leader):false;
+ }
+ function command(f,move,kind){
+  if(kind==='retreat')return !f.manualInca&&f.follower.ready&&!f.follower.room&&dismiss(f,move,'Inca is retreating to camp.');
+  if(!cueAvailable(f,kind))return false;
+  if(cue)clearCue(f,move);else move.reset();target=null;progress=point(f.follower);lastProgress=f.now;
+  cue=kind;cueUntil=f.now+(kind==='wait'?15000:10000);
+  move.say(kind==='wait'?'Inca will wait here for a moment.':'Inca is regrouping with Haigen.');return true;
+ }
  function tick(f,move){
   if(phase==='idle')return false;
   const a=f.follower,p=f.leader;
   if(f.manualInca){reset(move);move.say('You are controlling Inca now. The outing has ended.');return false;}
-  if(!a.ready||a.room){reset(move);return false;}
+  if(!a.ready||a.room||a.napping){reset(move);return false;}
   if(phase==='following'){
    if(!f.outside)dismiss(f,move,'Inca stays on land and heads back to camp.');
    else if(!f.safe(a)||!f.safe(p)||!f.fit||f.busy||distance(a,p)>490){
@@ -49,10 +66,24 @@ window.HaigenCampCompanion=function(){
    }
   }else{
    if(f.walkable(p)&&distance(p,trail.at(-1))>=28){trail.push(point(p));if(trail.length>24)trail.shift();}
-   // A bounded field detour is subordinate to the outing’s safety and trail.
-   if(move.fieldWork?.()){target=null;progress=point(a);lastProgress=f.now;return true;}
-   // Leave room for players to turn around or reach a door.
-   if(distance(a,p)<112){target=null;progress=point(a);lastProgress=f.now;move.stop();return true;}
+   const gap=distance(a,p);
+   if(cue&&(f.now>=cueUntil||gap>320||!f.walkable(cue==='wait'?a:p))){
+    clearCue(f,move,'Inca is following Haigen again.');move.stop();return true;
+   }
+   if(cue==='wait'){progress=point(a);lastProgress=f.now;move.stop();return true;}
+   if(cue==='regroup'&&gap<=75){clearCue(f,move,'Inca has regrouped with Haigen.');move.stop();return true;}
+   // A bounded field detour is subordinate to the outing’s safety, cues and trail.
+   if(!cue&&move.fieldWork?.()){target=null;progress=point(a);lastProgress=f.now;return true;}
+   // Leave room for normal turns and doors; regroup closes only to a safe gap.
+   if(!cue&&gap<112){target=null;progress=point(a);lastProgress=f.now;move.stop();return true;}
+   if(cue==='regroup'){
+    // The existing real navigator checks obstacles; pursue the fresh dry leader point,
+    // never a stale waiting point or a new teleport destination.
+    if(!target||distance(target,p)>24){target=point(p);}
+    move.walk(target,65);
+    if(!progress||distance(a,progress)>=16){progress=point(a);lastProgress=f.now;}
+    return true;
+   }
    if(target&&(distance(a,target)<=25||distance(target,p)<75))target=null;
    if(!target){
     // Follow an actual point the leader stood on, not a straight-line offset through scenery.
@@ -68,5 +99,5 @@ window.HaigenCampCompanion=function(){
   if(!progress||distance(a,progress)>=16){progress=point(a);lastProgress=f.now;}
   return true;
  }
- return {get phase(){return phase;},unavailable,invite,dismiss,tick};
+ return {get phase(){return phase;},get cue(){return cue;},cueAvailable,command,unavailable,invite,dismiss,tick};
 };

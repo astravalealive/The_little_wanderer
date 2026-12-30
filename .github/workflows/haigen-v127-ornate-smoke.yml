@@ -71,6 +71,8 @@ on:
       - tests/live/haigen-talk-scroll.cjs
       - tests/live/haigen-companion-invite.cjs
       - tests/live/companion-field-roles.cjs
+      - tests/live/companion-regroup-cues.cjs
+      - tests/live/companion-cues-unit.cjs
       - prototypes/niko-sandbox/**
       - mothlight-vale.js
       - tests/mothlight-vale.cjs
@@ -187,6 +189,8 @@ on:
       - tests/live/haigen-talk-scroll.cjs
       - tests/live/haigen-companion-invite.cjs
       - tests/live/companion-field-roles.cjs
+      - tests/live/companion-regroup-cues.cjs
+      - tests/live/companion-cues-unit.cjs
       - prototypes/niko-sandbox/**
       - mothlight-vale.js
       - tests/mothlight-vale.cjs
@@ -478,6 +482,8 @@ jobs:
           node tests/live/haigen-talk-scroll.cjs
           node tests/live/haigen-companion-invite.cjs
           node tests/live/companion-field-roles.cjs
+          node tests/live/companion-cues-unit.cjs
+          node tests/live/companion-regroup-cues.cjs
 
   save-and-family-browser:
     runs-on: ubuntu-latest
