@@ -1,6 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
+const contextHandoff=process.argv.includes('--context-handoff');
 const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8794/haigen.html');
 assert.equal(url.hostname,'127.0.0.1');
 (async()=>{
@@ -55,6 +56,7 @@ assert.equal(url.hostname,'127.0.0.1');
       return {visitor,valid:dist(visitor,v)<96,phase:sharedRaftRide('brian')?.phase,who:sharedRaftRide('brian')?.who};
      },
      get(kind){const q=sharedRaftRide(kind),p=sharedRaftPorts(kind);return {q:q?{...q}:null,from:p?.from,persistedRide};},
+     handoff(kind){const q=sharedRaftRide(kind);return {who:controlledSibling,raftAfloat:state.raftAfloat,ride:q?structuredClone(q):null,berth:state.raftBerth,haigen:{x:state.x,y:state.y},inca:{x:incaActor.x,y:incaActor.y},cam:{x:cam.x,y:cam.y},detached:cameraDetached,held:Object.keys(keys).filter(k=>keys[k]),readyInca:incaActor.ready};},
      ticks(kind,actor,to){
       pageSuspended=true;const a=sharedRaftActor(actor);
       let dx=a.x,dy=a.y,max=0,water=0,arrived=false,phases=[];
@@ -100,6 +102,10 @@ assert.equal(url.hostname,'127.0.0.1');
   const mid=await page.evaluate(()=>shareQA.ticks('main','inca','midway'));
   assert.equal(mid.q.phase,'afloat',JSON.stringify(mid));assert.ok(mid.water>300&&mid.max<=8.51);
   assert.equal(mid.save,true);assert.equal(mid.otherSame,true);
+  if(contextHandoff){const read=()=>page.evaluate(()=>shareQA.handoff('main')),pick=who=>page.getByRole('button',{name:'Control '+(who==='inca'?'Inca':'Haigen'),exact:true}).tap({timeout:30000});const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),before=await read();assert.equal(before.who,'inca');assert.equal(before.ride.who,'inca');assert.equal(before.ride.phase,'afloat');await pick('haigen');const other=await read();assert.equal(other.who,'haigen');assert.deepEqual(other.ride,before.ride);assert.equal(other.detached,false);assert.ok(distance(other.cam,other.haigen)<180);assert.deepEqual(other.held,[]);await pick('inca');const back=await read();assert.equal(back.who,'inca');assert.deepEqual(back.ride,before.ride);assert.ok(distance(back.cam,back.inca)<180);assert.equal(back.detached,false);assert.deepEqual(back.held,[]);
+   const arrived=await page.evaluate(()=>shareQA.ticks('main','inca','end'));assert.ok(arrived.arrived&&arrived.dry&&arrived.water>300&&arrived.max<=8.51);assert.equal(arrived.from,'island');
+   await page.evaluate(()=>shareQA.fixture('main','haigen','haigen'));await page.locator('#interactBtn').tap();await page.locator('#sharedRaftManual').tap();const steer=await page.evaluate(()=>shareQA.legacy());assert.ok(steer.before&&steer.able&&!steer.reserved);const manual=await read();assert.ok(manual.raftAfloat&&manual.readyInca);await pick('inca');const refused=await read();assert.equal(refused.who,'haigen');assert.equal(refused.raftAfloat,true);assert.deepEqual(refused.ride,manual.ride);assert.equal(refused.berth,manual.berth);assert.equal(refused.detached,manual.detached);assert.ok(distance(refused.cam,manual.cam)<8);assert.ok(distance(refused.haigen,manual.haigen)<8);assert.deepEqual(errors,[]);console.log('PASS actual shared raft custody and manual afloat refusal',width,height,JSON.stringify({before,other,back,arrived,manual,refused}));await page.close();continue;
+  }
   const stole=await page.evaluate(()=>shareQA.steal('main'));
   assert.deepEqual(stole,{was:'inca',normalBlocked:true,guestBlocked:true,rider:'inca',originalStill:true});
   await page.reload({waitUntil:'domcontentloaded'});await ready();

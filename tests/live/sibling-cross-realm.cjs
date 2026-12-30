@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
 const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8766/haigen.html');assert.equal(url.hostname,'127.0.0.1');
-const xy=a=>[a.x,a.y];
+const contextHandoff=process.argv.includes('--context-handoff');const xy=a=>[a.x,a.y];
 const moved=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 (async()=>{
  const b=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});
@@ -36,7 +36,7 @@ const moved=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
      snap(){return {kind:nikoVisit?'vale':alfheimVisit?'alfheim':'midgard',who:controlledSibling,
       here:(nikoVisit||alfheimVisit)?xy(nikoVisit||alfheimVisit):null, a:xy(state),i:xy(incaActor),anchor:awayPortal?.visit.entry,
       toast:$('toast')?.textContent,readyInca:incaActor.ready,away:awayPortal?{...xy(awayPortal.visit),who:awayPortal.visit.who,elapsed:awayPortal.visit.awayTime||0}:null,
-      dry:nikoLand(nikoActor()),hasStump:!!alfheimStumpVisit,error:$('worldError').textContent};},
+      dry:nikoLand(nikoActor()),hasStump:!!alfheimStumpVisit,error:$('worldError').textContent,cam:{x:cam.x,y:cam.y},detached:cameraDetached,held:Object.keys(keys).filter(k=>keys[k]),padNeedsNeutral,pressed:{haigen:document.querySelector('[aria-label=\"Control Haigen\"]')?.getAttribute('aria-pressed'),inca:document.querySelector('[aria-label=\"Control Inca\"]')?.getAttribute('aria-pressed')}};},
      sync(){if(!writeGameSave(true))throw Error(window.__haigenLastSaveError);},
      exercise(){let n=0,m=0,dry=true,max=0;for(;n<1200&&awayPortal;n++){
       const {kind,visit:v}=awayPortal,at=xy(v);time+=50;realBackground(50);
@@ -51,18 +51,19 @@ const moved=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   await p.getByRole('button',{name:kind==='vale'?'Enter Mothlight Vale':'Enter Álfheim',exact:true}).tap({timeout:12000});
   await p.waitForFunction(k=>portalQA.snap().kind===k,kind);
   const before=await snap();
-  await select(other);const switched=await snap();assert.equal(switched.kind,'midgard');assert.equal(switched.who,other);assert.equal(switched.away.who,who);
+  await select(other);const switched=await snap();assert.equal(switched.kind,'midgard');assert.equal(switched.who,other);assert.equal(switched.away.who,who);assert.deepEqual(switched.held,[]);assert.equal(switched.detached,false);assert.ok(moved(switched.cam,switched[other==='inca'?'i':'a'])<180,'actual Midgard camera follows selected sibling');console.log('ACTUAL realm boundary handoff',kind,who,width,height,JSON.stringify({before,switched}));
   assert.ok(moved(switched.away,before.here)<8);assert.ok(moved(switched[other==='inca'?'i':'a'],before[other==='inca'?'i':'a'])<15,JSON.stringify({before,switched}));
   await p.evaluate(()=>portalQA.sync());await p.reload({waitUntil:'domcontentloaded'});await ready();
   const reloaded=await snap();assert.equal(reloaded.who,other);assert.equal(reloaded.away.who,who);assert.ok(moved(reloaded.away,switched.away)<12);
-  await select(who);const revisit=await snap();assert.equal(revisit.kind,kind,JSON.stringify(revisit));assert.equal(revisit.who,who);assert.ok(moved(revisit.here,reloaded.away)<12);
-  await select(other);const left=await snap();
+  await select(who);const revisit=await snap();assert.equal(revisit.kind,kind,JSON.stringify(revisit));assert.equal(revisit.who,who);assert.ok(moved(revisit.here,reloaded.away)<12);assert.deepEqual(revisit.held,[]);assert.equal(revisit.detached,false);assert.equal(revisit.pressed[who],'true');
+  let left;if(contextHandoff){await p.keyboard.down('w');const held=await snap();assert.ok(held.held.includes('w'),'actual keyboard was held');
+  const button=p.getByRole('button',{name:other==='inca'?'Control Inca':'Control Haigen',exact:true}),r=await button.boundingBox();assert.ok(r);await p.touchscreen.tap(r.x+r.width/2,r.y+r.height/2);left=await snap();await p.keyboard.up('w');assert.deepEqual(left.held,[]);assert.equal(left.kind,'midgard');assert.equal(left.who,other);assert.equal(left.away.who,who);assert.ok(moved(left.cam,left[other==='inca'?'i':'a'])<180);assert.ok(moved(left.away,held.here)<80,'bounded real movement before actual trusted handoff, no remote jump');console.log('PASS realm held-key handoff',kind,who,width,height,JSON.stringify({held:held.held,away:left.away,selected:left.who,cam:left.cam}));}else{await select(other);left=await snap();}
   const motion=await p.evaluate(()=>portalQA.exercise());
   assert.ok(motion.dry&&motion.m>10&&motion.max<=7.3,JSON.stringify(motion));
   assert.equal(motion.result.away,null,JSON.stringify(motion));assert.equal(motion.result.who,other);assert.equal(motion.result.kind,'midgard');
   assert.deepEqual(xy(motion.result[other==='inca'?'i':'a']),xy(left[other==='inca'?'i':'a']),'offscreen return never changes the sibling being controlled');
   assert.ok(moved(motion.result[who==='inca'?'i':'a'],left.anchor)<115);
-  await select(who);assert.equal((await snap()).kind,'midgard');assert.deepEqual(errors,[]);
+  await select(who);const final=await snap();assert.equal(final.kind,'midgard');assert.equal(final.who,who);assert.ok(moved(final.cam,final[who==='inca'?'i':'a'])<180);assert.deepEqual(final.held,[]);assert.equal(final.detached,false);assert.deepEqual(errors,[]);
   console.log('PASS',kind,who,width,height,motion.m,'dry autonomous steps; touch swap and reload');
   await p.close();
  }}finally{await b.close();}

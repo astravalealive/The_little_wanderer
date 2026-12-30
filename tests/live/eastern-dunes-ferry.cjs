@@ -5,7 +5,7 @@ const game=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8771/haigen.h
 assert.equal(game.hostname,'127.0.0.1','Use a disposable local origin');
 (async()=>{
  const b=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});
- try{for(const [width,height] of [[390,844],[844,390],[1024,768]]){
+ const contextHandoff=process.argv.includes('--context-handoff');try{for(const [width,height] of contextHandoff?[[390,844],[1024,768]]:[[390,844],[844,390],[1024,768]]){
   const p=await b.newPage({viewport:{width,height},hasTouch:true,isMobile:true}),errors=[];
   p.on('pageerror',e=>errors.push(e.message));
   await p.route('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js',r=>r.fulfill({path:process.env.JSZIP_FILE||require.resolve('jszip/dist/jszip.min.js'),contentType:'text/javascript'}));
@@ -26,7 +26,7 @@ assert.equal(game.hostname,'127.0.0.1','Use a disposable local origin');
       return {trip:dunesFerryTrip?.to||null,berth:dunesFerryBerth(),at:[Math.round(state.x),Math.round(state.y)],
        saved:[Math.round(d.x),Math.round(d.y)],dry:islandDepth(state.x,state.y),inca:[incaActor.x,incaActor.y],
        skiff:state.skiffBerth,order:state.playerInstruction?.label,wood:state.wood,
-       encounter:[th?.phase,th?.alert],controlled:controlledSibling,toolDisabled:actionButtonState().toolDisabled};
+       encounter:[th?.phase,th?.alert],controlled:controlledSibling,toolDisabled:actionButtonState().toolDisabled,cam:[cam.x,cam.y],detached:cameraDetached,zoom:worldZoom(),held:Object.keys(keys).filter(k=>keys[k])};
      },
      sail(limit=420){let wet=-Infinity,count=0;for(let i=0;i<limit&&dunesFerryTrip;i++){
       update(50);if(dunesFerryTrip){wet=Math.max(wet,islandDepth(state.x,state.y));count++}
@@ -63,10 +63,13 @@ assert.equal(game.hostname,'127.0.0.1','Use a disposable local origin');
   await p.evaluate(()=>ferryQA.sail(85));const mid=await read();assert.ok(mid.at[0]>4000&&mid.dry<0);
   if(process.env.FERRY_SCREENS){fs.mkdirSync(process.env.FERRY_SCREENS,{recursive:true});await p.screenshot({path:process.env.FERRY_SCREENS+'/underway-'+width+'.png'});}
   assert.ok(Math.hypot(mid.inca[0]-1310,mid.inca[1]-1750)<500,'Inca continues near camp without travelling');assert.equal(mid.controlled,'haigen');
+  let denied=null;if(contextHandoff){await p.getByRole('button',{name:'Control Inca',exact:true}).tap({timeout:30000});denied=await read();console.log('ACTUAL ferry portrait',width,height,JSON.stringify({mid,denied}));assert.equal(denied.controlled,'haigen');assert.equal(denied.trip,'dunes');assert.equal(denied.berth,mid.berth);assert.deepEqual(denied.saved,mid.saved);assert.equal(denied.toolDisabled,true);assert.equal(denied.zoom,mid.zoom);assert.equal(denied.detached,mid.detached);assert.ok(Math.hypot(denied.cam[0]-denied.at[0],denied.cam[1]-denied.at[1])<280,'camera stays with moving vessel');}
   await reload();assert.deepEqual((await read()).at,[3500,8260]);assert.equal((await read()).trip,null);
   await label('Sail to the Dunes');await tap();const arrived=await p.evaluate(()=>ferryQA.sail());
   assert.equal(arrived.trip,null);assert.equal(arrived.berth,'dunes');assert.deepEqual(arrived.at,[7500,7450]);assert.deepEqual(arrived.saved,[7500,7450]);
   assert.ok(arrived.count>200&&arrived.wet<0&&arrived.dry>15);assert.equal(arrived.wood,17);assert.equal(arrived.skiff,'island');assert.equal(arrived.order,'Test existing order');
+  if(contextHandoff){await p.getByRole('button',{name:'Control Inca',exact:true}).tap({timeout:30000});const dockSwap=await read();assert.equal(dockSwap.controlled,'inca');assert.equal(dockSwap.trip,null);console.log('ACTUAL dry dock swap',JSON.stringify(dockSwap));assert.ok(Math.hypot(dockSwap.cam[0]-dockSwap.inca[0],dockSwap.cam[1]-dockSwap.inca[1])<180);assert.deepEqual(dockSwap.held,[]);await p.getByRole('button',{name:'Control Haigen',exact:true}).tap({timeout:30000});const dockReturn=await read();assert.equal(dockReturn.controlled,'haigen');assert.ok(Math.hypot(dockReturn.cam[0]-dockReturn.at[0],dockReturn.cam[1]-dockReturn.at[1])<180);console.log('PASS actual underway refusal and dry dock handoff',width,height,JSON.stringify({denied,dockSwap,dockReturn}));
+  await reload();const resumed=await read();assert.equal(resumed.trip,null);assert.equal(resumed.berth,'dunes');assert.ok(resumed.dry>15);assert.equal(resumed.wood,17);assert.equal(resumed.skiff,'island');assert.deepEqual(errors,[]);console.log('PASS actual context-only dry reload, no phantom trip or changed supplies',width,height,JSON.stringify(resumed));await p.close();continue;}
   await reload();await label('Sail to Saltwick');
   await p.evaluate(()=>ferryQA.movement(1,300));assert.ok((await read()).at[0]>7530);
   const rested=await p.evaluate(()=>ferryQA.idleAtDock());assert.deepEqual(rested.encounter,['buried',0]);

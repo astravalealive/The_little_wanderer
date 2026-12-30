@@ -179,6 +179,7 @@ jobs:
           node tests/live/brian-lake-voyage.cjs
           node tests/live/lodge-entry-distance.cjs
           node tests/live/shared-family-rafts.cjs
+          node tests/live/shared-family-rafts.cjs --context-handoff
           node tests/live/jager-stone-guard.cjs
           node tests/live/jager-independent-companion.cjs
           node tests/live/jager-mind-browser.cjs

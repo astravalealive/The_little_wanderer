@@ -441,6 +441,7 @@ jobs:
           export GAME_PROFILE_URL=http://127.0.0.1:8771/haigen.html
           node tests/live/eastern-river-mouth.cjs
           node tests/live/eastern-dunes-ferry.cjs
+          node tests/live/eastern-dunes-ferry.cjs --context-handoff
           node tests/live/dune-pass-foot-route.cjs
           node tests/dunewatch-basin.cjs
           node tests/dunewatch-live.cjs
@@ -477,6 +478,7 @@ jobs:
           node tests/mothlight-released-wildlife.cjs
           node tests/live/niko-vale-hud.cjs
           node tests/live/sibling-cross-realm.cjs
+          node tests/live/sibling-cross-realm.cjs --context-handoff
           node tests/live/niko-portal-round-trip.cjs
           node tests/live/niko-mind-browser.cjs
           node tests/live/alfheim-terrace.cjs
@@ -590,6 +592,7 @@ jobs:
           curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8766/haigen.html -o /dev/null
           GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/regional-landscape-camera.cjs
           GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/regional-follow-door.cjs
+          GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/regional-follow-door.cjs --context-handoff
           GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/great-hall-preview.cjs
           node tests/live/ashen-bridge-route.cjs
           JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")" node tests/live/dry-lands-route.cjs
