@@ -9,6 +9,7 @@ on:
       - 'ember-vault-backdrop.webp'
       - 'tests/live/ember-vault-review.cjs'
       - 'tests/live/ember-exterior-crossing.cjs'
+      - 'tests/live/ember-waymarks.cjs'
       - 'tests/live/door-sibling-parity.cjs'
       - 'ember-commons-review.js'
       - 'ember-rooms-fittings.webp'
@@ -145,6 +146,7 @@ jobs:
           export JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")"
           export GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html
           node tests/live/ember-vault-live.cjs
+          EMBER_WIDTH=1024 node tests/live/ember-waymarks.cjs
   live-lower-crossing:
     runs-on: ubuntu-latest
     timeout-minutes: 9
@@ -165,6 +167,7 @@ jobs:
           export JSZIP_FILE="$(node -p "require.resolve('jszip/dist/jszip.min.js')")"
           export GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html
           node tests/live/ember-storage-live.cjs
+          EMBER_WIDTH=390 node tests/live/ember-waymarks.cjs
   live-east-quarters:
     runs-on: ubuntu-latest
     timeout-minutes: 9
