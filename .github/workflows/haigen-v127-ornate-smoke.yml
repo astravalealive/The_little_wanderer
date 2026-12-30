@@ -434,7 +434,7 @@ jobs:
           node tests/live/frost-transition.cjs
           node tests/live/fen-raised-trail.cjs
           node tests/live/rainforest-canopy.cjs
-          node tests/live/route-ground-readiness.cjs
+          GAME_PROFILE_URL=http://127.0.0.1:8766/haigen.html node tests/live/route-ground-readiness.cjs
           node tests/live/offscreen-wildlife.cjs
           REBIRTH_QA_URL=http://127.0.0.1:8766/haigen.html node tests/live/rebirth-bird-pixel.cjs
           REBIRTH_QA_URL=http://127.0.0.1:8766/haigen.html node tests/live/rebirth-detail-pixel.cjs
