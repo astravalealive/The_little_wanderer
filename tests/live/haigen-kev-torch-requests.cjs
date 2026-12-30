@@ -1,0 +1,48 @@
+'use strict';
+const assert=require('node:assert/strict'),crypto=require('node:crypto'),{chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
+const url=new URL(process.env.GAME_PROFILE_URL||'http://127.0.0.1:8876/haigen.html');assert.equal(url.hostname,'127.0.0.1');
+const question='Ask kev to put up more torches around camp and the roads around camp';
+(async()=>{const b=await chromium.launch({headless:true,args:['--no-sandbox','--disable-dev-shm-usage'],...(process.env.CHROMIUM_EXE?{executablePath:process.env.CHROMIUM_EXE}:{channel:'chrome'})});try{
+ for(const [width,height] of [[390,844],[1024,768]].filter(([w])=>!process.env.TORCH_WIDTH||w===+process.env.TORCH_WIDTH)){
+ const p=await b.newPage({viewport:{width,height},isMobile:true,hasTouch:true,deviceScaleFactor:1}),errors=[];
+ p.on('pageerror',e=>{errors.push(e.message);console.error('PAGE ERROR',e.message)});p.setDefaultTimeout(120000);p.setDefaultNavigationTimeout(180000);
+ await p.route('**/haigen-engine-v588.js?*',async r=>{const response=await r.fetch(),buf=await response.body();if(process.env.TORCH_ENGINE_SHA)assert.equal(crypto.createHash('sha256').update(buf).digest('hex'),process.env.TORCH_ENGINE_SHA);const source=buf.toString('utf8'),mark=' window.__v127Bridge={';assert.equal(source.split(mark).length,2);await r.fulfill({response,body:source.replace(mark,`
+ window.torchRequestQA={
+  read(){return {order:state.kevLampInstruction?structuredClone(state.kevLampInstruction):null,posts:state.structures.filter(p=>p.id?.startsWith?.('kev-extra-')).map(p=>({...p,dry:walkingLakeLevel(p.x,p.y),road:roadDistance(p.x,p.y)})),stock:[state.wood,state.stone,state.twigs],lightDay:state.kevTorchRequestDay??null,haigen:{x:state.x,y:state.y},kev:{x:grandBook.actors.kev.x,y:grandBook.actors.kev.y},stored:localStorage.getItem('wandererV127PreviewSave'),parse:typeof parseKevLampRequest==='function'};},
+  setup(remote=false){close();pageSuspended=true;state.autonomy=false;state.resting=false;controlledSibling='haigen';state.campClearingDone=true;state.daytime=180*120+42;state.wood=40;state.stone=30;state.twigs=30;state.teamOrders=[];delete state.kevLampInstruction;delete state.kevTorchRequestDay;state.kevRetiredTorchSites=[];state.structures=state.structures.filter(p=>typeof p.id!=='string'||!p.id.startsWith('kev-extra-'));
+   const a=grandBook.actors.kev,r=grandparents.runtime.kev;Object.assign(a,{food:96,energy:98});r.task=null;r.pose='idle';state.health=100;state.hunger=100;state.energy=100;
+   const grid=[];for(let x=1170;x<=1830;x+=25)for(let y=1200;y<=1930;y+=25)if(grandStand(x,y)&&!campDanger(x,y))grid.push({x,y});
+   const sites=kevRouteSites.filter(s=>s.request).map(site=>({site,valid:Array.from({length:36},(_,i)=>{const radius=[56,78,100][Math.floor(i/12)],angle=i%12*Math.PI/6;return {x:Math.round(site.x+Math.cos(angle)*radius),y:Math.round(site.y+Math.sin(angle)*radius),id:site.id}}).filter(p=>kevRoutePostFits(site,p))}));
+   const camp=sites.find(s=>s.site.request==='camp'&&s.valid.length),road=sites.find(s=>s.site.request==='road'&&s.valid.length);if(!camp||!road)throw Error('no dry optional worksite: '+JSON.stringify(sites));
+   const g=grid.filter(p=>dist(p,camp.valid[0])>140&&dist(p,camp.valid[0])<320).sort((p,q)=>dist(p,camp.valid[0])-dist(q,camp.valid[0])).find(p=>grid.some(q=>dist(p,q)>35&&dist(p,q)<90&&grandMindClear(p,q)));if(!g)throw Error('no dry actor pair');
+   const h=grid.find(q=>remote?dist(g,q)>320:dist(g,q)>35&&dist(g,q)<90&&grandMindClear(g,q));if(!h)throw Error('no Haigen fixture');Object.assign(a,g);Object.assign(state,h);cam.x=h.x;cam.y=h.y;kevGroundScanAt=0;kevGroundRetry.clear();
+   return {saved:writeGameSave(true),sites:sites.map(s=>({id:s.site.id,count:s.valid.length})),...this.read()};},
+  grammar(q){return parseKevLampRequest(q);},
+  open(){haigenTalkPanel();},
+  tick(limit){close();let steps=0,travel=0,moves=0,maxStep=0,changes=[],dry=true,jobTrace=[];const a=grandBook.actors.kev;for(;steps<limit;steps++){
+   const previous={x:a.x,y:a.y},before=state.structures.filter(p=>p.id?.startsWith?.('kev-extra-')).length,stock=[state.wood,state.stone,state.twigs];state.residentClock+=50;grandparents.tick(50,state.residentClock);
+   const d=dist(a,previous);if(d>.001){travel+=d;moves++;maxStep=Math.max(maxStep,d);dry=dry&&grandStand(a.x,a.y);}
+   const job=grandparents.runtime.kev.task?.ground;if(job?.kind==='placeRoute'&&job.p.id.startsWith('kev-extra-')&&jobTrace.at(-1)!==job.p.id)jobTrace.push(job.p.id);
+   if(state.structures.filter(p=>p.id?.startsWith?.('kev-extra-')).length>before){const post=state.structures.filter(p=>p.id?.startsWith?.('kev-extra-')).at(-1);changes.push({id:post.id,delta:[state.wood-stock[0],state.stone-stock[1],state.twigs-stock[2]],distance:dist(a,post),dry:walkingLakeLevel(post.x,post.y),road:roadDistance(post.x,post.y)});}
+   if(state.kevLampInstruction?.status==='complete')break;
+  }return {steps,travel,moves,maxStep,dry,changes,jobTrace,...this.read()};},
+  noSupplies(){state.wood=8;state.stone=2;state.twigs=0;kevGroundScanAt=0;return writeGameSave(true);},
+  retired(){state.kevRetiredTorchSites=kevRouteSites.filter(s=>s.request).map(s=>s.id);return writeGameSave(true);}
+ };`+mark)});});
+ const ready=()=>p.waitForFunction(()=>window.__haigenWorldReady&&window.__v127UIReady&&window.torchRequestQA,null,{timeout:Number(process.env.TORCH_READY_MS)||180000});
+ await p.goto(url.href,{waitUntil:'domcontentloaded'});await ready();
+ const read=()=>p.evaluate(()=>torchRequestQA.read()),send=async text=>{await p.evaluate(()=>torchRequestQA.open());await p.locator('#haigenTalkInput').fill(text);await p.locator('#haigenTalkSend').tap();await p.waitForFunction(()=>!document.querySelector('#haigenTalkSend')?.disabled,null,{timeout:30000});return p.locator('#haigenTalkHistory').innerText();};
+ assert.equal(await p.evaluate(()=>torchRequestQA.grammar('Why did Kev build torches?')),null);assert.equal(await p.evaluate(()=>torchRequestQA.grammar('Ask Kev not to build torches')),null);assert.deepEqual(await p.evaluate(()=>torchRequestQA.grammar('Could you please ask Grandad Kev to light the torches?')),{kind:'light',scope:['camp','road']});
+ let f=await p.evaluate(()=>torchRequestQA.setup(true));assert.equal(f.saved,true);assert.ok(Math.hypot(f.haigen.x-f.kev.x,f.haigen.y-f.kev.y)>320);let text=await send(question);assert.match(text,/I’ve put it on my list/);let pending=await read();assert.equal(pending.order.status,'pending');assert.equal(pending.posts.length,0);assert.deepEqual(pending.stock,f.stock);text=await send(question);assert.match(text,/I still have your request/);assert.deepEqual((await read()).order,pending.order);
+ await p.reload({waitUntil:'domcontentloaded'});await ready();let loaded=await read();assert.deepEqual(loaded.order,pending.order);assert.equal(loaded.posts.length,0);console.log('PASS remote pending, duplicate and ordinary reload',width+'x'+height);
+ f=await p.evaluate(()=>torchRequestQA.setup(false));assert.equal(f.saved,true);assert.ok(Math.hypot(f.haigen.x-f.kev.x,f.haigen.y-f.kev.y)<105);
+ await p.evaluate(()=>window.__haigenSaveWriteBlocked=true);try{text=await send(question);assert.match(text,/couldn’t save/);assert.equal((await read()).order,null);}finally{await p.evaluate(()=>window.__haigenSaveWriteBlocked=false);}
+ text=await send(question);assert.match(text,/I’ve told Kev/);const received=await read();assert.equal(received.order.status,'received');assert.equal(received.posts.length,0);assert.deepEqual(received.stock,f.stock);text=await send(question);assert.match(text,/already has your request/);assert.deepEqual((await read()).order,received.order);console.log('PASS local receipt, blocked request save and no immediate resource debit',width+'x'+height);
+ const job=await p.evaluate(()=>torchRequestQA.tick(2200));console.log('ACTUAL TORCH TRACE',width+'x'+height,JSON.stringify({...job,stored:undefined,sites:f.sites}));assert.equal(job.order.status,'complete');assert.equal(job.posts.length,2);assert.equal(job.jobTrace.length,2);assert.ok(job.travel>100&&job.moves>20&&job.maxStep<15&&job.dry,JSON.stringify(job));assert.equal(job.changes.length,2);for(const x of job.changes){assert.deepEqual(x.delta,[-1,-2,-1]);assert.ok(x.distance<=62&&x.road>32&&x.road<=100&&x.dry>1.045);}
+ await p.reload({waitUntil:'domcontentloaded'});await ready();const done=await read();assert.deepEqual(done.order,job.order);assert.deepEqual(done.posts.map(p=>p.id),job.posts.map(p=>p.id));
+ await p.evaluate(()=>torchRequestQA.setup(false));assert.equal(await p.evaluate(()=>torchRequestQA.noSupplies()),true);text=await send(question);assert.match(text,/I’ve told Kev/);const short=await p.evaluate(()=>torchRequestQA.tick(60));assert.equal(short.order.status,'received');assert.equal(short.posts.length,0);
+ await p.evaluate(()=>torchRequestQA.setup(false));assert.equal(await p.evaluate(()=>torchRequestQA.retired()),true);text=await send(question);assert.match(text,/no further marked sites/);assert.equal((await read()).order,null);
+ await p.evaluate(()=>torchRequestQA.setup(false));text=await send('Ask Kev to light the torches');assert.match(text,/next round/);const light=await read();assert.equal(light.order.kind,'light');assert.equal(light.lightDay,120);assert.equal(light.posts.length,0);assert.deepEqual(errors,[]);
+ console.log('PASS actual Haigen Kev torch request',width+'x'+height,JSON.stringify({remotePending:true,duplicate:true,blocked:true,physical:job.changes,travel:job.travel,moves:job.moves,maxStep:job.maxStep,reload:true,sites:f.sites}));await p.close();
+ }
+}finally{await b.close();}})().catch(e=>{console.error(e);process.exitCode=1});

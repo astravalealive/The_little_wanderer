@@ -1,1 +1,1 @@
-{"build":588,"notes":"Forge Ore tally protects carried sibling inventory and blocked-save transactions, with finite local ore exchange.","revision":486,"fingerprint":"8e31069aa7c74759313f334aa70729342acd4168694089dcd20c326ceb86c6b6"}
+{"build":588,"notes":"Haigen can pass a finite camp and road torch-building request to Kev, with safe local delivery and physical work.","revision":487,"fingerprint":"b174eb268f1726261b25da1015e266f7819f9bc825e1f46b2efa86bde3bc842f"}
