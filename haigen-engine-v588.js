@@ -37359,9 +37359,39 @@ function incaNightWatchTick(dt,a,m,n){
  m.position={x:a.x,y:a.y,room:null};
  return true;
 }
+// A legacy saved outdoor point can become obstructed by a settled scenery
+// footprint. Prefer the nearest bounded dry exit over a distant fresh spawn.
+function nearbySavedIncaFooting(p){
+ if(!p||p.room||!Number.isFinite(p.x)||!Number.isFinite(p.y))return null;
+ const dry=(x,y)=>x>=WORLD_MIN+50&&x<=WORLD-50&&y>=WORLD_MIN+50&&y<=WORLD-50&&islandDepth(x,y)>73&&walkingLakeLevel(x,y)>1.045&&familyWadeDepth(x,y)<=.000001&&!campDanger(x,y);
+ if(!dry(p.x,p.y))return null;
+ for(let radius=8;radius<=96;radius+=8)for(let i=0;i<24;i++){
+  const angle=i*Math.PI/12,q={x:p.x+Math.cos(angle)*radius,y:p.y+Math.sin(angle)*radius};
+  if(!dry(q.x,q.y)||!incaLand(q.x,q.y))continue;
+  let valid=true,exited=false;
+  for(let k=1;k<=Math.ceil(radius/4);k++){
+   const t=k/Math.ceil(radius/4),x=p.x+(q.x-p.x)*t,y=p.y+(q.y-p.y)*t;
+   if(!dry(x,y)){valid=false;break;}
+   if(incaWadeStand(x,y))exited=true;else if(exited){valid=false;break;}
+  }
+  if(valid&&exited)return q;
+ }
+ return null;
+}
 function incaThink(dt,a){
  const m=incaMind(),n=m.needs;
- if(!incaMindRestored){incaMindRestored=true;const p=m.position;if(p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&(p.room?incaLand(p.x,p.y):incaWadeStand(p.x,p.y)))Object.assign(a,{x:p.x,y:p.y,ready:true,room:p.room||null});}
+ if(!incaMindRestored){
+  const p=m.position,hasSavedPoint=!!p&&Number.isFinite(p.x)&&Number.isFinite(p.y);
+  // The painted trails can move scenery solids when they settle. A valid saved
+  // Inca position must not be rejected against the temporary startup layout.
+  // Keep the exact save untouched and defer spawning/needs until one real check.
+  if(hasSavedPoint&&!fieldRouteGroundSettled())return true;
+  incaMindRestored=true;
+  if(hasSavedPoint){
+   const safe=p.room?incaLand(p.x,p.y):incaWadeStand(p.x,p.y),foot=safe?p:nearbySavedIncaFooting(p);
+   if(foot){Object.assign(a,{x:foot.x,y:foot.y,ready:true,room:p.room||null});if(!safe)m.position={x:foot.x,y:foot.y,room:null};}
+  }
+ }
  n.hunger=Math.max(0,n.hunger-dt*.00004025);
  n.energy=sleepCycle.applyEnergy(n.energy,dt,nightStrength(),{inca:true,sleeping:!!a.room||!!a.napping||!!a.nightRest,active:!!a.moving});
  n.health=Math.max(0,Math.min(100,n.health+(n.hunger<5?-dt*.000015:a.room?dt*.00002:0)));

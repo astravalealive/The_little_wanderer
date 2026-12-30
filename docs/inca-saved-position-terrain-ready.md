@@ -1,0 +1,7 @@
+# Inca saved position and terrain readiness
+
+P487 production tests exposed a saved Inca position being rejected before the painted trails were loaded and scenery was tidied. In a hosted actual browser trace, the exact saved woodland endpoint was dismissed at 577.5 ms; the next tick spawned Inca at the fresh fallback far away. Terrain became settled only at 1799.6 ms. The map marker correctly rendered a separated gold point, but the actor was in the wrong area. A disposable slow-texture test reproduced the problem.
+
+A finite saved point is now examined only after the existing terrain-settled predicate. A valid point is restored exactly. If a dry exterior point is actually blocked after settling, search for a nearby clear exit no more than 96 world units away, using dry/danger-free segment samples and avoiding re-entering a solid after leaving the starting obstruction. Indoor, deep-water or otherwise unsafe points retain the existing fallback behavior. No source scenery, save format, inventory, paid API or personal save is changed.
+
+The family-map regression now distinguishes actual draw-time overlap from a correctly separated marker. A naturally separated nearby sibling must physically revisit the mark and still meet the original >=12 gold-halo-pixel assertion. The delayed-terrain test exercises pending preservation, exact or bounded dry restore, genuine solid recovery and deep-water fallback in disposable phone/tablet profiles. All existing route and save checks remain mandatory; a candidate is not certified merely because these targeted tests pass.
