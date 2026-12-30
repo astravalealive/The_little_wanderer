@@ -1,1 +1,1 @@
-{"build":588,"notes":"Haigen can pass a finite camp and road torch-building request to Kev, with safe local delivery and physical work.","revision":487,"fingerprint":"b174eb268f1726261b25da1015e266f7819f9bc825e1f46b2efa86bde3bc842f"}
+{"build":588,"notes":"Restore Inca only after terrain settles, retaining exact valid saved points or a bounded dry correction; retain camp and road torch requests.","revision":488,"fingerprint":"bcb7c8ab74bdce94e22092096c9e0b271d6a8130005c404f7a0b098f134387dc"}
